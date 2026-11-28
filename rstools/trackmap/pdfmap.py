@@ -728,7 +728,7 @@ _JUNK = re.compile(
     r"\bcontact\b|\bemail\b|\bpage\b|\bsee\s+\d|\bgo to\b|pts\b|\byards\b|\btunnel\b|\bviaduct\b|\bcrossing\b|"
     r"\bwhite light\b|^sub$|\bponderosa\b|\bbridge\s+\d|\bpedestrian\b|\bgrid ref|\bwarning\b|\bclearance\b|"
     r"\bfootbridge\b|\bfb\b|\briver\b|\bdanger\b|\btrack circuits?\b|\bchange of\b|\belr\b|\b[A-Z]{2,4}\d\s*[-:]\s*\d|"
-    r"\bcdr\b|\bcdr-|^[AB]\d{2,4}\b|\bLC\b|\blevel crossing\b|\bculvert\b|\bunderpass\b|\baccess\b|"
+    r"\bcdr\b|\bcdr-|^[AB]\d{2,4}\b|\bV\d+\.\d+\s*:|\bLC\b|\blevel crossing\b|\bculvert\b|\bunderpass\b|\baccess\b|"
     r"\bdate\b|\bedition|\bupdated\b|\bproduced\b|\bversion\b|\bform\b|\bnote:|\bdrawing\b|\bpost code\b|"
     r"\b\d+\s*m\b\s*\.?\s*\d+\s*(?:c|ch|y)\b|\d+m\.?\d+(?:ch|c|y)\b|\bchainage\b|\bmileages?\b|\byds\b|"
     r"\b\d+(?:\.\d+)?ch\b|\bpoints?\b|\bpts\b|\btcods\b|\bsignal(?:s|ler|ling)?\b|\brelay\b|\bhut\b|\broom\b|"
@@ -773,10 +773,18 @@ def useful_label(text: str, title: str = "") -> bool:
     return True
 
 
+_CIRCUIT = re.compile(r"^(?!(?:DOWN|SLOW|FAST|LOOP|MAIN|ROAD|SPUR|DOCK|NECK|SHED|GATE|EAST|WEST|LANE|HOVE|KENT|DEAL|"
+                      r"MOOR|PARK|HILL|FORD|ELEC|STAR|CCTV)\b)[A-Z]{4}(?:\s+[A-Z]\s*Line)?$")
+
+
 def shown_names(page: MapPage) -> List[Label]:
     """The page's labels worth showing (useful_label), without a name written three or more times over the page (a
-    signalling panel's area - 'Three Bridges "T" Panel 6' - not a place on it)."""
+    signalling panel's area - 'Three Bridges "T" Panel 6' - not a place on it) nor a page's many track circuit
+    names."""
     keep = [lb for lb in page.labels if useful_label(lb.text, page.title)]
+    circuits = [lb for lb in keep if _CIRCUIT.match(map_text(lb.text)) and lb.size < 6]
+    if len(circuits) >= 10:                          # track circuit names ('AAAB', 'ABWR'), not places
+        keep = [lb for lb in keep if lb not in circuits]
     seen = Counter(map_text(lb.text).casefold() for lb in keep)
     return [lb for lb in keep if seen[map_text(lb.text).casefold()] < 3
             or re.match(r"(?i)^(?:p|plat|platform)\.?\s*\d", lb.text)]

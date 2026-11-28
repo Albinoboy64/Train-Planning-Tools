@@ -665,3 +665,103 @@ def test_the_window_asks_for_maps_an_older_version_read(world):
         win._close()
     finally:
         root.destroy()
+
+
+def test_sidings_named_in_short_or_cut_off_are_part_of_their_station():
+    from rstools.trackmap.engine import _places
+    from rstools.trackmap.occupancy import parent_of, place_locations
+    locs = {"THBDGS": "Three Bridges", "THBDNCS": "3Bdgs Down Thameslink Sdgs", "THBDTGS": "Three BridgesTilgate Sdgs",
+            "HFDN": "Hertford North", "HFDNCHS": "Hertford Nth C.H.S.", "BOGNORR": "Bognor Regis",
+            "BOGNMR": "Bognor Middle Road", "STRHAM": "Streatham", "STRHHL": "Streatham Hill",
+            "STRHSH": "Streatham Hill Shed", "REDHILL": "Redhill", "REDHUGL": "Redhill Up Tonbridge Sidin",
+            "SOTON": "Southampton Central", "SOTAP": "Southampton Airport Parkwa",
+            "SOTODGL": "Southampton Down Goods Lp",
+            "CAMBDGE": "Cambridge", "CAMBNTH": "Cambridge North", "HARGY": "Harringay",
+            "HRGYURV": "Harringay Up Rev Sdgs", "THBD200": "Three Bridges Signal T1200"}
+    assert parent_of(locs, "3Bdgs Down Thameslink Sdgs") == "Three Bridges"
+    assert parent_of(locs, "Three BridgesTilgate Sdgs") == "Three Bridges"
+    assert parent_of(locs, "Hertford Nth C.H.S.") == "Hertford North"
+    assert parent_of(locs, "Bognor Middle Road") == "Bognor Regis"           # the one station of that first word
+    assert parent_of(locs, "Streatham Hill Shed") == "Streatham Hill"        # the most particular station
+    assert parent_of(locs, "Redhill Up Tonbridge Sidin") == "Redhill"
+    assert parent_of(locs, "Southampton Down Goods Lp") == "Southampton Down Goods Lp"     # two stations: neither
+    assert parent_of(locs, "Cambridge North") == "Cambridge North"           # a station of its own
+    assert place_locations(locs, "Three Bridges") == ["THBDGS", "THBDNCS", "THBDTGS"]       # never its signal
+    assert place_locations(locs, "Streatham") == ["STRHAM"]
+    places = _places(locs, ["THBDNCS", "THBDTGS", "HRGYURV", "BOGNMR", "STRHSH"])
+    assert places == {"Three Bridges": ["THBDNCS", "THBDTGS"], "Harringay": ["HRGYURV"],
+                      "Bognor Regis": ["BOGNMR"], "Streatham Hill": ["STRHSH"]}    # even with no unit at the station
+
+
+def test_platform_and_siding_labels_are_matched_by_their_whole_name():
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.scene import label_for
+    anchor = (100.0, 0.0)
+    row = [Label(f"Platform {n}", 100, 300 + 45 * (4 - n)) for n in range(5)]       # 0 is 480 below the name
+    assert label_for(("KX", "0"), "Kings Cross", "Kings Cross", row, anchor).text == "Platform 0"   # the same row
+    far = [Label("Plat 1", 100, 100), Label("Plat 2", 100, 600)]
+    assert label_for(("KX", "2"), "Kings Cross", "Kings Cross", far, anchor) is None      # another station's
+    parts = [Label("Platform 4", 100, 100), Label("Platform 4a", 160, 100)]
+    assert label_for(("CB", "4"), "Cambridge", "Cambridge", parts, anchor).text == "Platform 4"
+    assert label_for(("CB", "4A"), "Cambridge", "Cambridge", parts, anchor).text == "Platform 4a"
+    assert label_for(("CB", "4F"), "Cambridge", "Cambridge", parts, anchor).text == "Platform 4"   # front of 4
+
+    def road(name, plat, labels):
+        lb = label_for(("X", plat), name, name.split()[0], labels, anchor)
+        return lb.text if lb else None
+    assert road("Streatham Up Siding W", "S1", [Label("UP SIDING EAST", 100, 50),
+                                               Label("UP SIDING WEST", 100, 90)]) == "UP SIDING WEST"
+    assert road("Peterborough Spital Sdgs", "", [Label("Spital Tamper Sidings", 100, 50),
+                                                 Label("Spital Sidings", 100, 90)]) == "Spital Sidings"
+    assert road("Hove Yard Sidings 3-6", "S3", [Label("No.6 Siding", 100, 50), Label("No.3 Siding", 100, 90)]) \
+        == "No.3 Siding"
+    assert road("Cambridge Reception Sdgs", "", [Label("Engineering Sidings", 100, 50),
+                                                 Label("Reception", 100, 90)]) == "Reception"
+    assert road("Caterham Sidings", "SDG", [Label("SIDINGS", 100, 50)]) == "SIDINGS"     # its whole name
+    assert road("Gatwick C.H.S.", "S2", [Label("2", 100, 50), Label("DOWN MAIN", 100, 60)]) is None   # not a '2'
+    assert road("Brighton Down Siding", "1N", [Label("1", 100, 50), Label("DOWN MAIN", 100, 60)]) is None
+
+
+def test_two_roads_never_share_one_track():
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("siding", [(100.0, 100.0), (300.0, 100.0)]), Track("siding", [(100.0, 130.0), (300.0, 130.0)]),
+              Track("running", [(0.0, 200.0), (400.0, 200.0)]), Track("running", [(0.0, 225.0), (400.0, 225.0)])]
+    labels = [Label("HOME", 200, 20, 8), Label("CARRIAGE SIDINGS", 150, 112), Label("MALTHOUSE SIDING", 250, 102),
+              Label("Plat 1", 200, 207), Label("Plat 2", 236, 210), Label("NENE SIDING", 380, 196)]
+    page = MapPage(0, 842, 595, "", tracks, labels)
+    names = {"HM": "Home", "HMCS": "Home Carriage Sidings", "HMMS": "Home Malthouse Siding", "HMNS": "Home Nene Siding"}
+    keys = [("HMCS", "S1"), ("HMMS", ""), ("HM", "1"), ("HM", "2"), ("HMNS", "")]
+    roads = match_roads(page, keys, names, "Home")
+    assert roads[("HMMS", "")].pts[0][1] == 100 and roads[("HMCS", "S1")].pts[0][1] == 130   # nearest label first
+    assert roads[("HM", "1")].pts[0][1] == 200 and roads[("HM", "2")].pts[0][1] == 225     # not both on one track
+    assert ("HMNS", "") not in roads                # a siding never stands on a platform's track: not on this page
+
+
+def test_parts_of_a_platform_stand_one_behind_the_other_and_units_at_a_signal_at_it():
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.scene import Road, scene
+    road = Road(("TV", "7"), "Plat 7", [(0.0, 0.0), (400.0, 0.0)], extent=(0.0, 400.0), platform=True,
+                buffers=True)
+    roads = {("TV", "7"): road, ("TV", "7F"): road}
+    s = [Stand("A", "377/4", "TV", "7", 0, 3600, "2A01", "2A02", ("A",), 0),
+         Stand("B", "377/4", "TV", "7F", 0, 3600, "2B01", "2B02", ("B",), 0)]
+    sc = scene(s, roads, 60, {"377/4": 4})
+    (b, a) = sorted(sc.units, key=lambda u: u.a[0])
+    assert b.stand.unit == "B" and a.stand.unit == "A" and b.b[0] <= a.a[0]   # 7F at the front, never over 7
+    assert {tr.key for tr in sc.trains} == {("TV", "7"), ("TV", "7F")}
+    sig = Road(("HT1", ""), "T1401", [(0.0, 0.0), (400.0, 0.0)], guessed_end=True, label_at=300.0, signal=True)
+    u = scene([Stand("C", "377/4", "HT1", "", 0, 3600, "2C01", "2C02", ("C",), 0)], {("HT1", ""): sig}, 60,
+              {"377/4": 4}).units[0]
+    assert u.a[0] < 300 < u.b[0]                    # at the signal, not at the end of the line
+
+
+def test_track_circuit_names_are_not_shown_and_pages_named_by_code_say_the_place():
+    from rstools.trackmap.engine import _head
+    from rstools.trackmap.pdfmap import Label, MapPage, Track, shown_names
+    circuits = [Label(f"AB{chr(65 + i)}{chr(70 + i)}", 10 + 30 * i, 100, 3) for i in range(12)]
+    page = MapPage(0, 842, 595, "Page 9", [Track("running", [(0, 0), (500, 0)])] * 4,
+                   circuits + [Label("Platform 1", 50, 50, 4), Label("DOWN MAIN", 70, 70, 4), Label("HOVE", 9, 9, 3)],
+                   codes={"KNGX": (10.0, 100.0)})
+    assert [lb.text for lb in shown_names(page)] == ["Platform 1", "DOWN MAIN", "HOVE"]
+    assert _head(page, (10.0, 100.0), "London Kings Cross") == "London Kings Cross"   # not its circuit 'ABAF'

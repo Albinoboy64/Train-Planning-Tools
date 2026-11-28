@@ -86,7 +86,7 @@ class TrackMapWindow(tk.Toplevel):
         self._outdated: List[str] = []              # kept maps an older version read (drop their PDFs again)
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
-        self.map_font = tkfont.Font(family="Segoe UI", size=7)
+        self._fonts: Dict[int, tkfont.Font] = {}
         self._build()
         self._fill_maps()
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -620,15 +620,23 @@ class TrackMapWindow(tk.Toplevel):
         key = (id(page), every)
         if self._labels[0] != key:                   # sorted once per page: names always, numbers by the trains
             from .pdfmap import shown_names, track_label
-            names = [((lb.x, lb.y), lb.text if every else map_text(lb.text))
+            names = [((lb.x, lb.y), lb.text if every else map_text(lb.text), lb.size)
                      for lb in (page.labels if every else shown_names(page))]
-            track = [] if every else [((lb.x, lb.y), map_text(lb.text)) for lb in page.labels
+            track = [] if every else [((lb.x, lb.y), map_text(lb.text), lb.size) for lb in page.labels
                                       if track_label(lb.text, page.title)]
             self._labels = (key, names, track)
-        for where, text in self._labels[1]:
+        for where, text, size in self._labels[1]:
             x, y = self._xy(where)
-            c.create_text(x, y, text=text, fill=MAP_TEXT, font=self.map_font)
+            c.create_text(x, y, text=text, fill=MAP_TEXT, font=self._map_font(size))
         self._draw_units()
+
+    def _map_font(self, size: float) -> tkfont.Font:
+        """The map's own text at its size on the page as now zoomed (names do not run into each other when the
+        whole page is shown), never too small to read nor larger than the trains' labels."""
+        px = -max(7, min(13, round((size or 4.5) * self.k * 1.1)))     # negative: pixels
+        if px not in self._fonts:
+            self._fonts[px] = tkfont.Font(family="Segoe UI", size=px)
+        return self._fonts[px]
 
     def _show_flags(self) -> Dict[str, bool]:
         return {k: v.get() for k, v in self.show_vars.items()}
@@ -665,16 +673,25 @@ class TrackMapWindow(tk.Toplevel):
         if track and sc.units:                       # signal and points numbers only on the trains' way
             from .scene import near_paths
             paths = [u.path or [u.a, u.b] for u in sc.units]
-            for i in near_paths([w for w, _t in track], paths):
+            for i in near_paths([w for w, _t, _s in track], paths):
                 (x, y), text = self._xy(track[i][0]), track[i][1]
-                c.create_text(x, y, text=text, fill=TRACK_TEXT, font=self.map_font, tags=("unit",))
-                half = self.map_font.measure(text) / 2 + 1
-                bars.append((x - half, y - 6, x + half, y + 6))          # train labels kept off them
+                font = self._map_font(track[i][2])
+                c.create_text(x, y, text=text, fill=TRACK_TEXT, font=font, tags=("unit",))
+                half, tall = font.measure(text) / 2 + 1, font.metrics("linespace") / 2
+                bars.append((x - half, y - tall, x + half, y + tall))     # train labels kept off them
+        names = []                                   # the map's names: train labels kept off them too (if they can)
+        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+        for where, text, size in self._labels[1]:
+            x, y = self._xy(where)
+            if -50 <= x <= cw + 50 and -20 <= y <= ch + 20:
+                font = self._map_font(size)
+                half, tall = font.measure(text) / 2, font.metrics("linespace") / 2
+                names.append((x - half, y - tall, x + half, y + tall))
         texts = [train_text(tr, show, clock, self.view.night) for tr in sc.trains]
         line_h = self.font.metrics("linespace")
         items = [(self._xy(tr.a), self._xy(tr.b), max((self.font.measure(t) for t in lines), default=0) + 8,
                   line_h * len(lines) + 2) for tr, lines in zip(sc.trains, texts)]
-        spots = place_labels(items, bars, (0, 0, self.canvas.winfo_width(), self.canvas.winfo_height()))
+        spots = place_labels(items, bars, (0, 0, cw, ch), names)
         for i, ((cx, cy), far) in enumerate(spots):
             lines = texts[i]
             if not lines:
@@ -690,11 +707,15 @@ class TrackMapWindow(tk.Toplevel):
                               fill=OVER if sc.trains[i].over and j == len(lines) - 1 else TEXT,
                               tags=("unit", f"train{i}"))
         r = 10
+        written = {where: (text, size) for where, text, size in self._labels[1]}
         for name, where, n in sc.counts:             # depots: only how many units are there
             x, y = self._xy(where)
+            if where in written:                     # at the map's own name for it: the count just before it
+                x -= self._map_font(written[where][1]).measure(written[where][0]) / 2 + r + 3
             c.create_oval(x - r, y - r, x + r, y + r, fill="#1B3A8A", outline="", tags=("unit",))
             c.create_text(x, y, text=str(n), fill="white", font=self.bold, tags=("unit",))
-            c.create_text(x + r + 4, y, text=name, anchor="w", fill="#1B3A8A", font=self.bold, tags=("unit",))
+            if where not in written:
+                c.create_text(x + r + 4, y, text=name, anchor="w", fill="#1B3A8A", font=self.bold, tags=("unit",))
         self._list(sc)
 
     def _list(self, sc):

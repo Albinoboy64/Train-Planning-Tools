@@ -134,24 +134,67 @@ def present(all_stands: Sequence[Stand], t: int) -> Dict[Tuple[str, str], List[S
 
 
 # the words that make a location part of the station it is named after ('Brighton Wall Siding', 'Selhurst Depot
-# Gullet Road'), not a station of its own ('Streatham Common', 'Luton Airport Parkway')
-_PART = re.compile(r"\b(?:sidings?|sdgs?|yard|yd|depot|t&rsmd|tmd|e\.?m\.?u\.?d|emud|traincare|shed|carriage|c\.?h\.?s|"
-                   r"chs|roads?|rd|reception|loop|bay|headshunt|neck|dock|stabling|wash|cet|fuel|stops?|"
-                   r"platforms?|[a-z]?\d+[a-z]?)\b", re.I)       # not 'North' alone: Cambridge North is a station
+# Gullet Road'), not a station of its own ('Streatham Common', 'Luton Airport Parkway'; not 'North' alone: Cambridge
+# North is a station)
+_PART = re.compile(r"\b(?:sid(?:i(?:n(?:gs?)?)?)?|sdgs?|yard|yd|depot|t&rsmd|tmd|e\.?m\.?u\.?d|emud|traincare|"
+                   r"shed|carriage|c\.?h\.?s|chs|c\.?\s?s\.?(?:\s?d\.?)?|csd|roads?|rd|reception|rec|loop|lp|lines?|"
+                   r"bay|headshunt|neck|dock|stabling|berthing|turnback|wash|cet|fuel|stops?|run\s*round|r\.?r\.?l|a/d|"
+                   r"platforms?|[a-z]{0,3}\d+[a-z]?)(?=\W|$)", re.I)
 _NOT_STAND = (" jn", "junction", "signal", " sig ")
+_SHORT = ((r"^3\s*bdgs\b", "three bridges"), (r"\bpeterboro\b", "peterborough"), (r"\bnth\b", "north"),
+          (r"\bsth\b", "south"), (r"\bjct?\b", "junction"))
+
+
+def _norm(name: str) -> str:
+    """A location name as compared: the XML's shortenings written out ('3Bdgs' -> 'three bridges', 'Peterboro',
+    'Hertford Nth'), and words run together where a long name was cut ('Three BridgesTilgate Sdgs')."""
+    text = re.sub(r"(?<=[a-z]{3})(?=[A-Z][a-z])", " ", name or "")
+    text = " ".join(text.split()).casefold()
+    for pat, full in _SHORT:
+        text = re.sub(pat, full, text)
+    return text
 
 
 def part_of(name: str, place: str) -> bool:
     """Whether a location named `name` is part of the place: the place itself, or a siding, depot, yard or road
-    named after it - never a junction or signal, or another station sharing its first word."""
-    n, key = " ".join(name.split()).casefold(), " ".join(place.split()).casefold()
-    if n == key:
-        return True                                 # 'Watford Junction' is the place itself
-    rest = n[len(key):] + " "
-    return n.startswith(key + " ") and not any(w in rest for w in _NOT_STAND) and bool(_PART.search(rest))
+    named after it ('Gillingham Reception Road' of 'Gillingham (Kent)' too) - never a junction or signal, or
+    another station sharing its first word."""
+    n = _norm(name)
+    for key in dict.fromkeys((_norm(place), _norm(re.sub(r"\([^)]*\)", " ", place or "")))):
+        if not key:
+            continue
+        if n == key:
+            return True                             # 'Watford Junction' is the place itself
+        rest = n[len(key):] + " "
+        if n.startswith(key + " ") and not any(w in rest for w in _NOT_STAND) and _PART.search(rest):
+            return True
+    return False
+
+
+def _station_like(name: str) -> bool:
+    n = _norm(name)
+    return not _PART.search(n) and not any(w in n + " " for w in _NOT_STAND) and " sig" not in n
+
+
+def parent_of(xml_locations: Dict[str, str], name: str) -> str:
+    """The place a location is part of: the station it is named after, the most particular one ('Streatham Hill'
+    for 'Streatham Hill Shed', not 'Streatham'), else the one station sharing its first word ('Bognor Regis' for
+    'Bognor Middle Road'); the location itself when neither."""
+    first = _norm(name).split(" ")[0]
+    names = sorted({p for p in xml_locations.values() if p != name and _norm(p).split(" ")[0] == first},
+                   key=lambda p: (not _station_like(p), -len(p)))
+    head = next((p for p in names if len(p) < len(name) and part_of(name, p)), None)
+    if head is not None:
+        return head
+    if not first or any(w in _norm(name) + " " for w in _NOT_STAND) or not _PART.search(_norm(name)[len(first):]):
+        return name
+    same = [p for p in names if _station_like(p)]
+    return same[0] if len(same) == 1 else name
 
 
 def place_locations(xml_locations: Dict[str, str], place: str) -> List[str]:
     """The XML's locations that are part of a place: its name, and those named after it ('Brighton', 'Brighton Wall
-    Siding', 'Brighton Down Siding'), not junctions or signals."""
-    return sorted(tip for tip, name in xml_locations.items() if part_of(name, place))
+    Siding', 'Brighton Down Siding'; 'Bognor Middle Road' of 'Bognor Regis'), not junctions or signals."""
+    first = _norm(place).split(" ")[0]
+    return sorted(tip for tip, name in xml_locations.items()
+                  if name == place or (_norm(name).split(" ")[0] == first and parent_of(xml_locations, name) == place))

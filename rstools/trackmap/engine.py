@@ -216,12 +216,18 @@ class PageChoice:
         return (p.title or f"Page {p.index + 1}") + (f" - {self.head}" if self.head else "")
 
 
-def _head(p: MapPage, where: Optional[Tuple[float, float]]) -> str:
-    from .pdfmap import map_text, useful_label
+def _head(p: MapPage, where: Optional[Tuple[float, float]], place: str = "") -> str:
+    """How the page names the place ('HORSHAM'); its own name where the page gives it by code (strip books), else
+    the page's largest heading."""
+    from .pdfmap import map_text, norm_place, place_variants, useful_label
     if where is not None:
         lb = min(p.labels, key=lambda lb: (lb.x - where[0]) ** 2 + (lb.y - where[1]) ** 2, default=None)
-        if lb is not None and (lb.x, lb.y) == where and not re.match(r"\s*\d{5}\s*:", lb.text):   # (not its code)
+        variants = place_variants(place) if place else []
+        if lb is not None and (lb.x, lb.y) == where and (not variants or any(
+                norm_place(lb.text).startswith(v) for v in variants)):
             return map_text(lb.text)
+        if place:
+            return place
     return next((map_text(h) for h in p.headings if useful_label(h, p.title)), "")
 
 
@@ -253,7 +259,8 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
             got = {}                    # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's page
         else:
             got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots)
-        out.append((len(got), named, -r, -i, PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where))))
+        choice = PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where, place))
+        out.append((len(got), named, -r, -i, choice))
     out.sort(key=lambda x: x[:4], reverse=True)
     choices = [c for *_k, c in out]
     shown = [c for c in choices if c.found]
@@ -308,17 +315,16 @@ class Cover:
 
 
 def _places(locations: Dict[str, str], used: Sequence[str]) -> Dict[str, List[str]]:
-    """The places units stand at, each with its locations: a siding named after a station ('Brighton Wall Siding')
-    is part of that station's place when the station is a location too. Junctions and signals are left out."""
-    from .occupancy import part_of
-    names = sorted({locations.get(t, t) for t in used}, key=len)
+    """The places units stand at, each with its locations: a siding named after a station ('Brighton Wall Siding',
+    '3Bdgs Down Thameslink Sdgs') is part of that station's place, even when no unit stands at the station itself.
+    Junctions and signals are left out."""
+    from .occupancy import parent_of
     out: Dict[str, List[str]] = {}
     for tip in used:
         name = locations.get(tip, tip)
         if re.search(r"\bsig(?:nal)?\b", name, re.I):
             continue                                # a signal
-        head = next((n for n in names if len(n) < len(name) and part_of(name, n)), name)
-        out.setdefault(head, []).append(tip)
+        out.setdefault(parent_of(locations, name), []).append(tip)
     return out
 
 

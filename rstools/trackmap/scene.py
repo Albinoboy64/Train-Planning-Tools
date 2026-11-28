@@ -34,6 +34,8 @@ class Road:
     buffers: Optional[bool] = None  # pts[0] is a buffer stop, trains standing against it (None: when terminal)
     drawn: bool = True              # its extent is the platform as drawn (else the stretch beside its label)
     label_at: float = 0.0           # where its label is along pts
+    signal: bool = False            # a signal ('Horsham T1401'): units stand at it, drawn either side of its label
+    track: Optional[Track] = field(default=None, repr=False, compare=False)    # the drawn track it is
 
     @property
     def capacity(self) -> Optional[float]:
@@ -194,7 +196,9 @@ AREA = 340.0                        # a station's platform labels are within thi
 
 _ABBREV = {"sdg": "siding", "sdgs": "siding", "sidings": "siding", "dn": "down", "nth": "north", "sth": "south",
            "rd": "road", "roads": "road", "rec": "reception", "rev": "reversing", "chs": "siding", "csd": "siding",
-           "cs": "siding", "no": "", "the": "", "and": ""}
+           "cs": "siding", "no": "", "the": "", "and": "", "w": "west", "e": "east", "n": "north", "s": "south"}
+GENERIC = {"siding", "road", "line", "loop", "up", "down", "north", "south", "east", "west", "shed", "yard",
+           "carriage", "fast", "slow", "main"}             # words many roads' names share
 
 
 def _words(text: str) -> List[str]:
@@ -238,23 +242,58 @@ def _pointer(page: MapPage, lb: Label) -> bool:
                for o in page.labels)
 
 
+CHAIN = 60.0                        # a platform label this near another of the place's is the place's too
+
+
+def own_platforms(labels: Sequence[Label], anchor: Optional[Point]) -> Dict[Tuple[str, str], Label]:
+    """The place's platform labels, by (number, letter): for each, the one nearest where the page names the place
+    (within AREA), then any further on in the same row of labels ('Platform 3' to 'Platform 0' below King's Cross's
+    'Platform 4', each within CHAIN of the last)."""
+    if anchor is None:
+        return {}
+    plats = []
+    for lb in labels:
+        m = _PLAT.match(lb.text.strip())
+        if m:
+            plats.append((math.dist((lb.x, lb.y), anchor), (m.group(1).upper(), m.group(2).upper()), lb))
+    plats.sort(key=lambda x: x[0])
+    own: Dict[Tuple[str, str], Label] = {}
+    for d, k, lb in plats:
+        if d <= AREA:
+            own.setdefault(k, lb)
+    grow = bool(own)
+    while grow:
+        grow = False
+        for d, k, lb in plats:
+            if k not in own and d <= 2 * AREA and any(math.dist((lb.x, lb.y), (o.x, o.y)) <= CHAIN
+                                                       for o in own.values()):
+                own[k] = lb
+                grow = True
+    return own
+
+
+def _base_plat(plat: str) -> str:
+    """Platform 7 for '7F' / '7R' (its front or rear part) or '2A'."""
+    return re.sub(r"(?<=\d)[A-Z]$", "", (plat or "").upper())
+
+
 def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[Label],
               anchor: Optional[Point] = None) -> Optional[Label]:
     """The map label a platform or road of the XML is: 'Plat 7' for platform 7 (or 7F / 7R, its front or rear
-    part) of the place itself - the one nearest where the page names the place, when a page shows several
-    stations; for a siding location ('Brighton Wall Siding'), the label naming it ('WALL SIDING')."""
+    part; 'Plat 4a' for 4A, never for 4) of the place itself - the one nearest where the page names the place, when
+    a page shows several stations; for a siding location ('Brighton Wall Siding'), the label naming it ('WALL
+    SIDING'), the one naming nothing else first ('Spital Sidings', not 'Spital Tamper Sidings')."""
     loc, plat = key
     own = norm_place(loc_name) in place_variants(place)
-    m = re.match(r"^(\d+|[A-Z]$)", (plat or "").upper())          # 7, 7F / 7R (its front or rear part), A
+    m = re.match(r"^(\d+|[A-Z]$)([A-Z]?)$", (plat or "").upper())     # 7, 7F / 7R, 4A, A
     if own and m:
-        cands = [lb for lb in labels if (pm := _PLAT.match(lb.text.strip())) and pm.group(1).upper() == m.group(1)]
         if anchor is None:
             return None                             # a page not naming the place: its platforms are another station's
-        cands = sorted((lb for lb in cands if math.dist((lb.x, lb.y), anchor) <= AREA),
-                       key=lambda lb: math.dist((lb.x, lb.y), anchor))
-        return cands[0] if cands else None
-    base = min(place_variants(place) or [""], key=len)      # 'Bognor Sidings' is at 'bognor'
-    want = [w for w in _words(norm_place(loc_name)) if w not in _words(base)]
+        mine = own_platforms(labels, anchor)
+        return mine.get((m.group(1), m.group(2))) or mine.get((m.group(1), ""))
+    base = set(_words(min(place_variants(place) or [""], key=len)))     # 'Bognor Sidings' is at 'bognor'
+    name = re.sub(r"\b(\d+|[a-z])\s*(?:-|and|to)\s*(\d+|[a-z])\b", " ", norm_place(loc_name))  # 'Sidings 3-6'
+    want = [w for w in _words(name) if w not in base]
     if not want:
         return None
     number = re.findall(r"\d+", plat or "")[:1]     # road 'S3' of 'Littlehampton Shed': 'NO. 3 Shed Road'
@@ -262,14 +301,28 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
     if anchor is not None:
         named = [n for n in named if math.dist((n[0].x, n[0].y), anchor) <= 2 * AREA]
         named.sort(key=lambda n: math.dist((n[0].x, n[0].y), anchor))
+    on_page = set().union(*(w for _lb, w in named)) if named else set()
+    plain = [w for w in want if not any(c.isdigit() for c in w)]
+    special = [w for w in plain if w not in GENERIC]
     tries = [want + number] if number and number[0] not in want else []
-    for need in tries + [want, [w for w in want if not any(c.isdigit() for c in w)]]:  # 'Down Siding 2': 'DOWN
-        if need:                                                                      # SIDING'
-
-            hit = next((lb for lb, words in named if all(w in words for w in need)), None)   # every word of
-            if hit is not None:                                                             # the name, never
-                return hit                                                                  # just 'siding'
+    tries += [want, plain]                          # 'Down Siding 2': 'DOWN SIDING'
+    if number:                                      # 'Hove Yard Sidings 3-6' road 3: 'No.3 Siding'
+        tries.append([w for w in plain if w in on_page or w not in GENERIC] + number)
+        tries.append(special + number)
+    tries.append(special)                           # 'Cambridge Reception Sdgs': 'Reception'
+    for need in tries:
+        if not need or all(w.isdigit() for w in need) or (len(need) == 1 and need[0] in GENERIC and need != want):
+            continue                                # never just '2', nor just 'siding' unless that is its name
+        hits = [(lb, words) for lb, words in named if all(w in words for w in need)]
+        if hits:                                    # (nearest first: min keeps the first of equals)
+            exact = [lb for lb, words in hits if not _extra(words, need, base)]
+            return (exact or [hits[0][0]])[0]
     return None
+
+
+def _extra(words: set, need: Sequence[str], base: set) -> bool:
+    """A label naming more than the road ('Spital Tamper Sidings' for 'Spital Sidings')."""
+    return bool({w for w in words - set(need) - base if not re.search(r"\d|^(?:cars?|yds?|m)$", w)})
 
 
 _DEPOT = re.compile(r"depot|t\s*&?\s*r\.?\s*s\.?\s*m\.?\s*d|\btmd\b|e\.?m\.?u\.?d|traincare|\bshed\b|\bc\.?s\.?d\b",
@@ -294,10 +347,15 @@ def depot_label(labels: Sequence[Label], depot: str, place: str, anchor: Optiona
     return min(found, key=lambda lb: math.dist((lb.x, lb.y), anchor)) if found else None
 
 
+_SIGNAL = re.compile(r"^[A-Z]{1,3}\d{1,4}[A-Z]?$")
+
+
 def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str, str], place: str,
                 tiplocs: Sequence[str] = (), depots: Optional[Dict[str, str]] = None) -> Dict[Tuple[str, str], Road]:
     """The drawn track of each (location, platform) key that the page names. A depot (`depots`: TIPLOC -> the depot
-    it is part of) is one spot - its label, else the place's name - where only the number of units is shown."""
+    it is part of) is one spot - its label, else the place's name - where only the number of units is shown. Each
+    track is one road: two roads or sidings, or two platforms along the same stretch of it, never share one (the
+    platforms first, then the label nearest its track; the other takes its next nearest)."""
     depots = depots or {}
     tracks = [t for t in page.tracks if t.kind in ("running", "siding") and t.length >= 20]
     lines = [t for t in page.tracks if t.kind in ("running", "siding", "points")]
@@ -305,7 +363,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     shapes = [t for t in page.tracks if t.kind == "platform"]
     anchor = anchor_of(page, place, tiplocs)
     out: Dict[Tuple[str, str], Road] = {}
-    used: Dict[str, List[Track]] = {}               # a siding location's roads take its tracks in turn
+    wanted = []
     for key in sorted(keys):
         name = names.get(key[0], key[0])
         if key[0] in depots:
@@ -321,27 +379,25 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         here = (lb.x, lb.y)
         found = sorted(((_nearest(t.pts, here), t) for t in tracks), key=lambda x: x[0][0])
         near: List[Tuple[float, Point, Track]] = [(d, q, t) for (d, q), t in found if d <= NEAR]
-        spare_tracks: List[Track] = []
-        if lb not in plat_labels:                   # a siding or road by name: its own (green) tracks first, each
-            sidings = [(d, q, t) for (d, q), t in found if d <= FAN and t.kind == "siding"]   # road of it on the
-            sidings.sort(key=lambda n: (_diagonal(n[2]), n[0]))      # next one; never the ladder joining them
-            if sidings:
-                taken = used.setdefault(lb.text, [])
-                free = [n for n in sidings if n[2] not in taken] or sidings
-                near = free + [n for n in near if n not in free]
-                taken.append(near[0][2])
-                if not re.search(r"\d", key[1] or ""):   # no road given: the units may stand on any road of it
-                    spare_tracks = [n[2] for n in free[1:] if not _diagonal(n[2])]
+        fan: List[Tuple[float, Point, Track]] = []
+        is_plat = lb in plat_labels
+        if not is_plat:                             # a siding or road by name: its own (green) tracks first, each
+            fan = [(d, q, t) for (d, q), t in found if d <= FAN and t.kind == "siding"]       # road of it on the
+            fan.sort(key=lambda n: (_diagonal(n[2]), n[0]))                # next one; never the ladder joining them
+            near = fan + [n for n in near if n not in fan]
         if not near:
             continue
-        pick = near[0]
         partner = next((o for o in plat_labels if o is not lb and abs(o.x - lb.x) < 35 and abs(o.y - lb.y) < 8),
-                       None) if lb in plat_labels else None
+                       None) if is_plat else None
         if partner is not None:                     # two platforms named in one island: the upper label is the
-            above = lb.y < partner.y                # track above it, the lower the track below
+            above = lb.y < partner.y                # track above it, the lower the track below (when about as near)
             side = [n for n in near if (n[1][1] < lb.y) == above]
-            pick = side[0] if side else pick
-        track = pick[2]
+            if side and side[0][0] <= max(2 * near[0][0], near[0][0] + 8):
+                near = side + [n for n in near if n not in side]
+        wanted.append((near[0][0], key, lb, near, fan))
+
+    def make(key: Tuple[str, str], lb: Label, track: Track) -> Road:
+        here = (lb.x, lb.y)
         pts, guessed = _orient(track, lines, here)
         is_plat = lb in plat_labels
         span = platform_extent(pts, shapes, here) if is_plat else None
@@ -349,11 +405,79 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         drawn = span is not None
         if span is None and is_plat and (guessed or mid > LABEL_END):   # no platform drawn: the stretch beside its
             span = (max(0.0, mid - 60), min(_length(pts), mid + 60))      # label (a bay's label is at its end)
-        out[key] = Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat,
-                        spares=[_orient(t, lines, here)[0] for t in spare_tracks if t is not track],
-                        drawn=drawn, label_at=mid)
+        signal = not is_plat and bool(_SIGNAL.match(lb.text.strip())) and \
+            names.get(key[0], key[0]).upper().endswith(lb.text.strip().upper())
+        return Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat, drawn=drawn,
+                    label_at=mid, signal=signal, track=track)
+
+    taken: List[Road] = []
+    order = sorted(wanted, key=lambda w: (w[2] not in plat_labels, w[0], w[1]))      # platforms first
+    for _d, key, lb, near, _fan in order:
+        road = None
+        for _dd, _q, t in near:
+            cand = make(key, lb, t)
+            if not any(o.track is t and _clash(cand, o) for o in taken):
+                road = cand
+                break
+        if road is None:                            # every track of it taken: with the other roads of its sidings
+            mates = [t for _dd, _q, t in near if all(o.label == lb.text for o in taken if o.track is t)]
+            if not mates and lb not in plat_labels:
+                continue                            # not a siding on a platform's track: not found on this page
+            road = make(key, lb, (mates or [near[0][2]])[0])     # (a platform: on the nearest, as its label says)
+        taken.append(road)
+        out[key] = road
+    for _d, key, lb, _near, fan in wanted:          # no road given: the units may stand on any road of the sidings
+        road = out.get(key)
+        if road is not None and fan and not road.platform and not re.search(r"\d", key[1] or ""):
+            free = [n[2] for n in fan if n[2] is not road.track and not _diagonal(n[2])
+                    and not any(o.track is n[2] for o in taken)]
+            road.spares = [_orient(t, lines, (lb.x, lb.y))[0] for t in free]
+    _share([r for r in out.values() if r.platform])
     _find_buffers([r for r in out.values() if r.platform], lines)
     return out
+
+
+def _measured(a: Road, b: Road, x: float) -> float:
+    """b's distance x along its track, measured as a's (from a's pts[0])."""
+    return x if a.pts[0] == b.pts[0] else _length(a.pts) - x
+
+
+def _share(plats: Sequence[Road]) -> None:
+    """Two platforms along one track with no platform drawn (Cambridge's 1 and 4): each its own side of the point
+    halfway between their labels, so their trains are not drawn over each other."""
+    for i, a in enumerate(plats):
+        for b in plats[i + 1:]:
+            if a.track is not b.track or a.drawn or b.drawn or _base_plat(a.key[1]) == _base_plat(b.key[1]):
+                continue
+            mid = (a.label_at + _measured(a, b, b.label_at)) / 2
+            for r, other_at in ((a, _measured(a, b, b.label_at)), (b, _measured(b, a, a.label_at))):
+                cut = mid if r is a else _measured(b, a, mid)
+                full = _length(r.pts)
+                lo, hi = r.extent if r.extent != (0.0, 0.0) else (0.0, full)
+                r.extent = (max(lo, cut), hi) if r.label_at > other_at else (lo, min(hi, cut))
+
+
+_LINE = re.compile(r"\b(?:loop|line|main|fast|slow|branch)\b", re.I)
+
+
+def _clash(a: Road, b: Road) -> bool:
+    """Two roads on one track that would draw their units over each other: two roads or sidings, or two platforms
+    along the same stretch of it (Cambridge's platforms 1 and 4 are the two ends of one; 7F is part of 7)."""
+    if a.platform != b.platform:                    # a platform on a named loop ('Plat 3', 'DOWN ROCHESTER LOOP'),
+        road = b if a.platform else a               # never a siding's ('Nene C.S', 'Reception')
+        return not _LINE.search(road.label)
+    if not a.platform:
+        return True
+    if a.key[0] == b.key[0] and _base_plat(a.key[1]) == _base_plat(b.key[1]):
+        return False
+    if not (a.drawn and b.drawn):                   # labelled at about the same place along it
+        return abs(a.label_at - _measured(a, b, b.label_at)) < 40
+    full = _length(a.pts)
+    lo_a, hi_a = a.extent if a.extent != (0.0, 0.0) else (0.0, full)
+    lo_b, hi_b = b.extent if b.extent != (0.0, 0.0) else (0.0, full)
+    if a.pts[0] != b.pts[0]:                        # measured from the other end
+        lo_b, hi_b = full - hi_b, full - lo_b
+    return min(hi_a, hi_b) - max(lo_a, lo_b) > 10
 
 
 END_GAP = 25.0                      # a platform drawn within this of the end of its track ends at that end
@@ -448,7 +572,8 @@ def _trains(group: Sequence[Stand]) -> List[List[Stand]]:
     def key(s: Stand):
         return (s.start, s.arrived_as) if s.arrived_as else (-1, s.end, s.leaves_as)
     for s in group:
-        if out and key(out[-1][0]) == key(s) and s.formation == out[-1][0].formation:
+        if out and key(out[-1][0]) == key(s) and s.formation == out[-1][0].formation and \
+                (s.loc, s.plat) == (out[-1][0].loc, out[-1][0].plat):
             out[-1].append(s)
         else:
             out.append([s])
@@ -462,9 +587,9 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
     share of it; otherwise a car is `car` page points, squeezed so a train never runs off the drawn platform."""
     out = Scene(t)
     depot_units: Dict[Tuple[str, Point], int] = {}
+    on: Dict[int, Tuple[Road, List[Tuple[Tuple[str, str], List[Stand]]]]] = {}
     for key, group in present(stands, t).items():
-        road = roads.get(key) or (roads.get((key[0], re.sub(r"(?<=\d)[A-Z]$", "", key[1])))  # 7F / 7R: platform 7
-                                   if key[1] else None)
+        road = roads.get(key) or (roads.get((key[0], _base_plat(key[1]))) if key[1] else None)   # 7F / 7R: 7
         if road is None:
             out.unplaced[key] = group
             continue
@@ -472,6 +597,12 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
             spot = (road.label, road.pts[0])
             depot_units[spot] = depot_units.get(spot, 0) + len(group)
             continue
+        on.setdefault(id(road), (road, []))[1].append((key, group))
+    for road, parts in on.values():                 # a platform's front part (7F) first, then 7, then its rear (7R)
+        parts.sort(key=lambda p: ({"F": 0, "R": 2}.get(p[0][1][-1:].upper(), 1) if p[0][1] != _base_plat(p[0][1])
+                                  else 1, p[0][1]))
+        group = [s for _k, g in parts for s in g]
+        part_of = {id(s): k for k, g in parts for s in g}
         lanes = [road.pts] + ([] if road.platform else road.spares)
         full = _length(road.pts)
         lo, hi = road.extent if road.extent != (0.0, 0.0) else (0.0, full)
@@ -483,7 +614,10 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
             k = span / cap if road.drawn else min(car / CAR_M, span / cap)    # (none drawn: a car is `car`)
         else:
             k = min(car / CAR_M, span / max(total / len(lanes), 1.0))
-        if road.at_buffers:
+        if road.signal:                             # standing at a signal: either side of it
+            k = car / CAR_M if not cap else min(car / CAR_M, k)
+            first = max(1.0, road.label_at - total * k / 2)
+        elif road.at_buffers:
             first = 1.0 if lo < END_GAP else lo     # against the buffer stop, whatever the train's length
         elif road.platform:
             first = lo + max(0.0, (span - total * k) / 2)     # a through platform: in its middle
@@ -505,8 +639,8 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
                                           path=_between(pts, pos, stop)))
                 pos += need[id(s)] * k
             n = sum(cars.get(s.fleet) or 4 for s in train)
-            out.trains.append(TrainDraw(key, train, _along(pts, at), _along(pts, pos - 1.0), m, n, over,
-                                        path=_between(pts, at, pos - 1.0)))
+            out.trains.append(TrainDraw(part_of[id(train[0])], train, _along(pts, at), _along(pts, pos - 1.0), m, n,
+                                        over, path=_between(pts, at, pos - 1.0)))
         if over:
             n_all = sum(cars.get(s.fleet) or 4 for s in group)
             room = f"{road.metres:.0f} m platform" if road.metres else f"{road.cars}-car road"
@@ -599,10 +733,11 @@ def near_paths(points: Sequence[Point], paths: Sequence[Sequence[Point]], gap: f
 
 
 def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: Sequence[Rect] = (),
-                 bounds: Optional[Rect] = None) -> List[Tuple[Point, bool]]:
+                 bounds: Optional[Rect] = None, soft: Sequence[Rect] = ()) -> List[Tuple[Point, bool]]:
     """Where to write each train's label (on screen): beside the train, above or below it and further out until it
-    overlaps no label already placed nor any train; when nowhere is clear, the least crowded place, with a line
-    back to the train (True). `items`: (train's one end, other end, label width, height) in screen pixels."""
+    overlaps no label already placed nor any train (nor, where it can, the map's names: `soft`); when nowhere is
+    clear, the least crowded place, with a line back to the train (True). `items`: (train's one end, other end,
+    label width, height) in screen pixels."""
     placed: List[Rect] = []
     out: List[Tuple[Point, bool]] = []
     for a, b, w, h in items:
@@ -627,6 +762,8 @@ def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: 
         for (cx, cy), far in cands:
             r = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
             cost = sum(_overlap(r, o) for o in placed) * 3 + sum(_overlap(r, o) for o in obstacles)
+            if soft:
+                cost += 0.3 * sum(_overlap(r, o) for o in soft if o[0] < r[2] and r[0] < o[2])
             if bounds is not None and (r[0] < bounds[0] or r[1] < bounds[1] or r[2] > bounds[2] or r[3] > bounds[3]):
                 cost += w * h * 0.5
             if cost < best_cost - 1e-6:
