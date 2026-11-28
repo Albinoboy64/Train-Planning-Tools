@@ -459,14 +459,20 @@ The Live View uses exactly the same reading and matching as the other tabs, so i
 
 ### Track map view
 
-**Track map view...** (on the Live View tab) shows the units at a station or siding on a track diagram, at any time of the day.
+**Track map view...** (on the Live View tab) shows the units at a station or siding on a track diagram, through the day or berthed overnight.
 
-1. **Add track map PDF...** once for each book: choose a route track diagram PDF (vector drawings, such as Network Rail's route track diagrams - the colour-coded books such as Sussex and Kent, the strip-diagram books such as East Midlands, LNE and Anglia, including pages stored turned, and the WCML (LNW) book, whose tracks are filled bands and platforms numbered red blocks). The app reads only the track layout from it - the tracks, platforms, road names and page names - and keeps that (a few hundred KB) in the data folder. The PDF itself is not copied, shipped or sent anywhere, so each user adds their own copy.
-2. Choose the **Attune XML**, type the **station or siding** (e.g. *Brighton*) and press **Find pages**. With more than one book added, **All track maps** searches every one. The page where the place is the heading, or that carries its TIPLOC code (*63011 : BEDFDM*), comes first (e.g. *Sussex 25 - BRIGHTON*).
-3. Choose the **day** (or leave *(busiest)* for the day with most diagrams) and press **Show**.
-4. Drag the **time slider**, step from one arrival or departure to the next (**<<** / **>>**, or the arrow keys), or press **Play** (Space) at 1, 5 or 15 minutes a second.
+1. **Drop the files on the window** (or use **Add PDFs...** and **Browse...**): the route's **track diagram PDFs** once for each book, the route's **Timetable Planning Rules (TPR) PDFs** once for platform and siding lengths, and the **Attune XML**. The app tells a TPR from a track diagram by itself. Books read: the colour-coded books such as Sussex and Kent, the strip-diagram books such as East Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed), and the WCML (LNW) book (tracks drawn as filled bands, platforms as numbered red blocks). Only what is needed is kept in the data folder: the track layout of each map (a few hundred KB) and the platform and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so each user adds their own copies.
+2. **Type or pick the station or siding**: the box lists the places units stand at in the XML, busiest first, and suggests names as you type. The page showing most of its platforms and roads is found in every book added and drawn straight away, zoomed to the place (**Fit to place** / **Whole page**; scroll to zoom, drag to move). The **Page** box lists the other pages that show it, with how many of its platforms and roads each one has.
+3. Choose the **day** (or leave *(busiest)*) and the view:
+   * **Through the day**: drag the **time slider**, step from one arrival or departure to the next (**<<** / **>>**, or the arrow keys), or press **Play** (Space) at 1, 5 or 15 minutes a second.
+   * **Overnight berthing**: the units berthed after the day's last trains, each train labelled with the train it came in on and its **next day's working** - the headcode, the time it leaves and the diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the next day is not in the XML, from the note itself).
+4. **Show** what is written beside each train: **Headcodes**, **Diagrams**, **Unit types**, **Times**, or **Train length only** (one bar and *8 cars (2x387/2)* instead of each unit). **All map text** brings back the drawing's own text. The choices are remembered.
 
-Each unit is drawn on its platform or road from the buffer stop end, in the order units stand (the first to arrive nearest the stop, a train's units front first), with its fleet and diagram and the headcodes it arrived as and leaves as. A unit that comes in after midnight and forms another diagram the same morning is drawn once. Click a unit for its details. Platforms are matched by their labels (*Plat 7*; *7F* / *7R* are its front and rear parts); sidings by their names (*Brighton Wall Siding* is the *WALL SIDING* road, each road of it on its own track). Places the page does not show (e.g. a siding on the next page) are listed beside the map, never guessed. Units longer than the road as drawn are shown in red.
+Each train has one label, beside it and clear of the other trains and labels (with a line back to the train when it had to move further away): its headcodes once for the whole formation (*1W86BS > 1W51BS*), then its units with their type written once (*387/2 BI57+BI58*). Click a train (or its line in the list beside the map) for every unit's details.
+
+Trains are drawn on their own platform or road, from the buffer stop at a terminus, in the middle of the platform at a through station, in the order units stand (the first to arrive nearest the stop, a train's units front first), following the track round its curves. With the TPR added, a train takes its true share of the platform (its units' lengths from Settings > Fleet against the platform's usable length in metres, or a siding's berthing capacity in cars), and a train longer than the platform or siding is shown in red with a note. Without it, a train is drawn at a fixed length per car but never past the end of the platform as drawn. A siding the XML names without its road (*Cambridge Carriage Sidings*) has its trains spread over the roads of that siding.
+
+The map shows only what helps planning: station, platform, siding, depot and line names. Signal numbers, points numbers, mileages and yardages, phone numbers, page references, grid references and the publisher's notes are left out (**All map text** shows them).
 
 Platform labels are read however the book writes them: *Plat 7*, *P1*, *P 3*, *Platform 9*, *Platform A*. On a page with several stations, each station's platforms are the ones nearest its own name or code. Names are matched as maps write them: *London Victoria (C)* is *Victoria*, *Dn Sdgs* is *Down Sidings*, *C.H.S.* is a carriage siding. Junctions, signals, and stations that only share a name (*Streatham Common* at *Streatham*) are not counted as part of a place.
 
@@ -483,6 +489,21 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.0** - Track map view made easy to use
+* **Drop the files on the track map window**: track diagram PDFs, Timetable Planning Rules PDFs and the Attune XML, all at once. The XML and station are remembered.
+* **Pick the station from a list** (busiest first, suggestions as you type): the page showing most of it is found and drawn by itself, zoomed to the place. No more *Find pages* and *Show*.
+* **Overnight berthing view**: the units berthed after the day's diagrams, each train with its arrival and its next day's working (headcode, time and next diagram).
+* **One label per train**, clear of the other trains and labels: headcodes once for the formation, the unit type written once. **Show** tick boxes for headcodes, diagrams, unit types, times, and **train length only** (one bar per train with its cars).
+* **Platform and siding lengths from the TPRs**: trains take their true share of the platform; trains too long for a platform or siding are shown in red.
+* Trains stay on their platform (the middle of a through platform, the buffer stop end of a bay) and follow the track round curves; a siding named without its road spreads its trains over that siding's roads.
+* **Tidier maps**: signal and points numbers, mileages, phone numbers, page references and notes are hidden.
+* **Fixes**:
+  * Littlehampton's shed and up sidings (drawn in a lighter green) and Cambridge's dashed carriage sidings are now read.
+  * A siding road is matched by its number (*Shed S3* is *No. 3 Shed Road*).
+  * The station's own page wins over another page that only mentions it.
+  * Pages next to a station's page (its sidings) are searched as well.
+  * *Cambridge North* is no longer counted as part of *Cambridge*.
 
 **3.41.1** - The LNW track map
 * The **track map view** reads the **WCML (LNW) book**, from Watford Junction south (tracks drawn as filled bands by track circuit, platforms as numbered red blocks). The West London Line is shown from the Sussex and Kent books.

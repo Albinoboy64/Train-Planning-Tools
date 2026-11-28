@@ -108,7 +108,7 @@ def test_the_window_opens_with_the_kept_maps(world, monkeypatch):
         pytest.skip("no display")
     try:
         win = TrackMapWindow(root)
-        assert win.map_var.get() == "map"
+        assert win.lib.cget("text").startswith("1 track map")
         win._close()
     finally:
         root.destroy()
@@ -215,13 +215,23 @@ def test_coverage_lists_each_place_and_is_saved_without_overwriting(world):
     assert first != second and os.path.isfile(first) and os.path.isfile(second)
 
 
-def test_the_window_searches_every_map_and_draws_depot_totals(world, monkeypatch):
+def _wait(root, done, tries=200):
+    import time
+    for _ in range(tries):                           # the work is done off the window's thread
+        root.update()
+        if done():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_the_window_finds_the_place_by_itself_and_draws_trains_and_depot_totals(world, monkeypatch):
     tk = pytest.importorskip("tkinter")
     import shutil
-    from rstools.trackmap.engine import ALL_MAPS
+    from types import SimpleNamespace
     from rstools.trackmap.pdfmap import import_map
     from rstools.trackmap.scene import Road
-    from rstools.trackmap.window import TrackMapWindow
+    from rstools.trackmap.window import NIGHT_MODE, TrackMapWindow
     shutil.copy(world / "map.pdf", world / "second.pdf")
     import_map(str(world / "map.pdf"))
     import_map(str(world / "second.pdf"))
@@ -230,24 +240,50 @@ def test_the_window_searches_every_map_and_draws_depot_totals(world, monkeypatch
     except tk.TclError:
         pytest.skip("no display")
     try:
+        root.opts = SimpleNamespace(trackmap_xml="", trackmap_place="", trackmap_show={}, save=lambda: None)
+        import rstools.trackmap.window as w
+        warned = []
+        monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: warned.append(a))
         win = TrackMapWindow(root)
-        assert win.map_var.get() == ALL_MAPS
-        win.xml_var.set(str(world / "plan.xml"))
+        win.xml_var.set(str(world / "plan.xml"))          # as if dropped: the places are read for the box
+        assert _wait(root, lambda: "Brighton" in win._places or warned), warned
         win.place_var.set("Brighton")
-        win._find_pages()
-        for _ in range(100):                         # the pages are found off the window's thread
-            root.update()
-            if win.page_box.cget("values"):
-                break
-            import time
-            time.sleep(0.05)
+        win._show()                                       # no 'Find pages': the best page is found and drawn
+        assert _wait(root, lambda: win.view is not None), (win.status.cget("text"), warned)
         pages = list(win.page_box.cget("values"))
         assert any(p.startswith("map:") for p in pages) and any(p.startswith("second:") for p in pages)
-        from rstools.trackmap.engine import build
-        win.view = build("map", 0, str(world / "plan.xml"), "Brighton", 0)
+        assert root.opts.trackmap_place == "Brighton"     # remembered for next time
+        win._set(3 * 3600)
+        assert win.canvas.find_withtag("unit") and win._scene.trains
         win.view.roads[("BRGHDEP", "")] = Road(("BRGHDEP", ""), "Brighton depot", [(100, 100)], depot=True)
-        win._draw_page()
-        win._draw_units()                            # depot badges draw with the units
+        win.show_vars["length"].set(True)
+        win._shown_changed()                              # one bar per train, depot badges drawn with the units
+        win.mode_var.set(NIGHT_MODE)
+        win._mode_changed()
+        assert _wait(root, lambda: win.view is not None and win.view.night)
+        assert all(s.end == win.view.stands[0].end for s in win.view.stands)
+        win._close()
+    finally:
+        root.destroy()
+
+
+def test_dropped_files_go_where_they_belong(world, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    from rstools.trackmap.window import TrackMapWindow
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        import rstools.trackmap.window as w
+        shown = []
+        monkeypatch.setattr(w.messagebox, "showinfo", lambda *a, **k: shown.append(a))
+        win = TrackMapWindow(root)
+        added = []
+        monkeypatch.setattr(win, "_import", lambda pdfs: added.extend(pdfs))
+        win.take_files([str(world / "plan.xml"), str(world / "map.pdf"), str(world / "notes.docx")])
+        assert win.xml_var.get() == str(world / "plan.xml") and added == [str(world / "map.pdf")]
+        assert shown and "notes.docx" in shown[0][1]
         win._close()
     finally:
         root.destroy()
@@ -297,3 +333,125 @@ def test_a_page_drawn_in_filled_bands_reads_its_tracks_and_numbered_platforms(tm
     assert "Plat 10" in {lb.text for lb in page.labels}                 # the number in its red block
     got = match_roads(page, [("WATFDJ", "10")], {"WATFDJ": "Watford Junction"}, "Watford Junction")
     assert abs(got[("WATFDJ", "10")].pts[0][1] - (595 - 250)) < 4      # the track along the block
+
+
+# --------------------------------------------------------------------------- lengths, labels and the overnight view
+TPR_LINES = [
+    (1, 16.0, False, "5.3 Junction Margins and Station Planning Rules"),
+    (1, 13.0, True, "SO500 TESTVILLE TO NOWHERE"),
+    (1, 12.0, True, "Testville"),
+    (1, 10.0, True, "Berthing Facilities"),
+    (1, 10.0, True, "Cars Notes"),
+    (1, 10.0, False, "Up No 1 Siding 8"),
+    (1, 10.0, False, "Platform 9 12*"),
+    (1, 10.0, False, "Shed Road No 2 10 Carriage washing facilities"),
+    (1, 10.0, False, "* Maximum to be berthed in Platforms 9-19 = 60 cars"),
+    (1, 10.0, True, "Junction Margins"),
+    (1, 10.0, False, "Between any departure 3"),
+    (2, 12.0, True, "SO250A - Testville Wall Sidings"),
+    (2, 10.0, True, "Berthing Facilities"),
+    (2, 10.0, True, "Location Cars Notes"),
+    (2, 10.0, False, "No 2 Siding 6"),
+    (3, 14.0, False, "5.4.2 Platform Lengths"),
+    (3, 13.0, True, "SO500 TESTVILLE TO NOWHERE"),
+    (3, 12.0, True, "Testville"),
+    (3, 10.0, True, "Platform Direction Usable Length Notes"),
+    (3, 10.0, False, "1 \u2013 Up Main Up 164"),
+    (3, 10.0, False, "9 Both 269"),
+    (3, 10.0, False, "18 Both 254 to Signal TVC 497"),
+    (3, 10.0, False, "18 Both 318 to Signal TVC 499"),
+    (3, 10.0, False, "5"),
+    (3, 8.0, False, "# Both 433 International services only"),
+]
+
+
+def test_platform_and_siding_lengths_are_read_from_the_tpr():
+    from rstools.trackmap.lengths import parse_lines, road_length
+    found = {s.name: s for s in parse_lines(TPR_LINES)}
+    t = found["Testville"]
+    assert t.platforms == {"1": 164.0, "9": 269.0, "18": 318.0, "5": 433.0}
+    assert t.berths == {"Up No 1 Siding": 8, "Platform 9": 12, "Shed Road No 2": 10}      # not the footnote
+    assert found["Testville Wall Sidings"].berths == {"No 2 Siding": 6}
+    from rstools.trackmap.pdfmap import norm_place
+    table = {norm_place(n): s for n, s in found.items()}
+    p9 = road_length("Testville", "Testville", "9", table)
+    assert (p9.metres, p9.cars) == (269.0, 12)
+    assert road_length("Testville", "Testville Wall Siding", "S2", table).cars == 6
+    assert road_length("Testville", "Testville Up Siding", "1", table).cars == 8
+    assert road_length("Testville", "Testville Down Siding", "", table).cars is None      # not guessed
+
+
+def test_a_train_takes_its_true_share_of_its_platform_and_is_shown_when_too_long():
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.scene import Road, scene
+    road = Road(("TV", "1"), "Plat 1", [(200.0, 0.0), (0.0, 0.0)], extent=(0.0, 200.0), platform=True, metres=160.0)
+    s = [Stand(u, "377/4", "TV", "1", 0, 3600, "2A01", "2A02", ("A", "B"), i) for i, u in enumerate(("A", "B"))]
+    sc = scene(s, {("TV", "1"): road}, 60, {"377/4": 4}, metres={"377/4": 80.0})
+    (tr,) = sc.trains                                  # one train: one label for both units
+    assert [u.stand.unit for u in sc.units] == ["A", "B"] and not tr.over
+    assert abs(tr.a[0] - 199.0) < 0.1 and tr.b[0] < 1.1        # 160 m of a 160 m platform: all of it
+    three = s + [Stand("C", "377/4", "TV", "1", 0, 3600, "2A01", "2A02", ("A", "B", "C"), 2)]
+    long = scene(three, {("TV", "1"): road}, 60, {"377/4": 4}, metres={"377/4": 80.0})
+    assert any(t.over for t in long.trains) and "longer than the 160 m platform" in long.warnings[0]
+    through = Road(("TV", "1"), "Plat 1", [(0.0, 0.0), (400.0, 0.0)], guessed_end=True, extent=(100.0, 300.0),
+                   platform=True)
+    mid = scene(s[:1], {("TV", "1"): through}, 60, {"377/4": 4})
+    u = mid.units[0]
+    assert 100 < u.a[0] < u.b[0] < 300 and abs((u.a[0] + u.b[0]) / 2 - 200) < 2          # a through platform: middle
+    squeezed = scene(three, {("TV", "1"): Road(("TV", "1"), "Plat 1", [(0.0, 0.0), (40.0, 0.0)], platform=True)},
+                     60, {"377/4": 4})
+    assert max(u.b[0] for u in squeezed.units) <= 40.5      # no TPR length: never drawn off the platform
+
+
+def test_train_labels_give_headcodes_once_and_follow_the_toggles():
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.scene import TrainDraw, train_text
+    s = [Stand(u, "377/4", "TV", "1", 0, 3600, "2A01", "2A02", ("A", "B"), i) for i, u in enumerate(("BI1", "BI2"))]
+    tr = TrainDraw(("TV", "1"), s, (0, 0), (1, 0), 160.0, 8)
+    full = train_text(tr, {"headcodes": True, "diagrams": True, "types": True})
+    assert full == ["2A01 > 2A02", "377/4 BI1+BI2"]
+    assert train_text(tr, {"headcodes": False, "diagrams": False, "types": True}) == ["2x377/4"]
+    assert train_text(tr, {"length": True, "types": False}) == ["2A01 > 2A02", "8 cars"]
+    assert train_text(tr, {"headcodes": False, "diagrams": False, "types": False}) == []
+    night = [Stand("BI1", "377/4", "TV", "1", 0, 3600, "5A01", "", ("BI1",), 0, next_train="2B05", next_unit="BI7",
+                   next_time=5 * 3600 + 4 * 60)]
+    text = train_text(TrainDraw(("TV", "1"), night, (0, 0), (1, 0), 80.0, 4), {}, night=True)
+    assert text == ["5A01 > 2B05 05:04", "377/4 BI1>BI7"]
+
+
+def test_labels_are_placed_clear_of_each_other_and_of_the_trains():
+    from rstools.trackmap.scene import _overlap, place_labels
+    items = [((0.0, 100.0 + 12 * i), (200.0, 100.0 + 12 * i), 120.0, 24.0) for i in range(4)]   # tracks 12 px apart
+    bars = [(0.0, 97.0 + 12 * i, 200.0, 103.0 + 12 * i) for i in range(4)]
+    spots = place_labels(items, bars)
+    rects = [(x - 60, y - 12, x + 60, y + 12) for (x, y), _far in spots]
+    assert all(_overlap(a, b) == 0 for i, a in enumerate(rects) for b in rects[i + 1:])
+    assert all(_overlap(r, b) == 0 for r in rects for b in bars)
+
+
+def test_only_text_that_helps_planning_is_shown_on_the_map():
+    from rstools.trackmap.pdfmap import map_text, useful_label
+    for keep in ("WALL SIDING", "Plat 7", "PLATFORM 3", "DOWN MAIN", "Lovers Walk Depot", "Three Bridges"):
+        assert useful_label(keep), keep
+    for drop in ("T1280", "1844A", "50m32ch", "- 01293847756", "See 17", "Go to Page 62", "Sussex 18", "SO500",
+                 "Ext: 0330 085 75006 Int: 085 75006", "Pedestrian Access", "Grid Ref: 042 495", "1709pts at 26m",
+                 "CHAINAGE + 26m 47c", "Email Ian.Smith@example.com", "Phone Number"):
+        assert not useful_label(drop, "Sussex 25"), drop
+    assert map_text("NO. 2 Shed Road (12 CARS) 385yds") == "NO. 2 Shed Road (12 CARS)"
+
+
+def test_a_road_is_found_by_its_number_among_alike_labels():
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.scene import label_for
+    labels = [Label("NO. 2 Shed Road (12 CARS)", 0, 0), Label("NO. 3 Shed Road (12 CARS)", 0, 20)]
+    assert label_for(("LTLPSH", "S3"), "Littlehampton Shed", "Littlehampton", labels).text.startswith("NO. 3")
+    assert label_for(("LTLPSH", "S2"), "Littlehampton Shed", "Littlehampton", labels).text.startswith("NO. 2")
+
+
+def test_overnight_view_lists_each_units_next_working(world):
+    from rstools.trackmap.engine import _read_xml, night_stands
+    xml = _read_xml(str(world / "plan.xml"))
+    from rstools.trackmap.occupancy import END, place_locations
+    found = night_stands(xml, place_locations(xml.locations, "Brighton"), 0)
+    assert found and all(s.end == END for s in found)
+    assert any(s.next_unit and s.next_time >= 0 for s in found)

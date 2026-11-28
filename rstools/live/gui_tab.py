@@ -267,8 +267,9 @@ class LiveTab(ttk.Frame):
         self.top_cb.grid(row=0, column=2, padx=(4, 0))
         self.map_btn = ttk.Button(win, text="Track map view...", command=self._track_map)
         self.map_btn.grid(row=0, column=3, padx=(8, 0))
-        Tooltip(self.map_btn, "The units at a station or siding drawn on a track diagram, at any time of the day: "
-                              "drag the time, step train by train or play the day.")
+        Tooltip(self.map_btn, "The units at a station or siding drawn on a track diagram, through the day or berthed "
+                              "overnight with their next day's workings. Drop the track diagram and TPR PDFs and the "
+                              "Attune XML on its window, then pick the station.")
         self.full_btn.grid_remove()
         self.top_cb.grid_remove()
         Tooltip(self.pop_btn, "Show only the results (train list and details) in a window of their own "

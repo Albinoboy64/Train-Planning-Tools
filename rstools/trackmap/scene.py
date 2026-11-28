@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -11,6 +12,7 @@ from .occupancy import Stand, present
 from .pdfmap import Label, MapPage, Point, Track, name_codes, norm_place, place_variants
 
 CAR = 9.0                           # page points per car (the diagrams are not to scale: a 12-car platform ~110 pt)
+CAR_M = 20.4                        # metres per car, when the fleet data has no unit length
 NEAR = 30.0                         # a label names a track within this distance
 FAN = 70.0                          # ... and a siding label the roads of its fan of sidings within this
 
@@ -23,6 +25,21 @@ class Road:
     pts: List[Point]                # the track, from its stop end
     guessed_end: bool = False       # the stop end could not be told from the drawing
     depot: bool = False             # a depot: only how many units are there is shown, at pts[0]
+    extent: Tuple[float, float] = (0.0, 0.0)     # where trains stand along pts: the platform ((0, 0): all of it)
+    platform: bool = False          # a platform (else a siding or road)
+    metres: Optional[float] = None  # its usable length (TPR)
+    cars: Optional[int] = None      # the cars it can berth (TPR)
+    length_from: str = ""           # what the TPR calls it
+    spares: List[List[Point]] = field(default_factory=list)  # the other roads of a siding named without its road
+
+    @property
+    def capacity(self) -> Optional[float]:
+        """Its usable length in metres (TPR: a platform's length, or a siding's cars), None when not known."""
+        return self.metres or (self.cars * CAR_M if self.cars else None)
+
+    @property
+    def terminal(self) -> bool:
+        return not self.guessed_end and not self.depot
 
 
 @dataclass
@@ -31,12 +48,28 @@ class UnitDraw:
     a: Point                        # from (the end nearer the stop end) ...
     b: Point                        # ... to
     beyond: bool = False            # past the end of the track as drawn (longer than the road on the map)
+    path: List[Point] = field(default_factory=list)     # a to b along the track (round its curves)
+
+
+@dataclass
+class TrainDraw:
+    """The units standing together on a road as one train (arrived together, or there from the start of the day
+    and leaving together): one label for all of them."""
+    key: Tuple[str, str]
+    stands: List[Stand]
+    a: Point                        # from its end nearer the stop end ...
+    b: Point                        # ... to its other end
+    metres: float                   # its length
+    cars: int
+    over: bool = False              # longer than the platform or siding (TPR), or than it is drawn
+    path: List[Point] = field(default_factory=list)     # a to b along the track (round its curves)
 
 
 @dataclass
 class Scene:
     t: int
     units: List[UnitDraw] = field(default_factory=list)
+    trains: List[TrainDraw] = field(default_factory=list)
     unplaced: Dict[Tuple[str, str], List[Stand]] = field(default_factory=dict)   # not on this page / not matched
     counts: List[Tuple[str, Point, int]] = field(default_factory=list)          # depots: (name, where, units)
     warnings: List[str] = field(default_factory=list)
@@ -70,6 +103,66 @@ def _along(pts: Sequence[Point], dist: float) -> Point:
     return (b[0] + left * (b[0] - a[0]) / seg, b[1] + left * (b[1] - a[1]) / seg)
 
 
+def _project(pts: Sequence[Point], p: Point) -> Tuple[float, float]:
+    """(distance from the line, distance along it from its first point) of the point nearest p."""
+    best = (math.inf, 0.0)
+    done = 0.0
+    for a, b in zip(pts, pts[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L = dx * dx + dy * dy
+        u = 0.0 if L == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L))
+        d = math.dist(p, (a[0] + u * dx, a[1] + u * dy))
+        if d < best[0]:
+            best = (d, done + u * math.sqrt(L))
+        done += math.sqrt(L)
+    return best
+
+
+def platform_extent(pts: Sequence[Point], shapes: Sequence[Track], near: Point) -> Optional[Tuple[float, float]]:
+    """Where along the track (from pts[0]) the platform beside it runs: the platform drawing nearest the label (its
+    points within 18 pt of the track); None when the page draws no platform there."""
+    def gap(sh: Track) -> float:
+        xs, ys = [q[0] for q in sh.pts], [q[1] for q in sh.pts]
+        dx = max(min(xs) - near[0], 0.0, near[0] - max(xs))
+        dy = max(min(ys) - near[1], 0.0, near[1] - max(ys))
+        return math.hypot(dx, dy)
+    best: Optional[Tuple[float, float]] = None
+    for sh in sorted((sh for sh in shapes if gap(sh) <= 40), key=gap):
+        along = [a for d, a in (_project(pts, q) for q in sh.pts) if d <= 18]
+        if len(along) >= 2 and max(along) - min(along) >= 15:
+            best = (min(along), max(along))
+            break
+    return best
+
+
+def _diagonal(t: Track) -> bool:
+    """A track running across the others (a ladder or crossover between sidings), not along them."""
+    dx, dy = abs(t.pts[-1][0] - t.pts[0][0]), abs(t.pts[-1][1] - t.pts[0][1])
+    return dy > 0.35 * dx and dx > 0.35 * dy
+
+
+def _orient(track: Track, lines: Sequence[Track], here: Point) -> Tuple[List[Point], bool]:
+    """The track's points from its stop end (the end joining no other track), else from the end nearer `here`
+    (True: guessed)."""
+    end = _free_end(track, lines)
+    guessed = end is None
+    if end is None:
+        end = 0 if math.dist(track.pts[0], here) <= math.dist(track.pts[-1], here) else -1
+    return (list(track.pts) if end == 0 else list(reversed(track.pts))), guessed
+
+
+def _between(pts: Sequence[Point], start: float, stop: float) -> List[Point]:
+    """The line from `start` to `stop` along the track (from its first point), with its bends."""
+    out = [_along(pts, start)]
+    done = 0.0
+    for a, b in zip(pts, pts[1:]):
+        done += math.dist(a, b)
+        if start < done < stop:
+            out.append(b)
+    out.append(_along(pts, stop))
+    return out
+
+
 def _length(pts: Sequence[Point]) -> float:
     return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
 
@@ -88,7 +181,7 @@ def _free_end(track: Track, others: Sequence[Track]) -> Optional[int]:
 
 # --------------------------------------------------------------------------- matching the XML's roads to the map
 _PLAT = re.compile(r"^(?:p|plat|platform)\.?\s*(\d{1,2}|[a-z]\b)\s*([a-z]?)$", re.I)  # 'P1', 'Plat 7', 'Platform A'
-AREA = 260.0                        # a station's platform labels are within this distance of its name
+AREA = 340.0                        # a station's platform labels are within this distance of its name
 
 
 _ABBREV = {"sdg": "siding", "sdgs": "siding", "sidings": "siding", "dn": "down", "nth": "north", "sth": "south",
@@ -117,7 +210,7 @@ def anchor_of(page: MapPage, place: str, tiplocs: Sequence[str] = ()) -> Optiona
     variants = place_variants(place)
     best = None
     for lb, text in zip(page.labels, page.texts):
-        if text in variants or any(text == v + " station" for v in variants):
+        if text in variants or any(text in (v + " station", v + " stn") for v in variants):
             if best is None or lb.size > best.size:
                 best = lb
     return (best.x, best.y) if best is not None else None
@@ -143,12 +236,15 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
     want = [w for w in _words(norm_place(loc_name)) if w not in _words(base)]
     if not want:
         return None
+    number = re.findall(r"\d+", plat or "")[:1]     # road 'S3' of 'Littlehampton Shed': 'NO. 3 Shed Road'
     named = [(lb, set(_words(lb.text))) for lb in labels if not _PLAT.match(lb.text.strip())]
     if anchor is not None:
         named = [n for n in named if math.dist((n[0].x, n[0].y), anchor) <= 2 * AREA]
         named.sort(key=lambda n: math.dist((n[0].x, n[0].y), anchor))
-    for need in (want, [w for w in want if not any(c.isdigit() for c in w)]):    # 'Down Siding 2': 'DOWN SIDING'
-        if need:
+    tries = [want + number] if number and number[0] not in want else []
+    for need in tries + [want, [w for w in want if not any(c.isdigit() for c in w)]]:  # 'Down Siding 2': 'DOWN
+        if need:                                                                      # SIDING'
+
             hit = next((lb for lb, words in named if all(w in words for w in need)), None)   # every word of
             if hit is not None:                                                             # the name, never
                 return hit                                                                  # just 'siding'
@@ -185,6 +281,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     tracks = [t for t in page.tracks if t.kind in ("running", "siding") and t.length >= 20]
     lines = [t for t in page.tracks if t.kind in ("running", "siding", "points")]
     plat_labels = [lb for lb in page.labels if _PLAT.match(lb.text.strip())]
+    shapes = [t for t in page.tracks if t.kind == "platform"]
     anchor = anchor_of(page, place, tiplocs)
     out: Dict[Tuple[str, str], Road] = {}
     used: Dict[str, List[Track]] = {}               # a siding location's roads take its tracks in turn
@@ -203,13 +300,17 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         here = (lb.x, lb.y)
         found = sorted(((_nearest(t.pts, here), t) for t in tracks), key=lambda x: x[0][0])
         near: List[Tuple[float, Point, Track]] = [(d, q, t) for (d, q), t in found if d <= NEAR]
+        spare_tracks: List[Track] = []
         if lb not in plat_labels:                   # a siding or road by name: its own (green) tracks first, each
             sidings = [(d, q, t) for (d, q), t in found if d <= FAN and t.kind == "siding"]   # road of it on the
-            if sidings:                                                                     # next one
+            sidings.sort(key=lambda n: (_diagonal(n[2]), n[0]))      # next one; never the ladder joining them
+            if sidings:
                 taken = used.setdefault(lb.text, [])
                 free = [n for n in sidings if n[2] not in taken] or sidings
                 near = free + [n for n in near if n not in free]
                 taken.append(near[0][2])
+                if not re.search(r"\d", key[1] or ""):   # no road given: the units may stand on any road of it
+                    spare_tracks = [n[2] for n in free[1:] if not _diagonal(n[2])]
         if not near:
             continue
         pick = near[0]
@@ -220,19 +321,43 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             side = [n for n in near if (n[1][1] < lb.y) == above]
             pick = side[0] if side else pick
         track = pick[2]
-        end = _free_end(track, lines)
-        guessed = end is None
-        if end is None:                             # the end nearer the label
-            end = 0 if math.dist(track.pts[0], here) <= math.dist(track.pts[-1], here) else -1
-        pts = list(track.pts) if end == 0 else list(reversed(track.pts))
-        out[key] = Road(key, lb.text, pts, guessed)
+        pts, guessed = _orient(track, lines, here)
+        is_plat = lb in plat_labels
+        span = platform_extent(pts, shapes, here) if is_plat else None
+        if span is None and is_plat and guessed:    # a through line: the stretch beside its label
+            _d, mid = _project(pts, here)
+            span = (max(0.0, mid - 60), min(_length(pts), mid + 60))
+        out[key] = Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat,
+                        spares=[_orient(t, lines, here)[0] for t in spare_tracks if t is not track])
     return out
 
 
 # --------------------------------------------------------------------------- the picture at one time
+def unit_metres(s: Stand, cars: Dict[str, int], metres: Optional[Dict[str, float]] = None) -> float:
+    """A unit's length: the fleet data's, else its cars at 20.4 m (4 cars when not known)."""
+    return (metres or {}).get(s.fleet) or (cars.get(s.fleet) or 4) * CAR_M
+
+
+def _trains(group: Sequence[Stand]) -> List[List[Stand]]:
+    """The units on a road (in standing order) as trains: those that arrived on one train, or were there from the
+    start of the day and leave on one."""
+    out: List[List[Stand]] = []
+
+    def key(s: Stand):
+        return (s.start, s.arrived_as) if s.arrived_as else (-1, s.end, s.leaves_as)
+    for s in group:
+        if out and key(out[-1][0]) == key(s) and s.formation == out[-1][0].formation:
+            out[-1].append(s)
+        else:
+            out.append([s])
+    return out
+
+
 def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, cars: Dict[str, int],
-          car: float = CAR) -> Scene:
-    """Where each unit present at time t is drawn: along its road from the stop end, in the order units stand."""
+          car: float = CAR, metres: Optional[Dict[str, float]] = None) -> Scene:
+    """Where each unit present at time t is drawn: along its road from the stop end (a through platform: in the
+    middle of the platform), in the order units stand. With the road's length known (TPR), each unit takes its true
+    share of it; otherwise a car is `car` page points, squeezed so a train never runs off the drawn platform."""
     out = Scene(t)
     depot_units: Dict[Tuple[str, Point], int] = {}
     for key, group in present(stands, t).items():
@@ -245,15 +370,141 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
             spot = (road.label, road.pts[0])
             depot_units[spot] = depot_units.get(spot, 0) + len(group)
             continue
-        pos = 1.0                                   # a little clear of the buffer stop
-        length = _length(road.pts)
-        for s in group:
-            n = cars.get(s.fleet) or 4
-            a, b = _along(road.pts, pos), _along(road.pts, pos + n * car - 1.0)
-            out.units.append(UnitDraw(s, a, b, beyond=pos + n * car > length + 0.5))
-            pos += n * car
-        if pos > length + 0.5:
-            out.warnings.append(f"{road.label}: {sum(cars.get(s.fleet) or 4 for s in group)} cars - longer than "
-                                "the road as drawn (check the formation or the road)")
+        lanes = [road.pts] + ([] if road.platform else road.spares)
+        full = _length(road.pts)
+        lo, hi = road.extent if road.extent != (0.0, 0.0) else (0.0, full)
+        span = max(hi - lo, 1.0)
+        need = {id(s): unit_metres(s, cars, metres) for s in group}
+        total = sum(need.values())
+        cap = road.capacity
+        k = span / cap if cap else min(car / CAR_M, span / max(total / len(lanes), 1.0))  # page points per metre
+        if road.terminal:
+            first = 1.0 if lo < 25 else lo          # from the buffer stop
+        elif road.platform:
+            first = lo + max(0.0, (span - total * k) / 2)     # a through platform: in its middle
+        else:
+            first = lo + 1.0
+        over = bool(cap) and total > cap + 0.5 and len(lanes) == 1      # type: ignore[operator]
+        lane, pos = 0, first
+        for train in _trains(group):
+            m = sum(need[id(s)] for s in train)
+            if pos > first + 0.5 and lane + 1 < len(lanes) and pos + m * k > _length(lanes[lane]) + 0.5:
+                lane, pos = lane + 1, 1.0           # this road is full: the next road of the sidings
+            pts = lanes[lane]
+            at = pos
+            for s in train:
+                stop = pos + need[id(s)] * k - 1.0
+                end_of = (lo + span) if lane == 0 else _length(pts)
+                out.units.append(UnitDraw(s, _along(pts, pos), _along(pts, stop),
+                                          beyond=over and pos + need[id(s)] * k > end_of + 0.5,
+                                          path=_between(pts, pos, stop)))
+                pos += need[id(s)] * k
+            n = sum(cars.get(s.fleet) or 4 for s in train)
+            out.trains.append(TrainDraw(key, train, _along(pts, at), _along(pts, pos - 1.0), m, n, over,
+                                        path=_between(pts, at, pos - 1.0)))
+        if over:
+            n_all = sum(cars.get(s.fleet) or 4 for s in group)
+            room = f"{road.metres:.0f} m platform" if road.metres else f"{road.cars}-car road"
+            out.warnings.append(f"{road.label}: {n_all} cars ({total:.0f} m) - longer than the {room} (TPR)")
     out.counts = [(name, where, n) for (name, where), n in sorted(depot_units.items())]
+    return out
+
+
+# --------------------------------------------------------------------------- what is written beside each train
+def train_text(tr: TrainDraw, show: Dict[str, bool], clock=None, night: bool = False) -> List[str]:
+    """The lines written beside a train: its headcodes once for the whole formation (arrived as > leaves as, or the
+    next day's working when berthed overnight), then its units ('377/4 BI19 + 377/4 BI20') or only its length
+    ('8 cars'). `show`: headcodes, diagrams, types, times, length (the train's length only, not its units)."""
+    def hhmm(x: int) -> str:
+        return clock(x) if clock else f"{x // 3600 % 24:02d}:{x % 3600 // 60:02d}"
+    first = tr.stands[0]
+    lines: List[str] = []
+    night = night or any(s.next_train or s.next_unit for s in tr.stands)
+    if show.get("headcodes", True):
+        outs = list(dict.fromkeys((s.next_train or s.next_unit) if night else s.leaves_as for s in tr.stands
+                                  if ((s.next_train or s.next_unit) if night else s.leaves_as)))
+        came = first.arrived_as or ("" if night else "start")
+        went = "/".join(outs) or ("?" if night else "end")
+        if night:
+            when = list(dict.fromkeys(hhmm(s.next_time) + (f" {s.next_day}" if s.next_day else "")
+                                      for s in tr.stands if s.next_time >= 0))
+            lines.append(f"{came} > {went}" + (f" {'/'.join(when)}" if show.get("times", True) and when else ""))
+        else:
+            text = f"{came} > {went}"
+            if show.get("times", False):
+                text += f"  {hhmm(first.start) if first.arrived_as else '..'}-" \
+                        f"{hhmm(max(s.end for s in tr.stands)) if outs else '..'}"
+            lines.append(text)
+    if show.get("length", False):
+        types = Counter(s.fleet for s in tr.stands)
+        kinds = " + ".join((f"{n}x" if n > 1 else "") + f for f, n in types.items()) if show.get("types", True) \
+            else ""
+        lines.append(f"{tr.cars} cars" + (f" ({kinds})" if kinds else ""))
+    else:
+        runs: List[Tuple[str, List[str]]] = []     # units of one type together: '377/4 BI141+BI142'
+        for s in tr.stands:
+            diag = s.unit + (f">{s.next_unit}" if night and s.next_unit and s.next_unit != s.unit else "")
+            fleet = s.fleet if show.get("types", True) else ""
+            if runs and runs[-1][0] == fleet:
+                runs[-1][1].append(diag)
+            else:
+                runs.append((fleet, [diag]))
+        parts = []
+        for fleet, diags in runs:
+            if show.get("diagrams", True):
+                parts.append((fleet + " " if fleet else "") + "+".join(diags))
+            elif fleet:
+                parts.append(fleet if len(diags) == 1 else f"{len(diags)}x{fleet}")
+        if parts:
+            lines.append(" + ".join(parts))
+    return lines
+
+
+Rect = Tuple[float, float, float, float]
+
+
+def _overlap(a: Rect, b: Rect) -> float:
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    return w * h if w > 0 and h > 0 else 0.0
+
+
+def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: Sequence[Rect] = (),
+                 bounds: Optional[Rect] = None) -> List[Tuple[Point, bool]]:
+    """Where to write each train's label (on screen): beside the train, above or below it and further out until it
+    overlaps no label already placed nor any train; when nowhere is clear, the least crowded place, with a line
+    back to the train (True). `items`: (train's one end, other end, label width, height) in screen pixels."""
+    placed: List[Rect] = []
+    out: List[Tuple[Point, bool]] = []
+    for a, b, w, h in items:
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        L = math.dist(a, b) or 1.0
+        ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        nx, ny = -uy, ux
+        if ny > 0 or (ny == 0 and nx > 0):
+            nx, ny = -nx, -ny                       # 'above' first
+        cands = []
+        for gap in (6.0, 40.0):                     # past the train's far end, along its road (a terminus)
+            d = gap + abs(ux) * w / 2 + abs(uy) * h / 2
+            cands.append(((b[0] + ux * d, b[1] + uy * d), gap > 6))
+        for off in (7, 20, 34, 50, 68):
+            for sign in (1, -1):
+                for slide in (0.0, -0.3, 0.3):
+                    d = off + abs(nx) * w / 2 + abs(ny) * h / 2
+                    cx = mx + sign * nx * d + slide * L * ux
+                    cy = my + sign * ny * d + slide * L * uy
+                    cands.append(((cx, cy), off >= 34))
+        best, best_cost = cands[0], math.inf
+        for (cx, cy), far in cands:
+            r = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            cost = sum(_overlap(r, o) for o in placed) * 3 + sum(_overlap(r, o) for o in obstacles)
+            if bounds is not None and (r[0] < bounds[0] or r[1] < bounds[1] or r[2] > bounds[2] or r[3] > bounds[3]):
+                cost += w * h * 0.5
+            if cost < best_cost - 1e-6:
+                best, best_cost = ((cx, cy), far), cost
+                if cost == 0:
+                    break
+        (cx, cy), far = best
+        placed.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+        out.append(((cx, cy), far))
     return out

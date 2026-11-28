@@ -27,6 +27,10 @@ class Stand:
     order: int = 0                  # its place in that formation (0 = front)
     passing: bool = False           # a call in the middle of a train's journey (not standing between trains)
     was: str = ""                   # the diagram it arrived on, when it then forms another (BI1 -> BI10)
+    next_train: str = ""            # berthed overnight: the train it leaves as the next day ...
+    next_unit: str = ""             # ... the diagram it then works ...
+    next_time: int = -1             # ... when (seconds from that day's midnight) ...
+    next_day: str = ""              # ... and the day, when not the next one ('Mon')
 
     def at(self, t: int) -> bool:
         return self.start <= t < self.end
@@ -133,7 +137,7 @@ def present(all_stands: Sequence[Stand], t: int) -> Dict[Tuple[str, str], List[S
 # Gullet Road'), not a station of its own ('Streatham Common', 'Luton Airport Parkway')
 _PART = re.compile(r"\b(?:sidings?|sdgs?|yard|yd|depot|t&rsmd|tmd|e\.?m\.?u\.?d|emud|traincare|shed|carriage|c\.?h\.?s|"
                    r"chs|roads?|rd|reception|loop|bay|headshunt|neck|dock|stabling|wash|cet|fuel|stops?|"
-                   r"platforms?|dn|up|down|north|south|east|west|nth|sth|[a-z]?\d+[a-z]?)\b", re.I)
+                   r"platforms?|[a-z]?\d+[a-z]?)\b", re.I)       # not 'North' alone: Cambridge North is a station
 _NOT_STAND = (" jn", "junction", "signal", " sig ")
 
 

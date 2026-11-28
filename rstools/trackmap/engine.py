@@ -13,7 +13,7 @@ from rstools.days import DAY_NAMES
 
 from .occupancy import END, Stand, place_locations, stands
 from .pdfmap import MapPage, TrackMapError, load_map
-from .scene import _PLAT, Road, Scene, match_roads, scene
+from .scene import Road, Scene, anchor_of, match_roads, scene
 
 
 @dataclass
@@ -26,13 +26,32 @@ class View:
     roads: Dict[Tuple[str, str], Road]
     cars: Dict[str, int]
     warnings: List[str] = field(default_factory=list)
+    metres: Dict[str, float] = field(default_factory=dict)      # fleet -> unit length
+    night: bool = False                 # overnight berthing: the units berthed after the day's last train
+    map_name: str = ""
 
     def at(self, t: int) -> Scene:
-        return scene(self.stands, self.roads, t, self.cars)
+        return scene(self.stands, self.roads, NIGHT if self.night else t, self.cars, metres=self.metres)
 
     def events(self) -> List[int]:
         """Every time something arrives or leaves (for stepping train by train)."""
         return sorted({s.start for s in self.stands} | {s.end for s in self.stands if s.end < END})
+
+    def focus(self, margin: float = 90.0) -> Optional[Tuple[float, float, float, float]]:
+        """The part of the page worth showing: the place's platforms and roads (and where it is named), with a
+        margin; None when nothing of it is on the page."""
+        pts = [p for r in self.roads.values() for p in (r.pts if not r.depot else r.pts[:1])]
+        if not pts:
+            return None
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        x0, y0, x1, y1 = min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin
+        w, h = max(x1 - x0, 360.0), max(y1 - y0, 220.0)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        return (max(0.0, cx - w / 2), max(0.0, cy - h / 2), min(self.page.width, cx + w / 2),
+                min(self.page.height, cy + h / 2))
+
+
+NIGHT = END - 60                        # the overnight picture: just before the end of the day shown (05:59)
 
 
 def _read_xml(path: str):
@@ -84,9 +103,62 @@ def depot_locations(names: Dict[str, str]) -> Dict[str, str]:
     return {t: dep.depot_of(t) for t in sorted(names) if dep.depot_of(t)}
 
 
-def build(map_name: str, page_index: int, xml_path: str, place: str, day: int) -> View:
+def night_stands(xml, locs: Sequence[str], day: int) -> List[Stand]:
+    """The units berthed overnight at these locations after `day`'s diagrams (0 = Monday): each with the train it
+    arrived on and the working it leaves on next (Attune's next-day notes, as on the berthing charts)."""
+    from rstools.berthing.stays import _NOTE, build as stays_of
+    want = set(locs)
+    out: List[Stand] = []
+    by_key: Dict[str, list] = {}
+    for d in xml.diagrams:
+        by_key.setdefault(d.key, []).append(d)
+    for st in stays_of([xml]).stays:
+        if st.loc not in want or (st.fleet or "").upper() == "MAINT":
+            continue
+        if (day - st.first_night) % 7 >= st.nights:
+            continue                            # not berthed that night
+        form = tuple(st.arrive.coupled) or (st.unit,)
+        dep = st.depart
+        next_day = ""
+        if dep is not None and dep.day != (day + 1) % 7:
+            next_day = DAY_NAMES[dep.day][:3]
+        nxt_train, nxt_unit, nxt_time = (dep.train, dep.unit, dep.time) if dep else ("", "", -1)
+        if dep is None:                             # the next day's diagrams are not in the XML: its note says
+            mine = next((d for d in by_key.get(st.unit, []) if st.first_night in d.days), None)   # what and when
+            note = next((m for m in (_NOTE.match(n) for n in (getattr(mine, "notes", None) or [])) if m), None)
+            if note is not None:
+                nxt_unit = note.group(1) + note.group(2)
+                nxt_time = int(note.group(3)) * 3600 + int(note.group(4)) * 60
+                same = next((d for d in by_key.get(nxt_unit, []) if d.moves and abs(
+                    d.moves[0].dep % 86400 - nxt_time) <= 120 and d.moves[0].origin == st.loc), None)
+                nxt_train = same.moves[0].train if same is not None else ""      # its headcode on another day
+                days = note.group(5)
+                if days:
+                    from rstools.days import days_of_code
+                    run = days_of_code(days)
+                    if run and (day + 1) % 7 not in run:
+                        next_day = DAY_NAMES[min(run, key=lambda x: (x - day - 1) % 7)][:3]
+        out.append(Stand(st.unit, st.fleet, st.loc, st.plat, st.arrive.time if st.first_night == day else 0, END,
+                         st.arrive.train, "", form, form.index(st.unit) if st.unit in form else 0,
+                         next_train=nxt_train, next_unit=nxt_unit, next_time=nxt_time, next_day=next_day))
+    out.sort(key=lambda s: (s.loc, s.plat, s.start, s.order))
+    return out
+
+
+def _fleet() -> Tuple[Dict[str, int], Dict[str, float]]:
+    from rstools.statspack.fleet import FleetTable
+    rows = FleetTable.load().rows
+    return {r.cls: r.cars for r in rows if r.cars}, {r.cls: r.length for r in rows if r.length}
+
+
+def _stands_for(xml, locs: Sequence[str], day: int, night: bool) -> List[Stand]:
+    return night_stands(xml, locs, day) if night else stands(xml, locs, day)
+
+
+def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, night: bool = False) -> View:
     """The view of `place` (a station or siding name, e.g. 'Brighton') on page `page_index` of the kept map, from the
-    XML's diagrams running on `day` (0 = Monday)."""
+    XML's diagrams running on `day` (0 = Monday) - through the day, or (night) the units berthed overnight after it."""
+    from .lengths import road_length, stored
     pages = load_map(map_name)
     page = next((p for p in pages if p.index == page_index), None)
     if page is None:
@@ -97,13 +169,17 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int) -
     locs = place_locations(xml.locations, place)
     if not locs:
         raise TrackMapError(f"'{place}' is not a location in {os.path.basename(xml_path)}.")
-    found = stands(xml, locs, day)
+    found = _stands_for(xml, locs, day, night)
     keys = sorted({(s.loc, s.plat) for s in found})
     names = {tip: xml.locations.get(tip, tip) for tip in locs}
     depots = depot_locations(names)
     roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots)
-    from rstools.statspack.fleet import FleetTable
-    cars = {r.cls: r.cars for r in FleetTable.load().rows if r.cars}
+    table = stored()
+    for r in roads.values():
+        if not r.depot:
+            got = road_length(place, names.get(r.key[0], r.key[0]), r.key[1], table)
+            r.metres, r.cars, r.length_from = got.metres, got.cars, got.source
+    cars, metres = _fleet()
     warnings = []
     missing = sorted({s.fleet for s in found if s.fleet not in cars})
     if missing:
@@ -115,12 +191,64 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int) -
     if depots:
         warnings.append("Depots show only how many units are there: "
                         + ", ".join(sorted(set(depots.values()))))
-    guessed = sorted(r.label for r in roads.values()        # a platform's label is at its stop end; a siding's
-                     if r.guessed_end and not r.depot and not _PLAT.match(r.label.strip()))   # may not be
-    if guessed:
-        warnings.append("Units are drawn from the end of the track nearest its label (the buffer stop could not be "
-                        "told from the drawing): " + ", ".join(dict.fromkeys(guessed)))
-    return View(page, place, day, names, found, roads, cars, warnings)
+    if night and not found:
+        warnings.append(f"No unit is berthed at {place} overnight after {DAY_NAMES[day]}'s diagrams.")
+    if night and any(not s.next_unit for s in found):
+        warnings.append("The XML does not say what some units work next (no next-day note): shown as '?'.")
+    return View(page, place, day, names, found, roads, cars, warnings, metres, night, map_name)
+
+
+def places_in(xml_path: str, day: int) -> List[Tuple[str, int]]:
+    """The places units stand at on `day`, as (name, unit stands between trains), busiest first; places only
+    called at on the way come last."""
+    if not os.path.isfile(xml_path):
+        raise TrackMapError(f"This file could not be found: {xml_path}")
+    xml = _read_xml(xml_path)
+    found = stands(xml, list(xml.locations), day)
+    places = _places(xml.locations, sorted({s.loc for s in found}))
+    count: Counter = Counter()
+    for head, tips in places.items():
+        mine = set(tips)
+        count[head] = sum(1 for s in found if s.loc in mine and not s.passing)
+    return sorted(((p, n) for p, n in count.items()), key=lambda x: (-x[1], x[0]))
+
+
+def best_pages(map_name: str, place: str, xml_path: str, day: int,
+               night: bool = False) -> List[Tuple[str, MapPage, int, int]]:
+    """The pages that may show a place, as (map, page, platforms and roads found on it, of those used), the page
+    showing most of them first."""
+    from .pdfmap import page_rank, stored_maps
+    names = stored_maps() if map_name == ALL_MAPS else [map_name]
+    if not names:
+        raise TrackMapError("No track map has been added yet: drop the route's track diagram PDF on this window "
+                            "(or Add PDFs...).")
+    xml = _read_xml(xml_path)
+    locs = place_locations(xml.locations, place)
+    if not locs:
+        raise TrackMapError(f"'{place}' is not a location in {os.path.basename(xml_path)}.")
+    found = _stands_for(xml, locs, day, night)
+    keys = sorted({(s.loc, s.plat) for s in found})
+    lnames = {t: xml.locations.get(t, t) for t in locs}
+    depots = depot_locations(lnames)
+    ranked: List[Tuple[float, str, MapPage]] = []
+    for n in names:
+        pages = load_map(n)
+        ranks = [page_rank(p, place, locs) for p in pages]
+        for i, (p, r) in enumerate(zip(pages, ranks)):
+            if r < 9:
+                ranked.append((r, n, p))
+            elif any(0 <= j < len(pages) and ranks[j] <= 1 and len(p.tracks) >= 4 for j in (i - 1, i + 1)):
+                ranked.append((1.5, n, p))          # the next page of the station's own ('Go to Cambridge
+    ranked.sort(key=lambda x: (x[0], x[1], x[2].index))     # Sidings'): its sidings may be there
+    out = []
+    score = {}
+    for i, (_r, n, p) in enumerate(ranked):
+        got = len(match_roads(p, keys, lnames, place, tiplocs=locs, depots=depots)) if i < 12 else 0
+        out.append((n, p, got, len(keys)))
+        named = anchor_of(p, place, locs) is not None   # a page naming the place itself beats one that only has
+        score[id(p)] = got * (2 if named else 1)        # its 'P 5' (another station's) and 'Down Brighton'
+    out.sort(key=lambda x: -score[id(x[1])])        # stable: the rank breaks ties
+    return out
 
 
 def clock(t: int) -> str:
@@ -176,7 +304,8 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
     xml = _read_xml(xml_path)
     maps = {n: load_map(n) for n in (stored_maps() if map_name == ALL_MAPS else [map_name])}
     if not maps:
-        raise TrackMapError("No track map has been added yet (Add track map PDF...).")
+        raise TrackMapError("No track map has been added yet: drop the route's track diagram PDF on this window "
+                            "(or Add PDFs...).")
     found = [s for s in stands(xml, list(xml.locations), day) if not s.passing]    # standing between trains
     used = sorted({s.loc for s in found})
     places = _places(xml.locations, used)
@@ -229,3 +358,22 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     ws.freeze_panes = "A2"
     save_output(lambda: save_workbook(wb, path), path, TrackMapError)
     return path
+
+
+def add_pdf(path: str) -> str:
+    """Add a dropped or chosen PDF: a Timetable Planning Rules PDF gives its platform and siding lengths, any other is
+    read as a track diagram. What was added, in words."""
+    from rstools.isolate import run
+    from .lengths import import_tpr, is_tpr
+    from .pdfmap import import_map
+    name = os.path.basename(path)
+    if not path.lower().endswith(".pdf"):
+        raise TrackMapError(f"'{name}' is not a PDF.")
+    try:
+        tpr = bool(run(is_tpr, path, name=name))
+    except Exception:                                # unreadable: import_map says why
+        tpr = False
+    if tpr:
+        from rstools.naming import plural
+        return f"{name}: platform and siding lengths for {plural(import_tpr(path), 'station')}"
+    return f"{name}: track map '{import_map(path)}'"

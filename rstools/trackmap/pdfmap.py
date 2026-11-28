@@ -26,6 +26,7 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (109, 110, 112): "running",
     (90, 92, 93): "running",         # running lines (dark grey)
     (99, 188, 70): "siding",         # sidings and depot roads (green) - also signal symbols, told apart by length
+    (132, 194, 120): "siding",       # sidings and shed roads (light green, e.g. Littlehampton)
     (199, 46, 31): "points",         # crossovers and points (red)
     (166, 70, 154): "platform",      # platform edges (purple)
 }
@@ -108,14 +109,17 @@ def _colour(get, raw):
     return (r.value, g.value, b.value) if get(raw, *(ctypes.byref(v) for v in (r, g, b, a))) else None
 
 
-def _thick_kind(stroke, width: float, length: float) -> Optional[str]:
+def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Optional[str]:
     """Track in the strip-diagram books (East Midlands, LNE, Anglia): thick strokes, coloured by track circuit or
-    direction. Thick black lines are crossovers when short, the frames of the strips when long."""
+    direction. Thick black lines are crossovers when short, the frames of the strips when long - but dashed, sidings
+    (Cambridge's)."""
     if stroke is None or width < 1.8 or length < MIN_TRACK:
         return None
     r, g, b = stroke
     if min(r, g, b) > 235:
         return None                            # white
+    if dashed and max(r, g, b) < 70:
+        return "siding"
     if max(r, g, b) < 70:
         return "points" if length < 120 else None
     if abs(r - g) < 12 and abs(g - b) < 12:
@@ -213,7 +217,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     bands.append({"kind": band[0], "pts": band[1]})
                 continue
             if not kind:
-                kind = _thick_kind(stroke, lw.value, length)
+                kind = _thick_kind(stroke, lw.value, length, R.FPDFPageObj_GetDashCount(raw) > 0)
                 if not kind:
                     continue
             if fill and not stroke:
@@ -237,6 +241,8 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     continue
                 if not any(t["kind"] == b["kind"] and _same_line(t["pts"], b["pts"]) for t in tracks):
                     tracks.append(b)
+            for x0, y0, x1, y1 in blocks:     # the platforms, as the other books' platform edges
+                tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
             for lb in labels:
                 if re.fullmatch(r"\d{1,2}[a-zA-Z]?", lb["text"]) and any(
                         x0 - 1 <= lb["x"] <= x1 + 1 and y0 - 1 <= lb["y"] <= y1 + 1 for x0, y0, x1, y1 in blocks):
@@ -464,6 +470,57 @@ def find_pages(pages: List[MapPage], place: str, tiplocs: Sequence[str] = ()) ->
     """The pages a place is on (by a label naming it, or its TIPLOC code), the page where it is a heading first."""
     ranked = [(page_rank(p, place, tiplocs), p) for p in pages]
     return [p for r, p in sorted(((r, p) for r, p in ranked if r < 9), key=lambda x: (x[0], x[1].index))]
+
+
+# --------------------------------------------------------------------------- the text worth showing on the map
+_JUNK = re.compile(
+    r"@|https?:|www\.|\bext\s*:|\bint\s*:|\b0\d{3,4}\s?\d{3}\s?\d{3,4}\b|\.co\.uk|\bphone\b|\btel\b|"
+    r"\bcontact\b|\bemail\b|\bpage\b|\bsee\s+\d|\bgo to\b|pts\b|\byards\b|\btunnel\b|\bviaduct\b|\bcrossing\b|"
+    r"\bwhite light\b|^sub$|\bponderosa\b|\bbridge\s+\d|\bpedestrian\b|\bgrid ref|\bwarning\b|\bclearance\b|"
+    r"\bfootbridge\b|\bfb\b|\briver\b|\bdanger\b|\btrack circuits?\b|\bchange of\b|\belr\b|\b[A-Z]{2,4}\d\s*[-:]\s*\d|"
+    r"\bcdr\b|\bcdr-|^[AB]\d{2,4}\b|\bLC\b|\blevel crossing\b|\bculvert\b|\bunderpass\b|\baccess\b|"
+    r"\bdate\b|\bedition|\bupdated\b|\bproduced\b|\bversion\b|\bform\b|\bnote:|\bdrawing\b|\bpost code\b|"
+    r"\b\d+\s*m\b\s*\.?\s*\d+\s*(?:c|ch|y)\b|\d+m\.?\d+(?:ch|c|y)\b|\bchainage\b|\bmileages?\b|\byds\b|"
+    r"\b\d+(?:\.\d+)?ch\b|\bpoints?\b|\bpts\b|\btcods\b|\bsignal(?:s|ler|ling)?\b|\brelay\b|\bhut\b|\broom\b|"
+    r"\bsub-?station\b|\belectrified\b|\bnon[- ]elec|\baxle\b|\btripwire\b|\blobby\b|\brrv\b|\blor\s*:|\belr\s*:|"
+    r"\blimit of\b|\bpanel\b|\bvehicle access\b|\bcontrolled\b|\bprocess applies\b|\bauto(?:matic)?\b|"
+    r"\binternal\b|\bofficial\b|\bcopyright\b|\bproperty of\b|\bnetwork rail\b|\bsb\b|\broc\b|\basc\b|"
+    r"\bdiagram\b|\bpermission\b|\buncontrolled\b|\bfeedback\b|\bstructure\b|\bbridge no\b|\bisolation\b|"
+    r"\boverhead\b|\bole\b|\bneutral section\b|\bconductor rail\b|\bgap\b|\btrap\b|\bcatch\b|\bderailer\b|"
+    r"\bwhere fitted\b|\.\s?\.\s?\.|\btbroc\b|\bx?td\b|^[A-Z][a-z]+ [ivx]+$|\bunder\s+\w+\s+control\b|"
+    r"^\W*to\W*$|^\W*from\W*$", re.I)
+_CODE = re.compile(r"^[*#]?[A-Z]{0,4}\s?\d{1,5}[A-Za-z]{0,3}(?:\s*[&/,]\s*[A-Z]{0,4}\d{1,5}[A-Za-z]{0,3})*\W*$|"
+                   r"^[A-Z]{2}\d{3}[A-Z]?$|^[A-Z]{1,3}$|^[\d\s.,:;()+-]+$|^\d{5}\s*:")
+
+
+_TAIL = re.compile(r"\s*\b\d+\s*(?:yds|yards|y)\b\.?|\s*\b\d+\s*m\s*\.?\s*\d+\s*(?:ch|c)\b\.?", re.I)
+
+
+def map_text(text: str) -> str:
+    """A label as shown: without the yardages and mileages written after a road's name ('NO. 2 Shed Road (12 CARS)
+    385yds' -> 'NO. 2 Shed Road (12 CARS)')."""
+    return " ".join(_TAIL.sub("", text or "").split())
+
+
+def useful_label(text: str, title: str = "") -> bool:
+    """Whether a label helps planning (a station, platform, siding, depot or line name) rather than being signal
+    numbers, mileages, page references, phone numbers, notes and the publisher's own text."""
+    t = map_text(text)
+    if not t or t == title:
+        return False
+    if re.match(r"^(?:p|plat|platform)\.?\s*\d{1,2}[a-z]?$", t, re.I):
+        return True                                 # a platform
+    if len(t) > 36 or _CODE.match(t) or _JUNK.search(t):
+        return False
+    if re.fullmatch(r"[A-Za-z][A-Za-z ]*\s\d+[A-Za-z]?", t) and t.split()[0].istitle() and len(t.split()) == 2 \
+            and t.split()[1].isdigit():
+        return False                                # another page's title ('Sussex 18')
+    letters = re.findall(r"[A-Za-z]{3,}", t)
+    if not letters:
+        return False
+    if t[0].islower():
+        return False                                # the middle of a note broken over lines
+    return True
 
 
 def page_by_title(pages: List[MapPage], title: str) -> Optional[MapPage]:

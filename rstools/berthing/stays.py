@@ -31,6 +31,7 @@ class End:
     group: Tuple[int, str]      # (XML, trainKey): units on the same train share it
     coupled: List[str]          # the units on that train, front first ([] for a unit on its own)
     rp: bool = False            # leaves as the rear portion of a unit that moved in that day
+    unit: str = ""              # the diagram (departure: the one the unit works next)
 
 
 @dataclass
@@ -137,6 +138,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
                 if fm.origin != loc:
                     elsewhere += 1
                 depart.rp = _moved_in_front(best, nday, nxt.key, fm)
+                depart.unit = nxt.key
                 break
             at, notes = nday, nxt.notes
             if nights >= 7:

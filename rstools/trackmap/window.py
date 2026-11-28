@@ -1,23 +1,35 @@
-"""The track map view window: a track diagram page with the units standing at a station or siding drawn on it, and a
-time slider (drag it, step train by train, or play the day). Reading and matching are in rstools.trackmap.engine;
-this only draws."""
+"""The track map view window: a track diagram page with the units standing at a station or siding drawn on it, through
+the day (drag the time slider, step train by train or play the day) or berthed overnight with their next day's
+workings. Reading and matching are in rstools.trackmap.engine and placing the labels in rstools.trackmap.scene; this
+only draws.
+
+How it is used: drop the route's track diagram PDFs (and its Timetable Planning Rules, for platform and siding lengths)
+and the Attune XML anywhere on the window, then pick a station or siding: the page showing most of it is found and
+drawn by itself."""
 from __future__ import annotations
 
 import os
 import queue
 import threading
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools.branding import APP_NAME
 from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
-COLOURS = {"running": "#5A5A6E", "siding": "#63BC46", "points": "#C72E1F", "platform": "#A6469A"}
-UNIT = "#1E6EDC"
-LONG = "#DC3C3C"
+COLOURS = {"running": "#6E6E80", "siding": "#5DAA45", "points": "#C0504D", "platform": "#A6469A"}
+UNIT = ("#1E6EDC", "#5B9BF0")                    # units of one train, alternately
+OVER = "#D83A3A"
+PICKED = "#F08C00"
+TEXT = "#14213D"
+MAP_TEXT = "#8A8A8A"
 SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
+SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
+        ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False))
+DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
 _OPEN: dict = {}
 
 
@@ -35,70 +47,130 @@ def open_view(app) -> "TrackMapWindow":
     return win
 
 
+def _trains_of(group, cars: Dict[str, int]):
+    """Units not on the page as trains, for listing (no position)."""
+    from .scene import TrainDraw, _trains
+    return [TrainDraw(("", ""), t, (0.0, 0.0), (0.0, 0.0), 0.0, sum(cars.get(s.fleet) or 4 for s in t))
+            for t in _trains(group)]
+
+
+def _opts(app):
+    return getattr(app, "opts", None)
+
+
 class TrackMapWindow(tk.Toplevel):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
         self.title(TITLE)
-        self.geometry("1280x820")
+        self.geometry("1320x860")
+        self.minsize(900, 600)
         self.q: "queue.Queue" = queue.Queue()
         self.view = None
         self.t = 8 * 3600
         self.playing = False
-        self.scale_k = 1.0
-        self.items: dict = {}
+        self.k = 1.0                                 # screen pixels per page point
+        self.ox = self.oy = 0.0                      # page point at the canvas's top left
+        self._req = 0                                # the latest show request (older answers are dropped)
+        self._places: List[str] = []
+        self._pages: List[Tuple[Tuple[str, int], str]] = []
+        self._picked: Optional[int] = None           # the train clicked
+        self._scene = None
+        self._xml_job = None
+        self._drag = None
+        self._fitted = False
+        self._alltext = None
+        self.font = tkfont.Font(family="Segoe UI", size=8)
+        self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
+        self.map_font = tkfont.Font(family="Segoe UI", size=7)
         self._build()
         self._fill_maps()
         self.protocol("WM_DELETE_WINDOW", self._close)
+        self._enable_drops()
+        opts = _opts(app)
+        xml = getattr(opts, "trackmap_xml", "") if opts else ""
+        if xml and os.path.isfile(xml):
+            self.place_var.set(getattr(opts, "trackmap_place", ""))
+            self.xml_var.set(xml)                    # (its places are read by the trace, then the place shown)
+        self.after(50, self._hint)
         self.after(100, self._poll)
 
     # ------------------------------------------------------------------ layout
     def _build(self):
-        top = ttk.Frame(self, padding=(10, 8, 10, 4))
+        top = ttk.Frame(self, padding=(10, 8, 10, 2))
         top.pack(fill="x")
-        ttk.Label(top, text="Track map:").grid(row=0, column=0, sticky="w")
-        self.map_var = tk.StringVar()
-        self.map_box = ttk.Combobox(top, textvariable=self.map_var, state="readonly", width=40)
-        self.map_box.grid(row=0, column=1, sticky="w", padx=4)
-        ttk.Button(top, text="Add track map PDF...", command=self._add_map).grid(row=0, column=2, padx=4)
-        ttk.Label(top, text="Attune XML:").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(top, text="Attune XML:").grid(row=0, column=0, sticky="w")
         self.xml_var = tk.StringVar()
-        ttk.Entry(top, textvariable=self.xml_var, width=60).grid(row=1, column=1, columnspan=2, sticky="we", padx=4,
-                                                                 pady=(4, 0))
-        ttk.Button(top, text="Browse...", command=self._browse_xml).grid(row=1, column=3, pady=(4, 0))
-        ttk.Label(top, text="Station or siding:").grid(row=2, column=0, sticky="w", pady=(4, 0))
-        self.place_var = tk.StringVar(value="Brighton")
-        ttk.Entry(top, textvariable=self.place_var, width=24).grid(row=2, column=1, sticky="w", padx=4, pady=(4, 0))
-        ttk.Label(top, text="Page:").grid(row=2, column=2, sticky="e", pady=(4, 0))
-        self.page_var = tk.StringVar()
-        self.page_box = ttk.Combobox(top, textvariable=self.page_var, state="readonly", width=30)
-        self.page_box.grid(row=2, column=3, sticky="w", padx=4, pady=(4, 0))
-        ttk.Button(top, text="Find pages", command=self._find_pages).grid(row=2, column=4, padx=4, pady=(4, 0))
-        ttk.Label(top, text="Day:").grid(row=3, column=0, sticky="w", pady=(4, 0))
-        self.day_var = tk.StringVar(value="")
-        ttk.Combobox(top, textvariable=self.day_var, values=["(busiest)"] + list(DAY_NAMES), state="readonly",
-                     width=12).grid(row=3, column=1, sticky="w", padx=4, pady=(4, 0))
-        self.show_btn = ttk.Button(top, text="Show", style="Run.TButton", command=self._show)
-        self.show_btn.grid(row=3, column=3, sticky="w", padx=4, pady=(4, 0))
-        self.cover_btn = ttk.Button(top, text="Coverage report", command=self._coverage)
-        self.cover_btn.grid(row=3, column=4, padx=4, pady=(4, 0))
-        self.status = ttk.Label(top, text="", style="Small.TLabel")
-        self.status.grid(row=4, column=0, columnspan=5, sticky="w", pady=(4, 0))
+        ttk.Entry(top, textvariable=self.xml_var, width=62).grid(row=0, column=1, columnspan=3, sticky="we", padx=4)
+        ttk.Button(top, text="Browse...", command=self._browse_xml).grid(row=0, column=4, sticky="w")
+        ttk.Label(top, text="Day:").grid(row=0, column=5, sticky="e", padx=(12, 2))
+        self.day_var = tk.StringVar(value="(busiest)")
+        day_box = ttk.Combobox(top, textvariable=self.day_var, values=["(busiest)"] + list(DAY_NAMES),
+                               state="readonly", width=11)
+        day_box.grid(row=0, column=6, sticky="w")
+        day_box.bind("<<ComboboxSelected>>", lambda _e: self._day_changed())
+        self.mode_var = tk.StringVar(value=DAY_MODE)
+        modes = ttk.Frame(top)
+        modes.grid(row=0, column=7, sticky="w", padx=(12, 0))
+        for text in (DAY_MODE, NIGHT_MODE):
+            ttk.Radiobutton(modes, text=text, value=text, variable=self.mode_var,
+                            command=self._mode_changed).pack(side="left", padx=(0, 8))
 
-        bar = ttk.Frame(self, padding=(10, 0, 10, 4))
-        bar.pack(fill="x")
-        self.time_lbl = ttk.Label(bar, text="08:00", font="AppHead", width=6)
+        ttk.Label(top, text="Station or siding:").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.place_var = tk.StringVar()
+        self.place_box = ttk.Combobox(top, textvariable=self.place_var, width=30)
+        self.place_box.grid(row=1, column=1, sticky="w", padx=4, pady=(6, 0))
+        self.place_box.bind("<<ComboboxSelected>>", lambda _e: self._show())
+        self.place_box.bind("<Return>", lambda _e: self._show(), add="+")
+        from rstools.autocomplete import Suggest
+        Suggest(self.place_box, lambda: self._places, on_pick=lambda _n: self._show())
+        ttk.Label(top, text="Page:").grid(row=1, column=2, sticky="e", pady=(6, 0))
+        self.page_var = tk.StringVar()
+        self.page_box = ttk.Combobox(top, textvariable=self.page_var, state="readonly", width=44)
+        self.page_box.grid(row=1, column=3, columnspan=2, sticky="w", padx=4, pady=(6, 0))
+        self.page_box.bind("<<ComboboxSelected>>", lambda _e: self._show(page=self._page_index()))
+        btns = ttk.Frame(top)
+        btns.grid(row=1, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(6, 0))
+        ttk.Button(btns, text="Add PDFs...", command=self._add_pdfs).pack(side="left")
+        self.cover_btn = ttk.Button(btns, text="Coverage report", command=self._coverage)
+        self.cover_btn.pack(side="left", padx=6)
+        self.lib = ttk.Label(btns, text="", style="Small.TLabel")
+        self.lib.pack(side="left", padx=4)
+        top.columnconfigure(3, weight=1)
+        self.status = ttk.Label(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
+        self.status.grid(row=2, column=0, columnspan=8, sticky="w", pady=(6, 0))
+
+        self.bar = ttk.Frame(self, padding=(10, 0, 10, 2))
+        self.bar.pack(fill="x")
+        self.time_lbl = ttk.Label(self.bar, text="08:00", font="AppHead", width=6)
         self.time_lbl.grid(row=0, column=0)
-        ttk.Button(bar, text="<<", width=3, command=lambda: self._step(-1)).grid(row=0, column=1)
-        self.play_btn = ttk.Button(bar, text="Play", width=6, command=self._toggle_play)
+        back = ttk.Button(self.bar, text="<<", width=3, command=lambda: self._step(-1))
+        back.grid(row=0, column=1)
+        self.play_btn = ttk.Button(self.bar, text="Play", width=6, command=self._toggle_play)
         self.play_btn.grid(row=0, column=2, padx=2)
-        ttk.Button(bar, text=">>", width=3, command=lambda: self._step(1)).grid(row=0, column=3)
+        fwd = ttk.Button(self.bar, text=">>", width=3, command=lambda: self._step(1))
+        fwd.grid(row=0, column=3)
+        self.step_btns = [back, fwd, self.play_btn]
         self.speed_var = tk.StringVar(value="5 min / s")
-        ttk.Combobox(bar, textvariable=self.speed_var, values=list(SPEEDS), state="readonly", width=10).grid(
+        ttk.Combobox(self.bar, textvariable=self.speed_var, values=list(SPEEDS), state="readonly", width=10).grid(
             row=0, column=4, padx=6)
-        self.slider = ttk.Scale(bar, from_=0, to=30 * 3600, orient="horizontal", command=self._slid)
+        self.slider = ttk.Scale(self.bar, from_=0, to=30 * 3600, orient="horizontal", command=self._slid)
         self.slider.grid(row=0, column=5, sticky="we", padx=6)
-        bar.columnconfigure(5, weight=1)
+        self.slider.set(self.t)
+        self.bar.columnconfigure(5, weight=1)
+
+        opts = _opts(self.app)
+        saved = dict(getattr(opts, "trackmap_show", {}) or {}) if opts else {}
+        row = ttk.Frame(self, padding=(10, 0, 10, 4))
+        row.pack(fill="x")
+        ttk.Label(row, text="Show:").pack(side="left")
+        self.show_vars: Dict[str, tk.BooleanVar] = {}
+        for key, text, default in SHOW:
+            var = tk.BooleanVar(value=bool(saved.get(key, default)))
+            self.show_vars[key] = var
+            ttk.Checkbutton(row, text=text, variable=var, command=self._shown_changed).pack(side="left", padx=4)
+        ttk.Button(row, text="Whole page", command=lambda: self._fit(whole=True)).pack(side="right")
+        ttk.Button(row, text="Fit to place", command=self._fit).pack(side="right", padx=4)
 
         body = ttk.Panedwindow(self, orient="horizontal")
         body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
@@ -106,40 +178,112 @@ class TrackMapWindow(tk.Toplevel):
         body.add(self.canvas, weight=4)
         side = ttk.Frame(body, padding=(8, 0, 0, 0))
         body.add(side, weight=1)
-        ttk.Label(side, text="Selected / not on this page", style="Bold.TLabel").pack(anchor="w")
-        self.info = tk.Text(side, height=30, width=40, wrap="word", relief="flat", padx=6, pady=4)
+        self.side_head = ttk.Label(side, text="Trains", style="Bold.TLabel")
+        self.side_head.pack(anchor="w")
+        self.info = tk.Text(side, height=30, width=44, wrap="word", relief="flat", padx=6, pady=4, cursor="arrow")
         self.info.pack(fill="both", expand=True)
-        self.canvas.bind("<Configure>", lambda _e: self._fit())
+        self.info.tag_configure("head", font=self.bold)
+        self.info.tag_configure("warn", foreground=OVER)
+        self.info.tag_configure("picked", background="#FFE8C2")
+        self.canvas.bind("<Configure>", lambda _e: self._fit(keep=True))
         self.canvas.bind("<MouseWheel>", self._wheel)
-        self.canvas.bind("<ButtonPress-1>", lambda e: self.canvas.scan_mark(e.x, e.y))
-        self.canvas.bind("<B1-Motion>", lambda e: self.canvas.scan_dragto(e.x, e.y, gain=1))
+        self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, 1.15))
+        self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.15))
+        self.canvas.bind("<ButtonPress-1>", self._press)
+        self.canvas.bind("<B1-Motion>", self._move)
+        self.canvas.bind("<ButtonRelease-1>", self._release)
         for key, step in (("<Left>", -1), ("<Right>", 1)):
-            self.bind(key, lambda _e, s=step: self._step(s))
-        self.bind("<space>", lambda _e: self._toggle_play())
+            self.bind(key, lambda e, s=step: None if self._typing(e) else self._step(s))
+        self.bind("<space>", lambda e: None if self._typing(e) else self._toggle_play())
+        self.xml_var.trace_add("write", lambda *_a: self._xml_changed())
+
+    @staticmethod
+    def _typing(event) -> bool:
+        return isinstance(event.widget, (ttk.Entry, ttk.Combobox, tk.Entry))
 
     # ------------------------------------------------------------------ inputs
-    def _fill_maps(self, pick: str = ""):
+    def _hint(self):
+        """What to do next, while something is missing."""
         from .pdfmap import stored_maps
-        from .engine import ALL_MAPS
-        names = stored_maps()
-        values = [ALL_MAPS] + names if len(names) > 1 else names
-        self.map_box.configure(values=values)
-        if pick or (values and self.map_var.get() not in values):
-            self.map_var.set(values[0] if len(values) > 1 else (pick or values[0]))
-
-    def _add_map(self):
-        path = filedialog.askopenfilename(parent=self, title="Choose a track diagram PDF",
-                                          filetypes=[("PDF", "*.pdf"), ("All files", "*.*")])
-        if not path:
+        if not stored_maps():
+            text = ("Drop the route's track diagram PDFs here (and its Timetable Planning Rules PDFs, for platform and "
+                    "siding lengths), or use Add PDFs...")
+        elif not os.path.isfile(self.xml_var.get().strip()):
+            text = "Drop the Attune XML here, or Browse... for it."
+        elif not self.place_var.get().strip():
+            text = "Type or pick a station or siding: the page showing it is found and drawn."
+        else:
             return
-        self.status.configure(text="Reading the track map (once; only its track layout is kept)...")
+        self.status.configure(text=text)
+        self._draw_empty(text)
+
+    def _fill_maps(self):
+        from rstools.naming import plural
+        from .lengths import stored
+        from .pdfmap import stored_maps
+        maps, tpr = len(stored_maps()), len(stored())
+        self.lib.configure(text=plural(maps, "track map") + (f", TPR lengths for {plural(tpr, 'station')}"
+                                                             if tpr else ", no TPR lengths"))
+
+    def _enable_drops(self):
+        """Files dropped anywhere on the window: PDFs are added (track maps, or TPRs for lengths), an XML is used."""
+        dnd = getattr(self.app, "_dnd", "")
+        if not dnd:
+            return
+
+        def register(w):
+            if isinstance(w, tk.Text):
+                return
+            try:
+                w.drop_target_register(dnd)
+                w.dnd_bind("<<Drop>>", self._dropped)
+            except (tk.TclError, AttributeError):
+                return
+            for child in w.winfo_children():
+                register(child)
+        register(self)
+
+    def _dropped(self, event):
+        paths = [os.path.normpath(p) for p in self.tk.splitlist(event.data) if os.path.isfile(p)]
+        self.take_files(paths)
+        return event.action
+
+    def take_files(self, paths: Sequence[str]):
+        """Files given to the window: an Attune XML is shown, PDFs are added; anything else is refused."""
+        xmls = [p for p in paths if p.lower().endswith(".xml")]
+        pdfs = [p for p in paths if p.lower().endswith(".pdf")]
+        other = [os.path.basename(p) for p in paths if p not in xmls and p not in pdfs]
+        if xmls:
+            self.xml_var.set(xmls[-1])
+        if pdfs:
+            self._import(pdfs)
+        if other:
+            messagebox.showinfo(TITLE, "Only track diagram or Timetable Planning Rules PDFs and the Attune XML can be "
+                                       "used here, not: " + ", ".join(other), parent=self)
+
+    def _add_pdfs(self):
+        paths = filedialog.askopenfilenames(parent=self, title="Choose track diagram or Timetable Planning Rules PDFs",
+                                            filetypes=[("PDF", "*.pdf"), ("All files", "*.*")])
+        if paths:
+            self._import([os.path.normpath(p) for p in paths])
+
+    def _import(self, pdfs: Sequence[str]):
+        self.status.configure(text=f"Reading {', '.join(os.path.basename(p) for p in pdfs)} (once; only the track "
+                                   "layout or the lengths are kept)...")
 
         def work():
-            from .pdfmap import TrackMapError, import_map
-            try:
-                self.q.put(("map", import_map(os.path.normpath(path)), ""))
-            except TrackMapError as exc:
-                self.q.put(("map", "", str(exc)))
+            from .engine import add_pdf
+            from .pdfmap import TrackMapError
+            done, errors = [], []
+            for p in pdfs:
+                try:
+                    done.append(add_pdf(p))
+                except TrackMapError as exc:
+                    errors.append(str(exc))
+                except Exception as exc:             # shown, and in the error log
+                    from rstools import errorlog
+                    errors.append(errorlog.describe(exc))
+            self.q.put(("added", (done, errors), ""))
         threading.Thread(target=work, daemon=True).start()
 
     def _browse_xml(self):
@@ -148,70 +292,113 @@ class TrackMapWindow(tk.Toplevel):
         if path:
             self.xml_var.set(os.path.normpath(path))
 
-    def _find_pages(self):
-        name, place, xml = self.map_var.get(), self.place_var.get().strip(), self.xml_var.get().strip()
-        if not name or not place:
-            messagebox.showinfo(TITLE, "Choose a track map and type the station or siding.", parent=self)
+    def _xml_changed(self):
+        if self._xml_job is not None:
+            try:
+                self.after_cancel(self._xml_job)
+            except tk.TclError:
+                pass
+        self._xml_job = self.after(400, self._read_places)
+
+    @staticmethod
+    def _day(xml: str, day: str) -> int:
+        """The day chosen (read on the window's thread: `day`), else the XML's busiest (read off it)."""
+        from .engine import busiest_day
+        return DAY_NAMES.index(day) if day in DAY_NAMES else busiest_day(xml)
+
+    def _read_places(self, then_show: bool = True):
+        """The places units stand at in the XML, for the station box (busiest first)."""
+        self._xml_job = None
+        xml = self.xml_var.get().strip()
+        if not os.path.isfile(xml):
+            self._hint()
             return
+        self.status.configure(text="Reading the XML...")
+        day = self.day_var.get()
 
         def work():
-            from .engine import ALL_MAPS, pages_for
+            from .engine import places_in
             from .pdfmap import TrackMapError
             try:
-                pages = pages_for(name, place, xml)
-                self.q.put(("pages", [((m, p.index), (f"{m}: " if name == ALL_MAPS else "")
-                                       + f"{p.title or 'Page ' + str(p.index + 1)} - {', '.join(p.headings[:1])}")
-                                      for m, p in pages], ""))
+                self.q.put(("places", (places_in(xml, self._day(xml, day)), then_show), ""))
             except TrackMapError as exc:
-                self.q.put(("pages", [], str(exc)))
+                self.q.put(("places", None, str(exc)))
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
-                self.q.put(("pages", [], errorlog.describe(exc)))
+                self.q.put(("places", None, errorlog.describe(exc)))
         threading.Thread(target=work, daemon=True).start()
 
     def _page_index(self) -> Optional[Tuple[str, int]]:
         text = self.page_var.get()
-        return next((i for i, label in getattr(self, "_pages", []) if label == text), None)
+        return next((i for i, label in self._pages if label == text), None)
 
-    def _show(self):
+    def _day_changed(self):
+        self._read_places(then_show=False)
+        self._show()
+
+    def _mode_changed(self):
+        night = self.mode_var.get() == NIGHT_MODE
+        for b in self.step_btns:
+            b.state(["disabled"] if night else ["!disabled"])
+        self.slider.state(["disabled"] if night else ["!disabled"])
+        if night and self.playing:
+            self._toggle_play()
+        self._show()
+
+    def _show(self, page: Optional[Tuple[str, int]] = None):
+        """Draw the place: on the page given, else the page showing most of its platforms and roads."""
         xml, place = self.xml_var.get().strip(), self.place_var.get().strip()
-        picked = self._page_index()
-        if not (xml and place and picked is not None):
-            messagebox.showinfo(TITLE, "Choose the track map, the Attune XML, the station or siding and its page "
-                                       "(Find pages).", parent=self)
+        from .pdfmap import stored_maps
+        if not (os.path.isfile(xml) and place and stored_maps()):
+            self._hint()
             return
-        day = self.day_var.get()
-        self.show_btn.state(["disabled"])
-        self.status.configure(text="Reading the XML and placing the units...")
+        night = self.mode_var.get() == NIGHT_MODE
+        day_name = self.day_var.get()
+        self._req += 1
+        req = self._req
+        self.status.configure(text=f"Finding {place} on the track maps...")
+        opts = _opts(self.app)
+        if opts is not None:
+            opts.trackmap_xml, opts.trackmap_place = xml, place
 
         def work():
-            from .engine import build, busiest_day
+            from .engine import ALL_MAPS, best_pages, build
             from .pdfmap import TrackMapError
             try:
-                d = DAY_NAMES.index(day) if day in DAY_NAMES else busiest_day(xml)
-                self.q.put(("view", build(picked[0], picked[1], xml, place, d), ""))
+                day = self._day(xml, day_name)
+                pages = None
+                target = page
+                if target is None:
+                    pages = best_pages(ALL_MAPS, place, xml, day, night)
+                    if not pages:
+                        raise TrackMapError(f"No page of the track maps kept names {place}. Add the route's track "
+                                            "diagram PDF (drop it on this window).")
+                    target = (pages[0][0], pages[0][1].index)
+                view = build(target[0], target[1], xml, place, day, night)
+                self.q.put(("view", (req, view, pages), ""))
             except TrackMapError as exc:
-                self.q.put(("view", None, str(exc)))
+                self.q.put(("view", (req, None, None), str(exc)))
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
-                self.q.put(("view", None, errorlog.describe(exc)))
+                self.q.put(("view", (req, None, None), errorlog.describe(exc)))
         threading.Thread(target=work, daemon=True).start()
 
     def _coverage(self):
         """Which of the XML's stabling and turnround places the kept maps show, as a workbook."""
-        xml, name, day = self.xml_var.get().strip(), self.map_var.get(), self.day_var.get()
-        if not (xml and name):
-            messagebox.showinfo(TITLE, "Choose the track map (or all of them) and the Attune XML.", parent=self)
+        xml = self.xml_var.get().strip()
+        if not os.path.isfile(xml):
+            messagebox.showinfo(TITLE, "Choose the Attune XML first.", parent=self)
             return
         self.cover_btn.state(["disabled"])
         self.status.configure(text="Checking every place units stand at against the track maps...")
+        day_name = self.day_var.get()
 
         def work():
-            from .engine import busiest_day, coverage, save_coverage
+            from .engine import ALL_MAPS, coverage, save_coverage
             from .pdfmap import TrackMapError
             try:
-                d = DAY_NAMES.index(day) if day in DAY_NAMES else busiest_day(xml)
-                rows = coverage(xml, d, name)
+                d = self._day(xml, day_name)
+                rows = coverage(xml, d, ALL_MAPS)
                 self.q.put(("coverage", (save_coverage(rows, "", d), rows), ""))
             except TrackMapError as exc:
                 self.q.put(("coverage", None, str(exc)))
@@ -224,40 +411,7 @@ class TrackMapWindow(tk.Toplevel):
         try:
             while True:
                 kind, value, error = self.q.get_nowait()
-                if error:
-                    self.status.configure(text="")
-                    self.show_btn.state(["!disabled"])
-                    self.cover_btn.state(["!disabled"])
-                    messagebox.showwarning(TITLE, error, parent=self)
-                elif kind == "map":
-                    self.status.configure(text="Track map added.")
-                    self._fill_maps(value)
-                elif kind == "pages":
-                    self._pages = value
-                    self.page_box.configure(values=[label for _i, label in value])
-                    if value:
-                        self.page_box.set(value[0][1])
-                    from rstools.naming import agree, plural
-                    self.status.configure(text=f"{plural(len(value), 'page')} {agree(len(value), 'names', 'name')} "
-                                               f"{self.place_var.get().strip()}." if value
-                                          else "No page names that place.")
-                elif kind == "coverage":
-                    self.cover_btn.state(["!disabled"])
-                    path, rows = value
-                    full = sum(1 for r in rows if r.roads and r.placed == r.roads)
-                    some = sum(1 for r in rows if 0 < r.placed < r.roads)
-                    self.status.configure(text=f"{full} of {len(rows)} places fully on the maps, {some} partly. "
-                                               f"Saved: {path}")
-                    self._details("\n".join(f"{r.place}: {r.placed} of {r.roads}"
-                                            + (f" ({r.map_name} {r.page})" if r.map_name else " (no page)")
-                                            for r in rows))
-                elif kind == "view":
-                    self.show_btn.state(["!disabled"])
-                    self.view = value
-                    self.status.configure(text=f"{DAY_NAMES[value.day]}: {len(value.stands)} unit stands at "
-                                               f"{value.place}. " + " ".join(value.warnings))
-                    self._draw_page()
-                    self._draw_units()
+                self._handle(kind, value, error)
         except queue.Empty:
             pass
         try:
@@ -266,78 +420,298 @@ class TrackMapWindow(tk.Toplevel):
         except tk.TclError:
             pass
 
-    # ------------------------------------------------------------------ drawing
-    def _fit(self):
+    def _handle(self, kind: str, value, error: str):
+        if kind == "view" and value[0] != self._req:
+            return                                   # an older request
+        if error:
+            self.cover_btn.state(["!disabled"])
+            first = (error.splitlines() or ["Failed"])[0]
+            self.status.configure(text=first)
+            if kind == "view":
+                self.view = None
+                self._draw_empty(first)
+                self._text([])
+            if kind in ("coverage", "places"):
+                messagebox.showwarning(TITLE, error, parent=self)
+            return
+        if kind == "added":
+            done, errors = value
+            self._fill_maps()
+            self.status.configure(text="Added: " + "; ".join(done) if done else "Nothing was added.")
+            if errors:
+                messagebox.showwarning(TITLE, "\n\n".join(errors), parent=self)
+            if done:
+                self._show()
+        elif kind == "places":
+            places, then_show = value
+            self._places = [p for p, _n in places]
+            self.place_box.configure(values=self._places[:80])
+            if then_show and self.place_var.get().strip():
+                self._show()
+            elif not self.place_var.get().strip():
+                from rstools.naming import plural
+                busy = sum(1 for _p, n in places if n)
+                self._hint()
+                self.status.configure(text=f"{plural(busy, 'place')} where units stand between trains: type or pick "
+                                           "one (busiest first).")
+        elif kind == "coverage":
+            self.cover_btn.state(["!disabled"])
+            path, rows = value
+            full = sum(1 for r in rows if r.roads and r.placed == r.roads)
+            some = sum(1 for r in rows if 0 < r.placed < r.roads)
+            self.status.configure(text=f"{full} of {len(rows)} places fully on the maps, {some} partly. Saved: {path}")
+            self._text([("Coverage (busiest first)\n", "head")]
+                       + [(f"{r.place}: {r.placed} of {r.roads}"
+                           + (f" ({r.map_name}: {r.page})" if r.map_name else " (no page)") + "\n", "")
+                          for r in rows])
+        elif kind == "view":
+            _req, view, pages = value
+            if pages is not None:
+                self._pages = [((m, p.index), f"{m}: {p.title or 'Page ' + str(p.index + 1)}"
+                                + (f" - {p.headings[0]}" if p.headings else "") + f" ({got} of {n})")
+                               for m, p, got, n in pages]
+                self.page_box.configure(values=[label for _i, label in self._pages])
+                if self._pages:
+                    self.page_box.set(self._pages[0][1])
+            self.view = view
+            self._picked = None
+            self._fit()
+            self._report()
+
+    def _report(self):
+        v = self.view
+        if v is None:
+            return
+        placed = len({(s.loc, s.plat) for s in v.stands if (s.loc, s.plat) in v.roads})
+        roads = len({(s.loc, s.plat) for s in v.stands})
+        if v.night:
+            head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {len(v.stands)} units at {v.place}"
+        else:
+            head = f"{DAY_NAMES[v.day]}: {len(v.stands)} unit stands at {v.place}"
+        self.status.configure(text=f"{head}; {placed} of {roads} platforms / roads on this page. "
+                                   + " ".join(v.warnings))
+
+    # ------------------------------------------------------------------ view (pan and zoom)
+    def _xy(self, p) -> Tuple[float, float]:
+        return (p[0] - self.ox) * self.k, (p[1] - self.oy) * self.k
+
+    def _fit(self, whole: bool = False, keep: bool = False):
         if self.view is None:
             return
-        w, h = max(self.canvas.winfo_width(), 100), max(self.canvas.winfo_height(), 100)
-        self.scale_k = min(w / self.view.page.width, h / self.view.page.height)
-        self._draw_page()
-        self._draw_units()
+        if keep and self._fitted:
+            self._draw()
+            return
+        w, h = max(self.canvas.winfo_width(), 200), max(self.canvas.winfo_height(), 200)
+        page = self.view.page
+        box = None if whole else self.view.focus()
+        x0, y0, x1, y1 = box or (0.0, 0.0, page.width, page.height)
+        self.k = min(w / max(x1 - x0, 1), h / max(y1 - y0, 1))
+        self.ox = (x0 + x1) / 2 - w / 2 / self.k
+        self.oy = (y0 + y1) / 2 - h / 2 / self.k
+        self._fitted = True
+        self._draw()
 
-    def _xy(self, p):
-        return p[0] * self.scale_k, p[1] * self.scale_k
+    def _wheel(self, event):
+        self._zoom_at(event.x, event.y, 1.15 if event.delta > 0 else 1 / 1.15)
 
-    def _draw_page(self):
+    def _zoom_at(self, x: float, y: float, factor: float):
+        if self.view is None:
+            return
+        px, py = self.ox + x / self.k, self.oy + y / self.k
+        self.k = max(0.2, min(40.0, self.k * factor))
+        self.ox, self.oy = px - x / self.k, py - y / self.k
+        self._draw()
+
+    def _press(self, event):
+        self._drag = (event.x, event.y, self.ox, self.oy, False)
+
+    def _move(self, event):
+        if self._drag is None:
+            return
+        x, y, ox, oy, _moved = self._drag
+        if abs(event.x - x) + abs(event.y - y) > 3:
+            self._drag = (x, y, ox, oy, True)
+            self.ox, self.oy = ox - (event.x - x) / self.k, oy - (event.y - y) / self.k
+            self._draw()
+
+    def _release(self, event):
+        drag, self._drag = self._drag, None
+        if drag is not None and drag[4]:
+            return
+        for item in reversed(self.canvas.find_overlapping(event.x - 3, event.y - 3, event.x + 3, event.y + 3)):
+            for tag in self.canvas.gettags(item):
+                if tag.startswith("train") and tag[5:].isdigit():
+                    self._pick(int(tag[5:]))
+                    return
+        if self._picked is not None:
+            self._picked = None
+            self._draw_units()
+
+    # ------------------------------------------------------------------ drawing
+    def _draw_empty(self, text: str):
+        c = self.canvas
+        c.delete("all")
+        if self.view is None:
+            w, h = max(c.winfo_width(), 300), max(c.winfo_height(), 200)
+            c.create_text(w / 2, h / 2, text=text, width=min(560, w - 40), fill="#666666",
+                          font=("Segoe UI", 12), justify="center")
+
+    def _draw(self):
         c = self.canvas
         c.delete("all")
         if self.view is None:
             return
+        from .pdfmap import map_text, useful_label
         page = self.view.page
         for tr in page.tracks:
-            c.create_line(*[v for p in tr.pts for v in self._xy(p)], fill=COLOURS.get(tr.kind, "#777777"),
-                          width=2 if tr.kind == "running" else 1)
+            xs, ys = [p[0] for p in tr.pts], [p[1] for p in tr.pts]
+            if tr.kind != "platform" and max(max(xs) - min(xs), max(ys) - min(ys)) < 10:
+                continue                             # signal heads and other symbols
+            line = [v for p in tr.pts for v in self._xy(p)]
+            if tr.kind == "platform":
+                c.create_line(*line, fill="#C9A3C6", width=1)
+            else:
+                c.create_line(*line, fill=COLOURS.get(tr.kind, "#777777"), width=2 if tr.kind == "running" else 1.5)
+        every = self.show_vars["alltext"].get()
         for lb in page.labels:
-            if lb.size <= 9:
+            if every or useful_label(lb.text, page.title):
                 x, y = self._xy((lb.x, lb.y))
-                c.create_text(x, y, text=lb.text, fill="#8A8A8A", font=("Segoe UI", max(6, int(6 * self.scale_k))))
+                c.create_text(x, y, text=lb.text if every else map_text(lb.text), fill=MAP_TEXT, font=self.map_font)
+        self._draw_units()
+
+    def _show_flags(self) -> Dict[str, bool]:
+        return {k: v.get() for k, v in self.show_vars.items()}
 
     def _draw_units(self):
         c = self.canvas
         c.delete("unit")
         if self.view is None:
             return
-        from .engine import clock, describe
+        from .engine import clock
+        from .scene import place_labels, train_text
         sc = self.view.at(self.t)
-        self.time_lbl.configure(text=clock(self.t))
-        size = max(6, int(6 * self.scale_k))
-        for u in sc.units:
-            (ax, ay), (bx, by) = self._xy(u.a), self._xy(u.b)
-            item = c.create_line(ax, ay, bx, by, fill=LONG if u.beyond else UNIT, width=max(4, int(4 * self.scale_k)),
-                                 capstyle="butt", tags=("unit",))
-            c.create_text(bx, by - 9 * self.scale_k, text=f"{u.stand.fleet} {u.stand.unit}", anchor="e",
-                          font=("Segoe UI", size, "bold"), tags=("unit",))
-            c.create_text(bx, by + 9 * self.scale_k, text=f"{u.stand.arrived_as or '-'} > {u.stand.leaves_as or '-'}",
-                          anchor="e", fill="#1B3A8A", font=("Segoe UI", size), tags=("unit",))
-            c.tag_bind(item, "<Button-1>", lambda _e, s=u.stand: self._details(describe(s, self.view.locations)))
-        r = max(8, int(9 * self.scale_k))
+        self._scene = sc
+        self.time_lbl.configure(text="Night" if self.view.night else clock(self.t))
+        show = self._show_flags()
+        width = max(5, min(10, int(3 * self.k)))
+        bars: List[Tuple[float, float, float, float]] = []
+
+        def bar(path, colour, i):
+            pts = [self._xy(p) for p in path]
+            c.create_line(*[v for p in pts for v in p], fill=colour, width=width, capstyle="butt",
+                          joinstyle="round", tags=("unit", f"train{i}"))
+            for p, q in zip(pts, pts[1:]):
+                bars.append((min(p[0], q[0]) - 2, min(p[1], q[1]) - 2, max(p[0], q[0]) + 2, max(p[1], q[1]) + 2))
+        if show["length"]:
+            for i, tr in enumerate(sc.trains):
+                bar(tr.path or [tr.a, tr.b], PICKED if i == self._picked else (OVER if tr.over else UNIT[0]), i)
+        else:
+            index = {id(s): (i, j) for i, tr in enumerate(sc.trains) for j, s in enumerate(tr.stands)}
+            for u in sc.units:
+                i, j = index.get(id(u.stand), (-1, 0))
+                bar(u.path or [u.a, u.b], PICKED if i == self._picked else (OVER if u.beyond else UNIT[j % 2]), i)
+        texts = [train_text(tr, show, clock, self.view.night) for tr in sc.trains]
+        line_h = self.font.metrics("linespace")
+        items = [(self._xy(tr.a), self._xy(tr.b), max((self.font.measure(t) for t in lines), default=0) + 8,
+                  line_h * len(lines) + 2) for tr, lines in zip(sc.trains, texts)]
+        spots = place_labels(items, bars, (0, 0, self.canvas.winfo_width(), self.canvas.winfo_height()))
+        for i, ((cx, cy), far) in enumerate(spots):
+            lines = texts[i]
+            if not lines:
+                continue
+            (ax, ay), (bx, by), w, h = items[i]
+            if far:
+                c.create_line((ax + bx) / 2, (ay + by) / 2, cx, cy, fill="#9AA5B8", tags=("unit", f"train{i}"))
+            c.create_rectangle(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill="white",
+                               outline=PICKED if i == self._picked else "#C8CFDA", tags=("unit", f"train{i}"))
+            for j, text in enumerate(lines):
+                c.create_text(cx, cy - h / 2 + 1 + line_h * (j + 0.5), text=text,
+                              font=self.bold if j == 0 and show["headcodes"] else self.font,
+                              fill=OVER if sc.trains[i].over and j == len(lines) - 1 else TEXT,
+                              tags=("unit", f"train{i}"))
+        r = 10
         for name, where, n in sc.counts:             # depots: only how many units are there
             x, y = self._xy(where)
             c.create_oval(x - r, y - r, x + r, y + r, fill="#1B3A8A", outline="", tags=("unit",))
-            c.create_text(x, y, text=str(n), fill="white", font=("Segoe UI", size, "bold"), tags=("unit",))
-            c.create_text(x + r + 3, y, text=name, anchor="w", fill="#1B3A8A", font=("Segoe UI", size),
-                          tags=("unit",))
-        lines = [describe(s, self.view.locations) for group in sc.unplaced.values() for s in group]
-        self._details("\n\n".join(["Not on this page:"] + lines) if lines else "")
+            c.create_text(x, y, text=str(n), fill="white", font=self.bold, tags=("unit",))
+            c.create_text(x + r + 4, y, text=name, anchor="w", fill="#1B3A8A", font=self.bold, tags=("unit",))
+        self._list(sc)
+
+    def _list(self, sc):
+        """The trains at the place now, and those not on this page, beside the map."""
+        from .engine import clock
+        from .scene import train_text
+        v = self.view
+        names = v.locations
+        self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock(self.t)}")
+        show = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
+        rows: List[Tuple[str, str]] = []
+        for i, tr in enumerate(sc.trains):
+            road = v.roads.get(tr.key) or next((r for k, r in v.roads.items() if k[0] == tr.key[0]), None)
+            where = road.label if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
+            room = ""
+            if road is not None and road.capacity:
+                room = f" ({road.metres:.0f} m)" if road.metres else f" ({road.cars} cars)"
+            rows.append((f"{where}{room}: " + "  ".join(train_text(tr, show, clock, v.night)) + "\n", f"train{i}"))
+        for name, _where, n in sc.counts:
+            rows.append((f"{name}: {n} units\n", ""))
+        if sc.unplaced:
+            rows.append(("\nNot on this page\n", "head"))
+            for (loc, plat), group in sorted(sc.unplaced.items()):
+                where = names.get(loc, loc) + (f" {plat}" if plat else "")
+                for tr in _trains_of(group, v.cars):
+                    rows.append((f"{where}: " + "  ".join(train_text(tr, show, clock, v.night)) + "\n", ""))
         if sc.warnings:
-            self.status.configure(text=" ".join(sc.warnings))
+            rows.append(("\n", ""))
+            rows += [(w + "\n", "warn") for w in sc.warnings]
+        if not rows:
+            rows = [("No unit is berthed here." if v.night else "No unit is at this place now.", "")]
+        self._text(rows)
 
-    def _details(self, text: str):
-        self.info.configure(state="normal")
-        self.info.delete("1.0", "end")
-        self.info.insert("end", text)
-        self.info.configure(state="disabled")
+    def _text(self, rows: Sequence[Tuple[str, str]]):
+        t = self.info
+        t.configure(state="normal")
+        t.delete("1.0", "end")
+        for text, tag in rows:
+            if tag.startswith("train"):
+                i = int(tag[5:])
+                t.insert("end", text, (tag, "picked") if i == self._picked else (tag,))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self._pick(n))
+            else:
+                t.insert("end", text, (tag,) if tag else ())
+        t.configure(state="disabled")
 
-    def _wheel(self, event):
-        factor = 1.1 if event.delta > 0 else 1 / 1.1
-        self.scale_k *= factor
-        self._draw_page()
+    def _pick(self, i: int):
+        """A train clicked (on the map or in the list): highlighted, its units in full below the list."""
+        from .engine import describe
+        self._picked = None if self._picked == i else i
         self._draw_units()
+        sc = self._scene
+        if self._picked is not None and sc is not None and i < len(sc.trains):
+            t = self.info
+            t.configure(state="normal")
+            t.insert("end", "\nSelected\n", ("head",))
+            for s in sc.trains[i].stands:
+                extra = f"; then works {s.next_unit} as {s.next_train}" if s.next_train else ""
+                t.insert("end", describe(s, self.view.locations) + extra + "\n")
+            t.configure(state="disabled")
+            t.see("end")
+
+    def _shown_changed(self):
+        opts = _opts(self.app)
+        if opts is not None:
+            opts.trackmap_show = self._show_flags()
+        if self.show_vars["alltext"].get() != self._alltext:
+            self._alltext = self.show_vars["alltext"].get()
+            self._draw()
+        else:
+            self._draw_units()
 
     # ------------------------------------------------------------------ time
     def _slid(self, value):
         self.t = int(float(value))
-        self._draw_units()
+        if self.view is not None and not self.view.night:
+            self._draw_units()
 
     def _set(self, t: int):
         self.t = max(0, min(30 * 3600, t))
@@ -345,7 +719,7 @@ class TrackMapWindow(tk.Toplevel):
         self._draw_units()
 
     def _step(self, direction: int):
-        if self.view is None:
+        if self.view is None or self.view.night:
             return
         times = self.view.events()
         nxt = ([x for x in times if x > self.t][:1] if direction > 0 else [x for x in times if x < self.t][-1:])
@@ -353,6 +727,8 @@ class TrackMapWindow(tk.Toplevel):
             self._set(nxt[0])
 
     def _toggle_play(self):
+        if not self.playing and (self.view is None or self.view.night):
+            return
         self.playing = not self.playing
         self.play_btn.configure(text="Pause" if self.playing else "Play")
         if self.playing:
@@ -376,4 +752,10 @@ class TrackMapWindow(tk.Toplevel):
     def _close(self):
         self.playing = False
         _OPEN.pop("win", None)
+        opts = _opts(self.app)
+        if opts is not None:
+            try:
+                opts.save()
+            except OSError:
+                pass
         self.destroy()
