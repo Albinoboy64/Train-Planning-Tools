@@ -469,6 +469,30 @@ def _overlap(a: Rect, b: Rect) -> float:
     return w * h if w > 0 and h > 0 else 0.0
 
 
+def _to_segment(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d2 = dx * dx + dy * dy
+    f = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
+    return math.hypot(p[0] - a[0] - f * dx, p[1] - a[1] - f * dy)
+
+
+def near_paths(points: Sequence[Point], paths: Sequence[Sequence[Point]], gap: float = 12.0) -> List[int]:
+    """Which points (label centres) are within `gap` page points of a path (the stretch of road a train stands
+    on, its ends included): the signal and points numbers on the trains' way."""
+    segs = [(a, b) for path in paths for a, b in zip(path, path[1:])] + \
+        [(path[0], path[0]) for path in paths if len(path) == 1]
+    if not segs:
+        return []
+    boxes = [(min(a[0], b[0]) - gap, min(a[1], b[1]) - gap, max(a[0], b[0]) + gap, max(a[1], b[1]) + gap)
+             for a, b in segs]
+    out = []
+    for i, p in enumerate(points):
+        if any(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and _to_segment(p, a, b) <= gap
+               for (a, b), (x0, y0, x1, y1) in zip(segs, boxes)):
+            out.append(i)
+    return out
+
+
 def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: Sequence[Rect] = (),
                  bounds: Optional[Rect] = None) -> List[Tuple[Point, bool]]:
     """Where to write each train's label (on screen): beside the train, above or below it and further out until it

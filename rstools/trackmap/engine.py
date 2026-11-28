@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -360,9 +361,17 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     return path
 
 
+_ADD_LOCK = threading.Lock()             # one PDF read at a time (two drops must not lose each other's lengths)
+
+
 def add_pdf(path: str) -> str:
     """Add a dropped or chosen PDF: a Timetable Planning Rules PDF gives its platform and siding lengths, any other is
     read as a track diagram. What was added, in words."""
+    with _ADD_LOCK:
+        return _add_pdf(path)
+
+
+def _add_pdf(path: str) -> str:
     from rstools.isolate import run
     from .lengths import import_tpr, is_tpr
     from .pdfmap import import_map

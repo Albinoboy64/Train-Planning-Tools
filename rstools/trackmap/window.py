@@ -26,6 +26,7 @@ OVER = "#D83A3A"
 PICKED = "#F08C00"
 TEXT = "#14213D"
 MAP_TEXT = "#8A8A8A"
+TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
 SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False))
@@ -80,6 +81,7 @@ class TrackMapWindow(tk.Toplevel):
         self._drag = None
         self._fitted = False
         self._alltext = None
+        self._labels: tuple = (None, [], [])        # (page, all text), names shown, signal / points numbers
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self.map_font = tkfont.Font(family="Segoe UI", size=7)
@@ -195,6 +197,10 @@ class TrackMapWindow(tk.Toplevel):
         for key, step in (("<Left>", -1), ("<Right>", 1)):
             self.bind(key, lambda e, s=step: None if self._typing(e) else self._step(s))
         self.bind("<space>", lambda e: None if self._typing(e) else self._toggle_play())
+        for key, factor in (("<plus>", 1.25), ("<equal>", 1.25), ("<minus>", 0.8)):
+            self.bind(key, lambda e, f=factor: None if self._typing(e) else self._zoom_at(
+                self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2, f))
+        self.bind("<Home>", lambda e: None if self._typing(e) else self._fit())
         self.xml_var.trace_add("write", lambda *_a: self._xml_changed())
 
     @staticmethod
@@ -467,9 +473,12 @@ class TrackMapWindow(tk.Toplevel):
         elif kind == "view":
             _req, view, pages = value
             if pages is not None:
-                self._pages = [((m, p.index), f"{m}: {p.title or 'Page ' + str(p.index + 1)}"
-                                + (f" - {p.headings[0]}" if p.headings else "") + f" ({got} of {n})")
-                               for m, p, got, n in pages]
+                from .pdfmap import useful_label
+                self._pages = []
+                for m, p, got, n in pages:
+                    head = next((h for h in p.headings if useful_label(h, p.title)), "")
+                    self._pages.append(((m, p.index), f"{m}: {p.title or 'Page ' + str(p.index + 1)}"
+                                        + (f" - {head}" if head else "") + f" ({got} of {n})"))
                 self.page_box.configure(values=[label for _i, label in self._pages])
                 if self._pages:
                     self.page_box.set(self._pages[0][1])
@@ -489,7 +498,7 @@ class TrackMapWindow(tk.Toplevel):
         else:
             head = f"{DAY_NAMES[v.day]}: {len(v.stands)} unit stands at {v.place}"
         self.status.configure(text=f"{head}; {placed} of {roads} platforms / roads on this page. "
-                                   + " ".join(v.warnings))
+                                   + " ".join(w if w.endswith((".", ":")) else w + "." for w in v.warnings))
 
     # ------------------------------------------------------------------ view (pan and zoom)
     def _xy(self, p) -> Tuple[float, float]:
@@ -531,12 +540,14 @@ class TrackMapWindow(tk.Toplevel):
         x, y, ox, oy, _moved = self._drag
         if abs(event.x - x) + abs(event.y - y) > 3:
             self._drag = (x, y, ox, oy, True)
-            self.ox, self.oy = ox - (event.x - x) / self.k, oy - (event.y - y) / self.k
-            self._draw()
+            nx, ny = ox - (event.x - x) / self.k, oy - (event.y - y) / self.k
+            self.canvas.move("all", (self.ox - nx) * self.k, (self.oy - ny) * self.k)   # moved, not redrawn
+            self.ox, self.oy = nx, ny
 
     def _release(self, event):
         drag, self._drag = self._drag, None
         if drag is not None and drag[4]:
+            self._draw_units()                       # train labels placed again for what is now in sight
             return
         for item in reversed(self.canvas.find_overlapping(event.x - 3, event.y - 3, event.x + 3, event.y + 3)):
             for tag in self.canvas.gettags(item):
@@ -573,10 +584,17 @@ class TrackMapWindow(tk.Toplevel):
             else:
                 c.create_line(*line, fill=COLOURS.get(tr.kind, "#777777"), width=2 if tr.kind == "running" else 1.5)
         every = self.show_vars["alltext"].get()
-        for lb in page.labels:
-            if every or useful_label(lb.text, page.title):
-                x, y = self._xy((lb.x, lb.y))
-                c.create_text(x, y, text=lb.text if every else map_text(lb.text), fill=MAP_TEXT, font=self.map_font)
+        key = (id(page), every)
+        if self._labels[0] != key:                   # sorted once per page: names always, numbers by the trains
+            from .pdfmap import track_label
+            names = [((lb.x, lb.y), lb.text if every else map_text(lb.text)) for lb in page.labels
+                     if every or useful_label(lb.text, page.title)]
+            track = [] if every else [((lb.x, lb.y), map_text(lb.text)) for lb in page.labels
+                                      if track_label(lb.text, page.title)]
+            self._labels = (key, names, track)
+        for where, text in self._labels[1]:
+            x, y = self._xy(where)
+            c.create_text(x, y, text=text, fill=MAP_TEXT, font=self.map_font)
         self._draw_units()
 
     def _show_flags(self) -> Dict[str, bool]:
@@ -610,6 +628,15 @@ class TrackMapWindow(tk.Toplevel):
             for u in sc.units:
                 i, j = index.get(id(u.stand), (-1, 0))
                 bar(u.path or [u.a, u.b], PICKED if i == self._picked else (OVER if u.beyond else UNIT[j % 2]), i)
+        track = self._labels[2]
+        if track and sc.units:                       # signal and points numbers only on the trains' way
+            from .scene import near_paths
+            paths = [u.path or [u.a, u.b] for u in sc.units]
+            for i in near_paths([w for w, _t in track], paths):
+                (x, y), text = self._xy(track[i][0]), track[i][1]
+                c.create_text(x, y, text=text, fill=TRACK_TEXT, font=self.map_font, tags=("unit",))
+                half = self.map_font.measure(text) / 2 + 1
+                bars.append((x - half, y - 6, x + half, y + 6))          # train labels kept off them
         texts = [train_text(tr, show, clock, self.view.night) for tr in sc.trains]
         line_h = self.font.metrics("linespace")
         items = [(self._xy(tr.a), self._xy(tr.b), max((self.font.measure(t) for t in lines), default=0) + 8,
@@ -640,6 +667,7 @@ class TrackMapWindow(tk.Toplevel):
     def _list(self, sc):
         """The trains at the place now, and those not on this page, beside the map."""
         from .engine import clock
+        from .pdfmap import map_text
         from .scene import train_text
         v = self.view
         names = v.locations
@@ -648,9 +676,9 @@ class TrackMapWindow(tk.Toplevel):
         rows: List[Tuple[str, str]] = []
         for i, tr in enumerate(sc.trains):
             road = v.roads.get(tr.key) or next((r for k, r in v.roads.items() if k[0] == tr.key[0]), None)
-            where = road.label if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
+            where = map_text(road.label) if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
             room = ""
-            if road is not None and road.capacity:
+            if road is not None and road.capacity and not (road.cars and "car" in where.lower()):
                 room = f" ({road.metres:.0f} m)" if road.metres else f" ({road.cars} cars)"
             rows.append((f"{where}{room}: " + "  ".join(train_text(tr, show, clock, v.night)) + "\n", f"train{i}"))
         for name, _where, n in sc.counts:

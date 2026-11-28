@@ -455,3 +455,35 @@ def test_overnight_view_lists_each_units_next_working(world):
     found = night_stands(xml, place_locations(xml.locations, "Brighton"), 0)
     assert found and all(s.end == END for s in found)
     assert any(s.next_unit and s.next_time >= 0 for s in found)
+
+
+def test_signal_and_points_numbers_show_only_beside_a_standing_train():
+    from rstools.trackmap.pdfmap import track_label, useful_label
+    from rstools.trackmap.scene import near_paths
+    for on_track in ("T448R", "1844A", "44A 44B", "VTB3", "Brinkley Road LC", "Controlled Signal", "*T236"):
+        assert track_label(on_track, "Sussex 25") and not useful_label(on_track, "Sussex 25"), on_track
+    for never in ("WALL SIDING", "Plat 7", "28M", "25CH", "50m32ch", "See 17", "Go to Page 62", "Phone Number",
+                  "Ext: 0330 085 75006 Int: 085 75006", "Access Point - road rail", "Grid Ref: 042 495", "Sussex 25"):
+        assert not track_label(never, "Sussex 25"), never
+    labels = [(100.0, 96.0), (300.0, 96.0), (100.0, 150.0), (205.0, 100.0)]
+    paths = [[(50.0, 100.0), (200.0, 100.0)]]                    # a train standing from x 50 to 200
+    assert near_paths(labels, paths) == [0, 3]                  # beside it and just past its end; not the others
+    assert near_paths(labels, []) == []
+
+
+def test_kept_maps_are_read_once_and_the_lengths_are_not_a_map(world):
+    from rstools.trackmap.pdfmap import NOT_A_MAP, import_map, load_map, store_dir, stored_maps
+    name = import_map(str(world / "map.pdf"))
+    open(os.path.join(store_dir(), NOT_A_MAP), "wb").close()
+    assert stored_maps() == [name]
+    assert load_map(name) is load_map(name)                     # unchanged: not read again
+    import shutil
+    shutil.copy(world / "map.pdf", world / "lengths.pdf")
+    assert import_map(str(world / "lengths.pdf")) == "lengths map"
+    assert os.path.getsize(os.path.join(store_dir(), NOT_A_MAP)) == 0     # the lengths kept are left alone
+    with open(os.path.join(store_dir(), name + ".json.gz"), "wb") as fh:
+        import gzip
+        fh.write(gzip.compress(b'{"pages": [{"index": 0}]}'))
+    from rstools.trackmap.pdfmap import TrackMapError
+    with pytest.raises(TrackMapError, match="damaged"):
+        load_map(name)

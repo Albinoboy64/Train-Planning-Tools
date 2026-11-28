@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import threading
 from collections import Counter
 from functools import cached_property
 from dataclasses import asdict, dataclass, field
@@ -355,10 +356,14 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> st
         raise TrackMapError(f"'{os.path.basename(pdf_path)}' has no track drawn as lines that the app can read "
                             "(a scanned or picture-only PDF cannot be used).")
     name = safe_stem(os.path.splitext(os.path.basename(pdf_path))[0])[:80]
+    if name + ".json.gz" == NOT_A_MAP:
+        name += " map"                       # never over the TPR lengths kept beside the maps
     os.makedirs(store_dir(), exist_ok=True)
     path = os.path.join(store_dir(), name + ".json.gz")
     with atomic_path(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
         json.dump({"source": os.path.basename(pdf_path), "pages": pages}, fh, separators=(",", ":"))
+    with _LOAD_LOCK:
+        _LOADED.pop(path, None)
     log(f"Track layout of {plural_pages(len(pages))} kept as '{name}'.")
     return name
 
@@ -371,22 +376,39 @@ def plural_pages(n: int) -> str:
 def stored_maps() -> List[str]:
     """The names of the track maps kept in the data folder."""
     try:
-        return sorted(f[:-len(".json.gz")] for f in os.listdir(store_dir()) if f.endswith(".json.gz"))
+        return sorted(f[:-len(".json.gz")] for f in os.listdir(store_dir())
+                      if f.endswith(".json.gz") and f != NOT_A_MAP)
     except OSError:
         return []
 
 
+NOT_A_MAP = "lengths.json.gz"           # the TPR lengths, kept beside the maps (rstools.trackmap.lengths)
+_LOADED: Dict[str, Tuple[Tuple[float, int], List[MapPage]]] = {}
+_LOAD_LOCK = threading.Lock()
+
+
 def load_map(name: str) -> List[MapPage]:
-    """A kept track map's pages."""
+    """A kept track map's pages (read once while the file is unchanged; callers must not change them)."""
     from rstools import limits
     path = os.path.join(store_dir(), name + ".json.gz")
     try:
+        st = os.stat(path)
+        stamp = (st.st_mtime, st.st_size)
+        with _LOAD_LOCK:
+            hit = _LOADED.get(path)
+        if hit is not None and hit[0] == stamp:
+            return hit[1]
         limits.check_size(path, "PDF_MAX_BYTES", "track map")
         with gzip.open(path, "rt", encoding="utf-8") as fh:
             data = json.load(fh)
+        pages = [page_from_dict(p) for p in data.get("pages", [])]
     except (OSError, ValueError, EOFError) as exc:
         raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")
-    return [page_from_dict(p) for p in data.get("pages", [])]
+    except (KeyError, TypeError, AttributeError, IndexError) as exc:
+        raise TrackMapError(f"The track map '{name}' is damaged ({type(exc).__name__}). Add the PDF again.")
+    with _LOAD_LOCK:
+        _LOADED[path] = (stamp, pages)
+    return pages
 
 
 def page_from_dict(p: dict) -> MapPage:
@@ -521,6 +543,27 @@ def useful_label(text: str, title: str = "") -> bool:
     if t[0].islower():
         return False                                # the middle of a note broken over lines
     return True
+
+
+_ON_TRACK = re.compile(r"\bpts\b|\bpoints?\b|\bsignals?\b|\btrap\b|\bcatch\b|\bderailer\b|\blevel crossing\b|"
+                       r"\bLC\b|\bstop board\b|\blimit of\b|\btrack circuits?\b|\bbuffer", re.I)
+_NEVER = re.compile(r"@|https?:|www\.|\.co\.uk|\bext\s*:|\bint\s*:|\b0\d{3,4}\s?\d{3}\s?\d{3,4}\b|\bphone\b|\btel\b|"
+                    r"\bcontact\b|\bemail\b|\bpage\b|\bsee\s+\d|\bgo to\b|\bcopyright\b|\bproperty of\b|"
+                    r"\bnetwork rail\b|\bdate\b|\bedition|\bupdated\b|\bproduced\b|\bversion\b|\bdrawing\b|"
+                    r"\bgrid ref|\bpost code\b|\bpermission\b|\buncontrolled\b|\bfeedback\b|\binternal\b|\bofficial\b|"
+                    r"\bmileages?\b|\bchainage\b|\belr\b|\d+\s*m\s*\.?\s*\d+\s*(?:c|ch)\b|\d\.\d", re.I)
+_SIGNAL_ID = re.compile(r"^[*#]?[A-Z]{0,4}\s?\d{1,5}[A-Z]{0,2}(?:(?:\s*[&/,]\s*|\s+)[A-Z]{0,4}\d{1,5}[A-Z]{0,2})*$")
+_MILEAGE_PART = re.compile(r"^\d+\s*(?:m|ch|c|y|yds|mls?)$|\bcdr\b|\bxtd\b|\brrv\b|\baccess\b", re.I)
+
+
+def track_label(text: str, title: str = "") -> bool:
+    """Whether a label is a signal or points number, a trap point, buffer stop, level crossing or the like: worth
+    showing only beside a platform or road a train stands on (never a page reference, phone number or mileage)."""
+    t = map_text(text).strip(" .;:")
+    if not t or t == title or len(t) > 36 or useful_label(text, title) or _NEVER.search(t) or \
+            _MILEAGE_PART.search(t):
+        return False
+    return bool(_ON_TRACK.search(t) or _SIGNAL_ID.match(t))
 
 
 def page_by_title(pages: List[MapPage], title: str) -> Optional[MapPage]:
