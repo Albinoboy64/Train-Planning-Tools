@@ -701,13 +701,13 @@ class TrackMapWindow(tk.Toplevel):
         """The trains at the place now, and those not on this page, beside the map."""
         from .engine import clock
         from .pdfmap import map_text
-        from .scene import train_text
+        from .scene import road_order, train_text
         v = self.view
         names = v.locations
         self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock(self.t)}")
         show = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
         rows: List[Tuple[str, str]] = []
-        for i, tr in enumerate(sc.trains):
+        for i, tr in sorted(enumerate(sc.trains), key=lambda it: road_order(it[1].key)):
             road = v.roads.get(tr.key) or next((r for k, r in v.roads.items() if k[0] == tr.key[0]), None)
             where = map_text(road.label) if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
             room = ""
@@ -718,7 +718,7 @@ class TrackMapWindow(tk.Toplevel):
             rows.append((f"{name}: {n} units\n", ""))
         if sc.unplaced:
             rows.append(("\nNot on this page\n", "head"))
-            for (loc, plat), group in sorted(sc.unplaced.items()):
+            for (loc, plat), group in sorted(sc.unplaced.items(), key=lambda it: road_order(it[0])):
                 where = names.get(loc, loc) + (f" {plat}" if plat else "")
                 j = self._elsewhere((loc, plat))
                 for tr in _trains_of(group, v.cars):

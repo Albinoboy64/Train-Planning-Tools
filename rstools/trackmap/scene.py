@@ -31,6 +31,9 @@ class Road:
     cars: Optional[int] = None      # the cars it can berth (TPR)
     length_from: str = ""           # what the TPR calls it
     spares: List[List[Point]] = field(default_factory=list)  # the other roads of a siding named without its road
+    buffers: Optional[bool] = None  # pts[0] is a buffer stop, trains standing against it (None: when terminal)
+    drawn: bool = True              # its extent is the platform as drawn (else the stretch beside its label)
+    label_at: float = 0.0           # where its label is along pts
 
     @property
     def capacity(self) -> Optional[float]:
@@ -40,6 +43,11 @@ class Road:
     @property
     def terminal(self) -> bool:
         return not self.guessed_end and not self.depot
+
+    @property
+    def at_buffers(self) -> bool:
+        """Trains stand from pts[0], against the buffer stop, whatever their length."""
+        return self.terminal if self.buffers is None else self.buffers and not self.depot
 
 
 @dataclass
@@ -337,12 +345,93 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         pts, guessed = _orient(track, lines, here)
         is_plat = lb in plat_labels
         span = platform_extent(pts, shapes, here) if is_plat else None
-        if span is None and is_plat and guessed:    # a through line: the stretch beside its label
-            _d, mid = _project(pts, here)
-            span = (max(0.0, mid - 60), min(_length(pts), mid + 60))
+        _d, mid = _project(pts, here)
+        drawn = span is not None
+        if span is None and is_plat and (guessed or mid > LABEL_END):   # no platform drawn: the stretch beside its
+            span = (max(0.0, mid - 60), min(_length(pts), mid + 60))      # label (a bay's label is at its end)
         out[key] = Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat,
-                        spares=[_orient(t, lines, here)[0] for t in spare_tracks if t is not track])
+                        spares=[_orient(t, lines, here)[0] for t in spare_tracks if t is not track],
+                        drawn=drawn, label_at=mid)
+    _find_buffers([r for r in out.values() if r.platform], lines)
     return out
+
+
+END_GAP = 25.0                      # a platform drawn within this of the end of its track ends at that end
+BAY_GAP = 45.0                      # ... or, on a track with one loose end, within this of that end
+LABEL_END = 60.0                    # ... or, with no platform drawn, one labelled within this of the end
+
+
+def _loose(p: Point, pts: Sequence[Point], lines: Sequence[Track]) -> bool:
+    """No other track joins the line `pts` at its end `p`."""
+    ends = {pts[0], pts[-1]}
+    return not any({o.pts[0], o.pts[-1]} != ends and (min(math.dist(p, o.pts[0]), math.dist(p, o.pts[-1])) < 2.5
+                                                      or _nearest(o.pts, p)[0] < 1.5) for o in lines)
+
+
+def _flip(r: Road) -> None:
+    full = _length(r.pts)
+    r.pts.reverse()
+    r.label_at = full - r.label_at
+    if r.extent != (0.0, 0.0):
+        r.extent = (full - r.extent[1], full - r.extent[0])
+
+
+def _heading(r: Road) -> Point:
+    q = _along(r.pts, min(_length(r.pts), 100.0))
+    return (q[0] - r.pts[0][0], q[1] - r.pts[0][1])
+
+
+def _find_buffers(plats: Sequence[Road], lines: Sequence[Track]) -> None:
+    """Which platforms end at buffer stops, so their trains are drawn against them (as trains stand at a terminus,
+    whatever their length) and not in the middle of the platform. A platform whose track's only loose end is at
+    the end of the platform is a bay. The diagrams often draw a terminus's platform roads apart from the throat,
+    loose at both ends: those end at the buffers only at a terminus - when at least half of the place's platforms
+    end there, loose - and the rest of its platforms that end with their track take the buffers' side from them."""
+    bays, one, rest = [], [], []
+    for r in plats:
+        r.buffers = False
+        full = _length(r.pts)
+        lo, hi = r.extent if r.extent != (0.0, 0.0) else (0.0, full)
+        near0, near1 = ((lo < (BAY_GAP if not r.guessed_end else END_GAP), full - hi < END_GAP) if r.drawn else
+                        (r.label_at <= LABEL_END, full - r.label_at <= LABEL_END))
+        if not r.guessed_end:                   # its one loose end is pts[0]
+            if near0:
+                bays.append(r)
+            continue
+        at0 = near0 and _loose(r.pts[0], r.pts, lines)
+        at1 = near1 and _loose(r.pts[-1], r.pts, lines)
+        if at0 != at1:
+            if at1:
+                _flip(r)
+            one.append(r)
+        elif near0 or near1:                    # both ends loose (or neither): the side is the others'
+            rest.append((r, near0, near1))
+    for r in bays:
+        r.buffers = True
+    if len({r.label for r in bays + one}) * 2 < len({r.label for r in plats}):
+        return                                  # not a terminus: only its bays
+    dx = sum(_heading(r)[0] for r in bays + one)
+    dy = sum(_heading(r)[1] for r in bays + one)
+    ends = list(one)
+    for r, near0, near1 in rest:
+        h = _heading(r)
+        if h[0] * dx + h[1] * dy < 0:           # pts[-1] is on the buffers' side
+            if not near1:
+                continue
+            _flip(r)
+        elif not near0:
+            continue
+        ends.append(r)
+    for r in ends:
+        r.buffers = True
+        if not r.drawn:                         # no platform drawn: the whole road, from the buffers
+            r.extent = (0.0, 0.0)
+
+
+def road_order(key: Tuple[str, str]) -> Tuple[str, int, str]:
+    """A (location, platform) key's place in a list: platform 9 before platform 10, roads by name after them."""
+    m = re.match(r"(\d+)(.*)", key[1])
+    return (key[0], int(m.group(1)) if m else 10 ** 6, m.group(2) if m else key[1])
 
 
 # --------------------------------------------------------------------------- the picture at one time
@@ -390,9 +479,12 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
         need = {id(s): unit_metres(s, cars, metres) for s in group}
         total = sum(need.values())
         cap = road.capacity
-        k = span / cap if cap else min(car / CAR_M, span / max(total / len(lanes), 1.0))  # page points per metre
-        if road.terminal:
-            first = 1.0 if lo < 25 else lo          # from the buffer stop
+        if cap:                                     # page points per metre: the platform drawn is its TPR length
+            k = span / cap if road.drawn else min(car / CAR_M, span / cap)    # (none drawn: a car is `car`)
+        else:
+            k = min(car / CAR_M, span / max(total / len(lanes), 1.0))
+        if road.at_buffers:
+            first = 1.0 if lo < END_GAP else lo     # against the buffer stop, whatever the train's length
         elif road.platform:
             first = lo + max(0.0, (span - total * k) / 2)     # a through platform: in its middle
         else:

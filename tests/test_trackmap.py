@@ -411,6 +411,57 @@ def test_a_train_takes_its_true_share_of_its_platform_and_is_shown_when_too_long
     assert max(u.b[0] for u in squeezed.units) <= 40.5      # no TPR length: never drawn off the platform
 
 
+def _terminus(box_x0, box_x1):
+    """Endtown: platform roads drawn apart from the throat (loose at both ends), the platforms from box_x0 to box_x1;
+    platform 4 drawn only as long as its platform. The labels sit nearer the throat end."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    tracks, labels = [], [Label("ENDTOWN", 100, 60, 8)]
+    for n, y in (("1", 100), ("2", 120), ("3", 140)):
+        tracks.append(Track("running", [(50.0, y), (240.0, y)]))
+        tracks.append(Track("platform", [(box_x0, y + 3), (box_x1, y + 3), (box_x1, y + 9), (box_x0, y + 9),
+                                         (box_x0, y + 3)]))
+        labels.append(Label(f"Plat {n}", box_x1 + 35, y + 6, 4))
+    tracks.append(Track("running", [(box_x0, 160.0), (box_x1, 160.0)]))
+    tracks.append(Track("platform", [(box_x0, 163.0), (box_x1, 163.0), (box_x1, 169.0), (box_x0, 169.0),
+                                     (box_x0, 163.0)]))
+    labels.append(Label("Plat 4", box_x1 - 10, 166, 4))
+    return MapPage(0, 842, 595, "", tracks, labels)
+
+
+def test_trains_stand_against_the_buffers_at_a_terminus_whatever_their_length():
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.scene import match_roads, scene
+    keys = [("ENDT", n) for n in "1234"]
+    roads = match_roads(_terminus(50.0, 150.0), keys, {"ENDT": "Endtown"}, "Endtown")
+    assert set(roads) == set(keys) and all(r.at_buffers and r.pts[0][0] == 50.0 for r in roads.values())
+    for n in "14":
+        for fleet, cars in (("455", 4), ("377", 12)):
+            s = Stand("A", fleet, "ENDT", n, 0, 3600, "2A01", "2A02", ("A",), 0)
+            u = scene([s], roads, 60, {fleet: cars}).units[0]
+            assert u.a[0] < 52 and u.b[0] > u.a[0]                # from the buffer stop, short train or long
+    through = match_roads(_terminus(100.0, 180.0), keys[:3], {"ENDT": "Endtown"}, "Endtown")
+    assert not any(r.at_buffers for r in through.values())        # platforms short of the track ends: through
+    s = Stand("A", "455", "ENDT", "1", 0, 3600, "2A01", "2A02", ("A",), 0)
+    u = scene([s], through, 60, {"455": 4}).units[0]
+    assert 100 < min(u.a[0], u.b[0]) and max(u.a[0], u.b[0]) < 180      # in the middle of the platform
+
+
+def test_a_line_cut_at_the_edge_of_a_strip_is_not_taken_for_buffers():
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.scene import match_roads, scene
+    tracks = [Track("running", [(42.0, 100.0), (800.0, 100.0)]), Track("running", [(800.0, 100.0), (830.0, 130.0)]),
+              Track("running", [(80.0, 200.0), (300.0, 200.0)]), Track("running", [(300.0, 200.0), (330.0, 230.0)])]
+    labels = [Label("MIDTOWN", 300, 60, 8), Label("Platform 1", 400, 92, 4), Label("Platform 2", 100, 192, 4)]
+    page = MapPage(0, 842, 595, "", tracks, labels)
+    roads = match_roads(page, [("MID", "1"), ("MID", "2")], {"MID": "Midtown"}, "Midtown")
+    one, two = roads[("MID", "1")], roads[("MID", "2")]
+    assert not one.at_buffers and two.at_buffers           # labelled at the cut end: a bay, not a through line
+    s = Stand("A", "455", "MID", "1", 0, 3600, "2A01", "2A02", ("A",), 0)
+    u = scene([s], roads, 60, {"455": 4}).units[0]
+    assert 330 < min(u.a[0], u.b[0]) and max(u.a[0], u.b[0]) < 470     # beside its label, not at the strip's edge
+
+
 def test_train_labels_give_headcodes_once_and_follow_the_toggles():
     from rstools.trackmap.occupancy import Stand
     from rstools.trackmap.scene import TrainDraw, train_text
