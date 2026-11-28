@@ -75,6 +75,7 @@ class TrackMapWindow(tk.Toplevel):
         self._req = 0                                # the latest show request (older answers are dropped)
         self._places: List[str] = []
         self._pages: List[Tuple[Tuple[str, int], str]] = []
+        self._choices: list = []                    # the pages that may show the place (engine.PageChoice), best first
         self._picked: Optional[int] = None           # the train clicked
         self._scene = None
         self._xml_job = None
@@ -82,6 +83,7 @@ class TrackMapWindow(tk.Toplevel):
         self._fitted = False
         self._alltext = None
         self._labels: tuple = (None, [], [])        # (page, all text), names shown, signal / points numbers
+        self._outdated: List[str] = []              # kept maps an older version read (drop their PDFs again)
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self.map_font = tkfont.Font(family="Segoe UI", size=7)
@@ -96,6 +98,7 @@ class TrackMapWindow(tk.Toplevel):
             self.xml_var.set(xml)                    # (its places are read by the trace, then the place shown)
         self.after(50, self._hint)
         self.after(100, self._poll)
+        self.after(200, self._check_outdated)
 
     # ------------------------------------------------------------------ layout
     def _build(self):
@@ -141,6 +144,9 @@ class TrackMapWindow(tk.Toplevel):
         top.columnconfigure(3, weight=1)
         self.status = ttk.Label(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
         self.status.grid(row=2, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        self.old_note = ttk.Label(top, text="", foreground=OVER, wraplength=1200, justify="left")
+        self.old_note.grid(row=3, column=0, columnspan=8, sticky="w", pady=(2, 0))
+        self.old_note.grid_remove()
 
         self.bar = ttk.Frame(self, padding=(10, 0, 10, 2))
         self.bar.pack(fill="x")
@@ -187,6 +193,7 @@ class TrackMapWindow(tk.Toplevel):
         self.info.tag_configure("head", font=self.bold)
         self.info.tag_configure("warn", foreground=OVER)
         self.info.tag_configure("picked", background="#FFE8C2")
+        self.info.tag_configure("note", foreground="#777777")
         self.canvas.bind("<Configure>", lambda _e: self._fit(keep=True))
         self.canvas.bind("<MouseWheel>", self._wheel)
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, 1.15))
@@ -230,6 +237,24 @@ class TrackMapWindow(tk.Toplevel):
         maps, tpr = len(stored_maps()), len(stored())
         self.lib.configure(text=plural(maps, "track map") + (f", TPR lengths for {plural(tpr, 'station')}"
                                                              if tpr else ", no TPR lengths"))
+        if self._outdated:
+            self.old_note.configure(text="Read by an older version, so some track may be missing - drop these PDFs "
+                                         "again: " + ", ".join(self._outdated))
+            self.old_note.grid()
+        else:
+            self.old_note.grid_remove()
+
+    def _check_outdated(self):
+        """Kept maps read by an older version (which missed track on some pages): read again from their PDF where it
+        still is, else the user is asked to drop it again."""
+        def work():
+            from .engine import refresh_outdated
+            try:
+                self.q.put(("outdated", refresh_outdated(), ""))
+            except Exception as exc:                 # never stops the window; in the error log
+                from rstools import errorlog
+                errorlog.describe(exc)
+        threading.Thread(target=work, daemon=True).start()
 
     def _enable_drops(self):
         """Files dropped anywhere on the window: PDFs are added (track maps, or TPRs for lengths), an XML is used."""
@@ -289,7 +314,8 @@ class TrackMapWindow(tk.Toplevel):
                 except Exception as exc:             # shown, and in the error log
                     from rstools import errorlog
                     errors.append(errorlog.describe(exc))
-            self.q.put(("added", (done, errors), ""))
+            from .pdfmap import outdated_maps
+            self.q.put(("added", (done, errors, [n for n, _src in outdated_maps()]), ""))
         threading.Thread(target=work, daemon=True).start()
 
     def _browse_xml(self):
@@ -379,7 +405,7 @@ class TrackMapWindow(tk.Toplevel):
                     if not pages:
                         raise TrackMapError(f"No page of the track maps kept names {place}. Add the route's track "
                                             "diagram PDF (drop it on this window).")
-                    target = (pages[0][0], pages[0][1].index)
+                    target = (pages[0].map_name, pages[0].page.index)
                 view = build(target[0], target[1], xml, place, day, night)
                 self.q.put(("view", (req, view, pages), ""))
             except TrackMapError as exc:
@@ -440,8 +466,14 @@ class TrackMapWindow(tk.Toplevel):
             if kind in ("coverage", "places"):
                 messagebox.showwarning(TITLE, error, parent=self)
             return
+        if kind == "outdated":
+            done, self._outdated = value
+            self._fill_maps()
+            if done:
+                self._show()
+            return
         if kind == "added":
-            done, errors = value
+            done, errors, self._outdated = value
             self._fill_maps()
             self.status.configure(text="Added: " + "; ".join(done) if done else "Nothing was added.")
             if errors:
@@ -473,15 +505,16 @@ class TrackMapWindow(tk.Toplevel):
         elif kind == "view":
             _req, view, pages = value
             if pages is not None:
-                from .pdfmap import useful_label
-                self._pages = []
-                for m, p, got, n in pages:
-                    head = next((h for h in p.headings if useful_label(h, p.title)), "")
-                    self._pages.append(((m, p.index), f"{m}: {p.title or 'Page ' + str(p.index + 1)}"
-                                        + (f" - {head}" if head else "") + f" ({got} of {n})"))
+                self._choices = pages
+                several = len({c.map_name for c in pages}) > 1
+                self._pages = [((c.map_name, c.page.index),
+                                f"{c.name}: {len(c.found)} of {c.total} here" + (f" ({c.map_name})" if several else ""))
+                               for c in pages]
                 self.page_box.configure(values=[label for _i, label in self._pages])
-                if self._pages:
-                    self.page_box.set(self._pages[0][1])
+            shown = (view.map_name, view.page.index)
+            label = next((text for i, text in self._pages if i == shown), "")
+            if label:
+                self.page_box.set(label)
             self.view = view
             self._picked = None
             self._fit()
@@ -572,7 +605,7 @@ class TrackMapWindow(tk.Toplevel):
         c.delete("all")
         if self.view is None:
             return
-        from .pdfmap import map_text, useful_label
+        from .pdfmap import map_text
         page = self.view.page
         for tr in page.tracks:
             xs, ys = [p[0] for p in tr.pts], [p[1] for p in tr.pts]
@@ -586,9 +619,9 @@ class TrackMapWindow(tk.Toplevel):
         every = self.show_vars["alltext"].get()
         key = (id(page), every)
         if self._labels[0] != key:                   # sorted once per page: names always, numbers by the trains
-            from .pdfmap import track_label
-            names = [((lb.x, lb.y), lb.text if every else map_text(lb.text)) for lb in page.labels
-                     if every or useful_label(lb.text, page.title)]
+            from .pdfmap import shown_names, track_label
+            names = [((lb.x, lb.y), lb.text if every else map_text(lb.text))
+                     for lb in (page.labels if every else shown_names(page))]
             track = [] if every else [((lb.x, lb.y), map_text(lb.text)) for lb in page.labels
                                       if track_label(lb.text, page.title)]
             self._labels = (key, names, track)
@@ -687,8 +720,14 @@ class TrackMapWindow(tk.Toplevel):
             rows.append(("\nNot on this page\n", "head"))
             for (loc, plat), group in sorted(sc.unplaced.items()):
                 where = names.get(loc, loc) + (f" {plat}" if plat else "")
+                j = self._elsewhere((loc, plat))
                 for tr in _trains_of(group, v.cars):
-                    rows.append((f"{where}: " + "  ".join(train_text(tr, show, clock, v.night)) + "\n", ""))
+                    rows.append((f"{where}: " + "  ".join(train_text(tr, show, clock, v.night)), ""))
+                    if j is not None:
+                        rows.append(("  on " + self._choices[j].name, f"goto{j}"))
+                    else:
+                        rows.append(("  (not found on the kept maps)", "note"))
+                    rows.append(("\n", ""))
         if sc.warnings:
             rows.append(("\n", ""))
             rows += [(w + "\n", "warn") for w in sc.warnings]
@@ -696,18 +735,37 @@ class TrackMapWindow(tk.Toplevel):
             rows = [("No unit is berthed here." if v.night else "No unit is at this place now.", "")]
         self._text(rows)
 
+    def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
+        """The best other page showing a platform or road not on the page shown (index in self._choices)."""
+        v = self.view
+        here = (v.map_name, v.page.index) if v is not None else None
+        bare = (key[0], key[1].rstrip("FR")) if key[1][-1:] in ("F", "R") and key[1][:-1].isdigit() else key
+        return next((j for j, c in enumerate(self._choices)
+                     if (c.map_name, c.page.index) != here and (key in c.found or bare in c.found)), None)
+
     def _text(self, rows: Sequence[Tuple[str, str]]):
         t = self.info
         t.configure(state="normal")
         t.delete("1.0", "end")
+        t.tag_configure("link", foreground="#1E5FB4", underline=True)
         for text, tag in rows:
             if tag.startswith("train"):
                 i = int(tag[5:])
                 t.insert("end", text, (tag, "picked") if i == self._picked else (tag,))
                 t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self._pick(n))
+            elif tag.startswith("goto"):
+                j = int(tag[4:])
+                t.insert("end", text, (tag, "link"))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=j: self._goto(n))
             else:
                 t.insert("end", text, (tag,) if tag else ())
         t.configure(state="disabled")
+
+    def _goto(self, j: int):
+        """Show the page a platform or road not on this page is on."""
+        if 0 <= j < len(self._choices):
+            c = self._choices[j]
+            self._show(page=(c.map_name, c.page.index))
 
     def _pick(self, i: int):
         """A train clicked (on the map or in the list): highlighted, its units in full below the list."""

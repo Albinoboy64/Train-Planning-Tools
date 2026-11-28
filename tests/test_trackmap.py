@@ -94,7 +94,9 @@ def test_a_place_not_on_the_page_is_listed_not_guessed(world):
     labels = [Label("WALL SIDING", 0, 0), Label("DEPARTURE ROAD", 0, 0), Label("Plat 7", 0, 0)]
     assert label_for(("BRGHWS", "S2"), "Brighton Wall Siding", "Brighton", labels).text == "WALL SIDING"
     assert label_for(("BRGHRC", ""), "Brighton Reception Road", "Brighton", labels) is None    # not just 'road'
-    assert label_for(("BRGHTN", "7F"), "Brighton", "Brighton", labels).text == "Plat 7"         # front of P7
+    assert label_for(("BRGHTN", "7F"), "Brighton", "Brighton", labels, (5, 5)).text == "Plat 7"   # front of P7
+    # a page that does not name the place: its 'Plat 7' is another station's
+    assert label_for(("BRGHTN", "7"), "Brighton", "Brighton", labels) is None
 
 
 def test_the_window_opens_with_the_kept_maps(world, monkeypatch):
@@ -126,7 +128,7 @@ def make_strip_map(path):
     for x in (300, 330, 370, 400):
         c.line(x, 100, x, 500)                                  # shown level, 100 -> 500 across the page
     c.setStrokeColor(Color(0, 0, 0))
-    c.line(300, 90, 330, 70)
+    c.line(300, 150, 330, 180)                                  # a crossover between two of them
     for x, size, text in ((290, 6, "Platform 1"), (340, 6, "Platform 2"), (450, 5, "54321 : TESTPL"),
                           (500, 12, "Test Town")):
         c.saveState()
@@ -166,14 +168,15 @@ def test_platform_labels_of_the_right_station_on_a_page_of_several():
     hit = label_for(("THTH", "1"), "Thornton Heath", "Thornton Heath", labels, anchor)
     assert (hit.x, hit.y) == (409, 258)
     assert label_for(("THTH", "1"), "Thornton Heath", "Thornton Heath", labels) is None   # no anchor: not a guess
-    assert label_for(("VIC", "8"), "London Victoria (C)", "London Victoria (C)", [Label("Plat 8", 0, 0)]).text \
-        == "Plat 8"
+    assert label_for(("VIC", "8"), "London Victoria (C)", "London Victoria (C)", [Label("Plat 8", 0, 0)],
+                     (10, 10)).text == "Plat 8"
 
 
 def test_place_names_as_maps_write_them_and_the_locations_of_a_place():
     from rstools.trackmap.occupancy import place_locations
     from rstools.trackmap.pdfmap import place_variants
-    assert place_variants("London Victoria (C)") == ["london victoria", "victoria"]
+    assert place_variants("London Victoria (C)") == ["london victoria ctl", "london victoria central",
+                                                     "london victoria", "victoria"]     # the Central side first
     assert "london bridge" in place_variants("London Bridge (E)") and "bridge" not in place_variants("London Bridge")
     assert place_variants("Selhurst T&R.S.M.D")[-1] == "selhurst"
     assert place_variants("Welwyn G.C.C.S.D.")[-1] == "welwyn garden city"
@@ -251,7 +254,12 @@ def test_the_window_finds_the_place_by_itself_and_draws_trains_and_depot_totals(
         win._show()                                       # no 'Find pages': the best page is found and drawn
         assert _wait(root, lambda: win.view is not None), (win.status.cget("text"), warned)
         pages = list(win.page_box.cget("values"))
-        assert any(p.startswith("map:") for p in pages) and any(p.startswith("second:") for p in pages)
+        assert any(p.startswith("Test 25 - BRIGHTON: ") and p.endswith("here (map)") for p in pages)
+        assert any(p.endswith("(second)") for p in pages)          # the map named only when several are kept
+        first = (win.view.map_name, win.view.page.index)
+        win._goto(1)                                      # a page given beside the map: shown when clicked
+        assert _wait(root, lambda: win.view is not None and (win.view.map_name, win.view.page.index) != first)
+        assert win.page_box.get().endswith(f"({win.view.map_name})")
         assert root.opts.trackmap_place == "Brighton"     # remembered for next time
         win._set(3 * 3600)
         assert win.canvas.find_withtag("unit") and win._scene.trains
@@ -487,3 +495,122 @@ def test_kept_maps_are_read_once_and_the_lengths_are_not_a_map(world):
     from rstools.trackmap.pdfmap import TrackMapError
     with pytest.raises(TrackMapError, match="damaged"):
         load_map(name)
+
+
+def make_shaded_map(path):
+    """A Sussex-style page drawn in other shades: most lines in the known thin palette (grey running lines), the
+    sidings in another green, a red platform box, a signal circle, a mileage post and an arrow's stem."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setLineWidth(1.0)
+    c.setStrokeColor(Color(109 / 255, 110 / 255, 112 / 255))
+    for i in range(22):                                          # running lines in KINDS' grey
+        c.line(40, 40 + i * 20, 800, 40 + i * 20)
+    c.setStrokeColor(Color(73 / 255, 183 / 255, 73 / 255))
+    c.line(100, 500, 400, 500)                                   # a siding in another green
+    c.line(400, 500, 420, 480)                                   # ... joining the line below
+    c.circle(600, 495, 2)                                        # a signal head (green circle)
+    c.setStrokeColor(Color(241 / 255, 51 / 255, 56 / 255))
+    c.rect(450, 512, 120, 14, fill=0)                            # a platform drawn as a red box
+    c.setStrokeColor(Color(0, 0, 0))
+    c.setLineWidth(2.0)
+    c.line(700, 560, 700, 575)                                   # a mileage post joining nothing
+    c.setStrokeColor(Color(109 / 255, 110 / 255, 112 / 255))
+    c.setLineWidth(1.0)
+    c.line(300, 565, 300, 590)                                   # an arrow's upright stem
+    c.bezier(100, 300, 150, 300, 150, 340, 200, 340)             # a curved track (Bezier)
+    c.showPage()
+    c.save()
+
+
+def test_track_in_other_shades_is_read_and_symbols_are_not(tmp_path):
+    from rstools.trackmap.pdfmap import hue_kind, page_from_dict, read_page_layout
+    assert hue_kind((73, 183, 73)) == "siding" and hue_kind((0, 120, 190)) == "running"
+    assert hue_kind((241, 51, 56)) == "points" and hue_kind((196, 53, 144)) == "platform"
+    assert hue_kind((141, 143, 144)) == "running" and hue_kind((35, 31, 32)) is None
+    assert hue_kind((249, 237, 148)) is None                              # a yellow highlight
+    make_shaded_map(str(tmp_path / "shaded.pdf"))
+    page = page_from_dict(read_page_layout(str(tmp_path / "shaded.pdf"), 0))
+    sidings = [t for t in page.tracks if t.kind == "siding"]
+    assert any(abs(t.pts[0][1] - 95) < 1 and t.length > 290 for t in sidings)           # the green siding
+    assert not any(max(abs(p[0] - 600) for p in t.pts) < 5 for t in sidings)             # not the signal circle
+    assert any(t.kind == "platform" and 115 < max(p[0] for p in t.pts) - min(p[0] for p in t.pts) < 125
+               for t in page.tracks)                                                     # the red box: a platform
+    assert not any(t.kind == "points" for t in page.tracks if all(abs(p[0] - 700) < 1 for p in t.pts))   # post
+    assert not any(all(abs(p[0] - 300) < 1 for p in t.pts) and t.pts[0][1] < 40 for t in page.tracks)   # stem
+    curve = next(t for t in page.tracks if t.pts[0] == (100.0, 295.0) or t.pts[-1] == (100.0, 295.0))
+    assert len(curve.pts) > 4 and (150.0, 295.0) not in curve.pts       # along the curve, not its control points
+
+
+def test_a_page_pointing_to_a_station_is_not_taken_for_it():
+    from rstools.trackmap.pdfmap import Label, MapPage
+    from rstools.trackmap.scene import anchor_of, label_for
+    labels = [Label("To", 718, 378, 4.4), Label("Horsham", 718, 385, 4.4), Label("See 39", 718, 393, 4.4),
+              Label("HOLMWOOD", 500, 300, 8), Label("Plat 1", 520, 320, 4), Label("Plat 2", 520, 340, 4)]
+    page = MapPage(0, 842, 595, "Sussex 38", [], labels)
+    assert anchor_of(page, "Horsham") is None                     # 'To Horsham, see 39': where the line goes
+    assert label_for(("HRSH", "1"), "Horsham", "Horsham", labels, anchor_of(page, "Horsham")) is None
+    page = MapPage(0, 842, 595, "Sussex 39", [], labels + [Label("HORSHAM", 300, 100, 9)])
+    assert anchor_of(page, "Horsham") == (300, 100)
+
+
+def test_the_page_showing_most_of_a_place_is_chosen_and_named(world):
+    from rstools.trackmap.engine import best_pages, busiest_day
+    from rstools.trackmap.pdfmap import import_map
+    import_map(str(world / "map.pdf"))
+    xml = str(world / "plan.xml")
+    picks = best_pages("All track maps", "Brighton", xml, busiest_day(xml))
+    assert picks and picks[0].found and picks[0].named
+    assert picks[0].name == "Test 25 - BRIGHTON" and len(picks[0].found) <= picks[0].total
+    assert all(p.found for p in picks)                            # pages showing none of it are left out
+
+
+def test_maps_read_by_an_older_version_are_read_again_or_asked_for(world):
+    import gzip
+    import json
+    from rstools.trackmap.engine import refresh_outdated
+    from rstools.trackmap.pdfmap import FORMAT, import_map, map_source, outdated_maps, store_dir
+    name = import_map(str(world / "map.pdf"))
+    assert map_source(name) == (FORMAT, os.path.abspath(str(world / "map.pdf"))) and outdated_maps() == []
+    kept = os.path.join(store_dir(), name + ".json.gz")
+    with gzip.open(kept, "rt", encoding="utf-8") as fh:
+        data = json.load(fh)
+    data["format"] = 1                                            # as an older version kept it
+    with gzip.open(kept, "wt", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    os.utime(kept, (1, 1))
+    assert outdated_maps() == [(name, os.path.abspath(str(world / "map.pdf")))]
+    assert refresh_outdated() == ([name], [])                    # its PDF is still there: read again
+    assert outdated_maps() == []
+    data.pop("path")
+    with gzip.open(kept, "wt", encoding="utf-8") as fh:
+        json.dump(dict(data, format=1), fh)
+    os.utime(kept, (2, 2))
+    assert refresh_outdated() == ([], [name])                    # not known where: the user is asked for it
+
+
+def test_the_window_asks_for_maps_an_older_version_read(world):
+    tk = pytest.importorskip("tkinter")
+    import gzip
+    import json
+    from rstools.trackmap.pdfmap import import_map, store_dir
+    from rstools.trackmap.window import TrackMapWindow
+    name = import_map(str(world / "map.pdf"))
+    kept = os.path.join(store_dir(), name + ".json.gz")
+    with gzip.open(kept, "rt", encoding="utf-8") as fh:
+        data = json.load(fh)
+    data.pop("path")
+    with gzip.open(kept, "wt", encoding="utf-8") as fh:
+        json.dump(dict(data, format=1), fh)
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        win = TrackMapWindow(root)
+        assert _wait(root, lambda: bool(win._outdated))
+        assert win.old_note.winfo_manager() and name in win.old_note.cget("text")
+        win._close()
+    finally:
+        root.destroy()

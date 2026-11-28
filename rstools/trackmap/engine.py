@@ -81,21 +81,6 @@ def place_tiplocs(xml_path: str, place: str) -> List[str]:
     return place_locations(_read_xml(xml_path).locations, place)
 
 
-def pages_for(map_name: str, place: str, xml_path: str = "") -> List[Tuple[str, MapPage]]:
-    """The pages showing a place, best first, as (map, page): in one kept map, or in every one (ALL_MAPS)."""
-    from .pdfmap import page_rank, stored_maps
-    tips = place_tiplocs(xml_path, place)
-    names = stored_maps() if map_name == ALL_MAPS else [map_name]
-    found = []
-    for name in names:
-        for p in load_map(name):
-            r = page_rank(p, place, tips)
-            if r < 9:
-                found.append((r, name, p))
-    found.sort(key=lambda x: (x[0], x[1], x[2].index))
-    return [(name, p) for _r, name, p in found]
-
-
 def depot_locations(names: Dict[str, str]) -> Dict[str, str]:
     """Which of these locations are depots (Settings > Depots), each with the depot it is part of: only the total
     of units at each depot is shown."""
@@ -187,8 +172,8 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
         warnings.append("No car count in the fleet data for " + ", ".join(missing) + ": drawn as 4 cars.")
     off = sorted({k for k in keys if k not in roads})
     if off:
-        warnings.append("Not found on this page (listed beside the map): "
-                        + ", ".join(f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in off))
+        warnings.append("Not on this page (listed beside the map, with the page they are on): "
+                        + ", ".join(dict.fromkeys(f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in off)))
     if depots:
         warnings.append("Depots show only how many units are there: "
                         + ", ".join(sorted(set(depots.values()))))
@@ -214,11 +199,71 @@ def places_in(xml_path: str, day: int) -> List[Tuple[str, int]]:
     return sorted(((p, n) for p, n in count.items()), key=lambda x: (-x[1], x[0]))
 
 
-def best_pages(map_name: str, place: str, xml_path: str, day: int,
-               night: bool = False) -> List[Tuple[str, MapPage, int, int]]:
-    """The pages that may show a place, as (map, page, platforms and roads found on it, of those used), the page
-    showing most of them first."""
-    from .pdfmap import page_rank, stored_maps
+@dataclass
+class PageChoice:
+    """A page that may show a place: the platforms and roads of it found there."""
+    map_name: str
+    page: MapPage
+    found: frozenset                    # the (location, platform) keys drawn on it
+    total: int                          # of the place's keys used on the day
+    named: bool                         # the page names the place itself (not just a 'P 5' of another station)
+    head: str = ""                      # how the page names the place ('HORSHAM'), else its largest heading
+
+    @property
+    def name(self) -> str:
+        """'Sussex 39 - HORSHAM'."""
+        p = self.page
+        return (p.title or f"Page {p.index + 1}") + (f" - {self.head}" if self.head else "")
+
+
+def _head(p: MapPage, where: Optional[Tuple[float, float]]) -> str:
+    from .pdfmap import map_text, useful_label
+    if where is not None:
+        lb = min(p.labels, key=lambda lb: (lb.x - where[0]) ** 2 + (lb.y - where[1]) ** 2, default=None)
+        if lb is not None and (lb.x, lb.y) == where and not re.match(r"\s*\d{5}\s*:", lb.text):   # (not its code)
+            return map_text(lb.text)
+    return next((map_text(h) for h in p.headings if useful_label(h, p.title)), "")
+
+
+def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str]) -> List[Tuple[float, str, MapPage]]:
+    """The pages naming the place (by a label or its TIPLOC code), and the pages next to the place's own pages (its
+    sidings are often over the page: 'Go to Cambridge Sidings'), surest first."""
+    from .pdfmap import page_rank
+    ranked: List[Tuple[float, str, MapPage]] = []
+    for n, pages in maps.items():
+        ranks = [page_rank(p, place, locs) for p in pages]
+        for i, (p, r) in enumerate(zip(pages, ranks)):
+            if r < 9:
+                ranked.append((r, n, p))
+            elif any(0 <= j < len(pages) and ranks[j] <= 1 and len(p.tracks) >= 4 for j in (i - 1, i + 1)):
+                ranked.append((1.5, n, p))
+    ranked.sort(key=lambda x: (x[0], x[1], x[2].index))
+    return ranked
+
+
+def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
+                 locs: Sequence[str], depots: Dict[str, str], limit: int = 40) -> List[PageChoice]:
+    """The pages that may show a place, best first: most of its platforms and roads found, then a page naming the
+    place itself, then the surest mention. Pages showing none of them are left out when some page shows any."""
+    out = []
+    for i, (r, n, p) in enumerate(_candidates(maps, place, locs)[:limit]):
+        where = anchor_of(p, place, locs)
+        named = where is not None
+        if r >= 2 and not named:
+            got = {}                    # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's page
+        else:
+            got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots)
+        out.append((len(got), named, -r, -i, PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where))))
+    out.sort(key=lambda x: x[:4], reverse=True)
+    choices = [c for *_k, c in out]
+    shown = [c for c in choices if c.found]
+    return shown or choices[:8]
+
+
+def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool = False) -> List[PageChoice]:
+    """The pages that may show a place (in one kept map, or every one: ALL_MAPS), the page showing most of its
+    platforms and roads used on the day (or overnight) first."""
+    from .pdfmap import stored_maps
     names = stored_maps() if map_name == ALL_MAPS else [map_name]
     if not names:
         raise TrackMapError("No track map has been added yet: drop the route's track diagram PDF on this window "
@@ -230,26 +275,7 @@ def best_pages(map_name: str, place: str, xml_path: str, day: int,
     found = _stands_for(xml, locs, day, night)
     keys = sorted({(s.loc, s.plat) for s in found})
     lnames = {t: xml.locations.get(t, t) for t in locs}
-    depots = depot_locations(lnames)
-    ranked: List[Tuple[float, str, MapPage]] = []
-    for n in names:
-        pages = load_map(n)
-        ranks = [page_rank(p, place, locs) for p in pages]
-        for i, (p, r) in enumerate(zip(pages, ranks)):
-            if r < 9:
-                ranked.append((r, n, p))
-            elif any(0 <= j < len(pages) and ranks[j] <= 1 and len(p.tracks) >= 4 for j in (i - 1, i + 1)):
-                ranked.append((1.5, n, p))          # the next page of the station's own ('Go to Cambridge
-    ranked.sort(key=lambda x: (x[0], x[1], x[2].index))     # Sidings'): its sidings may be there
-    out = []
-    score = {}
-    for i, (_r, n, p) in enumerate(ranked):
-        got = len(match_roads(p, keys, lnames, place, tiplocs=locs, depots=depots)) if i < 12 else 0
-        out.append((n, p, got, len(keys)))
-        named = anchor_of(p, place, locs) is not None   # a page naming the place itself beats one that only has
-        score[id(p)] = got * (2 if named else 1)        # its 'P 5' (another station's) and 'Down Brighton'
-    out.sort(key=lambda x: -score[id(x[1])])        # stable: the rank breaks ties
-    return out
+    return choose_pages({n: load_map(n) for n in names}, place, keys, lnames, locs, depot_locations(lnames))
 
 
 def clock(t: int) -> str:
@@ -299,7 +325,7 @@ def _places(locations: Dict[str, str], used: Sequence[str]) -> Dict[str, List[st
 def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -> List[Cover]:
     """For every place units stand at between trains on `day` (calls on the way are not counted), the kept map page
     that shows most of its platforms and roads, and which of them it does not show (busiest places first)."""
-    from .pdfmap import page_rank, stored_maps
+    from .pdfmap import stored_maps
     if not os.path.isfile(xml_path):
         raise TrackMapError(f"This file could not be found: {xml_path}")
     xml = _read_xml(xml_path)
@@ -318,19 +344,11 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
         mine = [s for s in found if s.loc in tips]
         keys = sorted({(s.loc, s.plat) for s in mine})
         names = {t: xml.locations.get(t, t) for t in tips}
-        ranked = sorted(((page_rank(p, place, tips), n, p) for n, pages in maps.items() for p in pages),
-                        key=lambda x: (x[0], x[1], x[2].index))
-        best: Optional[Tuple[str, MapPage, Dict]] = None
-        for r, n, p in ranked[:4]:
-            if r >= 9:
-                break
-            roads = match_roads(p, keys, names, place, tiplocs=tips,
-                                depots={t: g for t, g in depots.items() if t in tips})
-            if best is None or len(roads) > len(best[2]):
-                best = (n, p, roads)
-        got = best[2] if best else {}
-        rows.append(Cover(place, len(mine), len(keys), len(got), best[0] if best else "",
-                          (best[1].title or f"Page {best[1].index + 1}") if best else "",
+        picks = choose_pages(maps, place, keys, names, tips, {t: g for t, g in depots.items() if t in tips}, 12)
+        best = picks[0] if picks and picks[0].found else None
+        got = best.found if best else frozenset()
+        rows.append(Cover(place, len(mine), len(keys), len(got), best.map_name if best else "",
+                          (best.page.title or f"Page {best.page.index + 1}") if best else "",
                           [f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in keys if k not in got]))
     rows.sort(key=lambda c: (-c.stands, c.place))
     return rows
@@ -359,6 +377,24 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     ws.freeze_panes = "A2"
     save_output(lambda: save_workbook(wb, path), path, TrackMapError)
     return path
+
+
+def refresh_outdated() -> Tuple[List[str], List[str]]:
+    """Read again the kept maps an older version read (it missed track on some pages), from their PDF where it still
+    is: (the maps read again, those whose PDF must be dropped again)."""
+    from .pdfmap import import_map, outdated_maps
+    done, left = [], []
+    for name, src in outdated_maps():
+        if src and os.path.isfile(src):
+            with _ADD_LOCK:
+                try:
+                    if import_map(src) == name:
+                        done.append(name)
+                        continue
+                except TrackMapError:
+                    pass
+        left.append(name)
+    return done, left
 
 
 _ADD_LOCK = threading.Lock()             # one PDF read at a time (two drops must not lose each other's lengths)

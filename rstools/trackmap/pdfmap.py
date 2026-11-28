@@ -32,6 +32,27 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (166, 70, 154): "platform",      # platform edges (purple)
 }
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
+FORMAT = 2                           # how kept maps are read: older ones are read again from their PDF when it is
+                                     # still where it was (2: lines told apart by colour family, not exact colour)
+
+
+def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
+    """A thin line's kind by its colour family, for pages drawn in other shades than KINDS (Sussex 39's green
+    (73, 183, 73), blue (0, 120, 190), red (241, 51, 56)): green sidings, red points, purple platforms, blue or mid
+    grey running lines. Black, white, yellow and the like are not track."""
+    r, g, b = rgb
+    hi, lo = max(rgb), min(rgb)
+    if hi - lo < 14:
+        return "running" if 95 <= hi <= 170 else None          # mid grey (black is text and frames)
+    if g > r + 40 and g > b + 30 and g >= 120:
+        return "siding"
+    if r >= 150 and r - g >= 90 and r - b >= 80:
+        return "points"
+    if r >= 120 and b >= 100 and g <= 110 and r - g >= 50 and b - g >= 40:
+        return "platform"
+    if b >= 120 and b > r + 50 and b > g + 30:
+        return "running"
+    return None
 
 
 class TrackMapError(Exception):
@@ -124,7 +145,7 @@ def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Op
     if max(r, g, b) < 70:
         return "points" if length < 120 else None
     if abs(r - g) < 12 and abs(g - b) < 12:
-        return None                            # grey: grid and boxes
+        return "grey" if 95 <= r <= 175 else None      # mid grey: a siding or bay (Kings Lynn), or a grid line
     return "running"
 
 
@@ -157,6 +178,61 @@ def _band(fill, pts: List[Point]):
     return ("running", [a, b])
 
 
+def _grey_box(fill, pts: List[Point]) -> bool:
+    """A light grey filled rectangle the size of a platform."""
+    r, g, b = fill
+    if not (185 <= min(fill) and max(fill) <= 235 and max(fill) - min(fill) < 12) or not 4 <= len(pts) <= 6:
+        return False
+    w, h = _bounds(pts)
+    return w >= 40 and 6 <= h <= 60 or h >= 40 and 6 <= w <= 60
+
+
+def _bezier(p0: Point, p1: Point, p2: Point, p3: Point) -> List[Point]:
+    """Points along a cubic Bezier curve after p0 (to p3), a few points apart."""
+    n = max(2, min(12, int((math.dist(p0, p1) + math.dist(p1, p2) + math.dist(p2, p3)) / 8)))
+    out = []
+    for k in range(1, n + 1):
+        t = k / n
+        a, b, c, d = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3
+        out.append((round(a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], 2),
+                    round(a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1], 2)))
+    return out
+
+
+def _upright(pts: List[Point]) -> bool:
+    return abs(pts[0][0] - pts[-1][0]) < 1.5 and all(abs(p[0] - pts[0][0]) < 1.5 for p in pts)
+
+
+def _ruler(pts: List[Point], blacks: List[List[Point]]) -> bool:
+    """A strip's mileage ruler: a line with three or more upright ticks hanging from it."""
+    ticks = 0
+    for o in blacks:
+        if o is pts or not _upright(o):
+            continue
+        (x0, y0), (x1, y1) = o[0], o[-1]
+        along = [(x0 + (x1 - x0) * k / 6, y0 + (y1 - y0) * k / 6) for k in range(7)]     # touching or crossing it
+        if any(_seg_gap(q, a, b) < 2.0 for q in along for a, b in zip(pts, pts[1:])):
+            ticks += 1
+        if ticks >= 3:
+            return True
+    return False
+
+
+def _edge(pts: List[Point], width: float, height: float) -> bool:
+    """A level line across most of the page near its top or bottom: the frame of the strip diagram."""
+    ys = [p[1] for p in pts]
+    xs = [p[0] for p in pts]
+    return max(ys) - min(ys) < 1.5 and max(xs) - min(xs) > 0.6 * width and (
+        min(ys) < 0.12 * height or max(ys) > 0.88 * height)
+
+
+def _seg_gap(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d2 = dx * dx + dy * dy
+    u = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
+    return math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy)
+
+
 def _page_point(rotation: int, w0: float, h0: float):
     """The function turning a point of the page's own space into the page as shown (top left origin), for a page
     stored turned (/Rotate 90 in the strip-diagram books)."""
@@ -185,6 +261,12 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
         tracks: List[dict] = []
         bands: List[dict] = []                 # filled colour bands (the WCML book): used if nothing else is
         blocks: List[Tuple[float, float, float, float]] = []                  # red platform blocks
+        blacks: List[List[Point]] = []         # thick black lines
+        thin_blacks: List[List[Point]] = []    # black lines 1 to 1.8 pt wide (track on the Sussex and Kent books)
+        greys: List[Tuple[float, float, float, float]] = []                   # light grey boxes (platforms?)
+        dots: List[List[Point]] = []           # thin dotted black or red lines
+        thin = 0                               # tracks drawn as thin lines in KINDS' colours
+        shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         for obj in page.get_objects(max_depth=8):
             if obj.type != R.FPDF_PAGEOBJ_PATH:
                 continue
@@ -196,21 +278,54 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
             kind = (KINDS.get(stroke) if stroke else None) or (KINDS.get(fill) if fill else None)
             lw = ctypes.c_float()
             R.FPDFPageObj_GetStrokeWidth(raw, ctypes.byref(lw))
+            hued = False
+            if not kind and stroke and 0.3 <= lw.value < 1.8:
+                kind = hue_kind(stroke)        # a shade of track colour not in KINDS: used on pages drawn in thin
+                hued = kind is not None        # lines only (the strip books' thin lines edge their thick tracks)
             plain = bool(fill) and not stroke and not kind
-            if not kind and not (stroke and lw.value >= 1.8) and not plain:
+            boxed = bool(fill) and bool(stroke) and not kind and lw.value < 1.0      # (a platform block, outlined)
+            dotted = (not kind and stroke is not None and 0.8 <= lw.value < 1.8 and R.FPDFPageObj_GetDashCount(raw) > 0
+                      and (max(stroke) < 70 or hue_kind(stroke) == "points"))       # the strip books' sidings
+            ruled = (not kind and stroke is not None and max(stroke) < 70 and 1.0 <= lw.value < 1.8 and not fill
+                     and R.FPDFPageObj_GetDashCount(raw) <= 0)     # black, a little thinner (London Bridge)
+            if not kind and not (stroke and lw.value >= 1.8) and not plain and not boxed and not dotted and not ruled:
                 continue
             m = obj.get_matrix()
             pts: List[Point] = []
+            curve: List[Point] = []            # a Bezier segment's two control points, then its end
             for i in range(R.FPDFPath_CountSegments(raw)):
                 seg = R.FPDFPath_GetPathSegment(raw, i)
                 x, y = ctypes.c_float(), ctypes.c_float()
                 R.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
                 px, py = m.on_point(x.value, y.value)
                 sx, sy = shown(px - left, py - bottom)
+                if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_BEZIERTO and pts:
+                    curve.append((sx, sy))
+                    if len(curve) == 3:        # drawn along the curve, not through its control points
+                        pts.extend(_bezier(pts[-1], *curve))
+                        curve = []
+                    continue
+                curve = []
                 pts.append((round(sx, 2), round(sy, 2)))
             length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+            if dotted:
+                if length >= MIN_TRACK:
+                    dots.append(pts)
+                continue
+            if ruled:
+                if length >= MIN_TRACK:
+                    thin_blacks.append(pts)
+                continue
+            if boxed:
+                if _grey_box(fill, pts):
+                    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                    greys.append((min(xs), min(ys), max(xs), max(ys)))
+                continue
             if plain:
                 band = _band(fill, pts)
+                if band is None and _grey_box(fill, pts):
+                    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                    greys.append((min(xs), min(ys), max(xs), max(ys)))
                 if band == "block":
                     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                     blocks.append((min(xs), min(ys), max(xs), max(ys)))
@@ -218,9 +333,17 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     bands.append({"kind": band[0], "pts": band[1]})
                 continue
             if not kind:
-                kind = _thick_kind(stroke, lw.value, length, R.FPDFPageObj_GetDashCount(raw) > 0)
+                dashed = R.FPDFPageObj_GetDashCount(raw) > 0
+                if stroke and max(stroke) < 70 and lw.value >= 1.8 and not dashed and length >= MIN_TRACK:
+                    blacks.append(pts)         # thick black: decided once the page's style is known
+                    continue
+                kind = _thick_kind(stroke, lw.value, length, dashed)
+                if kind == "grey":
+                    kind = None if _upright(pts) or math.dist(pts[0], pts[-1]) < 0.5 else "siding"
                 if not kind:
                     continue
+            elif not hued and (lw.value < 1.8 or not stroke):
+                thin += 1
             if fill and not stroke:
                 pts = _spine(pts)              # a band drawn filled: its edge is the line
                 length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
@@ -231,9 +354,46 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                 continue                       # a closed shape: a symbol or a box, not a road
             if any(t["kind"] == kind and _same_line(t["pts"], pts) for t in tracks):
                 continue                       # the same track drawn twice (its outline and its band)
-            tracks.append({"kind": kind, "pts": pts})
+            (shaded if hued else tracks).append({"kind": kind, "pts": pts})
+        # Pages drawn in thin lines of KINDS' colours (the Sussex and Kent books): other shades of track colour are
+        # track, and thick black lines are running lines (short ones crossovers or mileage posts: tidy_tracks keeps
+        # only those joining the track). In the strip-diagram books, long thick black lines frame the strips.
+        sussex = thin >= 20
+        if sussex:
+            for t in shaded:
+                if not any(o["kind"] == t["kind"] and _same_line(o["pts"], t["pts"]) for o in tracks):
+                    tracks.append(t)
+        for pts in blacks + (thin_blacks if sussex else []):
+            length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+            w, h = _bounds(pts)
+            if min(w, h) > 6 and math.dist(pts[0], pts[-1]) < 0.5:
+                continue                       # a box
+            if sussex:
+                tracks.append({"kind": "running" if length >= 60 else "points", "pts": pts})
+            elif _upright(pts) or _ruler(pts, blacks) or _edge(pts, width, height):
+                continue                       # a strip's frame or mileage ruler, or a mileage tick
+            else:                              # track drawn black (the Anglia book): short slants are crossovers
+                w, h = _bounds(pts)
+                kind = "points" if length < 120 and h > 0.35 * w and w > 0.35 * h else "running"
+                if not any(t["kind"] == kind and _same_line(t["pts"], pts) for t in tracks):
+                    tracks.append({"kind": kind, "pts": pts})
+        if not sussex:                         # dotted sidings (the LNE book), unless the centre of a drawn line
+            drawn = [t["pts"] for t in tracks]
+            kept: List[List[Point]] = []
+            for pts in sorted(dots, key=lambda q: -len(q)):
+                mid = pts[len(pts) // 2]
+                if any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
+                    continue
+                if any(all(_gap_to(q, d) < 6.5 for q in (pts[0], mid, pts[-1])) for d in kept):
+                    continue                   # the other rail of the same siding
+                kept.append(pts)
+                tracks.append({"kind": "siding", "pts": pts})
         labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
-        if not tracks:                         # the WCML book: tracks drawn as filled bands, platforms as red blocks
+        for x0, y0, x1, y1 in greys:           # a grey block with 'Platform 7' in it (the Anglia book)
+            if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1 and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"])
+                   for lb in labels):
+                tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
+        if len(bands) > 2 * len(tracks):       # the WCML book: tracks drawn as filled bands, platforms as red blocks
             upright = Counter(round(abs(b["pts"][1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
                               if abs(b["pts"][0][0] - b["pts"][1][0]) < 1)                       # four or more
             for b in bands:                    # numbered '1', '2'... (named here as the other books name them)
@@ -361,7 +521,8 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> st
     os.makedirs(store_dir(), exist_ok=True)
     path = os.path.join(store_dir(), name + ".json.gz")
     with atomic_path(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
-        json.dump({"source": os.path.basename(pdf_path), "pages": pages}, fh, separators=(",", ":"))
+        json.dump({"source": os.path.basename(pdf_path), "path": os.path.abspath(pdf_path), "format": FORMAT,
+                   "pages": pages}, fh, separators=(",", ":"))
     with _LOAD_LOCK:
         _LOADED.pop(path, None)
     log(f"Track layout of {plural_pages(len(pages))} kept as '{name}'.")
@@ -383,12 +544,35 @@ def stored_maps() -> List[str]:
 
 
 NOT_A_MAP = "lengths.json.gz"           # the TPR lengths, kept beside the maps (rstools.trackmap.lengths)
-_LOADED: Dict[str, Tuple[Tuple[float, int], List[MapPage]]] = {}
+_LOADED: Dict[str, Tuple[Tuple[float, int], List[MapPage], Tuple[int, str]]] = {}
 _LOAD_LOCK = threading.Lock()
 
 
 def load_map(name: str) -> List[MapPage]:
     """A kept track map's pages (read once while the file is unchanged; callers must not change them)."""
+    return _load(name)[0]
+
+
+def map_source(name: str) -> Tuple[int, str]:
+    """(how the kept map was read: FORMAT then, the PDF it was read from - '' when not known)."""
+    return _load(name)[1]
+
+
+def outdated_maps() -> List[Tuple[str, str]]:
+    """The kept maps read by an older version of the app (they may miss track), with their PDF ('' when not
+    known)."""
+    out = []
+    for name in stored_maps():
+        try:
+            fmt, src = map_source(name)
+        except TrackMapError:
+            continue
+        if fmt < FORMAT:
+            out.append((name, src))
+    return out
+
+
+def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
     from rstools import limits
     path = os.path.join(store_dir(), name + ".json.gz")
     try:
@@ -397,23 +581,65 @@ def load_map(name: str) -> List[MapPage]:
         with _LOAD_LOCK:
             hit = _LOADED.get(path)
         if hit is not None and hit[0] == stamp:
-            return hit[1]
+            return hit[1], hit[2]
         limits.check_size(path, "PDF_MAX_BYTES", "track map")
         with gzip.open(path, "rt", encoding="utf-8") as fh:
             data = json.load(fh)
         pages = [page_from_dict(p) for p in data.get("pages", [])]
+        info = (int(data.get("format") or 1), str(data.get("path") or ""))
     except (OSError, ValueError, EOFError) as exc:
         raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")
     except (KeyError, TypeError, AttributeError, IndexError) as exc:
         raise TrackMapError(f"The track map '{name}' is damaged ({type(exc).__name__}). Add the PDF again.")
     with _LOAD_LOCK:
-        _LOADED[path] = (stamp, pages)
-    return pages
+        _LOADED[path] = (stamp, pages, info)
+    return pages, info
+
+
+def _gap_to(p: Point, pts: Sequence[Point]) -> float:
+    return min((_seg_gap(p, a, b) for a, b in zip(pts, pts[1:])), default=math.inf)
+
+
+def tidy_tracks(tracks: List[Track], join: float = 4.0) -> List[Track]:
+    """The page's tracks without what only looks like track: symbols smaller than a track (signal heads drawn as
+    circles), 'crossovers' joining no line (mileage posts, arrows) and short or upright loose lines touching nothing
+    at either end (the stems of RRV and access arrows)."""
+    sized = [t for t in tracks if t.kind == "platform" or max(_bounds(t.pts)) >= MIN_TRACK]
+    sized = [Track("platform", t.pts) if t.kind == "points" and len(t.pts) >= 4 and min(_bounds(t.pts)) > 3
+             and math.dist(t.pts[0], t.pts[-1]) < 1.0 else t for t in sized]     # a red platform box (Horsham)
+    sized = [t for t in sized if t.kind != "platform" or (
+        max(_bounds(t.pts)) >= 25                                       # not a sign ('A', no entry)
+        and not (len(t.pts) == 2 and abs(t.pts[0][0] - t.pts[1][0]) < 1.5))]    # nor a panel's boundary line
+    lines = [t for t in sized if t.kind in ("running", "siding", "points")]
+    boxes = {id(t): (min(q[0] for q in t.pts) - join, min(q[1] for q in t.pts) - join,
+                     max(q[0] for q in t.pts) + join, max(q[1] for q in t.pts) + join) for t in lines}
+
+    def joined(p: Point, me: Track, kinds: Tuple[str, ...]) -> bool:
+        for o in lines:
+            if o is me or o.kind not in kinds:
+                continue
+            x0, y0, x1, y1 = boxes[id(o)]
+            if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and _gap_to(p, o.pts) <= join:
+                return True
+        return False
+    out = []
+    for t in sized:
+        if t.kind == "points":
+            if not (joined(t.pts[0], t, ("running", "siding")) or joined(t.pts[-1], t, ("running", "siding"))):
+                continue                                # a crossover joins the lines it crosses between
+        elif t.kind in ("running", "siding") and (t.length < 60 or (
+                len(t.pts) == 2 and abs(t.pts[0][0] - t.pts[1][0]) < 1.5 and t.length < 200)):
+            if not (joined(t.pts[0], t, ("running", "siding", "points"))
+                    or joined(t.pts[-1], t, ("running", "siding", "points"))):
+                continue
+        out.append(t)
+    return out
 
 
 def page_from_dict(p: dict) -> MapPage:
     return MapPage(int(p["index"]), float(p["width"]), float(p["height"]), str(p.get("title", "")),
-                   [Track(str(t["kind"]), [(float(x), float(y)) for x, y in t["pts"]]) for t in p.get("tracks", [])],
+                   tidy_tracks([Track(str(t["kind"]), [(float(x), float(y)) for x, y in t["pts"]])
+                                for t in p.get("tracks", [])]),
                    [Label(str(lb["text"]), float(lb["x"]), float(lb["y"]), float(lb.get("size", 0)))
                     for lb in p.get("labels", [])],
                    {str(k): (float(v[0]), float(v[1])) for k, v in (p.get("codes") or {}).items()})
@@ -440,7 +666,7 @@ def norm_place(name: str) -> str:
 
 # what a siding, depot or yard's name adds to the place it is at ('Selhurst T&R.S.M.D', 'Bognor Sidings',
 # 'Letchworth C.S.D'): the place is found on a map by what is left
-_STABLING_TAIL = re.compile(r"(?:\s+(?:t\s*and\s*r\s*s\s*m\s*d|t\s*r\s*s\s*m\s*d|tmd|e\s*m\s*u\s*d|emud|"
+STABLING_TAIL = re.compile(r"(?:\s+(?:t\s*and\s*r\s*s\s*m\s*d|t\s*r\s*s\s*m\s*d|tmd|e\s*m\s*u\s*d|emud|"
                             r"depot|traincare|"
                             r"c\s*s\s*d|c\s*h\s*s|c\s*s|carriage\s+sidings?|sidings?|sdgs?|yard|turnback|reception|"
                             r"run\s+round|a/d\s+line|shed|\w*\d\w*))+$")
@@ -452,6 +678,8 @@ def place_variants(name: str) -> List[str]:
     by the place it is at as well ('Selhurst T&R.S.M.D' -> 'selhurst')."""
     base = norm_place(name)
     out = [base]
+    if re.search(r"\(\s*c\s*\)", name or "", re.I):       # 'London Bridge (C)': the Central side, 'LONDON BRIDGE
+        out[:0] = [base + " ctl", base + " central"]         # CTL' on the map (named first: preferred)
     bare = norm_place(re.sub(r"\([^)]*\)", " ", name or ""))      # 'Sutton (Surrey)' is also 'Sutton'
     if bare and bare != base:
         out.append(bare)
@@ -460,7 +688,7 @@ def place_variants(name: str) -> List[str]:
     for tail in (" station", " low level", " high level"):
         if base.endswith(tail):
             out.append(base[:-len(tail)])
-    short = _STABLING_TAIL.sub("", base).strip(" -")
+    short = STABLING_TAIL.sub("", base).strip(" -")
     if short and short != base and short not in _GENERIC:
         out.append(short)
     return [v for v in dict.fromkeys(out) if v]
@@ -540,9 +768,18 @@ def useful_label(text: str, title: str = "") -> bool:
     letters = re.findall(r"[A-Za-z]{3,}", t)
     if not letters:
         return False
-    if t[0].islower():
-        return False                                # the middle of a note broken over lines
+    if t.lstrip("( ")[:1].islower() or re.match(r"^\(\s*\d+\s*\)", t):
+        return False                                # the middle of a note broken over lines; '( 1) TBH'
     return True
+
+
+def shown_names(page: MapPage) -> List[Label]:
+    """The page's labels worth showing (useful_label), without a name written three or more times over the page (a
+    signalling panel's area - 'Three Bridges "T" Panel 6' - not a place on it)."""
+    keep = [lb for lb in page.labels if useful_label(lb.text, page.title)]
+    seen = Counter(map_text(lb.text).casefold() for lb in keep)
+    return [lb for lb in keep if seen[map_text(lb.text).casefold()] < 3
+            or re.match(r"(?i)^(?:p|plat|platform)\.?\s*\d", lb.text)]
 
 
 _ON_TRACK = re.compile(r"\bpts\b|\bpoints?\b|\bsignals?\b|\btrap\b|\bcatch\b|\bderailer\b|\blevel crossing\b|"

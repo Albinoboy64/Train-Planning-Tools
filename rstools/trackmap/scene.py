@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .occupancy import Stand, present
-from .pdfmap import Label, MapPage, Point, Track, name_codes, norm_place, place_variants
+from .pdfmap import STABLING_TAIL, Label, MapPage, Point, Track, name_codes, norm_place, place_variants
 
 CAR = 9.0                           # page points per car (the diagrams are not to scale: a 12-car platform ~110 pt)
 CAR_M = 20.4                        # metres per car, when the fleet data has no unit length
@@ -210,10 +210,24 @@ def anchor_of(page: MapPage, place: str, tiplocs: Sequence[str] = ()) -> Optiona
     variants = place_variants(place)
     best = None
     for lb, text in zip(page.labels, page.texts):
-        if text in variants or any(text in (v + " station", v + " stn") for v in variants):
-            if best is None or lb.size > best.size:
-                best = lb
-    return (best.x, best.y) if best is not None else None
+        if text in variants or any(text in (v + " station", v + " stn") for v in variants) or \
+                STABLING_TAIL.sub("", text).strip(" -") in variants:       # 'BATTERSEA PIER SIDINGS'
+            if _pointer(page, lb):
+                continue
+            rank = (-next((i for i, v in enumerate(variants) if text.startswith(v)), len(variants)), lb.size)
+            if best is None or rank > best[0]:
+                best = (rank, lb)                   # the most particular name ('LONDON BRIDGE CTL'), then the largest
+    return (best[1].x, best[1].y) if best is not None else None
+
+
+_SEE = re.compile(r"^\s*(?:to|see\s+\d+[a-z]?|see\s+page\s+\d+)\s*$", re.I)
+
+
+def _pointer(page: MapPage, lb: Label) -> bool:
+    """A name written as where a line goes ('To / Horsham / See 39' at the edge of another station's page), not the
+    station drawn there."""
+    return any(o is not lb and abs(o.x - lb.x) < 45 and abs(o.y - lb.y) < 4 * max(lb.size, 4.0) and _SEE.match(o.text)
+               for o in page.labels)
 
 
 def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[Label],
@@ -226,11 +240,10 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
     m = re.match(r"^(\d+|[A-Z]$)", (plat or "").upper())          # 7, 7F / 7R (its front or rear part), A
     if own and m:
         cands = [lb for lb in labels if (pm := _PLAT.match(lb.text.strip())) and pm.group(1).upper() == m.group(1)]
-        if anchor is not None:
-            cands = sorted((lb for lb in cands if math.dist((lb.x, lb.y), anchor) <= AREA),
-                           key=lambda lb: math.dist((lb.x, lb.y), anchor))
-        elif len(cands) > 1:
-            cands = []                              # several stations' platform 1 and no way to tell which
+        if anchor is None:
+            return None                             # a page not naming the place: its platforms are another station's
+        cands = sorted((lb for lb in cands if math.dist((lb.x, lb.y), anchor) <= AREA),
+                       key=lambda lb: math.dist((lb.x, lb.y), anchor))
         return cands[0] if cands else None
     base = min(place_variants(place) or [""], key=len)      # 'Bognor Sidings' is at 'bognor'
     want = [w for w in _words(norm_place(loc_name)) if w not in _words(base)]
