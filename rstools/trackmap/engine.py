@@ -74,13 +74,6 @@ def busiest_day(xml_path: str) -> int:
 ALL_MAPS = "All track maps"
 
 
-def place_tiplocs(xml_path: str, place: str) -> List[str]:
-    """The place's own TIPLOCs in the XML (to find it by code on strip-diagram books); none without an XML."""
-    if not xml_path or not os.path.isfile(xml_path):
-        return []
-    return place_locations(_read_xml(xml_path).locations, place)
-
-
 def depot_locations(names: Dict[str, str]) -> Dict[str, str]:
     """Which of these locations are depots (Settings > Depots), each with the depot it is part of: only the total
     of units at each depot is shown."""
@@ -164,7 +157,7 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     for r in roads.values():
         if not r.depot:
             got = road_length(place, names.get(r.key[0], r.key[0]), r.key[1], table)
-            r.metres, r.cars, r.length_from = got.metres, got.cars, got.source
+            r.metres, r.cars = got.metres, got.cars
     cars, metres = _fleet()
     warnings = []
     missing = sorted({s.fleet for s in found if s.fleet not in cars})

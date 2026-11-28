@@ -29,7 +29,6 @@ class Road:
     platform: bool = False          # a platform (else a siding or road)
     metres: Optional[float] = None  # its usable length (TPR)
     cars: Optional[int] = None      # the cars it can berth (TPR)
-    length_from: str = ""           # what the TPR calls it
     spares: List[List[Point]] = field(default_factory=list)  # the other roads of a siding named without its road
     buffers: Optional[bool] = None  # pts[0] is a buffer stop, trains standing against it (None: when terminal)
     drawn: bool = True              # its extent is the platform as drawn (else the stretch beside its label)

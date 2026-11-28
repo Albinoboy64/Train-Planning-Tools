@@ -18,7 +18,6 @@ from .pdfmap import TrackMapError, norm_place, place_variants
 
 STATION_SIZE = (11.5, 12.5)          # station headings: 12 pt bold (route headings 13 pt, sections 14 or 16 pt)
 SECTION_SIZE = 13.8
-CAR_METRES = 20.0                    # a car's length when a siding is given in cars and the unit's is not known
 
 _PLAT_CELL = re.compile(r"^(\d{1,2}[A-Za-z]?|[A-Z])[#$*]*$")       # '9', '3N', '10#', 'A'
 _ROUTE_CODE = re.compile(r"^[A-Z]{2}\d{3}[A-Z]?\s*[-\u2013]\s*")    # 'SO250A - Stewarts Lane T&R.S.M.D'

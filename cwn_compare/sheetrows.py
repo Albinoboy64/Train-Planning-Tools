@@ -6,17 +6,6 @@ from __future__ import annotations
 from typing import Dict, Iterable, Tuple
 
 
-def shift_merged(ws, from_row: int, by: int) -> None:
-    """Move the merged ranges starting at or below `from_row` down by `by` rows. Each range is taken out, shifted
-    and put back: changing it in place would break openpyxl's set of ranges (it is hashed on its coordinates)."""
-    moved = [m for m in ws.merged_cells.ranges if m.min_row >= from_row]
-    for m in moved:
-        ws.merged_cells.remove(m)
-    for m in moved:
-        m.shift(0, by)
-        ws.merged_cells.add(m)
-
-
 def insert_rows(ws, at: int, n: int) -> None:
     """Insert `n` empty rows above row `at`; merged cells, row formats and hyperlinks below move with their rows."""
     if n <= 0:

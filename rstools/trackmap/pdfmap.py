@@ -15,7 +15,7 @@ import re
 import threading
 from collections import Counter
 from functools import cached_property
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 Point = Tuple[float, float]
@@ -645,10 +645,6 @@ def page_from_dict(p: dict) -> MapPage:
                    {str(k): (float(v[0]), float(v[1])) for k, v in (p.get("codes") or {}).items()})
 
 
-def page_to_dict(page: MapPage) -> dict:
-    return asdict(page)
-
-
 _SPELL = ((" g c ", " garden city "), (" peterboro ", " peterborough "), (" rd ", " road "), (" jn ", " junction "))
 
 
@@ -810,6 +806,3 @@ def track_label(text: str, title: str = "") -> bool:
         return False
     return bool(_ON_TRACK.search(t) or _SIGNAL_ID.match(t))
 
-
-def page_by_title(pages: List[MapPage], title: str) -> Optional[MapPage]:
-    return next((p for p in pages if p.title == title), None)
