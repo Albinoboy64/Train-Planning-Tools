@@ -757,9 +757,10 @@ class LiveTab(ttk.Frame):
                          command=lambda: self._item_to_map(it, False))
         menu.add_command(label=f"Follow {name} on the track map", state=mapped,
                          command=lambda: self._item_to_map(it, True))
-        menu.add_command(label=f"Compare {name}'s two versions on the track map", state=train,
+        menu.add_command(label=f"Compare {name}'s two versions on the track map",
+                         state="normal" if code or any(it.versions) else "disabled",
                          command=lambda: self._compare_on_map(it))
-        if code and not self._task_xmls():
+        if code and not self._task_xmls() and not any(it.versions):
             menu.add_command(label="Choose the two XMLs to compare...", command=lambda: self._compare_on_map(it, True))
         menu.add_separator()
         menu.add_command(label="Take off the confirmed mark" if row in self.confirmed else f"{TICK} Mark as confirmed",
@@ -847,15 +848,20 @@ class LiveTab(ttk.Frame):
         played from just before it starts, with what changed beside the map."""
         from rstools.trackmap.route import item_hint
         code, days, near = item_hint(it.label, it.key)
-        if not code:
+        if not code and not any(it.versions):
+            return
+        day = min(days) if days else None
+        notes = [it.status] + list(it.notes) if it.status else list(it.notes)
+        if not choose and not self._task_xmls() and any(it.versions):     # both trains are in the Live View:
+            from rstools.trackmap.window import open_view                    # no XML needed
+            names = tuple(it.names) if len(it.names) == 2 else ("Original", "Updated")
+            open_view(self.app).compare_versions(it.versions[0], it.versions[1], day, names, notes)
             return
         pair = self._compare_xmls(choose)
         if pair is None:
             return
-        day = min(days) if days else None
         from rstools.trackmap.window import open_view
         win = open_view(self.app)
-        notes = [it.status] + list(it.notes) if it.status else list(it.notes)
         win.compare_train(pair[0], pair[1], code, day, near, ("Original", "Updated"), notes)
 
     def _copy(self, text: str):

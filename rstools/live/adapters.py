@@ -311,7 +311,8 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
                 notes.append(f"No {O} train in {res.section} matches this {B} train (times, headcode, calling "
                              f"pattern and days were all checked). It is listed on the Missing Trains sheet.")
             items.append(LiveItem(f"{res.section}|{n.raw_id or n.headcode}|{n.days}|{n.column}", res.section,
-                                  f"{n.headcode or n.raw_id} {n.days}".strip(), state, status, rows, notes, len(items)))
+                                  f"{n.headcode or n.raw_id} {n.days}".strip(), state, status, rows, notes, len(items),
+                                  (n, g), (B, O)))
         for gap in res.gaps:
             g = gap.gtr
             rows = [LiveRow([e.name, "Arr" if e.role == "arr" else "Dep", "", e.time, f"Only in {O}"], ADDED)
@@ -360,12 +361,12 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
         items.append(LiveItem(f"pair|{a.label()}|{a.days}|{a.first_time}", a.source, f"{a.label()} {a.days}".strip(),
                               CHANGED if changes else SAME, kinds_text(changes),
                               rows, [f"{c.location}: {c.change} ({c.original} -> {c.updated})" for c in changes]
-                              + [f"Paired by {how}"], len(items)))
+                              + [f"Paired by {how}"], len(items), (a, b), ("Original", "Updated")))
     for t, state, word in [(t, REMOVED, "Removed") for t in cmp.removed] + [(t, ADDED, "Added") for t in cmp.added]:
         a, b = (t, None) if state == REMOVED else (None, t)
         rows = live_rows(a, b)
         items.append(LiveItem(f"{word}|{t.label()}|{t.days}|{t.first_time}", t.source, f"{t.label()} {t.days}".strip(),
-                              state, f"Train {word.lower()}", rows, [], len(items)))
+                              state, f"Train {word.lower()}", rows, [], len(items), (a, b), ("Original", "Updated")))
     notes = list(cmp.warnings)
     if pax:
         notes.append("Passenger times only: passing times and calls without a public time are left out.")

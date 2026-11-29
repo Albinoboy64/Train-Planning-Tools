@@ -31,7 +31,7 @@ SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
 LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
-        ("operators", "Operator colours", True))
+        ("operators", "Operator colours", True), ("moving", "Trains between stations", True))
 GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)
 GHOST_LINE = "#5E6A80"
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
@@ -101,6 +101,8 @@ class TrackMapWindow(tk.Toplevel):
         self._ghost = None                          # ... the original plan's view of the same page and place
         self._play_when_shown = False
         self._ops: Dict[tuple, Optional[str]] = {}  # (fleet, unit, train) -> its GTR operator
+        self._graphs: dict = {}                     # page -> its track network (running.TrackGraph)
+        self._run_places = None                     # (view, running.Places): where timing points are on its page
         self._picking: Optional[Tuple[str, str, str]] = None     # a road whose track is being picked by hand
         self._hand_keys: List[Tuple[str, str, str]] = []         # (TIPLOC, road, name) of the 'pick' links
         self.font = tkfont.Font(family="Segoe UI", size=8)
@@ -440,9 +442,13 @@ class TrackMapWindow(tk.Toplevel):
         """Draw the place: on the page given, else the page showing most of its platforms and roads."""
         xml, place = self.xml_var.get().strip(), self.place_var.get().strip()
         from .pdfmap import stored_maps
-        if not (os.path.isfile(xml) and place and stored_maps()):
+        only = self._route_only()                    # two trains from the Live View compared, with no XML
+        if only:
+            xml = ""
+        if not ((only or os.path.isfile(xml)) and place and stored_maps()):
             self._hint()
             return
+        extra, extra_keys = self._extra()
         night = self.mode_var.get() == NIGHT_MODE
         day_name = self.day_var.get()
         self._req += 1
@@ -458,16 +464,16 @@ class TrackMapWindow(tk.Toplevel):
             from .engine import ALL_MAPS, best_pages, build
             from .pdfmap import TrackMapError
             try:
-                day = self._day(xml, day_name)
+                day = self._day(xml, day_name) if xml else (DAY_NAMES.index(day_name) if day_name in DAY_NAMES else 0)
                 pages = None
                 target = page
                 if target is None:
-                    pages = best_pages(ALL_MAPS, place, xml, day, night)
+                    pages = best_pages(ALL_MAPS, place, xml, day, night, extra if only else None, extra_keys)
                     if not pages:
                         raise TrackMapError(f"No page of the track maps kept names {place}. Add the route's track "
                                             "diagram PDF (drop it on this window).")
                     target = (pages[0].map_name, pages[0].page.index)
-                view = build(target[0], target[1], xml, place, day, night)
+                view = build(target[0], target[1], xml, place, day, night, extra if only else None, extra_keys)
                 ghost = None
                 if ghost_xml and os.path.isfile(ghost_xml):  # the original plan's units at the same place and page
                     try:
@@ -613,6 +619,11 @@ class TrackMapWindow(tk.Toplevel):
             return
         placed = len({(s.loc, s.plat) for s in v.stands if (s.loc, s.plat) in v.roads})
         roads = len({(s.loc, s.plat) for s in v.stands})
+        if self._route_only() and self._compare is not None:
+            self.status.configure(text=f"{DAY_NAMES[v.day]}: {self._compare.headcode} at {v.place}, both versions "
+                                       "from the Live View's own trains (no Attune XML, so other trains are not "
+                                       "shown).")
+            return
         if v.night:
             head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {len(v.stands)} units at {v.place}"
         else:
@@ -773,6 +784,24 @@ class TrackMapWindow(tk.Toplevel):
             xy = [self._xy(p) for p in path]
             for p, q in zip(xy, xy[1:]):             # labels kept off it too
                 bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
+        runs = self._runs(bool(ghosts))
+        if runs and self._keep_in_sight(runs):
+            self.after_idle(self._draw)              # moved to keep the train in sight: drawn again there
+        for run, style, _lines, col in runs:         # trains on their way between stations
+            xy = [self._xy(p) for p in run.body]
+            flat = [v for p in xy for v in p]
+            tags = ("unit", "ghost") if style == "ghost" else ("unit", "running")
+            if style == "ghost":
+                c.create_line(*flat, fill=GHOST, width=width + 8, capstyle="round", joinstyle="round", tags=tags)
+                c.create_line(*flat, fill=GHOST_LINE, width=1, dash=(4, 3), tags=tags)
+            else:
+                c.create_line(*flat, fill=col, width=width + 2, capstyle="round", joinstyle="round", tags=tags)
+            fx, fy = self._xy(run.front)
+            rr = width / 2 + 3
+            c.create_oval(fx - rr, fy - rr, fx + rr, fy + rr, fill=GHOST_LINE if style == "ghost" else col,
+                          outline="white", width=2, tags=tags)
+            for p, q in zip(xy, xy[1:] or xy):
+                bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
         if show["length"]:
             for i, tr in enumerate(sc.trains):
                 s0 = tr.stands[0]
@@ -831,6 +860,10 @@ class TrackMapWindow(tk.Toplevel):
                     break
         line_h = self.font.metrics("linespace")
         ghost_items = [(a, b, lines) for _p, a, b, lines, _s in ghosts if lines]
+        styles = ["ghost"] * len(ghost_items)
+        for run, style, lines, col in runs:
+            ghost_items.append((run.body[0], run.front, lines))
+            styles.append(style if style == "ghost" else col)
         texts += [lines for _a, _b, lines in ghost_items]
         items = [(self._xy(tr.a), self._xy(tr.b), max((self.font.measure(t) for t in lines), default=0) + 8,
                   line_h * len(lines) + 2) for tr, lines in zip(sc.trains, texts)]
@@ -842,7 +875,17 @@ class TrackMapWindow(tk.Toplevel):
             if not lines:
                 continue
             (ax, ay), (bx, by), w, h = items[i]
-            ghost = i >= n
+            kind = styles[i - n] if i >= n else ""
+            ghost = kind == "ghost"
+            if kind and not ghost:                   # a train on its way: its label in its colour
+                if far:
+                    c.create_line((ax + bx) / 2, (ay + by) / 2, cx, cy, fill="#9AA5B8", tags=("unit", "running"))
+                c.create_rectangle(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill="white", outline=kind,
+                                   width=2, tags=("unit", "running"))
+                for j, text in enumerate(lines):
+                    c.create_text(cx, cy - h / 2 + 1 + line_h * (j + 0.5), text=text, font=self.bold if j == 0 else
+                                  self.font, fill=kind if j == 0 else TEXT, tags=("unit", "running"))
+                continue
             tags = ("unit", "ghost") if ghost else ("unit", f"train{i}")
             if far:
                 c.create_line((ax + bx) / 2, (ay + by) / 2, cx, cy, fill="#9AA5B8", dash=(3, 2) if ghost else None,
@@ -917,7 +960,7 @@ class TrackMapWindow(tk.Toplevel):
         if sc.warnings:
             rows.append(("\n", ""))
             rows += [(w + "\n", "warn") for w in sc.warnings]
-        if not rows:
+        if not rows and not self._route_only():
             rows = [("No unit is berthed here." if v.night else "No unit is at this place now.", "")]
         rows = self._compare_rows() + rows
         if self._picked is not None:
@@ -1171,7 +1214,7 @@ class TrackMapWindow(tk.Toplevel):
                 except tk.TclError:
                     pass
             self._read_places(then_show=False)
-        xml = self.xml_var.get().strip()
+        xml = "" if self._route_only() else self.xml_var.get().strip()
         name = self.day_var.get()
         day = DAY_NAMES.index(name) if name in DAY_NAMES else (self.view.day if self.view is not None else None)
         if day is None or not route.runs(day):
@@ -1216,7 +1259,7 @@ class TrackMapWindow(tk.Toplevel):
         if r is None or self.mode_var.get() == NIGHT_MODE:
             return
         from .route import RouteError, follow_target
-        xml = self.xml_var.get().strip()
+        xml = "" if self._route_only() else self.xml_var.get().strip()
         if self._compare is not None:
             lead, lead_xml = self._compare.lead(self.t)
             if lead is not None:
@@ -1227,6 +1270,9 @@ class TrackMapWindow(tk.Toplevel):
         except RouteError:
             return
         self.follow_lbl.configure(text=self._follow_text())
+        if place != self._follow_place and self.show_vars["moving"].get() and self.view is not None and \
+                not self.view.night and self._locate(r) is not None:
+            return                                   # still on this page on its way there: the map stays
         if place != self._follow_place:
             self._follow_place = place
             self._want = r.train
@@ -1264,6 +1310,117 @@ class TrackMapWindow(tk.Toplevel):
     def _unit_colours(self, s) -> Tuple[str, str]:
         from .operators import shades
         return shades(self._op_of(s), UNIT)
+
+    # ------------------------------------------------------------------ trains between stations
+    def _route_only(self) -> bool:
+        """Two versions of a train compared from the Live View's own files (prints, VPTs, timetables): no XML."""
+        cmp = self._compare
+        return cmp is not None and not cmp.xml_a and not cmp.xml_b
+
+    def _shown_routes(self) -> list:
+        cmp = self._compare
+        if cmp is not None:
+            return [r for r in (cmp.a, cmp.b) if r is not None]
+        return [self._follow] if self._follow is not None else []
+
+    def _extra(self) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
+        """The timing points of the trains followed or compared: TIPLOC -> name, and their (TIPLOC, platform)s (to be
+        found on the page as well as the units' own)."""
+        names: Dict[str, str] = {}
+        keys: List[Tuple[str, str]] = []
+        for r in self._shown_routes():
+            for p in r.points:
+                names.setdefault(p.loc, p.name)
+                if p.plat:
+                    keys.append((p.loc, p.plat))
+        return names, sorted(set(keys))
+
+    def _locate(self, r, linger: int = 0):
+        """Where a followed or compared train is on the page shown at the time shown (running.Running), else None."""
+        v = self.view
+        if v is None or v.night or r is None:
+            return None
+        from .running import Places, graph_of, locate, places_of
+        if self._run_places is None or self._run_places[0] is not v:
+            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}))
+        places = self._run_places[1]
+        for loc, place in places_of(r.points).items():
+            places.places.setdefault(loc, place)
+        try:
+            return locate(r, self.t, places, linger=linger)
+        except (ValueError, IndexError):             # an odd page: the train is just not drawn between stations
+            return None
+
+    def _runs(self, ghosts_drawn: bool) -> List[tuple]:
+        """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
+        colour)]; style 'ghost' for the original version compared, else 'run'."""
+        v = self.view
+        if v is None or v.night:
+            return []
+        from .operators import colour, route_operator
+        moving = self.show_vars["moving"].get()
+        ops = self.show_vars["operators"].get()
+        out: List[tuple] = []
+        cmp = self._compare
+        if cmp is not None:
+            only = self._route_only()
+            for r, ghost, name in ((cmp.a, True, cmp.names[0]), (cmp.b, False, cmp.names[1])):
+                if r is None:
+                    continue
+                if not only and ((ghost and ghosts_drawn) or (not ghost and self._index_of(r.train) is not None)):
+                    continue                         # drawn by its units at the place shown
+                run = self._locate(r, 600 if only else 0)
+                if run is None or (run.moving and not moving):
+                    continue
+                where = f"to {run.to}" if run.moving else f"at {run.frm}"
+                col = colour(route_operator(r.fleets, r.units, r.headcode), UNIT[0]) if ops else UNIT[0]
+                out.append((run, "ghost" if ghost else "run", [name, f"{r.headcode} {where}"], col))
+        elif self._follow is not None and moving:
+            r = self._follow
+            if self._index_of(r.train) is None:
+                run = self._locate(r)
+                if run is not None:
+                    where = f"to {run.to}" if run.moving else f"at {run.frm}"
+                    out.append((run, "run", [r.headcode, where], PICKED))
+        return out
+
+    def _keep_in_sight(self, runs: List[tuple]) -> bool:
+        """While following: the map moved so the train stays in sight as it runs along the page. True when moved."""
+        lead = next((x[0] for x in runs if x[1] == "run"), runs[0][0] if runs else None)
+        if lead is None or self._follow is None:
+            return False
+        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+        if cw < 50 or ch < 50:
+            return False
+        x, y = self._xy(lead.front)
+        m = min(80, cw / 5, ch / 5)
+        if m <= x <= cw - m and m <= y <= ch - m:
+            return False
+        self.ox = lead.front[0] - cw / (2 * self.k)
+        self.oy = lead.front[1] - ch / (2 * self.k)
+        return True
+
+    def compare_versions(self, a, b, day: Optional[int] = None, names: Tuple[str, str] = ("Original", "Updated"),
+                         notes: Sequence[str] = ()):
+        """Compare a train's two versions on the map from the Live View's own trains (prints, VPTs, timetables):
+        no Attune XML is needed. Both are drawn moving along the line (the original as a pale ghost), the map
+        following them from place to place while the day plays, and what changed listed beside the map."""
+        try:
+            self.deiconify()
+            self.lift()
+        except tk.TclError:
+            return
+        from .route import RouteError, compare_trains
+        try:
+            cmp = compare_trains(a, b, names, notes)
+        except RouteError as exc:
+            messagebox.showinfo(TITLE, str(exc), parent=self)
+            return
+        lead = cmp.b or cmp.a
+        if lead is not None and day is not None and not lead.runs(day):
+            day = None
+        self.start_compare(cmp, day if day is not None else (min(lead.days) if lead is not None and lead.days
+                                                              else None))
 
     # ------------------------------------------------------------------ two versions of a train compared
     def _ghost_trains(self) -> List[tuple]:
@@ -1352,9 +1509,13 @@ class TrackMapWindow(tk.Toplevel):
             return []
         rows: List[Tuple[str, str]] = [(f"Comparing {cmp.headcode}\n", "head"),
                                        (f"{cmp.names[1]}: drawn as usual.  {cmp.names[0]}: pale ghost.\n", "note")]
+        if self._route_only():
+            rows[1] = (f"{cmp.names[1]}: drawn in colour.  {cmp.names[0]}: pale ghost.\n", "note")
         for name, words in cmp.describe(self.t):
             rows.append((f"{name}: {words}\n", "ghostline" if name == cmp.names[0] else ""))
-        if cmp.a is not None and self._ghost is None and cmp.xml_a != self.xml_var.get().strip():
+        if self._route_only():
+            rows.append(("From the Live View's own trains (no Attune XML): other trains are not shown.\n", "note"))
+        elif cmp.a is not None and self._ghost is None and cmp.xml_a != self.xml_var.get().strip():
             rows.append((f"{cmp.names[0]} is not at this place on this page now.\n", "note"))
         rows.append(("What changed\n", "head"))
         rows += [(f"\u2022 {c}\n", "") for c in cmp.changes[:15]]

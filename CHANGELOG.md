@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.2** - Track map view: every track drawn, the right page for each station
+* **Missing track drawn**: about 100 pages of the Sussex book and 80 of the Kent book drew most of their track in shades the app did not read (Horsham, Blackfriars, London Bridge's platforms 10 to 15 and many more); the Anglia book's black tracks (Cambridge platforms 7 and 8), its grey sidings and platform blocks, and the LNE book's dotted sidings (Spital, Eastfield) were missing too. Curves now follow the track instead of making steps. Signal heads, mileage posts, arrows and panel boundaries are no longer drawn as track.
+* **Maps kept by an older version** are read again from their PDF where it still is; otherwise the window asks for the PDF to be dropped again.
+* **The right page for each station**: a station's platforms are taken only from a page that names it, not one that points to it (*To Horsham, see 39*) or names a line after it (*Down Brighton Slow*). Horsham is now on Sussex 39 with 10 of its 12 platforms and roads (before: 4, from other stations' pages), Cambridge 5 of 8, Peterborough 5 of 8, London Bridge (C) 6 of 6.
+* **Less confusing**: the Page box reads *Sussex 39 - HORSHAM: 10 of 12 here*, pages showing none of the place are left out, and units not on the page shown are listed with the page they are on - click it to go there. A signalling panel's name repeated round the page is no longer shown.
+
 **3.42.1** - Track map view: signal numbers where trains are, quicker, tidier
 * **Signal and points numbers** (and trap points, buffer stops and level crossings) are shown only beside the platforms and roads trains are standing on, and move with the time shown. Elsewhere the map stays clear. Mileage fragments (*28M*, *25CH*) and access points are never shown.
 * **Quicker**: each book is read once while it is unchanged, so changing station or day redraws in a fraction of a second instead of over a second. Moving the map by dragging no longer redraws the whole page.

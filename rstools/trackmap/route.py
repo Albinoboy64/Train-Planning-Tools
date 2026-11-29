@@ -439,11 +439,11 @@ def place_of(locations: Dict[str, str], loc: str) -> str:
 
 def follow_target(path: str, route: Route, t: int) -> Tuple[str, str, int]:
     """Where to show a followed train on the track map at t: (place, the point's TIPLOC, its index); the place it
-    stands at, else the next place it stops at."""
-    plan = plan_of(path)
+    stands at, else the next place it stops at. With no XML (`path` ''), places are named from the route itself."""
     i, _state = route.stop_at(t)
     p = route.points[i]
-    return place_of(plan.locations, p.loc), p.loc, i
+    locations = plan_of(path).locations if path else {q.loc: q.name for q in route.points}
+    return place_of(locations, p.loc), p.loc, i
 
 
 # --------------------------------------------------------------------------- two versions of a train compared
@@ -589,3 +589,137 @@ def compare_for(xml_a: str, xml_b: str, headcode: str, day: Optional[int] = None
         found = routes_for(xml_b, headcode, day, a.start)
         b = found[0] if found else b
     return Comparison(a, b, xml_a, xml_b, names, compare_routes(a, b, names), list(notes))
+
+
+# --------------------------------------------------------------------------- trains from the Live View's own files
+def _time_of(text) -> Optional[int]:
+    """'0552', '05a52½', '05:52' -> seconds (a half minute as 30); None for anything else."""
+    from rstools.timetable.prints import plain_time
+    t = plain_time(str(text or "").strip())
+    m = re.match(r"^(\d{1,2}):?(\d\d)(½|H)?$", t)
+    if not m or int(m.group(1)) > 29 or int(m.group(2)) > 59:
+        return None
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + (30 if m.group(3) else 0)
+
+
+def _codes_by_name() -> Dict[str, str]:
+    from rstools.timetable.base import load_tiplocs
+    out: Dict[str, str] = {}
+    for code, name in load_tiplocs().items():
+        out.setdefault(" ".join(name.casefold().split()), code)
+    return out
+
+
+def _days_of(text, exact=None) -> Set[int]:
+    from rstools.days import days_of_code
+    if exact:
+        return set(exact)
+    found = days_of_code(str(text or ""))
+    return set(found) if found else set(range(7))
+
+
+def _route_from_rows(train: str, days: Set[int], rows: List[dict], plan: str) -> Route:
+    """Timing points from rows of {loc, name, arr, dep, plat, line, stops} (times in seconds or None): run on past
+    midnight, missing times estimated between their neighbours, never backwards."""
+    from rstools.clock import unroll
+    from rstools.fsutil import clean_cell
+    rows = [r for r in rows if r["loc"]]
+    times = unroll([v for r in rows for v in (r["arr"], r["dep"])])
+    for i, r in enumerate(rows):
+        r["arr"], r["dep"] = times[2 * i], times[2 * i + 1]
+    flat = [r["arr"] if r["arr"] is not None else r["dep"] for r in rows]
+    known = [i for i, v in enumerate(flat) if v is not None]
+    estimated = 0
+    for i, r in enumerate(rows):
+        if flat[i] is not None:
+            continue
+        before = max((k for k in known if k < i), default=None)
+        after = min((k for k in known if k > i), default=None)
+        if before is None and after is None:
+            continue
+        if before is not None and after is not None:
+            a, b = cast(int, flat[before]), cast(int, flat[after])
+            v = a + (b - a) * (i - before) // (after - before)
+        else:
+            v = cast(int, flat[cast(int, before if before is not None else after)])
+        r["arr"] = r["dep"] = v
+        r["estimated"] = True
+        estimated += 1
+    pts: List[Point] = []
+    floor = None
+    for i, r in enumerate(rows):
+        arr, dep = r["arr"], r["dep"]
+        if arr is None and dep is None:
+            continue
+        if floor is not None:
+            arr = None if arr is None else max(arr, floor)
+            dep = None if dep is None else max(dep, floor)
+        if arr is not None and dep is not None and dep < arr:
+            dep = arr
+        floor = dep if dep is not None else arr
+        name = clean_cell(r["name"]) or r["loc"]
+        pts.append(Point(clean_cell(r["loc"]), name, arr, dep, clean_cell(r.get("plat", "")),
+                         r.get("stops", True) or i in (0, len(rows) - 1), r.get("stops", True),
+                         clean_cell(r.get("line", "")), "", is_junction(name), bool(r.get("estimated"))))
+    if pts:                                         # it leaves its first point and arrives at its last
+        pts[0].arr = None if pts[0].dep is not None else pts[0].arr
+        pts[-1].dep = None if pts[-1].arr is not None else pts[-1].dep
+    notes = [f"{estimated} time{'s' if estimated != 1 else ''} not given, estimated from the points either side "
+             "(shown ~)"] if estimated else []
+    return Route(clean_cell(train), "", plan, days, pts, notes=notes)
+
+
+def from_print(t) -> Route:
+    """A train print's or VPT's train (rstools.timetable.prints.PrintTrain) as a Route: its calls and passes with
+    working times (public times where it has no working ones), platforms and lines; locations by their TIPLOC where
+    the print gives it, else looked up by name."""
+    codes = _codes_by_name()
+    rows = []
+    for c in t.calls:
+        tm = c.times
+        arr = next((_time_of(tm[k]) for k in ("wtt_arr", "arr", "pub_arr") if tm.get(k)), None)
+        dep = next((_time_of(tm[k]) for k in ("wtt_dep", "dep", "pub_dep") if tm.get(k)), None)
+        stops = True
+        if arr is None and dep is None and tm.get("pass"):
+            dep, stops = _time_of(tm["pass"]), False
+        elif arr is None and dep is None and tm.get("time"):
+            dep = _time_of(tm["time"])
+        f = {k.casefold(): v for k, v in (c.fields or {}).items()}
+        name = c.loc.strip()
+        loc = (c.tiploc or codes.get(" ".join(name.casefold().split()), "") or name.upper()).strip()
+        rows.append({"loc": loc, "name": name, "arr": arr, "dep": dep, "plat": f.get("plat", ""),
+                     "line": f.get("line", ""), "stops": stops})
+    return _route_from_rows(t.ident or t.headcode, _days_of(t.days, t.dayset), rows, t.source or "")
+
+
+def from_timetable(t) -> Route:
+    """A timetable's train (rstools.timetable.parse.TTrain) as a Route: the arrival and departure times it shows."""
+    codes = _codes_by_name()
+    rows: List[dict] = []
+    for e in t.events:
+        secs_ = _time_of(e.time)
+        last = rows[-1] if rows else None
+        if last is not None and last["name"] == e.name and e.role == "dep" and last["dep"] is None:
+            last["dep"] = secs_
+            continue
+        loc = codes.get(" ".join(e.name.casefold().split()), "") or e.name.strip().upper()
+        rows.append({"loc": loc, "name": e.name.strip(), "arr": secs_ if e.role == "arr" else None,
+                     "dep": secs_ if e.role != "arr" else None})
+    return _route_from_rows(t.raw_id or t.headcode, _days_of(t.days), rows, "")
+
+
+def route_of_train(train) -> Optional[Route]:
+    """A train the Live View compared (a print's, a VPT's or a timetable's) as a Route; None for anything else or
+    a train with no times."""
+    if train is None:
+        return None
+    r = from_print(train) if hasattr(train, "calls") else from_timetable(train) if hasattr(train, "events") else None
+    return r if r is not None and r.points else None
+
+
+def compare_trains(a, b, names: Tuple[str, str] = ("Original", "Updated"), notes: Sequence[str] = ()) -> Comparison:
+    """Two versions of a train as the Live View has them (no Attune XML needed): their routes and what changed."""
+    ra, rb = route_of_train(a), route_of_train(b)
+    if ra is None and rb is None:
+        raise RouteError("Neither version of this train has any times to show on the map.")
+    return Comparison(ra, rb, "", "", names, compare_routes(ra, rb, names), list(notes))

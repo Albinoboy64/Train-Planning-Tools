@@ -175,26 +175,40 @@ def _stands_for(xml, locs: Sequence[str], day: int, night: bool) -> List[Stand]:
     return found
 
 
-def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, night: bool = False) -> View:
-    """The view of `place` (a station or siding name, e.g. 'Brighton') on page `page_index` of the kept map, from the
-    XML's diagrams running on `day` (0 = Monday) - through the day, or (night) the units berthed overnight after it."""
-    from .lengths import road_length, stored
-    pages = load_map(map_name)
-    page = next((p for p in pages if p.index == page_index), None)
-    if page is None:
-        raise TrackMapError(f"The track map '{map_name}' has no page {page_index + 1}.")
+def _place_of(xml_path: str, place: str, day: int, night: bool, extra: Optional[Mapping[str, str]]):
+    """(the XML or None, the place's locations, the units standing there): from the XML; with no XML (`extra`: the
+    TIPLOC -> name of trains shown without one, such as two train prints compared), its locations only."""
+    if not xml_path and extra:
+        locs = place_locations(dict(extra), place)
+        if not locs:
+            raise TrackMapError(f"'{place}' is not a place the train calls at or passes.")
+        return None, locs, []
     if not os.path.isfile(xml_path):
         raise TrackMapError(f"This file could not be found: {xml_path}")
     xml = _read_xml(xml_path)
     locs = place_locations(xml.locations, place)
     if not locs:
         raise TrackMapError(f"'{place}' is not a location in {os.path.basename(xml_path)}.")
-    found = _stands_for(xml, locs, day, night)
-    keys = sorted({(s.loc, s.plat) for s in found})
-    names = {tip: xml.locations.get(tip, tip) for tip in locs}
+    return xml, locs, _stands_for(xml, locs, day, night)
+
+
+def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, night: bool = False,
+          extra: Optional[Mapping[str, str]] = None, extra_keys: Sequence[Tuple[str, str]] = ()) -> View:
+    """The view of `place` (a station or siding name, e.g. 'Brighton') on page `page_index` of the kept map, from the
+    XML's diagrams running on `day` (0 = Monday) - through the day, or (night) the units berthed overnight after it.
+    With no XML (`xml_path` ''), the place's locations from `extra` and no units; `extra_keys`: platforms and roads
+    to find on the page as well (those of a train shown on it)."""
+    from .lengths import road_length, stored
+    pages = load_map(map_name)
+    page = next((p for p in pages if p.index == page_index), None)
+    if page is None:
+        raise TrackMapError(f"The track map '{map_name}' has no page {page_index + 1}.")
+    xml, locs, found = _place_of(xml_path, place, day, night, extra)
+    keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
+    names = {tip: (xml.locations if xml is not None else dict(extra or {})).get(tip, tip) for tip in locs}
     depots = depot_locations(names)
-    roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots, used=roads_used(xml, locs),
-                        map_name=map_name)
+    roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots,
+                        used=roads_used(xml, locs) if xml is not None else None, map_name=map_name)
     table = stored()
     for r in roads.values():
         if not r.depot:
@@ -312,7 +326,9 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     return shown or choices[:8]
 
 
-def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool = False) -> List[PageChoice]:
+def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool = False,
+               extra: Optional[Mapping[str, str]] = None,
+               extra_keys: Sequence[Tuple[str, str]] = ()) -> List[PageChoice]:
     """The pages that may show a place (in one kept map, or every one: ALL_MAPS), the page showing most of its
     platforms and roads used on the day (or overnight) first."""
     from .pdfmap import stored_maps
@@ -320,15 +336,11 @@ def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool =
     if not names:
         raise TrackMapError("No track map has been added yet: drop the route's track diagram PDF on this window "
                             "(or Add PDFs...).")
-    xml = _read_xml(xml_path)
-    locs = place_locations(xml.locations, place)
-    if not locs:
-        raise TrackMapError(f"'{place}' is not a location in {os.path.basename(xml_path)}.")
-    found = _stands_for(xml, locs, day, night)
-    keys = sorted({(s.loc, s.plat) for s in found})
-    lnames = {t: xml.locations.get(t, t) for t in locs}
+    xml, locs, found = _place_of(xml_path, place, day, night, extra)
+    keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
+    lnames = {t: (xml.locations if xml is not None else dict(extra or {})).get(t, t) for t in locs}
     return choose_pages({n: load_map(n) for n in names}, place, keys, lnames, locs, depot_locations(lnames),
-                        used=roads_used(xml, locs))
+                        used=roads_used(xml, locs) if xml is not None else None)
 
 
 def clock(t: int) -> str:

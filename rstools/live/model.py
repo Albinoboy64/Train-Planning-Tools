@@ -27,6 +27,8 @@ class LiveItem:
     rows: List[LiveRow] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)      # the differences in words (as in the report)
     order: int = 0
+    versions: tuple = field(default=(), compare=False, repr=False)  # the two trains compared (original, updated),
+    names: tuple = field(default=(), compare=False, repr=False)     # ... and what each side is called
 
     def signature(self) -> tuple:
         """Changes when anything shown for the item changes (to mark items updated by a refresh)."""
@@ -68,7 +70,7 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
         if not check and it.state in (SAME, CHANGED, ISSUE):
             it = LiveItem(it.key, it.group, it.label, PAIRED, "Paired - check by eye",
                           [LiveRow(r.cells, SAME if r.state != "muted" else r.state, r.group) for r in it.rows], [],
-                          it.order)
+                          it.order, it.versions, it.names)
         items.append(it)
     notes = list(result.warnings)
     if ignore_source_only:
