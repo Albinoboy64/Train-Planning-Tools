@@ -509,6 +509,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.21** - Stopping and closing cleanly
+* **Stop and errors no longer wait for the other file**: when a CWN comparison is stopped, or the updated CWN cannot be read, the message now comes at once instead of after the original CWN has finished loading in the background. The background read of a CWN's days and the PDF readers (Section 4, TPRs, track maps) are also ended when the window closes, so closing the app never waits for a long read to finish.
+* **Closing the window mid-save**: the app now waits up to three seconds for a run it has stopped, so its temporary file is removed. Temporary files of this app (`~tpt....tmp`) more than a day old, left by a save that was cut short, are removed from Downloads and the chosen output folders when the app starts; no other file is touched.
+* **Stopping at the very end of a comparison**: a stop pressed after the comparison CWN was saved but before the change report, which left the CWN without its report while the window said nothing was saved, is now too late: the run finishes with both and says so.
+* **Stock Tools**: a file dropped on the window while a run is going on is ignored (the status line says why) instead of changing the task, and the notice at the end always names the task that ran.
+* Closing the window cancels all its timers (the start-up update check and tidy-up among them), and a PDF read ended by closing the window no longer logs an internal error. The tests now fail on any file, socket or web reply left open.
+
 **3.42.20** - More trustworthy tests (no change to the app)
 * **Every test runs on its own**: each test gets its own data folder, home, Downloads and temporary files folder, so no test sees what another left, and the suite no longer leaves about 90 folders in the PC's temporary folder. The network is blocked, so the window tests no longer ask GitHub for updates. Display scaling and the compact layout no longer carry over from one window test to the next, which made one Live View test fail when run after another. The tests now run in a random order in the build (`pytest-randomly`), so a test that only passes in one order is found.
 * **Tests that could not fail now can**: window tests that ended early with "passed" when there was no display are now reported as skipped; the 1366 x 768 small-screen layout test runs everywhere, not only on that screen; several checks of the file-safety guards, command-line refusals, wording and message boxes are stricter, and the release checks also compare the README's Python version and `requirements.txt` with the build pins.

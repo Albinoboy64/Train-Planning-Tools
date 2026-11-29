@@ -35,3 +35,10 @@ branch = false
 fail_under = 75        # measured 78.7% (Python 3.12, Linux, with the window tests) at 3.36.0
 skip_empty = true
 show_missing = false
+
+[tool.pytest.ini_options]
+# an unclosed file, socket or HTTP reply fails the test that left it (not only a warning)
+filterwarnings = [
+    "error::ResourceWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]

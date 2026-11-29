@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import os
 import queue
-import threading
 import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -626,11 +625,9 @@ class TimetableTab(ttk.Frame):
         self.progress.begin()
         self._started = time.monotonic()
         self.app.set_busy(True)
-        threading.Thread(target=self._work, args=(mode, sides["a"], sides["b"], out_dir, name, self.fmt_var.get(),
-                                                  mode == "prints" and self.pax_var.get(),
-                                                  mode in ("s4docs", "tprs") and self.hl_var.get()),
-                         daemon=True).start()
-        self.app.pump.kick()
+        self.app.pump.start(self._work, mode, sides["a"], sides["b"], out_dir, name, self.fmt_var.get(),  # tracked:
+                            mode == "prints" and self.pax_var.get(),         # closing waits briefly for its save
+                            mode in ("s4docs", "tprs") and self.hl_var.get())
 
     def _run_section4(self):
         xml = self.s4_vars["xml"].get().strip().strip('"')
@@ -671,9 +668,7 @@ class TimetableTab(ttk.Frame):
         self._save_settings()
         self.app.save_app_settings()
         self._begin()
-        threading.Thread(target=self._work_section4, args=(xml, pdfs, out_dir, name, self.fmt_var.get(), vpt, others),
-                         daemon=True).start()
-        self.app.pump.kick()
+        self.app.pump.start(self._work_section4, xml, pdfs, out_dir, name, self.fmt_var.get(), vpt, others)
 
     def _begin(self):
         self.running = True

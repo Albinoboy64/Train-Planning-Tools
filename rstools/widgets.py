@@ -236,13 +236,14 @@ class QueuePump:
         self._after: Optional[str] = None
         self._fast_until = 0.0
         self._due = 0.0
+        self._threads: list = []
 
     def start(self, target: Callable, *args):
         """Run `target(*args)` on a helper thread; the queues are read often until it has finished, so what it
         sends shows at once (not up to a second later)."""
         import threading
         t = threading.Thread(target=target, args=args, daemon=True)
-        self._threads = [x for x in getattr(self, "_threads", []) if x.is_alive()] + [t]
+        self._threads = [x for x in self._threads if x.is_alive()] + [t]
         t.start()
         self.kick()
 
@@ -274,7 +275,7 @@ class QueuePump:
         self._after = None
         self._schedule(self.FAST_MS)           # before the handlers: one may open a message box (a nested event
         active = time.monotonic() < self._fast_until    # loop), and the other tabs must still be read meanwhile
-        threads = getattr(self, "_threads", None)
+        threads = self._threads
         if threads:
             self._threads = [t for t in threads if t.is_alive()]
             active = active or bool(self._threads)            # a helper thread may still send something
@@ -303,6 +304,15 @@ class QueuePump:
             self._after = None
         if self._after is None:
             self._schedule(self.SLOW_MS)
+
+    def wait(self, timeout: float) -> bool:
+        """Wait up to `timeout` seconds in all for the helper threads to finish (the window is closing and their
+        runs were told to stop, so a save in progress can remove its temporary file). True if they all did."""
+        end = time.monotonic() + timeout
+        for t in list(self._threads):
+            t.join(max(0.0, end - time.monotonic()))
+        self._threads = [t for t in self._threads if t.is_alive()]
+        return not self._threads
 
     def stop(self):
         if self._after is not None:

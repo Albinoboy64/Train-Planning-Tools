@@ -25,9 +25,11 @@ def run(fn: Callable, *args, name: str = "the file"):
         pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
     except Exception:
         return fn(*args)
+    from . import pools
     ok = False
     try:
-        result = pool.submit(fn, *args).result(timeout=TIMEOUT)
+        with pools.tracked(pool):                     # closing the window ends the helper (pools.stop_all)
+            result = pool.submit(fn, *args).result(timeout=TIMEOUT)
         ok = True
         return result
     except BrokenProcessPool:
@@ -37,7 +39,7 @@ def run(fn: Callable, *args, name: str = "the file"):
         raise ReaderCrashed(f"{name} took too long to read, so it was stopped.")
     finally:
         if not ok:
-            for proc in list(getattr(pool, "_processes", {}).values()):
+            for proc in list((getattr(pool, "_processes", None) or {}).values()):   # None once shut down
                 try:
                     proc.kill()
                 except Exception:

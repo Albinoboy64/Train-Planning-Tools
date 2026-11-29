@@ -107,6 +107,7 @@ def latest_release(token: str = "") -> Release:
         with urllib.request.urlopen(_request(API, token), timeout=TIMEOUT) as resp:
             data = json.load(resp)
     except urllib.error.HTTPError as exc:
+        exc.close()                                   # the error reply is a response too: close it
         if exc.code in (401, 403, 404):
             raise UpdateError("GitHub did not allow access to the releases. Check the internet connection; if "
                               "you use a private copy of the repository, add a read-only access token in "
@@ -152,6 +153,7 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
             if exc.code not in (301, 302, 303, 307, 308):
                 raise
             location = exc.headers.get("Location") or ""
+            exc.close()
             if not location.lower().startswith("https://"):
                 raise UpdateError("GitHub sent the download to an address that is not secure (https), so it was "
                                   "not used.")
@@ -172,6 +174,8 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
                 if rel.asset_size:
                     progress(min(done / rel.asset_size, 1.0))
     except BaseException as exc:             # network, disk, a cut connection (IncompleteRead), or too large
+        if isinstance(exc, urllib.error.HTTPError):
+            exc.close()
         try:
             os.remove(tmp)                   # never leave a half-downloaded file behind
         except OSError:

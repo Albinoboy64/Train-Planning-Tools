@@ -217,7 +217,8 @@ def read_days_cached(paths: Sequence[str], cache: Dict[str, tuple]) -> Dict[str,
             from concurrent.futures import ProcessPoolExecutor
             from multiprocessing import get_context
             workers = min(len(large), max(1, (os.cpu_count() or 1) - 1))
-            with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+            from rstools import pools
+            with pools.stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))) as pool:
                 jobs = [(path, mtime, pool.submit(read_days, path)) for path, mtime in large]
                 for path, mtime, job in jobs:
                     try:

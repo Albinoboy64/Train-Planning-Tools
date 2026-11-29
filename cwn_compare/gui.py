@@ -186,6 +186,7 @@ class App(tk.Tk):
         self.q: "queue.Queue" = StopQueue()
         self.pump = QueuePump(self)          # reads every tab's worker queue (often only while work runs)
         self.running = False
+        self._run_task = "Stock Tools"              # the task of the run in progress (its notices name it)
         self.pending_update: str | None = None     # a downloaded update, installed once the window has closed
         self.result = None
         self.prev_info_token = 0
@@ -243,8 +244,8 @@ class App(tk.Tk):
                   add="+")
         self.after(3000, self._startup_update_check)
         stamp = os.path.join(os.path.dirname(Options.settings_path()), "installed.txt")
-        self.after(4000, lambda: threading.Thread(              # tidy up and refresh icons after an update,
-            target=updater.after_start, args=(stamp,), daemon=True).start())     # off the window's thread
+        self.after(4000, lambda: threading.Thread(              # tidy up (off the window's thread)
+            target=self._tidy_at_start, args=(stamp, self._output_folders()), daemon=True).start())
         from rstools.help_text import attach
         attach(self)                                             # help when the mouse rests on a control
         theme.watch_focus_cues(self)                             # focus outlines only for keyboard use
@@ -1039,6 +1040,27 @@ class App(tk.Tk):
         line = f"{time.strftime('%H:%M')} {title}" + (f" - {message}" if message else "")
         self._set_status(line, "" if ok else "Warn.TLabel", paths)
 
+    def _output_folders(self) -> list:
+        """Downloads and the output folders chosen on the tabs (to tidy at start-up)."""
+        from rstools.fsutil import downloads_dir
+        folders = [downloads_dir()]
+        for tab in (self, self.stats_tab, self.tt_tab):
+            var = getattr(tab, "out_dir", None)
+            if var is not None:
+                folders.append(var.get().strip().strip('"'))
+        return folders
+
+    @staticmethod
+    def _tidy_at_start(stamp: str, folders: list):
+        """Remove the temporary files of a save stopped by closing the app, and what an update left behind (and
+        refresh the icons after an update)."""
+        from rstools.fsutil import remove_stale_temps
+        try:
+            remove_stale_temps(*folders)
+        except Exception:
+            errorlog.write(traceback.format_exc())
+        updater.after_start(stamp)
+
     def _on_close(self, ask: bool = True):
         """Close the app: asks first about a run in progress and unsaved Settings tables (unless `ask` is False,
         e.g. when an update is installed), stops every run and its helper processes, saves the settings."""
@@ -1061,20 +1083,30 @@ class App(tk.Tk):
                 stop()
         from rstools.pools import stop_all
         stop_all()                              # helper processes end now, not after their queued jobs
+        self.pump.wait(3.0)                     # a save being stopped removes its temporary file
         for save in (self.live_window._save_place, self.save_app_settings):   # one failing never skips the other
             try:
                 save()
             except Exception:
                 errorlog.write(traceback.format_exc())
         self.pump.stop()
-        for job in (self._theme_id, self._dpi_after, self._days_after):
-            if job:
-                try:
-                    self.after_cancel(job)
-                except tk.TclError:
-                    pass
         self.live_tab.stop()                    # saves its confirmations
+        self._cancel_jobs()
         self.destroy()
+
+    def _cancel_jobs(self):
+        """Cancel every `after` job still waiting (the start-up update check and tidy-up, the theme and display
+        checks, the tabs' and windows' own timers): Tcl's event loop outlives the window, so one left would run
+        against destroyed widgets later."""
+        try:
+            jobs = self.tk.splitlist(self.tk.call("after", "info"))
+        except tk.TclError:
+            return
+        for job in jobs:                        # (the job's command is deleted with the widget that made it)
+            try:
+                self.tk.call("after", "cancel", job)
+            except tk.TclError:
+                pass
 
     def report_callback_exception(self, exc, val, tb):
         messagebox.showerror(APP_NAME, errorlog.describe(val, "".join(traceback.format_exception(exc, val, tb))),
@@ -2242,6 +2274,10 @@ class App(tk.Tk):
         """Files dropped on a box replace what it holds; dropped elsewhere, each goes to an empty box that takes
         it, or else replaces the file in the box it belongs in."""
         from rstools.dropping import Slot, route_drop
+        if self.running:                              # the task and its files stay as they are until it ends
+            self.bell()
+            self._set_status("Files can be dropped once the run has finished.", "Warn.TLabel")
+            return event.action
         paths = [os.path.normpath(p) for p in self.tk.splitlist(event.data)]
         berth_types = (".xml", ".xlsx", ".xlsm", ".vpt", ".cif", ".mca", ".txt")    # XML, chart, other operators
         if section == "berth" or (section is None and self.mode.get() in BERTH_MODES
@@ -2368,6 +2404,7 @@ class App(tk.Tk):
     def _start(self):
         """Common start of a run: buttons, log and progress reset."""
         self.running = True
+        self._run_task = self._task_name()          # named in its notices, even if the task is changed meanwhile
         self.result = None
         for b in (self.open_cwn, self.open_rep, self.open_dir):
             b.state(["disabled"])
@@ -2807,7 +2844,7 @@ class App(tk.Tk):
                     if self.result.get("report"):
                         self.open_rep.state(["!disabled"])
                     r = self.result
-                    self.notify_done(f"{self._task_name()} finished", f"{plural(r['changes'], 'change')} found.")
+                    self.notify_done(f"{self._run_task} finished", f"{plural(r['changes'], 'change')} found.")
                     self.open_outputs([r["cwn"]])
                     from rstools.fsutil import excel_warning
                     warn = excel_warning([r["cwn"], r.get("report")])
@@ -2834,7 +2871,7 @@ class App(tk.Tk):
                     for w in warnings:
                         self._append_log("WARNING: " + w)
                     self._append_log(summary)
-                    self.notify_done(f"{self._task_name()} finished", summary)
+                    self.notify_done(f"{self._run_task} finished", summary)
                     self.open_outputs([path])
                     (messagebox.showwarning if warnings else messagebox.showinfo)(
                         APP_NAME, f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]),
@@ -2850,7 +2887,7 @@ class App(tk.Tk):
                     for w in res.warnings:
                         self._append_log("WARNING: " + w)
                     self._append_log(res.summary)
-                    self.notify_done(f"{self._task_name()} finished", res.summary)
+                    self.notify_done(f"{self._run_task} finished", res.summary)
                     self.open_outputs([res.chart])
                     from rstools.fsutil import excel_warning
                     warn = excel_warning([res.chart, res.report])
@@ -2875,7 +2912,7 @@ class App(tk.Tk):
                         for w in warns:
                             self._append_log(f"  WARNING: {w}")
                     text = f"{plural(len(made), 'station working book')} made."
-                    self.notify_done(f"{self._task_name()} finished", text)
+                    self.notify_done(f"{self._run_task} finished", text)
                     self.open_outputs([r[1] for r in made])
                     (messagebox.showwarning if failed else messagebox.showinfo)(
                         APP_NAME, text + (f"\n\nSaved in: {os.path.dirname(made[0][1])}" if made else "")
@@ -2889,7 +2926,7 @@ class App(tk.Tk):
                                "another that differs only in its days."
                                if merged else ".") if n else
                             "Every train's day variants are already in order, so no copy was saved.")
-                    self.notify_done(f"{self._task_name()} finished", text)
+                    self.notify_done(f"{self._run_task} finished", text)
                     notes = list(item[1]["warnings"])
                     if path:
                         self.result = {"cwn": path}
@@ -2930,7 +2967,7 @@ class App(tk.Tk):
                                + (f" {failed} could not be compared - see the log." if failed else "")
                                + (f"\n\n{warn}" if warn else ""))
                     self._append_log(summary)
-                    self.notify_done(f"{self._task_name()} finished", summary, not failed)
+                    self.notify_done(f"{self._run_task} finished", summary, not failed)
                     if results:
                         self.open_outputs([os.path.dirname(results[0]["cwn"])])
                     (messagebox.showwarning if failed or warn else messagebox.showinfo)(APP_NAME, summary, parent=self)
@@ -2940,7 +2977,7 @@ class App(tk.Tk):
                 elif kind == "error":
                     self._finish("failed")
                     self._append_log("ERROR: " + item[1])
-                    self.notify_done(f"{self._task_name()} failed", (item[1].splitlines() or ["Failed"])[0], False)
+                    self.notify_done(f"{self._run_task} failed", (item[1].splitlines() or ["Failed"])[0], False)
                     messagebox.showerror(APP_NAME, item[1][:1500], parent=self)
         except queue.Empty:
             pass

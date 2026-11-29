@@ -7,6 +7,7 @@ import os
 import re
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
 from multiprocessing import get_context
 from typing import Callable, Optional
 
@@ -15,6 +16,8 @@ from .compare import CATEGORY_LABELS, Change, compare_models, workings_tab_pairs
 from .loader import load_any
 from .meta import is_comparison_output, read_meta_file, write_meta
 from .model import CWNModel, leave_out_unread, parse_workbook, model_to_dict, model_from_dict
+from rstools import pools
+from rstools.cancel import Cancelled
 from rstools.docexport import ext_for
 from rstools.naming import plural
 
@@ -124,13 +127,23 @@ def _workings_finish(wb, model: CWNModel, full: Optional[CWNModel], rounds: list
 
 def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         log: Optional[Callable[[str], None]] = None) -> dict:
+    saved: list = []            # once the CWN is saved a stop is too late: the run finishes, with its report
+
     def p(frac, msg):
         if progress:
-            progress(frac, msg)
+            try:
+                progress(frac, msg)
+            except Cancelled:
+                if not saved:
+                    raise
 
     def lg(msg):
         if log:
-            log(msg)
+            try:
+                log(msg)
+            except Cancelled:
+                if not saved:
+                    raise
 
     if not opts.original or not opts.updated:
         raise RunError("Choose both files.")
@@ -155,6 +168,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
                        "'Compare two CWNs or platform workings'.")
     prev_changes, rounds = [], []
     executor = pending = None
+    tracking = ExitStack()                            # lists the helper's pool so closing the window ends it
     m_old: Optional[CWNModel] = None
     if meta:
         m_old = _baseline(meta, opts.original)
@@ -175,8 +189,11 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         if multiprocessing.parent_process() is None:
             try:
                 executor = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))
+                tracking.enter_context(pools.tracked(executor))
                 pending = executor.submit(load_model, opts.original)
             except Exception:
+                if executor:
+                    pools.stop_now(executor)
                 executor = pending = None
 
     # ---- updated CWN (loaded fully - it becomes the output)
@@ -190,12 +207,23 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             try:
                 m_old = pending.result() if pending else None
             except Exception:
+                import traceback
+
+                from rstools import errorlog
+                errorlog.write("The original CWN could not be read in a helper process, so it is read here:\n"
+                               + traceback.format_exc())
                 m_old = None
             if m_old is None:                  # parallel read unavailable - read it here instead
                 m_old = load_model(opts.original)
+    except BaseException:
+        if executor:                           # a stop or an error: don't wait for the original's read
+            pools.stop_now(executor)
+            executor = None
+        raise
     finally:
         if executor:
             executor.shutdown(cancel_futures=True)
+        tracking.close()
     for w in m_old.warnings + m_new.warnings:
         lg("WARNING: " + w)
     if not m_old.sheets:
@@ -303,6 +331,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     except _NameTaken:                      # the next free name, once (never written over)
         cwn_path, rep_path = output_paths(opts)
         _save(lambda: save_cwn(cwn_path, False), cwn_path)
+    saved.append(cwn_path)
     lg(f"Saved CWN: {cwn_path}")
 
     result = {"cwn": cwn_path, "report": None, "changes": len(changes) - sum(left_out.values()),

@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import json
 import os
+import re
 from contextlib import contextmanager
 
 
@@ -86,6 +87,31 @@ def temp_path(path: str) -> str:
     """A short temporary name in the same folder (a long '<name>.tmp' could pass the path limit)."""
     import secrets
     return os.path.join(os.path.dirname(os.path.abspath(path)), f"~tpt{secrets.token_hex(6)}.tmp")
+
+
+_TEMP_NAME = re.compile(r"~tpt[0-9a-f]{12}\.tmp", re.IGNORECASE)     # exactly what temp_path makes
+
+
+def remove_stale_temps(*folders: str, older_than: float = 86400) -> None:
+    """Delete this app's own temporary files (`temp_path`) older than a day, left in an output folder when the
+    app was closed or stopped mid-save. Only names `temp_path` makes are touched, and only on this PC."""
+    import time
+    for folder in dict.fromkeys(f for f in folders if f):
+        try:
+            if is_network_path(folder) or not os.path.isdir(folder):
+                continue
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            if not _TEMP_NAME.fullmatch(name):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                if os.path.isfile(path) and time.time() - os.path.getmtime(path) > older_than:
+                    os.remove(path)
+            except OSError:
+                pass
 
 
 _BAD_NAME = None

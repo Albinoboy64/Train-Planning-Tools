@@ -288,10 +288,10 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
     archive = zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED, allowZip64=True)
     wb.properties.modified = datetime.datetime.now(tz=datetime.UTC).replace(tzinfo=None)
     Writer(wb, archive).save()
+    if progress:
+        progress(1.0)                    # before the file is written: a stop raised here leaves no file behind
     with zipfile.ZipFile(buf) as zin:
         write_zip(path, _fixed_parts(zin))
-    if progress:
-        progress(1.0)
 
 
 def _fixed_parts(zin: zipfile.ZipFile):
