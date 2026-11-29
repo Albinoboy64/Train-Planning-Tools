@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.41.0** - Track maps for every route book
+* The **track map view** now reads the **East Midlands, LNE and Anglia** strip-diagram books (pages stored turned, tracks drawn by track circuit, stations by their codes) as well as Sussex and Kent. **All track maps** finds a place in any book added.
+* Platforms are found whichever way a page labels them (*P1*, *Platform 9*, *Platform A*), and on pages with several stations the right station's platforms are used. Sidings and depots are found by the names the maps use (*Dn Sdgs*, *C.H.S.*, *T&RSMD*).
+* **Depots show a total**: the number of units at the depot at the time shown, not each unit.
+* **Coverage report**: every place units stand at between trains, with the page that shows it and what the maps do not show.
+
 **3.40.0** - Track map view
 * **Track map view** (Live View tab): the units at a station or siding drawn on a route track diagram, in their formations with their headcodes, at any time of the day - drag the time, step train by train or play the day. Add the track diagram PDF once; only its track layout is kept on this PC. See [Track map view](README.md#track-map-view).
 

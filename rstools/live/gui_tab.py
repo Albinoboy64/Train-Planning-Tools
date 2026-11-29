@@ -757,6 +757,10 @@ class LiveTab(ttk.Frame):
                          command=lambda: self._item_to_map(it, False))
         menu.add_command(label=f"Follow {name} on the track map", state=mapped,
                          command=lambda: self._item_to_map(it, True))
+        menu.add_command(label=f"Compare {name}'s two versions on the track map", state=train,
+                         command=lambda: self._compare_on_map(it))
+        if code and not self._task_xmls():
+            menu.add_command(label="Choose the two XMLs to compare...", command=lambda: self._compare_on_map(it, True))
         menu.add_separator()
         menu.add_command(label="Take off the confirmed mark" if row in self.confirmed else f"{TICK} Mark as confirmed",
                          command=lambda: self.toggle_confirmed(row))
@@ -805,6 +809,58 @@ class LiveTab(ttk.Frame):
                 win.live_var.set(True)
                 win._live_toggled()
         win.show_train(xml, code, day, t, follow=follow, near=None if t is not None else near)
+
+    def _task_xmls(self):
+        """The task's own original and updated Attune XMLs (the first of each), else None."""
+        got = []
+        for key in ("xa", "xb"):
+            if not any(sp[0] == key for sp in FILES[self.mode()]):
+                return None
+            paths = [p for p in _split(self.vars[key].get()) if p.lower().endswith(".xml") and os.path.isfile(p)]
+            if not paths:
+                return None
+            got.append(paths[0])
+        return got[0], got[1]
+
+    def _compare_xmls(self, choose: bool = False):
+        """The two XMLs to compare a train between: the task's own, else the two chosen before (asked for once,
+        or again with `choose`). None when the user cancels."""
+        own = self._task_xmls()
+        if own and not choose:
+            return own
+        opts = self.app.opts
+        pair = [getattr(opts, "live_compare_xa", ""), getattr(opts, "live_compare_xb", "")]
+        if choose or not all(p and os.path.isfile(p) for p in pair):
+            from tkinter import filedialog
+            for i, which in enumerate(("ORIGINAL", "UPDATED")):
+                start = os.path.dirname(pair[i] or pair[0] or "") or None
+                path = filedialog.askopenfilename(parent=self, title=f"Choose the {which} Attune XML to compare",
+                                                  initialdir=start,
+                                                  filetypes=[("Attune diagram XML", "*.xml"), ("All files", "*.*")])
+                if not path:
+                    return None
+                pair[i] = os.path.normpath(path)
+            opts.live_compare_xa, opts.live_compare_xb = pair
+            self.app.save_app_settings()
+        return pair[0], pair[1]
+
+    def _compare_on_map(self, it, choose: bool = False):
+        """Show the train's original and updated versions together on the track map (the original as a ghost),
+        played from just before it starts, with what changed beside the map."""
+        from rstools.trackmap.route import item_hint, now_on_plan
+        code, days, near = item_hint(it.label, it.key)
+        if not code:
+            return
+        pair = self._compare_xmls(choose)
+        if pair is None:
+            return
+        day = min(days) if days else None
+        if day is None and self.route_pane.live_var.get():
+            day = now_on_plan()[0]
+        from rstools.trackmap.window import open_view
+        win = open_view(self.app)
+        notes = [it.status] + list(it.notes) if it.status else list(it.notes)
+        win.compare_train(pair[0], pair[1], code, day, near, ("Original", "Updated"), notes)
 
     def _copy(self, text: str):
         from rstools.fsutil import clean_cell

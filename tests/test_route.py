@@ -157,6 +157,7 @@ def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monk
 
 def test_live_view_right_click_and_route_pane(tmp_path, monkeypatch):
     tk = pytest.importorskip("tkinter")
+    from types import SimpleNamespace
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     try:
         import cwn_compare.gui as g
@@ -183,6 +184,14 @@ def test_live_view_right_click_and_route_pane(tmp_path, monkeypatch):
         live._list_menu(None)
         items = dict(shown[-1])
         assert items["Show 1A23's planned route"] == "normal" and items["Follow 1A23 on the track map"] == "normal"
+        assert items["Compare 1A23's two versions on the track map"] == "normal"
+        assert "Choose the two XMLs to compare..." in items          # a CWN task has no XMLs of its own
+        asked = []
+        import rstools.trackmap.window as w
+        monkeypatch.setattr(w, "open_view", lambda _app: SimpleNamespace(compare_train=lambda *a: asked.append(a)))
+        app.opts.live_compare_xa = app.opts.live_compare_xb = app.opts.live_route_xml
+        live._compare_on_map(live.items["pair|1A23|SX|06:00"])
+        assert asked and asked[0][2] == "1A23" and asked[0][3] == 0 and asked[0][6][0] == "Time changed"
         live._show_route()                                    # the route pane opens with the train's journey
         pane = live.route_pane
         assert live.route_var.get() and pane.winfo_manager() == "pack"
@@ -201,3 +210,110 @@ def test_live_view_right_click_and_route_pane(tmp_path, monkeypatch):
         assert not pane.winfo_manager()
     finally:
         app.destroy()
+
+
+def test_every_timing_point_is_kept_when_the_xml_leaves_things_out():
+    legs = [{"origin": "BRGHTN", "dep": "23:50:00", "dest": "PRSTPRK", "arr": "23:54:00", "depPlat": "1"},
+            {"origin": "PRSTPRK", "dep": "23:55:00", "dest": "WNDMLBJ", "arr": "", "arrStopType": "P"},
+            {"origin": "WNDMLBJ", "dep": "", "dest": "CLPHMJC", "arr": "00:30:00"},
+            {"origin": "BATRSPK", "dep": "00:40:00", "dest": "VIC", "arr": "00:45:00", "arrPlat": "=7"}]
+    names = {"BRGHTN": "Brighton", "CLPHMJC": "Clapham Junction"}
+    pts, notes = R.points_of(legs, lambda loc: names.get(loc, loc))
+    assert [p.loc for p in pts] == ["BRGHTN", "PRSTPRK", "WNDMLBJ", "CLPHMJC", "BATRSPK", "VIC"]
+    jn = pts[2]                                          # no time either side of it: between 23:55 and 00:30
+    assert jn.estimated and not jn.stops and pts[1].dep < jn.time < pts[3].arr
+    assert pts[3].arr == 86400 + 1800 and pts[-1].arr == 86400 + 2700        # past midnight, never backwards
+    assert pts[4].gap and not pts[3].gap and pts[3].junction                 # Clapham to Battersea: no leg
+    assert pts[-1].plat == "=7" or pts[-1].plat == "'=7"                     # copied text stays text
+    assert any("estimated" in n for n in notes) and any("Clapham Junction - BATRSPK" in n for n in notes)
+    times = [p.time for p in pts]
+    assert times == sorted(times)
+
+
+def test_two_versions_of_a_train_are_compared_in_words(tmp_path):
+    xml = _plan(tmp_path)
+    a = R.routes_for(xml, "1A23", 0)[0]
+    pts = [R.Point(p.loc, p.name, p.arr, p.dep, p.plat, p.stops, p.passenger, p.line, p.path, p.junction)
+           for p in a.points]
+    pts[0].dep = 6 * 3600 + 180                          # leaves 3 minutes later from another platform
+    pts[0].plat = "2"
+    pts[1].stops = False                                 # runs through Preston Park now
+    pts.insert(3, R.Point("CLPHMJC", "Clapham Junction", 6 * 3600 + 2880, 6 * 3600 + 2940))
+    b = R.Route(a.train, "99", a.plan, {0, 1, 2, 3, 4, 5}, pts, ["BI21"], ["377/4"])
+    words = R.compare_routes(a, b)
+    assert "Days: Mon-Fri -> Mon-Sat" in words
+    assert any(w.startswith("Leaves 06:03 (was 06:00, 3 min later)") for w in words)
+    assert any(w.startswith("Brighton:") and "platform 1 -> 2" in w for w in words)
+    assert any(w.startswith("Preston Park:") and "now passes" in w for w in words)
+    assert any(w.startswith("Now calls at Clapham Junction") for w in words)
+    assert any(w.startswith("Units: BI21") for w in words)
+    assert R.compare_routes(a, a) == ["The planned route and times are the same in both plans."]
+    assert R.compare_routes(None, a)[0].startswith("New in the updated plan")
+    cmp = R.Comparison(a, b, xml, xml, changes=words)
+    assert cmp.lead(6 * 3600)[0] is b and cmp.start == a.start and cmp.end == b.end
+    assert [n for n, _w in cmp.describe(6 * 3600 + 120)] == ["Original", "Updated"]
+
+
+def test_gtr_operators_and_their_colours():
+    from rstools.trackmap import operators as O
+    assert O.operator_of("377/4", "BI19", "1A23") == O.SOUTHERN
+    assert O.operator_of("387/2", "SL1", "9X10") == O.GATWICK
+    assert O.operator_of("700/1", "", "9J01") == O.THAMESLINK
+    assert O.operator_of("717", "HE3", "2W01") == O.GREAT_NORTHERN
+    assert O.operator_of("", "TB4", "") == O.THAMESLINK and O.operator_of("3 377Q") == O.SOUTHERN
+    assert O.operator_of("", "XX1", "1A23") is None
+    assert O.route_operator(["387/1"], ["HE5"], "1P01") == O.GREAT_NORTHERN
+    assert O.shades(None, ("#000000", "#111111")) == ("#000000", "#111111")
+    base, light = O.shades(O.SOUTHERN, ("", ""))
+    assert base == O.COLOURS[O.SOUTHERN] and light != base and len({*O.COLOURS.values()}) == 4
+
+
+def test_a_train_is_compared_on_the_track_map_with_the_original_as_a_ghost(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    from types import SimpleNamespace
+    import test_trackmap as tt
+    from rstools.trackmap.pdfmap import import_map
+    from rstools.trackmap.window import TrackMapWindow
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    trains, diagrams = tb.base_plan()
+    old = tb.xml(trains, diagrams)
+    (tmp_path / "old.xml").write_text(old)              # updated: 1U04 from platform 4, 18 minutes later
+    (tmp_path / "new.xml").write_text(old.replace('arrPlat="7"', 'arrPlat="4"').replace('depPlat="7"', 'depPlat="4"')
+                                      .replace("05:22:00", "05:40:00"))
+    tt.make_map(str(tmp_path / "map.pdf"))
+    import_map(str(tmp_path / "map.pdf"))
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.opts = SimpleNamespace(trackmap_xml="", trackmap_place="", trackmap_show={}, save=lambda: None)
+        import rstools.trackmap.window as w
+        warned = []
+        monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: warned.append(a))
+        monkeypatch.setattr(w.messagebox, "showinfo", lambda *a, **k: warned.append(a))
+        win = TrackMapWindow(root)
+        win.compare_train(str(tmp_path / "old.xml"), str(tmp_path / "new.xml"), "1U04", 0, None,
+                          notes=["Time changed"])
+        assert _wait(root, lambda: win.view is not None and win._compare is not None and win._ghost is not None
+                     and win.playing), (win.status.cget("text"), warned)
+        win._toggle_play()                                   # (played from just before it starts: paused here)
+        cmp = win._compare
+        assert any(c.startswith("Leaves 05:40 (was 05:22, 18 min later)") for c in cmp.changes)
+        assert win.place_var.get() == "Brighton" and win.stop_btn.cget("text") == "Stop comparing"
+        win._set(5 * 3600 + 15 * 60)                         # both waiting: updated on P4, the original on P7
+        ghosts = win._ghost_trains()
+        assert ghosts and [g[3][0] for g in ghosts if g[3]] == ["Original"] and win.canvas.find_withtag("ghost")
+        labels = [win.canvas.itemcget(i, "text") for i in win.canvas.find_withtag("unit")
+                  if win.canvas.type(i) == "text"]
+        assert "Updated" in labels and "Original" in labels
+        text = win.info.get("1.0", "end")
+        assert "Comparing 1U04" in text and "What changed" in text and "Time changed" in text
+        win._set(5 * 3600 + 30 * 60)                         # the original has gone; the updated one waits
+        assert win._ghost_trains() == [] and "Finished" not in text
+        win._manual_show()                                   # a place picked by hand ends the comparison
+        assert win._compare is None and win.stop_btn.cget("text") == "Stop following"
+        win._close()
+    finally:
+        root.destroy()

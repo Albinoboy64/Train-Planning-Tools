@@ -87,6 +87,8 @@ class Options:
     live_route: bool = False         # Live View: the selected train's planned route shown below the details
     live_route_live: bool = False    # ... its position followed in real time (the computer's clock)
     live_route_xml: str = ""         # ... the Attune XML read for it when the task compared has none
+    live_compare_xa: str = ""        # the two Attune XMLs a train is compared between on the track map, when the
+    live_compare_xb: str = ""        # ... Live View task has none of its own
     trackmap_xml: str = ""           # Track map view: the Attune XML last shown
     trackmap_place: str = ""         # ... the station or siding
     trackmap_show: Dict[str, bool] = field(default_factory=dict)     # ... what is written beside each train

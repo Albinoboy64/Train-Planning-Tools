@@ -9,7 +9,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.days import DAY_LABELS, days_of_mask
 
@@ -35,6 +35,8 @@ class Point:
     line: str = ""                      # the line it leaves on, where the XML gives it
     path: str = ""                      # the path it takes in
     junction: bool = False
+    estimated: bool = False             # a time the XML leaves out, estimated from the points either side
+    gap: bool = False                   # no leg of the XML joins it to the point before (the legs do not meet)
 
     @property
     def time(self) -> int:
@@ -56,6 +58,7 @@ class Route:
     points: List[Point]
     units: List[str] = field(default_factory=list)     # the diagrams working it, front first
     fleets: List[str] = field(default_factory=list)
+    notes: List[str] = field(default_factory=list)      # what the XML left out and how it was filled in
 
     @property
     def headcode(self) -> str:
@@ -224,12 +227,106 @@ def _leg_path(leg: Dict[str, str]) -> str:
                  and v.strip()), "")
 
 
+def _names(locations: Dict[str, str]):
+    """TIPLOC -> name: the XML's own, else the app's list of TIPLOCs (rstools.timetable), else the code itself."""
+    from rstools.fsutil import clean_cell
+    known: Dict[str, str] = {}
+    try:
+        from rstools.timetable.base import load_tiplocs
+        known = load_tiplocs()
+    except Exception:                               # the list is a help only: never stops a route being shown
+        known = {}
+
+    def name(loc: str) -> str:
+        got = locations.get(loc) or known.get(loc) or known.get(loc.upper()) or loc
+        return clean_cell(got.strip() or loc)
+    return name
+
+
+def points_of(legs: Sequence[Dict[str, str]], name=lambda loc: loc) -> Tuple[List[Point], List[str]]:
+    """A train's legs as its timing points in order, every one kept: where one leg does not start where the one
+    before it ended, both places are timing points (the gap is marked and noted); a time the XML leaves out is
+    estimated evenly between the times either side (marked); times run on past 24:00 after midnight and never go
+    backwards. Returns (points, notes on what was filled in)."""
+    from rstools.attune_xml import secs
+    from rstools.clock import unroll
+    from rstools.fsutil import clean_cell
+    rows: List[dict] = []
+    gaps: List[str] = []
+    for leg in legs:
+        origin = (leg.get("origin") or "").strip()
+        dep = secs(leg.get("dep")) if leg.get("dep") else secs(leg.get("depPub"))
+        last = rows[-1] if rows else None
+        if last is not None and last["loc"] == origin and last["dep"] is None:
+            last["dep"] = dep                       # the train calls or passes here between two legs
+            last["plat"] = leg.get("depPlat") or last["plat"]
+            last["line"] = _leg_line(leg)
+        else:
+            if last is not None:
+                gaps.append(f"{name(last['loc'])} - {name(origin)}")
+            rows.append({"loc": origin, "arr": None, "dep": dep, "plat": leg.get("depPlat") or "",
+                         "kind": leg.get("depStopType", ""), "line": _leg_line(leg), "path": "",
+                         "gap": last is not None})
+        dest = (leg.get("dest") or "").strip()
+        arr = secs(leg.get("arr")) if leg.get("arr") else secs(leg.get("arrPub"))
+        rows.append({"loc": dest, "arr": arr, "dep": None, "plat": leg.get("arrPlat") or "",
+                     "kind": leg.get("arrStopType", ""), "line": "", "path": _leg_path(leg), "gap": False})
+    rows = [r for r in rows if r["loc"]]
+    if not rows:
+        return [], []
+    times = unroll([v for r in rows for v in (r["arr"], r["dep"])])
+    flat: List[Optional[int]] = []
+    for i, r in enumerate(rows):
+        r["arr"], r["dep"] = times[2 * i], times[2 * i + 1]
+        flat.append(r["arr"] if r["arr"] is not None else r["dep"])
+    known = [i for i, v in enumerate(flat) if v is not None]
+    estimated = 0
+    for i, r in enumerate(rows):
+        if flat[i] is not None:
+            continue
+        before = max((k for k in known if k < i), default=None)
+        after = min((k for k in known if k > i), default=None)
+        if before is not None and after is not None:
+            a, b = cast(int, flat[before]), cast(int, flat[after])
+            v = a + (b - a) * (i - before) // (after - before)
+        elif before is not None or after is not None:
+            v = cast(int, flat[cast(int, before if before is not None else after)])
+        else:
+            v = 0
+        r["arr"] = r["dep"] = v
+        r["estimated"] = True
+        estimated += 1
+    pts: List[Point] = []
+    floor = None
+    for i, r in enumerate(rows):
+        arr, dep = r["arr"], r["dep"]
+        if floor is not None:                       # never backwards (a slip in the XML)
+            arr = None if arr is None else max(arr, floor)
+            dep = None if dep is None else max(dep, floor)
+        if arr is not None and dep is not None and dep < arr:
+            dep = arr
+        floor = dep if dep is not None else arr if arr is not None else floor
+        end = i in (0, len(rows) - 1)
+        loc_name = name(r["loc"])
+        pts.append(Point(clean_cell(r["loc"]), loc_name, arr, dep, clean_cell(r["plat"]), r["kind"] != "P" or end,
+                         r["kind"] not in ("P", "N"), clean_cell(r["line"]), clean_cell(r["path"]),
+                         is_junction(loc_name), bool(r.get("estimated")), r["gap"]))
+    notes = []
+    if estimated:
+        notes.append(f"{estimated} time{'s' if estimated != 1 else ''} not in the XML, estimated from the points "
+                     "either side (shown ~)")
+    if gaps:
+        notes.append("The XML's legs do not meet between " + ", ".join(gaps[:4])
+                     + (f" and {len(gaps) - 4} more" if len(gaps) > 4 else "")
+                     + ": the train is taken to run straight from one to the next")
+    return pts, notes
+
+
 def read_plan(path: str) -> Plan:
     """Every train in an Attune XML with its timing points, and the units working each (read through
     rstools.safexml's checks). Raises RouteError with a plain message for a file that cannot be used."""
     from rstools import attune_xml as AX
     from rstools.fsutil import clean_cell as plain_text
-    from rstools.stationbook import _calls
     name = os.path.basename(path)
     locations: Dict[str, str] = {}
     raw: List[Tuple[str, str, str, Set[int], List[dict]]] = []
@@ -275,15 +372,12 @@ def read_plan(path: str) -> Plan:
         raise RouteError(f"'{name}' could not be opened: {exc}")
     if not seen and not raw:
         raise RouteError(f"'{name}' is not an Attune diagram XML.")
+    names = _names(locations)
     trains: Dict[str, List[Route]] = {}
     for tid, key, plan, days, lg in raw:
-        pts = []
-        for i, c in enumerate(_calls(lg)):
-            loc_name = plain_text(locations.get(c.loc, c.loc))
-            pts.append(Point(c.loc, loc_name, c.arr, c.dep, plain_text(c.plat or ""), c.stops or i == 0 or i == len(lg),
-                             c.passenger, plain_text(_leg_line(lg[i])) if i < len(lg) else "",
-                             plain_text(_leg_path(lg[i - 1])) if i else "", is_junction(loc_name)))
-        trains.setdefault(tid[:4].upper(), []).append(Route(plain_text(tid), key, plan, days, pts))
+        pts, notes = points_of(lg, names)
+        if pts:
+            trains.setdefault(tid[:4].upper(), []).append(Route(plain_text(tid), key, plan, days, pts, notes=notes))
     for versions in trains.values():
         versions.sort(key=lambda r: (r.start, sorted(r.days)))
     return Plan(path, locations, trains, workings)
@@ -301,7 +395,7 @@ def _with_units(plan: Plan, r: Route, day: Optional[int]) -> Route:
     work = [w for w in plan.workings.get(r.key, []) if day is None or day in w[0]]
     units = list(dict.fromkeys(u for w in work for u in w[1]))
     fleets = list(dict.fromkeys(f for w in work for f in w[2] if f))
-    return Route(r.train, r.key, r.plan, r.days, r.points, units, fleets)
+    return Route(r.train, r.key, r.plan, r.days, r.points, units, fleets, r.notes)
 
 
 def routes_for(path: str, headcode: str, day: Optional[int] = None, near: Optional[int] = None) -> List[Route]:
@@ -361,3 +455,148 @@ def follow_target(path: str, route: Route, t: int) -> Tuple[str, str, int]:
     i, _state = route.stop_at(t)
     p = route.points[i]
     return place_of(plan.locations, p.loc), p.loc, i
+
+
+# --------------------------------------------------------------------------- two versions of a train compared
+@dataclass
+class Comparison:
+    """The same train in two plans (the Live View's original and updated), for the track map view: the updated
+    version drawn as usual, the original as a ghost beside it, and what changed in words."""
+    a: Optional[Route]                  # original (None: the train is new)
+    b: Optional[Route]                  # updated (None: the train was taken off)
+    xml_a: str
+    xml_b: str
+    names: Tuple[str, str] = ("Original", "Updated")
+    changes: List[str] = field(default_factory=list)
+    notes: List[str] = field(default_factory=list)     # the Live View's own words for the differences
+
+    @property
+    def headcode(self) -> str:
+        r = self.b or self.a
+        return r.headcode if r is not None else ""
+
+    @property
+    def start(self) -> int:
+        return min(r.start for r in (self.a, self.b) if r is not None)
+
+    @property
+    def end(self) -> int:
+        return max(r.end for r in (self.a, self.b) if r is not None)
+
+    def lead(self, t: int) -> Tuple[Optional[Route], str]:
+        """The version the map follows at t: the updated one while it runs (or is yet to), else the original
+        while that runs; with its XML."""
+        b, a = self.b, self.a
+        if b is not None and (a is None or t <= b.end or not a.start <= t <= a.end):
+            return b, self.xml_b
+        return a, self.xml_a
+
+    def describe(self, t: int) -> List[Tuple[str, str]]:
+        """Where each version is at t: [(name, words)]."""
+        out = []
+        for name, r in zip(self.names, (self.a, self.b)):
+            out.append((name, r.describe(t) if r is not None else "Not in this plan."))
+        return out
+
+
+def _gap_words(secs: int) -> str:
+    m = round(abs(secs) / 60)
+    if m == 0:
+        return "under a minute " + ("later" if secs > 0 else "earlier")
+    return f"{m} min {'later' if secs > 0 else 'earlier'}"
+
+
+def _when(p: Point) -> str:
+    if p.stops:
+        parts = []
+        if p.arr is not None:
+            parts.append(f"arr {clock(p.arr)}")
+        if p.dep is not None:
+            parts.append(f"dep {clock(p.dep)}")
+        return " ".join(parts) or clock(p.time)
+    return f"pass {clock(p.time)}"
+
+
+def compare_routes(a: Optional[Route], b: Optional[Route], names: Tuple[str, str] = ("Original", "Updated"),
+                   limit: int = 40) -> List[str]:
+    """What changed from version a to version b of a train, in words, most telling first: days, start and end,
+    timing points added or taken off, calls made or dropped, times, platforms, lines and paths, units."""
+    import difflib
+    if a is None and b is None:
+        return []
+    if a is None:
+        return [f"New in the {names[1].lower()} plan: {cast(Route, b).label()}."]
+    if b is None:
+        return [f"Taken off in the {names[1].lower()} plan (was {a.label()})."]
+    out: List[str] = []
+    if a.days != b.days:
+        out.append(f"Days: {a.days_text()} -> {b.days_text()}")
+    pa, pb = a.points, b.points
+    if pa and pb and pa[0].loc != pb[0].loc:
+        out.append(f"Starts at {pb[0].name} (was {pa[0].name})")
+    if pa and pb and pa[-1].loc != pb[-1].loc:
+        out.append(f"Terminates at {pb[-1].name} (was {pa[-1].name})")
+    if a.start != b.start:
+        out.append(f"Leaves {clock(b.start)} (was {clock(a.start)}, {_gap_words(b.start - a.start)})")
+    if a.end != b.end:
+        out.append(f"Arrives {clock(b.end)} (was {clock(a.end)}, {_gap_words(b.end - a.end)})")
+    detail: List[str] = []
+    sm = difflib.SequenceMatcher(a=[p.loc for p in pa], b=[p.loc for p in pb], autojunk=False)
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op in ("delete", "replace"):
+            for p in pa[i1:i2]:
+                detail.append(f"No longer {'calls at' if p.stops else 'passes'} {p.name} (was {_when(p)})")
+        if op in ("insert", "replace"):
+            for p in pb[j1:j2]:
+                detail.append(f"Now {'calls at' if p.stops else 'passes'} {p.name} ({_when(p)})")
+        if op != "equal":
+            continue
+        for x, y in zip(pa[i1:i2], pb[j1:j2]):
+            bits = []
+            told = (x is pa[0] and y is pb[0] and a.start != b.start
+                    and x.first == x.time and y.first == y.time) or (
+                x is pa[-1] and y is pb[-1] and a.end != b.end and x.time == x.first and y.time == y.first)
+            if x.stops != y.stops:
+                bits.append("now stops" if y.stops else "now passes")
+            if (x.arr, x.dep) != (y.arr, y.dep) and (x.time != y.time or x.first != y.first) and not told:
+                bits.append(f"{_when(x)} -> {_when(y)}")
+            if x.plat != y.plat and (x.plat or y.plat):
+                bits.append(f"platform {x.plat or '-'} -> {y.plat or '-'}")
+            if x.line != y.line and (x.line or y.line):
+                bits.append(f"line {x.line or '-'} -> {y.line or '-'}")
+            if x.path != y.path and (x.path or y.path):
+                bits.append(f"path {x.path or '-'} -> {y.path or '-'}")
+            if bits:
+                detail.append(f"{y.name}: " + "; ".join(bits))
+    jn_a = [p.name for p in a.junctions()]
+    jn_b = [p.name for p in b.junctions()]
+    if jn_a != jn_b:
+        out.append("Junctions: " + (", ".join(jn_b) or "none") + " (was " + (", ".join(jn_a) or "none") + ")")
+    if a.units != b.units and (a.units or b.units):
+        out.append(f"Units: {' + '.join(b.units) or '-'} (was {' + '.join(a.units) or '-'})")
+    out += detail
+    if not out:
+        out.append("The planned route and times are the same in both plans.")
+    if len(out) > limit:
+        out = out[:limit] + [f"... and {len(out) - limit} more"]
+    return out
+
+
+def compare_for(xml_a: str, xml_b: str, headcode: str, day: Optional[int] = None, near: Optional[int] = None,
+                train: str = "", names: Tuple[str, str] = ("Original", "Updated"),
+                notes: Sequence[str] = ()) -> Comparison:
+    """A train (by headcode) in both plans, the versions running on `day` that start nearest `near` (the very
+    train id `train` when given), with what changed. Raises RouteError when neither plan has it."""
+    def pick(path: str) -> Optional[Route]:
+        if not path:
+            return None
+        found = routes_for(path, headcode, day, near)
+        exact = [r for r in found if train and r.train == train]
+        return (exact or found)[0] if (exact or found) else None
+    a, b = pick(xml_a), pick(xml_b)
+    if a is None and b is None:
+        raise RouteError(f"{headcode} is not a train in {os.path.basename(xml_a)} or {os.path.basename(xml_b)}.")
+    if a is not None and b is not None and near is None:          # both nearest each other
+        found = routes_for(xml_b, headcode, day, a.start)
+        b = found[0] if found else b
+    return Comparison(a, b, xml_a, xml_b, names, compare_routes(a, b, names), list(notes))

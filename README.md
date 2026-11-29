@@ -452,11 +452,13 @@ The **Live View** tab shows any comparison in the app inside the window: CWNs, s
     * **Changed rows only**: the details show only the rows that differ.
     * **Text A- / A+**: the list and details are made smaller or bigger, whatever the rest of the window is set to. In a window on a display with other scaling the text follows that display.
     * **Hide train list**: the details only, full width; **< Previous** / **Next >** in the toolbar move through the trains.
-11. **Right-click a train** in the list (or press the menu key / Shift+F10) for: its **planned route**, **Show on the track map** (the track map view opens at the place the train is, with its units picked), **Follow on the track map** (the map then moves with the train from place to place), mark it confirmed or take the mark off, copy its name or its differences, and the next or previous difference.
+11. **Right-click a train** in the list (or press the menu key / Shift+F10) for: its **planned route**, **Show on the track map** (the track map view opens at the place the train is, with its units picked), **Follow on the track map** (the map then moves with the train from place to place), **Compare its two versions on the track map** (see below), mark it confirmed or take the mark off, copy its name or its differences, and the next or previous difference.
 12. **Train route** (ticked above the results; remembered) shows the selected train's **whole planned journey** under the list and details, read from the Attune XML: the comparison's own XML when the task has one (the updated one first), else one chosen with **Plan XML...**, else the track map view's.
     * A strip of the journey from end to end, with its stops, the junctions it takes (red diamonds) and the train where the plan has it at the time shown, and a table of **every timing point** - arrival, departure or passing time, platform, the line it leaves on and the path it takes in, *Junction (pass)*, *Operational stop*, *Starts* / *Terminates*. The points passed are greyed and the one it is at (or last passed) highlighted; the line underneath says where it is in words (*Between Preston Park (dep 06:05) and Windmill Bridge Jn (pass 06:40), 43% of the way; next stop London Victoria at 06:55*) and lists its junctions with their lines. Its units (diagrams and type) are named in the heading.
     * Between two timing points the train is placed by the time between them (the plan gives times, not distances). Drag the **slider**, click the strip, or double-click a row to see the train at that time. **Real time** follows the computer's clock and today's day (the plan's day runs on past midnight: a train at 01:00 on Tuesday is Monday's), and the version of the train running now is shown.
     * A headcode that runs more than once is matched to the one in the item (by its days and first time); the others are offered in the box beside the heading. Right-click a row of the table to show that place on the track map at that time.
+    * **Every timing point is kept**, even where the XML leaves something out: where one leg does not start where the one before ended, both places are shown (*no leg in the XML from the point before*) and the train is taken to run straight from one to the next; a time the XML leaves out is estimated evenly between the times either side and shown with **~**; a location the XML does not name is named from the app's list of TIPLOCs. The line under the strip says what was filled in. The heading names the train's **operator** in its colour (see below).
+13. **Compare a train's two versions on the track map** (right-click it): the track map view shows the **updated** version drawn as usual and the **original** as a **pale ghost** on the same map (dashed edge, grey dashed label *Original*), with the updated train's label headed *Updated* (*Updated & Original (same place)* where both stand on the same road). The map follows the train from place to place and **plays from just before it starts at the speed chosen** (1, 5 or 15 minutes a second; pause, step or drag the time as usual). Beside the map: where each version is now, **What changed** in words (days, start and end times, stops added or dropped, calls that became passes, times, platforms, lines and paths, junctions, units) and the Live View's own words for the differences. The two XMLs are the task's original and updated Attune XMLs; for a task without them (CWNs, prints) choose them once with *Choose the two XMLs to compare...* (remembered). **Stop comparing** or picking a place by hand ends it.
 
 **Export...** saves the trains currently listed (with the filter and search applied) to Excel, PDF or Word: a *What Was Compared* sheet, a *Trains Listed* sheet (each train's result and differences in words) and a *Differences in Detail* sheet (each differing call or field, coloured as on screen).
 
@@ -471,7 +473,7 @@ The Live View uses exactly the same reading and matching as the other tabs, so i
 3. Choose the **day** (or leave *(busiest)*) and the view:
    * **Through the day**: drag the **time slider**, step from one arrival or departure to the next (**<<** / **>>**, or the arrow keys), or press **Play** (Space) at 1, 5 or 15 minutes a second.
    * **Overnight berthing**: the units berthed after the day's last trains, each train labelled with the train it came in on and its **next day's working** - the headcode, the time it leaves and the diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the next day is not in the XML, from the note itself).
-4. **Show** what is written beside each train: **Headcodes**, **Diagrams**, **Unit types**, **Times**, or **Train length only** (one bar and *8 cars (2x387/2)* instead of each unit). **All map text** brings back the drawing's own text. The choices are remembered.
+4. **Show** what is written beside each train: **Headcodes**, **Diagrams**, **Unit types**, **Times**, or **Train length only** (one bar and *8 cars (2x387/2)* instead of each unit). **All map text** brings back the drawing's own text. **Operator colours** draws each unit in its GTR operator's colour - **Southern** green, **Gatwick Express** red, **Thameslink** pink, **Great Northern** dark blue (a key is shown beside the choices) - with its headcode in that colour; a unit longer than its platform or road then has a red edge. The operator is worked out from the unit type (700 Thameslink, 717 Great Northern, 387/2 Gatwick Express, 377 and 171 Southern), else the diagram's depot (Brighton, Selhurst, Stewarts Lane: Southern; Three Bridges: Thameslink; Hornsey: Great Northern; a Southern class 9 train is Gatwick Express), else the operator code in Settings > Fleet data; other units keep the usual blue. The choices are remembered.
 
 Each train has one label, beside it and clear of the other trains and labels (with a line back to the train when it had to move further away): its headcodes once for the whole formation (*1W86BS > 1W51BS*), then its units with their type written once (*387/2 BI57+BI58*). Click a train (or its line in the list beside the map) for every unit's details; it stays picked as the time moves.
 
@@ -502,6 +504,11 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.8** - Compare a train's two versions on the track map, operator colours, complete routes
+* **Compare on the track map** (right-click a train in the Live View): the updated version drawn as usual and the original as a labelled pale ghost on the same map, followed from place to place and played at the speed you choose, with what changed listed beside the map.
+* **GTR operator colours** on the track map (Southern, Gatwick Express, Thameslink, Great Northern), with a key, and in the Live View's route pane.
+* **Whole routes even where the XML leaves things out**: legs that do not meet keep both places, missing times are estimated (shown ~), and unnamed locations are named from the TIPLOC list.
 
 **3.42.7** - Live View: right-click a train, its whole route, and follow it on the track map
 * **Right-click a train** in the Live View for its planned route, to show it on the track map or follow it there, to confirm it, or to copy its name or differences.
@@ -560,13 +567,7 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 * **Stations named "Junction"** (Watford Junction, Clapham Junction) are found; before, they were left out with real junctions.
 * Names with brackets or apostrophes are found as maps write them (*Kensington (Olympia)*, *Shepherd's Bush*).
 
-**3.41.0** - Track maps for every route book
-* The **track map view** now reads the **East Midlands, LNE and Anglia** strip-diagram books (pages stored turned, tracks drawn by track circuit, stations by their codes) as well as Sussex and Kent. **All track maps** finds a place in any book added.
-* Platforms are found whichever way a page labels them (*P1*, *Platform 9*, *Platform A*), and on pages with several stations the right station's platforms are used. Sidings and depots are found by the names the maps use (*Dn Sdgs*, *C.H.S.*, *T&RSMD*).
-* **Depots show a total**: the number of units at the depot at the time shown, not each unit.
-* **Coverage report**: every place units stand at between trains, with the page that shows it and what the maps do not show.
-
-Earlier versions (3.40.0 and before) are in [CHANGELOG.md](CHANGELOG.md).
+Earlier versions (3.41.0 and before) are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Command line (optional)
 

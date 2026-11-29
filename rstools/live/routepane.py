@@ -44,6 +44,7 @@ class RoutePane(ttk.Frame):
         self._busy = False
         self._quiet = False
         self._fg = "#14213D"
+        self.op: Optional[str] = None           # the GTR operator of the train shown
         self._build()
 
     # ------------------------------------------------------------------ layout
@@ -56,6 +57,9 @@ class RoutePane(ttk.Frame):
         ttk.Label(head, text="Planned route", font="AppBold").grid(row=0, column=0, sticky="w")
         self.title = ttk.Label(head, text="", wraplength=900, justify="left")
         self.title.grid(row=0, column=1, sticky="w", padx=(8, 0))
+        self.op_lbl = tk.Label(head, text="", font=("Segoe UI", 8, "bold"), padx=6, pady=1)
+        self.op_lbl.grid(row=0, column=3, sticky="e", padx=(8, 0))
+        self.op_lbl.grid_remove()
         self.version = ttk.Combobox(head, state="readonly", width=48)
         self.version.grid(row=0, column=2, sticky="e", padx=(8, 0))
         self.version.bind("<<ComboboxSelected>>", lambda _e: self._version_picked())
@@ -233,11 +237,18 @@ class RoutePane(ttk.Frame):
             self._set_route(r, None)
 
     def _set_route(self, route, t: Optional[int]):
+        from rstools.trackmap.operators import colour, route_operator
         self.route = route
         units = " + ".join(route.units)
         fleets = ", ".join(route.fleets)
+        self.op = route_operator(route.fleets, route.units, route.headcode)
         self.title.configure(text=route.label() + (f"   Units: {units}" if units else "")
                              + (f" ({fleets})" if fleets else ""))
+        self.op_lbl.configure(text=self.op or "", background=colour(self.op, ""), foreground="white")
+        if self.op:
+            self.op_lbl.grid()
+        else:
+            self.op_lbl.grid_remove()
         lo, hi = route.start - 600, route.end + 600
         self.slider.configure(from_=lo, to=hi)
         if t is None:
@@ -250,6 +261,7 @@ class RoutePane(ttk.Frame):
     def _clear(self, text: str):
         self.route, self.routes = None, []
         self.title.configure(text="")
+        self.op_lbl.grid_remove()
         self.version.grid_remove()
         self.table.delete(*self.table.get_children())
         self.strip.delete("all")
@@ -275,10 +287,16 @@ class RoutePane(ttk.Frame):
                 note.append("Operational stop")
             if p.junction and p.stops:
                 note.append("Junction")
+            if p.gap:
+                note.append("no leg in the XML from the point before")
+            if p.estimated:
+                note.append("time estimated (not in the XML)")
             dep = p.dep if i < last else None
             arr = p.arr if i > 0 and p.stops else None
-            self.table.insert("", "end", iid=str(i), values=(p.name, _hhmm(arr), _hhmm(dep), p.plat, p.line, p.path,
-                                                             ", ".join(note)),
+            mark = "~" if p.estimated else ""
+            self.table.insert("", "end", iid=str(i), values=(p.name, mark + _hhmm(arr) if arr is not None else "",
+                                                             mark + _hhmm(dep) if dep is not None else "",
+                                                             p.plat, p.line, p.path, ", ".join(note)),
                               tags=("junction",) if p.junction else ())
 
     def _at(self, t: int):
@@ -314,7 +332,8 @@ class RoutePane(ttk.Frame):
                 r.end > 86400 and r.runs((self.day - 1) % 7)):
             from rstools.days import DAY_NAMES
             runs = f"Does not run on {DAY_NAMES[self.day]} (runs {r.days_text()}). "
-        self.status.configure(text=runs + r.describe(self.t) + via)
+        notes = ("  Note: " + "; ".join(r.notes) + ".") if r.notes else ""
+        self.status.configure(text=runs + r.describe(self.t) + via + notes)
         self._draw_strip()
 
     def _x_of(self, t: float, x0: float, x1: float) -> float:
@@ -333,7 +352,8 @@ class RoutePane(ttk.Frame):
         fg = self._fg
         c.create_line(x0, y, x1, y, fill=TODO, width=3)
         now = max(r.start, min(r.end, self.t))
-        c.create_line(x0, y, self._x_of(now, x0, x1), y, fill=DONE, width=4)
+        from rstools.trackmap.operators import colour
+        c.create_line(x0, y, self._x_of(now, x0, x1), y, fill=colour(self.op, DONE), width=4)
         last_end = {-1: -1e9, 1: -1e9}               # labels above (-1) and below (1): where the last one ended
         side = -1
         font = ("Segoe UI", 8)
