@@ -72,13 +72,13 @@ When asked for a cleanup, audit, or debloat pass:
 
 ## Working alongside the audit (read this if you are the audit instance)
 
-An audit runs in a separate Claude session and keeps its findings in `AUDIT.md`, which is deliberately not in the
-repository. A feature session ("awesome-mendel", the track map and Live View work, versions 3.42.6 to 3.42.14) has been
+An audit runs in a separate Claude session and keeps its findings in `AUDIT.md` in the repository root (kept in
+the repository by the owner's decision; only the audit session edits it). A feature session ("awesome-mendel", the track map and Live View work, versions 3.42.6 to 3.42.14) has been
 changing code at the same time. Before you start, pull the latest `main`, and before you push:
 
 1. Rebase or merge onto the latest `main` and take a `__version__` above `main`'s. Check `git log origin/main` first:
    the feature session releases often, so the number moves.
-2. Do not edit `AUDIT.md` into the repo, and do not remove `tests/test_audit.py`, `packaging/audit-requirements.txt` or
+2. Keep `AUDIT.md` up to date when you audit (commit it with your audit work), and do not remove `tests/test_audit.py`, `packaging/audit-requirements.txt` or
    the audit steps of the workflow. `test_audit` needs new files to be git-tracked: run `git add -A` before `pytest`.
 3. Check what the feature session changed against the rules above (it is its job to follow them; yours to confirm):
    - `rstools/trackmap/pdfmap.py`: reads the track diagram PDFs (`pypdfium2`, in a helper process through

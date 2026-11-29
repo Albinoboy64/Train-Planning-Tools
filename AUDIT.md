@@ -764,7 +764,7 @@ Another session shipped 10 commits after the original audit: a track map with ro
 | LOW-126 | Route pane "Real time" stops after "Train route" is unticked and ticked again (Repro). `rstools/live/routepane.py:163-164,465-472`, `rstools/live/gui_tab.py:732-735` | Restart the tick in the early-return branch | None |
 | LOW-127 | Quick selection changes each start a full Attune XML parse in parallel (Repro: 5 selections give 5 full reads). `rstools/live/routepane.py:174-191`, `rstools/filecache.py` | Debounce `show_item`, or use one worker per pane | Low |
 | LOW-128 | A stray, self-linking "Earlier versions" line in the CHANGELOG, and the README no longer links to the CHANGELOG. `CHANGELOG.md:16`, `README.md:554` | Delete it; add a pointer before the first history entry | None |
-| LOW-129 | The new CLAUDE.md section lists files that didn't change in the range, and its "`git add -A` before tests" step can stage real data while LOW-96 is open. **Process conflict:** it says `AUDIT.md` stays out of the repository, but `promote` merged this audit into `main` (`bc3f8ac`). `CLAUDE.md:72-104` | Owner decides which rule wins; restrict `git add`; close LOW-96 | None |
+| LOW-129 | The new CLAUDE.md section lists files that didn't change in the range, and its "`git add -A` before tests" step can stage real data while LOW-96 is open. The process conflict (CLAUDE.md said `AUDIT.md` stays out of the repository, but `promote` merged it) is **resolved**: the owner decided to keep `AUDIT.md` in the repository, and CLAUDE.md now says so. `CLAUDE.md:72-104` | Restrict `git add`; close LOW-96; correct the file list | None |
 | LOW-130 | `fleet.csv` is rewritten on every first load (the default's own value "Unknown" triggers the fill rule), so LOW-60 drops the user's extra columns every session (Repro). `rstools/statspack/fleet.py:224-227`, `rstools/statspack/fleet_default.csv` | Skip the fill when the default value is blank or "Unknown" | None |
 | LOW-131 | Right-click menus are never destroyed, and the route table's menu never releases its grab. `rstools/live/gui_tab.py:751`, `rstools/live/routepane.py:416-420` | Build each menu once; `grab_release` in `finally` | None |
 | LOW-132 | The route pane ignores display scaling and A−/A+ zoom (fixed widths, fonts and strip height). `rstools/live/routepane.py:16-17,61,93,356` | `px()`, named fonts, re-apply in `rescale()` | Low |
@@ -928,4 +928,4 @@ Each batch is small, self-contained and shippable as one patch version, followin
 - IMP-28: where portable data lives when the exe runs from a share.
 - The wash-gap behaviour across the week boundary (statspack audit note).
 - Whether CLI users need a console exe (HIGH-08 option a or b).
-- Whether `AUDIT.md` lives in the repository: the new CLAUDE.md section says no, but the release rule merged it (LOW-129).
+- ~~Whether `AUDIT.md` lives in the repository~~: **decided: keep it in the repository** (CLAUDE.md updated).
