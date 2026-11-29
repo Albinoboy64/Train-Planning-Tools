@@ -73,6 +73,26 @@ def _minutes(sec: int) -> str:
     return f"{whole if whole or not half else ''}{'½' if half else ''}" or "0"
 
 
+def _num(text: str, what: str = "number") -> int:
+    """A whole number field of a VPT record ('' or spaces: 0). A damaged one is a PrintError, not a bare ValueError."""
+    text = (text or "").strip()
+    if not text:
+        return 0
+    try:
+        return int(text)
+    except ValueError:
+        raise PrintError(f"The VPT file has a damaged {what} ('{text[:20]}'), so it could not be read. Export it "
+                         "from Attune again.") from None
+
+
+def _distance(text: str) -> str:
+    try:
+        return f"{float(text):.2f}" if text.strip() else ""
+    except ValueError:
+        raise PrintError(f"The VPT file has a damaged distance ('{text.strip()[:20]}'), so it could not be read. "
+                         "Export it from Attune again.") from None
+
+
 def _date(text: str) -> str:
     return f"{text[6:8]}/{text[4:6]}/{text[:4]}" if len(text) == 8 and text.isdigit() else ""
 
@@ -127,14 +147,14 @@ def read_plan(path: str):
     names = load_tiplocs()
     trains: Dict[str, List] = defaultdict(list)
     for h in heads:
-        rows = sorted(legs.get(h[6], []), key=lambda r: int(r[2] or 0))
-        t = Train(h[1].strip(), set(days_from_bits(int(h[13] or 0))), h[3].strip() or "L",
+        rows = sorted(legs.get(h[6], []), key=lambda r: _num(r[2], "leg order"))
+        t = Train(h[1].strip(), set(days_from_bits(_num(h[13], "days field"))), h[3].strip() or "L",
                   valid_from=_iso(h[2]), valid_until=_iso(h[12]))
         pending: Optional[PlanCall] = None
         arrival: Optional[int] = None
         for r in rows:
             frm, to = r[3].strip(), r[4].strip()
-            start, end = int(r[11] or 0), int(r[9] or 0)
+            start, end = _num(r[11], "time"), _num(r[9], "time")
             stop = r[26].strip() == "S"
             if frm == to:
                 if pending is not None and r[19].strip():
@@ -170,15 +190,15 @@ def read_plan(path: str):
 
 def _train(h: List[str], rows: List[List[str]], names: Dict[str, str], source: str) -> PrintTrain:
     ident = h[1].strip()
-    days = days_from_bits(int(h[13] or 0))
+    days = days_from_bits(_num(h[13], "days field"))
     info = {"TrainID": ident, "From": _date(h[2]), "Until": _date(h[12]), "Timing Load": h[11].strip(),
             "Power Type": h[46].strip(), "Limiting Speed": h[47].strip(), "Train Category": h[34].strip(),
-            "Distance": f"{float(h[25]):.2f}" if h[25].strip() else "", "Origin Loc": h[8].strip(),
+            "Distance": _distance(h[25]), "Origin Loc": h[8].strip(),
             "Destination Loc": h[9].strip()}
     info = {k: v for k, v in info.items() if v}
     t = PrintTrain(ident[:4], "", days_text(days), [], [], source, 0, ident=ident, info=info, kind="vpt",
                    lacks=LACKS_TIMES, dayset=days)
-    rows = sorted(rows, key=lambda r: int(r[2] or 0))
+    rows = sorted(rows, key=lambda r: _num(r[2], "leg order"))
     pending: Optional[Call] = None              # the location the last leg arrived at, its departure still to come
     arrival: Optional[int] = None
 
@@ -192,7 +212,7 @@ def _train(h: List[str], rows: List[List[str]], names: Dict[str, str], source: s
 
     for r in rows:
         frm, to = r[3].strip(), r[4].strip()
-        start, end = int(r[11] or 0), int(r[9] or 0)
+        start, end = _num(r[11], "time"), _num(r[9], "time")
         stop = r[26].strip() == "S"
         if frm == to:                           # the closing line of the train: the platform it arrives at
             if pending is not None and r[19].strip():
@@ -218,7 +238,7 @@ def _train(h: List[str], rows: List[List[str]], names: Dict[str, str], source: s
             pending.fields["line"] = r[21].strip()
         for key, sec in zip(("eng", "pth", "prf", "adj"), r[22:26]):
             if sec.strip() not in ("", "0"):
-                pending.fields[key] = _minutes(int(sec))
+                pending.fields[key] = _minutes(_num(sec, "allowance"))
     if pending is not None and arrival is not None:          # the destination: arrival only
         pending.times["wtt_arr"] = clock(arrival, "wtt_arr")
         finish(pending)

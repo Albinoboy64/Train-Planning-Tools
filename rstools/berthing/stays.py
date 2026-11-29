@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.days import DAY_NAMES, days_of_code
-from rstools.statspack.model import PLAN_PRIORITY
+from rstools.statspack.model import plan_rank
 from rstools.statspack.trent import is_empty_headcode
 
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram, platform
@@ -76,7 +76,7 @@ def _choose(xmls: Sequence[BerthXML]) -> Dict[Tuple[int, str], UnitDiagram]:
     rank: Dict[Tuple[int, str], Tuple[int, int]] = {}
     for x in xmls:
         for d in x.diagrams:
-            r = (PLAN_PRIORITY.get(d.plan.upper(), 0), d.source)
+            r = (plan_rank(d.plan), d.source)
             for day in d.days:
                 if (day, d.key) not in rank or r >= rank[(day, d.key)]:
                     best[(day, d.key)], rank[(day, d.key)] = d, r

@@ -98,15 +98,18 @@ def _read_records(path: str, head: str, lines):
     cur_key, cur_rank = "", 0
     raw: List[list] = []
     ops: Dict[str, int] = defaultdict(int)
+    collapsed = 0                                      # schedules dropped for another of the same train and days
 
     def finish():
-        nonlocal cur
+        nonlocal cur, collapsed
         if cur is not None and raw:
             times = _unroll([t for r in raw for t in r[1:5]])
             for i, r in enumerate(raw):
                 arr, arr_pub, dep, dep_pub = times[4 * i:4 * i + 4]
                 cur.calls.append(Call(r[0], arr, arr_pub, dep, dep_pub, r[5], r[6], r[7]))
             older = best.get(cur_key)
+            if older is not None:
+                collapsed += 1
             if older is None or cur_rank > older[0]:
                 best[cur_key] = (cur_rank, cur)
         cur = None
@@ -166,4 +169,10 @@ def _read_records(path: str, head: str, lines):
     names = load_tiplocs()
     names.update(locations)
     operator = max(ops, key=lambda k: ops[k]) if ops else ""
-    return Plan(path, start, names, dict(trains), [], end, operator)
+    warnings = []
+    if collapsed:
+        from rstools.naming import agree, plural
+        warnings.append(f"{name}: {plural(collapsed, 'schedule')} {agree(collapsed, 'was', 'were')} left out because "
+                        "another schedule of the same train runs on the same days (for example a change part way "
+                        "through the timetable): the one valid for longest is used for each.")
+    return Plan(path, start, names, dict(trains), [], end, operator, warnings)

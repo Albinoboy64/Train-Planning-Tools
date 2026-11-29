@@ -123,8 +123,9 @@ class RulesPanel(ttk.Frame):
                                       initialvalue=os.path.splitext(os.path.basename(pdfs[0]))[0][:40])
         if not name or not name.strip():
             return
-        if name.strip() in {s["name"] for s in rules.list_sets()} and not messagebox.askyesno(
-                TITLE, f"Replace the rule set '{name.strip()}'?", parent=self):
+        stored = rules.stored_name(name)                  # the name it is kept under ('/' and the like replaced)
+        if stored in {s["name"] for s in rules.list_sets()} and not messagebox.askyesno(
+                TITLE, f"Replace the rule set '{stored}'?", parent=self):
             return
         self.add_btn.state(["disabled"])
         self.status.configure(text="Reading the Section 4 PDF(s)...")

@@ -93,7 +93,9 @@ def learn(places: Iterable[Tuple[str, str, str]], is_depot: Callable[[str], bool
         new = [{"TIPLOC": tip, "Location": name or tip, "Operator": op, "Found": found}
                for tip, name, op in places if tip and not is_depot(tip)]
         added = add_rows(new)
-    except Exception:                                  # a list is never worth stopping a run for
+    except Exception as exc:                           # noqa: BLE001 - a list is never worth stopping a run for
+        from rstools import errorlog
+        errorlog.note_once("Learning the stabling locations", exc)
         return []
     names = [f"{r['Location']} ({r['TIPLOC']})" if r["Location"] != r["TIPLOC"] else r["TIPLOC"] for r in added]
     if names:

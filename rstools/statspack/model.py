@@ -18,6 +18,12 @@ _DEPOT_OPERATOR = {dep: op for op, deps in OPERATOR_DEPOTS.items() for dep in de
 PLAN_PRIORITY = {"STP": 3, "S": 3, "DFT": 2, "DRAFT": 2, "D": 2, "P": 2, "LTP": 1, "L": 1}
 
 
+def plan_rank(plan: str) -> int:
+    """How strongly a version's plan wins where two run on a day: STP over draft over LTP; an unknown or blank plan
+    ranks lowest. The one rule every reader uses."""
+    return PLAN_PRIORITY.get((plan or "").strip().upper(), 0)
+
+
 def operator_of(depot: str, fleet_operator: str = "") -> str:
     """Operator by depot (SNGX: BI, SU, SL; TLGN: HE, TB); for any other depot, the operator of
     the stock in the fleet table, else 'Other'."""
@@ -160,7 +166,7 @@ def _pick_diagrams(trent: TrentData, day: int) -> Tuple[List[TrentDiagram], List
         old = best.get(d.key)
         if old is not None:
             replaced.add(d.key)
-        if old is None or PLAN_PRIORITY.get(d.plan.upper(), 0) > PLAN_PRIORITY.get(old.plan.upper(), 0):
+        if old is None or plan_rank(d.plan) > plan_rank(old.plan):
             best[d.key] = d
     notes = [f"{plural(len(replaced), 'diagram')} {agree(len(replaced), 'has', 'have')} more than one version on "
              "this day; the STP (or draft) version "
@@ -281,7 +287,7 @@ def _find_train(attune: Optional[AttuneData], headcode: str, day: int, origin: s
                 gj = 500
         # after midnight the version filed under the next day is the one; before it, the diagram's own day
         right_day = (run_day if dep_min >= 1440 else day) in t.days
-        score = (PLAN_PRIORITY.get(t.plan.upper(), 0), right_day, -(gi + gj))
+        score = (plan_rank(t.plan), right_day, -(gi + gj))
         if best is None or score > best[0]:
             best = (score, t, legs[i:j + 1], offset)
     if best is None:

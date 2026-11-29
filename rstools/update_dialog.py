@@ -70,8 +70,9 @@ class UpdateDialog(tk.Toplevel):
             self.q.put(("error", f"The update check failed: {exc}"))
 
     def _download(self):
-        if any(getattr(t, "running", False) for t in (self.app, self.app.stats_tab, self.app.tt_tab,
-                                                       self.app.live_tab)):
+        if any(getattr(t, "running", False) for t in (self.app, getattr(self.app, "stats_tab", None),
+                                                       getattr(self.app, "tt_tab", None),
+                                                       getattr(self.app, "live_tab", None))):
             messagebox.showinfo(TITLE, "A run is going - try again when it has finished.", parent=self)
             return
         self.install_btn.state(["disabled"])
@@ -120,7 +121,8 @@ class UpdateDialog(tk.Toplevel):
             warn = ("\n\nA run has started since the download began: it will be stopped and its output not saved."
                     if busy else "")
             if messagebox.askokcancel(TITLE, f"Version {self.release.version} is ready.\n\n"
-                                      f"{APP_NAME} will close, update and reopen.{warn}", parent=self):
+                                      f"{APP_NAME} will close, update and reopen. Close any other "
+                                      f"copies of {APP_NAME} that are open first.{warn}", parent=self):
                 self.app.save_app_settings()            # before the new version starts and reads them
                 # the files are swapped only after the window has closed (see updater.install_after_close):
                 # closing first saves Live View progress and stops helpers while this version's exe is in place

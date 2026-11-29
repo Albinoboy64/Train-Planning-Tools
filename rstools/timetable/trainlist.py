@@ -98,6 +98,15 @@ def _header_score(row: Sequence) -> int:
     return sum(1 for c in cells if len(c) <= 40 and _KEYWORDS.search(c))
 
 
+def _dialect(text: str):
+    """The CSV layout: commas, or the semicolons / tabs Excel uses in some regions and for 'Unicode Text'."""
+    import csv
+    try:
+        return csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:                       # one column, or too little to tell: commas
+        return csv.excel
+
+
 def read_train_list(path: str) -> TrainList:
     from rstools.fsutil import long_path
     path = long_path(path)              # files in very deep folders
@@ -110,19 +119,29 @@ def read_train_list(path: str) -> TrainList:
         except limits.TooLargeError as exc:
             raise TrainListError(str(exc))
         sheets = []
-        for enc in ("utf-8-sig", "cp1252"):      # Excel saves 'CSV' in the Windows encoding, 'CSV UTF-8' in UTF-8
+        try:
+            with open(path, "rb") as fh:
+                head = fh.read(4096)
+        except OSError as exc:
+            from rstools.errorlog import workbook_problem
+            raise TrainListError(workbook_problem(path, exc))
+        # Excel saves 'CSV' in the Windows encoding, 'CSV UTF-8' in UTF-8 and 'Unicode Text' in UTF-16 (with tabs)
+        encodings = ("utf-16",) if head[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")
+        for enc in encodings:
             try:
                 with open(path, newline="", encoding=enc) as fh:
-                    sheets = [("CSV", [list(r) for r in csv.reader(fh)])]
+                    text = fh.read()
+                sheets = [("CSV", [list(r) for r in csv.reader(text.splitlines(), _dialect(text))])]
                 break
-            except UnicodeDecodeError:
+            except UnicodeError:
                 continue
             except OSError as exc:
                 from rstools.errorlog import workbook_problem
                 raise TrainListError(workbook_problem(path, exc))
         if not sheets:
-            with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
-                sheets = [("CSV", [list(r) for r in csv.reader(fh)])]
+            with open(path, newline="", encoding=encodings[0], errors="replace") as fh:
+                text = fh.read()
+            sheets = [("CSV", [list(r) for r in csv.reader(text.splitlines(), _dialect(text))])]
     else:
         try:
             import openpyxl

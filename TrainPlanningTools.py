@@ -215,7 +215,11 @@ def stationbook_cli(argv):
         ap.error(f"--sheets: {'unknown ' + ', '.join(bad) if bad else 'none given'} (use any of "
                  f"{', '.join(dict.fromkeys([*DAY_GROUPS, *SINGLE_DAYS]))})")
     others = None if a.other_operators is None else [o.strip() for o in a.other_operators.split(",") if o.strip()]
-    from rstools.stationbook import StationBookError, make_book, make_books, parse_station_list
+    from rstools.stationbook import StationBookError, make_book, make_books, parse_platforms, parse_station_list
+    try:
+        parse_platforms(a.platforms)         # a range too wide is a usage mistake, refused before any read
+    except StationBookError as exc:
+        ap.error(f"--platforms: {exc}")
     entries = parse_station_list(a.station)
     if len(entries) > 1:
         extra = [f for f, v in (("--name", a.name), ("--label", a.label), ("--platforms", a.platforms)) if v]

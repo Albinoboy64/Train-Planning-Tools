@@ -27,7 +27,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
 from rstools.fsutil import output_folder
 from rstools.days import DAY_NAMES, days_of_mask
 from rstools.naming import agree, plural
-from rstools.statspack.model import PLAN_PRIORITY      # one table: STP over draft over LTP
+from rstools.statspack.model import plan_rank      # one rule: STP over draft over LTP
 
 DAY_GROUPS = {"SX": (0, 1, 2, 3, 4), "SO": (5,), "Su": (6,)}
 SINGLE_DAYS = {"MO": (0,), "TO": (1,), "WO": (2,), "ThO": (3,), "FO": (4,), "SO": (5,), "Su": (6,)}
@@ -110,6 +110,7 @@ class Plan:
     diagrams: List[Diagram]
     end: str = ""
     operator: str = ""          # from the XML heading, where it says
+    warnings: List[str] = field(default_factory=list)       # what the reader had to leave out (CIF), for the user
 
     @property
     def diagram_days(self) -> Set[int]:
@@ -326,7 +327,7 @@ class Builder:
         versions = [t for t in self.plan.trains.get(hc, []) if day in t.days]
         if not versions:
             return None
-        return max(versions, key=lambda t: PLAN_PRIORITY.get(t.plan.upper(), 2))
+        return max(versions, key=lambda t: plan_rank(t.plan))
 
     # ---------------------------------------------------------------- unit diagrams
     def _move_at(self, hc: str, day: int, tip_dep: int, train: Train, call_index: int):
@@ -542,7 +543,7 @@ def day_diagrams(diagrams: List[Diagram], day: int) -> List[Diagram]:
         if day not in d.days:
             continue
         old = best.get(d.key)
-        if old is None or PLAN_PRIORITY.get(d.plan.upper(), 0) > PLAN_PRIORITY.get(old.plan.upper(), 0):
+        if old is None or plan_rank(d.plan) > plan_rank(old.plan):
             best[d.key] = d
     return list(best.values())
 
@@ -638,7 +639,7 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
         ws.print_title_rows = "1:1"
-        ws.oddHeader.center.text = header
+        ws.oddHeader.center.text = page_header(header)
         ws.oddFooter.right.text = "&P/&N"
         plain_text(ws)
     from rstools.xlsave import save_workbook
@@ -654,7 +655,23 @@ def timetable_name(plan: Plan) -> str:
     if not m:
         return ""
     months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-    return f"{months[int(m.group(2)) - 1]}{m.group(1)[2:]}"
+    month = int(m.group(2))
+    if not 1 <= month <= 12:                        # a damaged date: no name rather than a wrong one
+        return ""
+    return f"{months[month - 1]}{m.group(1)[2:]}"
+
+
+PAGE_HEADER_MAX = 120       # Excel's limit for a header is 255 characters, codes included: room for every '&' doubled
+
+
+def page_header(text: str) -> str:
+    """The printed page header: plain text (no formula start or control characters), '&' doubled so Excel prints
+    it rather than reading a header code, and cut to fit Excel's limit."""
+    from rstools.fsutil import clean_cell
+    return str(clean_cell(text or ""))[:PAGE_HEADER_MAX].replace("&", "&&")
+
+
+PLATFORM_SPAN_MAX = 200     # '1-999999999' would build a billion platform names
 
 
 def parse_platforms(text: str) -> Optional[Set[str]]:
@@ -666,6 +683,9 @@ def parse_platforms(text: str) -> Optional[Set[str]]:
         m = re.fullmatch(r"(\d+)\s*-\s*(\d+)", part)
         if m:
             a, b = sorted((int(m.group(1)), int(m.group(2))))
+            if b - a >= PLATFORM_SPAN_MAX:
+                raise StationBookError(f"The platform range {part} is too wide: give at most {PLATFORM_SPAN_MAX} "
+                                       "platforms in one range.")
             out |= {str(n) for n in range(a, b + 1)}
         else:
             out.add(part.upper())
@@ -687,6 +707,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     from rstools.statspack.fleet import FleetTable
     from rstools.statspack.seats import Stations
     from rstools.fsutil import unique_stem
+    plats = parse_platforms(platforms)          # a range too wide is refused before the XML is read
     if not xml or not os.path.isfile(xml):
         raise StationBookError("Choose the Attune XML.")
     if not station.strip():
@@ -707,6 +728,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     log(f"Reading {os.path.basename(xml)}")
     progress(0.03, "Reading the XML...")
     plan = _plan_of(xml)
+    read_notes: List[str] = list(plan.warnings)
     if merge_xml:
         others = []
         for p in merge_xml:
@@ -717,12 +739,12 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
                 if p.lower().endswith((".vpt", ".cif", ".mca")):
                     raise StationBookError(str(exc))
                 raise
+        read_notes += [w for o in others for w in o.warnings]
         plan = merge_plans(plan, others)
     progress(0.45, f"Finding the trains at {station.strip()}...")
     tips = Stations(plan.locations).find(station.strip())
     if not tips:
         raise StationBookError(f"'{station}' is not a location in the XML.")
-    plats = parse_platforms(platforms)
     timetable = timetable.strip() or timetable_name(plan)
     label = label.strip() or station.strip() + (f" ({_short(operator)})" if operator.strip() else "")
     fleet = FleetTable.load()
@@ -741,7 +763,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     builder.keep = keep
     unknown = sorted({t.id for vs in plan.trains.values() for t in vs if not t.operator and t.id not in groups
                       and any(c.loc in tips and c.stops for c in t.calls[:-1])}) if group in ("TLGN", "SNGX") else []
-    sheets, warnings, total = [], [], 0
+    sheets, warnings, total = [], list(read_notes), 0
     missing_days: Set[int] = set()
     for n, (dt, days) in enumerate(day_groups):
         progress(0.45 + 0.4 * n / len(day_groups), f"{station.strip()}: {dt} departures...")

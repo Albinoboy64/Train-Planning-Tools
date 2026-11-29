@@ -14,6 +14,11 @@ def user_errors() -> Tuple[type, ...]:
     """Every error class whose message is written for the user."""
     from cwn_compare.engine import RunError
     from cwn_compare.loader import LoadError
+    from cwn_compare.other_trains import OtherTrainsError
+    from cwn_compare.reorder import ReorderError
+    from rstools.others import OthersError
+    from rstools.timetable.cif import CifError
+    from rstools.updater import UpdateError
     from rstools.berthing.xmlread import BerthingError
     from rstools.stationbook import StationBookError
     from rstools.statspack.compare import PackReadError
@@ -26,4 +31,5 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.timetable.tpr import TPRError
     from rstools.timetable.trainlist import TrainListError
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
-            PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError)
+            PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
+            ReorderError, OtherTrainsError, OthersError, UpdateError, CifError)

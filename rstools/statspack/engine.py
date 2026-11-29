@@ -19,10 +19,9 @@ from .fleet import FleetTable
 from .model import build_day
 from .stats import TAB_ORDER, Table, build_tables, day_tab, weekly_tables
 from .trent import FORMAT_HELP, TrentData, TrentFormatError, parse_vehicle_layout
-from .output import sink_for
+from .output import save_sink, sink_for
 from .report_compare import compare_reports
 from rstools.naming import agree, plural
-from .output import save_sink
 
 # Power Type values that mean a diesel unit (exactly: a prefix match would take any type starting with 'D')
 DIESEL_POWER = frozenset({"D", "DMU", "DEMU", "DIESEL"})
@@ -163,16 +162,15 @@ def default_name() -> str:
 def timetable(trent: TrentData) -> str:
     """The timetable a TRENT print is for, from its diagrams' start dates, e.g. 'DEC26'; a print of
     short-term diagrams only (a week's STP) is named by its week, e.g. 'STP wc 12 Dec 2026'."""
-    from datetime import datetime, timedelta
     from .trent import _span_days
     ds = trent.diagrams
     if ds and all(0 <= _span_days(d.start, d.end) <= 6 for d in ds):
         try:
-            first = min(datetime.strptime(d.start, "%d/%m/%Y") for d in ds)
+            first = min(_dt.datetime.strptime(d.start, "%d/%m/%Y") for d in ds)
         except ValueError:
             first = None
         if first is not None:
-            sat = first - timedelta(days=(first.weekday() - 5) % 7)       # railway weeks run Saturday to Friday
+            sat = first - _dt.timedelta(days=(first.weekday() - 5) % 7)       # railway weeks run Saturday to Friday
             return f"STP wc {sat.day} {sat:%b %Y}"
     return naming.timetable_of(d.start for d in ds)
 
@@ -350,7 +348,6 @@ UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns and
 
 def _unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], period,
                       progress: Callable[[float, str], None] = lambda f, m: None) -> Tuple[list, List[str]]:
-    from .fleet import FleetTable
     from .model import operator_of
     from .units import (CET_LIMIT, WASH_LIMIT, Depots, Report, _period, attach_possible, captive_reports,
                         checks_report, depot_reports, follow_units, fuel_reports, over_cet_limit, over_wash_limit,

@@ -507,7 +507,9 @@ class StatsPackTab(ttk.Frame):
         from .seats import load_groups
         try:
             self._groups = [g for g in load_groups() if g.kind == "Corridor"]
-        except Exception:
+        except Exception as exc:                       # noqa: BLE001 - an empty list; the reason goes to error.log
+            from rstools import errorlog
+            errorlog.note_once("Reading the corridor list", exc)
             self._groups = []
         names = [g.name for g in self._groups]
         self.seat_boxes["Corridor"].configure(values=names)

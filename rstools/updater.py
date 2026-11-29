@@ -27,6 +27,7 @@ REPO = "Albinoboy64/Train-Planning-Tools"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 ASSET = "TrainPlanningTools.exe"
+ASSET_API = f"https://api.github.com/repos/{REPO}/releases/assets/"      # the only address the token goes to
 TIMEOUT = 20
 
 
@@ -120,6 +121,9 @@ def latest_release(token: str = "") -> Release:
         asset = found.get(ASSET)
         if asset is None:
             raise UpdateError(f"The latest release has no {ASSET} to download.")
+        if not str(asset["url"]).startswith(ASSET_API):      # the access token is sent there: GitHub's API only
+            raise UpdateError("GitHub's reply gave a download address outside this app's releases, so it was "
+                              "not used.")
         return Release(version=str(data.get("tag_name") or "").lstrip("vV"), tag=str(data.get("tag_name") or ""),
                        notes=str(data.get("body") or "").strip(), page=_safe_page(data.get("html_url")),
                        asset_api=str(asset["url"]), asset_size=int(asset.get("size") or 0),
@@ -377,12 +381,12 @@ def _install_with_script(new_exe: str, exe: str):
     os.close(fd)
     text = ("@echo off\r\nset /a tries=0\r\n"                     # waits for the app to close (2 minutes at most)
             f":wait\r\ntasklist /FI \"PID eq {os.getpid()}\" | find \"{os.getpid()}\" >nul || goto swap\r\n"
-            "set /a tries+=1\r\nif %tries% geq 120 goto end\r\n"
-            "timeout /t 1 /nobreak >nul\r\ngoto wait\r\n"
+            "set /a tries+=1\r\nif %tries% geq 120 goto end\r\n"     # 'timeout' needs a console: ping waits
+            "ping -n 2 127.0.0.1 >nul\r\ngoto wait\r\n"
             ":swap\r\n"                                              # the exe can stay locked a moment after the
             f"move /y \"{new_exe}\" \"{exe}\" >nul && goto start\r\n"  # app ends: tried again for a while
             "set /a tries+=1\r\nif %tries% geq 150 goto end\r\n"
-            "timeout /t 1 /nobreak >nul\r\ngoto swap\r\n"
+            "ping -n 2 127.0.0.1 >nul\r\ngoto swap\r\n"
             f":start\r\nstart \"\" \"{exe}\"\r\n"
             ":end\r\ndel \"%~f0\"\r\n")
     try:
@@ -395,12 +399,20 @@ def _install_with_script(new_exe: str, exe: str):
     subprocess.Popen(["cmd.exe", "/c", script], env=_fresh_env(), creationflags=_FLAGS, close_fds=True)
 
 
-def remove_previous_version():
-    """Delete the '.old' copy left by an update (quietly retried on later starts if still in use)."""
+def remove_previous_version(older_than: float = 3600):
+    """Delete the '.old' copy left by an update (quietly retried on later starts if still in use), and a downloaded
+    '.new' copy that was never installed (the app closed after 'Cancel'), once it is an hour old: a second copy of
+    the app that has just downloaded one keeps it."""
+    import time
     exe = running_exe()
     if exe:
         try:
             os.remove(exe + ".old")
+        except OSError:
+            pass
+        try:
+            if time.time() - os.path.getmtime(exe + ".new") > older_than:
+                os.remove(exe + ".new")
         except OSError:
             pass
     remove_partial_downloads(os.path.dirname(exe) if exe else "")

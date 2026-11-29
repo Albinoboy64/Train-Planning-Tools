@@ -87,8 +87,9 @@ def _learn_stabling(berthing, names: dict, operator: str, fleets, source: str, l
         found = auto.places(berthing, names, depots, (), fleets)
         learn([(p.tiploc, p.name, operator) for p in found if not p.depot], lambda t: bool(depots.depot_of(t)),
               source, log)
-    except Exception:
-        pass
+    except Exception as exc:                          # noqa: BLE001 - never stops the chart, but is diagnosable
+        from rstools import errorlog
+        errorlog.note_once("Learning the stabling locations (berthing chart)", exc)
 
 
 def _legend(stp: bool, operator: str = "SNGX", others: bool = False) -> List[str]:

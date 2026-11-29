@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set
 
+from rstools import attune_xml as AX
 from rstools.attune_xml import secs
 from rstools.days import days_of_mask
 
@@ -83,7 +84,6 @@ class AttuneData:
 
 
 def parse_attune_xml(path: str) -> AttuneData:
-    from rstools import attune_xml as AX
     from rstools.fsutil import long_path
     path = long_path(path)              # files in very deep folders
     warnings: List[str] = []

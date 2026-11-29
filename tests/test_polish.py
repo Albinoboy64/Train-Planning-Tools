@@ -1,0 +1,277 @@
+"""Batch 9 of the audit (AUDIT.md Part D): small fixes and polish. Synthetic data only."""
+import os
+import sys
+import time
+import types
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+# ------------------------------------------------------------------ LOW-21: one plan ranking
+def test_one_plan_rank_and_one_version_per_train():
+    from rstools.others import runs_on
+    from rstools.stationbook import Call, Plan, Train
+    from rstools.statspack.model import plan_rank
+    assert plan_rank("STP") > plan_rank("dft") > plan_rank(" L ") > plan_rank("") == plan_rank("XYZ") == 0
+
+    def tr(dep, plan="L"):
+        return Train("1A01", {0}, plan, [Call("A", None, None, dep, None, "", True, True),
+                                         Call("B", dep + 600, None, None, None, "", True, True)])
+    plan = Plan("x", "", {}, {"1A01": [tr(3600), tr(3600), tr(7200), tr(3600, "XYZ")]}, [])
+    got = runs_on(plan, 0)
+    assert sorted(t.calls[0].dep for t in got) == [3600, 7200]        # the same train filed twice is kept once
+    # the station book's choice: an unknown plan no longer beats an LTP one (it ranked 2 there, 0 elsewhere)
+    from rstools.stationbook import Builder
+    b = Builder.__new__(Builder)
+    b.plan = Plan("x", "", {}, {"1A01": [tr(3600, "XYZ"), tr(3700, "LTP")]}, [])
+    assert b.train("1A01", 0).plan == "LTP"
+
+
+# ------------------------------------------------------------------ LOW-20, LOW-22, LOW-23: station book
+def test_station_book_header_month_and_platform_range():
+    from rstools.stationbook import (PAGE_HEADER_MAX, Plan, StationBookError, page_header, parse_platforms,
+                                     timetable_name)
+    assert page_header("GTR Dec26 Station Working Book - A & B") == "GTR Dec26 Station Working Book - A && B"
+    assert page_header("x\x07y") == "xy"
+    long = page_header("&" * 400)
+    assert len(long) <= 255 and len(long) == 2 * PAGE_HEADER_MAX
+    assert timetable_name(Plan("x", "2026-12-13", {}, {}, [])) == "Dec26"
+    assert timetable_name(Plan("x", "2026-13-01", {}, {}, [])) == ""        # was an IndexError
+    assert timetable_name(Plan("x", "2026-00-01", {}, {}, [])) == ""        # was 'Dec'
+    assert parse_platforms("10-12, 4A") == {"10", "11", "12", "4A"}
+    with pytest.raises(StationBookError, match="too wide"):
+        parse_platforms("1-999999999")
+
+
+def test_station_book_platform_range_is_refused_before_any_read(tmp_path):
+    from test_cli import _run
+    code, _out, err = _run(["stationbook", "--xml", str(tmp_path / "missing.xml"), "--station", "Brighton",
+                            "--platforms", "1-99999"])
+    assert code == 2 and "too wide" in err
+
+
+# ------------------------------------------------------------------ LOW-24, LOW-25, LOW-28, LOW-36: updates
+def test_an_old_downloaded_update_is_removed_at_start(tmp_path, monkeypatch):
+    from rstools import updater
+    exe = tmp_path / "TrainPlanningTools.exe"
+    exe.write_bytes(b"MZ")
+    new = tmp_path / "TrainPlanningTools.exe.new"
+    new.write_bytes(b"MZ new")
+    monkeypatch.setattr(updater, "running_exe", lambda: str(exe))
+    monkeypatch.setattr(updater, "remove_partial_downloads", lambda *a, **k: None)
+    updater.remove_previous_version()
+    assert new.exists()                                   # just downloaded (perhaps by another open copy): kept
+    old = time.time() - 7200
+    os.utime(new, (old, old))
+    updater.remove_previous_version()
+    assert not new.exists() and exe.exists()
+
+
+def test_the_update_script_waits_without_a_console():
+    import inspect
+    from rstools import updater
+    src = inspect.getsource(updater._install_with_script)
+    assert "ping -n 2 127.0.0.1" in src and "timeout /t" not in src
+
+
+def test_the_update_dialog_copes_with_a_missing_tab(monkeypatch):
+    from rstools import update_dialog
+    shown = []
+    monkeypatch.setattr(update_dialog.messagebox, "showinfo", lambda *a, **k: shown.append(a))
+    fake = types.SimpleNamespace(app=types.SimpleNamespace(running=True))       # no stats / timetable / live tab
+    update_dialog.UpdateDialog._download(fake)
+    assert shown and "run is going" in shown[0][1]
+
+
+# ------------------------------------------------------------------ LOW-27, LOW-32, LOW-37: wording and names
+def test_help_texts_match_the_controls():
+    from rstools.help_text import TIPS
+    assert "Settings > Corridors" in TIPS["Edit corridors..."] and "Excel" not in TIPS["Edit corridors..."]
+    assert "layout of a chart you choose" in TIPS["Chart for:"]
+
+
+def test_rule_set_replace_prompt_uses_the_stored_name():
+    import inspect
+    from rstools import rules, rules_dialog
+    assert rules.stored_name("EAS/2028 v1") == rules._safe("EAS/2028 v1") == "EAS-2028 v1"
+    assert rules.stored_name(rules.BUILT_IN_S4) != rules.BUILT_IN_S4
+    assert "rules.stored_name(name)" in inspect.getsource(rules_dialog)
+
+
+def test_every_domain_error_is_shown_as_written():
+    from cwn_compare.other_trains import OtherTrainsError
+    from cwn_compare.reorder import ReorderError
+    from rstools.errors import user_errors
+    from rstools.others import OthersError
+    from rstools.timetable.cif import CifError
+    from rstools.updater import UpdateError
+    assert {ReorderError, OtherTrainsError, OthersError, UpdateError, CifError} <= set(user_errors())
+
+
+# ------------------------------------------------------------------ LOW-35: silent failures logged
+def test_stabling_learning_failures_go_to_the_error_log(monkeypatch):
+    from rstools import errorlog
+    from rstools.statspack import stabling
+    written = []
+    monkeypatch.setattr(errorlog, "write", lambda text: written.append(text) or "")
+    monkeypatch.setattr(errorlog, "_NOTED", set())
+
+    def boom(_rows):
+        raise RuntimeError("list locked")
+    monkeypatch.setattr(stabling, "add_rows", boom)
+    assert stabling.learn([("ABC", "Abc", "SNGX")], lambda t: False, "x.xml") == []
+    assert written and "list locked" in written[0]
+
+
+# ------------------------------------------------------------------ LOW-59, LOW-60: the fleet table
+def _fleet_home(tmp_path, monkeypatch):
+    from rstools.statspack import fleet
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(fleet, "_CHECKED", [])
+    monkeypatch.setattr(fleet, "_LOADED", {})
+    path = tmp_path / "TrainPlanningTools" / "fleet.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return fleet, path
+
+
+def test_a_fleet_table_without_classes_falls_back_with_a_warning(tmp_path, monkeypatch):
+    fleet, path = _fleet_home(tmp_path, monkeypatch)
+    path.write_text("just some text\nnothing here\n", encoding="utf-8")
+    table = fleet.FleetTable._read(str(path))
+    assert table.get("377/4") is not None and "built-in fleet data was used" in table.warning
+
+
+def test_upgrading_the_fleet_table_keeps_the_users_columns(tmp_path, monkeypatch):
+    import csv
+    fleet, path = _fleet_home(tmp_path, monkeypatch)
+    path.write_text("Class Name,Vehicles per Unit,My notes\n377/4,4,keep me\n", encoding="utf-8")
+    fleet.FleetTable.load()
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert "My notes" in rows[0] and next(r for r in rows if r["Class Name"] == "377/4")["My notes"] == "keep me"
+    assert {r["Class Name"] for r in rows} >= {"377/4", "700/1"}
+
+
+# ------------------------------------------------------------------ LOW-69, LOW-70: train lists and VPTs
+@pytest.mark.parametrize("encoding,sep", [("utf-16", "\t"), ("utf-8-sig", ";"), ("cp1252", ",")])
+def test_train_list_csvs_in_other_layouts(tmp_path, encoding, sep):
+    from rstools.timetable.trainlist import read_train_list
+    path = tmp_path / "list.csv"
+    lines = [sep.join(["Headcode", "UID", "Days", "Origin", "Origin Dep", "Destination"])]
+    lines += [sep.join([f"1A0{i}", f"C1000{i}", "SX", "Brighton", f"06:{10 * i:02d}", "Bedford"]) for i in range(3)]
+    path.write_text("\r\n".join(lines) + "\r\n", encoding=encoding)
+    tl = read_train_list(str(path))
+    assert len(tl.rows) == 3 and tl.rows[1][0] == "1A01" and tl.rows[1][4] == "0610"
+
+
+def test_a_damaged_vpt_number_is_a_plain_error(tmp_path):
+    from test_timetable import vpt_1h05, write_vpt
+    from rstools.timetable.prints import PrintError
+    from rstools.timetable.vpt import read_plan, read_vpt
+    path = tmp_path / "bad.vpt"
+    write_vpt(str(path), [vpt_1h05()])
+    lines = path.read_text(encoding="latin-1").splitlines()
+    rec = lines[2].split(",")                   # the first leg: its start time damaged
+    rec[11] = "12a4"
+    lines[2] = ",".join(rec)
+    path.write_text("\r\n".join(lines) + "\r\n", encoding="latin-1")
+    for reader in (read_vpt, read_plan):
+        with pytest.raises(PrintError, match="damaged time"):
+            reader(str(path))
+
+
+# ------------------------------------------------------------------ LOW-71: Section 4 nights
+def test_section4_nights_are_read_tolerantly_and_from_the_windows():
+    from rstools.timetable.section4 import NIGHTS, Window, _night, night_of
+    assert _night("h WEEEND") == "WEEK END" and _night("WEEK END") == "WEEK END"
+    assert _night("SUN / MON") == "SUN/MON" and _night("MIDWEEK") == "MID WEEK"
+    mixed = _night("7 to d WEENSUMOMIWE")
+    assert mixed not in NIGHTS                                  # several kinds run together: the windows decide
+    day = 1440
+    assert night_of(mixed, [Window(6 * day + 1355, 7 * day + 145, "2235 Sun to 0225 Mon")]) == "SUN/MON"
+    assert night_of(mixed, [Window(5 * day + 1360, 6 * day + 555, "2240 Sat to 0915 Sun")]) == "WEEK END"
+    assert night_of("of Chingford d in Pl", [Window(1 * day + 110, 1 * day + 240, "0150 Tue")]) == "MID WEEK"
+    assert night_of("SUN/MON", [Window(1 * day, 1 * day + 60, "x")]) == "SUN/MON"     # the PDF's own wording wins
+
+
+def test_the_built_in_section4_rules_have_only_known_nights():
+    from rstools import rules
+    from rstools.timetable.section4 import NIGHTS
+    st = rules.load_set(rules.BUILT_IN_S4)
+    assert st.possessions and {p.night for p in st.possessions} <= set(NIGHTS)
+
+
+# ------------------------------------------------------------------ LOW-72: report properties
+def test_timetable_report_has_none_of_the_templates_properties():
+    from rstools.timetable.compare import compare_timetables
+    from rstools.timetable.output import build_workbook
+    from rstools.timetable.parse import Event, Timetable, TTrain
+    ev = [Event("brighton", "Brighton", "dep", "0600", "0600"), Event("hove", "Hove", "arr", "0610", "0610")]
+    t = TTrain("OUT SX", "1A01", "1A01", "SN", "SX", "", 0, ev, "Brighton", "Hove")
+    tt = Timetable("x", "", {"OUT SX": [t]}, {"OUT SX": [("brighton", "dep"), ("hove", "arr")]}, [])
+    p = build_workbook(compare_timetables(tt, tt)).properties
+    assert not p.title and not p.subject and not p.description
+
+
+# ------------------------------------------------------------------ LOW-75: CIF schedules left out
+def test_cif_says_how_many_schedules_were_left_out(tmp_path):
+    import others_fixture as F
+    from rstools.stationbook import read_plan
+    path = F.make_cif(str(tmp_path / "two.cif"), [
+        F.schedule("Y20001", "2T80", "1111100", "SE", [("BROMLYS", "", "2300", ""), ("VICTRIC", "2350", "", "3")],
+                   start="261213", end="270215"),
+        F.schedule("Y20001", "2T80", "1111100", "SE", [("BROMLYS", "", "2305", ""), ("VICTRIC", "2355", "", "3")],
+                   start="270216", end="270515"),                  # a change part way through: same days
+    ], {"VICTRIC": "London Victoria", "BROMLYS": "Bromley South"})
+    plan = read_plan(path)
+    assert len(plan.trains["2T80"]) == 1
+    assert len(plan.warnings) == 1 and "1 schedule was left out" in plan.warnings[0]
+    assert read_plan(F.southeastern_cif(str(tmp_path / "se.cif"))).warnings[0].count("schedule") == 2
+
+
+# ------------------------------------------------------------------ LOW-76, LOW-77, LOW-78: timetable readers
+def test_a_workbook_with_a_notes_sheet_is_not_a_network_rail_timetable(tmp_path):
+    import openpyxl
+    from rstools.timetable.sniff import sniff_timetable
+    wb = openpyxl.Workbook()
+    wb.active.title = "Notes"
+    wb.create_sheet("Data")
+    wb.save(tmp_path / "notes.xlsx")
+    assert sniff_timetable(str(tmp_path / "notes.xlsx")) == ""
+    wb.create_sheet("OUT_SX")
+    wb.save(tmp_path / "nr.xlsx")
+    assert sniff_timetable(str(tmp_path / "nr.xlsx")) == "nr"
+
+
+def test_timetable_engine_docstring_counts_its_modes():
+    from rstools.timetable import engine
+    assert len(engine.MODES) == 7 and "Seven comparisons" in engine.__doc__
+
+
+def test_pdf_text_outside_the_bmp_is_joined(monkeypatch):
+    import ctypes
+    import pypdfium2.raw as R
+    from rstools.timetable import pdfgrid
+    text = "A\U0001F686B"                                # a character from outside the BMP (two UTF-16 halves)
+    data = (text + "\0").encode("utf-16-le")
+
+    def get_text(_obj, _tp, buf, n):
+        if buf is not None:
+            ctypes.memmove(buf, data, min(n, len(data)))
+        return len(data)
+    monkeypatch.setattr(R, "FPDFTextObj_GetText", get_text)
+    one = types.SimpleNamespace(raw=None)
+    got = pdfgrid._object_text(one, one)
+    assert got == text and got.encode("utf-8")           # no lone surrogate: it can be written to a file
+
+
+# ------------------------------------------------------------------ LOW-07: comparison output days
+def test_comparison_output_days_fall_back_to_reading_the_workbook(monkeypatch):
+    from cwn_compare import days, engine, meta
+    monkeypatch.setattr(meta, "is_comparison_output", lambda p: True)
+    monkeypatch.setattr(meta, "read_meta_file", lambda p: {})            # damaged: no 'baseline'
+    monkeypatch.setattr(engine, "load_model", lambda p: "model")
+    monkeypatch.setattr(days, "coverage", lambda model, p: ({0, 2}, model != "model"))
+    assert days.read_days("out.xlsx") == ([0, 2], False)

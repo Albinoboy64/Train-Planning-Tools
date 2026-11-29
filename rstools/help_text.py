@@ -104,8 +104,8 @@ TIPS = {
     "Updated chart:": "The newer berthing chart: the differences are highlighted in a copy of it.",
     "Issue on cover:": "The line under the cover's title (the timetable, e.g. December 2026 Berthing Chart): pick a "
                        "proof or Final, or type your own. Blank: none on a new chart; a round keeps the chart's own.",
-    "Chart for:": "SNGX: the built-in layout. TLGN: a sheet for every place TLGN units berth overnight in the XML "
-                  "(not depots), TLGN units only.",
+    "Chart for:": "SNGX: the built-in layout, or the layout of a chart you choose. TLGN: a sheet for every place "
+                  "TLGN units berth overnight in the XML (not depots), TLGN units only.",
     "Choose locations...": "Leave sheets off the chart, or add any location units berth at in the XML (found for "
                            "you, or typed by name or TIPLOC).",
     "Add other operators' trains to a CWN or platform workings": "Other operators' trains (from their Attune XML, a "
@@ -162,13 +162,13 @@ TIPS = {
     "Standing room": "Show standing capacity. With both ticked, total capacity (seats + standing) is shown too.",
     "Headcode group:": "Count the trains of one headcode group: pick from the list or type one, e.g. 1F or 9T.",
     "Corridor:": "Count every passenger train running along this route. Choose one direction (in the box "
-                 "underneath) or both. Corridors are an editable list (Edit corridors).",
+                 "underneath) or both. Corridors are an editable list (Edit corridors..., in Settings).",
     "Station to station:": "Count the trains that stop at the first station and later at the second. Seats are "
                            "the smallest formation between them; a time window is the departure from the first "
                            "station. Type in a box to see matching stations.",
     "Only trains between": "Count only trains arriving at / departing from the chosen station between these "
                            "times (24-hour, e.g. 07:00 and 10:00), e.g. the morning peak into London Victoria.",
-    "Edit corridors...": "Open the corridor list in Excel: each corridor's name and its stations in route order "
+    "Edit corridors...": "Open Settings > Corridors: each corridor's name and its stations in route order "
                          "(which sets the direction), plus optional rules.",
     "Compare two timetables (original and updated XML + TRENT print)": "Make the report for two timetables and "
         "show what changed: every figure side by side for the summaries, and only the changes for trains, units "

@@ -487,17 +487,24 @@ def test_unexpected_release_replies_become_update_errors(monkeypatch):
                           ({"tag_name": "v1", "assets": [{"name": "o.zip", "url": "u"}]}, "no TrainPlanningTools.exe"),
                           ({"tag_name": "v1", "assets": None}, "could not be read"),
                           ({"tag_name": "v1", "assets": [{"name": exe}]}, "could not be read"),
-                          ({"tag_name": "v1", "assets": [{"name": exe, "url": "u", "size": "x"}]}, "could not be read"),
+                          ({"tag_name": "v1", "assets": [{"name": exe, "url": updater.ASSET_API + "1", "size": "x"}]},
+                           "could not be read"),
+                          # the access token is sent to the asset address: never to another host (LOW-36)
+                          ({"tag_name": "v1", "assets": [{"name": exe, "url": "https://evil.example/a", "size": 5}]},
+                           "outside this app's releases"),
+                          ({"tag_name": "v1", "assets": [{"name": exe, "size": 5,
+                                                          "url": "https://api.github.com/repos/other/repo/releases/assets/1"}]},
+                           "outside this app's releases"),
                           (b"<html>Service unavailable</html>", "Could not reach GitHub"),
                           ([], "could not be read")):
         reply(payload)
         with pytest.raises(updater.UpdateError, match=says):
             updater.latest_release()
     good = {"tag_name": "v2.0.1", "body": "notes", "html_url": "page",
-            "assets": [{"name": exe, "url": "https://api/a", "size": 5, "digest": "sha256:" + "a" * 64}]}
+            "assets": [{"name": exe, "url": updater.ASSET_API + "7", "size": 5, "digest": "sha256:" + "a" * 64}]}
     reply(good)
     rel = updater.latest_release()
-    assert (rel.version, rel.asset_size, rel.asset_api) == ("2.0.1", 5, "https://api/a")
+    assert (rel.version, rel.asset_size, rel.asset_api) == ("2.0.1", 5, updater.ASSET_API + "7")
     for code, says in ((404, "did not allow access"), (403, "did not allow access"), (500, "HTTP 500")):
         def boom(*a, code=code, **k):
             raise urllib.error.HTTPError("u", code, "x", Message(), None)

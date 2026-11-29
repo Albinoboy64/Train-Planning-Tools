@@ -241,11 +241,15 @@ def build_builtin_set(pdfs: Sequence[str], out: str = BUILT_IN_S4_FILE, log=prin
     return summary
 
 
+def stored_name(name: str) -> str:
+    """The name a rule set given `name` is kept under (what add_section4_set uses)."""
+    name = _safe(name)
+    return name.replace("(built in)", "(added)") if name == BUILT_IN_S4 else name
+
+
 def add_section4_set(name: str, pdfs: Sequence[str], log=lambda m: None) -> dict:
     """Read the Section 4 PDFs and keep what the check needs as a named rule set (made the one in use)."""
-    name = _safe(name)
-    if name == BUILT_IN_S4:
-        name = name.replace("(built in)", "(added)")
+    name = stored_name(name)
     data, summary = _read_set(name, pdfs, log)
     idx = _load_index()
     replaced = next((s for s in idx.get("section4", []) if s.get("name") == name), None)
@@ -338,7 +342,7 @@ def _dump(p) -> dict:
 
 
 def _load(d: dict):
-    from rstools.timetable.section4 import Period, Possession, Window
+    from rstools.timetable.section4 import Period, Possession, Window, night_of
     if not isinstance(d, dict):
         raise TypeError("not a possession")
     periods = []
@@ -356,7 +360,8 @@ def _load(d: dict):
             continue
     text = {k: str(d.get(k) or "") for k in ("route", "section", "number", "night", "blocked", "remarks", "source")}
     return Possession(text["route"], text["section"], text["number"], tuple(str(e) for e in _items(d.get("ends"))),
-                      text["night"], periods, windows, text["blocked"], text["remarks"], text["source"])
+                      night_of(text["night"], windows), periods, windows, text["blocked"], text["remarks"],
+                      text["source"])
 
 
 def coverage_warning(statement, start: str, end: str) -> Optional[str]:

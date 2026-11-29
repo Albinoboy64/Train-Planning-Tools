@@ -36,6 +36,8 @@ def load(paths: Sequence[str], log=lambda _m: None) -> list:
         log(f"Reading other operator's trains: {os.path.basename(p)}")
         try:
             plans.append(_plan_of(p))
+            for w in plans[-1].warnings:
+                log(f"WARNING: {w}")
         except (StationBookError, ValueError) as exc:
             raise OthersError(f"{os.path.basename(p)}: {exc}")
         except Exception as exc:                    # a VPT or CIF that cannot be read
@@ -51,14 +53,21 @@ def operator(plan, train=None) -> str:
 
 def runs_on(plan, day: int) -> list:
     """The train versions running on a weekday (0 = Monday): for each headcode, the STP over the LTP one."""
-    from rstools.stationbook import PLAN_PRIORITY
+    from rstools.statspack.model import plan_rank
     out = []
     for versions in plan.trains.values():
         on = [t for t in versions if day in t.days]
         if not on:
             continue
-        top = max(PLAN_PRIORITY.get(t.plan.upper(), 0) for t in on)
-        out += [t for t in on if PLAN_PRIORITY.get(t.plan.upper(), 0) == top]
+        top = max(plan_rank(t.plan) for t in on)
+        # versions of the top plan that start at different times are separate trains sharing a headcode;
+        # two at the same start are the same train filed twice, so one is kept
+        seen = set()
+        for t in on:
+            start = t.calls[0].dep if getattr(t, "calls", None) else None
+            if plan_rank(t.plan) == top and start not in seen:
+                seen.add(start)
+                out.append(t)
     return out
 
 

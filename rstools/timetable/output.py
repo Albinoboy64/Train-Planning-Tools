@@ -38,6 +38,8 @@ def build_workbook(cmp: Comparison):
 
     from rstools.fsutil import clean_cell
     wb = openpyxl.load_workbook(TEMPLATE)
+    for prop in ("title", "subject", "description", "keywords", "category"):
+        setattr(wb.properties, prop, None)        # the template's own wording is not this report's
     B, O = cmp.base_label, cmp.other_label
     if (B, O) != ("NR", "GTR"):                    # a train print / train list is the reference
         import re

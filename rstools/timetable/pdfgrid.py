@@ -84,7 +84,9 @@ def _object_text(obj, tp) -> str:
         return ""
     buf = (ctypes.c_ushort * (n // 2 + 1))()
     R.FPDFTextObj_GetText(obj.raw, tp.raw, buf, n)
-    return "".join(chr(c) for c in buf[: n // 2 - 1]).replace("\ufffe", "").replace("\x02", "-")
+    # UTF-16: characters outside the BMP come as two halves, joined here (a lone half becomes U+FFFD)
+    text = bytes(buf)[: (n // 2 - 1) * 2].decode("utf-16-le", errors="replace")
+    return text.replace("\ufffe", "").replace("\x02", "-")
 
 
 def text_runs(page, horizontal: Optional[Sequence[Line]] = None) -> List[Run]:

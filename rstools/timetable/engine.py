@@ -1,6 +1,6 @@
 """Run a timetable comparison: read the inputs (in parallel where it pays), compare, save.
 
-Three comparisons share one entry point:
+Seven comparisons (``MODES``) share one entry point:
 
 * ``timetables`` - GTR timetable check workbook against the Network Rail timetable (the reference),
   written into the approved 'Consolidated TT Comparison' template;

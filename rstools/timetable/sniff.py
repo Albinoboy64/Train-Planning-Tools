@@ -41,7 +41,7 @@ def sniff_timetable(path: str) -> str:
         names = sheet_names(path)
     except Exception:
         return ""
-    if any(re.search(r"notes$", n, re.I) or re.match(r"^(OUT|RTN)_", n) for n in names):
+    if any(re.match(r"^(OUT|RTN)_", n) for n in names):     # a 'Notes' sheet alone is in many workbooks
         return "nr"
     if any(re.search(r"\b(OUT|RTN)\s+(SX|SO|SUO|SU)\b", n, re.I) for n in names):
         return "gtr"

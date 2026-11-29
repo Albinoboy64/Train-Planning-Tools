@@ -308,9 +308,9 @@ def xml_links(attune: Optional[AttuneData]) -> Tuple[Dict[Tuple[int, str], Tuple
     covered: Set[int] = set()
     if attune is None:
         return links, stabled, covered
-    from .model import PLAN_PRIORITY
+    from .model import plan_rank
     # where an LTP and an STP version of a diagram both run on a day, the STP one (read last) is used
-    for ud in sorted(attune.unit_diagrams, key=lambda u: PLAN_PRIORITY.get(u.plan.upper(), 0)):
+    for ud in sorted(attune.unit_diagrams, key=lambda u: plan_rank(u.plan)):
         covered |= ud.days
         for day in ud.days:
             # this version replaces any earlier one of the diagram that day - including its next-day working,

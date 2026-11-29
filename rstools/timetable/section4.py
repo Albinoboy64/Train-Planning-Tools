@@ -319,7 +319,8 @@ def _read_pdf(path: str, st: Statement):
                     long: List[str] = []
                     for windows, blocked in _segments_of(text, skipped, long):
                         line_of_route = known.get(number.split(".")[0].lstrip("0"), route)
-                        st.possessions.append(Possession(line_of_route, section, number, ends, night, covered, windows,
+                        st.possessions.append(Possession(line_of_route, section, number, ends,
+                                                         night_of(night, windows), covered, windows,
                                                          blocked, remarks, f"{os.path.basename(path)} p{pno + 1}",
                                                          [(path, pno, (x0, min(sec_lo, rem_lo), x1,
                                                                        max(sec_hi, rem_hi)))]))
@@ -471,6 +472,12 @@ def _segments_of(text: str, skipped: Optional[List[str]] = None,
     return out
 
 
+NIGHTS = ("WEEK END", "SUN/MON", "MID WEEK")
+# letters of each kind of night as the PDF text sometimes comes out (a letter lost, or words run together)
+_NIGHT_HINTS = (("WEEK END", ("WEEEND", "WEEKEN", "WKEND")), ("SUN/MON", ("SUMO", "SUNMO", "SUNM")),
+                ("MID WEEK", ("MIDWE", "MIWE", "MIDW")))
+
+
 def _night(text: str) -> str:
     t = re.sub(r"[^A-Z/]", "", text.upper())
     if "WEEKEND" in t:
@@ -481,7 +488,21 @@ def _night(text: str) -> str:
         return "MID WEEK"
     if t.startswith("SAT"):
         return "SAT"
-    return " ".join(text.split())[:20]
+    hits = {night for night, hints in _NIGHT_HINTS if any(h in t for h in hints)}
+    if len(hits) == 1:                              # one kind of night, misspelt
+        return hits.pop()
+    return " ".join(text.split())[:20]              # none, or several run together: night_of decides
+
+
+def night_of(night: str, windows: Sequence[Window]) -> str:
+    """The kind of night, from the PDF's own wording where it reads as one, else from the first window's days
+    (from Saturday or Sunday into Monday: SUN/MON; starting Saturday or Sunday: WEEK END; else MID WEEK)."""
+    if night in NIGHTS or night == "SAT" or not windows:
+        return night
+    start, end = windows[0].start // 1440 % 7, windows[0].end // 1440 % 7
+    if start == 6 and end == 0:
+        return "SUN/MON"
+    return "WEEK END" if start in (5, 6) else "MID WEEK"
 
 
 def _section(text: str) -> Tuple[str, str, Tuple[str, ...]]:
@@ -943,6 +964,8 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
         for o in others:
             log(f"Reading {os.path.basename(o)} (another operator)")
             theirs.append(_plan_of(o))
+            for w in theirs[-1].warnings:
+                log(f"WARNING: {w}")
     except (StationBookError, PrintError) as exc:
         raise Section4Error(str(exc))
     progress(0.6, "Checking...")

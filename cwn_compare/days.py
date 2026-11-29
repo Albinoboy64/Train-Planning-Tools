@@ -157,10 +157,14 @@ def read_days(path: str) -> Tuple[List[int], bool]:
     from .engine import load_model
     from .meta import is_comparison_output, read_meta_file
     from .model import model_from_dict
+    model = None
     if is_comparison_output(path):
-        meta = read_meta_file(path) or {}
-        model = model_from_dict(meta["baseline"])
-    else:
+        try:                                   # the trains it was made from, kept in the output
+            model = model_from_dict((read_meta_file(path) or {})["baseline"])
+        except Exception as exc:               # noqa: BLE001 - damaged or older: read the workbook itself instead
+            from rstools import errorlog
+            errorlog.note_once("Reading the days a comparison output covers (read as a CWN instead)", exc)
+    if model is None:
         model = load_model(path)
     days, assumed = coverage(model, path)
     return sorted(days), assumed
@@ -181,7 +185,9 @@ def _note_failure():
 def _read_here(path: str, mtime: float) -> Optional[tuple]:
     try:
         days, assumed = read_days(path)
-    except Exception:
+    except Exception as exc:                   # noqa: BLE001 - the picker shows the file as unreadable
+        from rstools import errorlog
+        errorlog.note_once("Reading the days a CWN covers", exc)
         return None
     return (mtime, days, assumed)
 
