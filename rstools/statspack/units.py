@@ -21,6 +21,7 @@ from .fleet import user_fleet_path
 from .model import _pick_diagrams, round_half_up
 from .trent import TrentData
 from rstools.naming import agree, plural
+from rstools.csvfile import rows_of, text, unguard
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DEPOTS = os.path.join(HERE, "depots_default.csv")
@@ -50,8 +51,8 @@ def _read_depot_rows(path: str) -> Tuple[List[str], List[Dict[str, str]]]:
         try:
             with open(path, newline="", encoding=enc) as fh:
                 rd = csv.DictReader(fh)
-                rows = [{k: (v or "") for k, v in r.items() if k} for r in rd]
-                return list(rd.fieldnames or []), rows
+                rows = rows_of(rd)                   # a stray comma or a short row is read (csvfile)
+                return [h for h in (rd.fieldnames or []) if isinstance(h, str)], rows
         except UnicodeDecodeError:
             continue
     return [], []
@@ -107,9 +108,7 @@ def upgrade_user_depots(path: str) -> bool:
     fields = names + [n for n in dnames if n not in names]
     try:
         with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
-            w.writeheader()
-            w.writerows(out)
+            fh.write(text(fields, out))
     except OSError:
         return False
     return True
@@ -150,8 +149,8 @@ class Depots:
                 try:
                     with open(p, newline="", encoding=enc) as fh:
                         for rec in csv.DictReader(fh):
-                            tip = (rec.get("TIPLOC") or "").strip().upper()
-                            dep = (rec.get("Depot") or "").strip()
+                            tip = unguard(str(rec.get("TIPLOC") or "").strip()).upper()
+                            dep = unguard(str(rec.get("Depot") or "").strip())
                             if tip and not (p != DEFAULT_DEPOTS and _retired(tip, dep)):
                                 table[tip] = dep
                     break

@@ -213,7 +213,7 @@ def load_groups(path: Optional[str] = None) -> List[Group]:
         return []
     out = []
     for r in rows:
-        r = {(k or "").strip().casefold(): (v or "").strip() for k, v in r.items()}
+        r = {k.strip().casefold(): v.strip() for k, v in r.items() if isinstance(k, str) and isinstance(v, str)}
         kind = next((k for k in KINDS if k.casefold() == r.get("type", "").casefold()), "")
         name = r.get("name", "")
         route = _split(r.get("route stations", ""))

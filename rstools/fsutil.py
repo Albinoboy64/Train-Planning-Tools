@@ -49,26 +49,55 @@ def downloads_dir() -> str:
         except Exception:
             pass
     home = os.path.expanduser("~")
-    dl = os.path.join(home, "Downloads")
-    return dl if os.path.isdir(dl) else home
+    for folder in (os.path.join(home, "Downloads"), home):     # a home folder redirected to a share is not used
+        if os.path.isdir(folder) and not is_network_path(folder):
+            return folder
+    local = os.environ.get("LOCALAPPDATA", "")
+    if local and os.path.isdir(local) and not is_network_path(local):
+        return local
+    import tempfile
+    return tempfile.gettempdir()
 
 
 def is_network_path(path: str) -> bool:
-    """A folder on a network or shared drive: a \\\\server\\share path, or a drive letter mapped to one."""
+    """A folder on a network or shared drive: a \\\\server\\share path (also written \\\\?\\UNC\\...), a drive
+    letter mapped to one (also written \\\\?\\Z:\\...), or a folder that is a link (junction) to one of those."""
     if not path:
         return False
     full = path.strip().strip('"')
-    if os.name == "nt":
-        full = os.path.abspath(full)
-    if full.startswith("\\\\") or full.startswith("//"):
-        return not full.startswith("\\\\?\\") or full[4:].upper().startswith("UNC\\")
-    if os.name == "nt" and len(full) >= 2 and full[1] == ":":
-        try:
-            import ctypes
-            return ctypes.windll.kernel32.GetDriveTypeW(full[:2] + "\\") == 4      # DRIVE_REMOTE
-        except Exception:
-            return False
+    if os.name != "nt":
+        return _is_unc(full)
+    import ntpath
+    full = ntpath.abspath(full)
+    for p in dict.fromkeys((full, _real(full))):
+        if _is_unc(p):
+            return True
+        local = p[4:] if p.startswith("\\\\?\\") else p
+        if len(local) >= 2 and local[1] == ":" and _drive_is_remote(local[:2]):
+            return True
     return False
+
+
+def _is_unc(p: str) -> bool:
+    if p.startswith("//"):
+        return True
+    return p.startswith("\\\\") and (not p.startswith("\\\\?\\") or p[4:].upper().startswith("UNC\\"))
+
+
+def _real(path: str) -> str:
+    """Where a path really leads (a junction or link followed), or the path itself if that cannot be told."""
+    try:
+        return os.path.realpath(path)
+    except (OSError, ValueError):
+        return path
+
+
+def _drive_is_remote(drive: str) -> bool:
+    try:
+        import ctypes
+        return ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4      # DRIVE_REMOTE
+    except Exception:
+        return False
 
 
 NETWORK_REFUSED = ("Outputs are saved on this PC only, not on a network or shared drive. Choose a local folder, "
@@ -208,14 +237,16 @@ def atomic_new_path(path: str):
     """Like atomic_path, for a new output: the finished file is moved to `path` only if nothing is there yet
     (FileExistsError otherwise), so an output that appeared meanwhile is never written over."""
     tmp = long_path(temp_path(path))
+    taken = os.path.lexists(tmp)
     try:
         yield tmp
         move_new(tmp, long_path(path))
     except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        if not taken:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         raise
 
 
@@ -223,14 +254,16 @@ def atomic_new_path(path: str):
 def atomic_path(path: str):
     """Yield a temporary path next to `path`; on success it replaces `path`, on failure it is removed."""
     tmp = long_path(temp_path(path))
+    taken = os.path.lexists(tmp)         # (a random name, so almost never) someone else's file: never removed
     try:
         yield tmp
         os.replace(tmp, long_path(path))
     except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        if not taken:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         raise
 
 
@@ -268,8 +301,9 @@ def write_json(path: str, data) -> bool:
     """Save settings as JSON safely; False (and the old file kept) if the folder cannot be written."""
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with atomic_path(path) as tmp, open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
+        text = json.dumps(data, indent=2)
+        with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8") as fh:      # a new file only
+            fh.write(text)
         return True
     except (OSError, TypeError, ValueError):
         return False
@@ -300,8 +334,15 @@ def check_zip(z, name: str = ""):
     part, whole, most = limits.get("ZIP_PART_LIMIT"), limits.get("ZIP_TOTAL_LIMIT"), limits.get("ZIP_RATIO_LIMIT")
     big = limits.get("ZIP_RATIO_FROM")
     infos = [z.getinfo(name)] if name else z.infolist()
+    zname = os.path.basename(str(z.filename))
+    if len(infos) > limits.get("ZIP_MAX_ENTRIES"):
+        raise UnsafeFileError(f"'{zname}' holds {len(infos):,} parts, far more than any real Office file, so it was "
+                              "not opened. It may be damaged or not a genuine Office file.")
     total = 0
     for info in infos:
+        if info.flag_bits & 0x1:
+            raise UnsafeFileError(f"'{zname}' is password-protected (encrypted), so it could not be opened. Save "
+                                  "a copy without a password and use that.")
         total += info.file_size
         ratio = info.file_size / max(info.compress_size, 1)
         if info.file_size > part or (info.file_size > big and ratio > most):
@@ -319,17 +360,46 @@ def zip_read(z, name: str) -> bytes:
     return z.read(name)
 
 
+_XML_PARTS = (".xml", ".rels", ".vml")
+
+
+def check_parts(z):
+    """check_zip, then the start of every XML part is checked for a document type declaration (DOCTYPE /
+    ENTITY), which real Office files never have (rstools.safexml), before any reader unpacks the file: openpyxl
+    parses the parts itself. Only the first 64 KB of each part is unpacked for this."""
+    from rstools import safexml
+    check_zip(z)
+    for info in z.infolist():
+        if not info.filename.lower().endswith(_XML_PARTS) or info.is_dir():
+            continue
+        with z.open(info) as fh:
+            head = fh.read(safexml.HEAD_BYTES)
+        try:
+            safexml.check_head(head, f"{os.path.basename(str(z.filename))}: {info.filename}")
+        except safexml.UnsafeXMLError as exc:
+            raise UnsafeFileError(str(exc)) from None
+
+
 def check_office_file(path: str):
-    """check_zip for a file on disk, if it is a zip (xlsx, xlsm, docx); other files are left alone."""
+    """For a file on disk that is a zip (xlsx, xlsm, xlsb, docx): its size (OFFICE_MAX_BYTES), then check_parts;
+    other files are left alone."""
     import zipfile
     try:
         if not zipfile.is_zipfile(path):
             return
+    except OSError:
+        return                               # unreadable: the reader itself reports it
+    from rstools import limits
+    limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")     # before its whole directory is read
+    try:
         z = zipfile.ZipFile(path)
     except (OSError, zipfile.BadZipFile):
-        return                               # unreadable: the reader itself reports it
+        return
     with z:
-        check_zip(z)                         # UnsafeFileError goes to the caller
+        try:
+            check_parts(z)                   # UnsafeFileError goes to the caller
+        except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as exc:
+            raise UnsafeFileError(f"'{os.path.basename(path)}' is damaged, so it was not opened ({exc}).")
 
 
 def clean_cell(value):
@@ -337,8 +407,11 @@ def clean_cell(value):
     hold (openpyxl would refuse the whole file); everything else is returned unchanged."""
     if isinstance(value, str):
         from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-        return ILLEGAL_CHARACTERS_RE.sub("", value)
+        return _NOT_XML.sub("", ILLEGAL_CHARACTERS_RE.sub("", value))
     return value
+
+
+_NOT_XML = re.compile("[\ud800-\udfff\ufffe\uffff]")     # lone surrogates and non-characters: no XML file holds them
 
 
 _SHEET_BAD = str.maketrans({"/": "-", "\\": "-", "?": "", "*": "", "[": "(", "]": ")", ":": "."})
@@ -349,7 +422,7 @@ def sheet_title(name: str, taken=None) -> str:
     and different (ignoring case) from every name in `taken` (a ' (2)' is added where needed)."""
     t = "".join(ch for ch in str(name or "") if ch >= " " and ch != "\x7f").translate(_SHEET_BAD)
     t = " ".join(t.split()).strip("' ")[:31].strip("' ") or "Sheet"
-    used = {x.lower() for x in (taken or ())}
+    used = {x.lower() for x in (taken or ())} | {"history"}     # Excel keeps 'History' for itself (and repairs it)
     out, n = t, 1
     while out.lower() in used:
         n += 1

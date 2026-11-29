@@ -523,18 +523,24 @@ def _limit_label(name: str) -> str:
             "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
             "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
             "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
-            "UPDATE_MAX_BYTES": "Update download"}.get(name, name)
+            "UPDATE_MAX_BYTES": "Update download", "ZIP_MAX_ENTRIES": "Parts in one Office file",
+            "OFFICE_MAX_BYTES": "Office file (Excel / Word)", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
+            }.get(name, name)
 
 
 def parse_limit(name: str, text: str) -> Optional[int]:
-    """A limit as typed (MB for sizes) -> the whole number kept in limits.json; None if it is not positive."""
+    """A limit as typed (MB for sizes) -> the whole number kept in limits.json; None if it is not a number of at
+    least 1 (byte or page): 'inf', 'nan', '1e400', 0, a negative or a tiny value are refused, not saved as the
+    default without a word."""
+    import math
     try:
         v = float(str(text).strip().replace(",", ""))
     except ValueError:
         return None
-    if v <= 0:
+    if not math.isfinite(v) or v <= 0:
         return None
-    return int(round(v * 1024 * 1024)) if _is_mb(name) else int(round(v))
+    n = int(round(v * 1024 * 1024)) if _is_mb(name) else int(round(v))
+    return n if n >= 1 else None
 
 
 def save_limits(values: Dict[str, int]) -> bool:

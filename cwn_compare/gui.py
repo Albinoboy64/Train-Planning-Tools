@@ -2330,8 +2330,8 @@ class App(tk.Tk):
         else:
             cumulative = self.mode.get() == "cumulative"
             ok = (lambda p: os.path.splitext(p)[1].lower() in SUPPORTED_EXT)
-            slots = [Slot(self.orig, ok, prefer=lambda p: cumulative and is_comparison_output(p)),
-                     Slot(self.upd, ok, prefer=lambda p: not (cumulative and is_comparison_output(p)))]
+            slots = [Slot(self.orig, ok, prefer=lambda p: cumulative and is_comparison_output(p, quiet=True)),
+                     Slot(self.upd, ok, prefer=lambda p: not (cumulative and is_comparison_output(p, quiet=True)))]
             route_drop(files[:1] if target is None else files, slots,
                        next((s for s in slots if s.var is target), None))
         if self.mode.get() == "cumulative":
@@ -2347,7 +2347,7 @@ class App(tk.Tk):
         """Two files dropped together: the previous comparison (cumulative mode) or the
         older file (compare mode) becomes the first file."""
         if self.mode.get() == "cumulative":
-            gen = [f for f in files if is_comparison_output(f)]
+            gen = [f for f in files if is_comparison_output(f, quiet=True)]
             if len(gen) == 1:
                 return gen[0], next(f for f in files if f != gen[0])
         return tuple(sorted(files, key=os.path.getmtime))

@@ -1574,10 +1574,12 @@ def test_table_editor_rows_are_checked_and_kept_as_text(tmp_path):
     assert problems(cols, [{"Class Name": "x", "Vehicles per Unit": "four"}]) == [
         "Row 1, Vehicles per Unit: 'four' is not a number."]
     text = to_csv(cols, [{"Class Name": "=CMD|'/c calc'!A1\x07", "Vehicles per Unit": "4"}, {}])
-    assert text.splitlines() == ["Class Name,Vehicles per Unit", "=CMD|'/c calc'!A1,4"]
+    assert text.splitlines() == ["Class Name,Vehicles per Unit", "'=CMD|'/c calc'!A1,4"]   # Excel shows text
     p = str(tmp_path / "fleet.csv")
-    assert write_csv(p, cols, [{"Class Name": "700/0", "Vehicles per Unit": "8"}])
-    assert read_csv(p) == [{"Class Name": "700/0", "Vehicles per Unit": "8"}]
+    assert write_csv(p, cols, [{"Class Name": "700/0", "Vehicles per Unit": "8"},
+                               {"Class Name": "=CMD|'/c calc'!A1", "Vehicles per Unit": "-5"}])
+    assert read_csv(p) == [{"Class Name": "700/0", "Vehicles per Unit": "8"},
+                           {"Class Name": "=CMD|'/c calc'!A1", "Vehicles per Unit": "-5"}]   # read back as typed
 
 
 def test_file_limits_page_saves_only_changed_positive_limits(tmp_path, monkeypatch):

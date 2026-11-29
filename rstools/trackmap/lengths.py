@@ -77,9 +77,11 @@ def _lines(pdf_path: str) -> List[Tuple[int, float, bool, str]]:
     """Every line of text: (page, font size, bold, text)."""
     import pypdfium2 as pdfium
     import pypdfium2.raw as R
+    from rstools import limits
     pdf = pdfium.PdfDocument(pdf_path)
     out: List[Tuple[int, float, bool, str]] = []
     try:
+        limits.check_pages(len(pdf), pdf_path)          # TooLargeError: reported as an unreadable file
         for pno in range(len(pdf)):
             tp = pdf[pno].get_textpage()
             text = tp.get_text_range()
@@ -108,11 +110,13 @@ def _lines(pdf_path: str) -> List[Tuple[int, float, bool, str]]:
 def is_tpr(pdf_path: str) -> bool:
     """Whether a PDF is a Timetable Planning Rules document (its first pages say so)."""
     import pypdfium2 as pdfium
+    from rstools import limits
     try:
         pdf = pdfium.PdfDocument(pdf_path)
     except Exception:
         return False
     try:
+        limits.check_pages(len(pdf), pdf_path)
         head = " ".join(pdf[i].get_textpage().get_text_range() for i in range(min(3, len(pdf))))
     finally:
         pdf.close()
@@ -204,7 +208,7 @@ def import_tpr(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> in
                                        "platforms": {**(old.get("platforms") or {}), **r["platforms"]},
                                        "berths": {**(old.get("berths") or {}), **r["berths"]}}
     os.makedirs(os.path.dirname(store_path()), exist_ok=True)
-    with atomic_path(store_path()) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
+    with atomic_path(store_path()) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
         json.dump(data, fh, separators=(",", ":"))
     _CACHE.clear()
     return len(rows)

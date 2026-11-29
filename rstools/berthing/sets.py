@@ -200,9 +200,6 @@ def save_rows(operator: str, table: List[Dict[str, str]], source: str = "") -> b
 
 def _save_berth_list(table: List[Dict[str, str]]) -> bool:
     """The rows' TIPLOCs and codes into the user's berth list, replacing its rows for those berths."""
-    import csv
-    import io
-    from rstools.fsutil import atomic_path
     from . import mapping
     src = mapping.ensure_user_copy()
     try:
@@ -213,16 +210,5 @@ def _save_berth_list(table: List[Dict[str, str]]) -> bool:
     kept = [r for r in old if (norm(r.get("Sheet", "")), norm(r.get("Berth", ""))) not in keys]
     new = [{"Sheet": _clean(r["Sheet"]), "Berth": _clean(r["Berth"]), "TIPLOC": _clean(r["TIPLOC"]).upper(),
             "Codes": _clean(r.get("Codes", "")) or "*", "Note": ""} for r in table]
-    buf = io.StringIO()
-    w = csv.DictWriter(buf, ["Sheet", "Berth", "TIPLOC", "Codes", "Note"], extrasaction="ignore")
-    w.writeheader()
-    for r in kept + new:
-        w.writerow({k: r.get(k, "") for k in ("Sheet", "Berth", "TIPLOC", "Codes", "Note")})
-    try:
-        target = mapping.user_path()
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with atomic_path(target) as tmp, open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
-            fh.write(buf.getvalue())
-        return True
-    except OSError:
-        return False
+    from rstools import csvfile
+    return csvfile.write(mapping.user_path(), ["Sheet", "Berth", "TIPLOC", "Codes", "Note"], kept + new)

@@ -7,7 +7,6 @@ control characters a file cannot hold; a value is never turned into a formula (t
 from __future__ import annotations
 
 import csv
-import io
 import os
 import tkinter as tk
 from dataclasses import dataclass
@@ -47,33 +46,20 @@ def problems(columns: Sequence[Column], rows: Rows) -> List[str]:
 
 
 def to_csv(columns: Sequence[Column], rows: Rows) -> str:
-    """The rows as CSV text (every value cleaned; blank rows left out)."""
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\r\n")
-    w.writerow([c.name for c in columns])
-    for r in rows:
-        vals = [clean(r.get(c.name, "")) for c in columns]
-        if any(vals):
-            w.writerow(vals)
-    return buf.getvalue()
+    """The rows as CSV text (every value cleaned, formula-like text guarded; blank rows left out)."""
+    from rstools import csvfile
+    names = [c.name for c in columns]
+    kept = [v for v in ({n: clean(r.get(n, "")) for n in names} for r in rows) if any(v.values())]
+    return csvfile.text(names, kept)
 
 
 def read_csv(path: str) -> Rows:
-    """A settings CSV as rows ({} for a file that cannot be read)."""
-    from rstools import limits
+    """A settings CSV as rows ([] for a file that cannot be read; a stray comma does not stop it, see csvfile)."""
+    from rstools import csvfile
     try:
-        limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", os.path.basename(path))
+        return csvfile.read(path, what=os.path.basename(path))[1]
     except OSError:
         return []
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            with open(path, newline="", encoding=enc) as fh:
-                return [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(fh)]
-        except UnicodeDecodeError:
-            continue
-        except OSError:
-            return []
-    return []
 
 
 def header(path: str) -> List[str]:
@@ -89,7 +75,7 @@ def write_csv(path: str, columns: Sequence[Column], rows: Rows) -> bool:
     from rstools.fsutil import atomic_path
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with atomic_path(path) as tmp, open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
+        with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
             fh.write(to_csv(columns, rows))
         return True
     except OSError:

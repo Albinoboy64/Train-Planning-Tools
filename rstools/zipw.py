@@ -37,7 +37,7 @@ class Deflated:
         self._out: List[bytes] = []
 
     def write(self, text: str):
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "replace")      # a lone surrogate (never valid) becomes '?', not a crash
         self.crc = zlib.crc32(data, self.crc)
         self.size += len(data)
         self._out.append(self._c.compress(data))
@@ -73,7 +73,7 @@ def write_zip(path: str, items: Iterable[Tuple[str, object]]):
     from .fsutil import long_path, move_new, temp_path
     tmp, final = long_path(temp_path(path)), long_path(path)
     if len(parts) > 0xFFFF:                  # the zip format (without its 64-bit extension) holds no more
-        raise ValueError("Workbook too large (over 65,535 parts).")
+        raise _too_large("over 65,535 parts")
     try:
         with open(tmp, "xb") as fh:          # a new file only: never one already there
             central = []
@@ -82,7 +82,7 @@ def write_zip(path: str, items: Iterable[Tuple[str, object]]):
                 raw = name.encode("utf-8")
                 flags = 0x0800 if not name.isascii() else 0
                 if max(size, len(comp), fh.tell()) >= 0xFFFFFFFF:
-                    raise ValueError("Workbook too large (over 4 GB).")
+                    raise _too_large("over 4 GB")
                 offset = fh.tell()
                 fh.write(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags, 8, dos_t, dos_d, crc,
                                      len(comp), size, len(raw), 0))
@@ -95,7 +95,7 @@ def write_zip(path: str, items: Iterable[Tuple[str, object]]):
                 fh.write(entry)
             size = fh.tell() - start
             if max(start, size, fh.tell()) >= 0xFFFFFFFF:
-                raise ValueError("Workbook too large (over 4 GB).")
+                raise _too_large("over 4 GB")
             fh.write(struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, len(central), len(central), size, start, 0))
         move_new(tmp, final)                 # never over a file already there
     except BaseException:
@@ -104,3 +104,11 @@ def write_zip(path: str, items: Iterable[Tuple[str, object]]):
         except OSError:
             pass
         raise
+
+
+def _too_large(what: str):
+    """The error for an output the file format cannot hold: an OSError (limits.TooLargeError), so save_output
+    reports it as a file that could not be saved, in words, never as an 'Unexpected error'."""
+    from .limits import TooLargeError
+    return TooLargeError(f"The output is too large for an Excel or Word file ({what}). Choose fewer days, tabs "
+                         "or trains and run again.")

@@ -4,6 +4,7 @@ user's files and never see what an earlier test left. The network is blocked (a 
 `urllib.request.urlopen` itself), the app's module caches and theme settings are reset, and Tk's display scaling is
 put back for every new window. `tk_root` and `app` give a window that is closed afterwards, and skip the test when
 there is no display."""
+import gc
 import tempfile
 import urllib.error
 import urllib.request
@@ -19,6 +20,9 @@ _REAL_DOWNLOADS_DIR = fsutil.downloads_dir
 def real_downloads_dir():
     """The real `fsutil.downloads_dir` (every test otherwise gets a temporary Downloads folder)."""
     return _REAL_DOWNLOADS_DIR
+
+
+_MADE_TK: list = []                          # a Tk window was made during this test
 
 
 def _blocked(*_a, **_k):
@@ -45,6 +49,11 @@ def _private_folders(tmp_path_factory, monkeypatch):
         yield folder
     finally:
         _reset_caches()
+        # a window a test made and closed is freed here, on the main thread: freed later by the garbage collector
+        # on a helper thread (a track map read, say), Tcl stops the whole process ("Tcl_Panic")
+        if _MADE_TK:
+            _MADE_TK.clear()
+            gc.collect()
 
 
 def _reset_caches():
@@ -71,6 +80,7 @@ def _same_tk_scaling():
 
     def init(self, *a, **k):
         made(self, *a, **k)
+        _MADE_TK.append(1)
         if "scaling" not in first:
             first["scaling"] = self.tk.call("tk", "scaling")
         else:

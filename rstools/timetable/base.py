@@ -66,15 +66,19 @@ def load_tiplocs() -> Dict[str, str]:
     on this PC (kept in the settings folder)."""
     import csv
     table = {}
+    from rstools import limits
+    from rstools.csvfile import unguard
     for path in (TIPLOCS, _user_tiplocs()):
         try:
+            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "TIPLOC list")
             with open(path, encoding="utf-8-sig", newline="") as fh:
                 rows = csv.reader(fh)
                 next(rows, None)                   # the heading row
                 for row in rows:
                     code, name = (row[0] if row else ""), ",".join(row[1:])   # a name may hold a comma
-                    if code.strip() and name.strip():
-                        table[code.strip().upper()] = name.strip()
+                    code, name = unguard(code.strip()), unguard(name.strip())
+                    if code and name:
+                        table[code.upper()] = name
         except (OSError, UnicodeDecodeError, csv.Error):   # e.g. re-saved from Excel in another encoding: skipped
             pass
     return table
@@ -87,12 +91,15 @@ def learn_tiplocs(atrains):
     if not new:
         return
     import csv
+    from rstools import limits
+    from rstools.csvfile import guard, unguard
     path = _user_tiplocs()
     try:
         fresh = not os.path.exists(path)
         if not fresh:                          # what this run (or another) already added is not added again
-            with open(path, newline="", encoding="utf-8") as fh:
-                have = {(r.get("TIPLOC") or "").strip() for r in csv.DictReader(fh)}
+            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "TIPLOC list")
+            with open(path, newline="", encoding="utf-8-sig") as fh:      # Excel may have added a BOM
+                have = {unguard(str(r.get("TIPLOC") or "").strip()) for r in csv.DictReader(fh)}
             new = {k: v for k, v in new.items() if k not in have}
             if not new:
                 return
@@ -100,7 +107,7 @@ def learn_tiplocs(atrains):
             w = csv.writer(fh)                 # a name with a comma is quoted, not split or left out
             if fresh:
                 w.writerow(["TIPLOC", "Name"])
-            w.writerows(sorted(new.items()))
+            w.writerows((guard(k), guard(v)) for k, v in sorted(new.items()))   # names from a print: no formulas
     except (OSError, UnicodeDecodeError, csv.Error):
         pass
 

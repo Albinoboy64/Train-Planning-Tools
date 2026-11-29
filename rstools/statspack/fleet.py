@@ -7,7 +7,6 @@ classes / columns from later versions without touching the user's own values.
 """
 from __future__ import annotations
 
-import csv
 import json
 import os
 import re
@@ -57,20 +56,11 @@ def _float(v) -> Optional[float]:
 
 def _read_csv(path: str) -> Tuple[List[str], List[Dict[str, str]]]:
     """Header and rows of a fleet CSV (UTF-8, or the Windows encoding Excel may save it in)."""
-    from rstools import limits
+    from rstools import csvfile, limits
     try:
-        limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "fleet list")
+        return csvfile.read(path, what="fleet list")
     except limits.TooLargeError:
         return [], []
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            with open(path, newline="", encoding=enc) as fh:
-                reader = csv.DictReader(fh)
-                rows = [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in reader]
-                return [(h or "").strip() for h in (reader.fieldnames or [])], rows
-        except UnicodeDecodeError:
-            continue
-    return [], []
 
 
 class FleetTable:
@@ -231,9 +221,7 @@ def _upgrade(path: str):
 
 
 def _write(path: str, rows: List[Dict[str, str]]):
+    from rstools import csvfile
     from rstools.fsutil import atomic_path
-    with atomic_path(path) as tmp, open(tmp, "w", newline="", encoding="utf-8-sig") as fh:
-        w = csv.DictWriter(fh, fieldnames=COLUMNS, extrasaction="ignore")
-        w.writeheader()
-        for r in rows:
-            w.writerow({c: r.get(c, "") for c in COLUMNS})
+    with atomic_path(path) as tmp, open(tmp, "x", newline="", encoding="utf-8-sig") as fh:
+        fh.write(csvfile.text(COLUMNS, rows))

@@ -47,7 +47,8 @@ def _probe(head: bytes) -> bytes:
     return head.decode(codec, "ignore").encode("utf-8", "ignore")
 
 
-def _check_head(head: bytes, name: str):
+def check_head(head: bytes, name: str):
+    """Refuse the start of an XML file or part that has a declaration (or no element in its first 64 KB)."""
     probe = _SKIP.sub(b" ", _probe(head))
     first = _ELEMENT.search(probe)
     if first is None and len(head) >= HEAD_BYTES:
@@ -62,7 +63,7 @@ def check_file(path: str) -> str:
     """Check an XML file before it is parsed (size and declarations); returns the path."""
     limits.check_size(path, "XML_MAX_BYTES", "Attune XML")
     with open(path, "rb") as fh:
-        _check_head(fh.read(HEAD_BYTES), os.path.basename(path))
+        check_head(fh.read(HEAD_BYTES), os.path.basename(path))
     return path
 
 
@@ -72,5 +73,5 @@ def fromstring(data: bytes, name: str = "XML") -> ET.Element:
     if len(data) > limit:
         raise UnsafeXMLError(f"'{name}' is larger than any real Office file part ({len(data) // limits.MB} MB), "
                              "so it was not read")
-    _check_head(data[:HEAD_BYTES], name)
+    check_head(data[:HEAD_BYTES], name)
     return ET.fromstring(data)

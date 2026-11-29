@@ -816,16 +816,14 @@ def test_every_xml_reader_refuses_declarations_and_external_entities(tmp_path):
             assert label != "lol" or "declaration" in str(caught.value), (name, str(caught.value))
 
 
-# readers that open Excel files through openpyxl, which does not check the parts for a DOCTYPE (MED-34, Batch 6)
-_OPENPYXL_READERS = ("CWN", "timetable", "train list", "berthing chart")
-_DECL_CASES = [("xlsx", r) for r in _OPENPYXL_READERS + ("stats pack",)] + [("docx", r) for r in ("TRENT print",
-                                                                                                  "train print")]
+# every zip-based reader: the four that open Excel files through openpyxl rely on check_office_file (MED-34)
+_DECL_CASES = [("xlsx", r) for r in ("CWN", "timetable", "train list", "berthing chart", "stats pack")] + [
+    ("docx", r) for r in ("TRENT print", "train print")]
 
 
-@pytest.mark.parametrize("kind,reader", [
-    pytest.param(k, r, marks=pytest.mark.xfail(strict=True, reason="MED-34: openpyxl readers skip the DOCTYPE check"))
-    if r in _OPENPYXL_READERS else (k, r) for k, r in _DECL_CASES])
-def test_office_parts_with_declarations_are_refused(tmp_path, kind, reader):
+@pytest.mark.parametrize("part", ["main", "sheet"])
+@pytest.mark.parametrize("kind,reader", _DECL_CASES)
+def test_office_parts_with_declarations_are_refused(tmp_path, kind, reader, part):
     """A real (synthetic) Word or Excel file whose main XML part has had a DOCTYPE put in front of it is refused by
     every zip-based reader, in words that say why (not as a damaged file or one of the wrong layout)."""
     import zipfile
@@ -836,7 +834,12 @@ def test_office_parts_with_declarations_are_refused(tmp_path, kind, reader):
     make(str(whole))
     with zipfile.ZipFile(whole) as z:
         parts = {i.filename: z.read(i.filename) for i in z.infolist()}
-    part = "xl/workbook.xml" if kind == "xlsx" else "word/document.xml"
+    if part == "main":
+        part = "xl/workbook.xml" if kind == "xlsx" else "word/document.xml"
+    else:                                               # a part only some readers parse (a sheet, the styles)
+        part = "xl/worksheets/sheet1.xml" if kind == "xlsx" else "word/styles.xml"
+        if part not in parts:
+            part = "[Content_Types].xml"
     data = parts[part]
     at = data.index(b"?>") + 2 if data.startswith(b"<?xml") else 0
     parts[part] = data[:at] + b'<!DOCTYPE r [<!ENTITY a "aaaaaaaaaa">]>' + data[at:]

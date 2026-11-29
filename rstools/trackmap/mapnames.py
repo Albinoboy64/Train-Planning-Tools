@@ -151,7 +151,8 @@ def _rows(path: str) -> List[Dict[str, str]]:
 def _row(r: dict) -> Dict[str, str]:
     """A row read, with any fields past the last column (a comma typed in the Notes without quotes) put back on to
     the Notes."""
-    out = {(k or "").strip(): (v or "").strip() for k, v in r.items() if isinstance(k, str) and isinstance(v, str)}
+    from rstools.csvfile import unguard
+    out = {k.strip(): unguard(v.strip()) for k, v in r.items() if isinstance(k, str) and isinstance(v, str)}
     extra = r.get(None)
     if isinstance(extra, list) and extra:
         out[COLUMNS[-1]] = ",".join([out.get(COLUMNS[-1], "")] + [str(x) for x in extra]).strip()

@@ -399,6 +399,8 @@ def read_pack(path: str) -> List[Tuple[str, Table]]:
     from rstools.fsutil import long_path
     path = long_path(path)              # files in very deep folders
     try:
+        from rstools import limits
+        limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")     # before its directory is read
         z = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as exc:
         raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack: {exc}")
@@ -408,8 +410,8 @@ def read_pack(path: str) -> List[Tuple[str, Table]]:
 
 def _read_pack(z: zipfile.ZipFile, path: str) -> List[Tuple[str, Table]]:
     try:
-        from rstools.fsutil import check_zip
-        check_zip(z)
+        from rstools.fsutil import check_parts
+        check_parts(z)                  # sizes, and no part has a declaration (the sheets are read by pattern)
         wb = safexml.fromstring(z.read("xl/workbook.xml"), "xl/workbook.xml")
         rels = safexml.fromstring(z.read("xl/_rels/workbook.xml.rels"), "workbook.xml.rels")
     except (zipfile.BadZipFile, KeyError, OSError, ET.ParseError) as exc:

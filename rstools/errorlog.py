@@ -14,6 +14,7 @@ import os
 import re
 import socket
 import traceback
+import threading
 from typing import List
 
 LOG_NAME = "error.log"
@@ -26,8 +27,16 @@ def log_path() -> str:
     return os.path.join(settings_dir(), LOG_NAME)
 
 
+_LOCK = threading.Lock()            # one entry (and one trim of the log) at a time, from any thread
+
+
 def write(text: str) -> str:
     """Add an entry to the log; returns its path ('' if it could not be written)."""
+    with _LOCK:
+        return _write(text)
+
+
+def _write(text: str) -> str:
     try:
         from cwn_compare import __version__
         path = log_path()
@@ -37,7 +46,7 @@ def write(text: str) -> str:
                 fh.seek(-LOG_LIMIT // 2, os.SEEK_END)
                 tail = fh.read()
             from .fsutil import atomic_path
-            with atomic_path(path) as tmp, open(tmp, "wb") as fh:     # the old log stays until the new one is whole
+            with atomic_path(path) as tmp, open(tmp, "xb") as fh:     # the old log stays until the new one is whole
                 fh.write(b"(older entries removed)\n" + tail[tail.find(b"\n=====") + 1:])
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(f"\n===== {datetime.datetime.now():%d/%m/%Y %H:%M:%S}  v{__version__} =====\n"
@@ -218,6 +227,6 @@ def export(text: str, folder: str = "") -> str:
     stem = unique_stem(folder, f"error log {datetime.date.today():%Y-%m-%d}", (".txt",))
     path = os.path.join(folder, stem + ".txt")
     with atomic_new_path(path) as tmp:
-        with open(tmp, "w", encoding="utf-8", newline="\r\n") as fh:
+        with open(tmp, "x", encoding="utf-8", newline="\r\n") as fh:
             fh.write(text)
     return path

@@ -532,6 +532,11 @@ def _add_pdf(path: str) -> str:
     name = os.path.basename(path)
     if not path.lower().endswith(".pdf"):
         raise TrackMapError(f"'{name}' is not a PDF.")
+    from rstools import limits
+    try:
+        limits.check_pdf(path)                       # before PDFium opens it to see what it is
+    except OSError as exc:
+        raise TrackMapError(str(exc))
     try:
         tpr = bool(run(is_tpr, path, name=name))
     except Exception as exc:                         # unreadable: import_map says why

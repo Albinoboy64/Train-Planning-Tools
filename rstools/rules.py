@@ -221,7 +221,7 @@ def _read_set(name: str, pdfs: Sequence[str], log) -> Tuple[dict, dict]:
 def _write_gz(path: str, data: dict):
     """Written to a temporary file first, so a failed save (a full disk, a crash) leaves the old set as it was."""
     from rstools.fsutil import atomic_path
-    with atomic_path(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
+    with atomic_path(path) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
         json.dump(data, fh, separators=(",", ":"))
 
 
@@ -300,14 +300,32 @@ def load_set(name: str = ""):
         if data is None:
             return None
     else:
+        from rstools import limits
+        limit = limits.get("RULESET_MAX_BYTES")
         try:
-            with gzip.open(os.path.join(_dir(), info["file"]), "rt", encoding="utf-8") as fh:
-                data = json.load(fh)
+            with gzip.open(os.path.join(_dir(), info["file"]), "rb") as fh:
+                raw = fh.read(limit + 1)                 # never more than the limit unpacked (a 'gzip bomb')
+            if len(raw) > limit:
+                return None
+            data = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError, EOFError):
             return None
-    st = Statement([_load(p) for p in data.get("possessions", [])],
-                   [f"{info['name']}: {f}" for f in data.get("files", [])], list(data.get("warnings", [])))
+    if not isinstance(data, dict):                        # a damaged rule set: no rules rather than a crash
+        return None
+    possessions = []
+    for p in _items(data.get("possessions")):
+        try:
+            possessions.append(_load(p))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue                                      # one damaged entry is left out
+    st = Statement(possessions, [f"{info['name']}: {f}" for f in _items(data.get("files")) if isinstance(f, str)],
+                   [w for w in _items(data.get("warnings")) if isinstance(w, str)])
     return st
+
+
+def _items(value) -> list:
+    """A list from a saved rule set, or [] when it is something else (a damaged file)."""
+    return value if isinstance(value, list) else []
 
 
 def _dump(p) -> dict:
@@ -321,20 +339,24 @@ def _dump(p) -> dict:
 
 def _load(d: dict):
     from rstools.timetable.section4 import Period, Possession, Window
+    if not isinstance(d, dict):
+        raise TypeError("not a possession")
     periods = []
-    for x in d.get("periods", []):
+    for x in _items(d.get("periods")):
+        if not isinstance(x, dict):
+            continue
         start, end = parse_date(x.get("start", "")), parse_date(x.get("end", ""))
         if start is not None and end is not None:       # a damaged rule set: periods without dates are left out
             periods.append(Period(x.get("name", ""), start, end))
     windows = []
-    for w in d.get("windows", []):                      # a damaged window entry is left out, not a crash
+    for w in _items(d.get("windows")):                      # a damaged window entry is left out, not a crash
         try:
             windows.append(Window(int(w["start"]), int(w["end"]), str(w.get("text", ""))))
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
-    return Possession(d.get("route", ""), d.get("section", ""), d.get("number", ""), tuple(d.get("ends", [])),
-                      d.get("night", ""), periods, windows, d.get("blocked", ""), d.get("remarks", ""),
-                      d.get("source", ""))
+    text = {k: str(d.get(k) or "") for k in ("route", "section", "number", "night", "blocked", "remarks", "source")}
+    return Possession(text["route"], text["section"], text["number"], tuple(str(e) for e in _items(d.get("ends"))),
+                      text["night"], periods, windows, text["blocked"], text["remarks"], text["source"])
 
 
 def coverage_warning(statement, start: str, end: str) -> Optional[str]:

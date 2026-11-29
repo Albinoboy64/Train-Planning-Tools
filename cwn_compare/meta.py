@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import zlib
 import zipfile
 
@@ -31,14 +32,27 @@ def write_meta(wb, data: dict):
     ws.sheet_state = "veryHidden"
 
 
-def is_comparison_output(path: str) -> bool:
-    """Cheap check (no workbook load) for the hidden data sheet."""
-    from rstools.fsutil import zip_read
+def is_comparison_output(path: str, quiet: bool = False) -> bool:
+    """Cheap check (no workbook load) for the hidden data sheet. A file that is not a workbook of that kind (or is
+    missing) is not one; a file that cannot be opened (open in Excel, or refused by the size guards) raises
+    LoadError saying so, rather than being taken for an ordinary CWN - unless `quiet` (sorting dropped files)."""
+    from rstools.fsutil import long_path, zip_read
     try:
-        with zipfile.ZipFile(path) as z:
+        with zipfile.ZipFile(long_path(path)) as z:
             return META_SHEET.encode() in zip_read(z, "xl/workbook.xml")    # size-checked before unpacking
-    except Exception:
+    except (zipfile.BadZipFile, KeyError, FileNotFoundError, IsADirectoryError, ValueError):
         return False
+    except PermissionError:
+        if quiet:
+            return False
+        from .loader import LoadError
+        raise LoadError(f"Cannot open '{os.path.basename(path)}' - it may be open in Excel. Close it and try again.")
+    except OSError as exc:
+        if quiet:
+            return False
+        from .loader import LoadError
+        raise LoadError(str(exc) if "not opened" in str(exc) else
+                        f"Could not read '{os.path.basename(path)}' ({exc}).") from exc
 
 
 def read_meta_file(path: str):

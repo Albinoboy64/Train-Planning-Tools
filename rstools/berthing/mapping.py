@@ -7,7 +7,6 @@ The list is a CSV the user can edit (Edit berth locations...); berths added to t
 versions are used too, without changing the user's own rows."""
 from __future__ import annotations
 
-import csv
 import os
 import re
 from dataclasses import dataclass, field
@@ -75,15 +74,8 @@ def guess(label: str, rows: Dict[str, Berth]) -> Optional[Berth]:
 
 
 def _read(path: str) -> List[Dict[str, str]]:
-    from rstools import limits
-    limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "berth list")     # an OSError, reported by the caller
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            with open(path, newline="", encoding=enc) as fh:
-                return [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(fh)]
-        except UnicodeDecodeError:
-            continue
-    return []
+    from rstools import csvfile
+    return csvfile.read(path, what="berth list")[1]          # an OSError, reported by the caller
 
 
 def _parse(rows: List[Dict[str, str]]) -> Dict[str, Dict[str, Berth]]:

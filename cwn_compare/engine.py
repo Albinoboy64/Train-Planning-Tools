@@ -84,8 +84,29 @@ def _baseline(meta: dict, path: str) -> CWNModel:
     that round checked chosen days only), so a later round on other days finds no false 'New train'."""
     try:
         return model_from_dict(meta.get("full_baseline") or meta["baseline"])
-    except (KeyError, ValueError, TypeError) as exc:
+    except (KeyError, ValueError, TypeError, AttributeError) as exc:
         raise RunError(f"The comparison data inside '{os.path.basename(path)}' could not be used: {exc}")
+
+
+def _history(meta: dict, path: str):
+    """The earlier rounds and changes stored in a comparison CWN, checked first: damaged data gives a RunError that
+    says so, never an 'Unexpected error'."""
+    damaged = RunError(f"The comparison data inside '{os.path.basename(path)}' is damaged, so a new round cannot be "
+                       "added to it. Compare the original and updated CWNs again instead.")
+    rounds, changes = meta.get("rounds", []), meta.get("changes", [])
+    if not isinstance(rounds, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("round"), int) and not isinstance(r.get("round"), bool)
+            and isinstance(r.get("colour"), str) for r in rounds):
+        raise damaged
+    if not isinstance(changes, list) or not all(isinstance(d, dict) for d in changes):
+        raise damaged
+    try:
+        prev = [Change.from_dict(d) for d in changes]
+    except (TypeError, ValueError):
+        raise damaged from None
+    if not all(isinstance(c.category, str) and isinstance(c.round, int) for c in prev):
+        raise damaged
+    return [c for c in prev if c.category in CATEGORY_LABELS], rounds
 
 
 class _NameTaken(Exception):
@@ -173,9 +194,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     if meta:
         m_old = _baseline(meta, opts.original)
         if cumulative:
-            prev_changes = [c for c in (Change.from_dict(d) for d in meta.get("changes", []))
-                            if c.category in CATEGORY_LABELS]
-            rounds = meta.get("rounds", [])
+            prev_changes, rounds = _history(meta, opts.original)
             lg(f"Previous comparison contains {len(rounds)} round(s) and {len(prev_changes)} change(s)")
             if opts.colour.upper()[-6:] in {r["colour"].upper()[-6:] for r in rounds}:
                 lg("WARNING: the highlight colour chosen is already used by a previous round - "

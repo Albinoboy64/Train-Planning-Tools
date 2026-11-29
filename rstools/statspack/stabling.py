@@ -8,7 +8,6 @@ the file and date it was found in (learn). Nothing here ever stops a run: a list
 left as it is."""
 from __future__ import annotations
 
-import csv
 import datetime
 import os
 import threading
@@ -37,20 +36,11 @@ def ensure_user_stabling() -> str:
 
 def read_rows(path: str) -> List[Dict[str, str]]:
     """The list's rows ([] if it is missing, too large or cannot be read)."""
-    from rstools import limits
+    from rstools import csvfile
     try:
-        limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "stabling location list")
+        return csvfile.read(path, what="stabling location list")[1]
     except OSError:
         return []
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            with open(path, newline="", encoding=enc) as fh:
-                return [{k: (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(fh)]
-        except UnicodeDecodeError:
-            continue
-        except OSError:
-            return []
-    return []
 
 
 def keys(path: Optional[str] = None) -> Set[str]:
@@ -65,16 +55,8 @@ def keys(path: Optional[str] = None) -> Set[str]:
 
 
 def _write(path: str, rows: List[Dict[str, str]]) -> bool:
-    from rstools.fsutil import atomic_path
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=COLUMNS, extrasaction="ignore")
-            w.writeheader()
-            w.writerows(rows)
-        return True
-    except OSError:
-        return False
+    from rstools import csvfile
+    return csvfile.write(path, COLUMNS, rows)       # names learned from an XML: formula-like text guarded
 
 
 def add_rows(new: Iterable[Dict[str, str]], path: Optional[str] = None) -> List[Dict[str, str]]:

@@ -132,9 +132,12 @@ def _docx_lines(path: str) -> List[List[str]]:
     from rstools.fsutil import long_path
     path = long_path(path)              # files in very deep folders
     try:
+        from rstools import limits
+        limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")
         with zipfile.ZipFile(path) as z:
-            from rstools.fsutil import zip_read
-            root = safexml.fromstring(zip_read(z, "word/document.xml"), os.path.basename(path))
+            from rstools.fsutil import check_parts
+            check_parts(z)              # sizes, and no part has a declaration
+            root = safexml.fromstring(z.read("word/document.xml"), os.path.basename(path))
     except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
         raise PrintError(f"'{os.path.basename(path)}' could not be read as a Word document ({exc}).")
     body = root.find(f"{W}body")

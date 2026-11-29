@@ -727,8 +727,11 @@ def page_count(pdf_path: str) -> int:
 
 
 def _read_all(pdf_path: str) -> List[dict]:
-    """Every page's layout (in one helper process)."""
-    return [read_page_layout(pdf_path, i) for i in range(page_count(pdf_path))]
+    """Every page's layout (in one helper process); a PDF over PDF_MAX_PAGES is refused (TooLargeError)."""
+    from rstools import limits
+    count = page_count(pdf_path)
+    limits.check_pages(count, pdf_path)
+    return [read_page_layout(pdf_path, i) for i in range(count)]
 
 
 # --------------------------------------------------------------------------- the map kept in the data folder
@@ -768,7 +771,7 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> st
         raise TrackMapError(f"The data folder could not be written ({exc}).")
     path = os.path.join(store_dir(), name + ".json.gz")
     try:
-        with atomic_path(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
+        with atomic_path(path) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
             json.dump({"source": os.path.basename(pdf_path), "path": os.path.abspath(pdf_path), "format": FORMAT,
                        "pages": pages}, fh, separators=(",", ":"))
     except OSError as exc:

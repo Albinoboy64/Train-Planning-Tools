@@ -140,9 +140,12 @@ class TrentData:
 
 def _paragraph_lines(path: str) -> List[str]:
     try:
+        from rstools import limits
+        limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")
         with zipfile.ZipFile(path) as z:
-            from rstools.fsutil import zip_read
-            data = zip_read(z, "word/document.xml")
+            from rstools.fsutil import check_parts
+            check_parts(z)              # sizes, and no part has a declaration
+            data = z.read("word/document.xml")
     except (zipfile.BadZipFile, KeyError, OSError) as exc:
         raise TrentFormatError(f"'{path}' is not a readable Word (.docx) file: {exc}")
     try:

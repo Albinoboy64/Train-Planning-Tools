@@ -27,12 +27,15 @@ DEFAULTS: Dict[str, int] = {
     "ZIP_TOTAL_LIMIT": 2 * GB,          # a whole Office file, unpacked
     "ZIP_RATIO_LIMIT": 200,             # unpacked / packed size of a part over 50 MB: real workbooks are under ~30
     "ZIP_RATIO_FROM": 50 * MB,          # the part size from which ZIP_RATIO_LIMIT is checked
+    "ZIP_MAX_ENTRIES": 50000,           # parts in one Office file (a 300-tab CWN has ~1,000)
+    "OFFICE_MAX_BYTES": 1 * GB,         # an Office file on disk, packed (the largest real CWN is ~60 MB)
     "META_MAX_BYTES": 256 * MB,         # the comparison data hidden in an output, unpacked (real ones are a few MB)
     "SETTINGS_CSV_MAX_BYTES": 16 * MB,  # a fleet, depot or units CSV kept in the data folder (real ones are a few KB)
     "PROGRESS_MAX_BYTES": 64 * MB,      # a saved Live View progress file (real ones are well under 1 MB)
     "BERTH_NOTES_MAX_BYTES": 16 * MB,   # the berthing chart notes edited in the app (real ones are a few KB)
     "BERTH_NOTE_CHARS": 1000,           # one berthing chart note (the longest in a real chart is ~200 characters)
     "BERTH_SET_MAX_BYTES": 16 * MB,     # a berthing location set saved in the app (real ones are well under 1 MB)
+    "RULESET_MAX_BYTES": 256 * MB,      # a saved Section 4 rule set, unpacked (a whole book's rules are ~5 MB)
     "CIF_MAX_BYTES": 2 * GB,            # a Network Rail CIF / MCA file (a full weekly extract is ~600 MB)
     "UPDATE_MAX_BYTES": 1 * GB,         # an update download when GitHub gives no size (the real exe is ~25 MB)
 }

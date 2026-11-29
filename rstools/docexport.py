@@ -15,7 +15,7 @@ import re as _re
 from .branding import APP_NAME
 from .zipw import write_zip
 
-_BAD_XML = _re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_BAD_XML = _re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")   # + lone surrogates
 
 
 def escape(text) -> str:
@@ -27,6 +27,7 @@ def escape(text) -> str:
 
 HEAD_FILL = "99CCFF"
 MAX_COLS = 16                       # columns per page part (A4 landscape stays readable)
+PDF_CELL_LINES = 40                 # lines of one cell's text in a PDF table (about two thirds of a page)
 
 
 @dataclass
@@ -188,6 +189,7 @@ def write_pdf(path: str, title: str, sections: Sequence[Section]):
     from reportlab.lib.units import mm
     from reportlab.platypus import CondPageBreak, LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
+    title = _BAD_XML.sub("", str(title))       # drawn as it is in the footer and the file's properties
     page = landscape(A4)
     margin = 10 * mm
     width = page[0] - 2 * margin
@@ -275,7 +277,13 @@ def _pdf_table(sec: Section, width: float, colors, LongTable, TableStyle, Paragr
     wrap_at = [w / (size * 0.5) for w in widths]          # roughly how many characters fit
 
     def para(text, c, style):
-        return Paragraph(escape(text), style) if len(text) > wrap_at[c] else text
+        text = _BAD_XML.sub("", text)
+        if len(text) <= wrap_at[c]:
+            return text
+        cap = max(200, int(wrap_at[c] * PDF_CELL_LINES))       # a row taller than a page cannot be laid out
+        if len(text) > cap:
+            text = text[:cap] + f" ... ({len(text) - cap:,} more characters, in the Word or Excel output)"
+        return Paragraph(escape(text), style)
     data = [[Paragraph(escape(h), head_style) for h in sec.headers]]
     data += [[para(v, c, cell_style) for c, v in enumerate(r)] for r in rows]
     cmds = [("FONT", (0, 0), (-1, -1), "Helvetica", size), ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#A6A6A6")),
