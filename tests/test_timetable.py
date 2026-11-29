@@ -1311,9 +1311,9 @@ def test_section4_subcommand_runs_and_matches_timetable_s4_check(tmp_path):
     assert code == 0 and os.path.isfile(os.path.join(d, "sub.docx")), out
 
 
-def test_timetable_s4_check_keeps_its_exit_code_for_a_bad_vpt(tmp_path):
-    """`timetable --s4-check` reports a file that is not a VPT with ERROR and exit code 1, as before the section4
-    subcommand was added (which reports it up front, exit code 2)."""
+def test_timetable_s4_check_refuses_a_bad_vpt_like_section4(tmp_path):
+    """`timetable --s4-check` refuses a file that is not a VPT up front as a usage error (exit code 2), as the
+    section4 subcommand does: one validator for both (LOW-81, LOW-90)."""
     import contextlib
     import io
     import TrainPlanningTools as cli
@@ -1322,12 +1322,12 @@ def test_timetable_s4_check_keeps_its_exit_code_for_a_bad_vpt(tmp_path):
     notvpt = tmp_path / "x.vpt"
     notvpt.write_text("not a vpt")
     out, code = io.StringIO(), None
-    with contextlib.redirect_stdout(out):
+    with contextlib.redirect_stderr(out):
         try:
             cli.timetable_cli(["--s4-check", xml, "--vpt", str(notvpt), "--out", str(tmp_path)])
         except SystemExit as exc:
             code = exc.code
-    assert code == 1 and "ERROR:" in out.getvalue() and "not Attune VPT exports" in out.getvalue()
+    assert code == 2 and "error:" in out.getvalue() and "not Attune VPT exports" in out.getvalue()
 
 
 def test_section4_check_takes_an_f3_print_for_another_operator(tmp_path):

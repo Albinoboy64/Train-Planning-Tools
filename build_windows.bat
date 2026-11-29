@@ -32,7 +32,7 @@ if not exist smoke\smoke.xlsx (
 REM smoke test: the built exe makes a berthing chart (proves the berthing package and berth list are bundled)
 python -c "import sys; sys.path.insert(0, 'tests'); import test_berthing as t; tr, dg = t.base_plan(); open('smoke/berth.xml', 'w').write(t.xml(tr, dg)); t.make_chart('smoke/berth_layout.xlsx')" || goto :failed
 if exist smoke\berth.xlsx del smoke\berth.xlsx
-call :run berthing --xml smoke\berth.xml --layout smoke\berth_layout.xlsx --out smoke --name berth || goto :failed
+call :run berthing --xml smoke\berth.xml --layout smoke\berth_layout.xlsx --issue Smoke --out smoke --name berth || goto :failed
 if not exist smoke\berth.xlsx (
     echo The built exe did not make a berthing chart.
     goto :failed
@@ -48,7 +48,7 @@ call :run timetable --tpr smoke\tpr_old.pdf --vs-tpr smoke\tpr_new.pdf --out smo
 call :run timetable --s4-check smoke\s4plan.xml --s4 smoke\s4_old.pdf --out smoke --name s4check || goto :failed
 call :run timetable --s4-check smoke\s4plan.xml --s4 smoke\s4_old.pdf --vpt smoke\v1.vpt --other-vpt smoke\v2.vpt --out smoke --name s4check_vpt || goto :failed
 call :run section4 --xml smoke\s4plan.xml --pdf smoke\s4_old.pdf --vpt smoke\v1.vpt --out smoke --name s4sub || goto :failed
-call :run stationbook --xml smoke\late.xml --station Alpha --merge smoke\other.xml --out smoke --name swb_merged || goto :failed
+call :run stationbook --xml smoke\late.xml --station Alpha --merge-xml smoke\other.xml --out smoke --name swb_merged || goto :failed
 call :run timetable --prints smoke\v1.vpt --vs smoke\v2.vpt --out smoke --name vpt_cmp || goto :failed
 for %%f in (s4cmp tprcmp s4check s4check_vpt s4sub swb_merged vpt_cmp) do if not exist smoke\%%f.xlsx (
     echo The built exe did not produce smoke\%%f.xlsx.

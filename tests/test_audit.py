@@ -176,8 +176,8 @@ def test_cli_unknown_corridor_refused_before_the_plan_is_read(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["statspack", "--xml", "missing.xml", "--trent", "missing.docx",
                   "--capacity-corridor", "No Such Corridor Anywhere"])
-    out = capsys.readouterr().out
-    assert exc.value.code == 1 and "is not known" in out and "missing" not in out.lower().split("error:")[0]
+    err = capsys.readouterr().err
+    assert exc.value.code == 2 and "is not known" in err and "could not be found" not in err
 
 
 def test_every_command_line_flag_is_in_the_readme():

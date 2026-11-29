@@ -156,3 +156,42 @@ def test_requirements_ranges_match_build_pins():
         name, spec = m.group(1).lower().replace("_", "-"), m.group(2)
         assert name in pins, f"{name} is not pinned in build-requirements.txt"
         assert pins[name] in SpecifierSet(spec), (name, str(pins[name]), spec)
+
+
+def _workflow_runs(text: str) -> set:
+    """Every run of the exe in the workflow's smoke test: the argument lists of Run-Exe @(...) and Smoke @(...)."""
+    runs = set()
+    for m in re.finditer(r"\b(?:Run-Exe|Smoke) @\(", text):
+        args, i = [], m.end()
+        while text[i] != ")":
+            if text[i] == "'":
+                end = text.index("'", i + 1)
+                args.append(text[i + 1:end].strip('"'))
+                i = end
+            i += 1
+        runs.add(tuple(args))
+    return runs
+
+
+def _bat_runs(text: str) -> set:
+    """Every run of the exe in build_windows.bat: `call :run ARGS` and `start /wait "" dist\\...exe ARGS`."""
+    runs = set()
+    for line in text.splitlines():
+        m = (re.match(r"\s*call :run (.+?)\s*\|\|", line)
+             or re.match(r'\s*start /wait "" dist\\TrainPlanningTools\.exe (.+)$', line))
+        if m and m.group(1).strip() != "%*":
+            runs.add(tuple(a.strip('"') for a in re.findall(r'"[^"]*"|\S+', m.group(1))))
+    return runs
+
+
+def test_smoke_lists_match():
+    """TEST-21 (LOW-80): build_windows.bat runs the built exe exactly as the release workflow does, so a mode
+    checked in one is checked in the other."""
+    workflow = _workflow_runs(_read(".github", "workflows", "build-windows.yml"))
+    bat = _bat_runs(_read("build_windows.bat"))
+    assert len(workflow) > 50 and ("selftest", r"smoke\attune.pdf") in workflow
+    assert ("statspack", "--xml", r"smoke\sp.xml", "--trent", r"smoke\sp.docx", "--days", "MO,TO", "--out", "smoke",
+            "--name", "seats", "--capacity-corridor", "Brighton Main Line (East Croydon - Brighton)",
+            "--corridor-direction", "reverse", "--between", "06:00-09:00", "--at", "East Croydon",
+            "--direction", "both") in workflow
+    assert sorted(workflow - bat) == [] and sorted(bat - workflow) == []

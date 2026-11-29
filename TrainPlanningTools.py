@@ -51,12 +51,30 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
+# Exit codes: 0 done; 1 the run failed (an ERROR: line; an error no reader explained also goes in error.log);
+# 2 the command was given wrongly (a usage line and 'error: ...' on stderr), refused before any input is read.
+# The engines are imported only once the arguments are checked, so --help and a mistake answer at once.
+
+
+def _parser(**kwargs) -> argparse.ArgumentParser:
+    """A command's parser. Options must be spelt in full: an abbreviation could come to mean another option when
+    one is added."""
+    return argparse.ArgumentParser(allow_abbrev=False, **kwargs)
+
+
+def _fail(exc: BaseException):
+    """End a run that failed: an ERROR: line and exit code 1. A message written for the user (a reader's or an
+    engine's own error, or a file problem) is shown as it is; any other error is saved to error.log and the line
+    says where, as the window does."""
+    from rstools import errorlog
+    from rstools.errors import user_errors
+    plain = str(exc) if isinstance(exc, user_errors()) else errorlog.file_problem(exc)
+    print("ERROR:", plain or errorlog.describe(exc))
+    sys.exit(1)
+
 
 def cli(argv):
-    from cwn_compare.engine import run
-    from cwn_compare.options import Options
-
-    ap = argparse.ArgumentParser(
+    ap = _parser(
         description="Compare two Carriage Working Notices. Other commands: " + ", ".join(COMMANDS)
         + " (e.g. TrainPlanningTools statspack --help).")
     g = ap.add_mutually_exclusive_group(required=True)
@@ -95,6 +113,12 @@ def cli(argv):
         if extra:
             ap.error(f"{', '.join(extra)} cannot be used with --original-folder: each pair is named after its CWNs "
                      "and every day is compared")
+        for label, folder in (("original", a.original_folder), ("updated", a.updated)):
+            if not os.path.isdir(folder):
+                ap.error(f"the {label} folder '{folder}' does not exist")
+        if os.path.normcase(os.path.abspath(a.original_folder)) == os.path.normcase(os.path.abspath(a.updated)):
+            ap.error("the original and updated folders are the same folder")
+    from cwn_compare.options import Options
     o = Options()
     unknown = [k for k in filter(None, (x.strip().upper() for x in a.exclude.split(","))) if k not in o.categories]
     if unknown:
@@ -128,13 +152,6 @@ def cli(argv):
             o.categories[k] = {"cwn": False, "show_old": False, "report": False}
     if o.mode == "batch":
         from cwn_compare.batch import pair_files, run_batch
-        for label, folder in (("original", o.original), ("updated", o.updated)):
-            if not os.path.isdir(folder):
-                print(f"ERROR: the {label} folder '{folder}' does not exist.")
-                sys.exit(1)
-        if os.path.normcase(os.path.abspath(o.original)) == os.path.normcase(os.path.abspath(o.updated)):
-            print("ERROR: the original and updated folders are the same folder.")
-            sys.exit(1)
         pairs, left, right = pair_files(o.original, o.updated)
         for x in left + right:
             print("Not paired:", x)
@@ -151,22 +168,19 @@ def cli(argv):
         try:
             run_batch(pairs, o, done)
         except Exception as exc:              # e.g. the output folder could not be made
-            from rstools import errorlog
-            print("ERROR:", errorlog.file_problem(exc) or exc)
-            sys.exit(1)
+            _fail(exc)
         sys.exit(1 if bad else 0)
+    from cwn_compare.engine import run
     try:
         res = run(o, log=print)
-    except Exception as exc:                 # readable messages from the CWN reader and engine
-        print("ERROR:", exc)
-        sys.exit(1)
+    except Exception as exc:                 # the CWN reader's and engine's own messages; anything else is logged
+        _fail(exc)
     print(res)
 
 
 def stationbook_cli(argv):
-    from rstools.stationbook import StationBookError, make_book, make_books, parse_station_list
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools stationbook",
-                                 description="Station Working Book (TRACS-RS layout) from an Attune XML")
+    ap = _parser(prog="TrainPlanningTools stationbook",
+                 description="Station Working Book (TRACS-RS layout) from an Attune XML")
     ap.add_argument("--xml", required=True, help="Attune diagram XML (preferred: with every day's unit diagrams) or "
                                                  "a VPT (no stock column)")
     ap.add_argument("--station", required=True, help="station name as in the XML, e.g. 'London Kings Cross'; "
@@ -176,13 +190,14 @@ def stationbook_cli(argv):
     ap.add_argument("--book-operator", default="TLGN", type=str.upper, choices=("TLGN", "SNGX", "GTR"),
                     help="whose trains the book has (by unit diagram depot) and its title: TLGN, SNGX or GTR "
                          "(all GTR trains). Default TLGN")
-    ap.add_argument("--operator", default="", help="title text instead of the book operator's, e.g. GTR(TLGN)")
+    ap.add_argument("--title-operator", "--operator", dest="operator", default="",
+                    help="title text instead of the book operator's, e.g. GTR(TLGN) (--operator is the older name)")
     ap.add_argument("--timetable", default="", help="for the title, e.g. Dec23 (default: from the XML)")
     ap.add_argument("--services", default="", help="for the title (default: from --book-operator, e.g. "
                                                    "'Thameslink and Great Northern services only')")
     ap.add_argument("--label", default="", help="sheet name before SX / SO / Su (default: station (operator))")
     ap.add_argument("--sheets", default="SX,SO,Su", help="day sheets, any of SX,SO,Su (or MO, TO ... for one day)")
-    ap.add_argument("--merge", "--merge-xml", nargs="+", default=[], metavar="FILE",
+    ap.add_argument("--merge", "--merge-xml", "--others", nargs="+", default=[], metavar="FILE",
                     help="other operators' files whose trains are merged into the book: Attune XML (preferred, "
                          "gives the stock), VPT, Network Rail CIF or Attune Single Train Report (F3) print "
                          "(.pdf / .docx)")
@@ -200,6 +215,7 @@ def stationbook_cli(argv):
         ap.error(f"--sheets: {'unknown ' + ', '.join(bad) if bad else 'none given'} (use any of "
                  f"{', '.join(dict.fromkeys([*DAY_GROUPS, *SINGLE_DAYS]))})")
     others = None if a.other_operators is None else [o.strip() for o in a.other_operators.split(",") if o.strip()]
+    from rstools.stationbook import StationBookError, make_book, make_books, parse_station_list
     entries = parse_station_list(a.station)
     if len(entries) > 1:
         extra = [f for f, v in (("--name", a.name), ("--label", a.label), ("--platforms", a.platforms)) if v]
@@ -207,12 +223,10 @@ def stationbook_cli(argv):
             ap.error(f"{', '.join(extra)} apply to one station: with several, give platforms in the list "
                      "('London Bridge [10-15]') and each book is named after its station")
         try:
-            results = make_books(a.xml, entries, a.out, a.operator, a.timetable, a.services,
-                                 [s.strip() for s in a.sheets.split(",") if s.strip()], log=print,
+            results = make_books(a.xml, entries, a.out, a.operator, a.timetable, a.services, sheets, log=print,
                                  merge_xml=a.merge, book_operator=a.book_operator, other_operators=others)
         except StationBookError as exc:
-            print("ERROR: " + str(exc))
-            sys.exit(1)
+            _fail(exc)
         for station, path, warnings, summary, error in results:
             print(f"{station}: " + (f"ERROR {error}" if error else f"{summary} -> {path}"))
             for w in warnings:
@@ -220,12 +234,10 @@ def stationbook_cli(argv):
         sys.exit(1 if any(r[4] for r in results) else 0)
     try:
         path, warnings, summary = make_book(a.xml, a.station, a.out, a.name, a.operator, a.timetable, a.services,
-                                            a.label, a.platforms, [s.strip() for s in a.sheets.split(",") if s.strip()],
-                                            log=print, merge_xml=a.merge, book_operator=a.book_operator,
-                                            other_operators=others)
+                                            a.label, a.platforms, sheets, log=print, merge_xml=a.merge,
+                                            book_operator=a.book_operator, other_operators=others)
     except StationBookError as exc:
-        print("ERROR: " + str(exc))
-        sys.exit(1)
+        _fail(exc)
     for w in warnings:
         print("WARNING:", w)
     print(summary)
@@ -244,9 +256,7 @@ def _local_out(ap, a):
 
 
 def reorder_cli(argv):
-    from cwn_compare.loader import LoadError
-    from cwn_compare.reorder import ReorderError, reorder_cwn
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools reorder",
+    ap = _parser(prog="TrainPlanningTools reorder",
                                  description="Save a copy of a multi-day CWN with each train's day variants in "
                                              "order (MO first ... FO, then SO, Su). Nothing else is changed.")
     ap.add_argument("cwn", help="the multi-day CWN")
@@ -262,14 +272,17 @@ def reorder_cli(argv):
     ap.add_argument("--name", default="", help="output name")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     a = _local_out(ap, ap.parse_args(argv))
+    from cwn_compare.loader import LoadError
+    from cwn_compare.reorder import MergeRules, ReorderError, reorder_cwn
     try:
         _reorder_flags(a)                                  # checked before the CWN is read
-        from cwn_compare.reorder import MergeRules
+    except ReorderError as exc:
+        ap.error(str(exc))
+    try:
         res = reorder_cwn(a.cwn, a.out, a.name, a.by_time, log=print, merge=a.merge,
                           rules=MergeRules(a.merge_diagrams, a.merge_berths, a.merge_berths and a.merge_berth_diagrams))
     except (ReorderError, LoadError) as exc:          # a damaged or non-CWN file: its reader's own message
-        print("ERROR: " + str(exc))
-        sys.exit(1)
+        _fail(exc)
     if res["trains"]:
         print(f"{res['trains']} train(s) on {res['tabs']} tab(s) had their day variants put in order.")
 
@@ -284,17 +297,17 @@ def _reorder_flags(a):
         raise ReorderError("--merge-diagrams and --merge-berths go with --merge: add --merge, or leave them out.")
 
 
+STATSPACK_OUTPUTS = ("days", "totals", "totals_days")     # rstools.statspack.engine.OUTPUTS (checked by a test)
+
+
 def statspack_cli(argv):
     from rstools.days import DAYS
-    from rstools.statspack.engine import (OUTPUTS, PackOptions, PlanInputs, StatsPackError, build_pack,
-                                          compare_packs, compare_plans, day_availability, load_plan, unit_reports,
-                                          write_pack)
 
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools statspack", description="Rolling stock stats pack")
+    ap = _parser(prog="TrainPlanningTools statspack", description="Rolling stock stats pack")
     ap.add_argument("--xml", help="Attune diagram XML")
-    ap.add_argument("--trent", help="TRENT unit diagram print (.docx): VehicleLayout29 (best), 23 (also the TLGN "
-                                    "print), 11 or 05; several separated by ';' (e.g. TLGN SX;SO;SU, or VL29;VL23 "
-                                    "for VL23's next-day links)")
+    ap.add_argument("--trent", help="TRENT VehicleLayout29 unit diagram print (.docx; other layouts are refused); "
+                                    "several separated by ';' (e.g. the SNGX and TLGN prints, or the LTP print and "
+                                    "a week's STP print)")
     ap.add_argument("--old-xml", help="original plan XML (compare two plans)")
     ap.add_argument("--old-trent", help="original plan TRENT print (compare two plans)")
     ap.add_argument("--old-pack", help="original stats pack (compare two packs)")
@@ -302,7 +315,7 @@ def statspack_cli(argv):
     ap.add_argument("--days", default=",".join(DAYS), help="e.g. MO,TO,WO (default: every day)")
     ap.add_argument("--operators", default="SNGX,TLGN", help="operators whose diagrams count (default: SNGX,TLGN)")
     ap.add_argument("--fleets", default="", help="comma-separated fleets (default: all)")
-    ap.add_argument("--output", choices=sorted(OUTPUTS), default="totals_days",
+    ap.add_argument("--output", choices=STATSPACK_OUTPUTS, default="totals_days",
                     help="totals_days: totals + every day (default); totals: totals only; days: a file per day")
     ap.add_argument("--name", default="", help="output name (default: made from the plan)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
@@ -380,19 +393,24 @@ def statspack_cli(argv):
     if a.per_day and not (a.unit_reports or capacity):
         ap.error("--per-day is used with --unit-reports or a capacity report")
     _statspack_combinations(ap, a, capacity)  # every mix of flags checked before any file is read
+    from rstools.statspack.engine import (PackOptions, PlanInputs, StatsPackError, build_pack, compare_packs,
+                                          compare_plans, day_availability, load_plan, unit_reports, write_pack)
+    codes = {c.strip().upper(): i for i, c in enumerate(DAYS)}
     try:
         window = _capacity_window(a)          # checked before the (slow) timetable is read
         _capacity_names(a)
+        try:
+            days = sorted({codes[c.strip().upper()] for c in a.days.split(",") if c.strip()})
+        except KeyError as exc:
+            raise StatsPackError(f"--days: unknown day {exc}; use {','.join(DAYS)}")
+    except StatsPackError as exc:
+        ap.error(str(exc))
+    try:
         from cwn_compare import __version__ as version
         if a.old_pack or a.new_pack:
             out, n = compare_packs(a.old_pack, a.new_pack, a.out, a.name, cmp, a.format)
             print(n, "difference(s):", out)
             return
-        codes = {c.strip().upper(): i for i, c in enumerate(DAYS)}
-        try:
-            days = sorted({codes[c.strip().upper()] for c in a.days.split(",") if c.strip()})
-        except KeyError as exc:
-            raise StatsPackError(f"Unknown day {exc}; use {','.join(DAYS)}")
         o = PackOptions(days=days, operators={x.strip().upper() for x in a.operators.split(",") if x.strip()},
                         fleets={x.strip() for x in a.fleets.split(",") if x.strip()} or None,
                         output=a.output, output_dir=a.out, output_name=a.name, compare=cmp, fmt=a.format,
@@ -442,8 +460,7 @@ def statspack_cli(argv):
         for p in paths:
             print("Saved:", p)
     except StatsPackError as exc:
-        print("ERROR:", exc)
-        sys.exit(1)
+        _fail(exc)
 
 
 def _statspack_combinations(ap, a, capacity: bool):
@@ -484,7 +501,7 @@ def _statspack_combinations(ap, a, capacity: bool):
         start, _sep, end = (part.strip() for part in a.between.partition("-"))
         if start and start == end:
             ap.error("--between: the two times are the same, so nothing can be in the window")
-    if a.flag_miles is not None and a.flag_miles < 0:
+    if a.flag_miles < 0:
         ap.error("--flag-miles must be 0 (off) or more")
     packs = bool(a.old_pack or a.new_pack)
     from rstools.days import DAYS
@@ -497,6 +514,14 @@ def _statspack_combinations(ap, a, capacity: bool):
                                           "with --mileage-period (every date of the period counts)"))
     if packs and (a.fleets or a.operators != "SNGX,TLGN"):
         ap.error("--operators and --fleets are not used when comparing two stats packs (they keep their own)")
+    if a.old_xml and not a.old_trent:                    # MED-22: before the new plan is read
+        ap.error("--old-xml goes with --old-trent (the original plan's TRENT print)")
+    if a.old_trent and not a.old_xml and not a.unit_reports:
+        ap.error("--old-trent goes with --old-xml (the original plan's Attune XML); only --unit-reports can compare "
+                 "with a TRENT print alone")
+    if not (a.old_pack or a.new_pack) and not a.trent:
+        ap.error("--trent (the TRENT unit diagram print) is needed, or compare two packs with --old-pack and "
+                 "--new-pack")
 
 
 def _capacity_names(a):
@@ -539,9 +564,7 @@ def _capacity_window(a):
 
 
 def timetable_cli(argv):
-    from rstools.timetable.engine import run
-
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools timetable", description="Timing Tools")
+    ap = _parser(prog="TrainPlanningTools timetable", description="Timing Tools")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--gtr", help="GTR timetable check workbook (compared with --nr)")
     g.add_argument("--prints", nargs="+", help="original train print(s), PDF or Word, or Attune VPT export(s) "
@@ -558,7 +581,7 @@ def timetable_cli(argv):
     ap.add_argument("--vs", nargs="+", help="updated train print(s) or train list")
     ap.add_argument("--vpt", metavar="VPT", help="with --s4-check: a VPT of the same timetable, whose running lines "
                                                  "settle clashes where only some lines are blocked")
-    ap.add_argument("--other-vpt", "--other", nargs="+", default=[], metavar="FILE", dest="other_vpt",
+    ap.add_argument("--other-vpt", "--other", "--others", nargs="+", default=[], metavar="FILE", dest="other_vpt",
                     help="with --s4-check: other operators' VPT(s) (preferred) or Attune Single Train Report (F3) "
                          "prints (.pdf / .docx), whose trains are checked too")
     ap.add_argument("--s4", nargs="+", default=[], help="Section 4 PDF(s): for --s4-check, or the original set "
@@ -599,10 +622,7 @@ def timetable_cli(argv):
     if a.vs and not (a.prints or a.lists):
         ap.error("--vs is used with --prints or --lists")
     if a.s4_check:
-        bad = _s4_files_problem(a)
-        if bad:                              # reported as before the section4 subcommand: ERROR, exit code 1
-            print("ERROR:", bad)
-            sys.exit(1)
+        _check_s4_files(ap, a.s4_check, a.s4, a.vpt, a.other_vpt, "--s4")
         _run_section4(a)
         return
     if a.s4_compare:
@@ -620,13 +640,12 @@ def timetable_cli(argv):
         ap.error("--nr is needed with --gtr, --vs with --prints / --lists, --check with --base-prints / "
                  "--base-list, and --vs-tpr with --tpr")
     from rstools.fsutil import output_folder
-    out = output_folder(a.out)
+    from rstools.timetable.engine import run
     try:
-        res = run(mode, first, second, out, a.name, a.format, log=print, passenger_only=a.passenger_only,
-                  highlight_pdfs=a.highlight_pdfs)
-    except Exception as exc:                 # readable messages from the readers and the engine
-        print("ERROR:", exc)
-        sys.exit(1)
+        res = run(mode, first, second, output_folder(a.out), a.name, a.format, log=print,
+                  passenger_only=a.passenger_only, highlight_pdfs=a.highlight_pdfs)
+    except Exception as exc:                 # the readers' and engine's own messages; anything else is logged
+        _fail(exc)
     for line in res.lines:
         print(line)
     print("Saved:", res.path)
@@ -634,7 +653,7 @@ def timetable_cli(argv):
 
 def section4_cli(argv):
     """`section4`: the Section 4 possession check of an Attune XML (the same check as `timetable --s4-check`)."""
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools section4",
+    ap = _parser(prog="TrainPlanningTools section4",
                                  description="Section 4 check: every train in a Section 4 possession window, with "
                                              "the clashes, the trains the remarks exempt and those not checked")
     ap.add_argument("--xml", required=True, help="the Attune XML to check")
@@ -642,50 +661,42 @@ def section4_cli(argv):
                     help="Network Rail Section 4 PDF(s) (default: the Section 4 rule set in use)")
     ap.add_argument("--vpt", metavar="VPT", help="a VPT of the same timetable, whose running lines settle clashes "
                                                  "where only some lines are blocked")
-    ap.add_argument("--other-vpt", "--other", nargs="+", default=[], metavar="FILE", dest="other_vpt",
+    ap.add_argument("--other-vpt", "--other", "--others", nargs="+", default=[], metavar="FILE", dest="other_vpt",
                     help="other operators' VPT(s) (preferred) or Attune Single Train Report (F3) prints "
                          "(.pdf / .docx), whose trains are checked too")
     ap.add_argument("--name", default="", help="output name (default chosen from the XML)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx", help="output format")
     a = _local_out(ap, ap.parse_args(argv))
-    not_pdf = [p for p in a.pdf if not p.lower().endswith(".pdf")]
-    if not_pdf:
-        ap.error("--pdf takes Section 4 PDF files: " + ", ".join(not_pdf))
-    for p in [a.xml] + a.pdf + ([a.vpt] if a.vpt else []) + a.other_vpt:
-        if not os.path.isfile(p):
-            ap.error(f"this file could not be found: {p}")
-    _check_vpts(ap, a)
+    _check_s4_files(ap, a.xml, a.pdf, a.vpt, a.other_vpt, "--pdf")
     a.s4_check, a.s4 = a.xml, a.pdf
     _run_section4(a)
+
+
+OTHER_PRINTS = (".pdf", ".docx", ".docm")      # an other operator's F3 print (an Attune VPT is the other kind)
 
 
 def _other_ok(path: str) -> bool:
     """An other operator's file for the Section 4 check: an Attune VPT export, or a train print (PDF / Word) -
     whether it is an Attune Single Train Report is checked when it is read."""
     from rstools.timetable.vpt import is_vpt
-    return os.path.isfile(path) and (is_vpt(path) or path.lower().endswith((".pdf", ".docx", ".docm")))
+    return os.path.isfile(path) and (is_vpt(path) or path.lower().endswith(OTHER_PRINTS))
 
 
-def _check_vpts(ap, a):
-    """--vpt must be an Attune VPT export, --other-vpt VPTs or F3 prints (checked before any large file is read)."""
-    from rstools.timetable.vpt import is_vpt
-    bad = [p for p in ([a.vpt] if a.vpt else []) if not (os.path.isfile(p) and is_vpt(p))]
-    bad += [p for p in a.other_vpt if not _other_ok(p)]
-    if bad:
-        ap.error("these are not Attune VPT exports (.vpt) or F3 prints (.pdf / .docx): " + ", ".join(bad))
-
-
-def _s4_files_problem(a) -> str:
-    """What is wrong with the Section 4 check's files ('' if nothing): checked before any of them is read."""
-    missing = [p for p in [a.s4_check] + a.s4 if not os.path.isfile(p)]
+def _check_s4_files(ap, xml: str, pdfs, vpt, others, pdf_flag: str):
+    """The Section 4 check's files, for `section4` and `timetable --s4-check` alike, checked before any is read:
+    each must exist, the Section 4 documents must be PDFs, --vpt a VPT export and --other-vpt VPTs or F3 prints.
+    A problem is a usage error (exit code 2)."""
+    missing = [p for p in [xml, *pdfs, *([vpt] if vpt else []), *others] if not os.path.isfile(p)]
     if missing:
-        return "These files could not be found:\n" + "\n".join(missing)
+        ap.error("these files could not be found: " + ", ".join(missing))
+    not_pdf = [p for p in pdfs if not p.lower().endswith(".pdf")]
+    if not_pdf:
+        ap.error(f"{pdf_flag} takes Section 4 PDF files: " + ", ".join(not_pdf))
     from rstools.timetable.vpt import is_vpt
-    bad = [p for p in ([a.vpt] if a.vpt else []) if not is_vpt(p)] + [p for p in a.other_vpt if not _other_ok(p)]
+    bad = [p for p in ([vpt] if vpt else []) if not is_vpt(p)] + [p for p in others if not _other_ok(p)]
     if bad:
-        return "These are not Attune VPT exports (.vpt) or F3 prints (.pdf / .docx):\n" + "\n".join(bad)
-    return ""
+        ap.error("these are not Attune VPT exports (.vpt) or F3 prints (.pdf / .docx / .docm): " + ", ".join(bad))
 
 
 def _section4_cli(a):
@@ -705,22 +716,17 @@ def _section4_cli(a):
 
 
 def _run_section4(a):
-    """The Section 4 check from a command: its own errors end the run with an ERROR line and exit code 1."""
-    from rstools.timetable.engine import TimetableRunError
-    from rstools.timetable.section4 import Section4Error
+    """The Section 4 check from a command: a failure ends the run with an ERROR line and exit code 1."""
     try:
         _section4_cli(a)
-    except (Section4Error, TimetableRunError) as exc:
-        print("ERROR:", exc)
-        sys.exit(1)
+    except Exception as exc:                 # the check's own messages; anything else is logged
+        _fail(exc)
 
 
 def berthing_cli(argv):
     from cwn_compare.options import PRESET_COLOURS
-    from rstools.berthing import engine
-    from rstools.berthing.xmlread import BerthingError
 
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools berthing", description="Berthing charts")
+    ap = _parser(prog="TrainPlanningTools berthing", description="Berthing charts")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--xml", nargs="+", help="make a chart: the LTP Attune XML, then optionally the STP XML "
                                             "(with --blank: the XML(s) to take the locations and dates from)")
@@ -738,9 +744,10 @@ def berthing_cli(argv):
     ap.add_argument("--layout", default="", help="the chart whose sheets, berths and notes the new chart follows "
                                                  "(default: the app's built-in layout)")
     ap.add_argument("--counts", action="store_true", help="add the unit counts of each siding location")
-    ap.add_argument("--operator", default="SNGX", type=str.upper, choices=["SNGX", "TLGN"],
-                    help="with --xml: SNGX (the built-in layout, default) or TLGN (a sheet for every place TLGN "
-                         "units berth overnight, made from the XML)")
+    ap.add_argument("--chart-operator", "--operator", dest="operator", default="SNGX", type=str.upper,
+                    choices=["SNGX", "TLGN"],
+                    help="with --xml or --blank: whose chart, SNGX (the built-in layout, default) or TLGN (a sheet for "
+                         "every place TLGN units berth overnight, made from the XML); --operator is the older name")
     ap.add_argument("--leave-out", nargs="+", default=[], metavar="LOCATION",
                     help="with --xml: sheets to leave off the chart (sheet names or TIPLOCs)")
     ap.add_argument("--add", nargs="+", default=[], metavar="LOCATION",
@@ -774,12 +781,13 @@ def berthing_cli(argv):
             ap.error(f"--layout cannot be used with --operator {a.operator}")
         if bool(a.date_from) != bool(a.date_to):
             ap.error("--from and --to go together")
+        from rstools.berthing import engine
+        from rstools.berthing.xmlread import BerthingError
         try:
             res = engine.blank(a.operator, a.layout, a.xml or [], a.out, a.name, a.issue, a.timetable, a.date_from,
                                a.date_to, a.leave_out, a.add, log=print, show_notes=not a.no_notes)
         except BerthingError as exc:
-            print("ERROR:", exc)
-            sys.exit(1)
+            _fail(exc)
         print(res.summary)
         for w in res.warnings:
             print("WARNING:", w)
@@ -804,24 +812,25 @@ def berthing_cli(argv):
         ap.error(f"--layout cannot be used with --operator {a.operator} (its chart is laid out from the XML)")
     named = {k.lower(): v for k, v in PRESET_COLOURS.items()}
     colour = named.get(a.colour.lower(), a.colour.lstrip("#")) if a.colour else ""
+    if colour and not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
+        ap.error(f"--colour: '{a.colour}' is not a colour: use a name ({', '.join(PRESET_COLOURS)}) or RRGGBB")
+    if a.chart and not (a.original and a.updated):
+        ap.error("--chart needs --original XML and --updated XML")
+    from rstools.berthing import engine
+    from rstools.berthing.xmlread import BerthingError
     try:
-        if colour and not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
-            raise BerthingError(f"'{a.colour}' is not a colour: use a name ({', '.join(PRESET_COLOURS)}) or RRGGBB.")
         if a.xml:
             res = engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
                                   operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
                                   show_notes=not a.no_notes)
         elif a.chart:
-            if not (a.original and a.updated):
-                raise BerthingError("--chart needs --original XML and --updated XML.")
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes)
         else:
             res = engine.compare_charts(a.compare[0], a.compare[1], colour or "FFFF00", a.out, a.name, log=print,
                                         counts=a.counts)
     except BerthingError as exc:
-        print("ERROR:", exc)
-        sys.exit(1)
+        _fail(exc)
     print(res.summary)
     for w in res.warnings:
         print("WARNING:", w)
@@ -831,12 +840,11 @@ def berthing_cli(argv):
 
 
 def workings_berthing_cli(argv):
-    from cwn_compare.workings_berthing import WorkingsError, add_berthing
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools workings-berthing",
+    ap = _parser(prog="TrainPlanningTools workings-berthing",
                                  description="Save a copy of platform workings (Victoria, London Bridge or "
                                              "Brighton) with each day's Berthing Arrangements made from its trains")
     ap.add_argument("--workings", required=True, help="the platform workings (.xlsx)")
-    ap.add_argument("--xml", nargs="*", default=[], help="optional Attune XML(s): gives the siding road each "
+    ap.add_argument("--xml", nargs="+", default=[], help="optional Attune XML(s): gives the siding road each "
                                                          "unit stands on")
     ap.add_argument("--others", nargs="+", default=[], metavar="FILE",
                     help="other operators' files (Attune XML, VPT or Network Rail CIF): their units berthed at the "
@@ -847,17 +855,16 @@ def workings_berthing_cli(argv):
     for path in [a.workings, *a.xml, *a.others]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
+    from cwn_compare.workings_berthing import WorkingsError, add_berthing
     try:
         res = add_berthing(a.workings, a.xml, a.out, a.name, log=print, others=a.others)
     except WorkingsError as exc:
-        print("ERROR:", exc)
-        sys.exit(1)
+        _fail(exc)
     print(res.summary)                          # add_berthing has logged where it saved
 
 
 def other_trains_cli(argv):
-    from cwn_compare.other_trains import OtherTrainsError, add_other_trains
-    ap = argparse.ArgumentParser(prog="TrainPlanningTools other-trains",
+    ap = _parser(prog="TrainPlanningTools other-trains",
                                  description="Save a copy of a CWN or platform workings with other operators' trains "
                                              "added in time order (grey italics, the operator code as the stock). "
                                              "The existing rows are not changed.")
@@ -870,11 +877,11 @@ def other_trains_cli(argv):
     for path in [a.file, *a.others]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
+    from cwn_compare.other_trains import OtherTrainsError, add_other_trains
     try:
         res = add_other_trains(a.file, a.others, a.out, a.name, log=print)
     except OtherTrainsError as exc:
-        print("ERROR:", exc)
-        sys.exit(1)
+        _fail(exc)
     print(res.summary)
     for w in res.warnings:
         print("WARNING:", w)
@@ -930,14 +937,9 @@ COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "ber
 
 
 def close_splash():
-    """Close the 'Starting...' picture the packaged exe shows while it unpacks (nothing to do from source). Helper
-    processes and later restarts started from here never show it again."""
-    try:
-        import pyi_splash  # type: ignore[import-not-found]
-        pyi_splash.close()
-    except Exception:                  # running from source, or already closed
-        pass
-    os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] = "1"
+    """Close the 'Starting...' picture the packaged exe shows while it unpacks (rstools.branding.close_splash)."""
+    from rstools.branding import close_splash as close
+    close()
 
 
 def main(argv):
@@ -949,16 +951,17 @@ def main(argv):
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "selftest": selftest_cli}
-    if first in runners:
-        runners[first](argv[1:])
-    elif argv and not argv[0].startswith("-"):
+    if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")
         sys.exit(2)
-    elif argv:
-        cli(argv)
-    else:
+    if not argv:
         _open_window()
+        return
+    try:
+        runners[first](argv[1:]) if first in runners else cli(argv)
+    except Exception as exc:          # an error no command expected: saved to error.log, ERROR: line, exit code 1
+        _fail(exc)
 
 
 def _open_window():

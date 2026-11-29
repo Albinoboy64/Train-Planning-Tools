@@ -1,0 +1,248 @@
+"""The command line's contract (synthetic data only; no file here is ever read): exit code 2 for a command given
+wrongly, before any input is read; 1 with an ERROR: line for a run that fails, an unexpected error also saved to
+error.log; options spelt in full; --help without loading the engines; --out on a network drive refused by every
+command; the other names of the options that differ between commands (TEST-23, MED-22, LOW-81, LOW-82, LOW-90,
+LOW-91, IMP-13, IMP-24)."""
+import contextlib
+import io
+import os
+import subprocess
+import sys
+
+import pytest
+
+import TrainPlanningTools as T
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _run(argv):
+    """(exit code or None, stdout, stderr) of one command."""
+    out, err, code = io.StringIO(), io.StringIO(), None
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            T.main(argv)
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.fixture
+def no_reads(monkeypatch):
+    """Any input read fails the test: a refusal must come first."""
+    def read(*_a, **_k):
+        raise AssertionError("an input was read")
+    for target in ("rstools.statspack.engine.load_plan", "rstools.statspack.engine.compare_packs",
+                   "cwn_compare.engine.run", "cwn_compare.batch.run_batch", "rstools.timetable.section4.run_check",
+                   "rstools.timetable.engine.run", "rstools.berthing.engine.generate",
+                   "rstools.berthing.engine.add_round", "rstools.berthing.engine.compare_charts",
+                   "cwn_compare.reorder.reorder_cwn", "rstools.stationbook.make_book"):
+        monkeypatch.setattr(target, read)
+
+
+# --------------------------------------------------------------------------- #
+# MED-22: the original plan's XML and TRENT print go together, checked before the new plan is read
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("extra, says", [
+    (["--old-xml", "old.xml"], "--old-xml goes with --old-trent"),
+    (["--old-trent", "old.docx"], "--old-trent goes with --old-xml"),
+    (["--old-trent", "old.docx", "--capacity-group", "1A"], "--old-trent goes with --old-xml"),
+])
+def test_statspack_original_plan_pair_is_checked_first(extra, says, no_reads):
+    code, _out, err = _run(["statspack", "--xml", "new.xml", "--trent", "new.docx", *extra])
+    assert code == 2 and says in err, err
+
+
+def test_statspack_unit_reports_may_compare_with_a_trent_print_alone(monkeypatch):
+    seen = []
+    monkeypatch.setattr("rstools.statspack.engine.load_plan", lambda inputs, *a, **k: seen.append(inputs) or
+                        (_ for _ in ()).throw(RuntimeError("stop here")))
+    monkeypatch.setattr("rstools.errorlog.write", lambda text: "")
+    code, out, err = _run(["statspack", "--trent", "new.docx", "--old-trent", "old.docx", "--unit-reports", "washes"])
+    assert code == 1 and "error:" not in err and len(seen) == 1, (out, err)     # got past the checks
+
+
+# --------------------------------------------------------------------------- #
+# LOW-81, LOW-90: every option mistake is a usage error (exit code 2) on stderr, before any input is read
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("argv, says", [
+    (["reorder", "a.xlsx", "--merge-diagrams"], "go with --merge"),
+    (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--days", "MO,XX"], "unknown day"),
+    (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--between", "07:00-10:00", "--at", "X"],
+     "are for a capacity report"),
+    (["statspack", "--xml", "a.xml"], "--trent (the TRENT unit diagram print) is needed"),
+    (["berthing", "--compare", "a.xlsx", "b.xlsx", "--colour", "Plaid"], "is not a colour"),
+    (["berthing", "--chart", "c.xlsx", "--original", "a.xml"], "--chart needs --original XML and --updated XML"),
+    (["timetable", "--s4-check", "missing.xml"], "could not be found"),
+    (["--original-folder", "nowhere", "--updated", "nowhere either"], "does not exist"),
+    (["--original", "a.xlsx", "--updated", "b.xlsx", "--acw"], "unrecognized arguments: --acw"),    # in full
+    (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--capacity-gr", "1A"], "unrecognized arguments"),
+    (["workings-berthing", "--workings", "w.xlsx", "--xml"], "expected at least one argument"),
+    (["nonsense"], "unknown command"),
+])
+def test_option_mistakes_are_usage_errors(argv, says, no_reads):
+    code, out, err = _run(argv)
+    assert code == 2 and says in err and "ERROR:" not in out, (code, out, err)
+
+
+def test_section4_documents_must_be_pdfs_in_both_forms(tmp_path, no_reads):
+    """LOW-90: `timetable --s4-check` checks its files as `section4` does (it accepted a Word file as --s4)."""
+    xml, doc = tmp_path / "plan.xml", tmp_path / "s4.docx"
+    xml.write_text("<x/>")
+    doc.write_text("not a PDF")
+    for argv in (["timetable", "--s4-check", str(xml), "--s4", str(doc)], ["section4", "--xml", str(xml), "--pdf",
+                                                                           str(doc)]):
+        code, _out, err = _run(argv + ["--out", str(tmp_path)])
+        assert code == 2 and "takes Section 4 PDF files" in err, (argv, err)
+
+
+def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
+    """LOW-90: a .docm F3 print is accepted as --other-vpt, and the message says so."""
+    xml, docm, bad = tmp_path / "plan.xml", tmp_path / "f3.docm", tmp_path / "f3.txt"
+    for p in (xml, docm, bad):
+        p.write_text("x")
+    seen = []
+    monkeypatch.setattr(T, "_run_section4", lambda a: seen.append(a.other_vpt))
+    assert _run(["section4", "--xml", str(xml), "--other-vpt", str(docm), "--out", str(tmp_path)])[0] is None
+    assert seen == [[str(docm)]]
+    code, _out, err = _run(["section4", "--xml", str(xml), "--other-vpt", str(bad), "--out", str(tmp_path)])
+    assert code == 2 and ".docm" in err
+
+
+@pytest.mark.parametrize("argv", [
+    ["--original", "a.xlsx", "--updated", "b.xlsx"],
+    ["--original-folder", "a", "--updated", "b"],
+    ["stationbook", "--xml", "a.xml", "--station", "Alpha"],
+    ["reorder", "a.xlsx"],
+    ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
+    ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
+    ["section4", "--xml", "a.xml"],
+    ["berthing", "--xml", "a.xml"],
+    ["workings-berthing", "--workings", "w.xlsx"],
+    ["other-trains", "--file", "f.xlsx", "--others", "o.cif"],
+])
+def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
+    from rstools.fsutil import NETWORK_REFUSED
+    code, _out, err = _run(argv + ["--out", r"\\server\share\plans"])
+    assert code == 2 and NETWORK_REFUSED.split(".")[0] in err, err
+
+
+def test_every_command_with_files_takes_out():
+    """The list above covers every command that saves a file (selftest saves none)."""
+    assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "statspack", "timetable", "section4",
+                                              "berthing", "workings-berthing", "other-trains"}
+
+
+# --------------------------------------------------------------------------- #
+# LOW-82: a run that fails: ERROR: and exit code 1; an unexpected error is also saved to error.log
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def log(monkeypatch, tmp_path):
+    path = tmp_path / "error.log"
+    monkeypatch.setattr("rstools.errorlog.log_path", lambda: str(path))
+    return path
+
+
+def test_an_unexpected_error_in_a_run_goes_in_error_log(monkeypatch, log, tmp_path):
+    def boom(*_a, **_k):
+        raise RuntimeError("something nobody expected")
+    monkeypatch.setattr("cwn_compare.engine.run", boom)
+    code, out, _err = _run(["--original", "a.xlsx", "--updated", "b.xlsx", "--out", str(tmp_path)])
+    assert code == 1 and out.startswith("ERROR: Unexpected error: something nobody expected")
+    assert str(log) in out
+    text = log.read_text(encoding="utf-8")
+    assert "RuntimeError: something nobody expected" in text and "Traceback" in text
+
+
+def test_an_unexpected_error_outside_a_run_goes_in_error_log(monkeypatch, log):
+    def boom(argv):
+        raise KeyError("no such thing")
+    monkeypatch.setattr(T, "other_trains_cli", boom)
+    code, out, _err = _run(["other-trains"])
+    assert code == 1 and out.startswith("ERROR: Unexpected error:") and "KeyError" in log.read_text(encoding="utf-8")
+
+
+def test_an_explained_error_is_shown_as_it_is_and_not_logged(monkeypatch, log, tmp_path):
+    from cwn_compare.engine import RunError
+
+    def explained(*_a, **_k):
+        raise RunError("The two files selected are the same file.")
+    monkeypatch.setattr("cwn_compare.engine.run", explained)
+    code, out, _err = _run(["--original", "a.xlsx", "--updated", "b.xlsx", "--out", str(tmp_path)])
+    assert (code, out) == (1, "ERROR: The two files selected are the same file.\n")
+    assert not log.exists()
+
+
+def test_a_locked_file_is_a_file_problem_not_unexpected(monkeypatch, log, tmp_path):
+    def locked(*_a, **_k):
+        raise PermissionError(13, "Permission denied", str(tmp_path / "out.xlsx"))
+    monkeypatch.setattr("cwn_compare.engine.run", locked)
+    code, out, _err = _run(["--original", "a.xlsx", "--updated", "b.xlsx", "--out", str(tmp_path)])
+    assert code == 1 and out.startswith("ERROR: ") and "Unexpected" not in out and not log.exists()
+
+
+# --------------------------------------------------------------------------- #
+# IMP-13: --help and a usage error answer without loading the engines
+# --------------------------------------------------------------------------- #
+ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstools.timetable.engine",
+           "rstools.stationbook", "rstools.berthing.engine", "cwn_compare.reorder", "cwn_compare.workings_berthing",
+           "cwn_compare.other_trains", "tkinter")
+
+
+@pytest.mark.parametrize("argv", [["--help"], ["statspack", "--help"], ["timetable", "--help"],
+                                  ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
+                                  ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
+                                  ["--original", "a.xlsx"]])
+def test_help_loads_no_engine(argv):
+    code = ("import sys, io, contextlib, TrainPlanningTools as T\n"
+            "with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):\n"
+            "    try:\n        T.main(sys.argv[1:])\n    except SystemExit:\n        pass\n"
+            f"print(','.join(m for m in {ENGINES!r} if m in sys.modules))")
+    res = subprocess.run([sys.executable, "-c", code, *argv], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0 and res.stdout.strip() == "", (res.stdout, res.stderr)
+
+
+def test_statspack_output_choices_match_the_engine():
+    from rstools.statspack.engine import OUTPUTS
+    assert T.STATSPACK_OUTPUTS == tuple(sorted(OUTPUTS))
+
+
+# --------------------------------------------------------------------------- #
+# IMP-24: the other names of options that differ between commands
+# --------------------------------------------------------------------------- #
+def test_other_names_of_the_operator_and_others_options(monkeypatch, tmp_path):
+    seen: dict = {}
+    monkeypatch.setattr("rstools.stationbook.make_book",
+                        lambda *a, **k: seen.setdefault("book", []).append((a[4], k["merge_xml"])) or ("p", [], "s"))
+    for flag in ("--operator", "--title-operator"):
+        for others in ("--merge", "--merge-xml", "--others"):
+            assert _run(["stationbook", "--xml", "a.xml", "--station", "Alpha", flag, "GTR(TLGN)", others, "o.xml",
+                         "--out", str(tmp_path)])[0] is None
+    assert seen["book"] == [("GTR(TLGN)", ["o.xml"])] * 6
+
+    class Res:
+        summary, warnings, chart, report = "", [], "c.xlsx", ""
+    monkeypatch.setattr("rstools.berthing.engine.generate",
+                        lambda *a, **k: seen.setdefault("chart", []).append(k["operator"]) or Res())
+    for flag in ("--operator", "--chart-operator"):
+        assert _run(["berthing", "--xml", "a.xml", flag, "tlgn", "--out", str(tmp_path)])[0] is None
+    assert seen["chart"] == ["TLGN", "TLGN"]
+
+    monkeypatch.setattr(T, "_check_s4_files", lambda *a: None)
+    monkeypatch.setattr(T, "_run_section4", lambda a: seen.setdefault("s4", []).append(a.other_vpt))
+    for cmd in (["section4", "--xml", "a.xml"], ["timetable", "--s4-check", "a.xml"]):
+        for flag in ("--other-vpt", "--other", "--others"):
+            assert _run(cmd + [flag, "x.vpt", "--out", str(tmp_path)])[0] is None
+    assert seen["s4"] == [["x.vpt"]] * 6
+
+
+# --------------------------------------------------------------------------- #
+# LOW-91: one way to close the exe's start-up picture
+# --------------------------------------------------------------------------- #
+def test_one_close_splash(monkeypatch):
+    from cwn_compare import gui
+    from rstools import branding
+    assert not hasattr(gui, "_close_splash")
+    monkeypatch.delenv("PYINSTALLER_SUPPRESS_SPLASH_SCREEN", raising=False)
+    T.close_splash()
+    assert os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] == "1" and branding.close_splash

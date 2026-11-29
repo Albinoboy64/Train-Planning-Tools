@@ -693,12 +693,12 @@ def test_between_flag_is_checked_before_reading():
                        (["--capacity-from", "Brighton", "--capacity-to", "Victoria", "--between", "07:00-10:00",
                          "--at", "Brighton"], "Leave out --at")):
         out, code = io.StringIO(), None
-        with contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             try:
                 cli.statspack_cli(base + args)
             except SystemExit as exc:
                 code = exc.code
-        assert code == 1 and says in out.getvalue(), (args, code, out.getvalue())
+        assert code == 2 and says in out.getvalue(), (args, code, out.getvalue())      # a usage error
 
 
 def test_window_times_stop_at_24_00():
@@ -778,13 +778,14 @@ def test_every_between_at_direction_combination():
         else:
             expect = ""                                         # valid: fails later, on the missing XML
         out, code = io.StringIO(), None
-        with contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             try:
                 cli.statspack_cli(["--xml", "missing.xml", "--trent", "missing.docx"] + r + b + at + d)
             except SystemExit as exc:
                 code = exc.code
-        text = out.getvalue()
-        assert code == 1, (rk, bk, ak, dk, text)
+        text = out.getvalue().split("error:")[-1]              # the message, without the usage line
+        usage = expect or rk == "corridor"                      # 'BML' is not a known corridor: refused up front
+        assert code == (2 if usage else 1), (rk, bk, ak, dk, text)      # a usage error; a valid one fails reading
         if expect:
             assert expect in text, (rk, bk, ak, dk, text)
         else:

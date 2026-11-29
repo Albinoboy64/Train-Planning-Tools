@@ -159,7 +159,7 @@ Passenger trains (classes 1, 2 and 9) show public times as `HH MM`; other trains
 
 **The best input data.** One **Attune diagram XML export of the timetable, including the unit diagrams for every day the book covers** (Monday to Sunday for SX, SO and Su sheets). It holds everything the book needs: every train's times, public times, platforms and stops, and the unit diagrams - which units work each train (front to rear), the train each unit arrives on, where trains attach and divide, and where units stable. Export it from the same plan as the book, with **all operators' trains** you want shown (e.g. EMR at Bedford). The app warns if a day's unit diagrams are missing (the stock and inward workings are blank on those days). Seats and coach counts (for *the front 5 coaches*) come from the fleet data. Locations are named as in the XML; TRACS-RS uses its own location names (e.g. *Selhurst TRSMD* where Attune has *Selhurst T&R.S.M.D*, and sometimes a TIPLOC such as *STWTBS*), so names can differ slightly from older books.
 
-Command line: `stationbook --xml PLAN.xml --station "London Kings Cross" [--platforms 10-15] [--book-operator TLGN|SNGX|GTR] [--operator "title text"] [--timetable Dec23] [--services "..."] [--label "..."] [--sheets SX,SO,Su] [--merge OTHER.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]`.
+Command line: `stationbook --xml PLAN.xml --station "London Kings Cross" [--platforms 10-15] [--book-operator TLGN|SNGX|GTR] [--title-operator "title text"] [--timetable Dec23] [--services "..."] [--label "..."] [--sheets SX,SO,Su] [--merge OTHER.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]`.
 
 ### Berthing charts
 
@@ -417,7 +417,7 @@ Choose the **Task** at the top (the list is grouped: *Timetable checks*, *Train 
                          --format xlsx
   ```
 
-  This saves *S4 check DEC26.xlsx* in that folder and prints a summary (trains in a possession window, clashes, how many the remarks lifted, trains not checked). `--format` takes `xlsx` (default), `pdf` or `docx`; `--out` must be a folder on this PC (default Downloads); `--name` defaults to a name taken from the XML. Missing files, a `--pdf` that is not a PDF and a `--vpt` / `--other-vpt` that is not an Attune VPT are reported straight away (exit code 2) before any file is read; a file that cannot be read stops the run with `ERROR:` (exit code 1). The older form `timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt ...]` still works.
+  This saves *S4 check DEC26.xlsx* in that folder and prints a summary (trains in a possession window, clashes, how many the remarks lifted, trains not checked). `--format` takes `xlsx` (default), `pdf` or `docx`; `--out` must be a folder on this PC (default Downloads); `--name` defaults to a name taken from the XML. Missing files, a `--pdf` that is not a PDF and a `--vpt` / `--other-vpt` that is not an Attune VPT are reported straight away (exit code 2) before any file is read, by both forms of the check; a file that cannot be read stops the run with `ERROR:` (exit code 1). The older form `timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt ...]` still works.
 * Without a VPT, the XML has no running lines, so each clash says **Every line blocked** or **Some lines: check the line used**. Where only the Down (or Up) line is blocked, a train is taken as Down when it reaches the first-named place first, and trains the other way are left out. Midweek possessions available only some weeks show it (e.g. *8 weeks a year*).
 
 ## Saved settings, notifications and help
@@ -508,6 +508,13 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.24** - A clearer command line
+* **Exit codes you can rely on**: a command given wrongly (options that do not go together, a missing input file or folder, a colour that is not a colour, an unknown day or corridor) now always exits with code 2 and an `error:` line, before any file is read; a run that fails exits with 1 and an `ERROR:` line. Some of these mistakes used to exit with 1. An error the app did not expect is now saved to `error.log`, and the `ERROR:` line says where.
+* **Running the exe from a script**: the *Command line* section now explains how to wait for the windowed exe and capture what it prints (`start /wait "" TrainPlanningTools.exe ... > run.txt 2>&1`).
+* `statspack --old-xml` without `--old-trent` (and the other way round) is refused at once, not after the new plan has been read. `timetable --s4-check` now checks its files as `section4` does (a `--s4` that is not a PDF is refused), and a `.docm` F3 print is accepted by both.
+* Options must be spelt in full (an abbreviation such as `--acw` for `--acwn` is refused, as it could come to mean another option). New other names, the old ones still work: `stationbook --title-operator` (for `--operator`) and `--others` (for `--merge`), `berthing --chart-operator` (for `--operator`), and `--others` for `section4` / `timetable --other-vpt`.
+* `--help` and option mistakes answer straight away, without loading the comparison engines. The `--trent` help no longer says VehicleLayout23, 11 and 05 prints are read (only VehicleLayout29 is used).
 
 **3.42.23** - A PDF read stopped when the window closes
 * Closing the window just as a track diagram or Section 4 PDF starts to be read now ends that read at once. On Windows the reader could carry on in the background until the read timed out.
@@ -659,16 +666,17 @@ TrainPlanningTools.exe timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [.
                [--highlight-pdfs]                                     (also save the PDFs with the changes marked)
 TrainPlanningTools.exe section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt|F3.pdf ...]
                [--out FOLDER] [--name NAME] [--format xlsx|pdf|docx]                   (Section 4 check)
+               (--other and --others are other names for --other-vpt; --operator for berthing's --chart-operator)
 TrainPlanningTools.exe timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...]           (the same, older form)
 TrainPlanningTools.exe stationbook --xml PLAN.xml --station "London Kings Cross" [--book-operator TLGN|SNGX|GTR]
-               [--platforms 10-15] [--sheets SX,SO,Su] [--label NAME] [--operator TITLE] [--timetable Dec26]
+               [--platforms 10-15] [--sheets SX,SO,Su] [--label NAME] [--title-operator TITLE] [--timetable Dec26]
                [--services TEXT] [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
-               (--merge-xml is another name for --merge)
+               (--merge-xml and --others are other names for --merge; --operator for --title-operator)
 TrainPlanningTools.exe stationbook --xml PLAN.xml --station "Cambridge; London Bridge [10-15]"   (a book each, on several cores)
 TrainPlanningTools.exe berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--no-notes] [--issue "Proof 2"]
-               [--operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
+               [--chart-operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
                [--name NAME] [--out FOLDER]                                         (make a berthing chart)
-TrainPlanningTools.exe berthing --blank [--xml LTP.xml] [--operator SNGX|TLGN] [--add LOCATION ...]
+TrainPlanningTools.exe berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
                [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)
 TrainPlanningTools.exe berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"|RRGGBB]
                [--issue "Proof 3"] [--counts]                                        (add a round of changes)
@@ -679,7 +687,18 @@ TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx 
 TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop)
 ```
 
-Option combinations that would be ignored are refused before any file is read (for example `--acwn` with `--highlight-only`, an unknown `--exclude` category or `--unit-reports` name, `--capacity-group` with `--capacity-corridor`, `berthing --compare` with `--layout`, `--old-pack` with `--xml` or `--old-xml`, `--nr` without `--gtr`, an unknown `--sheets` day, `--name` with several stations or with `--original-folder`), so a script never silently gets a different output from the one asked for. A capacity report's group or corridor is checked against the list before the plan is read. A run that fails exits with code 1 and an `ERROR:` line.
+Option combinations that would be ignored are refused before any file is read (for example `--acwn` with `--highlight-only`, an unknown `--exclude` category or `--unit-reports` name, `--capacity-group` with `--capacity-corridor`, `berthing --compare` with `--layout`, `--old-pack` with `--xml` or `--old-xml`, `--nr` without `--gtr`, an unknown `--sheets` day, `--name` with several stations or with `--original-folder`), so a script never silently gets a different output from the one asked for. A capacity report's group or corridor is checked against the list before the plan is read. Options must be spelt in full (an abbreviation such as `--orig` is refused).
+
+**Exit codes:** `0` the run finished; `1` the run failed, with an `ERROR:` line saying why (an error the app did not expect is also saved to `error.log` in `TrainPlanningTools-data`, and the line says so); `2` the command was given wrongly (an unknown option, options that do not go together, a missing input file or folder, a `--colour` that is not a colour, an `--out` folder that does not exist or is on a network drive), with a usage line and `error:` on the error output, before any file is read.
+
+**Running the exe from a script or a command prompt:** `TrainPlanningTools.exe` is a windowed app with no console of its own, so what it prints is not shown in the command prompt, and a command typed at the prompt does not wait for it (`%ERRORLEVEL%` is not its exit code). Start it with `start /wait` and send what it prints to a file:
+
+```
+start /wait "" TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --out C:\Planning > run.txt 2>&1
+echo %ERRORLEVEL%
+```
+
+In PowerShell: `$p = Start-Process TrainPlanningTools.exe -ArgumentList 'statspack','--xml','PLAN.xml','--trent','VL29.docx' -Wait -PassThru -RedirectStandardOutput run.txt -RedirectStandardError err.txt; $p.ExitCode`. The summary, `WARNING:` and `ERROR:` lines are then in `run.txt` (usage errors and `--help` on the error output: `err.txt`, or `run.txt` with `2>&1`). Inside a `.bat` script, a windowed app is waited for even without `start /wait`.
 
 ## For developers
 

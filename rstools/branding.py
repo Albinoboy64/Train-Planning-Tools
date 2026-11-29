@@ -84,3 +84,15 @@ def settings_dir() -> str:
                     pass
             _chosen[portable] = _appdata_dir()
     return _chosen[portable]
+
+
+def close_splash() -> None:
+    """Close the 'Starting...' picture the packaged exe shows while it unpacks (nothing to do from source), for the
+    window once it is shown and for a command before it runs. Helper processes and later restarts started from here
+    never show it again."""
+    try:
+        import pyi_splash  # type: ignore[import-not-found]
+        pyi_splash.close()
+    except Exception:                  # running from source, or already closed
+        pass
+    os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] = "1"

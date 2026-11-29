@@ -294,7 +294,7 @@ def _reorder(monkeypatch, *flags):
     monkeypatch.setattr("cwn_compare.reorder.reorder_cwn",
                         lambda path, out, name, by_time, **kw: seen.append(kw) or {"trains": 0})
     out, code = io.StringIO(), None
-    with contextlib.redirect_stdout(out):
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         try:
             cli.reorder_cli(["missing.xlsx", *flags])               # the file need not exist: flags are checked first
         except SystemExit as exc:
@@ -316,7 +316,7 @@ def test_every_reorder_flag_combination(monkeypatch):
             assert seen[0]["rules"] == MergeRules(diagrams, berths, berths and berth_diagrams)
         else:
             invalid += 1
-            assert code == 1 and seen == [] and text.startswith("ERROR: --merge-"), (flags, text)
+            assert code == 2 and seen == [] and "error: --merge-" in text, (flags, text)     # a usage error
             wanted = "--merge-berths" if combo[3] and not combo[2] else "go with --merge"
             assert wanted in text, (flags, text)
     assert (valid, invalid) == (7, 9)

@@ -282,7 +282,7 @@ def test_batch_with_a_missing_or_repeated_folder_says_so(capsys, tmp_path):
                        (["--original-folder", str(tmp_path), "--updated", str(tmp_path)], "the same folder")):
         with pytest.raises(SystemExit) as exc:
             T.main(argv)
-        assert exc.value.code == 1 and says in capsys.readouterr().out
+        assert exc.value.code == 2 and says in capsys.readouterr().err     # a usage error, before anything is read
 
 
 @pytest.mark.parametrize("argv, msg", [

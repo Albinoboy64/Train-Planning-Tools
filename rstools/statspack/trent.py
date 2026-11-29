@@ -1,4 +1,5 @@
-"""Reader for the TRENT unit diagram prints (Word .docx). Four layouts of the same diagrams are read:
+"""Reader for the TRENT unit diagram prints (Word .docx). Four layouts of the same diagrams are recognised and
+parsed, but the stats pack uses VehicleLayout29 only: engine._read_trents refuses the others with FORMAT_HELP.
 
 * VehicleLayout29 - TIPLOCs, full headcodes, LTP / STP, platforms and miles (the most complete);
 * VehicleLayout23 (also the TLGN unit diagram print) - station names, four-character headcodes, a running
