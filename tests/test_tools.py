@@ -1182,9 +1182,6 @@ def test_idle_window_runs_no_fast_timers(monkeypatch):
             app._on_close(ask=False)
 
 
-@__import__("pytest").mark.xfail(sys.platform == "win32", strict=True,
-                                 reason="LOW-138: with Windows fonts, Stats Pack 'seats' and Live View are ~28 px too "
-                                        "tall for 1366 x 768 (Batch 9)")
 def test_every_tab_and_mode_fits_a_small_screen(tmp_path, monkeypatch):
     """On a 1366 x 768 laptop, with the window filling the screen, no tab or mode needs a scrollbar."""
     import pytest

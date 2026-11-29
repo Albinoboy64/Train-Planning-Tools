@@ -128,8 +128,24 @@ class Tooltip:
         self.delay = delay or self.DELAY_MS
         widget.bind("<Enter>", self._schedule, add="+")
         widget.bind("<Leave>", self.hide, add="+")
-        widget.bind("<ButtonPress>", self.hide, add="+")
+        widget.bind("<ButtonPress>", self._pressed, add="+")
         widget.bind("<Destroy>", self.hide, add="+")       # no pending tip left to fire after the widget goes
+        widget.bind("<FocusIn>", self._focused, add="+")   # reached with Tab: the same help as for the mouse
+        widget.bind("<FocusOut>", self.hide, add="+")
+
+    _press_at = -1e9
+
+    def _pressed(self, _e=None):
+        self._press_at = time.monotonic()
+        self.hide()
+
+    def _focused(self, event=None):
+        """Keyboard focus came to the widget itself (not a click, which hides the tip): show it after the delay."""
+        if event is not None and getattr(event, "widget", self.widget) is not self.widget:
+            return
+        if time.monotonic() - self._press_at < 0.5:        # focus from a click: no tip
+            return
+        self._schedule()
 
     def _schedule(self, _e=None):
         self._cancel()
@@ -271,6 +287,30 @@ class QueuePump:
         except tk.TclError:                    # the window is closing
             self._after = None
 
+    TELL_EVERY_S = 60.0                    # a handler failing again and again is said once a minute at most
+
+    def _tell_failure(self, where: str):
+        """Say (after this tick, never inside it) that something went wrong and where the details are, so a
+        failure is not silent; the app carries on."""
+        now = time.monotonic()
+        if now - getattr(self, "_told", -1e9) < self.TELL_EVERY_S:
+            return
+        self._told = now
+
+        def tell():
+            from tkinter import messagebox
+            from rstools.branding import APP_NAME
+            try:
+                messagebox.showwarning(APP_NAME, "Something went wrong - the app carries on."
+                                       + (f"\n\nThe details were saved to:\n{where}" if where else ""),
+                                       parent=self.root)
+            except tk.TclError:
+                pass
+        try:
+            self.root.after_idle(tell)
+        except tk.TclError:
+            pass
+
     def _tick(self):
         self._after = None
         self._schedule(self.FAST_MS)           # before the handlers: one may open a message box (a nested event
@@ -289,7 +329,7 @@ class QueuePump:
                 except Exception:              # one tab's failure must not stop the others being read
                     import traceback
                     from rstools import errorlog
-                    errorlog.write(traceback.format_exc())
+                    self._tell_failure(errorlog.write(traceback.format_exc()))
                 finally:
                     handling.discard(id(q))
             try:

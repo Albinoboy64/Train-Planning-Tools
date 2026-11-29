@@ -212,6 +212,8 @@ class App(tk.Tk):
             theme.set_compact(self, True)
             self._head.configure(padding=(12, 2, 12, 0))
             self.live_tab.notes.configure(height=3)
+            self.live_tab.listv.configure(height=4)            # Live View fits a 1366 x 768 laptop (LOW-138)
+            self.live_tab.detail.configure(height=4)
         self._set_minsize()
         self._fit_to_screen()
         pages = (None, self.stats_page, self.tt_page, self.live_page)
@@ -1601,8 +1603,7 @@ class App(tk.Tk):
         self.berth_places_lbl.configure(text="Locations: " + (", ".join(parts) if parts else "the default"))
 
     def _choose_locations(self):
-        from rstools.berthing import auto, engine
-        from rstools.berthing.locations_dialog import LocationsDialog
+        from rstools.berthing import engine
         from rstools.berthing.xmlread import BerthingError
         op = self.berth_operator.get()
         mode = self.mode.get() if self.mode.get() in LAYOUT_ROW else "berth_make"
@@ -1610,15 +1611,28 @@ class App(tk.Tk):
         at = LAYOUT_ROW[mode]
         xmls = [p for p in files[:at] if p and os.path.isfile(p)]
         layout = files[at] if op == "SNGX" and files[at] and os.path.isfile(files[at]) else ""
-        self.configure(cursor="watch")          # a chart chosen as the layout is read first (a moment)
-        self.update_idletasks()
-        try:
-            sheets = engine.layout_sheets(layout, op)
-        except BerthingError as exc:
-            messagebox.showwarning(APP_NAME, str(exc), parent=self)
+        self.configure(cursor="watch")          # a chart chosen as the layout is read first, on a helper thread
+        self.berth_places_btn.state(["disabled"])
+
+        def work():
+            try:
+                self.q.put(("berth_layout", op, xmls, layout, engine.layout_sheets(layout, op), ""))
+            except BerthingError as exc:
+                self.q.put(("berth_layout", op, xmls, layout, None, str(exc)))
+            except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+                from rstools import errorlog
+                self.q.put(("berth_layout", op, xmls, layout, None, errorlog.describe(exc)))
+        self.pump.start(work)
+
+    def _layout_read(self, op: str, xmls, layout: str, sheets, error: str):
+        """The chosen chart's layout has been read (_choose_locations): open the locations dialog."""
+        from rstools.berthing import auto, engine
+        from rstools.berthing.locations_dialog import LocationsDialog
+        self.configure(cursor="")
+        self.berth_places_btn.state(["!disabled"])
+        if sheets is None:
+            messagebox.showwarning(APP_NAME, error, parent=self)
             return
-        finally:
-            self.configure(cursor="")
         rows = auto.initial_choices(op, sheets, self.berth_leave_out.get(op, []), self.berth_add.get(op, []))
         find = (lambda: engine.find_places(xmls, op, layout)) if xmls else None
         dlg = LocationsDialog(self, op, rows, find)
@@ -2350,7 +2364,8 @@ class App(tk.Tk):
             gen = [f for f in files if is_comparison_output(f, quiet=True)]
             if len(gen) == 1:
                 return gen[0], next(f for f in files if f != gen[0])
-        return tuple(sorted(files, key=os.path.getmtime))
+        from rstools.dropping import _mtime
+        return tuple(sorted(files, key=_mtime))          # a file gone since the drop sorts first, not a crash
 
     def _browse(self, var, first):
         init = os.path.dirname(var.get()) if var.get() else (os.path.dirname(self.opts.updated) or None)
@@ -2536,7 +2551,7 @@ class App(tk.Tk):
         self.prev_info.configure(text=text)
 
     def _run_batch(self, o: Options):
-        from .batch import pair_files, workers_for
+        from .batch import pair_files
         if not (os.path.isdir(o.original) and os.path.isdir(o.updated)):
             messagebox.showwarning(APP_NAME, "Choose the folder of original CWNs and the folder of "
                                               "updated CWNs.", parent=self)
@@ -2548,7 +2563,26 @@ class App(tk.Tk):
         if o.output_dir and not os.path.isdir(o.output_dir):
             messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)
             return
-        pairs, left, right = pair_files(o.original, o.updated)
+        self.configure(cursor="watch")          # the folders are listed on a helper thread (a network folder is slow)
+
+        def work():
+            try:
+                self.q.put(("batch_pairs", o, pair_files(o.original, o.updated), ""))
+            except OSError as exc:
+                from rstools import errorlog
+                self.q.put(("batch_pairs", o, None, errorlog.file_problem(exc)))
+        self.pump.start(work)
+
+    def _batch_paired(self, o: Options, found, error: str):
+        """The two folders are paired (_run_batch): confirm, then compare."""
+        from .batch import workers_for
+        self.configure(cursor="")
+        if found is None:
+            messagebox.showwarning(APP_NAME, error, parent=self)
+            return
+        if self.running:
+            return
+        pairs, left, right = found
         if not pairs:
             messagebox.showwarning(APP_NAME, "No CWNs could be paired between the two folders. Pairs need the "
                                               "same or a very similar file name.", parent=self)
@@ -2860,6 +2894,10 @@ class App(tk.Tk):
                     self._book_xml_read(*item[1:])
                 elif kind == "pairs":
                     self._pairs_found(*item[1:])
+                elif kind == "batch_pairs":
+                    self._batch_paired(*item[1:])
+                elif kind == "berth_layout":
+                    self._layout_read(*item[1:])
                 elif kind == "bookops":
                     self._book_ops_listed(*item[1:])
                 elif kind == "book_done":

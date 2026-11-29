@@ -149,6 +149,12 @@ class StatsPackTab(ttk.Frame):
                                          ("depots", "Depot returns / swaps"), ("captive", "Captive units"))):
             ttk.Checkbutton(uf, text=text, variable=self.unit_vars[key]).grid(row=i // 3, column=i % 3, sticky="w",
                                                                             padx=(0, 10))
+        self.wash_carry = tk.BooleanVar(value=False)
+        carry = ttk.Checkbutton(uf, text="Washes: carry over the week", variable=self.wash_carry)
+        carry.grid(row=1, column=2, sticky="w")
+        Tooltip(carry, "Take the week as repeating: the days without a wash at the end of the week run on into the "
+                       "start of the next, so a unit washed only on Thursday goes 6 days (Friday to Wednesday), not 3. "
+                       "Whole-week reports only.")
         self.unit_possible = tk.StringVar(value="every")
         ttk.Label(uf, text="Show where a wash, CET or fuel could be added:").grid(row=2, column=0, columnspan=2,
                                                                                     sticky="w", pady=(4, 0))
@@ -422,6 +428,9 @@ class StatsPackTab(ttk.Frame):
         self.seat_group_note = theme.collapse_empty(ttk.Label(sf, text="", style="Small.TLabel", wraplength=440,
                                                               justify="left"))
         self.seat_group_note.grid(row=1, column=1, sticky="w", padx=(4, 0))
+        self.seat_group_note._tip = True                          # hidden in the compact layout (set_compact)
+        from rstools.widgets import Tooltip
+        self._group_tip = Tooltip(self.seat_boxes["Service group"], "")
         self.corridor_dir = tk.StringVar(value="both")
         self.corridor_dir_box = cdf = ttk.Frame(sf)               # which way along the corridor
         cdf.grid(row=3, column=1, sticky="w", padx=(4, 0), pady=1)
@@ -492,8 +501,9 @@ class StatsPackTab(ttk.Frame):
         ttk.Checkbutton(sf, text="Compare two timetables (original and updated XML + TRENT print)",
                         variable=self.two_plans, command=self._mode_changed).grid(row=8, column=0, columnspan=2,
                                                                                   sticky="w", pady=(4, 0))
+        # beside the corridor's direction (its own row made Seats too tall for a 1366 x 768 laptop: LOW-138)
         ttk.Button(sf, text="Edit corridors...", command=self.edit_groups).grid(
-            row=9, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            row=3, column=0, sticky="w", pady=1)
         self._stations: list = []
         self._headcode_groups: list = []
         self._load_groups()
@@ -527,7 +537,9 @@ class StatsPackTab(ttk.Frame):
             self.seat_group["Service group"].set(heads[0])
         self.seat_group_note.configure(text="Built-in GTR groups. Choose the Attune XML for this timetable's own "
                                             "list, or type any group.")
-        (self.seat_group_note.grid if built_in else self.seat_group_note.grid_remove)()
+        # compact layout (a short screen): the note is the group box's tooltip instead of a line of its own
+        (self.seat_group_note.grid if built_in and not theme.COMPACT["on"] else self.seat_group_note.grid_remove)()
+        self._group_tip.text = self.seat_group_note.cget("text") if built_in else ""
         stations = self._stations or sorted({shown(s) for g in self._groups for s in g.route}, key=str.casefold)
         for box in (self.seat_station_box, *self.journey_boxes):
             box.configure(values=stations)
@@ -932,6 +944,7 @@ class StatsPackTab(ttk.Frame):
                              else "week" if s.get("unit_week", True) else "days")
         possible = s.get("unit_possible")
         self.unit_possible.set(possible if possible in dict(UNIT_POSSIBLE) else "every")
+        self.wash_carry.set(s.get("wash_carry") is True)
         self.possible_box.set(dict(UNIT_POSSIBLE)[self.unit_possible.get()])
         self.two_plans.set(bool(s.get("two_plans", False)))
         seats = s.get("seats")
@@ -1000,7 +1013,8 @@ class StatsPackTab(ttk.Frame):
              "compare": {k: v.get() for k, v in self.cmp_vars.items()},
              "flag_miles": self._flag_threshold(),
              "unit_reports": {k: v.get() for k, v in self.unit_vars.items()}, "unit_period": self.unit_period.get(),
-             "unit_possible": self.unit_possible.get(), "seats": self._seat_state(),
+             "unit_possible": self.unit_possible.get(), "wash_carry": self.wash_carry.get(),
+             "seats": self._seat_state(),
              "two_plans": self.two_plans.get(), "fmt": self.fmt_var.get(), "mileage": self._mileage_state()}
         write_json(_settings_path(), s)
 
@@ -1012,8 +1026,8 @@ class StatsPackTab(ttk.Frame):
                 "operators": {op: v.get() for op, v in self.op_vars.items()},
                 "compare": {k: v.get() for k, v in self.cmp_vars.items()}, "flag_miles": self._flag_threshold(),
                 "unit_reports": {k: v.get() for k, v in self.unit_vars.items()}, "unit_period": self.unit_period.get(),
-                "unit_possible": self.unit_possible.get(), "seats": self._seat_state(),
-                "two_plans": self.two_plans.get(), "mileage": self._mileage_state()}
+                "unit_possible": self.unit_possible.get(), "wash_carry": self.wash_carry.get(),
+                "seats": self._seat_state(), "two_plans": self.two_plans.get(), "mileage": self._mileage_state()}
 
     def _mileage_state(self) -> dict:
         return {"kind": self.mileage_kind.get(), "month": self.mileage_month.get().strip(),
@@ -1127,7 +1141,8 @@ class StatsPackTab(ttk.Frame):
                            output_dir=out_dir, output_name=self.out_name.get().strip(),
                            compare=CompareOptions(**{k: v.get() for k, v in self.cmp_vars.items()},
                                                   flag_miles=self._flag_threshold()),
-                           fmt=self.fmt_var.get(), possible=self.unit_possible.get())
+                           fmt=self.fmt_var.get(), possible=self.unit_possible.get(),
+                           wash_carry=self.wash_carry.get())
         if mode == "units" and not any(v.get() for v in self.unit_vars.values()):
             return messagebox.showwarning(TITLE, "Tick at least one unit report.", parent=self)
         if mode == "seats":

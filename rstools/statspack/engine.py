@@ -54,6 +54,7 @@ class PackOptions:
     compare: CompareOptions = field(default_factory=CompareOptions)   # comparison outputs only
     fmt: str = "xlsx"                 # xlsx | pdf | docx
     possible: str = "every"           # unit reports: where a WASH / CET / FUEL could be added - every | over | off
+    wash_carry: bool = False          # whole-week unit reports: days without a wash carry on into the next week
 
 
 @dataclass
@@ -367,6 +368,8 @@ def _unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str],
                 and (opts.fleets is None or x.fleet in opts.fleets))
     per_day = {d: [x for x in diags if wanted(x)] for d, diags in per_day.items()}
     units = [u for u in units if wanted(u.diagrams[0])]
+    for u in units:
+        u.carry = week and opts.wash_carry
     from .stabling import learn                   # where units start and end their day (not depots): kept as
     places = {}                                   # stabling locations, new ones said in the log
     for diags in per_day.values():

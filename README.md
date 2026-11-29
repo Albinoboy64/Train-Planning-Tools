@@ -294,6 +294,7 @@ Which locations are depots: the depot list in **Settings > Depots** has every ro
 * Where the XML and TRENT print give no next-day number, a unit is linked to the next day's diagram only if it is the **only** one it could form (same fleet, starting where it stabled, best match first: same place, same depot, same station area); it is marked *inferred* with the reason *next-day number missing*. If more than one could be formed, or another unit could form the same one, the unit is **not followed further**: it is listed on **Next-Day Checks** with the candidates. A unit that stands (berths) all day is followed to the diagram that leaves where it stands, on the days after; if it stands somewhere other than where it arrived (a different siding), or the diagram it forms starts somewhere else, that is flagged there too.
 * **CETs by Unit**: *Days in service without a CET (most)* counts only days the unit works a passenger train (class 1, 2 or 9), and the limit is 3 days. **Fuel check**: a gap over 48 hours counts only if the unit moves for two hours or more on two or more days of it (*Days running in the gap*); otherwise it says *Over 48 hours, but mostly stationary*.
 * **Possible Washes, CETs, Fuel** (whole-week reports): a stop at a location where the TRENT print does that activity (FUEL: diesel units only), at least as long as the shortest stop where it is done there (20 / 30 / 30 minutes for a WASH / CET / FUEL where that is not known), at which the unit does not do it. Each unit also has a *Could be added at* note. Choose *Every unit*, *Units over a limit only* or *Off* under the unit report options (`--possible every|over|off`). Check that the activity can really be done there before adding it.
+* **Washes: carry over the week** (whole-week reports, off unless ticked; `--wash-carry`): the week is taken as repeating, so the days without a wash after a unit's last wash of the week run on into the days before its first, so a unit washed only on Thursday shows 6 days without a wash (Friday to Wednesday) rather than 3.
 
 ### Output formats
 
@@ -509,6 +510,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.27** - Fits a small laptop; washes over the week
+* **Washes: carry over the week** (Stats Pack unit reports, whole week; `statspack --wash-carry`): a new option takes the week as repeating, so the days without a wash at the end of the week run on into the start of the next. A unit washed only on Thursday then shows 6 days without a wash (Friday to Wednesday) rather than 3. Off unless ticked.
+* **A 1366 x 768 laptop**: the Stats Pack's *Seats* task and Live View now fit without a scroll bar (in the compact layout *Edit corridors...* sits beside the corridor's direction, the built-in groups note is the box's tooltip, and Live View's lists show four rows). The track map opens at a size that fits the screen, and a Live View pop-out saved on a bigger screen is made to fit the one it opens on.
+* **Dropping a folder** on the Timing Tools tab uses the files in it (not those in its subfolders); *Highlight PDFs* is remembered between sessions.
+* **Never stuck**: the two batch folders are paired, and a chart chosen as the berthing layout is read, without the window freezing; a finished-run notice no longer covers an earlier one; if something goes wrong behind the scenes the app says so (with where error.log is) instead of carrying on silently.
+* **Keyboard**: a control's help appears when you reach it with Tab, as it does for the mouse; the berthing *Choose locations* window keeps the focus until it is closed.
+
 **3.42.26** - Small fixes and clearer warnings
 * **Station Working Book**: an `&` in the title now prints in the page header (Excel read it as a header code), a damaged start date no longer gives a wrong month name or stops the book, and a platform range wider than 200 (such as `1-999999999`) is refused at once with a plain message.
 * **Which version of a train is used** (STP over draft over LTP) is now decided by one rule everywhere: a version with an unknown plan type no longer wins over an LTP one in the station book, and a train filed twice in another operator's file is counted once.
@@ -664,7 +672,7 @@ TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --capacity-gro
                (capacity reports; the older --seats-group / --seats-corridor / --seats-from / --seats-to still work)
 TrainPlanningTools.exe statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
                [--no-summary] [--changed-tabs-only] [--changed-rows-only] [--flag-miles 10] [--format xlsx|pdf|docx]
-TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel [--possible every|over|off]
+TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel [--possible every|over|off] [--wash-carry]
 TrainPlanningTools.exe statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx" --unit-reports washes,depots,captive   (no XML needed)
                [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
 TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom

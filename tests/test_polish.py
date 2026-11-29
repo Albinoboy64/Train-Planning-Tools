@@ -275,3 +275,177 @@ def test_comparison_output_days_fall_back_to_reading_the_workbook(monkeypatch):
     monkeypatch.setattr(engine, "load_model", lambda p: "model")
     monkeypatch.setattr(days, "coverage", lambda model, p: ({0, 2}, model != "model"))
     assert days.read_days("out.xlsx") == ([0, 2], False)
+
+
+# ================================================================== Batch 9b: the window and layout
+# ------------------------------------------------------------------ LOW-73: dropped folders
+def test_a_dropped_folder_gives_the_files_in_it(tmp_path):
+    from rstools.dropping import DROPPED_FOLDER_MAX, expand_folders
+    (tmp_path / "in").mkdir()
+    for name in ("b.pdf", "a.xlsx", "~$a.xlsx", ".hidden"):
+        (tmp_path / "in" / name).write_bytes(b"x")
+    (tmp_path / "in" / "sub").mkdir()
+    (tmp_path / "in" / "sub" / "deep.pdf").write_bytes(b"x")
+    loose = tmp_path / "c.xml"
+    loose.write_bytes(b"x")
+    got = expand_folders([str(tmp_path / "in"), str(loose), str(tmp_path / "missing.pdf")])
+    assert [os.path.basename(p) for p in got] == ["a.xlsx", "b.pdf", "c.xml"]       # one level, no temp files
+    for i in range(DROPPED_FOLDER_MAX + 5):
+        (tmp_path / "in" / f"x{i:03d}.pdf").write_bytes(b"x")
+    assert len(expand_folders([str(tmp_path / "in")])) == DROPPED_FOLDER_MAX
+
+
+# ------------------------------------------------------------------ LOW-74: Highlight PDFs remembered
+def test_highlight_pdfs_is_remembered(app):
+    tab = app.tt_tab
+    tab.hl_var.set(True)
+    tab._save_settings()
+    tab.hl_var.set(False)
+    tab._load_settings()
+    assert tab.hl_var.get() is True
+
+
+# ------------------------------------------------------------------ LOW-06: nothing slow on the window's thread
+def test_batch_folders_are_paired_on_a_helper_thread(tmp_path):
+    import queue
+    from cwn_compare import gui
+    from cwn_compare.options import Options
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    (a / "Plan v1.xlsx").write_bytes(b"x")
+    (b / "Plan v2.xlsx").write_bytes(b"x")
+    started = []
+    fake = types.SimpleNamespace(q=queue.Queue(), configure=lambda **k: None,
+                                 pump=types.SimpleNamespace(start=lambda fn: started.append(fn)))
+    o = Options(original=str(a), updated=str(b))
+    gui.App._run_batch(fake, o)
+    assert len(started) == 1 and fake.q.empty()                # nothing listed on the window's thread
+    started[0]()
+    kind, got, found, error = fake.q.get_nowait()
+    assert kind == "batch_pairs" and got is o and error == "" and len(found[0]) == 1
+
+
+def test_files_dropped_and_gone_are_ordered_without_an_error(tmp_path):
+    from cwn_compare import gui
+    there = tmp_path / "there.xlsx"
+    there.write_bytes(b"x")
+    fake = types.SimpleNamespace(mode=types.SimpleNamespace(get=lambda: "compare"))
+    assert gui.App._order_dropped(fake, [str(there), str(tmp_path / "gone.xlsx")])[0].endswith("gone.xlsx")
+
+
+# ------------------------------------------------------------------ LOW-52, TEST-24, TEST-25, IMP-16: window sizes
+def test_a_saved_pop_out_is_fitted_to_its_monitor():
+    from rstools.live.popout import fit_geometry, parse_geometry
+    monitors = [(0, 0, 1920, 1080)]
+    desk = (0, 0, 1920, 1080)
+    w, h, x, y = parse_geometry(fit_geometry("3840x2000+100+50", desk, (1920, 1080), monitors))
+    assert (w, h) == (1920, 1080) and (x, y) == (0, 0)                 # saved on a 4K screen: all of it shows
+    w, h, x, y = parse_geometry(fit_geometry("1200x800+1500+600", desk, (1920, 1080), monitors))
+    assert (w, h) == (1200, 800) and x + w <= 1920 and y + h <= 1080   # moved back fully onto the screen
+    default = fit_geometry("", desk, (1920, 1080), monitors)
+    assert fit_geometry("1200x800+2500+50", desk, (1920, 1080), monitors) == default      # that monitor is gone
+    assert fit_geometry("", desk, (1920, 1080), monitors, (1800, 1140)) == "1800x1000+60+26"  # a scaled default
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_the_track_map_window_fits_a_small_laptop(monkeypatch, scale):
+    from rstools import theme
+    from rstools.live.popout import parse_geometry
+    from rstools.trackmap import window
+    monkeypatch.setattr(theme, "screen_area", lambda w: (0, 0, 1366, 696))
+    monkeypatch.setattr(theme, "px", lambda w, n: int(round(n * scale)))
+    w, h, x, y = parse_geometry(window.initial_geometry(object()))
+    assert w <= 1366 - 40 and h <= 696 - 80 and x >= 0 and y >= 0 and x + w <= 1366 and y + h <= 696
+    assert parse_geometry(window.fit_size((800, 500), (0, 0, 1920, 1040)))[:2] == (800, 500)
+
+
+# ------------------------------------------------------------------ IMP-25: notices
+def test_notices_stack_instead_of_covering_each_other(tk_root, monkeypatch):
+    from rstools import notify, theme
+    monkeypatch.setattr(notify, "app_in_front", lambda root: False)
+    monkeypatch.setattr(notify, "flash_taskbar", lambda root: None)
+    monkeypatch.setattr(theme, "screen_area", lambda root: (0, 0, 1366, 728))
+    notify.notify(tk_root, "One", "first")
+    tk_root.update()
+    notify.notify(tk_root, "Two", "second")
+    tk_root.update()
+    first, second = tk_root._notices
+    assert second.winfo_y() + second.winfo_height() <= first.winfo_y()
+
+
+def test_a_failing_queue_handler_is_said_once_a_minute(tk_root, monkeypatch):
+    import queue
+    from rstools import errorlog, widgets
+    told = []
+    monkeypatch.setattr(errorlog, "write", lambda text: "error.log")
+    monkeypatch.setattr(widgets.QueuePump, "_tell_failure", lambda self, where, real=widgets.QueuePump._tell_failure:
+                        (told.append(where), real(self, where)))
+    shown = []
+    from tkinter import messagebox
+    monkeypatch.setattr(messagebox, "showwarning", lambda *a, **k: shown.append(a[1]))
+    pump = widgets.QueuePump(tk_root)
+    q: queue.Queue = queue.Queue()
+
+    def handle():
+        q.get_nowait()
+        raise RuntimeError("boom")
+    pump.add(q, handle)
+    for _ in range(2):
+        q.put(1)
+        pump._tick()
+        tk_root.update()
+    assert told == ["error.log", "error.log"] and len(shown) == 1 and "error.log" in shown[0]
+
+
+# ------------------------------------------------------------------ IMP-15: keyboard
+def test_tooltips_show_for_the_keyboard_not_after_a_click(tk_root, monkeypatch):
+    from tkinter import ttk
+    from rstools.widgets import Tooltip
+    b = ttk.Button(tk_root, text="x")
+    b.pack()
+    tip = Tooltip(b, "help")
+    planned = []
+    monkeypatch.setattr(tip, "_schedule", lambda _e=None: planned.append(1))
+    tip._focused(types.SimpleNamespace(widget=b))
+    assert planned == [1]                                      # reached with Tab
+    tip._pressed()
+    tip._focused(types.SimpleNamespace(widget=b))
+    assert planned == [1]                                      # focus from a click: no tip
+
+
+def test_the_locations_dialog_is_modal(tk_root):
+    from rstools.berthing.locations_dialog import LocationsDialog
+    tk_root.deiconify()
+    dlg = LocationsDialog(tk_root, "SNGX", [])
+    try:
+        for _ in range(20):
+            tk_root.update()
+            if dlg.grab_current() is not None:
+                break
+        assert str(dlg.grab_current()) == str(dlg)
+    finally:
+        dlg.destroy()
+
+
+# ------------------------------------------------------------------ the owner's wash-gap option
+def test_wash_gap_can_carry_over_the_week():
+    from rstools.statspack.units import DayDiagram, UnitWeek
+
+    def dd(day, washes=0):
+        return DayDiagram(day, f"BI{day}", "377/4", "BTN", 300, "BTN", 1400, washes, 0, 0)
+    thursday = [dd(d, 1 if d == 3 else 0) for d in range(7)]
+    assert UnitWeek(thursday).wash_gap == 3                             # Mon-Wed, or Fri-Sun
+    assert UnitWeek(thursday, carry=True).wash_gap == 6                 # Fri to the next Wed
+    assert UnitWeek([dd(d) for d in range(7)], carry=True).wash_gap == 7    # never washed
+    assert UnitWeek([dd(0, 1), dd(4)], carry=True).wash_gap == 6         # stabled days count, round the week
+    assert UnitWeek([dd(2, 1)], carry=True).wash_gap == 6                # one diagram a week
+
+
+def test_wash_carry_needs_whole_week_unit_reports():
+    from test_cli import _run
+    code, _out, err = _run(["statspack", "--xml", "x.xml", "--trent", "t.docx", "--wash-carry"])
+    assert code == 2 and "--wash-carry" in err
+    code, _out, err = _run(["statspack", "--trent", "t.docx", "--unit-reports", "washes", "--unit-period", "days",
+                            "--wash-carry"])
+    assert code == 2 and "whole week" in err

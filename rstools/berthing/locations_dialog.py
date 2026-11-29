@@ -76,6 +76,22 @@ class LocationsDialog(tk.Toplevel):
         ttk.Button(bar, text="Cancel", command=self.destroy).grid(row=0, column=3)
         self.bind("<Escape>", lambda _e: self.destroy())
         self._draw()
+        self.after_idle(self._grab)
+
+    def _grab(self, tries: int = 40):
+        """Modal: the main window waits (wait_window) and takes no clicks until this closes. A window not shown yet
+        cannot take the grab, so it is tried again for a moment (never waited for: it may never be shown)."""
+        try:
+            if not self.winfo_exists():
+                return
+            self.grab_set()
+            self.focus_set()
+        except tk.TclError:                    # not viewable yet, or the system refuses a grab: still usable
+            if tries > 0:
+                try:
+                    self.after(50, lambda: self._grab(tries - 1))
+                except tk.TclError:
+                    pass
 
     def _bold(self):
         from tkinter import font

@@ -341,6 +341,9 @@ def statspack_cli(argv):
     ap.add_argument("--possible", choices=["every", "over", "off"], default="",
                     help="unit reports: note where a WASH, CET or FUEL could be added, for every unit (default), "
                          "only units over a limit, or not at all")
+    ap.add_argument("--wash-carry", action="store_true",
+                    help="unit reports, whole week: take the week as repeating, so the days without a wash at its "
+                         "end run on into its start")
     ap.add_argument("--capacity-group", "--seats-group", dest="seats_group", default="",
                     help="capacity report for a headcode group, e.g. 1F")
     ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
@@ -389,6 +392,8 @@ def statspack_cli(argv):
         ap.error("--unit-period is used with --unit-reports")
     if a.possible and not a.unit_reports:
         ap.error("--possible is used with --unit-reports")
+    if a.wash_carry and (not a.unit_reports or a.per_day or a.unit_period in ("days", "timetable")):
+        ap.error("--wash-carry is used with --unit-reports for the whole week")
     if a.unit_period and a.per_day:
         ap.error("use --unit-period days instead of --per-day, not both")
     if (a.old_pack or a.new_pack) and a.xml:
@@ -418,7 +423,7 @@ def statspack_cli(argv):
         o = PackOptions(days=days, operators={x.strip().upper() for x in a.operators.split(",") if x.strip()},
                         fleets={x.strip() for x in a.fleets.split(",") if x.strip()} or None,
                         output=a.output, output_dir=a.out, output_name=a.name, compare=cmp, fmt=a.format,
-                        possible=a.possible or "every")
+                        possible=a.possible or "every", wash_carry=a.wash_carry)
         new = load_plan(PlanInputs(a.xml or "", a.trent), print, xml_optional=bool(a.unit_reports))
         for m in day_availability(new, days) + new.warnings:
             print("WARNING:", m)

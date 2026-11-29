@@ -243,7 +243,8 @@ class TimetableTab(ttk.Frame):
             self._add_drop_target(child, util)
 
     def _on_drop(self, event, key=None, util=False):
-        paths = [os.path.normpath(p) for p in self.tk.splitlist(event.data) if os.path.isfile(p)]
+        from rstools.dropping import expand_folders
+        paths = [os.path.normpath(p) for p in expand_folders(self.tk.splitlist(event.data))]    # a folder: its files
         xmls = [p for p in paths if p.lower().endswith(".xml")]
         if util or xmls or (self.mode.get() == S4 and any(p.lower().endswith(".vpt") for p in paths)):
             self.place_section4(paths)
@@ -533,6 +534,8 @@ class TimetableTab(ttk.Frame):
             self._last_dir = s["last_dir"]
         if isinstance(s.get("passenger_only"), bool):
             self.pax_var.set(s["passenger_only"])
+        if isinstance(s.get("highlight_pdfs"), bool):
+            self.hl_var.set(s["highlight_pdfs"])
 
     def clear_inputs(self):
         """Settings > Clear remembered inputs: every file box, the folder and the name emptied; options kept."""
@@ -543,7 +546,7 @@ class TimetableTab(ttk.Frame):
 
     def _save_settings(self):
         s = {"mode": self.mode.get(), "fmt": self.fmt_var.get(), "output_dir": self.out_dir.get().strip(),
-             "last_dir": self._last_dir, "passenger_only": self.pax_var.get()}
+             "last_dir": self._last_dir, "passenger_only": self.pax_var.get(), "highlight_pdfs": self.hl_var.get()}
         write_json(_settings_path(), s)
 
     # ------------------------------------------------------------ saved comparisons

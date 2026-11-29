@@ -59,6 +59,22 @@ def _trains_of(group, cars: Dict[str, int]):
             for t in _trains(group)]
 
 
+WINDOW_SIZE = (1320, 860)
+
+
+def fit_size(want, area) -> str:
+    """'WxH+X+Y': `want` (width, height) cut to the work area (left, top, right, bottom) less a margin for the
+    window's frame, centred on it."""
+    left, top, right, bottom = area
+    w, h = min(want[0], right - left - 40), min(want[1], bottom - top - 80)
+    return f"{w}x{h}+{left + max(0, (right - left - w) // 2)}+{top + max(0, (bottom - top - h) // 3)}"
+
+
+def initial_geometry(win) -> str:
+    from rstools.theme import px, screen_area
+    return fit_size((px(win, WINDOW_SIZE[0]), px(win, WINDOW_SIZE[1])), screen_area(win))
+
+
 def _opts(app):
     return getattr(app, "opts", None)
 
@@ -70,8 +86,10 @@ class TrackMapWindow(tk.Toplevel):
         super().__init__(app)
         self.app = app
         self.title(TITLE)
-        self.geometry("1320x860")
-        self.minsize(900, 600)
+        self.geometry(initial_geometry(self))        # fits the screen it opens on (a 1366 x 768 laptop too)
+        from rstools.theme import px
+        self.minsize(min(px(self, 900), self.winfo_screenwidth() - 40), min(px(self, 600),
+                                                                           self.winfo_screenheight() - 80))
         self.q: "queue.Queue" = queue.Queue()
         self.view = None
         self.t = 8 * 3600

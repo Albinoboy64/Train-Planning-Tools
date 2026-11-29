@@ -82,6 +82,27 @@ def route_drop(files: Sequence[str], slots: Sequence[Slot], target: Optional[Slo
     return placed, left
 
 
+DROPPED_FOLDER_MAX = 200       # files taken from one dropped folder (its own files, not its subfolders)
+
+
+def expand_folders(paths: Sequence[str]) -> List[str]:
+    """The dropped files, with each dropped folder replaced by the files directly in it (sorted; hidden and
+    temporary Office '~$' files left out). Subfolders are not opened."""
+    out: List[str] = []
+    for p in paths:
+        if os.path.isdir(p):
+            try:
+                names = sorted(os.listdir(p))
+            except OSError:
+                continue
+            files = [os.path.join(p, n) for n in names if not n.startswith((".", "~$"))
+                     and os.path.isfile(os.path.join(p, n))]
+            out += files[:DROPPED_FOLDER_MAX]
+        elif os.path.isfile(p):
+            out.append(p)
+    return out
+
+
 def _mtime(path: str) -> float:
     try:
         return os.path.getmtime(path)

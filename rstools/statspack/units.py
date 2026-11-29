@@ -217,6 +217,7 @@ class UnitWeek:
     inferred: List[dict] = field(default_factory=list)  # for each inferred link: where and why (see follow_units)
     checks: List[dict] = field(default_factory=list)    # next-day numbers missing, berths in another place
     could: Dict[str, List[str]] = field(default_factory=dict)    # WASH / CET / FUEL: where it could be added
+    carry: bool = False         # the week repeats: days without a wash at its end run on into its start
 
     @property
     def washes(self) -> int:
@@ -228,7 +229,11 @@ class UnitWeek:
 
     @property
     def wash_gap(self) -> int:
-        """Most calendar days in a row the unit goes without a wash (a day it stables with no diagram counts)."""
+        """Most calendar days in a row the unit goes without a wash (a day it stables with no diagram counts). With
+        `carry`, the week is taken as repeating: the days after its last wash run on into the days before its first
+        (a unit never washed in the week goes all 7 days, and on)."""
+        if self.carry and self.diagrams:
+            return self._carried_wash_gap()
         best = run = 0
         prev: Optional[DayDiagram] = None
         for d in self.diagrams:
@@ -238,6 +243,21 @@ class UnitWeek:
             run = 0 if d.washes else run + 1
             best = max(best, run)
             prev = d
+        return best
+
+    def _carried_wash_gap(self) -> int:
+        ds = self.diagrams
+        washed = [i for i, d in enumerate(ds) if d.washes]
+        if not washed:
+            return 7
+        start = washed[0]
+        best = run = 0
+        for k in range(1, len(ds) + 1):               # round the week once, from the day after the first wash
+            prev, d = ds[(start + k - 1) % len(ds)], ds[(start + k) % len(ds)]
+            run += (d.day - prev.day - 1) % 7         # stabled days between them (6: one diagram, a week apart)
+            best = max(best, run)
+            run = 0 if d.washes else run + 1
+            best = max(best, run)
         return best
 
 
@@ -654,7 +674,9 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
         note = ("Each unit followed through the week with the next-day workings ('>' from the XML or TRENT print, "
                 "'>?' inferred: see Inferred Links). A unit should not go more than "
                 f"{WASH_LIMIT} days without a wash"
-                + (f": {plural(len(late), 'unit')} {agree(len(late), 'does', 'do')}." if late else ": none do."))
+                + (f": {plural(len(late), 'unit')} {agree(len(late), 'does', 'do')}." if late else ": none do.")
+                + (" The week is taken as repeating (Washes: carry over the week): the days without a wash at its "
+                   "end run on into its start." if any(u.carry for u in units) else ""))
         return Report("Washes by Unit", "Washes per unit",
                       ["Unit (first diagram)", "Fleet", "Days", "Washes", "Fuel", "Days without a wash (most)",
                        f"Wash every {WASH_LIMIT} days"] + extra + ["Diagrams worked", "Linked by"], rows,

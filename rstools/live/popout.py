@@ -35,11 +35,12 @@ def parse_geometry(text: str) -> Optional[Tuple[int, int, int, int]]:
 
 
 def fit_geometry(saved: str, desktop: Tuple[int, int, int, int], screen: Tuple[int, int],
-                 monitors: Sequence[Tuple[int, int, int, int]] = ()) -> str:
+                 monitors: Sequence[Tuple[int, int, int, int]] = (), default: Tuple[int, int] = DEFAULT_SIZE) -> str:
     """The geometry to open the window at: `saved` when enough of it is on the desktop (x, y, width, height of
     every monitor together) - and, given the `monitors` (left, top, right, bottom of each), when its title bar is
     on one of them (monitors of different sizes leave parts of the desktop no monitor shows) - otherwise a
-    default size centred on the main screen (width, height)."""
+    default size centred on the main screen (width, height). A saved window larger than the monitor its title bar is
+    on (saved on a bigger screen) is made to fit it, moved where needed so all of it shows."""
     g = parse_geometry(saved)
     dx, dy, dw, dh = desktop
     if g:
@@ -49,9 +50,14 @@ def fit_geometry(saved: str, desktop: Tuple[int, int, int, int], screen: Tuple[i
         on_one = not monitors or any(min(x + w, r) - max(x, left) >= MIN_VISIBLE[0] and top <= y < bottom - 20
                                      for left, top, r, bottom in monitors)
         if w >= 200 and h >= 150 and seen_w >= MIN_VISIBLE[0] and seen_h >= MIN_VISIBLE[1] and y >= dy and on_one:
+            left, top, right, bottom = next(((a, b, c, d) for a, b, c, d in monitors
+                                             if min(x + w, c) - max(x, a) >= MIN_VISIBLE[0] and b <= y < d - 20),
+                                            (dx, dy, dx + dw, dy + dh))
+            w, h = min(w, right - left), min(h, bottom - top)
+            x, y = min(max(x, left), right - w), min(max(y, top), bottom - h)
             return f"{w}x{h}+{x}+{y}"
     sw, sh = screen
-    w, h = min(DEFAULT_SIZE[0], sw - 40), min(DEFAULT_SIZE[1], sh - 80)
+    w, h = min(default[0], sw - 40), min(default[1], sh - 80)
     return f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}"
 
 
@@ -110,12 +116,15 @@ class LiveWindow:
         self.out = True
         w = str(self.holder)
         self.holder.tk.call("wm", "title", w, TITLE)
-        self.holder.tk.call("wm", "minsize", w, 640, 420)
+        from rstools.theme import px                    # sizes at the chosen text size (IMP-16)
+        self.holder.tk.call("wm", "minsize", w, px(self.holder, 640), px(self.holder, 420))
         self.holder.tk.call("wm", "geometry", w, fit_geometry(getattr(self.app.opts, "live_window", ""),
                                                               desktop_area(self.holder),
                                                               (self.holder.winfo_screenwidth(),
                                                                self.holder.winfo_screenheight()),
-                                                              [a for a, _dpi in _displays()]))
+                                                              [a for a, _dpi in _displays()],
+                                                              (px(self.holder, DEFAULT_SIZE[0]),
+                                                               px(self.holder, DEFAULT_SIZE[1]))))
         self.holder.tk.call("wm", "protocol", w, "WM_DELETE_WINDOW", self.holder.register(self.bring_back))
         self._apply_on_top()
         keys: List[Tuple[str, Callable[[], object]]] = [

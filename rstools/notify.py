@@ -39,6 +39,13 @@ def flash_taskbar(root: tk.Tk):
         pass
 
 
+def _alive(win) -> bool:
+    try:
+        return bool(win.winfo_exists())
+    except tk.TclError:
+        return False
+
+
 def notify(root: tk.Tk, title: str, message: str, ok: bool = True):
     """Flash the taskbar and show a corner notice, if the app is not in front."""
     if app_in_front(root):
@@ -68,8 +75,11 @@ def notify(root: tk.Tk, title: str, message: str, ok: bool = True):
         w, h = max(win.winfo_reqwidth(), 300), win.winfo_reqheight()
         from rstools.theme import screen_area
         _l, _t, right, bottom = screen_area(root)
-        x, y = right - w - 16, bottom - h - 20                       # the corner of the app's display
+        shown = [n for n in getattr(root, "_notices", []) if _alive(n)]
+        above = sum(n.winfo_height() + 8 for n in shown)            # stacked above the ones still showing
+        x, y = right - w - 16, max(0, bottom - h - 20 - above)      # the corner of the app's display
         win.wm_geometry(f"{w}x{h}+{x}+{y}")
+        setattr(root, "_notices", shown + [win])
 
         def bring_front(_e=None):
             close()
