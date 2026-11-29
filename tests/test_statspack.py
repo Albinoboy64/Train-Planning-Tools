@@ -1341,3 +1341,24 @@ def test_a_headcode_used_twice_in_a_day_is_two_trains():
     trains = _build_trains([d])
     assert [(t.origin, t.dest, t.miles) for t in trains] == [("VIC", "SLD", 3.0), ("BTN", "LVW", 1.0)]
     assert all(p.ends == "End of Service" for t in trains for p in t.parts)
+
+
+def test_377q_rows_are_electric_units():
+    """The 377Q rows (a 377 running as a ghost train) were shipped as diesel: corrected to EMU in a user's copy
+    still holding the old value, never over a value the user chose."""
+    import csv
+    import tempfile
+    from rstools.statspack import fleet as F
+    _h, rows = F._read_csv(F.DEFAULT_CSV)
+    assert {r["Power Type"] for r in rows if r["Class Name"].endswith("377Q")} == {"EMU"}
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "fleet.csv")
+        for r in rows:
+            if r["Class Name"] in ("3 377Q", "4 377Q"):
+                r["Power Type"] = "D"
+            if r["Class Name"] == "5 377Q":
+                r["Power Type"] = "AC"                       # the user's own
+        F._write(path, rows)
+        F._upgrade(path)
+        got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+        assert (got["3 377Q"], got["4 377Q"], got["5 377Q"]) == ("EMU", "EMU", "AC")

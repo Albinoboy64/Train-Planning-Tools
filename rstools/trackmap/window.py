@@ -14,7 +14,7 @@ import threading
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
 from rstools.days import DAY_NAMES
@@ -99,6 +99,8 @@ class TrackMapWindow(tk.Toplevel):
         self._ghost = None                          # ... the original plan's view of the same page and place
         self._play_when_shown = False
         self._ops: Dict[tuple, Optional[str]] = {}  # (fleet, unit, train) -> its GTR operator
+        self._picking: Optional[Tuple[str, str, str]] = None     # a road whose track is being picked by hand
+        self._hand_keys: List[Tuple[str, str, str]] = []         # (TIPLOC, road, name) of the 'pick' links
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self._fonts: Dict[int, tkfont.Font] = {}
@@ -660,6 +662,9 @@ class TrackMapWindow(tk.Toplevel):
         if drag is not None and drag[4]:
             self._draw_units()                       # train labels placed again for what is now in sight
             return
+        if self._picking is not None:
+            self._picked_track(event.x, event.y)
+            return
         for item in reversed(self.canvas.find_overlapping(event.x - 3, event.y - 3, event.x + 3, event.y + 3)):
             for tag in self.canvas.gettags(item):
                 if tag.startswith("train") and tag[5:].isdigit():
@@ -868,6 +873,7 @@ class TrackMapWindow(tk.Toplevel):
 
     def _list(self, sc):
         """The trains at the place now, and those not on this page, beside the map."""
+        self._hand_keys = []
         from .engine import clock
         from .pdfmap import map_text
         from .scene import _base_plat, road_order, train_text
@@ -898,6 +904,8 @@ class TrackMapWindow(tk.Toplevel):
                         rows.append(("  on " + self._choices[j].name, f"goto{j}"))
                     else:
                         rows.append(("  (not found on the kept maps)", "note"))
+                    self._hand_keys.append((loc, plat, where))
+                    rows.append(("  pick its track here", f"hand{len(self._hand_keys) - 1}"))
                     rows.append(("\n", ""))
         if sc.warnings:
             rows.append(("\n", ""))
@@ -938,6 +946,10 @@ class TrackMapWindow(tk.Toplevel):
                 train = tag[6:]
                 t.insert("end", text, (tag, "link"))
                 t.tag_bind(tag, "<Button-1>", lambda _e, n=train: self.follow_train(n))
+            elif tag.startswith("hand"):
+                j = int(tag[4:])
+                t.insert("end", text, (tag, "link"))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=j: self.pick_track(*self._hand_keys[n]))
             elif tag.startswith("goto"):
                 j = int(tag[4:])
                 t.insert("end", text, (tag, "link"))
@@ -1011,10 +1023,69 @@ class TrackMapWindow(tk.Toplevel):
             for train in self._trains_at(i):
                 menu.add_command(label=f"Follow {train[:4]} through its journey",
                                  command=lambda n=train: self.follow_train(n))
+            sc, v = self._scene, self.view
+            if sc is not None and v is not None and 0 <= i < len(sc.trains):
+                key = sc.trains[i].key
+                where = v.locations.get(key[0], key[0]) + (f" {key[1]}" if key[1] else "")
+                road = v.roads.get(key)
+                if road is not None and not road.depot:
+                    menu.add_separator()
+                    menu.add_command(label=f"Wrong track? Pick the track for {where}...",
+                                     command=lambda: self.pick_track(key[0], key[1], where))
+                    if road.hand:
+                        menu.add_command(label=f"Forget the track picked for {where}",
+                                         command=lambda: self._forget_track(key[0], key[1]))
         if self._follow is not None:
             menu.add_command(label=f"Stop following {self._follow.headcode}", command=self.stop_following)
         if menu.index("end") is not None:
             menu.tk_popup(event.x_root, event.y_root)
+
+    # ------------------------------------------------------------------ matching a road by hand
+    def pick_track(self, loc: str, road: str, name: str):
+        """Pick on the map the track a platform or road of the XML is (where its name differs from the map's, or
+        it was put on the wrong track): the next click on a track is kept for it on this page."""
+        if self.view is None:
+            return
+        self._picking = (loc, road, name)
+        self.canvas.configure(cursor="crosshair")
+        self.status.configure(text=f"Click the track {name} is on (Esc to cancel). It is kept for this page of "
+                                   "the map; right-click a train on it to change or forget it.")
+        self.bind("<Escape>", lambda _e: self._cancel_pick())
+
+    def _cancel_pick(self):
+        self._picking = None
+        self.canvas.configure(cursor="")
+        self.unbind("<Escape>")
+        self._report()
+
+    def _picked_track(self, x: float, y: float):
+        from . import mapnames
+        from .scene import NEAR, _nearest
+        loc, road, name = cast(Tuple[str, str, str], self._picking)
+        v = self.view
+        if v is None:
+            self._cancel_pick()
+            return
+        at = (self.ox + x / self.k, self.oy + y / self.k)
+        tracks = [t for t in v.page.tracks if t.kind in ("running", "siding") and t.length >= 20]
+        best = min(((_nearest(t.pts, at)[0], t) for t in tracks), key=lambda d: d[0], default=None)
+        if best is None or best[0] > max(NEAR, 12 / self.k):
+            self.status.configure(text=f"No track there: click on the line {name} is on (Esc to cancel).")
+            return
+        self._cancel_pick()
+        if not mapnames.set_hand(v.map_name, v.page.index, loc, road, at, name):
+            messagebox.showwarning(TITLE, "The track picked could not be saved in the data folder.", parent=self)
+            return
+        self.status.configure(text=f"{name} is kept on the track picked (on this page of the map).")
+        self._show(page=(v.map_name, v.page.index))
+
+    def _forget_track(self, loc: str, road: str):
+        from . import mapnames
+        v = self.view
+        if v is None:
+            return
+        mapnames.forget_hand(v.map_name, v.page.index, loc, road)
+        self._show(page=(v.map_name, v.page.index))
 
     def _end_compare(self):
         if self._compare is not None:

@@ -14,7 +14,7 @@ from rstools.theme import px
 
 TITLE = f"{APP_NAME} - Settings"
 PAGES = ("General", "Updates", "Fleet data", "Depots", "Stabling locations", "Corridors", "Berthing locations",
-         "Berthing notes", "Rules", "File limits")
+         "Berthing notes", "Track map names", "Rules", "File limits")
 _OPEN: Dict[str, "SettingsWindow"] = {}
 
 
@@ -119,7 +119,7 @@ class SettingsWindow(tk.Toplevel):
             return GeneralPage(self.body, app)
         if page == "Updates":
             return UpdatesPage(self.body, app)
-        if page in ("Fleet data", "Depots", "Stabling locations", "Corridors"):
+        if page in ("Fleet data", "Depots", "Stabling locations", "Corridors", "Track map names"):
             return _csv_page(self.body, app, page)
         if page == "Berthing locations":
             return BerthingPage(self.body, app)
@@ -254,6 +254,15 @@ def _csv_page(master, app, page: str) -> ttk.Frame:
                 "or remove rows as you like.")
         ed = csv_editor(frame, stabling.ensure_user_stabling, stabling.DEFAULT_STABLING, open_path=open_path,
                         widths={"Found": 200, "Location": 200})
+    elif page == "Track map names":
+        from rstools.trackmap import mapnames
+        text = ("What the track maps call a siding or road where the XML names it differently: the XML location "
+                "(its name as the XML writes it, or its TIPLOC) and the label the map writes beside it, such as "
+                "Streatham Hill Shed - CARRIAGE SIDINGS. A numbered road (S3) is then that road of the sidings "
+                "the label names. To put one road on a track, right-click its train in the track map view, or "
+                "click 'pick its track here' beside a road not drawn.")
+        ed = csv_editor(frame, mapnames.ensure_user_names, mapnames.DEFAULT_NAMES, open_path=open_path,
+                        widths={"XML location": 240, "Map label": 240, "Notes": 300})
     else:
         from rstools.statspack import seats
         text = ("The corridors and service groups of capacity reports: the stations on the route, the stations a "

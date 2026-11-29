@@ -37,6 +37,7 @@ class Road:
     track: Optional[Track] = field(default=None, repr=False, compare=False)    # the drawn track it is
     number: str = ""                # the road's number in its sidings ('CARRIAGE SIDINGS' road 3) ...
     counted: bool = False           # ... counted across the sidings, not read from a number on the map
+    hand: bool = False              # its track was picked by hand on the map (rstools.trackmap.mapnames)
 
     @property
     def name(self) -> str:
@@ -203,7 +204,7 @@ AREA = 340.0                        # a station's platform labels are within thi
 _ABBREV = {"sdg": "siding", "sdgs": "siding", "sidings": "siding", "dn": "down", "nth": "north", "sth": "south",
            "rd": "road", "roads": "road", "rec": "reception", "rev": "reversing", "chs": "siding", "csd": "siding",
            "cs": "siding", "no": "", "the": "", "and": "", "w": "west", "e": "east", "n": "north", "s": "south"}
-GENERIC = {"siding", "road", "line", "loop", "up", "down", "north", "south", "east", "west", "shed", "yard",
+GENERIC = {"siding", "road", "line", "loop", "up", "down", "north", "south", "east", "west", "shed", "yard", "depot",
            "carriage", "fast", "slow", "main"}             # words many roads' names share
 
 
@@ -283,13 +284,44 @@ def _base_plat(plat: str) -> str:
     return re.sub(r"(?<=\d)[A-Z]$", "", (plat or "").upper())
 
 
+def _alias_label(alias: str, labels: Sequence[Label], anchor: Optional[Point]) -> Optional[Label]:
+    """The label the Map names list gives for a location ('CARRIAGE SIDINGS'): the one reading just that first, the
+    nearest where the page names the place."""
+    need = _words(alias)
+    if not need:
+        return None
+    hits = [lb for lb in labels if not _PLAT.match(lb.text.strip()) and all(w in _words(lb.text) for w in need)]
+    if anchor is not None:
+        hits = [lb for lb in hits if math.dist((lb.x, lb.y), anchor) <= 3 * AREA]
+        hits.sort(key=lambda lb: math.dist((lb.x, lb.y), anchor))
+    exact = [lb for lb in hits if _words(lb.text) == need]
+    best = exact or hits
+    return best[0] if best else None
+
+
+def _whole_last(want: List[str], loc_name: str, words: set) -> List[str]:
+    """A name the XML cut short at its length limit ('Selhurst Depot Field Sidin'): its last word as the map writes
+    it in full ('siding')."""
+    if not want or len((loc_name or "").strip()) < 24 or want[-1] in words or len(want[-1]) < 3 or \
+            any(c.isdigit() for c in want[-1]):
+        return want
+    full = sorted(w for w in words if w.startswith(want[-1]))
+    if not full and "siding".startswith(want[-1]):
+        full = ["siding"]
+    return want[:-1] + full[:1] if full else want
+
+
 def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[Label],
-              anchor: Optional[Point] = None) -> Optional[Label]:
+              anchor: Optional[Point] = None, alias: str = "") -> Optional[Label]:
     """The map label a platform or road of the XML is: 'Plat 7' for platform 7 (or 7F / 7R, its front or rear
     part; 'Plat 4a' for 4A, never for 4) of the place itself - the one nearest where the page names the place, when
     a page shows several stations; for a siding location ('Brighton Wall Siding'), the label naming it ('WALL
     SIDING'), the one naming nothing else first ('Spital Sidings', not 'Spital Tamper Sidings')."""
     loc, plat = key
+    if alias:                                       # Settings > Track map names: the map's own name for it
+        got = _alias_label(alias, labels, anchor)
+        if got is not None:
+            return got
     own = norm_place(loc_name) in place_variants(place)
     m = re.match(r"^(\d+|[A-Z]$)([A-Z]?)$", (plat or "").upper())     # 7, 7F / 7R, 4A, A
     if own and m:
@@ -298,7 +330,7 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         mine = own_platforms(labels, anchor)
         return mine.get((m.group(1), m.group(2))) or mine.get((m.group(1), ""))
     base = set(_words(min(place_variants(place) or [""], key=len)))     # 'Bognor Sidings' is at 'bognor'
-    name = re.sub(r"\b(\d+|[a-z])\s*(?:-|and|to)\s*(\d+|[a-z])\b", " ", norm_place(loc_name))  # 'Sidings 3-6'
+    name = re.sub(r"\b(\d+|[a-z])\s*(?:-|&|and|to)\s*(\d+|[a-z])\b", " ", norm_place(loc_name))  # 'Sidings 3-6'
     want = [w for w in _words(name) if w not in base]
     if not want:
         return None
@@ -308,6 +340,7 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         named = [n for n in named if math.dist((n[0].x, n[0].y), anchor) <= 2 * AREA]
         named.sort(key=lambda n: math.dist((n[0].x, n[0].y), anchor))
     on_page = set().union(*(w for _lb, w in named)) if named else set()
+    want = _whole_last(want, loc_name, on_page)
     plain = [w for w in want if not any(c.isdigit() for c in w)]
     special = [w for w in plain if w not in GENERIC]
     tries = [want + number] if number and number[0] not in want else []
@@ -316,6 +349,8 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         tries.append([w for w in plain if w in on_page or w not in GENERIC] + number)
         tries.append(special + number)
     tries.append(special)                           # 'Cambridge Reception Sdgs': 'Reception'
+    if want and set(plain) <= _STABLING:            # 'Streatham Hill Shed', 'Eastbourne C.S.': the map's own
+        tries += [w for w in _SAME_AS if w != plain]                # word for where units stable there
     for need in tries:
         if not need or all(w.isdigit() for w in need) or (len(need) == 1 and need[0] in GENERIC and need != want):
             continue                                # never just '2', nor just 'siding' unless that is its name
@@ -324,6 +359,10 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
             exact = [lb for lb, words in hits if not _extra(words, need, base)]
             return (exact or [hits[0][0]])[0]
     return None
+
+
+_STABLING = {"shed", "carriage", "siding", "depot", "stabling"}
+_SAME_AS = (["carriage", "siding"], ["carriage", "shed"], ["shed"], ["stabling", "siding"])
 
 
 def _extra(words: set, need: Sequence[str], base: set) -> bool:
@@ -496,14 +535,18 @@ def _map_numbers(page: MapPage, roads: Sequence[Track]) -> Dict[int, int]:
 
 def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str, str], place: str,
                 tiplocs: Sequence[str] = (), depots: Optional[Dict[str, str]] = None,
-                used: Optional[Mapping[str, Sequence[str]]] = None) -> Dict[Tuple[str, str], Road]:
+                used: Optional[Mapping[str, Sequence[str]]] = None, map_name: str = "") -> Dict[Tuple[str, str], Road]:
     """The drawn track of each (location, platform) key that the page names. A depot (`depots`: TIPLOC -> the depot
     it is part of) is one spot - its label, else the place's name - where only the number of units is shown. Each
     track is one road: two roads or sidings, or two platforms along the same stretch of it, never share one (the
     platforms first, then the label nearest its track; the other takes its next nearest). A numbered road of
     sidings the map names without their numbers ('Streatham Hill Sidings' road 3, 'CARRIAGE SIDINGS') is that road
     of them - by the map's road numbers, else counted across from the running line - whatever other roads are in
-    use, so it is always drawn on the same track (`used`: every platform or road the XML gives at each location)."""
+    use, so it is always drawn on the same track (`used`: every platform or road the XML gives at each location).
+    A road whose track was picked by hand on this page of `map_name` is on that track, and a location the Map names
+    list names is found by the map's label given there (rstools.trackmap.mapnames)."""
+    from .mapnames import hand_matches, map_label
+    hand = hand_matches(map_name, page.index) if map_name else {}
     depots = depots or {}
     used = used or {}
     tracks = [t for t in page.tracks if t.kind in ("running", "siding") and t.length >= 20]
@@ -516,6 +559,8 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     numbered: List[Tuple[Tuple[str, str], Label, int]] = []
     for key in sorted(keys):
         name = names.get(key[0], key[0])
+        if key in hand:
+            continue                                # picked by hand: placed first, below
         if key[0] in depots:
             group = depots[key[0]] or name
             spot = depot_label(page.labels, group, place, anchor)
@@ -523,7 +568,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             if where is not None:
                 out[key] = Road(key, group, [where], depot=True)
             continue
-        lb = label_for(key, name, place, page.labels, anchor)
+        lb = label_for(key, name, place, page.labels, anchor, alias=map_label(key[0], name))
         if lb is None:
             continue
         number = road_number(key[1]) if lb not in plat_labels else None
@@ -565,6 +610,16 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
                     label_at=mid, signal=signal, track=track)
 
     taken: List[Road] = []
+    for key in sorted(k for k in keys if k in hand):  # tracks picked by hand on the map first
+        at = hand[key]
+        near_hand = sorted(((_nearest(t.pts, at)[0], i, t) for i, t in enumerate(tracks)), key=lambda x: x[:2])
+        if not near_hand or near_hand[0][0] > NEAR:
+            continue                                # the track is no longer drawn there: found as usual
+        mark = Label(f"{names.get(key[0], key[0])} {key[1]}".strip(), at[0], at[1])
+        picked = make(key, mark, near_hand[0][2])
+        picked.hand = True
+        taken.append(picked)
+        out[key] = picked
     order = sorted(wanted, key=lambda w: (w[2] not in plat_labels, w[0], w[1]))      # platforms first
     plats_first = [w for w in order if w[2] in plat_labels]
     for _d, key, lb, near, _fan in plats_first:

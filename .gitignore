@@ -23,6 +23,7 @@ dist/
 !rstools/statspack/stabling_default.csv
 !rstools/statspack/trent_names.csv
 !rstools/timetable/tiplocs.csv
+!rstools/trackmap/map_names_default.csv
 # a CIF can be saved as .txt (the app reads it): text files are ignored too, apart from the app's own
 *.[tT][xX][tT]
 !requirements.txt

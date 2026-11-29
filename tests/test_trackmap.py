@@ -891,3 +891,87 @@ def test_a_sidings_name_over_two_lines_does_not_take_a_road_from_it():
     roads = match_roads(page, [("STRHS", "6")], {"STRHS": "Streatham Hill Carriage Sidings"}, "Streatham Hill",
                         used={"STRHS": ["1", "2", "3", "4", "5", "6"]})
     assert roads[("STRHS", "6")].pts[0][1] == 170
+
+
+def test_sidings_named_otherwise_on_the_map_are_still_found(tmp_path, monkeypatch):
+    """The XML's 'Streatham Hill Shed' is the map's CARRIAGE SIDINGS (its roads by the map's numbers); a name the
+    XML cut short ('Selhurst Depot Field Sidin') is matched in full; the Map names list (Settings > Track map
+    names) gives the map's label for any other."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap import mapnames
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.scene import label_for, match_roads
+    page = _sidings_page(order=(6, 5, 4, 3, 2, 1))
+    y = {n: 280.0 - 22 * i for i, n in enumerate((6, 5, 4, 3, 2, 1))}
+    names = {"STRH": "Streatham Hill", "STRHSH": "Streatham Hill Shed"}
+    roads = match_roads(page, [("STRHSH", "S3"), ("STRHSH", "S5")], names, "Streatham Hill")
+    assert roads[("STRHSH", "S3")].pts[0][1] == y[3] and roads[("STRHSH", "S5")].pts[0][1] == y[5]
+    anchor = (100.0, 0.0)
+    cut = label_for(("SLHRSTF", "S1"), "Selhurst Depot Field Sidin", "Selhurst",
+                    [Label("FIELD SIDINGS", 100, 50), Label("DEPOT", 100, 80)], anchor)
+    assert cut is not None and cut.text == "FIELD SIDINGS"
+    odd = [Label("THE BANK", 100, 50), Label("WASH ROAD", 100, 90)]
+    assert label_for(("LTLHOSH", "S3"), "Littlehampton Outside Shed", "Littlehampton", odd, anchor) is None
+    path = mapnames.ensure_user_names()
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write("LTLHOSH,The Bank,checked on the map\n")
+    assert mapnames.map_label("LTLHOSH", "Littlehampton Outside Shed") == "The Bank"
+    got = label_for(("LTLHOSH", "S3"), "Littlehampton Outside Shed", "Littlehampton", odd, anchor,
+                    alias=mapnames.map_label("LTLHOSH", ""))
+    assert got is not None and got.text == "THE BANK"
+
+
+def test_a_road_put_on_its_track_by_hand_stays_there(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap import mapnames
+    from rstools.trackmap.scene import match_roads
+    page = _sidings_page(numbers=False)
+    names = {"STRHDS": "Streatham Hill Down Siding"}
+    assert ("STRHDS", "S2") not in match_roads(page, [("STRHDS", "S2")], names, "Streatham Hill", map_name="Test")
+    assert mapnames.set_hand("Test", 0, "STRHDS", "S2", (300.0, 215.0), "Streatham Hill Down Siding S2")
+    got = match_roads(page, [("STRHDS", "S2")], names, "Streatham Hill", map_name="Test")[("STRHDS", "S2")]
+    assert got.hand and got.pts[0][1] == 214.0                 # the road nearest the click
+    other = match_roads(page, [("STRHDS", "S2")], names, "Streatham Hill", map_name="Other")
+    assert ("STRHDS", "S2") not in other                       # kept for that page of that map only
+    with open(mapnames.hand_path(), encoding="utf-8") as fh:
+        assert '"road": "S2"' in fh.read()
+    assert mapnames.forget_hand("Test", 0, "STRHDS", "S2")
+    assert ("STRHDS", "S2") not in match_roads(page, [("STRHDS", "S2")], names, "Streatham Hill", map_name="Test")
+
+
+def test_a_road_on_the_wrong_track_is_put_right_by_clicking_its_track(world, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    from types import SimpleNamespace
+    from rstools.trackmap.pdfmap import import_map
+    from rstools.trackmap.window import TrackMapWindow
+    import_map(str(world / "map.pdf"))
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.opts = SimpleNamespace(trackmap_xml="", trackmap_place="", trackmap_show={}, save=lambda: None)
+        import rstools.trackmap.window as w
+        monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: None)
+        win = TrackMapWindow(root)
+        win.place_var.set("Brighton")
+        win.xml_var.set(str(world / "plan.xml"))
+        assert _wait(root, lambda: win.view is not None), win.status.cget("text")
+        assert round(win.view.roads[("BRGHTN", "1")].pts[0][1]) == 299
+        win.pick_track("BRGHTN", "1", "Brighton 1")
+        assert "Click the track" in win.status.cget("text") and win.canvas.cget("cursor") == "crosshair"
+        x, y = (600 - win.ox) * win.k, (250 - win.oy) * win.k          # platform 2's track, as if clicked
+        win._picked_track(x, y + 400 * win.k)                          # nothing there: asked again
+        assert "No track there" in win.status.cget("text") and win._picking is not None
+        win._picked_track(x, y)
+        assert _wait(root, lambda: win.view is not None and win.view.roads[("BRGHTN", "1")].hand)
+        road = win.view.roads[("BRGHTN", "1")]
+        assert round(road.pts[0][1]) in (249, 250) and win._picking is None
+        win._forget_track("BRGHTN", "1")
+        assert _wait(root, lambda: not win.view.roads[("BRGHTN", "1")].hand)
+        assert round(win.view.roads[("BRGHTN", "1")].pts[0][1]) == 299
+        win._close()
+    finally:
+        root.destroy()

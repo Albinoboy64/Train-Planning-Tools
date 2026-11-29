@@ -1,0 +1,149 @@
+"""What the track maps call the XML's sidings, where the names differ: the Map names list (Settings > Track map names:
+an XML location - its name or TIPLOC - and the label the map writes for it, such as 'Streatham Hill Shed' ->
+'CARRIAGE SIDINGS'), and tracks picked by hand on the map for a road (right-click it in the track map view), kept per
+map page. Both live in the data folder (rstools.branding.settings_dir) and are read again only when changed."""
+from __future__ import annotations
+
+import json
+import os
+from typing import Dict, List, Optional, Tuple
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_NAMES = os.path.join(HERE, "map_names_default.csv")
+COLUMNS = ("XML location", "Map label", "Notes")
+_CACHE: Dict[str, Tuple[tuple, object]] = {}
+
+
+def user_names_path() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "trackmap_names.csv")
+
+
+def hand_path() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "trackmap_matches.json")
+
+
+def ensure_user_names() -> str:
+    """The editable Map names list (made from the built-in one on first use)."""
+    path = user_names_path()
+    if not os.path.exists(path):
+        from rstools.fsutil import copy_default
+        if not copy_default(DEFAULT_NAMES, path):
+            return DEFAULT_NAMES
+    return path
+
+
+def _stamp(path: str) -> tuple:
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return ()
+
+
+def _key(text: str) -> str:
+    return " ".join((text or "").casefold().split())
+
+
+def names() -> Dict[str, str]:
+    """{XML location name or TIPLOC (as compared: lower case, single spaces): the map's label for it}."""
+    path = user_names_path() if os.path.exists(user_names_path()) else DEFAULT_NAMES
+    stamp = (path,) + _stamp(path)
+    got = _CACHE.get("names")
+    if got is not None and got[0] == stamp:
+        return got[1]                                # type: ignore[return-value]
+    from rstools.fsutil import clean_cell
+    out: Dict[str, str] = {}
+    for r in _rows(path):
+        loc, label = r.get("XML location", "").strip(), r.get("Map label", "").strip()
+        if loc and label:
+            out[_key(loc)] = clean_cell(label)
+    _CACHE["names"] = (stamp, out)
+    return out
+
+
+def _rows(path: str) -> List[Dict[str, str]]:
+    """The list's rows ([] for a file that cannot be read; checked against the settings size limit)."""
+    import csv
+    from rstools import limits
+    try:
+        limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "track map names list")
+    except OSError:
+        return []
+    for enc in ("utf-8-sig", "cp1252"):
+        try:
+            with open(path, newline="", encoding=enc) as fh:
+                return [{(k or "").strip(): (v or "").strip() for k, v in r.items() if isinstance(v, str)}
+                        for r in csv.DictReader(fh)]
+        except UnicodeDecodeError:
+            continue
+        except (OSError, csv.Error):
+            return []
+    return []
+
+
+def map_label(tiploc: str, name: str) -> str:
+    """The map's label for a location (by its TIPLOC first, then its name), '' when the list has none."""
+    table = names()
+    return table.get(_key(tiploc)) or table.get(_key(name)) or ""
+
+
+# --------------------------------------------------------------------------- tracks picked by hand
+def _read_hand() -> List[dict]:
+    path = hand_path()
+    stamp = _stamp(path)
+    got = _CACHE.get("hand")
+    if got is not None and got[0] == stamp:
+        return got[1]                                # type: ignore[return-value]
+    rows: List[dict] = []
+    if stamp:
+        from rstools import limits
+        try:
+            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "track map matches")
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            rows = [r for r in data.get("matches", []) if isinstance(r, dict)] if isinstance(data, dict) else []
+        except (OSError, ValueError):
+            rows = []
+    _CACHE["hand"] = (stamp, rows)
+    return rows
+
+
+def hand_matches(map_name: str, page: int) -> Dict[Tuple[str, str], Tuple[float, float]]:
+    """{(TIPLOC, road): the point on the page picked for it} on one page of one map."""
+    out: Dict[Tuple[str, str], Tuple[float, float]] = {}
+    for r in _read_hand():
+        try:
+            if r.get("map") == map_name and int(r.get("page", -1)) == page:
+                out[(str(r.get("loc", "")), str(r.get("road", "")))] = (float(r["at"][0]), float(r["at"][1]))
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+    return out
+
+
+def _save(rows: List[dict]) -> bool:
+    from rstools.fsutil import write_json
+    ok = write_json(hand_path(), {"version": 1, "matches": rows})
+    _CACHE.pop("hand", None)
+    return ok
+
+
+def set_hand(map_name: str, page: int, loc: str, road: str, at: Tuple[float, float], name: str = "") -> bool:
+    """Keep the track picked for a road (replacing an earlier pick for it on that page)."""
+    rows = [r for r in _read_hand() if not (r.get("map") == map_name and r.get("page") == page
+                                            and r.get("loc") == loc and r.get("road") == road)]
+    rows.append({"map": map_name, "page": page, "loc": loc, "road": road, "name": name,
+                 "at": [round(at[0], 2), round(at[1], 2)]})
+    return _save(rows)
+
+
+def forget_hand(map_name: str, page: int, loc: str, road: str) -> bool:
+    rows = _read_hand()
+    kept = [r for r in rows if not (r.get("map") == map_name and r.get("page") == page
+                                    and r.get("loc") == loc and r.get("road") == road)]
+    return _save(kept) if len(kept) != len(rows) else True
+
+
+def picked_by_hand(map_name: str, page: int, key: Tuple[str, str]) -> Optional[Tuple[float, float]]:
+    return hand_matches(map_name, page).get(key)

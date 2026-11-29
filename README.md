@@ -491,6 +491,10 @@ The map's own text is drawn at its size on the page as zoomed, so names do not r
 
 **Follow a train**: type a headcode in **Follow a train** (or pick one of the day's trains from its list), right-click a train on the map, or click *Follow ... through its journey* under a picked train. The map shows the place the train is at and moves on to the next place it stops at as the time moves - by the slider, **>>**, **Play** or **Real time** - with the train picked and the line beside **Stop following** saying where it is (*Between Brighton (dep 05:22) and ...; next stop ...*). Picking another place by hand stops following. **Real time** (beside the time slider) sets the day and time from the computer's clock and keeps them moving; moving the time by hand leaves it.
 
+**Sidings the map names differently.** The XML and Network Rail's maps do not always use the same name (*Streatham Hill Shed* in the XML is *CARRIAGE SIDINGS* on the map). The app writes out the XML's short forms (*Dn Sdg Nth*, *C.S.*), completes names the XML cut short (*Selhurst Depot Field Sidin*), and takes a *shed*, *depot* or *C.S.* that the map does not name as the map's carriage sidings. For any other:
+* **Settings > Track map names**: the XML location (its name or TIPLOC) and the label the map writes for it. A numbered road (*S3*) is then that road of the sidings the label names. The list comes with *Streatham Hill Shed - CARRIAGE SIDINGS*.
+* **Pick the track by hand**: click *pick its track here* beside a road listed as not drawn, or right-click a train drawn on the wrong track and choose *Wrong track? Pick the track for ...*, then click the track (Esc cancels). It is kept for that page of that map, in the data folder; right-click a train on it to *Forget the track picked*.
+
 **Depots** (Settings > Depots) are not drawn road by road, because their roads are not planned: a badge on the depot shows how many units are there at the time shown.
 
 **Coverage report** lists every place units stand at between trains on the day, with the page that shows it and any platforms or roads the maps do not show. It is saved as a workbook in the output folder.
@@ -504,6 +508,12 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.9** - Track map view: sidings the map names differently
+* **Streatham Hill Shed** (the XML's name) is drawn on the map's **CARRIAGE SIDINGS**, each road on the road the map numbers. A *shed*, *depot* or *C.S.* the map does not name is taken as its carriage sidings, and names the XML cut short (*Selhurst Depot Field Sidin*) are matched in full.
+* **Settings > Track map names**: give the map's label for any XML siding named differently.
+* **Pick a road's track by hand** on the map (for a road not drawn, or drawn on the wrong track); kept for that page.
+* **377Q** rows in the fleet data are now EMU (they were D), in your own copy too unless you changed them.
 
 **3.42.8** - Compare a train's two versions on the track map, operator colours, complete routes
 * **Compare on the track map** (right-click a train in the Live View): the updated version drawn as usual and the original as a labelled pale ghost on the same map, followed from place to place and played at the speed you choose, with what changed listed beside the map.
@@ -562,12 +572,7 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
   * Pages next to a station's page (its sidings) are searched as well.
   * *Cambridge North* is no longer counted as part of *Cambridge*.
 
-**3.41.1** - The LNW track map
-* The **track map view** reads the **WCML (LNW) book**, from Watford Junction south (tracks drawn as filled bands by track circuit, platforms as numbered red blocks). The West London Line is shown from the Sussex and Kent books.
-* **Stations named "Junction"** (Watford Junction, Clapham Junction) are found; before, they were left out with real junctions.
-* Names with brackets or apostrophes are found as maps write them (*Kensington (Olympia)*, *Shepherd's Bush*).
-
-Earlier versions (3.41.0 and before) are in [CHANGELOG.md](CHANGELOG.md).
+Earlier versions (3.41.1 and before) are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Command line (optional)
 

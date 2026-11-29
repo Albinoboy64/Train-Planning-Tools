@@ -497,7 +497,7 @@ class App(tk.Tk):
         for label, page in (("Fleet data...", "Fleet data"), ("Depots...", "Depots"),
                             ("Stabling locations...", "Stabling locations"), ("Corridors...", "Corridors"),
                             ("Berthing locations...", "Berthing locations"), ("Berthing notes...", "Berthing notes"),
-                            ("Rules...", "Rules")):
+                            ("Track map names...", "Track map names"), ("Rules...", "Rules")):
             opt.add_command(label=label, command=lambda p=page: self.open_settings(p))
         opt.add_separator()
         opt.add_command(label="Open settings folder", command=lambda: _open_path(

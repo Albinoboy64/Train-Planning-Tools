@@ -193,7 +193,8 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     keys = sorted({(s.loc, s.plat) for s in found})
     names = {tip: xml.locations.get(tip, tip) for tip in locs}
     depots = depot_locations(names)
-    roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots, used=roads_used(xml, locs))
+    roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots, used=roads_used(xml, locs),
+                        map_name=map_name)
     table = stored()
     for r in roads.values():
         if not r.depot:
@@ -302,7 +303,7 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
         if r >= 2 and not named:
             got = {}                    # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's page
         else:
-            got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots, used=used)
+            got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots, used=used, map_name=n)
         choice = PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where, place))
         out.append((len(got), named, -r, -i, choice))
     out.sort(key=lambda x: x[:4], reverse=True)
