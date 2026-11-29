@@ -431,17 +431,6 @@ def running_now(routes: Sequence[Route], day: int, t: int) -> Tuple[Optional[Rou
     return (routes[0], t) if routes else (None, t)
 
 
-def now_on_plan(now=None) -> Tuple[int, int]:
-    """The day and time now on the plan's clock (0 = Monday, seconds): before 03:00 it is still the day before's
-    plan, past 24:00 (the diagrams of a day run on past midnight)."""
-    from datetime import datetime
-    now = now or datetime.now()
-    t = now.hour * 3600 + now.minute * 60 + now.second
-    if t < 3 * 3600:
-        return (now.weekday() - 1) % 7, t + DAY
-    return now.weekday(), t
-
-
 def place_of(locations: Dict[str, str], loc: str) -> str:
     """The station or siding (as the track map view names places) a timing point is part of."""
     from .occupancy import parent_of

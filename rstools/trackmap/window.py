@@ -28,6 +28,7 @@ TEXT = "#14213D"
 MAP_TEXT = "#8A8A8A"
 TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
 SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
+LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True))
@@ -94,7 +95,8 @@ class TrackMapWindow(tk.Toplevel):
         self._want: Optional[str] = None            # once the next picture is in: the train to pick there
         self._routes: list = []                     # the day's trains, for the follow box (route.Route)
         self._live_job = None
-        self.live_var = tk.BooleanVar(value=False)  # Real time: the day and time follow the clock
+        self.live_var = tk.BooleanVar(value=False)  # Real time: the time shown moves on a second each second
+        self._live_last = 0.0
         self._compare = None                        # two versions of a train compared (route.Comparison) ...
         self._ghost = None                          # ... the original plan's view of the same page and place
         self._play_when_shown = False
@@ -183,8 +185,11 @@ class TrackMapWindow(tk.Toplevel):
         self.slider.grid(row=0, column=5, sticky="we", padx=6)
         self.slider.set(self.t)
         self.bar.columnconfigure(5, weight=1)
-        ttk.Checkbutton(self.bar, text="Real time", variable=self.live_var, command=self._live_toggled).grid(
-            row=0, column=6, padx=(6, 0))
+        live = ttk.Checkbutton(self.bar, text="Real time", variable=self.live_var, command=self._live_toggled)
+        live.grid(row=0, column=6, padx=(6, 0))
+        from rstools.widgets import Tooltip
+        Tooltip(live, "Play the map at real speed (a second of the day each second) from the time shown. Move the "
+                      "slider or use << and >> to choose the time of day; it carries on from there.")
 
         fol = ttk.Frame(self, padding=(10, 0, 10, 4))
         fol.pack(fill="x")
@@ -427,6 +432,8 @@ class TrackMapWindow(tk.Toplevel):
         self.slider.state(["disabled"] if night else ["!disabled"])
         if night and self.playing:
             self._toggle_play()
+        if night:
+            self._live_off()
         self._show()
 
     def _show(self, page: Optional[Tuple[str, int]] = None):
@@ -1361,17 +1368,19 @@ class TrackMapWindow(tk.Toplevel):
 
     # ------------------------------------------------------------------ real time
     def _live_toggled(self):
-        """Real time: the day and time follow the computer's clock (moved every 10 seconds)."""
+        """Real time: the map plays at real speed - one second of the day each second - from the time shown. The
+        slider, << and >> still move it, and it carries on from there; Play (at the speed chosen) leaves it."""
         if self.live_var.get():
             if self.playing:
                 self.playing = False
                 self.play_btn.configure(text="Play")
             if self.mode_var.get() == NIGHT_MODE:
                 self.mode_var.set(DAY_MODE)
-                for b in self.step_btns:
-                    b.state(["!disabled"])
-                self.slider.state(["!disabled"])
-            self._live_tick()
+                self._mode_changed()
+            import time
+            self._live_last = time.monotonic()
+            if self._live_job is None:
+                self._live_job = self.after(LIVE_STEP_MS, self._live_tick)
         else:
             self._live_off()
 
@@ -1387,31 +1396,28 @@ class TrackMapWindow(tk.Toplevel):
 
     def _live_tick(self):
         self._live_job = None
-        if not self.live_var.get():
+        try:
+            if not self.live_var.get() or not self.winfo_exists():
+                return
+        except tk.TclError:
             return
-        from .route import now_on_plan
-        day, t = now_on_plan()
-        if self.day_var.get() != DAY_NAMES[day]:     # a new day (or the window was on another day)
-            self.day_var.set(DAY_NAMES[day])
-            self.t = t
-            self._read_places(then_show=False)
-            self._follow_place = ""
-            if self._follow is not None:
-                self._follow_check()
-            else:
-                self._show()
-        else:
-            self._set(t)
-        self._live_job = self.after(10000, self._live_tick)
+        import time
+        now = time.monotonic()
+        gone = int(now - self._live_last)           # whole seconds (the rest carried to the next tick)
+        if gone > 0:
+            self._live_last += gone
+            if self.t + gone > 30 * 3600:
+                self._live_off()
+                return
+            if self.view is not None and not self.view.night:
+                self._set(self.t + gone)
+        self._live_job = self.after(LIVE_STEP_MS, self._live_tick)
 
     # ------------------------------------------------------------------ time
     def _slid(self, value):
         if self._quiet:
             return                                   # moved by _set, which draws once itself
-        self.t = int(float(value))
-        if self.live_var.get():                      # moved by hand: no longer the clock's time
-            self.live_var.set(False)
-            self._live_toggled()
+        self.t = int(float(value))                   # (in real time, it carries on from here)
         if self.view is not None and not self.view.night:
             self._draw_units()
         self._follow_check()
@@ -1429,7 +1435,6 @@ class TrackMapWindow(tk.Toplevel):
     def _step(self, direction: int):
         if self.view is None or self.view.night:
             return
-        self._live_off()
         times = self.view.events()
         nxt = ([x for x in times if x > self.t][:1] if direction > 0 else [x for x in times if x < self.t][-1:])
         if nxt:

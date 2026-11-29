@@ -19,7 +19,7 @@ TRAIN = "#F08C00"
 DONE = "#1E6EDC"
 TODO = "#9AA5B8"
 JUNCTION = "#C0504D"
-LIVE_MS = 5000
+LIVE_MS = 1000                      # Real time: the slider moved on once a second
 
 
 def _hhmm(t: Optional[int]) -> str:
@@ -40,6 +40,7 @@ class RoutePane(ttk.Frame):
         self._req = 0
         self._want = ("", "", "")               # (xml, label, key) shown or asked for
         self._job = None
+        self._live_last = 0.0
         self._poll_job = None
         self._busy = False
         self._quiet = False
@@ -69,8 +70,9 @@ class RoutePane(ttk.Frame):
         self.live_var = tk.BooleanVar(value=bool(getattr(opts, "live_route_live", False)))
         live = ttk.Checkbutton(bar, text="Real time", variable=self.live_var, command=self._live_toggled)
         live.pack(side="left")
-        Tooltip(live, "Show where the train is now by the plan (the computer's clock and today's day). Untick to move "
-                      "through its journey with the slider.")
+        Tooltip(live, "Run the train through its journey at real speed (a second each second) from the time shown. "
+                      "Move the slider, click the strip or pick a timing point to choose the time; it carries on "
+                      "from there.")
         self.time_lbl = ttk.Label(bar, text="--:--", font="AppBold", width=7)
         self.time_lbl.pack(side="left", padx=(10, 0))
         self.slider = ttk.Scale(bar, from_=0, to=1, orient="horizontal", command=self._slid)
@@ -171,21 +173,14 @@ class RoutePane(ttk.Frame):
         self.status.configure(text=f"Reading {code}'s route from {os.path.basename(xml)}...")
         self._req += 1
         req = self._req
-        live = self.live_var.get()
 
         def work():
-            from rstools.trackmap.route import RouteError, now_on_plan, routes_for, running_now
+            from rstools.trackmap.route import RouteError, routes_for
             try:
-                day: Optional[int] = None
+                day: Optional[int] = min(days) if days else None
                 t = None
-                if live:
-                    day, t = now_on_plan()
-                elif days:
-                    day = min(days)
                 found = routes_for(xml, code, day, near)
                 pick = found[0] if found else None
-                if live and found:
-                    pick, t = running_now(found, day if day is not None else 0, t or 0)
                 self.q.put((req, xml, code, found, pick, day, t, ""))
             except RouteError as exc:
                 self.q.put((req, xml, code, [], None, None, None, str(exc)))
@@ -256,6 +251,8 @@ class RoutePane(ttk.Frame):
         self._fill_table()
         self._at(t)
         if self.live_var.get():
+            import time
+            self._live_last = time.monotonic()
             self._schedule()
 
     def _clear(self, text: str):
@@ -394,9 +391,6 @@ class RoutePane(ttk.Frame):
     def _slid(self, value):
         if self._quiet or self.route is None:
             return
-        if self.live_var.get():
-            self.live_var.set(False)
-            self._live_toggled()
         self._at(int(float(value)))
 
     def _strip_click(self, event):
@@ -405,18 +399,12 @@ class RoutePane(ttk.Frame):
             return
         w = max(self.strip.winfo_width(), 200)
         frac = (event.x - 16) / max(w - 32, 1)
-        if self.live_var.get():
-            self.live_var.set(False)
-            self._live_toggled()
         self._at(int(r.start + frac * (r.end - r.start)))
 
     def _row_to_time(self):
         sel = self.table.selection()
         if self.route is None or not sel:
             return
-        if self.live_var.get():
-            self.live_var.set(False)
-            self._live_toggled()
         self._at(self.route.points[int(sel[0])].first)
 
     def _row_menu(self, event):
@@ -434,8 +422,10 @@ class RoutePane(ttk.Frame):
     def _live_toggled(self):
         self.tab.app.opts.live_route_live = self.live_var.get()
         if self.live_var.get():
-            self._want = ("", "", "")                # the version running now may be another one
-            self.show_item(self.tab.selected_item())
+            import time
+            self._live_last = time.monotonic()
+            if self.route is not None:
+                self._schedule()
         elif self._job is not None:
             self.after_cancel(self._job)
             self._job = None
@@ -446,20 +436,17 @@ class RoutePane(ttk.Frame):
         self._job = self.after(LIVE_MS, self._live_tick)
 
     def _live_tick(self):
+        """Real time: the time moved on by the seconds gone since the last tick (the slider can still be moved)."""
         self._job = None
-        if not self.live_var.get() or self.route is None or not self.winfo_ismapped():
-            if self.live_var.get() and self.route is not None:
-                self._schedule()                     # hidden for now: looked at again later
+        if not self.live_var.get() or self.route is None:
             return
-        from rstools.trackmap.route import now_on_plan
-        day, t = now_on_plan()
-        if self.day is not None and day != self.day:
-            self._want = ("", "", "")
-            self.show_item(self.tab.selected_item())
-            return
-        if self.route.end > 86400 and t < 86400 and self.route.start > t + 3 * 3600:
-            t += 86400                               # the train runs on past midnight
-        self._at(t)
+        import time
+        now = time.monotonic()
+        gone = int(now - self._live_last)
+        if gone > 0:
+            self._live_last += gone
+            if self.t < self.route.end + 600:       # run on to just after it arrives, then wait there
+                self._at(self.t + gone)
         self._schedule()
 
     # ------------------------------------------------------------------ track map

@@ -4,7 +4,6 @@ time by the plan, following it on the track map view, and the Live View's route 
 import os
 import sys
 import time
-from datetime import datetime
 
 import pytest
 
@@ -79,12 +78,10 @@ def test_the_version_meant_and_the_one_running_now(tmp_path):
     assert [r.headcode for r in R.trains_on(xml, 0)] == ["1A23", "2N99"]
 
 
-def test_live_view_items_name_their_train_and_the_plan_clock():
+def test_live_view_items_name_their_train():
     assert R.item_hint("1A23 SX", "pair|1A23|SX|06:12") == ("1A23", {0, 1, 2, 3, 4}, 6 * 3600 + 720)
     assert R.item_hint("Brighton P1", "Sheet|berth") == ("", None, None)
     assert R.headcode_in("5H73BV") == "5H73" and R.headcode_in("BI19") == ""
-    assert R.now_on_plan(datetime(2026, 11, 30, 8, 0)) == (0, 8 * 3600)          # Monday morning
-    assert R.now_on_plan(datetime(2026, 12, 1, 1, 0)) == (0, 25 * 3600)          # Tuesday 01:00: still Monday's
     assert R.is_junction("Windmill Bridge Jn") and R.is_junction("Clapham Junction") and not R.is_junction("Jnr")
 
 
@@ -144,12 +141,27 @@ def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monk
         assert "Between Brighton" in win.follow_lbl.cget("text")
         win._manual_show()                                          # a place picked by hand: following stops
         assert win._follow is None
-        monkeypatch.setattr(R, "now_on_plan", lambda: (2, 8 * 3600))    # a fixed clock: Wednesday 08:00
-        win.live_var.set(True)                                      # real time: today's day and the clock
+        import time as _time
+        clock = [1000.0]
+        monkeypatch.setattr(_time, "monotonic", lambda: clock[0])
+        win._set(8 * 3600)
+        day = win.day_var.get()
+        win.live_var.set(True)                                      # real time: played a second each second
         win._live_toggled()
-        assert win.day_var.get() == "Wednesday" and win.t == 8 * 3600
-        win._step(1)                                                # stepping by hand leaves real time
-        assert not win.live_var.get() and win._live_job is None
+        assert win.day_var.get() == day and win.t == 8 * 3600       # from the time shown, not the computer's clock
+        clock[0] += 3.4
+        win._live_tick()
+        assert win.t == 8 * 3600 + 3 and win.live_var.get()
+        win.slider.set(9 * 3600)                                    # the slider still chooses the time of day
+        assert win.t == 9 * 3600 and win.live_var.get()
+        clock[0] += 0.7                                             # (the part second carried over)
+        win._live_tick()
+        assert win.t == 9 * 3600 + 1
+        win._step(1)                                                # stepping too: real time carries on
+        assert win.live_var.get() and win._live_job is not None
+        win._toggle_play()                                          # Play at the speed chosen leaves real time
+        assert not win.live_var.get() and win.playing
+        win._toggle_play()
         win._close()
     finally:
         root.destroy()
@@ -199,6 +211,18 @@ def test_live_view_right_click_and_route_pane(tmp_path, monkeypatch):
         assert len(pane.table.get_children()) == 4 and "Windmill Bridge Jn" in pane.status.cget("text")
         pane._at(6 * 3600 + 120)                              # between Brighton and Preston Park
         assert "now" in pane.table.item("0", "tags") and pane.strip.find_all()
+        import time as _time
+        clock = [500.0]
+        monkeypatch.setattr(_time, "monotonic", lambda: clock[0])
+        pane.live_var.set(True)                               # real time: runs on a second each second
+        pane._live_toggled()
+        clock[0] += 2.2
+        pane._live_tick()
+        assert pane.t == 6 * 3600 + 122
+        pane.slider.set(6 * 3600 + 300)                       # the slider still picks the time, and it runs on
+        assert pane.live_var.get() and pane.t == 6 * 3600 + 300
+        pane.live_var.set(False)
+        pane._live_toggled()
         live._copy("=cmd|x")
         assert app.clipboard_get() == "=cmd|x"
         live.listv.selection_set("pair|berth")

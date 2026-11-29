@@ -790,8 +790,8 @@ class LiveTab(ttk.Frame):
 
     def _item_to_map(self, it, follow: bool):
         """Open the track map view at the place the train is: at the time the route pane shows when it shows this
-        train, else (in real time) now, else just before it leaves its first station."""
-        from rstools.trackmap.route import item_hint, now_on_plan
+        train, else just before it leaves its first station."""
+        from rstools.trackmap.route import item_hint
         pane = self.route_pane
         if self.route_var.get() and pane.route is not None and pane._want[1:] == (it.label, it.key):
             pane.to_map(follow)
@@ -802,13 +802,11 @@ class LiveTab(ttk.Frame):
             return
         from rstools.trackmap.window import open_view
         win = open_view(self.app)
-        day, t = (min(days) if days else None), None
-        if pane.live_var.get():
-            day, t = now_on_plan()
-            if follow:
-                win.live_var.set(True)
-                win._live_toggled()
-        win.show_train(xml, code, day, t, follow=follow, near=None if t is not None else near)
+        day = min(days) if days else None
+        if follow and pane.live_var.get():          # Real time in the route pane: the map plays at real speed too
+            win.live_var.set(True)
+            win._live_toggled()
+        win.show_train(xml, code, day, None, follow=follow, near=near)
 
     def _task_xmls(self):
         """The task's own original and updated Attune XMLs (the first of each), else None."""
@@ -847,7 +845,7 @@ class LiveTab(ttk.Frame):
     def _compare_on_map(self, it, choose: bool = False):
         """Show the train's original and updated versions together on the track map (the original as a ghost),
         played from just before it starts, with what changed beside the map."""
-        from rstools.trackmap.route import item_hint, now_on_plan
+        from rstools.trackmap.route import item_hint
         code, days, near = item_hint(it.label, it.key)
         if not code:
             return
@@ -855,8 +853,6 @@ class LiveTab(ttk.Frame):
         if pair is None:
             return
         day = min(days) if days else None
-        if day is None and self.route_pane.live_var.get():
-            day = now_on_plan()[0]
         from rstools.trackmap.window import open_view
         win = open_view(self.app)
         notes = [it.status] + list(it.notes) if it.status else list(it.notes)

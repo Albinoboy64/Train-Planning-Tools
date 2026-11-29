@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.1** - Track map view: signal numbers where trains are, quicker, tidier
+* **Signal and points numbers** (and trap points, buffer stops and level crossings) are shown only beside the platforms and roads trains are standing on, and move with the time shown. Elsewhere the map stays clear. Mileage fragments (*28M*, *25CH*) and access points are never shown.
+* **Quicker**: each book is read once while it is unchanged, so changing station or day redraws in a fraction of a second instead of over a second. Moving the map by dragging no longer redraws the whole page.
+* **Fixes**: the TPR lengths are no longer counted as a seventh track map; a track map PDF named *lengths* can no longer replace the TPR lengths; two PDFs dropped at once can no longer lose each other's lengths; a damaged kept map gives a clear message. The list beside the map no longer repeats a road's car count or shows its yardage, the Page box no longer names a page after a mileage, and the status line's notes are separated properly.
+* **Keys**: + and - zoom, Home fits the place again.
+
 **3.42.0** - Track map view made easy to use
 * **Drop the files on the track map window**: track diagram PDFs, Timetable Planning Rules PDFs and the Attune XML, all at once. The XML and station are remembered.
 * **Pick the station from a list** (busiest first, suggestions as you type): the page showing most of it is found and drawn by itself, zoomed to the place. No more *Find pages* and *Show*.
