@@ -65,6 +65,8 @@ def _opts(app):
 
 class TrackMapWindow(tk.Toplevel):
     def __init__(self, app):
+        self._jobs: set = set()                      # the window's after() jobs still to run (cancelled on close)
+        self._tick_job = None                        # the next picture while playing
         super().__init__(app)
         self.app = app
         self.title(TITLE)
@@ -77,6 +79,7 @@ class TrackMapWindow(tk.Toplevel):
         self.k = 1.0                                 # screen pixels per page point
         self.ox = self.oy = 0.0                      # page point at the canvas's top left
         self._req = 0                                # the latest show request (older answers are dropped)
+        self._places_req = 0                         # the latest read of the XML's places (likewise)
         self._places: List[str] = []
         self._pages: List[Tuple[Tuple[str, int], str]] = []
         self._choices: list = []                    # the pages that may show the place (engine.PageChoice), best first
@@ -101,9 +104,10 @@ class TrackMapWindow(tk.Toplevel):
         self._ghost = None                          # ... the original plan's view of the same page and place
         self._play_when_shown = False
         self._ops: Dict[tuple, Optional[str]] = {}  # (fleet, unit, train) -> its GTR operator
-        self._graphs: dict = {}                     # page -> its track network (running.TrackGraph)
+        self._graphs: dict = {}                     # id(page) -> (page, its track network: running.TrackGraph)
         self._run_places = None                     # (view, running.Places): where timing points are on its page
-        self._picking: Optional[Tuple[str, str, str]] = None     # a road whose track is being picked by hand
+        self._picking: Optional[Tuple[str, str, str]] = None     # a road whose track is being picked by hand ...
+        self._picking_page: Optional[Tuple[str, int]] = None     # ... on this page
         self._hand_keys: List[Tuple[str, str, str]] = []         # (TIPLOC, road, name) of the 'pick' links
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
@@ -120,6 +124,27 @@ class TrackMapWindow(tk.Toplevel):
         self.after(50, self._hint)
         self.after(100, self._poll)
         self.after(200, self._check_outdated)
+
+    # ------------------------------------------------------------------ jobs (cancelled when the window closes)
+    def after(self, ms, func=None, *args):          # type: ignore[override]
+        if func is None:
+            return super().after(ms)
+        box: List[str] = []
+
+        def run(*a):
+            self._jobs.discard(box[0] if box else "")
+            return func(*a)
+        job = super().after(ms, run, *args)
+        box.append(job)
+        self._jobs.add(job)
+        return job
+
+    def after_idle(self, func, *args):              # type: ignore[override]
+        return self.after("idle", func, *args)
+
+    def after_cancel(self, id):                      # type: ignore[override]
+        self._jobs.discard(id)
+        super().after_cancel(id)
 
     # ------------------------------------------------------------------ layout
     def _build(self):
@@ -264,7 +289,10 @@ class TrackMapWindow(tk.Toplevel):
 
     @staticmethod
     def _typing(event) -> bool:
-        return isinstance(event.widget, (ttk.Entry, ttk.Combobox, tk.Entry))
+        """The key is for the widget with focus (typing, or a button, box or slider acting on Space or an arrow), not
+        for the map."""
+        return isinstance(event.widget, (ttk.Entry, ttk.Combobox, tk.Entry, ttk.Button, tk.Button, ttk.Checkbutton,
+                                         tk.Checkbutton, ttk.Radiobutton, ttk.Scale, tk.Scale, ttk.Spinbox))
 
     # ------------------------------------------------------------------ inputs
     def _hint(self):
@@ -297,15 +325,27 @@ class TrackMapWindow(tk.Toplevel):
             self.old_note.grid_remove()
 
     def _check_outdated(self):
-        """Kept maps read by an older version (which missed track on some pages): read again from their PDF where it
-        still is, else the user is asked to drop it again."""
+        """Kept maps read by an older version (which missed track on some pages): the user is asked whether to read
+        them again from their PDF where it still is (it can take a while), else to drop it again."""
         def work():
-            from .engine import refresh_outdated
+            from .engine import can_refresh
+            from .pdfmap import outdated_maps
             try:
-                self.q.put(("outdated", refresh_outdated(), ""))
+                self.q.put(("outdated_ask", ([n for n, _s in can_refresh()], [n for n, _s in outdated_maps()]), ""))
             except Exception as exc:                 # never stops the window; in the error log
                 from rstools import errorlog
                 errorlog.describe(exc)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _refresh_outdated(self, names: List[str]):
+        def work():
+            from .engine import refresh_outdated
+            try:
+                self.q.put(("outdated", refresh_outdated(names), ""))
+            except Exception as exc:                 # never stops the window; in the error log
+                from rstools import errorlog
+                errorlog.describe(exc)
+        self.status.configure(text="Reading the older track maps again from their PDFs...")
         threading.Thread(target=work, daemon=True).start()
 
     def _enable_drops(self):
@@ -399,6 +439,8 @@ class TrackMapWindow(tk.Toplevel):
             return
         self.status.configure(text="Reading the XML...")
         day = self.day_var.get()
+        self._places_req += 1
+        req = self._places_req
 
         def work():
             from .engine import places_in
@@ -411,12 +453,12 @@ class TrackMapWindow(tk.Toplevel):
                     trains = trains_on(xml, d)
                 except RouteError:
                     trains = []
-                self.q.put(("places", (found, then_show, trains), ""))
+                self.q.put(("places", (req, found, then_show, trains), ""))
             except TrackMapError as exc:
-                self.q.put(("places", None, str(exc)))
+                self.q.put(("places", (req,), str(exc)))
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
-                self.q.put(("places", None, errorlog.describe(exc)))
+                self.q.put(("places", (req,), errorlog.describe(exc)))
         threading.Thread(target=work, daemon=True).start()
 
     def _page_index(self) -> Optional[Tuple[str, int]]:
@@ -440,6 +482,7 @@ class TrackMapWindow(tk.Toplevel):
 
     def _show(self, page: Optional[Tuple[str, int]] = None):
         """Draw the place: on the page given, else the page showing most of its platforms and roads."""
+        self._cancel_pick()                          # a pick is for the page it was asked on
         xml, place = self.xml_var.get().strip(), self.place_var.get().strip()
         from .pdfmap import stored_maps
         only = self._route_only()                    # two trains from the Live View compared, with no XML
@@ -474,6 +517,8 @@ class TrackMapWindow(tk.Toplevel):
                                             "diagram PDF (drop it on this window).")
                     target = (pages[0].map_name, pages[0].page.index)
                 view = build(target[0], target[1], xml, place, day, night, extra if only else None, extra_keys)
+                from .running import graph_of
+                graph_of(view.page, self._graphs)    # the page's track network made here, not on the window's thread
                 ghost = None
                 if ghost_xml and os.path.isfile(ghost_xml):  # the original plan's units at the same place and page
                     try:
@@ -497,6 +542,8 @@ class TrackMapWindow(tk.Toplevel):
         self.cover_btn.state(["disabled"])
         self.status.configure(text="Checking every place units stand at against the track maps...")
         day_name = self.day_var.get()
+        opts = _opts(self.app)
+        folder = (getattr(opts, "output_dir", "") or "") if opts is not None else ""
 
         def work():
             from .engine import ALL_MAPS, coverage, save_coverage
@@ -504,7 +551,7 @@ class TrackMapWindow(tk.Toplevel):
             try:
                 d = self._day(xml, day_name)
                 rows = coverage(xml, d, ALL_MAPS)
-                self.q.put(("coverage", (save_coverage(rows, "", d), rows), ""))
+                self.q.put(("coverage", (save_coverage(rows, folder, d), rows), ""))
             except TrackMapError as exc:
                 self.q.put(("coverage", None, str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -528,8 +575,11 @@ class TrackMapWindow(tk.Toplevel):
     def _handle(self, kind: str, value, error: str):
         if kind == "view" and value[0] != self._req:
             return                                   # an older request
+        if kind == "places" and value[0] != self._places_req:
+            return                                   # the places of an XML or day since changed
         if error:
-            self.cover_btn.state(["!disabled"])
+            if kind == "coverage":
+                self.cover_btn.state(["!disabled"])
             first = (error.splitlines() or ["Failed"])[0]
             self.status.configure(text=first)
             if kind == "view":
@@ -540,12 +590,20 @@ class TrackMapWindow(tk.Toplevel):
                 messagebox.showwarning(TITLE, error, parent=self)
             return
         if kind == "train":
-            route, t, xml, keep = value
+            route, t, xml, keep, on = value
             self._end_compare()
-            self.follow(route, t, xml, keep)
+            self.follow(route, t, xml, keep, day=on)
             return
         if kind == "compare":
             self.start_compare(*value)
+            return
+        if kind == "outdated_ask":
+            again, self._outdated = value
+            self._fill_maps()
+            if again and messagebox.askyesno(
+                    TITLE, "Read again from its PDF each track map an older version of the app read (it may miss "
+                           "some track)? It can take a few minutes.\n\n" + "\n".join(again), parent=self):
+                self._refresh_outdated(again)
             return
         if kind == "outdated":
             done, self._outdated = value
@@ -562,7 +620,7 @@ class TrackMapWindow(tk.Toplevel):
             if done:
                 self._show()
         elif kind == "places":
-            places, then_show, self._routes = value
+            _r, places, then_show, self._routes = value
             self.follow_box.configure(values=[r.label() for r in self._routes])
             self._places = sorted((p for p, _n in places), key=lambda p: (p.casefold(), p))     # alphabetical
             self.place_box.configure(values=self._places)
@@ -1097,24 +1155,31 @@ class TrackMapWindow(tk.Toplevel):
         if self.view is None:
             return
         self._picking = (loc, road, name)
+        self._picking_page = (self.view.map_name, self.view.page.index)
         self.canvas.configure(cursor="crosshair")
         self.status.configure(text=f"Click the track {name} is on (Esc to cancel). It is kept for this page of "
                                    "the map; right-click a train on it to change or forget it.")
         self.bind("<Escape>", lambda _e: self._cancel_pick())
 
-    def _cancel_pick(self):
-        self._picking = None
-        self.canvas.configure(cursor="")
-        self.unbind("<Escape>")
-        self._report()
+    def _cancel_pick(self, quiet: bool = False):
+        if self._picking is None:
+            return
+        self._picking = self._picking_page = None
+        try:
+            self.canvas.configure(cursor="")
+            self.unbind("<Escape>")
+        except tk.TclError:
+            return
+        if not quiet:
+            self._report()
 
     def _picked_track(self, x: float, y: float):
         from . import mapnames
         from .scene import NEAR, _nearest
         loc, road, name = cast(Tuple[str, str, str], self._picking)
         v = self.view
-        if v is None:
-            self._cancel_pick()
+        if v is None or (v.map_name, v.page.index) != self._picking_page:
+            self._cancel_pick()                      # another page is shown now: not the page it was asked for
             return
         at = (self.ox + x / self.k, self.oy + y / self.k)
         tracks = [t for t in v.page.tracks if t.kind in ("running", "siding") and t.length >= 20]
@@ -1187,14 +1252,14 @@ class TrackMapWindow(tk.Toplevel):
                 found = routes_for(xml, train, d, near)
                 if not found:
                     raise RouteError(f"{train[:4]} is not a train in {os.path.basename(xml)}.")
-                pick, when = found[0], t
+                pick, when, on = found[0], t, None
                 if t is not None and near is None:
-                    running, when = running_now(found, d, t)
+                    running, on, when = running_now(found, d, t)
                     pick = running or pick
                 exact = [r for r in found if r.train == train]          # the very train asked for (its full id)
                 if exact and pick.train != train:
-                    pick = exact[0]
-                self.q.put(("train", (pick, when, xml, follow), ""))
+                    pick, on = exact[0], None
+                self.q.put(("train", (pick, when, xml, follow, on), ""))
             except (RouteError, TrackMapError) as exc:
                 self.q.put(("train", None, str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -1202,10 +1267,12 @@ class TrackMapWindow(tk.Toplevel):
                 self.q.put(("train", None, errorlog.describe(exc)))
         threading.Thread(target=work, daemon=True).start()
 
-    def follow(self, route, t: Optional[int] = None, xml: Optional[str] = None, keep: bool = True):
+    def follow(self, route, t: Optional[int] = None, xml: Optional[str] = None, keep: bool = True,
+               day: Optional[int] = None):
         """Show `route`'s train at t (by default the time shown, when it is running then; else just before it
-        starts) at the place it is at, picked; with `keep`, followed from then on."""
-        from .route import RouteError, follow_target
+        starts) at the place it is at, picked; with `keep`, followed from then on. day: the day it started (the
+        night before, for a train past midnight), when known."""
+        from .route import RouteError, follow_target, follow_when
         if xml and xml != self.xml_var.get().strip():
             self.xml_var.set(xml)
             if self._xml_job is not None:
@@ -1216,9 +1283,8 @@ class TrackMapWindow(tk.Toplevel):
             self._read_places(then_show=False)
         xml = "" if self._route_only() else self.xml_var.get().strip()
         name = self.day_var.get()
-        day = DAY_NAMES.index(name) if name in DAY_NAMES else (self.view.day if self.view is not None else None)
-        if day is None or not route.runs(day):
-            day = min(route.days) if route.days else 0
+        shown = DAY_NAMES.index(name) if name in DAY_NAMES else (self.view.day if self.view is not None else None)
+        day, t = follow_when(route, shown, self.t, t, day)
         if self.day_var.get() != DAY_NAMES[day]:
             self.day_var.set(DAY_NAMES[day])
             self._read_places(then_show=False)
@@ -1227,8 +1293,6 @@ class TrackMapWindow(tk.Toplevel):
             for b in self.step_btns:
                 b.state(["!disabled"])
             self.slider.state(["!disabled"])
-        if t is None:
-            t = self.t if route.start - 1800 <= self.t <= route.end + 1800 else route.start - 60
         try:
             place = follow_target(xml, route, t)[0]
         except RouteError as exc:
@@ -1348,7 +1412,9 @@ class TrackMapWindow(tk.Toplevel):
             places.places.setdefault(loc, place)
         try:
             return locate(r, self.t, places, linger=linger)
-        except (ValueError, IndexError):             # an odd page: the train is just not drawn between stations
+        except (ValueError, IndexError) as exc:      # an odd page: the train is just not drawn between stations
+            from rstools import errorlog
+            errorlog.note_once("Track map: a train could not be placed between stations", exc)
             return None
 
     def _runs(self, ghosts_drawn: bool) -> List[tuple]:
@@ -1607,10 +1673,17 @@ class TrackMapWindow(tk.Toplevel):
         self._live_off()
         self.playing = not self.playing
         self.play_btn.configure(text="Pause" if self.playing else "Play")
+        if self._tick_job is not None:               # (Pause then Play quickly: never two play loops)
+            try:
+                self.after_cancel(self._tick_job)
+            except tk.TclError:
+                pass
+            self._tick_job = None
         if self.playing:
             self._tick()
 
     def _tick(self):
+        self._tick_job = None
         if not self.playing:
             return
         try:
@@ -1623,11 +1696,18 @@ class TrackMapWindow(tk.Toplevel):
             self._toggle_play()
             return
         self._set(self.t + step)
-        self.after(100, self._tick)
+        self._tick_job = self.after(100, self._tick)
 
     def _close(self):
         self.playing = False
         self._live_off()
+        self._cancel_pick(quiet=True)
+        for job in list(self._jobs):                 # nothing runs on the window once it is gone
+            try:
+                super().after_cancel(job)
+            except tk.TclError:
+                pass
+        self._jobs.clear()
         _OPEN.pop("win", None)
         opts = _opts(self.app)
         if opts is not None:

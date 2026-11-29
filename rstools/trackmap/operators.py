@@ -42,7 +42,9 @@ def _fleet_code(fleet: str) -> str:
     try:
         from rstools.statspack.fleet import FleetTable
         return FleetTable.load().operator((fleet or "").strip())
-    except Exception:                               # the fleet data is a help only
+    except Exception as exc:                        # the fleet data is a help only
+        from rstools import errorlog
+        errorlog.note_once("Track map operator: the fleet data could not be read", exc)
         return ""
 
 

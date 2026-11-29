@@ -72,8 +72,8 @@ def test_the_version_meant_and_the_one_running_now(tmp_path):
     both = R.routes_for(xml, "1A23", None, near=9 * 3600)
     assert [x.key for x in both] == ["10", "9"]          # the one starting nearest the time first
     night = R.routes_for(xml, "2N99", 1)
-    got, t = R.running_now(night, 1, 600)                # Tuesday 00:10: Monday's train, past 24:00
-    assert got is not None and got.key == "11" and t == 600 + R.DAY
+    got, day, t = R.running_now(night, 1, 600)           # Tuesday 00:10: Monday's train, past 24:00
+    assert got is not None and got.key == "11" and t == 600 + R.DAY and day == 0
     assert "Between London Victoria" in got.describe(t)
     assert [r.headcode for r in R.trains_on(xml, 0)] == ["1A23", "2N99"]
 
@@ -248,7 +248,7 @@ def test_every_timing_point_is_kept_when_the_xml_leaves_things_out():
     assert jn.estimated and not jn.stops and pts[1].dep < jn.time < pts[3].arr
     assert pts[3].arr == 86400 + 1800 and pts[-1].arr == 86400 + 2700        # past midnight, never backwards
     assert pts[4].gap and not pts[3].gap and pts[3].junction                 # Clapham to Battersea: no leg
-    assert pts[-1].plat == "=7" or pts[-1].plat == "'=7"                     # copied text stays text
+    assert pts[-1].plat == "=7"                          # kept as read (made text where a file is written)
     assert any("estimated" in n for n in notes) and any("Clapham Junction - BATRSPK" in n for n in notes)
     times = [p.time for p in pts]
     assert times == sorted(times)
@@ -335,9 +335,104 @@ def test_a_train_is_compared_on_the_track_map_with_the_original_as_a_ghost(tmp_p
         text = win.info.get("1.0", "end")
         assert "Comparing 1U04" in text and "What changed" in text and "Time changed" in text
         win._set(5 * 3600 + 30 * 60)                         # the original has gone; the updated one waits
-        assert win._ghost_trains() == [] and "Finished" not in text
+        assert win._ghost_trains() == [] and "Finished" not in win.info.get("1.0", "end")
         win._manual_show()                                   # a place picked by hand ends the comparison
         assert win._compare is None and win.stop_btn.cget("text") == "Stop following"
         win._close()
     finally:
         root.destroy()
+
+
+def test_following_a_train_just_after_midnight_shows_the_night_before(tmp_path):
+    """A 23:30 train followed at Tuesday 00:30 is Monday's, shown on Monday at 24:30 - not Tuesday's train that
+    night (LOW-119)."""
+    xml = _plan(tmp_path)
+    night = R.routes_for(xml, "2N99", 1)
+    got, day, t = R.running_now(night, 1, 1800)
+    assert got is not None and (day, t) == (0, 1800 + R.DAY)
+    assert R.follow_when(got, 1, 1800, t, day) == (0, 1800 + R.DAY)
+    assert R.follow_when(got, 1, 8 * 3600) == (1, 23 * 3600 + 1740)       # no time given: just before it starts
+    assert R.follow_when(got, 6, 8 * 3600)[0] == 0                         # not on Sunday: its first day
+
+
+def test_route_pane_edge_cases(tmp_path, monkeypatch):
+    """A train with no units or fleets (no operator) is drawn without a Tk error (MED-32); trains picked quickly one
+    after another read the XML once (LOW-127); Real time goes on after 'Train route' is unticked and ticked again
+    (LOW-126); the pane works popped out, from the keyboard, and stops cleanly (TEST-46)."""
+    tk = pytest.importorskip("tkinter")
+    from types import SimpleNamespace
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    try:
+        import cwn_compare.gui as g
+        app = g.App()
+    except tk.TclError:
+        pytest.skip("no display")
+    errors = []
+    app.report_callback_exception = lambda exc, val, tb: errors.append(val)
+    try:
+        from rstools.live.model import CHANGED, LiveItem, LiveResult, LiveRow
+        live = app.live_tab
+        live.mode_box.show("cwn")
+        live._task_picked()
+        app.opts.live_route_xml = _plan(tmp_path)
+        res = LiveResult("t", ["Field", "a", "b"],
+                         [LiveItem("pair|2N99|SX|23:30", "g", "2N99 SX", CHANGED, "Time changed",
+                                   [LiveRow(["Time", "2330", "2332"], CHANGED)]),
+                          LiveItem("pair|1A23|SX|06:00", "g", "1A23 SX", CHANGED, "Time changed",
+                                   [LiveRow(["Time", "0600", "0602"], CHANGED)])])
+        live._loaded("cwn", res, False, {}, None)
+        live.listv.selection_set("pair|2N99|SX|23:30")
+        live._show_route()
+        pane = live.route_pane
+        assert _wait(app, lambda: pane.route is not None), pane.status.cget("text")
+        assert not errors and pane.route.units == [] and not pane.op_lbl.winfo_manager()
+        reads = []
+        real = R.routes_for
+        monkeypatch.setattr(R, "routes_for", lambda *a, **k: reads.append(a[1]) or real(*a, **k))
+        for code in ("1A01", "1A02", "1A03", "1A04"):                           # picked one after another
+            pane.show_item(SimpleNamespace(label=f"{code} SX", key=f"pair|{code}|SX|06:00"))
+        pane.show_item(live.items["pair|1A23|SX|06:00"])
+        assert _wait(app, lambda: pane.route is not None and pane.route.headcode == "1A23")
+        assert reads == ["1A23"] and not errors
+        assert pane.op_lbl.winfo_manager() and pane.op_lbl.cget("text") == "Southern"
+        live.listv.selection_set("pair|1A23|SX|06:00")
+        pane.live_var.set(True)
+        pane._live_toggled()
+        assert pane._job is not None
+        live.route_var.set(False)
+        live._route_toggled()
+        assert pane._job is None
+        live.route_var.set(True)
+        live._route_toggled()
+        assert pane._job is not None                                           # Real time goes on
+        pane._at(6 * 3600 - 300)
+        pane._step(1)
+        assert pane.t == 6 * 3600                                             # Right on the strip: next point
+        assert pane.table.bind("<Return>") and pane.table.bind("<Shift-F10>")
+        shown = []
+        monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, *_a: shown.append(self))
+        pane.table.focus("1")
+        pane._row_menu(None)
+        pane._row_menu(None)
+        assert len(shown) == 2 and shown[0] is shown[1]                        # one menu, filled each time
+        win = live.window
+        assert win.pop_out()
+        app.update()
+        pane.rescale()
+        assert pane.winfo_toplevel() is not app and not errors
+        win.bring_back()
+        pane.stop()
+        assert pane._job is None and pane._lookup_job is None and pane._poll_job is None
+    finally:
+        app.destroy()
+
+
+def test_clear_options_clears_trackmap_xml():
+    """'Clear remembered inputs' also forgets the track map view's XML and place, which the route pane and the
+    right-click 'track map' fall back to (LOW-135)."""
+    from cwn_compare.options import Options
+    from rstools.remembered import clear_options
+    opts = Options()
+    opts.trackmap_xml, opts.trackmap_place, opts.live_route_xml = "C:/plans/plan.xml", "Brighton", "C:/plans/b.xml"
+    clear_options(opts)
+    assert (opts.trackmap_xml, opts.trackmap_place, opts.live_route_xml) == ("", "", "")

@@ -13,7 +13,7 @@ import math
 import os
 import re
 import threading
-from collections import Counter
+from collections import Counter, OrderedDict
 from functools import cached_property
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -142,6 +142,8 @@ def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Op
         return None                            # white
     if min(r, g, b) >= 140 and (r + g + b) / 3 >= 200:
         return "pale"                          # the yellow 'No TCODS' bars: not a line of track
+    if min(r, g) >= 180 and abs(r - g) <= 40 and b <= min(r, g) - 80:
+        return "pale"                          # the same bars in a strong yellow (255, 242, 0)
     if dashed and max(r, g, b) < 70:
         return "siding"
     if max(r, g, b) < 70:
@@ -438,14 +440,66 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
 def _join_pieces(tracks: List[dict], pieces: List[dict]) -> None:
     """Add the short pieces a curved line is drawn in (a running line leaving the straight at the points) to the
     running line they continue, so the curve is drawn and a train can follow it. A piece that does not carry on a
-    line's direction (a buffer stop, a signal head) is left out."""
+    line's direction (a buffer stop, a signal head) is left out.
+
+    The pieces are tried in the order they were drawn, exactly as a plain search of every piece against every line
+    would, but through grids of the lines' ends and the pieces' ends, so a page drawn in thousands of pieces is read
+    in well under a second rather than minutes (the plain search grew with the square of the pieces)."""
+    import heapq
+    cell = 3.0
+
+    def key(p: Point) -> Tuple[int, int]:
+        return int(math.floor(p[0] / cell)), int(math.floor(p[1] / cell))
+
+    def around(p: Point):
+        cx, cy = key(p)
+        return ((cx + i, cy + j) for i in (-1, 0, 1) for j in (-1, 0, 1))
+
     segs: List[List[Point]] = []
+    seg_grid: Dict[Tuple[int, int], List[int]] = {}
     for piece in pieces:
         pts = piece["pts"]
         far = max(pts, key=lambda q: math.dist(pts[0], q))
         seg = [pts[0], far]
-        if math.dist(*seg) >= 1.0 and not any(_same_line(seg, o) for o in segs):
-            segs.append(seg)
+        if math.dist(*seg) < 1.0:
+            continue
+        near = {i for c in around(seg[0]) for i in seg_grid.get(c, ())}
+        if any(_same_line(seg, segs[i]) for i in near):
+            continue
+        for p in seg:
+            seg_grid.setdefault(key(p), []).append(len(segs))
+        segs.append(seg)
+    alive = [True] * len(segs)
+
+    end_grid: Dict[Tuple[int, int], set] = {}       # a running line's two ends
+    end_cells: Dict[int, List[Tuple[int, int]]] = {}
+    body = 20.0                                     # a running line's every stretch, in larger squares
+    body_grid: Dict[Tuple[int, int], set] = {}
+
+    def note_ends(ti: int):
+        for c in end_cells.pop(ti, ()):
+            end_grid[c].discard(ti)
+        pts = tracks[ti]["pts"]
+        end_cells[ti] = [key(pts[0]), key(pts[-1])]
+        for c in end_cells[ti]:
+            end_grid.setdefault(c, set()).add(ti)
+
+    def note_stretch(ti: int, a: Point, b: Point):
+        x0, x1 = sorted((a[0], b[0]))
+        y0, y1 = sorted((a[1], b[1]))
+        for i in range(int(math.floor(x0 / body)), int(math.floor(x1 / body)) + 1):
+            for j in range(int(math.floor(y0 / body)), int(math.floor(y1 / body)) + 1):
+                body_grid.setdefault((i, j), set()).add(ti)
+
+    def note(ti: int):
+        note_ends(ti)
+        pts = tracks[ti]["pts"]
+        for a, b in zip(pts, pts[1:]):
+            note_stretch(ti, a, b)
+
+    for ti, t in enumerate(tracks):
+        if t["kind"] == "running" and t["pts"]:
+            note(ti)
 
     def carries_on(line: List[Point], seg: List[Point]) -> bool:
         """seg starts where line ends and leads on in much the same direction, not back over it."""
@@ -456,50 +510,88 @@ def _join_pieces(tracks: List[dict], pieces: List[dict]) -> None:
         n = math.hypot(dx, dy) * math.hypot(ex, ey)
         return n > 0 and (dx * ex + dy * ey) / n > 0.5 and not any(math.dist(seg[1], q) < 1.5 for q in line)
 
-    def extend() -> bool:
-        for seg in segs[:]:
-            for t in tracks:
-                if t["kind"] != "running":
-                    continue
-                line = t["pts"]
-                for fwd in (True, False):
-                    here = line if fwd else line[::-1]
-                    for s_ in (seg, seg[::-1]):
-                        if math.dist(here[-1], s_[0]) < 3.0 and carries_on(here, s_):
-                            t["pts"] = here + [s_[1]] if fwd else (here + [s_[1]])[::-1]
-                            segs.remove(seg)
-                            return True
-        return False
-
-    def branch() -> bool:
-        """A piece that leaves a running line part way along it (the curve of points) starts a line of its own."""
-        for seg in segs[:]:
-            for t in tracks:
-                if t["kind"] != "running":
-                    continue
+    def extend(si: int) -> Optional[int]:
+        """Join piece si on to the first line (in the page's order) it carries on; the line's index."""
+        seg = segs[si]
+        for ti in sorted({ti for p in seg for c in around(p) for ti in end_grid.get(c, ())}):
+            t = tracks[ti]
+            line = t["pts"]
+            for fwd in (True, False):
+                here = line if fwd else line[::-1]
                 for s_ in (seg, seg[::-1]):
-                    for a, b in zip(t["pts"], t["pts"][1:]):
-                        if _seg_gap(s_[0], a, b) < 4.5 and min(_seg_gap(s_[1], c, d) for c, d in
-                                                              zip(t["pts"], t["pts"][1:])) > 4.0:
-                            dx, dy = b[0] - a[0], b[1] - a[1]
-                            u = max(0.0, min(1.0, ((s_[0][0] - a[0]) * dx + (s_[0][1] - a[1]) * dy)
-                                             / max(dx * dx + dy * dy, 1e-9)))
-                            tracks.append({"kind": "running", "pts": [(a[0] + u * dx, a[1] + u * dy), s_[1]]})
-                            segs.remove(seg)
-                            return True
-        return False
+                    if math.dist(here[-1], s_[0]) < 3.0 and carries_on(here, s_):
+                        t["pts"] = here + [s_[1]] if fwd else (here + [s_[1]])[::-1]
+                        note_ends(ti)
+                        note_stretch(ti, here[-1], s_[1])
+                        return ti
+        return None
 
-    while segs and (extend() or branch()):
-        pass
+    def branch() -> Optional[int]:
+        """A piece that leaves a running line part way along it (the curve of points) starts a line of its own."""
+        for si, seg in enumerate(segs):
+            if not alive[si]:
+                continue
+            cands: set = set()
+            for p in seg:
+                bx, by = int(math.floor(p[0] / body)), int(math.floor(p[1] / body))
+                for i in (-1, 0, 1):
+                    for j in (-1, 0, 1):
+                        cands |= body_grid.get((bx + i, by + j), set())
+            for ti in sorted(cands):
+                pts = tracks[ti]["pts"]
+                for s_ in (seg, seg[::-1]):
+                    gap_far = None
+                    for a, b in zip(pts, pts[1:]):
+                        if _seg_gap(s_[0], a, b) < 4.5:
+                            if gap_far is None:
+                                gap_far = min(_seg_gap(s_[1], c, d) for c, d in zip(pts, pts[1:]))
+                            if gap_far > 4.0:
+                                dx, dy = b[0] - a[0], b[1] - a[1]
+                                u = max(0.0, min(1.0, ((s_[0][0] - a[0]) * dx + (s_[0][1] - a[1]) * dy)
+                                                 / max(dx * dx + dy * dy, 1e-9)))
+                                tracks.append({"kind": "running", "pts": [(a[0] + u * dx, a[1] + u * dy), s_[1]]})
+                                alive[si] = False
+                                note(len(tracks) - 1)
+                                return len(tracks) - 1
+        return None
+
+    todo = list(range(len(segs)))              # pieces that may join a line; every other piece is known not to
+    heapq.heapify(todo)
+    while True:
+        while todo:
+            si = heapq.heappop(todo)
+            if not alive[si]:
+                continue
+            joined = extend(si)
+            if joined is not None:
+                alive[si] = False
+                pts = tracks[joined]["pts"]
+                for p in (pts[0], pts[-1]):    # only pieces at the line's new end can now carry it on
+                    for c in around(p):
+                        for sj in seg_grid.get(c, ()):
+                            if alive[sj]:
+                                heapq.heappush(todo, sj)
+        new = branch()
+        if new is None:
+            return
+        pts = tracks[new]["pts"]
+        for p in (pts[0], pts[-1]):
+            for c in around(p):
+                for sj in seg_grid.get(c, ()):
+                    if alive[sj]:
+                        heapq.heappush(todo, sj)
 
 
 def _snap_ends(tracks: List[dict], reach: float = 4.5) -> None:
     """Draw the end of a line that stops a little short of the line it leaves (the drawn curve of a crossover, a
-    siding's first point) on to that line, so the two join."""
+    siding's first point) on to that line, so the two join. An end that runs alongside the nearest line (a siding
+    drawn just beside a running line) is not a join and is left where it is, and a line is never drawn with both
+    ends on to the same line (it would vanish into it)."""
     lines = [t for t in tracks if t["kind"] in ("running", "siding") and len(t["pts"]) >= 2]
     for t in tracks:
         if t["kind"] not in ("running", "siding", "points") or len(t["pts"]) < 2:
             continue
+        moves = {}
         for end in (0, -1):
             e = t["pts"][end]
             best = None
@@ -511,13 +603,31 @@ def _snap_ends(tracks: List[dict], reach: float = 4.5) -> None:
                     if best is None or d < best[0]:
                         dx, dy = b[0] - a[0], b[1] - a[1]
                         u = max(0.0, min(1.0, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9)))
-                        best = (d, (a[0] + u * dx, a[1] + u * dy))
-            if best is not None and 1.0 < best[0] <= reach:
-                t["pts"][end] = best[1]
+                        best = (d, (a[0] + u * dx, a[1] + u * dy), id(o), (a, b))
+            if best is not None and 1.0 < best[0] <= reach and not _alongside(t["pts"], end, *best[3]):
+                moves[end] = (best[1], best[2])
+        if len(moves) == 2 and moves[0][1] == moves[-1][1]:
+            continue
+        for end, (q, _o) in moves.items():
+            t["pts"][end] = q
+
+
+def _alongside(pts: List[Point], end: int, a: Point, b: Point) -> bool:
+    """The line pts, near its end `end`, runs parallel to the stretch a-b (within about 10 degrees)."""
+    e = pts[end]
+    walk = pts[::-1] if end == -1 else pts
+    q = next((q for q in walk[1:] if math.dist(q, e) >= 3.0), walk[-1])
+    ux, uy = q[0] - e[0], q[1] - e[1]
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(ux, uy) * math.hypot(vx, vy)
+    return n > 0 and abs(ux * vx + uy * vy) / n > 0.985
 
 
 def _length(pts: List[Point]) -> float:
     return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+
+
+BOX_MAX = 50.0                           # the largest signal box symbol drawn as siding strokes (points across)
 
 
 def _drop_boxes(tracks: List[dict]) -> None:
@@ -545,6 +655,8 @@ def _drop_boxes(tracks: List[dict]) -> None:
         x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
         if min(x1 - x0, y1 - y0) < 6:
             continue                           # a thin loop, not a box
+        if max(x1 - x0, y1 - y0) > BOX_MAX or len(group) > 8:
+            continue                           # larger than the symbol: a loop of sidings, kept with what is inside
         for i in cand:
             if i in group or all(x0 - 1 <= p[0] <= x1 + 1 and y0 - 1 <= p[1] <= y1 + 1 for p in tracks[i]["pts"]):
                 seen.add(i)
@@ -650,13 +762,20 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> st
     name = safe_stem(os.path.splitext(os.path.basename(pdf_path))[0])[:80]
     if name + ".json.gz" == NOT_A_MAP:
         name += " map"                       # never over the TPR lengths kept beside the maps
-    os.makedirs(store_dir(), exist_ok=True)
+    try:
+        os.makedirs(store_dir(), exist_ok=True)
+    except OSError as exc:
+        raise TrackMapError(f"The data folder could not be written ({exc}).")
     path = os.path.join(store_dir(), name + ".json.gz")
-    with atomic_path(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
-        json.dump({"source": os.path.basename(pdf_path), "path": os.path.abspath(pdf_path), "format": FORMAT,
-                   "pages": pages}, fh, separators=(",", ":"))
+    try:
+        with atomic_path(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as fh:
+            json.dump({"source": os.path.basename(pdf_path), "path": os.path.abspath(pdf_path), "format": FORMAT,
+                       "pages": pages}, fh, separators=(",", ":"))
+    except OSError as exc:
+        raise TrackMapError(f"The track map '{name}' could not be kept in the data folder ({exc}).")
     with _LOAD_LOCK:
         _LOADED.pop(path, None)
+    _write_info(path, (FORMAT, os.path.abspath(pdf_path)))
     log(f"Track layout of {plural_pages(len(pages))} kept as '{name}'.")
     return name
 
@@ -676,7 +795,8 @@ def stored_maps() -> List[str]:
 
 
 NOT_A_MAP = "lengths.json.gz"           # the TPR lengths, kept beside the maps (rstools.trackmap.lengths)
-_LOADED: Dict[str, Tuple[Tuple[float, int], List[MapPage], Tuple[int, str]]] = {}
+KEEP_LOADED = 6                          # maps kept read in memory (the ones opened most recently)
+_LOADED: "OrderedDict[str, Tuple[Tuple[float, int], List[MapPage], Tuple[int, str]]]" = OrderedDict()
 _LOAD_LOCK = threading.Lock()
 
 
@@ -686,8 +806,35 @@ def load_map(name: str) -> List[MapPage]:
 
 
 def map_source(name: str) -> Tuple[int, str]:
-    """(how the kept map was read: FORMAT then, the PDF it was read from - '' when not known)."""
+    """(how the kept map was read: FORMAT then, the PDF it was read from - '' when not known). Read from the small
+    note kept beside the map, so the map itself is only read when the note is missing or older than the map."""
+    path = os.path.join(store_dir(), name + ".json.gz")
+    try:
+        with open(_info_path(path), encoding="utf-8") as fh:
+            note = json.load(fh)
+        if (isinstance(note, dict) and note.get("stamp") == _stamp(path) and isinstance(note.get("format"), int)
+                and isinstance(note.get("path"), str)):
+            return note["format"], note["path"]
+    except (OSError, ValueError):
+        pass
     return _load(name)[1]
+
+
+def _info_path(path: str) -> str:
+    return path[:-len(".json.gz")] + ".info.json"
+
+
+def _stamp(path: str) -> List[int]:
+    st = os.stat(path)
+    return [st.st_mtime_ns, st.st_size]
+
+
+def _write_info(path: str, info: Tuple[int, str]) -> None:
+    from rstools.fsutil import write_json
+    try:
+        write_json(_info_path(path), {"format": info[0], "path": info[1], "stamp": _stamp(path)})
+    except OSError:
+        pass                                 # only a quicker way to read the map's format; the map still opens
 
 
 def outdated_maps() -> List[Tuple[str, str]]:
@@ -704,6 +851,19 @@ def outdated_maps() -> List[Tuple[str, str]]:
     return out
 
 
+def _read_capped(path: str) -> dict:
+    """The kept map's JSON, refusing one that unpacks to more than TRACKMAP_MAX_BYTES."""
+    from rstools import limits
+    limit = limits.get("TRACKMAP_MAX_BYTES")
+    with gzip.open(path, "rb") as fh:
+        raw = fh.read(limit + 1)
+    if len(raw) > limit:
+        raise limits.TooLargeError(f"'{os.path.basename(path)}' unpacks to more than "
+                                   f"{limits.size_text(limit)}, larger than any real track map, so it was not "
+                                   f"opened. If it is genuine, raise TRACKMAP_MAX_BYTES in {limits.FILE_NAME}.")
+    return json.loads(raw.decode("utf-8"))
+
+
 def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
     from rstools import limits
     path = os.path.join(store_dir(), name + ".json.gz")
@@ -712,11 +872,11 @@ def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
         stamp = (st.st_mtime, st.st_size)
         with _LOAD_LOCK:
             hit = _LOADED.get(path)
-        if hit is not None and hit[0] == stamp:
-            return hit[1], hit[2]
+            if hit is not None and hit[0] == stamp:
+                _LOADED.move_to_end(path)
+                return hit[1], hit[2]
         limits.check_size(path, "PDF_MAX_BYTES", "track map")
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = _read_capped(path)
         pages = [page_from_dict(p) for p in data.get("pages", [])]
         info = (int(data.get("format") or 1), str(data.get("path") or ""))
     except (OSError, ValueError, EOFError) as exc:
@@ -725,6 +885,10 @@ def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
         raise TrackMapError(f"The track map '{name}' is damaged ({type(exc).__name__}). Add the PDF again.")
     with _LOAD_LOCK:
         _LOADED[path] = (stamp, pages, info)
+        _LOADED.move_to_end(path)
+        while len(_LOADED) > KEEP_LOADED:
+            _LOADED.popitem(last=False)
+    _write_info(path, info)
     return pages, info
 
 

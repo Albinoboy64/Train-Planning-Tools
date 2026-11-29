@@ -515,7 +515,8 @@ def _show(value: int, mb: bool) -> str:
 
 def _limit_label(name: str) -> str:
     return {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML part of an Office file", "VPT_MAX_BYTES": "VPT",
-            "PDF_MAX_BYTES": "PDF", "PDF_MAX_PAGES": "PDF pages", "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
+            "PDF_MAX_BYTES": "PDF", "PDF_MAX_PAGES": "PDF pages", "TRACKMAP_MAX_BYTES": "Kept track map, unpacked",
+            "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
             "CSV_MAX_BYTES": "Train list (CSV)", "ZIP_PART_LIMIT": "One part of an Office file, unpacked",
             "ZIP_TOTAL_LIMIT": "Whole Office file, unpacked", "ZIP_RATIO_LIMIT": "Unpacked / packed size of a part",
             "ZIP_RATIO_FROM": "Part size the ratio is checked from", "META_MAX_BYTES": "Comparison data in an output",

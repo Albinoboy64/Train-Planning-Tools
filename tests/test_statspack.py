@@ -1360,7 +1360,8 @@ def test_377q_rows_are_electric_units():
                 r["Power Type"] = "AC"                       # the user's own
         F._write(path, rows)
         F._upgrade(path)
-        got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+        with open(path, encoding="utf-8-sig") as fh:
+            got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(fh)}
         assert (got["3 377Q"], got["4 377Q"], got["5 377Q"]) == ("EMU", "EMU", "AC")
 
 
@@ -1521,5 +1522,6 @@ def test_the_377dq_row_is_not_diesel():
                 r["Power Type"] = "D"
         F._write(path, rows)
         F._upgrade(path)
-        got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+        with open(path, encoding="utf-8-sig") as fh:
+            got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(fh)}
         assert got["4 377DQ"] == "EMU"

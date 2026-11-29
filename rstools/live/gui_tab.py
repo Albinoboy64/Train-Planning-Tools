@@ -12,7 +12,7 @@ import os
 import queue
 import time
 import tkinter as tk
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, icons
@@ -455,6 +455,8 @@ class LiveTab(ttk.Frame):
             self.listv.column(col, width=int(px(self, width) * self.zoom_factor()))
         if hasattr(self, "detail"):
             self._size_detail()
+        if hasattr(self, "route_pane"):
+            self.route_pane.rescale()
 
     def zoom_factor(self) -> float:
         return (1.12 ** self.zoom) * self.display_ratio
@@ -797,7 +799,10 @@ class LiveTab(ttk.Frame):
             return
         code = item_hint(it.label, it.key)[0]
         xml = self.route_pane.xml_path()
-        menu = tk.Menu(self, tearoff=0)
+        if getattr(self, "_list_menu_w", None) is None:
+            self._list_menu_w = tk.Menu(self, tearoff=0)      # made once, filled for the row each time
+        menu = self._list_menu_w
+        menu.delete(0, "end")
         train = "normal" if code else "disabled"
         mapped = "normal" if code and xml else "disabled"
         name = code or "this row"
@@ -809,7 +814,7 @@ class LiveTab(ttk.Frame):
         menu.add_command(label=f"Compare {name}'s two versions on the track map",
                          state="normal" if code or any(it.versions) else "disabled",
                          command=lambda: self._compare_on_map(it))
-        if code and not self._task_xmls() and not any(it.versions):
+        if code and not self.task_xmls() and not any(it.versions):
             menu.add_command(label="Choose the two XMLs to compare...", command=lambda: self._compare_on_map(it, True))
         menu.add_separator()
         menu.add_command(label="Take off the confirmed mark" if row in self.confirmed else f"{TICK} Mark as confirmed",
@@ -858,22 +863,25 @@ class LiveTab(ttk.Frame):
             win._live_toggled()
         win.show_train(xml, code, day, None, follow=follow, near=near)
 
-    def _task_xmls(self):
-        """The task's own original and updated Attune XMLs (the first of each), else None."""
-        got = []
+    def task_xml_files(self) -> Dict[str, str]:
+        """The task's own Attune XMLs that are there: {'xa': the original's first, 'xb': the updated's first}."""
+        got: Dict[str, str] = {}
         for key in ("xa", "xb"):
-            if not any(sp[0] == key for sp in FILES[self.mode()]):
-                return None
-            paths = [p for p in _split(self.vars[key].get()) if p.lower().endswith(".xml") and os.path.isfile(p)]
-            if not paths:
-                return None
-            got.append(paths[0])
-        return got[0], got[1]
+            if any(sp[0] == key for sp in FILES[self.mode()]):
+                paths = [p for p in _split(self.vars[key].get()) if p.lower().endswith(".xml") and os.path.isfile(p)]
+                if paths:
+                    got[key] = paths[0]
+        return got
+
+    def task_xmls(self) -> Optional[Tuple[str, str]]:
+        """The task's own original and updated Attune XMLs (the first of each), else None."""
+        got = self.task_xml_files()
+        return (got["xa"], got["xb"]) if "xa" in got and "xb" in got else None
 
     def _compare_xmls(self, choose: bool = False):
         """The two XMLs to compare a train between: the task's own, else the two chosen before (asked for once,
         or again with `choose`). None when the user cancels."""
-        own = self._task_xmls()
+        own = self.task_xmls()
         if own and not choose:
             return own
         opts = self.app.opts
@@ -901,7 +909,7 @@ class LiveTab(ttk.Frame):
             return
         day = min(days) if days else None
         notes = [it.status] + list(it.notes) if it.status else list(it.notes)
-        if not choose and not self._task_xmls() and any(it.versions):     # both trains are in the Live View:
+        if not choose and not self.task_xmls() and any(it.versions):     # both trains are in the Live View:
             from rstools.trackmap.window import open_view                    # no XML needed
             names = tuple(it.names) if len(it.names) == 2 else ("Original", "Updated")
             open_view(self.app).compare_versions(it.versions[0], it.versions[1], day, names, notes)

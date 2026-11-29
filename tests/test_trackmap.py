@@ -1024,3 +1024,316 @@ def test_a_road_on_the_wrong_track_is_put_right_by_clicking_its_track(world, mon
         win._close()
     finally:
         root.destroy()
+
+
+# --------------------------------------------------------------------------- audit Batch 4b: the PDF reader
+def test_join_pieces_speed():
+    """A page drawn in 1,000 short pieces beside 300 lines is joined in well under a second (MED-33: the plain search
+    took minutes), with the curves still joined on to their lines."""
+    import time
+    from rstools.trackmap.pdfmap import _join_pieces
+    tracks = [{"kind": "running", "pts": [(0.0, i * 12.0), (100.0, i * 12.0)]} for i in range(300)]
+    pieces = []
+    for i in range(300):                                          # three pieces carrying each line on
+        x, y = 100.0, i * 12.0
+        for _k in range(3):
+            pieces.append({"kind": "running", "pts": [(x, y), (x + 5.0, y + 1.0)]})
+            x, y = x + 5.0, y + 1.0
+    pieces += [{"kind": "running", "pts": [(300.0 + k, 5000.0 + 7 * k), (303.0 + k, 5004.0 + 7 * k)]}
+               for k in range(100)]                               # and loose ones joining nothing
+    pieces.reverse()                                              # drawn last piece first: the hardest order
+    start = time.perf_counter()
+    _join_pieces(tracks, pieces)
+    assert time.perf_counter() - start < 1.0
+    assert all(t["pts"][-1] == (115.0, i * 12.0 + 3.0) for i, t in enumerate(tracks[:300]))
+
+
+def test_snap_ends_keeps_parallel_siding():
+    """A siding drawn 4 pt beside a running line keeps both its ends (LOW-113), while a crossover stopping 3 pt
+    short of the line it leaves is still drawn on to it."""
+    from rstools.trackmap.pdfmap import _snap_ends
+    tracks = [{"kind": "running", "pts": [(0.0, 100.0), (300.0, 100.0)]},
+              {"kind": "siding", "pts": [(50.0, 104.0), (250.0, 104.0)]},          # alongside
+              {"kind": "points", "pts": [(100.0, 97.0), (130.0, 70.0)]},           # a crossover, 3 pt short
+              {"kind": "running", "pts": [(130.0, 70.0), (300.0, 70.0)]}]
+    _snap_ends(tracks)
+    assert tracks[1]["pts"] == [(50.0, 104.0), (250.0, 104.0)]
+    assert tracks[0]["pts"] == [(0.0, 100.0), (300.0, 100.0)]
+    assert tracks[2]["pts"][0] == (100.0, 100.0)
+
+
+def test_drop_boxes_keeps_siding_loop():
+    """A 100 x 40 pt loop of siding strokes, and the siding inside it, is track (LOW-114); a 10 x 8 pt box is the
+    signal box symbol and is dropped with the line inside it."""
+    from rstools.trackmap.pdfmap import _drop_boxes
+
+    def loop(x, y, w, h):
+        corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)]
+        return [{"kind": "siding", "pts": [a, b]} for a, b in zip(corners, corners[1:])]
+    tracks = (loop(0, 0, 100, 40) + [{"kind": "siding", "pts": [(10.0, 20.0), (90.0, 20.0)]}]
+              + loop(500, 500, 10, 8) + [{"kind": "siding", "pts": [(502.0, 504.0), (508.0, 504.0)]}])
+    _drop_boxes(tracks)
+    assert len(tracks) == 5 and all(p[0] < 200 for t in tracks for p in t["pts"])
+
+
+def test_thick_kind_yellow():
+    """A strong yellow bar (255, 242, 0) is a 'No TCODS' bar, not a running line (LOW-115); blue and red are still
+    running lines."""
+    from rstools.trackmap.pdfmap import _thick_kind
+    assert _thick_kind((255, 242, 0), 8.0, 300.0) == "pale"
+    assert _thick_kind((255, 255, 0), 3.0, 300.0) == "pale"
+    assert _thick_kind((66, 48, 146), 3.0, 300.0) == "running"
+    assert _thick_kind((230, 30, 30), 3.0, 300.0) == "running"
+
+
+def test_kept_map_format_is_read_from_its_note_and_few_maps_stay_in_memory(world, monkeypatch):
+    """Opening the window reads each kept map's format from the small note beside it, not the whole map (LOW-116),
+    only a few maps are kept in memory, and a map unpacking past TRACKMAP_MAX_BYTES is refused (IMP-33)."""
+    import gzip
+    import shutil
+    from rstools import limits
+    from rstools.trackmap import pdfmap
+    name = pdfmap.import_map(str(world / "map.pdf"))
+    kept = os.path.join(pdfmap.store_dir(), name + ".json.gz")
+    assert os.path.isfile(kept[:-len(".json.gz")] + ".info.json")
+    pdfmap._LOADED.clear()
+    reads = []
+    real = pdfmap._read_capped
+    monkeypatch.setattr(pdfmap, "_read_capped", lambda p: reads.append(p) or real(p))
+    assert pdfmap.outdated_maps() == [] and reads == []
+    for i in range(pdfmap.KEEP_LOADED + 3):
+        shutil.copy(kept, os.path.join(pdfmap.store_dir(), f"copy {i}.json.gz"))
+        pdfmap.load_map(f"copy {i}")
+    assert len(pdfmap._LOADED) == pdfmap.KEEP_LOADED
+    with gzip.open(kept, "rb") as fh:
+        size = len(fh.read())
+    monkeypatch.setattr(limits, "_cache", dict(limits.DEFAULTS, TRACKMAP_MAX_BYTES=size - 1))
+    pdfmap._LOADED.clear()
+    with pytest.raises(pdfmap.TrackMapError, match="TRACKMAP_MAX_BYTES"):
+        pdfmap.load_map(name)
+
+
+def test_refresh_outdated_carries_on_and_remembers_failures(world, monkeypatch):
+    """A kept map whose PDF fails to be read again (an OSError included) doesn't stop the others being read, and
+    isn't read again at the next window open while its PDF is unchanged (LOW-118)."""
+    import gzip
+    import json
+    import shutil
+    from rstools.trackmap import engine, pdfmap
+    shutil.copy(world / "map.pdf", world / "other.pdf")
+    names = [pdfmap.import_map(str(world / "map.pdf")), pdfmap.import_map(str(world / "other.pdf"))]
+    for i, name in enumerate(names):
+        kept = os.path.join(pdfmap.store_dir(), name + ".json.gz")
+        with gzip.open(kept, "rt", encoding="utf-8") as fh:
+            data = json.load(fh)
+        with gzip.open(kept, "wt", encoding="utf-8") as fh:
+            json.dump(dict(data, format=1), fh)
+        os.utime(kept, (10 + i, 10 + i))
+    real = pdfmap.import_map
+    tried = []
+
+    def flaky(path, log=lambda m: None):
+        tried.append(os.path.basename(path))
+        if path.endswith("map.pdf"):
+            raise PermissionError("locked")
+        return real(path, log)
+    monkeypatch.setattr(pdfmap, "import_map", flaky)
+    assert engine.refresh_outdated() == ([names[1]], [names[0]])
+    assert sorted(tried) == ["map.pdf", "other.pdf"]
+    assert engine.can_refresh() == []                             # the failing PDF is not tried again...
+    tried.clear()
+    assert engine.refresh_outdated() == ([], [names[0]]) and tried == []
+    os.utime(world / "map.pdf", (99, 99))                         # ...until it changes
+    assert [n for n, _s in engine.can_refresh()] == [names[0]]
+
+
+# --------------------------------------------------------------------------- audit Batch 4b: names, network, window
+def test_mapnames_user_rows(world):
+    """A built-in row deleted from the user's copy, or given the label '-', stays off; an unquoted comma in the Notes
+    survives an upgrade; a cp1252 copy keeps its rows; a malformed matches file gives no matches (LOW-120 ...
+    LOW-122)."""
+    import csv
+    import json
+    from rstools.trackmap import mapnames as M
+    path = M.ensure_user_names()
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert {"strhsh", "strhds"} <= set(M.names())
+    rows = [r for r in rows if r["XML location"] != "STRHSH"]                 # deleted by the user
+    for r in rows:
+        if r["XML location"] == "STRHDS":
+            r["Map label"] = M.OFF                                           # switched off
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, M.COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
+    M.ensure_user_names()                                                     # (as Settings opens the list)
+    table = M.names()
+    assert "strhsh" not in table and "strhds" not in table
+    with open(path, encoding="utf-8-sig") as fh:
+        assert "STRHSH" not in fh.read()
+    with open(path, "a", encoding="utf-8-sig", newline="") as fh:
+        fh.write("MYSDG,MY SIDINGS,first, second\r\n")                        # a comma typed without quotes
+    os.remove(M.seen_path())                                                  # (as a copy from an older version)
+    M.ensure_user_names()
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        mine = [r for r in csv.DictReader(fh) if r["XML location"] == "MYSDG"]
+    assert mine and mine[0]["Notes"] == "first, second"
+    with open(path, "w", encoding="cp1252", newline="") as fh:
+        fh.write("XML location,Map label,Notes\r\nCAFE,CAF\xc9 ROAD,caf\xe9\r\n")
+    M._CACHE.clear()
+    M.ensure_user_names()
+    assert M.names().get("cafe") == "CAF\xc9 ROAD"
+    for bad in ({"matches": 5}, [1, 2], {"matches": "x"}):
+        with open(M.hand_path(), "w", encoding="utf-8") as fh:
+            json.dump(bad, fh)
+        M._CACHE.clear()
+        assert M.hand_matches("map", 0) == {}
+
+
+def test_track_network_skips_bad_points_and_keeps_its_page():
+    """inf / nan points are left out and a line running far off the page is cut back, so the network is made at once
+    (LOW-124); a cached network is only used for its own page (LOW-125); a way round far longer than the gap is not
+    searched to the end (IMP-34)."""
+    import time
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph, graph_of
+    page = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 100.0), (float("inf"), 100.0), (400.0, 100.0)]),
+                                            Track("running", [(0.0, 200.0), (float("nan"), float("nan"))]),
+                                            Track("running", [(10.0, 10.0), (30000.0, 30000.0)])])
+    start = time.perf_counter()
+    g = TrackGraph(page)
+    assert time.perf_counter() - start < 0.5
+    assert all(-60 <= x <= 860 and -60 <= y <= 660 for x, y in g.nodes)
+    other = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 300.0), (400.0, 300.0)])])
+    cache = {id(other): (page, g)}                                            # another page that had the same id
+    assert graph_of(other, cache) is not g and graph_of(other, cache) is graph_of(other, cache)
+    loop = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 0.0), (0.0, 500.0), (500.0, 500.0),
+                                                              (500.0, 0.0), (10.0, 0.0)])])
+    lg = TrackGraph(loop)
+    assert lg._search((0.0, 0.0), (10.0, 0.0), longest=200.0) == []
+    assert lg.path((0.0, 0.0), (10.0, 0.0)) == [(0.0, 0.0), (10.0, 0.0)]       # straight across instead
+    assert lg._search((0.0, 0.0), (500.0, 500.0))[-1] == (500.0, 500.0)
+
+
+def _window(root, monkeypatch):
+    from rstools.trackmap import window as W
+    monkeypatch.setattr(W.TrackMapWindow, "_check_outdated", lambda self: None)
+    return W.TrackMapWindow(root)
+
+
+def test_trackmap_playback_and_midnight(world, monkeypatch):
+    """Pause then Play within 100 ms keeps ten pictures a second (LOW-117); a page change cancels 'Pick its track'
+    (LOW-123); Space and the arrows on a focused button are the button's (LOW-47); nothing is left to run once the
+    window closes (LOW-49)."""
+    import time
+    import types
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        win = _window(root, monkeypatch)
+        for quiet in ("_report", "_fit", "_draw", "_draw_units"):
+            monkeypatch.setattr(win, quiet, lambda *a, **k: None)              # (a stand-in page: nothing drawn)
+        win.view = types.SimpleNamespace(night=False, map_name="map", page=types.SimpleNamespace(index=0))
+        steps = []
+        monkeypatch.setattr(win, "_set", lambda t: (steps.append(t), setattr(win, "t", t)))
+        win._toggle_play()
+        win._toggle_play()
+        win._toggle_play()                                                    # Pause and Play again at once
+        end = time.monotonic() + 1.0
+        while time.monotonic() < end:
+            root.update()
+            time.sleep(0.005)
+        assert 7 <= len(steps) <= 12
+        win._toggle_play()
+        win.pick_track("BRGHTN", "1", "Brighton P1")
+        assert win._picking is not None
+        win._show()                                                           # (another page or place asked for)
+        assert win._picking is None and win.canvas.cget("cursor") == ""
+        btn = tk.Button(win)
+        assert win._typing(types.SimpleNamespace(widget=btn))
+        assert not win._typing(types.SimpleNamespace(widget=win.canvas))
+        win.after(5000, lambda: None)
+        jobs = set(win._jobs)
+        assert jobs
+        win._close()
+        assert not jobs & set(root.tk.splitlist(root.tk.call("after", "info")))
+    finally:
+        root.destroy()
+
+
+def test_trackmap_coverage_folder_and_stale_places(world, monkeypatch):
+    """The coverage workbook is saved to the folder chosen (LOW-45); an answer for an XML or day since changed is
+    dropped, and a failed places read leaves the Coverage button as it was (LOW-48)."""
+    import types
+    tk = pytest.importorskip("tkinter")
+    from rstools.trackmap.pdfmap import import_map
+    from rstools.trackmap import window as W
+    import_map(str(world / "map.pdf"))
+    out = world / "chosen"
+    out.mkdir()
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.opts = types.SimpleNamespace(output_dir=str(out), trackmap_xml="", trackmap_place="", save=lambda: None)
+        win = _window(root, monkeypatch)
+        warned = []
+        monkeypatch.setattr(W.messagebox, "showwarning", lambda *a, **k: warned.append(a))
+        win.xml_var.set(str(world / "plan.xml"))
+        win._coverage()
+        assert _wait(root, lambda: "Saved:" in win.status.cget("text"))
+        assert os.listdir(out) and win.status.cget("text").split("Saved: ")[1].startswith(str(out))
+        assert _wait(root, lambda: win._places_req > 0 and bool(win._places))
+        before = list(win._places)
+        win._handle("places", (win._places_req - 1, [("Somewhere Else", 3)], False, []), "")
+        assert win._places == before                                          # an older read: dropped
+        win.cover_btn.state(["disabled"])
+        win._handle("places", (win._places_req,), "The XML could not be read.")
+        assert win.cover_btn.instate(["disabled"]) and warned
+        win._close()
+    finally:
+        root.destroy()
+
+
+def test_help_failures_are_logged_once(world):
+    """A help that fails (the fleet data, the TIPLOC list) is in the error log once a session, not silent and not
+    once per train (IMP-32)."""
+    from rstools import errorlog
+    errorlog._NOTED.clear()
+    for _ in range(3):
+        errorlog.note_once("Track map operator: the fleet data could not be read", ValueError("bad fleet.csv"))
+    assert errorlog.read().count("the fleet data could not be read") == 1
+
+
+def test_the_window_asks_before_reading_older_maps_again(world, monkeypatch):
+    """Maps an older version read are read again from their PDF only when the user says yes (IMP-35)."""
+    import gzip
+    import json
+    tk = pytest.importorskip("tkinter")
+    from rstools.trackmap import engine, pdfmap
+    from rstools.trackmap import window as W
+    name = pdfmap.import_map(str(world / "map.pdf"))
+    kept = os.path.join(pdfmap.store_dir(), name + ".json.gz")
+    with gzip.open(kept, "rt", encoding="utf-8") as fh:
+        data = json.load(fh)
+    with gzip.open(kept, "wt", encoding="utf-8") as fh:
+        json.dump(dict(data, format=1), fh)
+    asked, read = [], []
+    monkeypatch.setattr(W.messagebox, "askyesno", lambda *a, **k: asked.append(a) or False)
+    monkeypatch.setattr(engine, "refresh_outdated", lambda names=None: read.append(names) or ([], []))
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        win = W.TrackMapWindow(root)
+        assert _wait(root, lambda: bool(asked))
+        assert name in asked[0][1] and read == [] and win._outdated == [name]
+        win._close()
+    finally:
+        root.destroy()

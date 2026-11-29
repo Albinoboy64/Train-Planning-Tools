@@ -96,6 +96,20 @@ def describe(exc: BaseException, tb: str = "") -> str:
     return f"Unexpected error: {exc}" + (f"\n\nDetails were saved to:\n{where}" if where else f"\n\n{tb}")
 
 
+_NOTED: set = set()
+
+
+def note_once(where: str, exc: BaseException) -> None:
+    """Log an error that is not shown (a help only failed, the work carries on), once per place and error kind a
+    session, so it can be diagnosed without filling the log."""
+    key = (where, type(exc).__name__)
+    if key in _NOTED:
+        return
+    _NOTED.add(key)
+    write(f"{where} (carried on without it):\n"
+          + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
+
+
 def shorten_lines(text: str, limit: int = LINE_LIMIT) -> str:
     """Each line cut to `limit` characters: a traceback's lines are short; a long one is text quoted from a file
     (a whole XML element, a cell, a page) and is not kept."""

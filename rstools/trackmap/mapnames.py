@@ -19,6 +19,15 @@ def user_names_path() -> str:
     return os.path.join(settings_dir(), "trackmap_names.csv")
 
 
+def seen_path() -> str:
+    """The built-in rows already offered to the user's copy (so a row the user deletes is not put back)."""
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "trackmap_names_seen.json")
+
+
+OFF = "-"                                           # a Map label of '-': the built-in row for that location is off
+
+
 def hand_path() -> str:
     from rstools.branding import settings_dir
     return os.path.join(settings_dir(), "trackmap_matches.json")
@@ -30,15 +39,36 @@ _OLD_ROWS = {("streatham hill shed", "carriage sidings")}
 
 def ensure_user_names() -> str:
     """The editable Map names list (made from the built-in one on first use; a copy made by an earlier version gets
-    the built-in rows it lacks, and loses the built-in rows found wrong since)."""
+    the built-in rows added since it was last brought up to date - not those the user deleted - and loses the
+    built-in rows found wrong since)."""
     path = user_names_path()
     if not os.path.exists(path):
         from rstools.fsutil import copy_default
         if not copy_default(DEFAULT_NAMES, path):
             return DEFAULT_NAMES
+        _note_seen()
         return path
     _upgrade(path)
     return path
+
+
+def _default_keys() -> List[str]:
+    return sorted({_key(r.get("XML location", "")) for r in _rows(DEFAULT_NAMES)} - {""})
+
+
+def _seen() -> set:
+    try:
+        with open(seen_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return set()
+    rows = data.get("rows") if isinstance(data, dict) else None
+    return {k for k in rows if isinstance(k, str)} if isinstance(rows, list) else set()
+
+
+def _note_seen() -> None:
+    from rstools.fsutil import write_json
+    write_json(seen_path(), {"version": 1, "rows": _default_keys()})
 
 
 def _stale(loc: str, label: str) -> bool:
@@ -51,19 +81,14 @@ def _upgrade(path: str) -> None:
         return                                      # unreadable: left as it is
     kept = [r for r in rows if not _stale(r.get("XML location", ""), r.get("Map label", ""))]
     have = {_key(r.get("XML location", "")) for r in kept}
-    new = [r for r in _rows(DEFAULT_NAMES) if _key(r.get("XML location", "")) not in have]
-    if not new and len(kept) == len(rows):
-        return
-    import csv
-    from rstools.fsutil import atomic_path
-    try:
-        with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
-            w = csv.writer(fh)
-            w.writerow(COLUMNS)
-            for r in kept + new:
-                w.writerow([r.get(c, "") for c in COLUMNS])
-    except OSError:
-        pass
+    seen = _seen()
+    new = [r for r in _rows(DEFAULT_NAMES) if _key(r.get("XML location", "")) not in have | seen]
+    if new or len(kept) != len(rows):
+        from rstools.table_editor import Column, write_csv
+        if not write_csv(path, [Column(c) for c in COLUMNS], kept + new):
+            return
+    if seen != set(_default_keys()):
+        _note_seen()
 
 
 def _stamp(path: str) -> tuple:
@@ -82,17 +107,23 @@ def names() -> Dict[str, str]:
     """{XML location name or TIPLOC (as compared: lower case, single spaces): the map's label for it} - the built-in
     list, with the user's own rows (Settings > Track map names) over it."""
     user = user_names_path()
-    paths = [DEFAULT_NAMES] + ([user] if os.path.exists(user) else [])
+    has_user = os.path.exists(user)
+    paths = [DEFAULT_NAMES] + ([user, seen_path()] if has_user else [])
     stamp = tuple((p,) + _stamp(p) for p in paths)
     got = _CACHE.get("names")
     if got is not None and got[0] == stamp:
         return got[1]                                # type: ignore[return-value]
     from rstools.fsutil import clean_cell
     out: Dict[str, str] = {}
-    for path in paths:
+    seen = _seen() if has_user else set()            # built-in rows the user's copy was given: its own say
+    for path in paths[:2]:
         for r in _rows(path):
             loc, label = r.get("XML location", "").strip(), r.get("Map label", "").strip()
-            if loc and label and not _stale(loc, label):
+            if path == DEFAULT_NAMES and _key(loc) in seen:
+                continue                             # kept, changed or deleted in the user's copy
+            if loc and label == OFF:
+                out.pop(_key(loc), None)
+            elif loc and label and not _stale(loc, label):
                 out[_key(loc)] = str(clean_cell(label))
     _CACHE["names"] = (stamp, out)
     return out
@@ -109,13 +140,22 @@ def _rows(path: str) -> List[Dict[str, str]]:
     for enc in ("utf-8-sig", "cp1252"):
         try:
             with open(path, newline="", encoding=enc) as fh:
-                return [{(k or "").strip(): (v or "").strip() for k, v in r.items() if isinstance(v, str)}
-                        for r in csv.DictReader(fh)]
+                return [_row(r) for r in csv.DictReader(fh)]
         except UnicodeDecodeError:
             continue
         except (OSError, csv.Error):
             return []
     return []
+
+
+def _row(r: dict) -> Dict[str, str]:
+    """A row read, with any fields past the last column (a comma typed in the Notes without quotes) put back on to
+    the Notes."""
+    out = {(k or "").strip(): (v or "").strip() for k, v in r.items() if isinstance(k, str) and isinstance(v, str)}
+    extra = r.get(None)
+    if isinstance(extra, list) and extra:
+        out[COLUMNS[-1]] = ",".join([out.get(COLUMNS[-1], "")] + [str(x) for x in extra]).strip()
+    return out
 
 
 def map_label(tiploc: str, name: str, road: str = "") -> str:
@@ -144,7 +184,8 @@ def _read_hand() -> List[dict]:
             limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "track map matches")
             with open(path, encoding="utf-8") as fh:
                 data = json.load(fh)
-            rows = [r for r in data.get("matches", []) if isinstance(r, dict)] if isinstance(data, dict) else []
+            got = data.get("matches") if isinstance(data, dict) else None
+            rows = [r for r in got if isinstance(r, dict)] if isinstance(got, list) else []
         except (OSError, ValueError):
             rows = []
     _CACHE["hand"] = (stamp, rows)

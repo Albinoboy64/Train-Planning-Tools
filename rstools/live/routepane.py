@@ -20,6 +20,8 @@ DONE = "#1E6EDC"
 TODO = "#9AA5B8"
 JUNCTION = "#C0504D"
 LIVE_MS = 1000                      # Real time: the slider moved on once a second
+LOOKUP_MS = 250                     # a train's route is read once the selection has rested this long
+STRIP_HEIGHT = 58                   # the strip's height at 100% scaling and normal text size
 
 
 def _hhmm(t: Optional[int]) -> str:
@@ -42,6 +44,8 @@ class RoutePane(ttk.Frame):
         self._job = None
         self._live_last = 0.0
         self._poll_job = None
+        self._lookup_job = None
+        self._menu: Optional[tk.Menu] = None    # the table's right-click menu (made once)
         self._busy = False
         self._quiet = False
         self._fg = "#14213D"
@@ -58,7 +62,7 @@ class RoutePane(ttk.Frame):
         ttk.Label(head, text="Planned route", font="AppBold").grid(row=0, column=0, sticky="w")
         self.title = ttk.Label(head, text="", wraplength=900, justify="left")
         self.title.grid(row=0, column=1, sticky="w", padx=(8, 0))
-        self.op_lbl = tk.Label(head, text="", font=("Segoe UI", 8, "bold"), padx=6, pady=1)
+        self.op_lbl = tk.Label(head, text="", font="AppBold", padx=6, pady=1)
         self.op_lbl.grid(row=0, column=3, sticky="e", padx=(8, 0))
         self.op_lbl.grid_remove()
         self.version = ttk.Combobox(head, state="readonly", width=48)
@@ -90,10 +94,13 @@ class RoutePane(ttk.Frame):
         self.status = ttk.Label(self, text="", wraplength=1000, justify="left")
         self.status.pack(fill="x", pady=(4, 0))
         self.status.bind("<Configure>", lambda e: self.status.configure(wraplength=max(e.width - 8, 200)))
-        self.strip = tk.Canvas(self, height=58, highlightthickness=0, background="white")
+        self.strip = tk.Canvas(self, height=STRIP_HEIGHT, highlightthickness=1, background="white", takefocus=1)
         self.strip.pack(fill="x", pady=(4, 2))
         self.strip.bind("<Configure>", lambda _e: self._draw_strip())
         self.strip.bind("<Button-1>", self._strip_click)
+        for key, step in (("<Left>", -1), ("<Right>", 1)):       # the previous / next timing point
+            self.strip.bind(key, lambda _e, s=step: self._step(s))
+        self.strip.bind("<Home>", lambda _e: self._at(self.route.start) if self.route is not None else None)
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=1)
@@ -108,8 +115,30 @@ class RoutePane(ttk.Frame):
         sb.grid(row=0, column=1, sticky="ns")
         self.table.configure(yscrollcommand=sb.set)
         self.table.bind("<Double-1>", lambda _e: self._row_to_time())
+        self.table.bind("<Return>", lambda _e: self._row_to_time())
         self.table.bind("<Button-3>", self._row_menu)
+        for key in ("<Shift-F10>", "<App>"):                    # the menu from the keyboard
+            try:
+                self.table.bind(key, lambda _e: self._row_menu(None))
+            except tk.TclError:                                 # (no menu key on this system)
+                pass
         self.retheme(getattr(self.tab.app, "palette", {}) or {})
+        self.rescale()
+
+    def rescale(self):
+        """Widths, the strip and the text sized for the display's scaling and the Live View's A- / A+."""
+        from rstools.theme import px
+        zoom = self.tab.zoom_factor() if hasattr(self.tab, "zoom_factor") else 1.0
+        try:
+            for col, _text, width in COLUMNS:
+                self.table.column(col, width=int(px(self, width) * zoom))
+            from tkinter import font
+            if "LiveText" in font.names(self):
+                self.table.configure(style="Live.Treeview")
+            self.strip.configure(height=int(px(self, STRIP_HEIGHT) * zoom))
+        except tk.TclError:
+            return
+        self._draw_strip()
 
     def retheme(self, p: dict):
         bg = p.get("field") or "white"
@@ -127,13 +156,11 @@ class RoutePane(ttk.Frame):
     def xml_path(self) -> str:
         """The XML to read the route from: the task's own (updated first), else the one chosen here, else the
         track map view's."""
-        from .gui_tab import FILES, _split
         tab = self.tab
+        own = tab.task_xml_files()
         for key in ("xb", "xa"):
-            if any(sp[0] == key for sp in FILES[tab.mode()]):
-                paths = [p for p in _split(tab.vars[key].get()) if p.lower().endswith(".xml") and os.path.isfile(p)]
-                if paths:
-                    return paths[0]
+            if own.get(key):
+                return own[key]
         opts = tab.app.opts
         for path in (getattr(opts, "live_route_xml", ""), getattr(opts, "trackmap_xml", "")):
             if path and os.path.isfile(path):
@@ -161,6 +188,10 @@ class RoutePane(ttk.Frame):
         xml = self.xml_path()
         want = (xml, item.label, item.key)
         if want == self._want and self.route is not None:
+            if self.live_var.get() and self._job is None:       # shown again after being hidden: Real time goes on
+                import time
+                self._live_last = time.monotonic()
+                self._schedule()
             return
         self._want = want
         code, days, near = item_hint(item.label, item.key)
@@ -178,19 +209,29 @@ class RoutePane(ttk.Frame):
             from rstools.trackmap.route import RouteError, routes_for
             try:
                 day: Optional[int] = min(days) if days else None
-                t = None
                 found = routes_for(xml, code, day, near)
                 pick = found[0] if found else None
-                self.q.put((req, xml, code, found, pick, day, t, ""))
+                self.q.put((req, xml, code, found, pick, day, ""))
             except RouteError as exc:
-                self.q.put((req, xml, code, [], None, None, None, str(exc)))
+                self.q.put((req, xml, code, [], None, None, str(exc)))
             except Exception as exc:                  # shown, and in the error log
                 from rstools import errorlog
-                self.q.put((req, xml, code, [], None, None, None, errorlog.describe(exc)))
-        self._busy = True
-        threading.Thread(target=work, daemon=True).start()
-        if self._poll_job is None:
-            self._poll()
+                self.q.put((req, xml, code, [], None, None, errorlog.describe(exc)))
+
+        def start():
+            self._lookup_job = None
+            if req != self._req:
+                return                                # another train picked since
+            self._busy = True
+            threading.Thread(target=work, daemon=True).start()
+            if self._poll_job is None:
+                self._poll()
+        if self._lookup_job is not None:              # picked quickly one after another: only the last is read
+            try:
+                self.after_cancel(self._lookup_job)
+            except tk.TclError:
+                pass
+        self._lookup_job = self.after(LOOKUP_MS, start)
 
     def _poll(self):
         self._poll_job = None
@@ -205,7 +246,7 @@ class RoutePane(ttk.Frame):
         except tk.TclError:
             pass
 
-    def _got(self, req, xml, code, found, pick, day, t, error):
+    def _got(self, req, xml, code, found, pick, day, error):
         if req != self._req:
             return
         self._busy = False
@@ -223,7 +264,7 @@ class RoutePane(ttk.Frame):
             self.version.grid()
         else:
             self.version.grid_remove()
-        self._set_route(pick, t)
+        self._set_route(pick, None)
 
     def _version_picked(self):
         label = self.version.get()
@@ -239,10 +280,11 @@ class RoutePane(ttk.Frame):
         self.op = route_operator(route.fleets, route.units, route.headcode)
         self.title.configure(text=route.label() + (f"   Units: {units}" if units else "")
                              + (f" ({fleets})" if fleets else ""))
-        self.op_lbl.configure(text=self.op or "", background=colour(self.op, ""), foreground="white")
-        if self.op:
+        if self.op:                                   # (no operator told: no label - Tk has no colour '')
+            self.op_lbl.configure(text=self.op, background=colour(self.op, DONE), foreground="white")
             self.op_lbl.grid()
         else:
+            self.op_lbl.configure(text="")
             self.op_lbl.grid_remove()
         lo, hi = route.start - 600, route.end + 600
         self.slider.configure(from_=lo, to=hi)
@@ -353,7 +395,11 @@ class RoutePane(ttk.Frame):
         c.create_line(x0, y, self._x_of(now, x0, x1), y, fill=colour(self.op, DONE), width=4)
         last_end = {-1: -1e9, 1: -1e9}               # labels above (-1) and below (1): where the last one ended
         side = -1
-        font = ("Segoe UI", 8)
+        from tkinter import font as tkfont
+        font = "LiveText" if "LiveText" in tkfont.names(self) else "TkDefaultFont"
+        char = max(tkfont.nametofont(font, self).measure("0"), 1) * 0.5      # half a character's width
+        y = int(c.winfo_height() / 2) if c.winfo_height() > 20 else y
+        gap = max(15, int(char * 4))
         for i, p in enumerate(r.points):
             x = self._x_of(p.first if p.stops else p.time, x0, x1)
             end = i in (0, len(r.points) - 1)
@@ -368,7 +414,7 @@ class RoutePane(ttk.Frame):
             if not (p.stops or p.junction):
                 continue
             text = p.name if len(p.name) <= 22 else p.name[:21] + "…"
-            half = len(text) * 3.1
+            half = len(text) * char
             anchor, lx = "center", x                 # the first and last names kept inside the strip
             if x - half < 2:
                 anchor, lx = "w", 2
@@ -377,7 +423,7 @@ class RoutePane(ttk.Frame):
             left = lx if anchor == "w" else lx - 2 * half if anchor == "e" else lx - half
             for s in (side, -side):                  # where it fits: above or below, else left out
                 if left > last_end[s] + 4 or end:
-                    c.create_text(lx, y + s * 15, text=text, font=font, anchor=anchor,
+                    c.create_text(lx, y + s * gap, text=text, font=font, anchor=anchor,
                                   fill=JUNCTION if p.junction and not p.stops else fg)
                     last_end[s] = left + 2 * half
                     side = -s
@@ -407,20 +453,44 @@ class RoutePane(ttk.Frame):
             return
         self._at(self.route.points[int(sel[0])].first)
 
+    def _step(self, direction: int):
+        """The time moved to the previous / next timing point (the strip, from the keyboard)."""
+        r = self.route
+        if r is None:
+            return
+        times = sorted({p.first for p in r.points})
+        nxt = [x for x in times if x > self.t][:1] if direction > 0 else [x for x in times if x < self.t][-1:]
+        if nxt:
+            self._at(nxt[0])
+
     def _row_menu(self, event):
-        row = self.table.identify_row(event.y)
+        """The row's menu: at the mouse, or (event None: Shift+F10 / the menu key) under the row with focus."""
+        row = self.table.identify_row(event.y) if event is not None else (self.table.focus()
+                                                                        or (self.table.selection() or ("",))[0])
         if not row or self.route is None:
             return
         self.table.selection_set(row)
         p = self.route.points[int(row)]
-        menu = tk.Menu(self, tearoff=0)
+        if self._menu is None:
+            self._menu = tk.Menu(self, tearoff=0)
+        menu = self._menu
+        menu.delete(0, "end")
         menu.add_command(label=f"Go to {_hhmm(p.first)} (the train at {p.name})", command=self._row_to_time)
         menu.add_command(label=f"Show {p.name} on the track map at {_hhmm(p.first)}",
                          command=lambda: self.to_map(False, p.first))
-        menu.tk_popup(event.x_root, event.y_root)
+        if event is not None:
+            x, y = event.x_root, event.y_root
+        else:
+            box = self.table.bbox(row) or (0, 0, 0, 0)
+            x, y = self.table.winfo_rootx() + 40, self.table.winfo_rooty() + box[1] + box[3]
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
 
     def _live_toggled(self):
         self.tab.app.opts.live_route_live = self.live_var.get()
+        self.tab.app.save_app_settings()            # kept at once (not only when the app closes)
         if self.live_var.get():
             import time
             self._live_last = time.monotonic()
@@ -463,10 +533,11 @@ class RoutePane(ttk.Frame):
         win.show_train(self.xml, r.train, day, self.t if t is None else t, follow=follow, near=r.start)
 
     def stop(self):
-        for job in (self._job, self._poll_job):
+        for job in (self._job, self._poll_job, self._lookup_job):
             if job is not None:
                 try:
                     self.after_cancel(job)
                 except tk.TclError:
                     pass
-        self._job = self._poll_job = None
+        self._job = self._poll_job = self._lookup_job = None
+        self._busy = False

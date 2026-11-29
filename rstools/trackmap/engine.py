@@ -3,12 +3,13 @@ day (from an Attune XML), which drawn track each platform or road is, and the ca
 for the picture at a time (`View.at`) and draws it."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
 
@@ -449,21 +450,68 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     return path
 
 
-def refresh_outdated() -> Tuple[List[str], List[str]]:
+FAILED_FILE = "refresh_failed.json"      # kept maps whose PDF could not be read again, by the PDF's size and time
+
+
+def _pdf_stamp(src: str) -> List[float]:
+    st = os.stat(src)
+    return [st.st_mtime, st.st_size]
+
+
+def _failed() -> dict:
+    from .pdfmap import store_dir
+    try:
+        with open(os.path.join(store_dir(), FAILED_FILE), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def can_refresh() -> List[Tuple[str, str]]:
+    """The kept maps an older version read whose PDF is still where it was, and has not already failed to be read
+    again unchanged: (name, PDF)."""
+    from .pdfmap import outdated_maps
+    failed = _failed()
+    out = []
+    for name, src in outdated_maps():
+        try:
+            if src and os.path.isfile(src) and failed.get(name) != [src, *_pdf_stamp(src)]:
+                out.append((name, src))
+        except OSError:
+            continue
+    return out
+
+
+def refresh_outdated(names: Optional[Iterable[str]] = None) -> Tuple[List[str], List[str]]:
     """Read again the kept maps an older version read (it missed track on some pages), from their PDF where it still
-    is: (the maps read again, those whose PDF must be dropped again)."""
-    from .pdfmap import import_map, outdated_maps
+    is: (the maps read again, those whose PDF must be dropped again). names: only these maps. A map whose PDF cannot
+    be read is remembered and not tried again until its PDF changes; the others are still read."""
+    from rstools import errorlog
+    from rstools.fsutil import write_json
+    from .pdfmap import import_map, outdated_maps, store_dir
+    wanted = None if names is None else set(names)
+    retry = {n for n, _s in can_refresh()}
+    failed = _failed()
+    before = dict(failed)
     done, left = [], []
     for name, src in outdated_maps():
-        if src and os.path.isfile(src):
+        if (wanted is None or name in wanted) and name in retry:
             with _ADD_LOCK:
                 try:
                     if import_map(src) == name:
                         done.append(name)
+                        failed.pop(name, None)
                         continue
-                except TrackMapError:
-                    pass
+                except (TrackMapError, OSError) as exc:
+                    errorlog.write(f"Track map '{name}' could not be read again from {src}: {exc}")
+                    try:
+                        failed[name] = [src, *_pdf_stamp(src)]
+                    except OSError:
+                        pass
         left.append(name)
+    if failed != before:
+        write_json(os.path.join(store_dir(), FAILED_FILE), failed)
     return done, left
 
 
@@ -486,7 +534,9 @@ def _add_pdf(path: str) -> str:
         raise TrackMapError(f"'{name}' is not a PDF.")
     try:
         tpr = bool(run(is_tpr, path, name=name))
-    except Exception:                                # unreadable: import_map says why
+    except Exception as exc:                         # unreadable: import_map says why
+        from rstools import errorlog
+        errorlog.note_once(f"Track map: '{name}' could not be checked for TPR lengths", exc)
         tpr = False
     if tpr:
         from rstools.naming import plural

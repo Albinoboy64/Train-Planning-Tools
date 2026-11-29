@@ -234,7 +234,9 @@ def _names(locations: Dict[str, str]):
     try:
         from rstools.timetable.base import load_tiplocs
         known = load_tiplocs()
-    except Exception:                               # the list is a help only: never stops a route being shown
+    except Exception as exc:                        # the list is a help only: never stops a route being shown
+        from rstools import errorlog
+        errorlog.note_once("Train route: the TIPLOC list could not be read", exc)
         known = {}
 
     def name(loc: str) -> str:
@@ -326,7 +328,7 @@ def read_plan(path: str) -> Plan:
     """Every train in an Attune XML with its timing points, and the units working each (read through
     rstools.safexml's checks). Raises RouteError with a plain message for a file that cannot be used."""
     from rstools import attune_xml as AX
-    from rstools.fsutil import clean_cell as plain_text
+    from rstools.fsutil import clean_cell
     name = os.path.basename(path)
     locations: Dict[str, str] = {}
     raw: List[Tuple[str, str, str, Set[int], List[dict]]] = []
@@ -377,7 +379,7 @@ def read_plan(path: str) -> Plan:
     for tid, key, plan, days, lg in raw:
         pts, notes = points_of(lg, names)
         if pts:
-            trains.setdefault(tid[:4].upper(), []).append(Route(plain_text(tid), key, plan, days, pts, notes=notes))
+            trains.setdefault(tid[:4].upper(), []).append(Route(clean_cell(tid), key, plan, days, pts, notes=notes))
     for versions in trains.values():
         versions.sort(key=lambda r: (r.start, sorted(r.days)))
     return Plan(path, locations, trains, workings)
@@ -417,18 +419,32 @@ def trains_on(path: str, day: int) -> List[Route]:
     return sorted(out, key=lambda r: (r.start, r.headcode))
 
 
-def running_now(routes: Sequence[Route], day: int, t: int) -> Tuple[Optional[Route], int]:
-    """The version running at t on `day` (one that started the day before and runs past midnight counts too), with
-    t on its own clock; else the next one to start that day, else the first. (None, t) when there is none."""
+def running_now(routes: Sequence[Route], day: int, t: int) -> Tuple[Optional[Route], int, int]:
+    """The version running at t on `day` (one that started the day before and runs past midnight counts too):
+    (it, the day it started, t on its own clock - past 24:00 for the day before's); else the next one to start that
+    day, else the first. (None, day, t) when there is none."""
     for r in routes:
         if r.runs(day) and r.start <= t <= r.end:
-            return r, t
+            return r, day, t
         if r.runs((day - 1) % 7) and r.end > DAY and r.start <= t + DAY <= r.end:
-            return r, t + DAY
+            return r, (day - 1) % 7, t + DAY
     later = [r for r in routes if r.runs(day) and r.start > t]
     if later:
-        return min(later, key=lambda r: r.start), t
-    return (routes[0], t) if routes else (None, t)
+        return min(later, key=lambda r: r.start), day, t
+    return (routes[0], day, t) if routes else (None, day, t)
+
+
+def follow_when(route: Route, shown_day: Optional[int], shown_t: int, t: Optional[int] = None,
+                day: Optional[int] = None) -> Tuple[int, int]:
+    """(day, time) to show a followed train at: `day` (the day it started, e.g. the night before, from running_now)
+    when it runs then, else the day shown when it runs then, else its first day; `t` when given, else the time shown
+    when that is within half an hour of its run, else a minute before it starts."""
+    pick = next((d for d in (day, shown_day) if d is not None and route.runs(d)), None)
+    if pick is None:
+        pick = min(route.days) if route.days else 0
+    if t is None:
+        t = shown_t if route.start - 1800 <= shown_t <= route.end + 1800 else route.start - 60
+    return pick, t
 
 
 def place_of(locations: Dict[str, str], loc: str) -> str:

@@ -38,12 +38,28 @@ def _cells(a: Point, b: Point, pad: float):
             yield i, j
 
 
+EDGE = 50.0                         # how far off the page a drawn track may run (anything further is cut back)
+PATHS_KEPT = 5000                   # ways along the tracks remembered per page
+
+
+def _on_page(pts: Sequence[Point], page: MapPage) -> List[Point]:
+    """A track's points without any that are not numbers (inf, nan in a damaged map), cut back to the page: a line
+    running far off it would make the network take seconds to build."""
+    w, h = (page.width or 0.0) + EDGE, (page.height or 0.0) + EDGE
+    out: List[Point] = []
+    for x, y in pts:
+        if math.isfinite(x) and math.isfinite(y):
+            out.append((max(-EDGE, min(w, x)), max(-EDGE, min(h, y))))
+    return out
+
+
 class TrackGraph:
     """The page's drawn tracks as a network: each track's line, joined where one track's end meets another track
     (a set of points or a junction), for the way along the tracks from one place to another."""
 
     def __init__(self, page: MapPage):
-        lines = [list(t.pts) for t in page.tracks if t.kind in _LINES and len(t.pts) >= 2 and t.length >= 3]
+        lines = [pts for pts in (_on_page(t.pts, page) for t in page.tracks if t.kind in _LINES)
+                 if len(pts) >= 2 and _length(pts) >= 3]
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
         for li, pts in enumerate(lines):
             for si, (a, b) in enumerate(zip(pts, pts[1:])):
@@ -120,13 +136,17 @@ class TrackGraph:
         key = (p, q)
         if key in self._paths:
             return self._paths[key]
-        got = self._search(p, q)
-        if not got or _length(got) > 4 * math.dist(p, q) + 150:
+        got = self._search(p, q, 4 * math.dist(p, q) + 150)
+        if not got:
             got = [p, q]
+        if len(self._paths) >= PATHS_KEPT:
+            self._paths.clear()
         self._paths[key] = got
         return got
 
-    def _search(self, p: Point, q: Point) -> List[Point]:
+    def _search(self, p: Point, q: Point, longest: float = math.inf) -> List[Point]:
+        """The shortest way from p to q along the tracks (A*: the straight distance left guides it), [] when there is
+        none no longer than `longest`."""
         sp, sq = self.snap(p, 3.0), self.snap(q, 3.0)
         if sp is None or sq is None:
             return []
@@ -139,21 +159,27 @@ class TrackGraph:
                 d = math.dist(at, self.nodes[e])
                 extra[node].append((e, d))
                 extra.setdefault(e, []).append((node, d))
+        def left(n: int) -> float:
+            return 0.0 if n == goal else math.dist(p if n == start else self.nodes[n], q)
+
         dist: Dict[int, float] = {start: 0.0}
         back: Dict[int, int] = {}
-        heap = [(0.0, start)]
+        heap = [(left(start), start)]
         while heap:
-            d, n = heapq.heappop(heap)
+            f, n = heapq.heappop(heap)
+            if f > longest:
+                return []                            # the way round is far longer than the gap
             if n == goal:
                 break
-            if d > dist.get(n, math.inf):
-                continue
+            d = dist[n]
+            if f > d + left(n) + 1e-9:
+                continue                             # (a shorter way here was found since)
             for m, w in (self.adj[n] if n >= 0 else []) + extra.get(n, []):
                 nd = d + w
                 if nd < dist.get(m, math.inf):
                     dist[m] = nd
                     back[m] = n
-                    heapq.heappush(heap, (nd, m))
+                    heapq.heappush(heap, (nd + left(m), m))
         if goal not in back:
             return []
         out: List[Point] = [q]
@@ -283,13 +309,16 @@ def cast_point(p: Optional[Point]) -> Point:
     return p
 
 
-def graph_of(page: MapPage, cache: Dict[int, TrackGraph]) -> TrackGraph:
-    """The page's track network, made once per page (`cache`: id(page) -> graph)."""
-    g = cache.get(id(page))
-    if g is None:
-        if len(cache) > 8:
-            cache.clear()
-        g = cache[id(page)] = TrackGraph(page)
+def graph_of(page: MapPage, cache: Dict[int, Tuple[MapPage, TrackGraph]]) -> TrackGraph:
+    """The page's track network, made once per page (`cache`: id(page) -> (the page, its graph); the page is kept
+    with it, so another page given the same id later is never drawn on this one's tracks)."""
+    got = cache.get(id(page))
+    if got is not None and got[0] is page:
+        return got[1]
+    if len(cache) > 8:
+        cache.clear()
+    g = TrackGraph(page)
+    cache[id(page)] = (page, g)
     return g
 
 
