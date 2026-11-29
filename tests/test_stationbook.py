@@ -342,3 +342,18 @@ def test_stationbook_cli_operator_flags(tmp_path, monkeypatch):
     code, text = run("--xml", x, "--station", "Alpha", "--sheets", "MO", "--book-operator", "tlgn", "--out",
                      str(tmp_path), "--name", "tl")
     assert code == 0 and "1 departure row on 1 sheet" in text
+
+
+def test_diagram_ids_that_name_their_depot_keep_the_coupled_formation(tmp_path):
+    """MED-05 / TEST-17: an export writing 'XX1' as the diagram id (and in its <coupled> blocks) still shows the
+    fleet of each coupled unit, not '(?)'."""
+    import re
+    x = str(tmp_path / "plan.xml")
+    write_xml(x)
+    with open(x, encoding="utf-8") as fh:
+        text = fh.read()
+    with open(x, "w", encoding="utf-8") as fh:
+        fh.write(re.sub(r'(<(?:unitDiagram|diagram) id=")(\d+)"', r'\1XX\2"', text))
+    b = SB.Builder(SB.read_plan(x), {"AAA"}, "Alpha", cars={"377/4": 4, "377/3": 4, "171/8": 3})
+    rows = {r.cells[1].split("\n")[0]: r.cells for r in b.build(0)}
+    assert rows["1A02XX"][1] == "1A02XX\n(377/4)\n(377/4)"

@@ -93,7 +93,7 @@ def station_layout(model_title: str, existing: Sequence[str] = (), seen: Sequenc
         if key.startswith(name):
             return lay
     plats = sorted({m.group(1) for t in existing for m in [re.match(r"platform\s+(\d+)", t, re.I)] if m}
-                   or set(seen), key=lambda p: int(p))
+                   or {p for p in seen if p}, key=_plat_order)
     return Layout(model_title or "Station", plats)
 
 
@@ -101,6 +101,11 @@ def station_layout(model_title: str, existing: Sequence[str] = (), seen: Sequenc
 def _plat(text: str) -> str:
     m = re.match(r"\s*(\d+)", text or "")
     return m.group(1) if m else ""
+
+
+def _plat_order(p: str) -> tuple:
+    """Sort key for platforms: numbers in order, then any other name."""
+    return (not p.isdigit(), int(p) if p.isdigit() else 0, p)
 
 
 def _other_operator(unit: str, cars: str) -> bool:
@@ -186,9 +191,10 @@ def platform_units(sm: SheetModel) -> Tuple[Dict[Tuple[str, str, str, str, int],
     return out, problems
 
 
-def berth_departures(sm: SheetModel) -> Dict[Tuple[str, str], List[Tuple[int, str, str, bool, str]]]:
+def berth_departures(sm: SheetModel, problems: Optional[List[str]] = None
+                     ) -> Dict[Tuple[str, str], List[Tuple[int, str, str, bool, str]]]:
     """{(platform, time 'HH.MM'): [(cars, class, operator, rear portion, train)]}: trains that leave a platform
-    with a unit that was berthed there."""
+    with a unit that was berthed there. A train with no platform number is left out (and named in problems)."""
     out: Dict[Tuple[str, str], List[Tuple[int, str, str, bool, str]]] = defaultdict(list)
     for b in sm.blocks:
         if b.is_berth:
@@ -198,13 +204,19 @@ def berth_departures(sm: SheetModel) -> Dict[Tuple[str, str], List[Tuple[int, st
         if not berthed:
             continue
         rear = eff[0][0] != "berth"
+        plat = _plat(b.raw.get("plat", ""))
+        if not plat:
+            if problems is not None:
+                problems.append(f"{sm.title.strip()}: {(b.raw.get('id') or b.base_id).upper()} leaves a berth "
+                                "with no platform number and is left out - check it")
+            continue
         by: Dict[Tuple[str, str], int] = defaultdict(int)
         for i in berthed:
             u = b.units[i]
             by[(_cls(u.raw.get("unit", "")), (u.raw.get("op") or b.raw.get("op") or "").upper())] += _cars(
                 u.raw.get("cars", ""))
         for (cls, op), cars in by.items():
-            out[(_plat(b.raw.get("plat", "")), b.raw.get("time", ""))].append(
+            out[(plat, b.raw.get("time", ""))].append(
                 (cars, cls, op, rear, (b.raw.get("id") or b.base_id).upper()))
     return out
 
@@ -290,7 +302,7 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
     for d, sm in tabs.items():
         got, problems = platform_units(sm)
         platform_by_day[d] = got
-        departs[d] = berth_departures(sm)
+        departs[d] = berth_departures(sm, problems)
         for p in problems:
             log("CHECK: " + p)
 
@@ -341,7 +353,7 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
         rows: List[Tuple[str, str]] = []
         for p in lay.platforms:
             rows.append((f"Platform {p}", _join(lay, units_at[d].get(p, []))))
-        for plat in sorted(set(units_at[d]) - set(lay.platforms), key=lambda p: int(p)):
+        for plat in sorted(set(units_at[d]) - set(lay.platforms), key=_plat_order):
             rows.append((f"Platform {plat}", _join(lay, units_at[d][plat])))
             log(f"NOTE: {DAY_NAMES[d]} platform {plat} is not in the {lay.name} layout; it is added at the end of "
                 "the platforms")

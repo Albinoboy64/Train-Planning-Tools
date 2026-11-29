@@ -19,6 +19,7 @@ import json
 import os
 from typing import Dict, List, Optional, Tuple
 
+from .auto import _TIPLOC
 from .layout import Block, GridSheet, Layout
 
 FILE_NAME = "berth_notes.json"
@@ -164,9 +165,11 @@ def apply(layout: Layout, timetable: str, data: Optional[Dict[str, Dict[str, dic
 
 
 def strip(layout: Layout):
-    """Every note off the chart (berths, and the note rows above and before them); berths and capacities stay."""
+    """Every note off the chart (berths, and the note rows above and before them); berths and capacities stay,
+    and so do the 'TIPLOC <code>' lines a sheet made from the XML is placed by (a later round needs them)."""
     for sh in layout.sheets:
         if isinstance(sh, GridSheet):
-            sh.preface, sh.lead = [], []
+            sh.preface = [(a, b) for a, b in sh.preface if _TIPLOC.match(a)]
+            sh.lead = []
             for blk in sh.blocks:
                 blk.notes, blk.data_notes = {}, {}

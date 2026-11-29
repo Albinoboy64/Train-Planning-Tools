@@ -61,6 +61,7 @@ FIELD_LABELS = {
 }
 
 TIME_RE = re.compile(r"^(\d{1,2})\s*([.+/:hH])\s*(\d{2})(.*)$")
+_HHMM_RE = re.compile(r"^(\d{2})(\d{2})$")
 
 
 # A "next-day working" line, e.g. "Berth BI104 05+59MO (1)" or "SU305 05+32MO (2)"
@@ -110,12 +111,16 @@ def is_ecs(headcode_text: str) -> bool:
 def time_text(v, ecs: bool = False) -> str:
     """Display text for a time cell: always HH.MM (or HH+MM for ECS), never an Excel serial."""
     sep = "+" if ecs else "."
-    if isinstance(v, (_dt.time, _dt.datetime)):
-        return "%02d%s%02d" % (v.hour, sep, v.minute)
+    if isinstance(v, (_dt.time, _dt.datetime)):       # rounded to the minute, as a float time is below
+        mins = (v.hour * 60 + v.minute + (v.second * 1_000_000 + v.microsecond >= 30_000_000)) % 1440
+        return "%02d%s%02d" % (mins // 60, sep, mins % 60)
     if isinstance(v, float) and 0 <= v < 1:
         mins = int(round(v * 1440)) % 1440
         return "%02d%s%02d" % (mins // 60, sep, mins % 60)
     t = cell_text(v)
+    m = _HHMM_RE.match(t)
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:      # '2359', written with no separator
+        return "%s%s%s" % (m.group(1), sep, m.group(2))
     m = TIME_RE.match(t)
     if m:
         s = m.group(2)

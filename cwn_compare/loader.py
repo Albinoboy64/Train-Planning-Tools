@@ -159,6 +159,10 @@ def _load_xls(path: str) -> "openpyxl.Workbook":
                 if val is None and xf is None:
                     continue
                 oc = _put(ws, r + 1, c + 1, val)
+                if xf is not None and cell.ctype == xlrd.XL_CELL_DATE:      # keep 'hh.mm', not openpyxl's h:mm:ss
+                    fmt = book.format_map.get(xf.format_key)
+                    if fmt is not None and fmt.format_str:
+                        oc.number_format = fmt.format_str
                 if xf is not None:
                     f = book.font_list[xf.font_index]
                     oc.font = Font(name=f.name, size=f.height / 20.0, bold=bool(f.bold),

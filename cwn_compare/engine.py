@@ -11,11 +11,12 @@ from multiprocessing import get_context
 from typing import Callable, Optional
 
 from .days import coverage, filter_model, label as day_label
-from .compare import CATEGORY_LABELS, Change, compare_models
+from .compare import CATEGORY_LABELS, Change, compare_models, workings_tab_pairs
 from .loader import load_any
 from .meta import is_comparison_output, read_meta_file, write_meta
 from .model import CWNModel, leave_out_unread, parse_workbook, model_to_dict, model_from_dict
 from rstools.docexport import ext_for
+from rstools.naming import plural
 
 from .options import Options, default_name
 from .report import write_report
@@ -76,8 +77,10 @@ def load_model(path: str) -> CWNModel:
 
 
 def _baseline(meta: dict, path: str) -> CWNModel:
+    """The trains a comparison CWN compares on from: every train of its updated CWN ('full_baseline', kept when
+    that round checked chosen days only), so a later round on other days finds no false 'New train'."""
     try:
-        return model_from_dict(meta["baseline"])
+        return model_from_dict(meta.get("full_baseline") or meta["baseline"])
     except (KeyError, ValueError, TypeError) as exc:
         raise RunError(f"The comparison data inside '{os.path.basename(path)}' could not be used: {exc}")
 
@@ -233,9 +236,15 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
 
     # carry forward earlier rounds that are still relevant
     kept_prev = []
+    renamed = {o: n for n, o in workings_tab_pairs(m_old, m_new).items()}   # dated tabs of the next week
+    gone = 0
     for c in prev_changes:
+        if c.sheet in renamed:
+            c.sheet = renamed[c.sheet]
+            c.sheet_title = m_new.sheets[c.sheet].title
         sm = m_new.sheets.get(c.sheet)
         if sm is None:
+            gone += 1
             continue
         if c.target == "footer":                      # a berthing arrangements line of platform workings
             if any(e["label"] == c.target_key for e in sm.footer):
@@ -244,6 +253,9 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         present = c.block_key in sm.block_by_key()
         if (c.kind == "remove_block") != present:     # skip re-instated trains and vanished ones
             kept_prev.append(c)
+    if gone:
+        lg(f"WARNING: {plural(gone, 'earlier change')} not carried forward: "
+           f"{'its' if gone == 1 else 'their'} tab is not in the updated CWN.")
     all_changes = kept_prev + changes
     left_out = Counter(c.category for c in changes
                        if not opts.cat(c.category, "cwn") and not opts.cat(c.category, "report"))
@@ -263,8 +275,10 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         "days": day_label(opts.days) if opts.days else "",
     }]
     _workings_finish(wb_new, m_new, full_new, rounds)
-    write_meta(wb_new, {"rounds": rounds, "baseline": model_to_dict(m_new),
-                        "changes": [c.to_dict() for c in all_changes]})
+    stored = {"rounds": rounds, "baseline": model_to_dict(m_new), "changes": [c.to_dict() for c in all_changes]}
+    if full_new is not None:                        # the output holds the chosen days' trains; the next round
+        stored["full_baseline"] = model_to_dict(full_new)     # compares from all of them
+    write_meta(wb_new, stored)
     if acwn and not summary:
         lg("No changes to show - the ACWN contains only the cover/non-train tabs.")
     if not any(ws.sheet_state == "visible" for ws in wb_new.worksheets):

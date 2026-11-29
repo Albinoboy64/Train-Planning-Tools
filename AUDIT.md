@@ -1,6 +1,6 @@
 # AUDIT — Train Planning Tools
 
-Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15 and Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
+Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15 Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, and Batch 3 (Stock Tools and berthing correctness) in 3.42.17; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
 
 ## 0. Scope, method & baseline
 
@@ -352,7 +352,8 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** add `best = max(best, run)` immediately after the stabled days are added.
 - **Regression risk:** Low. `tests/test_statspack.py:930` uses only consecutive days.
 
-#### HIGH-06 — Adding a round to platform workings drops every earlier round when the dated tabs are renamed *(Repro)*
+#### HIGH-06 — [DONE] Adding a round to platform workings drops every earlier round when the dated tabs are renamed *(Repro)*
+- **Done (3.42.17):** `engine.run` re-keys earlier changes to the renamed dated tab (`workings_tab_pairs`) and logs any change whose tab is gone; covered by `tests/test_workings.py::test_a_new_round_keeps_earlier_changes_when_the_dated_tabs_are_renamed` and `::test_an_earlier_change_whose_tab_is_gone_is_named_in_the_log`.
 - **Where:** `cwn_compare/engine.py:236-239` (`sm = m_new.sheets.get(c.sheet)`; `continue`); `cwn_compare/compare.py:226-240,260-265` (alias map built but not returned); `cwn_compare/writer.py:105-108`.
 - **Root cause:** workings tabs carry their date (`MO 14-12-26` becomes `MO 21-12-26` in the next issue). `compare_models` pairs the renamed tabs, but the carry-forward looks earlier changes up by the old tab key, finds nothing, and drops them without a warning. In the probe, renamed tabs carried 0 earlier changes; unchanged names carried 1.
 - **Impact:** a cumulative comparison loses all earlier highlights and its change report history.
@@ -398,19 +399,22 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** when the end day differs from the start day and `end <= start`, always add `WEEK`. Cap at about 4 days, with a warning instead of a silent skip.
 - **Regression risk:** Low.
 
-#### MED-04 — "Add berthing arrangements" crashes on a berth departure with a blank or `Sdg` platform *(Repro)*
+#### MED-04 — [DONE] "Add berthing arrangements" crashes on a berth departure with a blank or `Sdg` platform *(Repro)*
+- **Done (3.42.17):** `berth_departures` leaves out (and names as a CHECK line) a departure with no platform number, and platforms sort with `_plat_order`; covered by `tests/test_workings.py::test_a_berth_departure_with_no_platform_number_is_left_out_and_logged`.
 - **Where:** `cwn_compare/workings_berthing.py:207` (keyed by `_plat()` = `""`), `cwn_compare/workings_berthing.py:324-344` (`sorted(..., key=int)` raises `ValueError: int('')`); the same sort at `cwn_compare/workings_berthing.py:96`.
 - **Impact:** the run ends with "Unexpected error" and no output.
 - **Fix:** skip and log departures with no platform (as `cwn_compare/workings_berthing.py:180` already does), and sort with `(not p.isdigit(), int(p) if p.isdigit() else 0, p)`.
 - **Regression risk:** Low.
 
-#### MED-05 — Attune diagram keys become "BIBI7" when the export's diagram id already names its depot *(Repro)*
+#### MED-05 — [DONE] Attune diagram keys become "BIBI7" when the export's diagram id already names its depot *(Repro)*
+- **Done (3.42.17):** `attune_xml.diagram_key` (the station book's rule) names `RawDiagram.key` and the coupled keys, and the station book uses `raw.key`. The Stats Pack keeps depot and number apart and matches the print by number, so it is unchanged; covered by `tests/test_berthing.py::test_an_export_whose_diagram_ids_name_their_depot_links_the_same` and `tests/test_stationbook.py::test_diagram_ids_that_name_their_depot_keep_the_coupled_formation`.
 - **Where:** `rstools/attune_xml.py:67,78-81` (`RawDiagram.key = depot + number`), `rstools/attune_xml.py:133` (coupled key, same rule); `rstools/berthing/xmlread.py:77`; `rstools/berthing/stays.py:131`. The station book already handles this case at `rstools/stationbook.py:159-160`.
 - **Impact:** for such exports every berthing next-day link misses, so all stays are unlinked with false warnings. Station-book coupled formations show `(?)` (`rstools/stationbook.py:396`).
 - **Fix:** move the station book's rule into `RawDiagram.key` and the coupled key (`num if num[:1].isalpha() else depot + num`), and use `raw.key` everywhere.
 - **Regression risk:** Medium. This touches Stats Pack, the station book and berthing at once; add a fixture with both id styles.
 
-#### MED-06 — Berthing chart with "Show location notes" off also deletes the `TIPLOC` lines, so the chart cannot take a later round *(Repro)*
+#### MED-06 — [DONE] Berthing chart with "Show location notes" off also deletes the `TIPLOC` lines, so the chart cannot take a later round *(Repro)*
+- **Done (3.42.17):** `notes.strip` keeps the preface rows matching `auto._TIPLOC`; covered by `tests/test_berthing.py::test_a_chart_saved_with_notes_off_keeps_its_tiploc_lines_for_a_later_round`.
 - **Where:** `rstools/berthing/notes.py:166-172` (`sh.preface = []`); `rstools/berthing/engine.py:241,249,313,369`; `rstools/berthing/auto.py:183,203`; `rstools/berthing/writer.py:199-201`.
 - **Impact:** a TLGN or XML-made chart saved with notes off loses its locations. A later "Add a round of changes" cannot place units on those sheets.
 - **Fix:** in `strip`, keep the preface rows that match `auto._TIPLOC`.
@@ -437,7 +441,8 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** in `_on_close`, after `stop()`, join running workers with a bounded wait (about 3 s). At start-up, remove `~tpt*.tmp` files older than a day from Downloads and the last output folder.
 - **Regression risk:** Low.
 
-#### MED-10 — A day-filtered comparison stores only those days' trains as the next round's baseline *(Read; intent unconfirmed)*
+#### MED-10 — [DONE] A day-filtered comparison stores only those days' trains as the next round's baseline *(Read; intent unconfirmed)*
+- **Done (3.42.17):** decided in Batch 3 without changing what the output shows: a day-filtered run also stores the unfiltered model as `full_baseline`, which `_baseline` uses as the next round's original; `baseline` (the output's own trains, read by Live View and the day picker) is unchanged; covered by `tests/test_compare.py::test_a_round_on_all_days_after_a_day_filtered_round_finds_no_false_new_trains`.
 - **Where:** `cwn_compare/engine.py:217-218`, `cwn_compare/engine.py:266` (`"baseline": model_to_dict(m_new)`); `cwn_compare/compare.py:311-312`.
 - **Impact:** a later unfiltered round reports every other-day train as "New train".
 - **Fix:** store the unfiltered model as the baseline, or warn when the day filters differ between rounds. **Needs an owner decision.**
@@ -567,9 +572,9 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 | ID | Defect & where | Fix | Risk |
 |---|---|---|---|
 | LOW-01 | An unknown extension that cannot be opened (locked, or too large) is reported as "not a recognised Excel file". `cwn_compare/loader.py:100-113,121-124` | Catch `PermissionError` and `LoadError` before the generic fallback | Low |
-| LOW-02 | `.xls` times are written as `h:mm:ss` in the output CWN (number formats are not copied). `cwn_compare/loader.py:146-150,161` | Copy the xlrd `format_str`, or set `hh.mm` for time cells | Low |
-| LOW-03 | The same time can read as a different minute by file type: `datetime.time` is truncated, a float is rounded. `cwn_compare/model.py:113-117` | Round both | Low |
-| LOW-04 | Times with no separator (`2359`) are not normalised, so they give false time changes against `23.59` (unverified whether real CWNs use them). `cwn_compare/model.py:63` | Accept `^\d{4}$` in time fields | Low |
+| LOW-02 | [DONE] 3.42.17: an `.xls` date/time cell copies its xlrd `format_str`; `tests/test_compare.py::test_xls_time_cells_keep_their_number_format`. `.xls` times are written as `h:mm:ss` in the output CWN (number formats are not copied). `cwn_compare/loader.py:146-150,161` | Copy the xlrd `format_str`, or set `hh.mm` for time cells | Low |
+| LOW-03 | [DONE] 3.42.17: `time_text` rounds a `datetime.time` to the minute as it does a float; `tests/test_compare.py::test_times_read_the_same_whatever_the_file_type_and_separator`. The same time can read as a different minute by file type: `datetime.time` is truncated, a float is rounded. `cwn_compare/model.py:113-117` | Round both | Low |
+| LOW-04 | [DONE] 3.42.17: `time_text` reads a 4-digit `HHMM` time (hours < 24, minutes < 60); same test as LOW-03. Times with no separator (`2359`) are not normalised, so they give false time changes against `23.59` (unverified whether real CWNs use them). `cwn_compare/model.py:63` | Accept `^\d{4}$` in time fields | Low |
 | LOW-05 | The completion notice can name the wrong task: drops and section focus change the mode mid-run. `cwn_compare/gui.py:2708-2716,2254-2285,1210,1223,1468,2127-2131` | Store the task in `_start()`; ignore drops while running | Low |
 | LOW-06 | Blocking file I/O on the Tk thread: batch `pair_files`, the layout read in `_choose_locations`, zip opens and `getmtime` on drop. `cwn_compare/gui.py:2514,1584,2297-2298,2314,2317` | Use `pump.start`; wrap `getmtime` like `rstools/dropping.py:85-89` | Low |
 | LOW-07 | The days of a comparison output do not fall back to an ordinary read, and the reason is swallowed. `cwn_compare/days.py:160-162,181-186,226-227` | Fall back to `load_model`; show the reason | Low |
@@ -580,7 +585,7 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 | LOW-12 | Reinserted cancelled trains copy their style from the row above, so a time may show as a decimal (unverified). `cwn_compare/writer.py:177-179,377-378` | Store the block's own number formats | Low |
 | LOW-13 | An unknown extension falling back to openpyxl ignores `read_only`, `rich_text` and `progress`. `cwn_compare/loader.py:103` | Call `_load_native(...)` with all arguments | Low |
 | LOW-14 | Text written into data-validation prompts skips `clean_cell` (CLAUDE.md formula rule; values come from openpyxl). `cwn_compare/reorder.py:334-342` | Apply `clean_cell` | None |
-| LOW-15 | Headcode ECS classes differ: `'5','0'` vs `"035"`, so the dedupe can miss (needs a domain decision). `cwn_compare/model.py:105-107`, `rstools/others.py:21`, `cwn_compare/other_trains.py:122,182-187` | Choose one rule, kept in `rstools` | Low–Med |
+| LOW-15 | [OPEN] still waits for the owner's ECS class rule (Batch 3). Headcode ECS classes differ: `'5','0'` vs `"035"`, so the dedupe can miss (needs a domain decision). `cwn_compare/model.py:105-107`, `rstools/others.py:21`, `cwn_compare/other_trains.py:122,182-187` | Choose one rule, kept in `rstools` | Low–Med |
 
 #### Shared core (`rstools/`)
 | ID | Defect & where | Fix | Risk |
@@ -856,9 +861,9 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 | TEST-13 | [DONE] `tests/test_timetable.py::test_section4_yearless_remark_dates_and_times_in_remarks`. `s4remarks._date_outcome` with a December-start train and a January-only range; "Not before 23.30" | Clash stands / CHECK | HIGH-04, LOW-68 |
 | TEST-14 | [DONE] `tests/test_timetable.py::test_section4_window_over_48_hours_is_read`. `parse_windows("0100 Sat to 0500 Mon")` | One window of about 52 h | MED-03 |
 | TEST-15 | [DONE] `tests/test_statspack.py::test_wash_gap_counts_stabled_days_before_a_wash_day`. `wash_gap` with stabled days before a wash day | 4 | HIGH-05 |
-| TEST-16 | Cumulative run with renamed dated workings tabs | `carried > 0` | HIGH-06 |
-| TEST-17 | [PARTLY DONE] 3.42.15–16: GN print vs timetable (`test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns`), ThO tab names and a repeated headcode are covered; the MED-04/05/06 parts wait for Batch 3. Berth departure with a blank or `Sdg` platform; GN print vs GN timetable; a `ThO` pack round trip; a repeated headcode in Calling Pattern; an export with a `BI7` diagram id; a TLGN chart with notes off, read back | No crash; differences found; all tabs recognised; counts match Service Miles; links resolve; TIPLOCs kept | MED-04, MED-01, MED-13, MED-14, MED-05, MED-06 |
-| TEST-18 | Day-filtered round followed by an unfiltered round | No spurious "New train" (after the owner decides) | MED-10 |
+| TEST-16 | [DONE] `tests/test_workings.py::test_a_new_round_keeps_earlier_changes_when_the_dated_tabs_are_renamed`. Cumulative run with renamed dated workings tabs | `carried > 0` | HIGH-06 |
+| TEST-17 | [DONE] 3.42.15–17: GN print vs timetable (`test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns`), ThO tab names and a repeated headcode (3.42.16); a blank/`Sdg` berth platform, a `BI7` diagram id and a TLGN chart with notes off (3.42.17, the MED-04/05/06 tests above). Berth departure with a blank or `Sdg` platform; GN print vs GN timetable; a `ThO` pack round trip; a repeated headcode in Calling Pattern; an export with a `BI7` diagram id; a TLGN chart with notes off, read back | No crash; differences found; all tabs recognised; counts match Service Miles; links resolve; TIPLOCs kept | MED-04, MED-01, MED-13, MED-14, MED-05, MED-06 |
+| TEST-18 | [DONE] `tests/test_compare.py::test_a_round_on_all_days_after_a_day_filtered_round_finds_no_false_new_trains`. Day-filtered round followed by an unfiltered round | No spurious "New train" (after the owner decides) | MED-10 |
 
 ### 4.3 Frozen-path and packaging resolution
 | ID | Test | Assertion |
@@ -922,7 +927,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 | **0** | Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
 | **1** | [DONE] 3.42.15: Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
 | **2** | [DONE] 3.42.16 (LOW-57 partly: owner decision): Stats Pack correctness, plus the Batch 1 follow-ups | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
-| **3** | Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
+| **3** | [DONE] 3.42.17 (LOW-15 open: owner decision): Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
 | **4** | Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
 | **4b** | Track map & route pane (3.42.6 – 3.42.14) | MED-32, MED-33; LOW-113 … LOW-127, LOW-131 … LOW-137; LOW-45, LOW-47, LOW-48, LOW-49; IMP-30 … IMP-36; TEST-42 … TEST-46 | 0, 5 (MED-08 helpers) | Low–Med: LOW-113 changes how track joins are read, so test on real books locally |
 | **5** | Lifecycle, cancellation & temp files | MED-08, MED-09, MED-28 (product side: cancel `after` jobs); LOW-49; TEST-26 … TEST-29, TEST-31 | 0 | Low |
@@ -935,7 +940,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 | **12** | Large refactors & performance | IMP-01, IMP-02 (remaining steps), IMP-03, IMP-04, IMP-17, IMP-18, IMP-19, IMP-20 (after a decision), IMP-23; LOW-11, LOW-12, LOW-13, LOW-99; TEST-19, TEST-33, TEST-34, TEST-35 | 0, 11 | Medium; one module per patch |
 
 **Decisions needed from the owner before the relevant batch:**
-- MED-10: what a day-filtered baseline should hold.
+- ~~MED-10: what a day-filtered baseline should hold~~: done in 3.42.17 by keeping both (the output's trains, and all trains for the next round); say if a day-filtered output should instead hold every train.
 - LOW-15: the ECS class rule.
 - LOW-57: what Power Type `D` means on the 377Q rows.
 - IMP-20: drop or support the VL23/11/05 TRENT layouts.

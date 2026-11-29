@@ -156,9 +156,7 @@ def read_plan(path: str) -> Plan:
         for event, tag, el in AX.walk(path):
             raw = units.feed(event, tag, el)
             if raw is not None:
-                # an id already naming its depot ('BI7') keeps it; otherwise depot + number
-                key = raw.number if raw.number[:1] in _UPPER else raw.depot + raw.number
-                diag = Diagram(key, raw.fleet, days_of_mask(raw.days_mask), plan=raw.type)
+                diag = Diagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), plan=raw.type)
                 diag.moves = [Move(m.train, m.origin, m.dest, m.dep, m.arr, m.coupled) for m in raw.moves
                               if m.dep is not None and m.arr is not None]
                 times = _unroll([t for m in diag.moves for t in (m.dep, m.arr)])
@@ -204,7 +202,6 @@ def read_plan(path: str) -> Plan:
     return plan
 
 
-_UPPER = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 _OPERATOR_KEYS = ("toc", "operator", "owner", "company", "toccode", "operatorcode")
 
 

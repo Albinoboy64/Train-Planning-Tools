@@ -409,3 +409,69 @@ def test_dated_day_tabs_of_different_weeks_are_compared_day_by_day(tmp_path):
     got = changes(engine.run(opts, log=lambda _m: None))
     assert got[("1L04", "Time")] == ("05.50", "05.52")
     assert len(got) == 1                                               # no tab reported as removed or new
+
+
+def test_a_new_round_keeps_earlier_changes_when_the_dated_tabs_are_renamed(tmp_path):
+    """HIGH-06 / TEST-16: the next issue names its day tabs with the next week's dates; the earlier round's
+    changes are still carried forward (re-keyed to the renamed tabs), not dropped."""
+    def edit_mo(tab, rows):
+        for r in rows if tab == "MO" else []:
+            if r.get("id") == "1L04":
+                r["time"] = "05.52"
+
+    def edit_to(tab, rows):
+        edit_mo(tab, rows)
+        for r in rows if tab == "TO" else []:
+            if r.get("id") == "1L04":
+                r["time"] = "05.55"
+    p1 = dated(wf.make(str(tmp_path / "p1.xlsx"), "brighton"), 0)
+    p2 = dated(wf.make(str(tmp_path / "p2.xlsx"), "brighton", edit=edit_mo), 0)
+    r1 = engine.run(Options(original=p1, updated=p2, output_dir=str(tmp_path), output_name="r1"),
+                    log=lambda _m: None)
+    assert r1["changes"] == 1
+    p3 = dated(wf.make(str(tmp_path / "p3.xlsx"), "brighton", edit=edit_to), 1)
+    r2 = engine.run(Options(original=r1["cwn"], updated=p3, mode="cumulative", colour="92D050",
+                            output_dir=str(tmp_path), output_name="r2"), log=lambda _m: None)
+    assert r2["changes"] == 1 and r2["carried"] == 1
+    wsm = openpyxl.load_workbook(r2["cwn"], rich_text=True)
+    assert next(c for row in wsm["MO 21-12-26"].iter_rows() for c in row
+                if "05.52" in str(c.value)).fill.fgColor.rgb == "FFFFFF00"
+    rows = list(openpyxl.load_workbook(r2["report"])["All Changes"].iter_rows(values_only=True))[1:]
+    tabs = {r[1] for r in rows}                                       # Round, Tab, Train, ...
+    assert tabs == {"MO 21-12-26", "TO 22-12-26"}
+
+
+@pytest.mark.parametrize("plat", ["", "Sdg"])
+def test_a_berth_departure_with_no_platform_number_is_left_out_and_logged(tmp_path, plat):
+    """MED-04 / TEST-17: a train leaving a berth with a blank or 'Sdg' platform no longer crashes the run."""
+    def edit(tab, rows):
+        for r in rows if tab == "TO" else []:
+            if r.get("id") == "1W92":
+                r["plat"] = plat
+    src = wf.make(str(tmp_path / "w.xlsx"), "victoria", edit=edit)
+    notes = []
+    res = wb.add_berthing(src, (), str(tmp_path), "", notes.append)
+    assert os.path.isfile(res.chart)
+    assert any(n.startswith("CHECK") and "1W92" in n and "no platform" in n for n in notes)
+    assert wb.station_layout("Somewhere", seen=["3", "Sdg", "", "10"]).platforms == ["3", "10", "Sdg"]
+
+
+def test_an_earlier_change_whose_tab_is_gone_is_named_in_the_log(tmp_path):
+    """HIGH-06: an earlier change on a tab the updated CWN no longer has is reported, not dropped silently."""
+    def edit_mo(tab, rows):
+        for r in rows if tab == "MO" else []:
+            if r.get("id") == "1L04":
+                r["time"] = "05.52"
+    p1 = wf.make(str(tmp_path / "p1.xlsx"), "brighton")
+    p2 = wf.make(str(tmp_path / "p2.xlsx"), "brighton", edit=edit_mo)
+    r1 = engine.run(Options(original=p1, updated=p2, output_dir=str(tmp_path), output_name="r1"),
+                    log=lambda _m: None)
+    p3 = wf.make(str(tmp_path / "p3.xlsx"), "brighton", edit=edit_mo)
+    book = openpyxl.load_workbook(p3)
+    book.remove(book["MO "])
+    book.save(p3)
+    log = []
+    r2 = engine.run(Options(original=r1["cwn"], updated=p3, mode="cumulative", colour="92D050",
+                            output_dir=str(tmp_path), output_name="r2"), log=log.append)
+    assert r2["carried"] == 0
+    assert any(m.startswith("WARNING: 1 earlier change not carried forward") for m in log), log

@@ -509,6 +509,14 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.17** - Stock Tools and berthing corrections
+* **A new round on platform workings** whose day tabs are named with the next week's dates (`MO 14-12-26` to `MO 21-12-26`) keeps every earlier round's highlights and report lines; they were all dropped. An earlier change whose tab is no longer in the updated file is now named in the log.
+* **A day-filtered comparison** followed by a round on other days no longer reports the other days' unchanged trains as *New train*: the comparison CWN keeps all the updated CWN's trains for the next round (its output, Live View and day picker still show the chosen days).
+* **Add berthing arrangements** no longer stops with *Unexpected error* when a train leaves a berth with a blank or `Sdg` platform: it is left out and named as a *CHECK* line.
+* **Attune exports whose diagram ids already name their depot** (`BI7`): berthing next-day links and station book coupled formations are found as with plain numbers (the diagrams were read as `BIBI7`, so every stay was unlinked and coupled units showed `(?)`).
+* **Berthing charts with *Show location notes* off** keep the `TIPLOC` line of each sheet made from the XML, so a later round of changes still fills those sheets.
+* **CWN times**: an `.xls` time keeps its own format (`hh.mm`) in the output CWN, not `h:mm:ss`; a time read from an `.xls` or `.xlsx` rounds to the nearest minute either way; a time written with no separator (`2359`) is the same time as `23.59`, not a time change.
+
 **3.42.16** - Stats Pack figures corrected
 * **Washes by Unit**: days a unit stands in a siding before a wash day now count, so a unit unwashed on Monday, stabled Tuesday to Thursday and washed on Friday shows 4 days without a wash (it showed 1, and units overdue a wash could show *OK*).
 * **Comparing two stats packs** now compares every Thursday tab: *ThO Vehicle Mileage by Service Code* and *ThO Vehicle Counts at Stops by Peak* were skipped without a word. A unit or capacity report only in the original pack is now listed, with its rows *only in the original*.

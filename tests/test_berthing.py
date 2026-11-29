@@ -962,3 +962,43 @@ def test_control_characters_in_a_chart_never_stop_it_being_saved(data):
     assert writer._clean("Plat\x01 1") == "Plat 1"
     from rstools.berthing.chart import fix_text
     assert fix_text("Hove\x02 Yard") == "Hove Yard"
+
+
+def test_an_export_whose_diagram_ids_name_their_depot_links_the_same(tmp_path):
+    """MED-05 / TEST-17: some exports write the diagram id as 'BI7' (its depot already in it). The keys stay
+    'BI7', not 'BIBI7', so every next-day link and coupled formation is found as with plain numbers."""
+    import re
+    trains, diagrams = base_plan()
+    plain = xml(trains, diagrams)
+    named = re.sub(r'(<(?:unitDiagram|diagram) id=")(\d+)"', r'\1BI\2"', plain)
+    assert 'unitDiagram id="BI1"' in named and '<diagram id="BI20"/>' in named
+    (tmp_path / "plain.xml").write_text(plain)
+    (tmp_path / "named.xml").write_text(named)
+
+    def stays(name):
+        b = build([read_xml(str(tmp_path / name))])
+        return sorted((x.unit, x.first_night, x.nights, x.depart.time if x.depart else -1,
+                       tuple(x.arrive.coupled), tuple(x.depart.coupled if x.depart else ())) for x in b.stays), \
+            b.warnings
+    got, warned = stays("named.xml")
+    assert ("BI2", 0) in {(u, n) for u, n, *_ in got} and not any("BIBI" in w for w in warned)
+    assert (got, warned) == stays("plain.xml")
+    from rstools.attune_xml import diagram_key
+    assert (diagram_key("BI", "7"), diagram_key("BI", "BI7")) == ("BI7", "BI7")
+
+
+def test_a_chart_saved_with_notes_off_keeps_its_tiploc_lines_for_a_later_round(data):
+    """MED-06 / TEST-17: "Show location notes" off takes the notes off, but not the 'TIPLOC <code>' line a sheet
+    made from the XML needs, so a later round of changes still fills that sheet."""
+    (data / "tl.xml").write_text(tlgn_xml())
+    r = engine.generate([str(data / "tl.xml")], str(data / "chart.xlsx"), str(data), "places",
+                        leave_out=["hove yard"], add=["Bedford"], show_notes=False)
+    bed = openpyxl.load_workbook(r.chart)["Bedford"]
+    assert bed["A1"].value == "TIPLOC BEDFDM"
+    later = tlgn_xml().replace('dep="05:00:00" dest="STPX" arr="06:00:00"', 'dep="05:10:00" dest="STPX" arr="06:00:00"')
+    (data / "tl2.xml").write_text(later)
+    rnd = engine.add_round(r.chart, [str(data / "tl.xml")], [str(data / "tl2.xml")], "92D050", str(data), "round",
+                           show_notes=False)
+    bed = openpyxl.load_workbook(rnd.chart)["Bedford"]
+    assert bed["A1"].value == "TIPLOC BEDFDM"
+    assert bed.cell(row_of(bed, "Plat 3"), 10).value == "8 700 0510 TLK"

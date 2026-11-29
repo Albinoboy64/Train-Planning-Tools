@@ -77,8 +77,17 @@ class RawDiagram:
 
     @property
     def key(self) -> str:
-        """Depot + number ('BI7'), as every report names a diagram."""
-        return self.depot + self.number
+        """Depot + number ('BI7'), as every report names a diagram (see diagram_key)."""
+        return diagram_key(self.depot, self.number)
+
+
+def diagram_key(depot: str, number: str) -> str:
+    """A diagram's name: depot + number ('BI' + '7' = 'BI7'), or the id alone when it already starts with its
+    depot ('BI7' in some exports), so it never becomes 'BIBI7'."""
+    return number if number[:1] in _UPPER else depot + number
+
+
+_UPPER = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 class UnitDiagramParser:
@@ -130,7 +139,7 @@ class UnitDiagramParser:
         elif tag == "diagram" and not own:
             self._cnum = el.get("id", "").strip()
         elif tag == "coupled":
-            self._coupled.append((self._cpos, self._cdepot + self._cnum))
+            self._coupled.append((self._cpos, diagram_key(self._cdepot, self._cnum)))
             self._depth = max(self._depth - 1, 0)
         elif tag == "activity":
             if own and el.get("id", "").strip():

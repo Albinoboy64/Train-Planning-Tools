@@ -1052,3 +1052,61 @@ def test_output_name_taken_while_saving_moves_to_the_next_free_name(monkeypatch)
     monkeypatch.setattr(engine, "save_workbook", first_taken)
     res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="taken"))
     assert res["cwn"].endswith("taken (2).xlsx") and open(calls[0], "rb").read() == b"another run's file"
+
+
+def test_times_read_the_same_whatever_the_file_type_and_separator():
+    """LOW-03: a time cell read as datetime.time rounds to the minute as an Excel fraction does; LOW-04: a time
+    written with no separator ('2359') is the same time as '23.59', so it is not a false time change."""
+    import datetime as dt
+    from cwn_compare.model import time_text
+    almost = dt.time(5, 49, 59, 999000)                      # 05:50 stored as a float a hair under
+    assert time_text(almost) == time_text(5 / 24 + 50 / 1440 - 1e-8) == "05.50"
+    assert time_text(dt.time(5, 49, 29)) == "05.49" and time_text(dt.time(23, 59, 45)) == "00.00"
+    assert time_text("2359") == time_text("23.59") == "23.59" and time_text(2359) == "23.59"
+    assert time_text("0505", ecs=True) == "05+05"
+    assert time_text("2460") == "2460" and time_text("123") == "123"          # not a time: left as written
+
+
+def test_xls_time_cells_keep_their_number_format(monkeypatch):
+    """LOW-02: an .xls time cell keeps its own number format ('hh.mm') in the output CWN, not h:mm:ss."""
+    import types
+    import xlrd
+    from cwn_compare import loader
+    cell = types.SimpleNamespace(ctype=xlrd.XL_CELL_DATE, value=(5 * 60 + 50) / 1440, xf_index=0)
+    text = types.SimpleNamespace(ctype=xlrd.XL_CELL_TEXT, value="1A02", xf_index=0)
+    sheet = types.SimpleNamespace(name="VIC", nrows=1, ncols=2, cell=lambda r, c: (text, cell)[c], colinfo_map={},
+                                  rowinfo_map={}, merged_cells=[], visibility=0)
+    font = types.SimpleNamespace(name="Arial", height=200, bold=0, italic=0, struck_out=0, colour_index=8)
+    xf = types.SimpleNamespace(font_index=0, format_key=164, background=types.SimpleNamespace(fill_pattern=0),
+                               alignment=types.SimpleNamespace(hor_align=0, text_wrapped=0))
+    book = types.SimpleNamespace(colour_map={}, sheets=lambda: [sheet], datemode=0, xf_list=[xf], font_list=[font],
+                                 format_map={164: types.SimpleNamespace(format_str="hh.mm")})
+    monkeypatch.setattr(xlrd, "open_workbook", lambda *_a, **_k: book)
+    from rstools import limits
+    monkeypatch.setattr(limits, "check_size", lambda *_a, **_k: None)
+    ws = loader._load_xls("synthetic.xls")["VIC"]
+    assert ws["A1"].value == "1A02" and ws["B1"].value.strftime("%H.%M") == "05.50"
+    assert ws["B1"].number_format == "hh.mm"
+
+
+def test_a_round_on_all_days_after_a_day_filtered_round_finds_no_false_new_trains():
+    """MED-10 / TEST-18: a Friday-only round followed by a round on every day: the Monday train, unchanged, is not
+    reported as 'New train'. The first output still holds the Friday trains only (as do its stored trains)."""
+    from cwn_compare.model import model_from_dict
+    o = [list(r) for r in BTN_ORIG]
+    o[2][1] = "FO"                        # 2C02BT runs Fridays only
+    o[5][1] = "MO"                        # 2U08BT Mondays only
+    u = [list(r) for r in o]
+    u[2][3] = "8"                         # Friday train: platform change
+    res, _ = _run_pair(o, u, "fri1", days=[4])
+    meta = read_meta_file(res["cwn"])
+    ids = lambda m: {b.base_id for s in m.sheets.values() for b in s.blocks}          # noqa: E731
+    assert "2u08bt" not in {i.lower() for i in ids(model_from_dict(meta["baseline"]))}
+    d = os.path.dirname(res["cwn"])
+    u2 = os.path.join(d, "u2.xlsx")
+    make(u2, u, VIC_ORIG)
+    res2 = run(Options(mode="cumulative", original=res["cwn"], updated=u2, output_dir=d, output_name="all2",
+                       colour="92D050"))
+    changes = read_meta_file(res2["cwn"])["changes"]
+    assert not any(c["category"] == "NEW" for c in changes), [(c["category"], c["train"]) for c in changes]
+    assert res2["carried"] == 1
