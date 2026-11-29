@@ -509,10 +509,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.23** - A PDF read stopped when the window closes
+* Closing the window just as a track diagram or Section 4 PDF starts to be read now ends that read at once. On Windows the reader could carry on in the background until the read timed out.
+
 **3.42.22** - Safer with damaged and hostile files
 * **Every part of an Excel or Word file is checked**: a CWN, timetable, train list, berthing chart or stats pack with a document type declaration (`<!DOCTYPE` / `<!ENTITY`) in any of its parts is now refused before it is opened, like the Stats Pack, TRENT and train print readers already did. An Office file over 1 GB, one of over 50,000 parts or a password-protected one is refused with a message saying why.
 * **Settings lists**: a stray comma or a short row in a fleet, depot, stabling, units or berth list no longer stops the Settings page opening or every berthing chart run failing. Text that Excel would run as a formula (starting `=`, `+`, `-` or `@`, for example a location name taken from an XML) is saved with a leading apostrophe, so *Open in Excel* shows it as text; the app reads it back as it was, and numbers such as -5 are left alone. Station names learnt from a print are no longer added again on every run after the list was saved from Excel.
-* **Track diagram and TPR PDFs** are checked against the size and page limits before they are opened. Closing the window just as a PDF read starts now ends its helper too (on Windows it could run on in the background until the read timed out).
+* **Track diagram and TPR PDFs** are checked against the size and page limits before they are opened.
 * **Clearer messages**: a CWN open in Excel is no longer taken for "not a comparison CWN"; a file with an unknown extension that is locked or too large says so; damaged comparison data in a comparison CWN or a damaged Section 4 rule set gives a plain message instead of *Unexpected error*; an output too big for an Excel or Word file says so.
 * **Exports**: a stray character copied from another program (a lone surrogate) no longer stops a Word or PDF export, and a very long cell no longer stops a PDF export (it is cut short there, with a note; the Word and Excel outputs keep it whole).
 * **Settings > File limits** refuses values such as `inf` or a value smaller than one byte instead of quietly keeping the default. A sheet is never named *History* (Excel keeps that name and would repair the file). A network drive written as `\\?\Z:\...`, or a folder that links to a share, is recognised as a network drive, and the Downloads fallback is never on the network.
