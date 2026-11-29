@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import queue
-import threading
 import time
 import tkinter as tk
 from typing import Dict, List, Tuple
@@ -31,6 +30,7 @@ _CWN = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
 _TYPE_NAMES = {".xlsx": "Excel", ".xlsm": "Excel", ".xls": "Excel", ".xlsb": "Excel", ".xltx": "Excel",
                ".xltm": "Excel", ".csv": "CSV", ".pdf": "PDF", ".docx": "Word", ".docm": "Word", ".xml": "Attune XML",
                ".vpt": "Attune VPT export"}
+STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity")   # tasks that use the Stats Pack tab's choices
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?
     "cwn": [("a", "Original CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "cwn_round": [("a", "Previous comparison CWN:", _CWN, False), ("b", "Newest updated CWN:", _CWN, False)],
@@ -75,6 +75,7 @@ FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # 
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),
            "Changed since confirmed": "reopened", "Confirmed": "confirmed", "Not yet confirmed": "unconfirmed",
            "Updated by the last refresh": "fresh"}
+DIFF_FILTERS = ("Differences only", "All", "Added", "Changed", "Issues", "Removed / missing")   # Next: differences
 TICK = "\u2714"
 MAX_LIST = 20000                    # rows put in the list (search or filter to narrow a bigger result)
 LIST_BATCH = 500                    # rows put in the list between events
@@ -103,6 +104,25 @@ def _join(existing: str, new) -> str:
     return SEP.join(dict.fromkeys(_split(existing) + list(new)))
 
 
+class _Twin:
+    """The status line said in two places: the tab's own and the pop-out window's strip (configure / cget)."""
+
+    def __init__(self, main, other):
+        self.main, self.other = main, other
+
+    def configure(self, **kw):
+        self.main.configure(**kw)
+        self.other.configure(**{k: v for k, v in kw.items() if k == "text"})
+
+    config = configure
+
+    def cget(self, key):
+        return self.main.cget(key)
+
+    def __getattr__(self, name):                  # everything else (grid_info, master...) is the tab's own label
+        return getattr(self.main, name)
+
+
 class LiveTab(ttk.Frame):
     def __init__(self, master, app):
         super().__init__(master, padding=(12, 8, 12, 10))
@@ -122,7 +142,11 @@ class LiveTab(ttk.Frame):
         self.confirmed: Dict[str, str] = {}      # key -> fingerprint when ticked as confirmed (see progress.py)
         self.reopened: set = set()               # confirmed, then changed by a refresh: the tick was taken off
         self._progress_for = ""                  # the comparison the confirmations belong to
+        self._ticks_for: Tuple[str, Dict[str, List[str]]] = ("", {})   # (task, files) the ticks are saved under
+        self._save_loaded = False                # ticks loaded from a file: saved once their comparison is shown
         self._autosave_after = None
+        from .progress import Saver
+        self._saver = Saver()                    # every save written in order, one at a time
         self._mode_now = ""
         self._again = False                      # an option changed during a refresh: refresh once more after it
         self._build()
@@ -233,6 +257,18 @@ class LiveTab(ttk.Frame):
         self.out_holder.grid(row=3, column=0, sticky="nsew")
         tool = self.toolbar = ttk.Frame(self.out_holder, padding=(0, 0, 0, 4))
         tool.pack(fill="x")
+        # popped out, the window has its own status, progress and Stop (the tab's are in the main window)
+        strip = self.pop_strip = ttk.Frame(self.out_holder, padding=(0, 4, 0, 0))
+        strip.columnconfigure(0, weight=1)
+        self.pop_status = ttk.Label(strip, text=READY, style="Small.TLabel")
+        self.pop_status.grid(row=0, column=0, sticky="w")
+        self.pop_prog = ttk.Progressbar(strip, mode="determinate", maximum=1.0, length=120)
+        self.pop_prog.grid(row=0, column=1, padx=(8, 0))
+        self.pop_stop = ttk.Button(strip, text="Stop", command=self.stop_run, state="disabled")
+        self.pop_stop.grid(row=0, column=2, padx=(8, 0))
+        Tooltip(self.pop_stop, "Stop the run (Esc).")
+        self.status = _Twin(self.status, self.pop_status)        # type: ignore[assignment]
+        self.progress.mirrors.append(self.pop_prog)
         self.layout_var = tk.StringVar(value=_pick(getattr(self.app.opts, "live_layout", "side"), LAYOUTS, "side"))
         self.changed_only = tk.BooleanVar(value=bool(getattr(self.app.opts, "live_changed_only", False)))
         self.list_hidden = tk.BooleanVar(value=bool(getattr(self.app.opts, "live_list_hidden", False)))
@@ -395,8 +431,19 @@ class LiveTab(ttk.Frame):
         self._route_toggled(save=False)
 
     def _char_width(self) -> int:
+        """The width of a digit in the list and details' own text (it follows A- / A+ and the display)."""
         from tkinter import font
-        return font.nametofont("TkDefaultFont", self).measure("0")
+        name = "LiveText" if "LiveText" in font.names(self) else "TkDefaultFont"
+        return font.nametofont(name, self).measure("0")
+
+    def _size_detail(self):
+        """The detail columns sized to what they hold (in characters), for the text size shown now."""
+        cw = self._char_width()
+        chars = getattr(self, "_detail_chars", [])
+        for i, n in enumerate(chars):
+            self.detail.column(f"c{i}", width=max(6 * cw, min(52 * cw, cw * n + 2 * cw)), anchor="w",
+                               stretch=i == len(chars) - 1)   # columns keep their widths (scroll sideways if
+                                                              # wider than the pane); the last takes any spare
 
     LIST_WIDTHS = {"ok": 28, "group": 120, "train": 130, "status": 220}       # at 100% scaling, normal text
 
@@ -406,6 +453,8 @@ class LiveTab(ttk.Frame):
         self._apply_zoom()
         for col, width in self.LIST_WIDTHS.items():
             self.listv.column(col, width=int(px(self, width) * self.zoom_factor()))
+        if hasattr(self, "detail"):
+            self._size_detail()
 
     def zoom_factor(self) -> float:
         return (1.12 ** self.zoom) * self.display_ratio
@@ -883,6 +932,10 @@ class LiveTab(ttk.Frame):
         """The Live View was moved into its own window (out) or back into its tab: show the window's controls."""
         self.pop_btn.configure(text="Bring back" if out else "Pop out")
         icons.refresh_button(self.pop_btn)          # 'Bring back' has no pop-out arrow
+        if out:
+            self.pop_strip.pack(side="bottom", fill="x", before=self.toolbar)
+        else:
+            self.pop_strip.pack_forget()
         if out and self.window is not None:
             self.top_cb.configure(variable=self.window.on_top)
             self.full_btn.configure(text="Leave full screen (Esc)" if self.window.fullscreen else "Full screen (F11)")
@@ -912,6 +965,7 @@ class LiveTab(ttk.Frame):
             except tk.TclError:
                 pass
             self._autosave()
+        self._saver.close()                           # the saves still being written finish first
         if hasattr(self, "route_pane"):
             self.route_pane.stop()
         for job in (self._watch_id, getattr(self, "_search_after", None)):
@@ -939,6 +993,7 @@ class LiveTab(ttk.Frame):
                 self.app.add_recent(f"live_{key}", *paths[:1])
         self.running = True
         self.run_btn.state(["disabled"])
+        self.pop_stop.state(["!disabled"])
         self.progress.begin()
         self.progress.set(0.05)
         self._started = time.monotonic()
@@ -950,9 +1005,11 @@ class LiveTab(ttk.Frame):
                      header=self.hdr_var.get() or mode not in CHECK_MODES,
                      timing=self.tim_var.get() or mode not in CHECK_MODES,
                      loose=self._ignore_spacing())
+        tab = getattr(self.app, "stats_tab", None)
         if mode == "capacity":                       # the group / corridor / window chosen on the Stats Pack tab
-            tab = getattr(self.app, "stats_tab", None)
             extra["seats"] = tab._seat_state() if tab is not None and hasattr(tab, "_seat_state") else {}
+        if mode in STATS_MODES and tab is not None and hasattr(tab, "pack_state"):
+            extra["pack"] = tab.pack_state()          # its days, operators, fleets, reports and mileage flag
         self.app.pump.start(self._work, mode, files, days, refresh, stamps, extra)
         self.app.pump.kick()
 
@@ -988,12 +1045,14 @@ class LiveTab(ttk.Frame):
         if getattr(self, "running", False) and not self.q.stopping:
             self.q.stop()
             self.stop_btn.state(["disabled"])
+            self.pop_stop.state(["disabled"])
             self.status.configure(text="Stopping...")
         return "break"
 
     def _finished(self):
         self.running = False
         self.run_btn.state(["!disabled"])
+        self.pop_stop.state(["disabled"])
         self.app.set_busy(False)
         if self._again:
             self._again = False
@@ -1001,7 +1060,8 @@ class LiveTab(ttk.Frame):
 
     def _loaded(self, mode, res, refresh, stamps, known, files=None):
         self._finished()
-        if mode != self.mode():
+        if mode != self.mode():                     # the task was changed while it ran: not shown
+            self.status.configure(text=READY)
             return
         if files and files != self._files_now():   # the files were changed while it ran: not these files' result
             self._clear()
@@ -1045,12 +1105,10 @@ class LiveTab(ttk.Frame):
                 for i, cell in enumerate(row.cells[:len(cols)]):   # cut short rather than widen every column
                     widths[i] = max(widths[i], min(cap, len(str(cell))))
         self.detail.configure(columns=[f"c{i}" for i in range(len(cols))])
-        cw = self._char_width()
         for i, name in enumerate(cols):
             self.detail.heading(f"c{i}", text=name)
-            self.detail.column(f"c{i}", width=max(6 * cw, min(52 * cw, cw * widths[i] + 2 * cw)), anchor="w",
-                               stretch=i == len(cols) - 1)    # columns keep their widths (scroll sideways if
-                                                              # wider than the pane); the last takes any spare
+        self._detail_chars = widths
+        self._size_detail()
         self._fill_list()
         self.export_btn.state(["!disabled"] if res.items else ["disabled"])
         self.filter_box.state(["!disabled", "readonly"])
@@ -1067,13 +1125,16 @@ class LiveTab(ttk.Frame):
         path = filedialog.asksaveasfilename(
             parent=self, title="Export the Live View", defaultextension=".xlsx",
             initialfile=f"Live View {time.strftime('%d-%m-%Y %H%M')}", initialdir=self._export_folder(),
-            filetypes=[("Excel workbook", "*.xlsx"), ("PDF", "*.pdf"), ("Word document", "*.docx")])
+            filetypes=[("Excel workbook", "*.xlsx"), ("PDF", "*.pdf"), ("Word document", "*.docx")],
+            confirmoverwrite=False)                     # an existing file is never written over (export_path)
         if not path:
             return
         from rstools.fsutil import NETWORK_REFUSED, is_network_path
+        from .export import export_path
         if is_network_path(path):                       # outputs are only ever saved on this PC
             messagebox.showwarning(TITLE, NETWORK_REFUSED, parent=self)
             return
+        path = export_path(path)
         items = list(self._visible())
         res, filt, find = self.result, self.filter_box.get(), self.search.get().strip()
         confirmed = set(self.confirmed) & set(self.items)
@@ -1112,6 +1173,7 @@ class LiveTab(ttk.Frame):
         self.result, self.raw, self.items, self.fresh, self.watch = None, None, {}, set(), {}
         self.confirmed, self.reopened, self._progress_for = {}, set(), ""
         self._result_files = {}
+        self._ticks_for, self._save_loaded = ("", {}), False
         if hasattr(self, "days_note"):
             self.days_note.configure(text="(available after Compare)")
         if hasattr(self, "progress_lbl"):
@@ -1270,6 +1332,10 @@ class LiveTab(ttk.Frame):
         checked against what is shown now."""
         from .progress import comparison_id, load_auto, reconcile
         ident = comparison_id(mode, files) if files else ""
+        self._ticks_for = (mode, dict(files))
+        if self._save_loaded and ident == self._progress_for:     # progress loaded from a file: kept for these
+            self._save_loaded = False
+            self._autosave_soon()
         if ident != self._progress_for:
             self._progress_for = ident
             saved = load_auto(mode, files) if files else None
@@ -1289,16 +1355,13 @@ class LiveTab(ttk.Frame):
     def _autosave(self, background: bool = False):
         """Save the confirmations for these files. On the timer the file is written by a helper thread, so a
         slow drive never holds up the window."""
-        from .progress import autosave_path, save
+        from .progress import autosave_path
         self._autosave_after = None
-        files = getattr(self, "_result_files", None) or {}
+        mode, files = self._ticks_for           # the comparison the ticks belong to, not the task now chosen
         if files and self.items:
-            args = (autosave_path(self.mode(), files), self.mode(), files, dict(self.confirmed), self.get_state(),
+            args = (autosave_path(mode, files), mode, files, dict(self.confirmed), self.get_state(),
                     set(self.reopened))
-            if background:
-                threading.Thread(target=save, args=args, daemon=True).start()
-            else:
-                save(*args)
+            self._saver.save(*args, wait=not background)
 
     def save_progress(self):
         """Save the files, options and confirmations to a file (to carry on later or pass to a colleague)."""
@@ -1325,6 +1388,10 @@ class LiveTab(ttk.Frame):
     def load_progress(self):
         """Load saved progress: the same files and options, compared again, with the confirmations restored."""
         from .progress import comparison_id, load
+        if self.running:
+            messagebox.showinfo(TITLE, "Wait for the comparison to finish (or stop it), then load the progress.",
+                                parent=self)
+            return
         path = filedialog.askopenfilename(parent=self, title="Load Live View progress",
                                           filetypes=[("Live View progress", "*.json"), ("All files", "*.*")])
         if not path:
@@ -1334,13 +1401,14 @@ class LiveTab(ttk.Frame):
         except ValueError as exc:
             messagebox.showerror(TITLE, str(exc), parent=self)
             return
+        self._clear()                           # the ticks shown now are saved for their own comparison first
         state = dict(data["state"])
         state.setdefault("mode", data["mode"])
         state["files"] = {k: SEP.join(v) for k, v in data["files"].items()}
         self.set_state(state)
         self.confirmed, self.reopened = dict(data["confirmed"]), set(data["changed"])
         self._progress_for = comparison_id(self.mode(), self._files_now())
-        self._autosave_soon()
+        self._save_loaded = True                # saved once their comparison is shown (never under another's id)
         self.status.configure(text=f"Progress loaded ({len(self.confirmed)} confirmed, saved {data['saved']}).")
         self.run()
 
@@ -1458,24 +1526,23 @@ class LiveTab(ttk.Frame):
         return None
 
     def _f3(self, direction):
-        if self.winfo_ismapped() and self.items:
+        if (self.winfo_ismapped() or self.out_holder.winfo_ismapped()) and self.items:    # the pop-out too
             self.step(direction)
         return None
 
     def step(self, direction: int):
-        """Select the next (or previous) train with differences in the list."""
+        """Select the next (or previous) train with differences in the list; every train listed when differences
+        are not being checked (check by eye) or the filter shows trains without differences."""
+        from .model import step_target
         kids = list(self.listv.get_children())
-        if not kids:
-            return
         sel = self.listv.selection()
-        i = kids.index(sel[0]) if sel and sel[0] in kids else -1
-        for j in range(1, len(kids) + 1):
-            k = kids[(i + direction * j) % len(kids)]
-            if self.items[k].state in DIFF_STATES:
-                self.listv.selection_set(k)
-                self.listv.see(k)
-                self.listv.focus(k)
-                return
+        every = not self.check_var.get() or self.filter_box.get() not in DIFF_FILTERS
+        k = step_target(kids, {k: self.items[k].state for k in kids if k in self.items}, sel[0] if sel else "",
+                        direction, every)
+        if k is not None:
+            self.listv.selection_set(k)
+            self.listv.see(k)
+            self.listv.focus(k)
 
     # ------------------------------------------------------------------ watching the files
     def _watch_files(self):

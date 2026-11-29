@@ -214,8 +214,11 @@ class LiveWindow:
                 pass
 
     def _escape(self):
+        """Esc leaves full screen; otherwise it stops a run, as on the main window."""
         if self.fullscreen:
             self.toggle_fullscreen()
+        elif getattr(self.tab, "running", False):
+            self.tab.stop_run()
 
     def _run(self):
         self.tab.run()

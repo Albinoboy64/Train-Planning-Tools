@@ -4,10 +4,24 @@ from __future__ import annotations
 import time
 from typing import Iterable
 
-from .model import ADDED, CHANGED, ISSUE, REMOVED, SAME
+from .model import ADDED, CHANGED, ISSUE, PAIRED, REMOVED, SAME
 
 STATE_TEXT = {SAME: "No change", CHANGED: "Changed", ADDED: "Added", REMOVED: "Removed / missing", ISSUE: "Issue",
-              "muted": "Not compared"}
+              PAIRED: "Paired (check by eye)", "muted": "Not compared"}
+KINDS = (".xlsx", ".pdf", ".docx")
+
+
+def export_path(path: str) -> str:
+    """Where an export typed as `path` is saved: as Excel, PDF or Word only (any other ending is an Excel
+    workbook), and never over an existing file (' (2)' is added, as for every output)."""
+    import os
+    from rstools.fsutil import unique_stem
+    folder, name = os.path.split(path)
+    stem, ext = os.path.splitext(name)
+    if ext.lower() not in KINDS:
+        stem, ext = name, ".xlsx"
+    ext = ext.lower()
+    return os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
 STATE_FILL = {CHANGED: "review", ADDED: "ok", REMOVED: "bad", ISSUE: "bad"}
 
 

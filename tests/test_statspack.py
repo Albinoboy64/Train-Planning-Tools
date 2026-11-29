@@ -1504,3 +1504,22 @@ def test_fuel_check_matches_diesel_power_types_exactly():
     starts with 'D'."""
     from rstools.statspack.engine import DIESEL_POWER
     assert {"D", "DMU", "DEMU"} <= DIESEL_POWER and "DUAL" not in DIESEL_POWER and "DC" not in DIESEL_POWER
+
+
+def test_the_377dq_row_is_not_diesel():
+    """LOW-57 (owner: '4 377DQ' is not a diesel): the built-in row is EMU, a user's copy still holding the shipped
+    'D' is corrected, so the fleet is not in the Fuel Check."""
+    import csv
+    import tempfile
+    from rstools.statspack import fleet as F
+    _h, rows = F._read_csv(F.DEFAULT_CSV)
+    assert next(r["Power Type"] for r in rows if r["Class Name"] == "4 377DQ") == "EMU"
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "fleet.csv")
+        for r in rows:
+            if r["Class Name"] == "4 377DQ":
+                r["Power Type"] = "D"
+        F._write(path, rows)
+        F._upgrade(path)
+        got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+        assert got["4 377DQ"] == "EMU"

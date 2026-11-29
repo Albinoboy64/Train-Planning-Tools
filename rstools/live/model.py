@@ -3,7 +3,7 @@ side-by-side table of its details and the differences marked."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 # item states (filtering and colours)
 SAME, CHANGED, ADDED, REMOVED, ISSUE = "same", "changed", "added", "removed", "issue"
@@ -44,6 +44,14 @@ class LiveResult:
     counts: Dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self):
+        seen: Dict[str, int] = {}
+        for it in self.items:          # two items with one key would show as one: the later ones are numbered
+            n = seen[it.key] = seen.get(it.key, 0) + 1
+            if n > 1:
+                while f"{it.key}#{n}" in seen:
+                    n += 1
+                it.key = f"{it.key}#{n}"
+                seen[it.key] = 1
         if not self.counts:
             for it in self.items:
                 self.counts[it.state] = self.counts.get(it.state, 0) + 1
@@ -78,3 +86,19 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
     if not check:
         notes.append("Error checking is off: trains are paired for checking by eye; differences are not marked.")
     return LiveResult(result.title, result.columns, items, notes)
+
+
+def step_target(keys: List[str], states: Dict[str, str], current: str, direction: int,
+                every: bool = False) -> Optional[str]:
+    """The row Next (direction 1) or Previous (-1) goes to from `current`, wrapping round: the next row with a
+    difference, or (every=True: differences are not being checked, or the list shows no difference rows) simply
+    the next row listed. None when there is nowhere to go."""
+    if not keys:
+        return None
+    every = every or not any(states.get(k) in DIFF_STATES for k in keys)
+    i = keys.index(current) if current in keys else -1
+    for j in range(1, len(keys) + 1):
+        k = keys[(i + direction * j) % len(keys)]
+        if every or states.get(k) in DIFF_STATES:
+            return k
+    return None

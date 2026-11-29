@@ -1,6 +1,6 @@
 # AUDIT — Train Planning Tools
 
-Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15 Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, and Batch 3 (Stock Tools and berthing correctness) in 3.42.17; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
+Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15 Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, Batch 3 (Stock Tools and berthing correctness) in 3.42.17, and Batch 4 (Live View data safety and parity, with LOW-15 and LOW-57) in 3.42.18; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
 
 ## 0. Scope, method & baseline
 
@@ -360,7 +360,8 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** return the alias map from `compare_models`, re-key earlier changes (`c.sheet`, `c.sheet_title`) in `engine.run`, and log any change dropped because its tab is gone.
 - **Regression risk:** Low–Medium. Cumulative runs only.
 
-#### HIGH-07 — Live View "Load progress" can overwrite the previous comparison's saved ticks *(Read)*
+#### HIGH-07 — [DONE] Live View "Load progress" can overwrite the previous comparison's saved ticks *(Read)*
+- **Done (3.42.18):** ticks carry the `(task, files)` they belong to (`LiveTab._ticks_for`), set when restored or loaded; `load_progress` is refused during a run, first saves the ticks shown under their own comparison, and saves the loaded ticks only once their comparison is shown; covered by `tests/test_live.py::test_live_load_progress_during_slow_run_keeps_previous_autosave`.
 - **Where:** `rstools/live/gui_tab.py:1150-1170` (`load_progress`), `rstools/live/gui_tab.py:1109-1126` (`_autosave_soon` / `_autosave`), `rstools/live/gui_tab.py:838`, `rstools/live/gui_tab.py:753`, `rstools/live/gui_tab.py:834`, `rstools/live/gui_tab.py:935-937`.
 - **Root cause:** `load_progress` replaces `self.confirmed` and arms the 0.8 s autosave before `run()` finishes. `_autosave` builds the file id from `self._result_files`, which still belongs to the comparison on screen. If the new run is slow, the loaded ticks are written into the previous comparison's autosave file. If Load progress is pressed during a run, `run()` is a no-op and the loaded ticks are discarded later by `_clear()`.
 - **Impact:** checking progress is lost or cross-contaminated between comparisons. This is lost manual work.
@@ -474,28 +475,33 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** map each headcode to a list of runs and iterate over all of them.
 - **Regression risk:** Low.
 
-#### MED-15 — Live View ignores the Stats Pack tab's chosen days, operators, fleets and unit reports *(Read; CLAUDE.md Live View parity)*
+#### MED-15 — [DONE] Live View ignores the Stats Pack tab's chosen days, operators, fleets and unit reports *(Read; CLAUDE.md Live View parity)*
+- **Done (3.42.18):** `StatsTab.pack_state()` (days, operators, fleets, unit reports, possible, mileage flag) is passed by Live View to `compute(pack=...)`, and `adapters._pack_options` builds the `PackOptions`; one ticked day gives no week totals, as the report; covered by `tests/test_live.py::test_live_parity_counts`.
 - **Where:** `rstools/live/adapters.py:479-482` (`stats_plans`), `rstools/live/adapters.py:674-678` (`unit_plans`), `rstools/live/adapters.py:708-711` (`capacity_plans`); compare `rstools/statspack/gui_tab.py:1097-1117`.
 - **Impact:** for the same inputs, the Live result differs from the report whenever the user has narrowed the choices.
 - **Fix:** add `StatsTab.pack_state()` and build `PackOptions` from it, as capacity already does with `_seat_state()` (`rstools/statspack/gui_tab.py:780-782`).
 - **Regression risk:** Medium (two Live tests expect the defaults).
 
-#### MED-16 — Live stats-pack matching is a copy of the report's and drops the mileage-rise flags *(Read; parity)*
+#### MED-16 — [DONE] Live stats-pack matching is a copy of the report's and drops the mileage-rise flags *(Read; parity)*
+- **Done (3.42.18):** `rstools.statspack.compare.match_rows()` (with `_keyed`, now also used by `diff_table`) pairs the rows for Live View, and `diff_table`'s `flagged` marks become ISSUE; covered by `test_live_parity_counts` (Live marks as many cells as the report lists differences).
 - **Where:** `rstools/live/adapters.py:414-454` vs `rstools/statspack/compare.py:109-116,128-132`.
 - **Fix:** expose `match_rows()` from `rstools/statspack/compare.py`, build Live rows from it, and map `flagged` to ISSUE.
 - **Regression risk:** Low–Medium.
 
-#### MED-17 — Live Next, Previous and F3 do nothing in "check by eye" mode and in the Unchanged and Confirmed filters *(Read)*
+#### MED-17 — [DONE] Live Next, Previous and F3 do nothing in "check by eye" mode and in the Unchanged and Confirmed filters *(Read)*
+- **Done (3.42.18):** `model.step_target()` steps through every listed row when differences are not checked, the filter is not a difference filter (`DIFF_FILTERS`) or no row has a difference; covered by `tests/test_live.py::test_live_step_in_check_by_eye_mode` and `::test_live_window_steps_by_eye_and_has_its_own_stop`.
 - **Where:** `rstools/live/gui_tab.py:1288-1301` (`step` stops only on `DIFF_STATES`); `rstools/live/model.py:10,68-70` (`PAIRED` is not a diff state).
 - **Fix:** step through every listed row when differences are not being checked or the filter is not a difference filter.
 - **Regression risk:** Low.
 
-#### MED-18 — The Live pop-out window has no Stop, progress or status; Esc there does not stop a run *(Read)*
+#### MED-18 — [DONE] The Live pop-out window has no Stop, progress or status; Esc there does not stop a run *(Read)*
+- **Done (3.42.18):** a status/progress/Stop strip (`pop_strip`) shows in the popped-out window, fed by the same calls (`_Twin`, `Progress.mirrors`); Esc there stops a run when not full screen; covered by `test_live_window_steps_by_eye_and_has_its_own_stop`.
 - **Where:** `rstools/live/gui_tab.py:180-227`; `rstools/live/popout.py:121-124`; `rstools/live/gui_tab.py:1376-1381` (refresh failures shown only on the main window).
 - **Fix:** put a slim status, progress and Stop strip in `out_holder`, and make Esc call `stop_run()` when running and not full screen.
 - **Regression risk:** Low.
 
-#### MED-19 — Changing the Live task within 0.8 s of a tick saves the ticks under the new task's id *(Read)*
+#### MED-19 — [DONE] Changing the Live task within 0.8 s of a tick saves the ticks under the new task's id *(Read)*
+- **Done (3.42.18):** the pending save is flushed under `_ticks_for`, not the new task; covered by `tests/test_live.py::test_task_change_within_debounce`.
 - **Where:** `rstools/live/gui_tab.py:496-499,538,935-937,1121`.
 - **Fix:** flush the pending autosave at the top of `_mode_changed`. HIGH-07's identity fix also removes this.
 - **Regression risk:** Low.
@@ -585,7 +591,7 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 | LOW-12 | Reinserted cancelled trains copy their style from the row above, so a time may show as a decimal (unverified). `cwn_compare/writer.py:177-179,377-378` | Store the block's own number formats | Low |
 | LOW-13 | An unknown extension falling back to openpyxl ignores `read_only`, `rich_text` and `progress`. `cwn_compare/loader.py:103` | Call `_load_native(...)` with all arguments | Low |
 | LOW-14 | Text written into data-validation prompts skips `clean_cell` (CLAUDE.md formula rule; values come from openpyxl). `cwn_compare/reorder.py:334-342` | Apply `clean_cell` | None |
-| LOW-15 | [OPEN] still waits for the owner's ECS class rule (Batch 3). Headcode ECS classes differ: `'5','0'` vs `"035"`, so the dedupe can miss (needs a domain decision). `cwn_compare/model.py:105-107`, `rstools/others.py:21`, `cwn_compare/other_trains.py:122,182-187` | Choose one rule, kept in `rstools` | Low–Med |
+| LOW-15 | [DONE] 3.42.18 (owner: classes 0, 3, 5): `cwn_compare.model.is_ecs` uses `rstools.others.EMPTY_CLASSES`; `tests/test_compare.py::test_one_empty_stock_rule_for_cwns_and_other_operators`. Headcode ECS classes differ: `'5','0'` vs `"035"`, so the dedupe can miss (needs a domain decision). `cwn_compare/model.py:105-107`, `rstools/others.py:21`, `cwn_compare/other_trains.py:122,182-187` | Choose one rule, kept in `rstools` | Low–Med |
 
 #### Shared core (`rstools/`)
 | ID | Defect & where | Fix | Risk |
@@ -617,21 +623,21 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 #### Live View & Track map
 | ID | Defect & where | Fix | Risk |
 |---|---|---|---|
-| LOW-39 | Timing and header rows stay coloured after being unticked (the prints adapter greys them). `rstools/live/adapters.py:271-280` | Use `muted` | Low |
-| LOW-40 | The status stays on "Comparing..." after the task is changed mid-run. `rstools/live/gui_tab.py:829-832,957-958` | Set READY before the early return | None |
-| LOW-41 | Detail columns don't follow A−/A+ zoom or the pop-out's DPI. `rstools/live/gui_tab.py:387-392,874-880` | Re-apply widths in `rescale()` | Low |
-| LOW-42 | F3 does nothing in the pop-out unless the main window shows the Live tab. `rstools/live/gui_tab.py:1283-1286` | Use the `_find_key` check | None |
-| LOW-43 | Autosave threads can finish out of order (older ticks win); `stop()` doesn't wait. `rstools/live/gui_tab.py:737-743,1123-1124` | One single-worker queue; join on stop | Low |
-| LOW-44 | A malformed progress file raises TypeError instead of a clear refusal. `rstools/live/progress.py:91-92`, `rstools/live/gui_tab.py:657,1159` | Type-check inside `progress.load` | None |
+| LOW-39 | [DONE] 3.42.18: timetable rows of unticked header/timing differences are `muted`; `tests/test_live.py::test_unticked_timing_rows_are_greyed_in_timetables`. Timing and header rows stay coloured after being unticked (the prints adapter greys them). `rstools/live/adapters.py:271-280` | Use `muted` | Low |
+| LOW-40 | [DONE] 3.42.18: `_loaded` sets READY before the early return; `test_live_window_steps_by_eye_and_has_its_own_stop`. The status stays on "Comparing..." after the task is changed mid-run. `rstools/live/gui_tab.py:829-832,957-958` | Set READY before the early return | None |
+| LOW-41 | [DONE] 3.42.18: `_size_detail` sizes the detail columns in the Live text and runs in `rescale()`; same test. Detail columns don't follow A−/A+ zoom or the pop-out's DPI. `rstools/live/gui_tab.py:387-392,874-880` | Re-apply widths in `rescale()` | Low |
+| LOW-42 | [DONE] 3.42.18: `_f3` uses the `_find_key` check (tab or pop-out shown); same test. F3 does nothing in the pop-out unless the main window shows the Live tab. `rstools/live/gui_tab.py:1283-1286` | Use the `_find_key` check | None |
+| LOW-43 | [DONE] 3.42.18: `progress.Saver`, one worker in order; `stop()` waits for it; `tests/test_live.py::test_progress_saves_are_written_in_order_and_bad_files_refused`. Autosave threads can finish out of order (older ticks win); `stop()` doesn't wait. `rstools/live/gui_tab.py:737-743,1123-1124` | One single-worker queue; join on stop | Low |
+| LOW-44 | [DONE] 3.42.18: `progress.load` type-checks `changed` and `mode`; same test. A malformed progress file raises TypeError instead of a clear refusal. `rstools/live/progress.py:91-92`, `rstools/live/gui_tab.py:657,1159` | Type-check inside `progress.load` | None |
 | LOW-45 | The track map coverage workbook ignores "Save to folder". `rstools/trackmap/window.py:434`, `rstools/trackmap/engine.py:362` | Pass `opts.output_dir` | None |
 | LOW-46 | **FIXED in 3.42.6+ (§2.5).** The highlighted train jumps to another train when the time changes (it is held by list index). `rstools/trackmap/window.py:79,791-795,818-857`, `rstools/trackmap/scene.py:582-648` | Hold a stable identity | Low |
 | LOW-47 | Space and arrow keys act twice when a button, check box or the slider has focus. `rstools/trackmap/window.py:204-215` | Exclude those classes in `_typing` | Low |
 | LOW-48 | A stale "places" answer can win; any error re-enables Coverage mid-run. `rstools/trackmap/window.py:351-361,458-459` | Request counter; re-enable only for coverage errors | Low |
 | LOW-49 | `after` jobs aren't cancelled when the track map closes, so TclError dialogs appear. `rstools/trackmap/window.py:99-101,333,859-868` | Cancel them; check `winfo_exists()` | None |
-| LOW-50 | Live export accepts any typed extension (`.csv` becomes a Word file) and confirms an overwrite (CLAUDE.md no-overwrite rule). `rstools/live/gui_tab.py:894-899`, `rstools/timetable/xlstyle.py:95-103`, `rstools/docexport.py:340` | Force `.xlsx`/`.pdf`/`.docx`; `unique_stem` | Low |
-| LOW-51 | The export shows the raw state `paired`. `rstools/live/export.py:9-11` | Add a label | None |
+| LOW-50 | [DONE] 3.42.18: `export.export_path` forces `.xlsx`/`.pdf`/`.docx` and `unique_stem`; the dialog no longer confirms an overwrite; `tests/test_live.py::test_live_export_type_name_and_labels_and_repeated_keys`. Live export accepts any typed extension (`.csv` becomes a Word file) and confirms an overwrite (CLAUDE.md no-overwrite rule). `rstools/live/gui_tab.py:894-899`, `rstools/timetable/xlstyle.py:95-103`, `rstools/docexport.py:340` | Force `.xlsx`/`.pdf`/`.docx`; `unique_stem` | Low |
+| LOW-51 | [DONE] 3.42.18: `STATE_TEXT[PAIRED]`; same test. The export shows the raw state `paired`. `rstools/live/export.py:9-11` | Add a label | None |
 | LOW-52 | Fixed pixel sizes; the saved pop-out size isn't clamped; the track map is 1320×860 (off a 1366×768 screen). `rstools/live/popout.py:24,51-52,113`, `rstools/trackmap/window.py:67-68,636-639,655,709` | Scale by `dpi_scale`; clamp with `fit_geometry` | Low |
-| LOW-53 | Duplicate item keys silently merge Live items (Unverified). `rstools/live/gui_tab.py:841,975`, `rstools/live/adapters.py:360,367` | De-duplicate in `LiveResult` | Low |
+| LOW-53 | [DONE] 3.42.18: `LiveResult` numbers a repeated key (`k#2`); same test. Duplicate item keys silently merge Live items (Unverified). `rstools/live/gui_tab.py:841,975`, `rstools/live/adapters.py:360,367` | De-duplicate in `LiveResult` | Low |
 
 #### Stats Pack
 | ID | Defect & where | Fix | Risk |
@@ -639,7 +645,7 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 | LOW-54 | [DONE] 3.42.16: one `model.wheel_time` helper for the Formation and Unit/Vehicle tabs; `test_wheel_turning_time_is_the_same_on_the_formation_and_unit_tabs`. Wheel-turning time differs between the Formation and Unit tabs. `rstools/statspack/stats.py:196`, `rstools/statspack/model.py:56-60,406-407` | One helper for both | Low |
 | LOW-55 | [DONE] 3.42.16: `compare_reports` loops over the reports of both packs; `test_a_report_only_in_the_original_pack_is_compared`. A unit or capacity report present only in the original is dropped from the comparison. `rstools/statspack/report_compare.py:106-115`, `rstools/statspack/units.py:998-999` | Loop over the union of names | Low |
 | LOW-56 | The CLI `--trent` help and the docstrings say VL23/11/05 are read; they are refused. `TrainPlanningTools.py:295-297`, `rstools/statspack/trent.py:1-12,340-341`, `rstools/statspack/engine.py:83-85` | Correct the text (see IMP-20) | None |
-| LOW-57 | [PARTLY DONE] 3.42.16: the engine matches Power Type exactly (`DIESEL_POWER`); `4 377DQ` = `D` still waits for the owner's domain check; `test_fuel_check_matches_diesel_power_types_exactly`. **Partly fixed in 3.42.9 (§2.5).** Four class 377 "Q" rows count as diesel, so EMUs appear in the Fuel Check. `rstools/statspack/engine.py:385`, `rstools/statspack/fleet_default.csv` | Exact Power Type match; fix the CSV (domain check) | Low |
+| LOW-57 | [DONE] 3.42.18 (owner: `4 377DQ` is not diesel): the row is EMU and `fleet._OLD_VALUES` corrects a copy still holding `D`; `tests/test_statspack.py::test_the_377dq_row_is_not_diesel`. Earlier: 3.42.16: the engine matches Power Type exactly (`DIESEL_POWER`); `4 377DQ` = `D` still waits for the owner's domain check; `test_fuel_check_matches_diesel_power_types_exactly`. **Partly fixed in 3.42.9 (§2.5).** Four class 377 "Q" rows count as diesel, so EMUs appear in the Fuel Check. `rstools/statspack/engine.py:385`, `rstools/statspack/fleet_default.csv` | Exact Power Type match; fix the CSV (domain check) | Low |
 | LOW-58 | [DONE] 3.42.16: `model.round_half_up` in the averages, `_round` and the PDF/Word text; `test_averages_round_halves_up_everywhere`. Averages round half-to-even (1/8 gives 0.12), and PDF/Word can differ from xlsx by 0.01. `rstools/statspack/units.py:699-700`, `rstools/statspack/seats.py:597-598`, `rstools/statspack/stats.py:381-382`, `rstools/statspack/output.py:48-49` | A `round_half_up` helper | Low |
 | LOW-59 | An oversized, badly encoded or header-less `fleet.csv` gives an empty fleet with no warning. `rstools/statspack/fleet.py:61-73,107-125` | Warn and fall back to the default | Low |
 | LOW-60 | Upgrading `fleet.csv` drops the user's extra columns. `rstools/statspack/fleet.py:224-237` | Keep the existing header plus the new columns | Low |
@@ -726,7 +732,7 @@ Another session shipped 10 commits after the original audit: a track map with ro
 | MED-25 / MED-28 | **Still open, more exposed** | Two new `g.App()` tests with no network guard, closed with `destroy()`: `tests/test_route.py:176,236`, `tests/test_running.py:190,210` |
 | MED-27 | Still open | `tests/test_trackmap.py:63-64` |
 | MED-31 | Still open | No page check in `rstools/trackmap/pdfmap.py:608-619`; `is_tpr` still runs before the size check (`rstools/trackmap/engine.py:488`); the size is checked only after the read (`rstools/trackmap/pdfmap.py:636-639`) |
-| LOW-39 … LOW-44, LOW-50, LOW-53 | Still open | The cited Live code is unchanged; new lines: LOW-40 `rstools/live/gui_tab.py:945,1004-1005`, LOW-41 `rstools/live/gui_tab.py:403-408`, LOW-42 `rstools/live/gui_tab.py:1460-1463`, LOW-43 `rstools/live/gui_tab.py:1300-1301`, LOW-50 `rstools/live/gui_tab.py:1063-1090`, LOW-53 `rstools/live/gui_tab.py:1014,1150` |
+| LOW-39 … LOW-44, LOW-50, LOW-53 | [DONE] 3.42.18 (Batch 4); was: still open | The cited Live code is unchanged; new lines: LOW-40 `rstools/live/gui_tab.py:945,1004-1005`, LOW-41 `rstools/live/gui_tab.py:403-408`, LOW-42 `rstools/live/gui_tab.py:1460-1463`, LOW-43 `rstools/live/gui_tab.py:1300-1301`, LOW-50 `rstools/live/gui_tab.py:1063-1090`, LOW-53 `rstools/live/gui_tab.py:1014,1150` |
 | LOW-45 | Still open | `rstools/trackmap/window.py:507` |
 | **LOW-46** | **Fixed** (3.42.6+) | The picked train is held by `_pick_key` (`rstools/trackmap/window.py:84,756-758,1017-1025`) |
 | LOW-47 | Still open | `rstools/trackmap/window.py:265-267`; new check boxes at 190 and 221 are affected; combined with LOW-117 it doubles the play speed |
@@ -801,12 +807,12 @@ Another session shipped 10 commits after the original audit: a track map with ro
 | IMP-02 | **Split `rstools/live/gui_tab.py`** (1,387 lines; `_build` 134-379) | Maintainability; fixes HIGH-07, MED-17, MED-19, LOW-43 by construction | Medium | `live/specs.py` (constants, re-exported), `live/listing.py` (pure `visible()`/`step_target()`), `live/session.py` (`ProgressSession` with identity and snapshot), split the build into mixins, `live/watch.py` (file-watch state machine). Keep `LiveTab` at about 500 lines. |
 | IMP-03 | **Move Stats Pack run orchestration out of `rstools/statspack/gui_tab.py`** (`_work` 1162-1235 duplicates `TrainPlanningTools.py:399-438`, with different empty-day handling) | One behaviour for GUI and CLI; CLAUDE.md compliance | Medium | `engine.run_task(mode, files, opts, …)`, `engine.inspect_inputs()`, `engine.validate()`, shared by the CLI's `_statspack_combinations`. Then split `rstools/statspack/units.py` (`follow_units` 372-551) into follow, reports and fuel modules, with re-exports. |
 | IMP-04 | **One Attune train/leg reader.** The loop is copied in `rstools/stationbook.py:147-204`, `rstools/berthing/xmlread.py:60-123` and `rstools/statspack/attune.py:85-155`, and the copies diverge: diagram key (MED-05), untimed legs, empty trains, train keys; plus a second `_unroll` (`rstools/statspack/attune.py:158-171` vs `rstools/clock.py:23-38`) | Consistent results across tools | Large | Add a `read_trains()` to `rstools/attune_xml.py` beside `UnitDiagramParser`, with flags for the documented differences. Move `day_diagrams` (`rstools/stationbook.py:540-550` vs `rstools/statspack/model.py`). |
-| IMP-05 | **Progress identity in Live View**: ticks carry `(mode, files)` | Removes the whole class of lost-tick bugs | Small | Part of IMP-02 step 3. |
+| IMP-05 | [DONE] 3.42.18 as part of HIGH-07 (`_ticks_for`), without the IMP-02 split. **Progress identity in Live View**: ticks carry `(mode, files)` | Removes the whole class of lost-tick bugs | Small | Part of IMP-02 step 3. |
 | IMP-06 | **One day-code module.** There are five tokenisers or code builders: `cwn_compare/model.py:70-72,127-135`, `rstools/days.py:12-35`, `rstools/timetable/compare.py:37-67`, `cwn_compare/reorder.py:95-106,185-186`, `rstools/others.py:180-193`. Mon–Fri in a 7-day CWN gives `SSuX` from one and `MTWThFO` from another | Consistent day codes; fixes LOW-67 | Medium | Keep the two documented X meanings (relative to the CWN's days vs Mon–Sat) as named functions over one tokenizer in `rstools/days.py`. |
 | IMP-07 | **One time parser** in `rstools/clock.py`, replacing `rstools/timetable/parse.py` `norm_time`, `rstools/timetable/trainlist.py`, `rstools/timetable/prints.py`, `rstools/timetable/attune_print.py`, and the cif/attune `_secs` | Fewer inconsistencies (e.g. LOW-03, LOW-04) | Medium | — |
 | IMP-08 | **Reverse a layering violation**: `rstools/xlsave.py:172` imports `cwn_compare.model.cell_text` | Clean dependency direction | Small | Move `cell_text` and `MARKER` (duplicated at `cwn_compare/reorder.py:118`) to `rstools/cells.py`. |
 | IMP-09 | **Public engine entry points for Live View.** `rstools/live/adapters.py` imports 12 private `_x` functions from the engines | Refactors can't silently break Live | Medium | Expose `baseline`, `compare_pair`, `tables_by_key`, `unit_report_list`, `seats_list`, etc. |
-| IMP-10 | **Live parity guard**: a test mapping every comparison task in each tab to a `MODE_GROUPS` key or an allow-list | Stops parity drift (MED-15/16) | Small | Today only Stock "batch" (two folders) lacks a Live mode; document it as by design or add a folder-pair picker. |
+| IMP-10 | [DONE] 3.42.18: `tests/test_live.py::test_every_comparison_task_has_a_live_view_task`; batch is listed as by design (README). **Live parity guard**: a test mapping every comparison task in each tab to a `MODE_GROUPS` key or an allow-list | Stops parity drift (MED-15/16) | Small | Today only Stock "batch" (two folders) lacks a Live mode; document it as by design or add a folder-pair picker. |
 | IMP-11 | **Update authenticity.** The SHA-256 comes from the same GitHub API response, and unsigned exes are accepted (`rstools/updater.py:244-259`) | Account or repo compromise would otherwise mean code on every PC | Medium | Sign releases (Authenticode, or minisign with a pinned key); refuse "none" once signing is in place. |
 | IMP-12 | **Console-capable CLI** (see HIGH-08) | Usable scripting | Medium | Either `AttachConsole`, or a `TrainPlanningTools-cli.exe` twin sharing the PYZ. |
 | IMP-13 | **Faster CLI start**: parse arguments before importing engines (`TrainPlanningTools.py:56-57,288-291`) | Instant `--help` and flag errors | Small | Lazy imports after `parse_args`. |
@@ -887,9 +893,9 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 | TEST-27 | `test_isolate_run_reports_crash_and_hang` / `test_pools_stop_all_kills_helpers` | `os._exit(3)` gives ReaderCrashed; a timeout gives ReaderCrashed; ValueError propagates; after `stop_all()` no helper is alive (MED-08) |
 | TEST-28 | `test_updated_cwn_error_returns_without_waiting_for_original` | A slow fake `load_model`; the error arrives in under 1 s (MED-08) |
 | TEST-29 | `test_run_twice_while_running_is_ignored`; `test_drop_while_running_keeps_task` | One output; task name unchanged (LOW-05) |
-| TEST-30 | `test_live_load_progress_during_slow_run_keeps_previous_autosave`; `test_task_change_within_debounce` | The previous autosave file is byte-identical (HIGH-07, MED-19) |
+| TEST-30 | [DONE] both tests in `tests/test_live.py`. `test_live_load_progress_during_slow_run_keeps_previous_autosave`; `test_task_change_within_debounce` | The previous autosave file is byte-identical (HIGH-07, MED-19) |
 | TEST-31 | `test_closing_the_live_popout_mid_load`; `test_trackmap_close_with_pending_after` | No TclError on stderr; the result is dropped (LOW-49) |
-| TEST-32 | `test_live_step_in_check_by_eye_mode` | Next/Prev visit PAIRED and SAME rows (MED-17) |
+| TEST-32 | [DONE] `tests/test_live.py::test_live_step_in_check_by_eye_mode`. `test_live_step_in_check_by_eye_mode` | Next/Prev visit PAIRED and SAME rows (MED-17) |
 
 ### 4.6 Output-file invariants
 | ID | Test | Assertion |
@@ -897,7 +903,7 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 | TEST-33 | `test_every_writer_never_overwrites_an_existing_output` | Pre-create every default output name with `b"sentinel"`; the sentinel is unchanged and the result is named "… (2)". Include Live export (LOW-50). |
 | TEST-34 | `test_outputs_are_deterministic` | Run each engine twice, and once with `PYTHONHASHSEED=1` through a subprocess; cell values are identical (ignoring date stamps). |
 | TEST-35 | `test_output_cell_types` | Headcode, platform and diagram columns are `str` ("0510" stays "0510"); miles and counts are numeric; times use the expected number format (LOW-02). |
-| TEST-36 | `test_live_parity_counts` | For `sp_plans`, `sp_packs`, `print_tt`, `list_tt` (not yet run through `compute()`) and for narrowed Stats options, the number of non-same Live items equals the report's difference count (MED-15, MED-16, IMP-10). |
+| TEST-36 | [DONE] `tests/test_live.py::test_live_parity_counts` (`sp_plans`, narrowed days and fleets, mileage flag). `test_live_parity_counts` | For `sp_plans`, `sp_packs`, `print_tt`, `list_tt` (not yet run through `compute()`) and for narrowed Stats options, the number of non-same Live items equals the report's difference count (MED-15, MED-16, IMP-10). |
 | TEST-37 | `test_exports_survive_surrogates_and_control_chars` | `\ud800`, `\x0b`, `\x0c`, `\ufffe` and a 1 MB cell in docx, PDF and xlsx exports (LOW-16, LOW-66). |
 
 ### 4.7 Suite infrastructure
@@ -928,7 +934,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 | **1** | [DONE] 3.42.15: Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
 | **2** | [DONE] 3.42.16 (LOW-57 partly: owner decision): Stats Pack correctness, plus the Batch 1 follow-ups | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
 | **3** | [DONE] 3.42.17 (LOW-15 open: owner decision): Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
-| **4** | Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
+| **4** | [DONE] 3.42.18 (with LOW-15 and LOW-57 after the owner's decisions): Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
 | **4b** | Track map & route pane (3.42.6 – 3.42.14) | MED-32, MED-33; LOW-113 … LOW-127, LOW-131 … LOW-137; LOW-45, LOW-47, LOW-48, LOW-49; IMP-30 … IMP-36; TEST-42 … TEST-46 | 0, 5 (MED-08 helpers) | Low–Med: LOW-113 changes how track joins are read, so test on real books locally |
 | **5** | Lifecycle, cancellation & temp files | MED-08, MED-09, MED-28 (product side: cancel `after` jobs); LOW-49; TEST-26 … TEST-29, TEST-31 | 0 | Low |
 | **6** | File safety & hostile inputs | MED-07, MED-11, MED-12, MED-31; LOW-01, LOW-08, LOW-16, LOW-17, LOW-18, LOW-19, LOW-29, LOW-30, LOW-31, LOW-33, LOW-34, LOW-38, LOW-61; TEST-01 … TEST-10, TEST-37, TEST-40 | 0 | Low–Med (MED-12 must leave number columns alone) |
@@ -939,12 +945,12 @@ Each batch is small, self-contained and shippable as one patch version, followin
 | **11** | Consolidation (no behaviour change) | IMP-06, IMP-07, IMP-08, IMP-09, IMP-14, IMP-21, IMP-22; LOW-09, LOW-10, LOW-14 | 1–6 (fixes land first, so they aren't merged into copies) | Low–Med |
 | **12** | Large refactors & performance | IMP-01, IMP-02 (remaining steps), IMP-03, IMP-04, IMP-17, IMP-18, IMP-19, IMP-20 (after a decision), IMP-23; LOW-11, LOW-12, LOW-13, LOW-99; TEST-19, TEST-33, TEST-34, TEST-35 | 0, 11 | Medium; one module per patch |
 
-**Decisions needed from the owner before the relevant batch:**
-- ~~MED-10: what a day-filtered baseline should hold~~: done in 3.42.17 by keeping both (the output's trains, and all trains for the next round); say if a day-filtered output should instead hold every train.
-- LOW-15: the ECS class rule.
-- LOW-57: what Power Type `D` means on the 377Q rows.
-- IMP-20: drop or support the VL23/11/05 TRENT layouts.
-- IMP-28: where portable data lives when the exe runs from a share.
-- The wash-gap behaviour across the week boundary (statspack audit note).
-- Whether CLI users need a console exe (HIGH-08 option a or b).
-- ~~Whether `AUDIT.md` lives in the repository~~: **decided: keep it in the repository** (CLAUDE.md updated).
+**Decisions from the owner** (all given; each is applied in its batch):
+- MED-10: keep as done in 3.42.17 (the output's trains, and all trains stored for the next round).
+- LOW-15: empty stock is classes 0, 3 and 5 (done in 3.42.18).
+- LOW-57: `4 377DQ` is not a diesel (done in 3.42.18).
+- Wash gap across the week boundary: add an option to carry the days without a wash over from one week to the next (Batch 9).
+- HIGH-08: no command-line users, so whatever is easiest: the documentation fix only, no console exe (Batch 7).
+- IMP-20: drop the VL23 / VL11 / VL05 TRENT layouts if they add nothing over VL29 (Batch 12).
+- IMP-28: when the exe runs from a share, keep the portable data in Downloads on the local machine (Batch 10).
+- `AUDIT.md`: kept in the repository until every batch is done, then removed (CLAUDE.md updated).

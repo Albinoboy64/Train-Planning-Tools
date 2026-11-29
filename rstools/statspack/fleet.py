@@ -151,7 +151,8 @@ _SEAT_COLS = ("First Class Seated Capacity", "Standard Class Seated Capacity", "
 _OLD_PLACEHOLDERS = {"379/0": ("0", "0", "0", "0")}
 # single values earlier versions shipped wrongly: replaced only while the user's copy still holds them
 _OLD_VALUES = {("171/8", "Unit Length (metres)"): "94.48",
-               ("3 377Q", "Power Type"): "D", ("4 377Q", "Power Type"): "D", ("5 377Q", "Power Type"): "D"}
+               ("3 377Q", "Power Type"): "D", ("4 377Q", "Power Type"): "D", ("5 377Q", "Power Type"): "D",
+               ("4 377DQ", "Power Type"): "D"}
 # classes earlier versions shipped but are no longer wanted: dropped while the user's row is still exactly
 # as shipped, kept if the user edited it
 _RETIRED = {"701/5": dict(zip(COLUMNS, ("701/5", "", "Unknown", "5", "0", "275", "360", "635", "27", "0", "")))}

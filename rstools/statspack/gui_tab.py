@@ -1017,6 +1017,17 @@ class StatsPackTab(ttk.Frame):
         return {"kind": self.mileage_kind.get(), "month": self.mileage_month.get().strip(),
                 "from": self.mileage_from.get().strip(), "to": self.mileage_to.get().strip()}
 
+    def pack_state(self) -> dict:
+        """The days, operators, fleets, unit reports and mileage flag chosen here, for Live View to compare what this
+        tab's reports would (rstools.live.adapters._pack_options)."""
+        fleets = None
+        if self.fleet_info and any(p for _o, p in self.fleet_info.values()):
+            fleets = sorted(f for f, v in self.fleet_vars.items() if v.get() and self.fleet_info[f][1])
+        return {"days": [d for d, v in enumerate(self.day_vars) if v.get()],
+                "operators": sorted(op for op, v in self.op_vars.items() if v.get()), "fleets": fleets,
+                "which": [k for k, v in self.unit_vars.items() if v.get()], "possible": self.unit_possible.get(),
+                "flag_miles": self._flag_threshold()}
+
     def _seat_state(self) -> dict:
         return {"kind": self.seat_kind.get(), "groups": {k: v.get() for k, v in self.seat_group.items()},
                 "corridor_dir": self._corridor_dir_key(),

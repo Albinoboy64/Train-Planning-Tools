@@ -319,6 +319,7 @@ class Progress:
 
     def __init__(self, bar: ttk.Progressbar, label=None):
         self.bar, self.label = bar, label
+        self.mirrors: list = []          # other bars showing the same progress (the Live View's pop-out window)
         self.started = time.monotonic()
         self.value = 0.0
         self._shown = -1.0
@@ -354,7 +355,8 @@ class Progress:
 
     def _draw(self, f: float):
         self._shown = f
-        self.bar["value"] = f
+        for bar in [self.bar, *self.mirrors]:
+            bar["value"] = f
 
 
 def duration(seconds: float) -> str:

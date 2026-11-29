@@ -88,10 +88,33 @@ def load(path: str) -> dict:
              if isinstance(raw_files, dict) else {})
     raw_conf = data.get("confirmed")
     confirmed = {str(k): str(v) for k, v in raw_conf.items()} if isinstance(raw_conf, dict) else {}
-    changed = [str(k) for k in data.get("changed", []) if isinstance(k, str)]
+    raw_changed = data.get("changed")
+    changed = [k for k in raw_changed if isinstance(k, str)] if isinstance(raw_changed, list) else []
     state = data.get("state") if isinstance(data.get("state"), dict) else {}
-    return {"mode": str(data.get("mode", "")), "files": files, "state": state, "confirmed": confirmed,
+    mode = data.get("mode")
+    return {"mode": mode if isinstance(mode, str) else "", "files": files, "state": state, "confirmed": confirmed,
             "changed": changed, "saved": str(data.get("saved", ""))}
+
+
+class Saver:
+    """Writes progress files one at a time, in the order they were asked for, so an older save can never finish
+    after (and win over) a newer one. close() waits for the saves still to be written."""
+
+    def __init__(self):
+        self._pool = None
+
+    def save(self, *args, wait: bool = False):
+        """save(*args) on the saver's own thread; wait: until it is written (returns save's result)."""
+        from concurrent.futures import ThreadPoolExecutor
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="live-progress")
+        job = self._pool.submit(save, *args)
+        return job.result() if wait else job
+
+    def close(self):
+        if self._pool is not None:
+            self._pool.shutdown(wait=True)
+            self._pool = None
 
 
 def load_auto(mode: str, files: Dict[str, List[str]]) -> Optional[dict]:

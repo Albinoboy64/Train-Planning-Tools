@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from collections import Counter, defaultdict
-from typing import Callable, Dict, List, Optional, Sequence, cast
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, cast
 
 from .model import ADDED, CHANGED, ISSUE, REMOVED, SAME, LiveItem, LiveResult, LiveRow
 from rstools.errors import LiveError
@@ -35,22 +35,26 @@ Log = Callable[[str], None]
 
 def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]] = None,
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
-            header: bool = True, timing: bool = True, seats: Optional[dict] = None) -> LiveResult:
+            header: bool = True, timing: bool = True, seats: Optional[dict] = None,
+            pack: Optional[dict] = None) -> LiveResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
-    timing differences are checked (train prints and timetables)."""
+    timing differences are checked (train prints and timetables). seats / pack: the Stats Pack tab's capacity
+    choices and its days, operators, fleets, unit reports and mileage flag (StatsTab.pack_state), so a Stats Pack
+    task compares what its report would."""
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
         return berthing_round(files["a"][0], files["xa"], files["xb"], files.get("tb", []), log)
     if mode == "capacity":
         return capacity_plans(files["xa"][0], " ; ".join(files["ta"]), files["xb"][0], " ; ".join(files["tb"]),
-                              seats or {}, log)
+                              seats or {}, log, pack)
     if mode == "sp_packs":
-        return stats_packs(files["a"][0], files["b"][0], log)
+        return stats_packs(files["a"][0], files["b"][0], log, pack)
     if mode == "sp_plans":
-        return stats_plans(files["xa"][0], " ; ".join(files["ta"]), files["xb"][0], " ; ".join(files["tb"]), log)
+        return stats_plans(files["xa"][0], " ; ".join(files["ta"]), files["xb"][0], " ; ".join(files["tb"]), log,
+                           pack)
     if mode == "s4check":
         return section4_check(files["xa"][0], files.get("a", []), log, (files.get("xb") or [""])[0],
                               files.get("tb", []))
@@ -58,7 +62,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return berthing_charts(files["a"][0], files["b"][0], log)
     if mode == "units":
         return unit_plans((files.get("xa") or [""])[0], " ; ".join(files["ta"]), (files.get("xb") or [""])[0],
-                          " ; ".join(files["tb"]), log)
+                          " ; ".join(files["tb"]), log, pack)
     from rstools.timetable.engine import compare_files
     cmp = compare_files(mode, files["a"], files["b"], log=log, passenger_only=passenger_only)
     if mode == "prints":
@@ -269,7 +273,7 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
             rows, seen = [], set()
             if g is not None:                           # the trains' days at the top, as in the prints view
                 rows.append(LiveRow(["Days run", "", n.days, g.days, "Same" if n.days == g.days else "Different"],
-                                    "muted" if n.days == g.days else CHANGED))
+                                    "muted" if n.days == g.days or not header else CHANGED))   # unticked: greyed
             for e in n.events:
                 seen.add((e.loc, e.role))
                 other = gidx.get((e.loc, e.role))
@@ -277,7 +281,8 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
                 if g is None:
                     state, result = REMOVED, f"Train missing from {O}"
                 elif issue:
-                    state, result = (CHANGED if issue.summary == ISSUE_TIME else ISSUE), issue.summary
+                    state, result = (("muted" if not timing else CHANGED) if issue.summary == ISSUE_TIME
+                                     else ISSUE), issue.summary              # timing unticked: greyed, as prints
                 elif other is not None:
                     state, result = SAME, "Match"
                 else:
@@ -412,32 +417,34 @@ def lists(cmp) -> LiveResult:
 
 
 # --------------------------------------------------------------------------- stats packs
-def _table_items(group: str, old, new, items: List[LiveItem]):
-    """Rows of one stats table matched by their key columns (as in the stats pack comparison)."""
-    from rstools.statspack.compare import _key_cols, _norm, _show, headers_of
+def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optional[float] = None):
+    """Rows of one stats table matched by their key columns (rstools.statspack.compare.match_rows, as the stats
+    pack comparison does). A mileage rise the comparison flags (over `flag_over` miles) is an issue."""
+    from rstools.statspack.compare import _key_cols, _norm, _show, diff_table, headers_of, match_rows
+    from rstools.statspack.stats import Table
     ref = new or old
     try:
         headers = headers_of(ref)
     except Exception:
         headers = []
     kc = _key_cols(ref)
-
-    def keyed(t):
-        out, seen = {}, defaultdict(int)
-        for _i, r in enumerate(t.rows if t else []):
-            k = tuple(_norm(r.cells[c]) if c < len(r.cells) else None for c in kc)
-            seen[k] += 1
-            out[k + (seen[k],)] = r
-        return out
+    flagged = set()
+    if flag_over and new is not None:
+        try:
+            marks = diff_table(old if old is not None else Table(new.name, [], has_day=new.has_day), new,
+                               headers, flag_over)[0]
+        except Exception:                       # a table the report does not compare either
+            marks = {}
+        flagged = {pos for pos, m in marks.items() if m == "flagged"}
 
     def label(r):
         return " / ".join(str(_show(r.cells[c])) for c in kc if c < len(r.cells) and r.cells[c] not in (None, "")) \
             or "(row)"
-    ko, kn = keyed(old), keyed(new)
-    for k in list(kn) + [k for k in ko if k not in kn]:
-        ro, rn = ko.get(k), kn.get(k)
+    for k, oi, ni in match_rows(old, new):
+        ro = old.rows[oi] if oi is not None else None
+        rn = new.rows[ni] if ni is not None else None
         width = max(len(ro.cells) if ro else 0, len(rn.cells) if rn else 0)
-        rows, diff = [], []
+        rows, diff, issue = [], [], []
         for c in range(width):
             a = ro.cells[c] if ro and c < len(ro.cells) else None
             b = rn.cells[c] if rn and c < len(rn.cells) else None
@@ -446,16 +453,39 @@ def _table_items(group: str, old, new, items: List[LiveItem]):
             name = headers[c] if c < len(headers) and headers[c] else f"Column {c + 1}"
             st = (ADDED if ro is None else REMOVED if rn is None
                   else SAME if a == b or _norm(a) == _norm(b) else CHANGED)
-            if st == CHANGED:
+            if (ni, c) in flagged:
+                st = ISSUE
+                issue.append(name)
+            elif st == CHANGED:
                 diff.append(name)
             rows.append(LiveRow([name, str(_show(a)), str(_show(b))], st))
-        state = ADDED if ro is None else REMOVED if rn is None else (CHANGED if diff else SAME)
-        status = {ADDED: "Row added", REMOVED: "Row removed", SAME: "No change"}.get(
-            state, ", ".join(diff) + " changed")
+        state = (ISSUE if issue else ADDED if ro is None else REMOVED if rn is None else
+                 (CHANGED if diff else SAME))
+        status = ({ADDED: "Row added", REMOVED: "Row removed", SAME: "No change"}.get(state)
+                  or ", ".join(diff) + " changed")
+        if issue:
+            status = ", ".join(issue) + f" up by more than {flag_over:g} miles" + (
+                "; " + ", ".join(diff) + " changed" if diff else "")
         items.append(LiveItem(f"{group}|{k}", group, label(rn or ro), state, status, rows, [], len(items)))
 
 
-def stats_packs(old_path: str, new_path: str, log: Log) -> LiveResult:
+def _pack_options(pack: Optional[dict], common: Iterable[int]):
+    """The Stats Pack tab's choices (days, operators, fleets) for a Live comparison of two plans, as its report
+    uses them; with none given, every day both prints have, every operator and fleet."""
+    from rstools.statspack.engine import PackOptions
+    from rstools.statspack.model import OPERATORS
+    pack = pack or {}
+    chosen = pack.get("days")
+    days = sorted(set(common) & set(chosen)) if chosen else sorted(common)
+    if not days:
+        raise LiveError("The days ticked on the Stats Pack tab are not diagram days of both TRENT prints."
+                        if chosen else "The two TRENT prints have no diagram days in common.")
+    ops = set(pack["operators"]) if pack.get("operators") else set(OPERATORS)
+    fleets = set(pack["fleets"]) if pack.get("fleets") is not None else None
+    return PackOptions(days=days, operators=ops, fleets=fleets, possible=pack.get("possible", "every"))
+
+
+def stats_packs(old_path: str, new_path: str, log: Log, pack: Optional[dict] = None) -> LiveResult:
     from rstools.statspack.compare import read_pack
     from rstools.timetable.engine import read_jobs
     log(f"Reading {os.path.basename(old_path)} and {os.path.basename(new_path)}")
@@ -465,35 +495,36 @@ def stats_packs(old_path: str, new_path: str, log: Log) -> LiveResult:
     for name in list(new) + [n for n in old if n not in new]:
         if name == "Glossary":
             continue
-        _table_items(name, old.get(name), new.get(name), items)
+        _table_items(name, old.get(name), new.get(name), items, (pack or {}).get("flag_miles"))
     return LiveResult(f"{os.path.basename(old_path)} vs {os.path.basename(new_path)}",
                       ["Column", "Original", "Updated"], items)
 
 
-def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log) -> LiveResult:
+def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
+                pack: Optional[dict] = None) -> LiveResult:
+    """Both plans' stats packs, built with the days, operators and fleets chosen on the Stats Pack tab."""
     from cwn_compare import __version__
     from rstools.days import DAYS
-    from rstools.statspack.engine import (PackOptions, PlanInputs, _info, _tables_by_key, build_pack, load_plan)
-    from rstools.statspack.model import OPERATORS
+    from rstools.statspack.engine import PlanInputs, _info, _tables_by_key, build_pack, load_plan
     old = load_plan(PlanInputs(xml_a, trent_a), log)
     new = load_plan(PlanInputs(xml_b, trent_b), log)
-    days = sorted(set(old.trent.days()) & set(new.trent.days()))
-    if not days:
-        raise LiveError("The two TRENT prints have no diagram days in common.")
-    opts = PackOptions(days=days, operators=set(OPERATORS), fleets=None)
+    opts = _pack_options(pack, set(old.trent.days()) & set(new.trent.days()))
+    days = opts.days
     log("Building both plans' stats...")
     old_pd, w_old = build_pack(old, opts, __version__)
     new_pd, w_new = build_pack(new, opts, __version__)
-    old_t = _tables_by_key(old_pd, _info(old, __version__), True)
-    new_t = _tables_by_key(new_pd, _info(new, __version__), True)
+    week = len(days) > 1                      # one day: no week totals, as in the report (its single-day layout)
+    old_t = _tables_by_key(old_pd, _info(old, __version__), week)
+    new_t = _tables_by_key(new_pd, _info(new, __version__), week)
     items: List[LiveItem] = []
-    keys: List[object] = ["week", *days]
+    keys: List[object] = (["week"] if week else []) + list(days)
     for key in keys:
         label = "Week" if key == "week" else DAYS[cast(int, key)]
         names = list(new_t.get(key, {})) + [n for n in old_t.get(key, {}) if n not in new_t.get(key, {})]
         for name in names:
             if name != "Glossary":
-                _table_items(f"{label} - {name}", old_t.get(key, {}).get(name), new_t.get(key, {}).get(name), items)
+                _table_items(f"{label} - {name}", old_t.get(key, {}).get(name), new_t.get(key, {}).get(name), items,
+                             (pack or {}).get("flag_miles"))
     return LiveResult(f"{os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Column", "Original", "Updated"], items, list(old.warnings) + list(new.warnings)
                       + [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
@@ -665,18 +696,15 @@ def _berth_result(old, new, title: str, columns: List[str], none: str) -> LiveRe
 
 
 # --------------------------------------------------------------------------- unit reports
-def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log) -> LiveResult:
+def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
+               pack: Optional[dict] = None) -> LiveResult:
     """Unit reports (washes and CETs, depot moves, captive units, fuel) of two plans, row by row, matched as in
-    the unit report comparison."""
-    from rstools.statspack.engine import PackOptions, PlanInputs, _unit_report_list, load_plan
-    from rstools.statspack.model import OPERATORS
+    the unit report comparison: the reports, days, operators and fleets chosen on the Stats Pack tab."""
+    from rstools.statspack.engine import PlanInputs, _unit_report_list, load_plan
     old = load_plan(PlanInputs(xml_a, trent_a), log, xml_optional=True)
     new = load_plan(PlanInputs(xml_b, trent_b), log, xml_optional=True)
-    days = sorted(set(old.trent.days()) & set(new.trent.days()))
-    if not days:
-        raise LiveError("The two TRENT prints have no diagram days in common.")
-    opts = PackOptions(days=days, operators=set(OPERATORS), fleets=None)
-    which = ["washes", "cets", "depots", "captive", "fuel"]
+    opts = _pack_options(pack, set(old.trent.days()) & set(new.trent.days()))
+    which = list((pack or {}).get("which") or ["washes", "cets", "depots", "captive", "fuel"])
     log("Following units in both plans...")
     old_reps, w_old = _unit_report_list(old, opts, which, True)
     new_reps, w_new = _unit_report_list(new, opts, which, True)
@@ -685,13 +713,12 @@ def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log) -> 
                       [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
 
 
-def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: dict, log: Log) -> LiveResult:
+def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: dict, log: Log,
+                   pack: Optional[dict] = None) -> LiveResult:
     """The capacity report of two plans, row by row, for the group, corridor or journey (and time window, seating /
     standing choice) chosen on the Stats Pack tab - the same trains and figures as its 'compare two timetables'
     capacity report."""
-    from rstools.statspack.engine import (PackOptions, PlanInputs, StatsPackError, _seats_list, load_plan,
-                                          seats_group)
-    from rstools.statspack.model import OPERATORS
+    from rstools.statspack.engine import PlanInputs, StatsPackError, _seats_list, load_plan, seats_group
     if not seats:
         raise LiveError("Choose the capacity report's group, corridor or stations on the Stats Pack tab first.")
     kind = seats.get("kind", "")
@@ -706,10 +733,7 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
         window, direction = (seats.get("journey", ("", ""))[0], window[1], window[2]), "departing"
     old = load_plan(PlanInputs(xml_a, trent_a), log)
     new = load_plan(PlanInputs(xml_b, trent_b), log)
-    days = sorted(set(old.trent.days()) & set(new.trent.days()))
-    if not days:
-        raise LiveError("The two TRENT prints have no diagram days in common.")
-    opts = PackOptions(days=days, operators=set(OPERATORS), fleets=None)
+    opts = _pack_options(pack, set(old.trent.days()) & set(new.trent.days()))
     args = (bool(seats.get("week", True)), window, direction, lambda f, m: None, log,
             bool(seats.get("seating", True)), bool(seats.get("standing", True)))
     try:

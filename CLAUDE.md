@@ -73,7 +73,7 @@ When asked for a cleanup, audit, or debloat pass:
 ## Working alongside the audit (read this if you are the audit instance)
 
 An audit runs in a separate Claude session and keeps its findings in `AUDIT.md` in the repository root (kept in
-the repository by the owner's decision; only the audit session edits it). A feature session ("awesome-mendel", the track map and Live View work, versions 3.42.6 to 3.42.14) has been
+the repository by the owner's decision until every batch is done, then removed; only the audit session edits it). A feature session ("awesome-mendel", the track map and Live View work, versions 3.42.6 to 3.42.14) has been
 changing code at the same time. Before you start, pull the latest `main`, and before you push:
 
 1. Rebase or merge onto the latest `main` and take a `__version__` above `main`'s. Check `git log origin/main` first:

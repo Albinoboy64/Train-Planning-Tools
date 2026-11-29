@@ -651,3 +651,262 @@ def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):
                   seats=seats)
     assert any(i.state == "added" and "1A02BI" in i.label for i in cap.items), [(i.group, i.label, i.state)
                                                                                 for i in cap.items]
+
+
+def _live_app(tmp_path, monkeypatch):
+    import pytest
+    tk = pytest.importorskip("tkinter")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from cwn_compare import gui
+    try:
+        return gui.App()
+    except tk.TclError:
+        pytest.skip("no display")
+
+
+def _show(tab, files, keys=("k1", "k2")):
+    """A CWN comparison of `files` shown in the tab, as when a run ends."""
+    from rstools.live.model import LiveItem, LiveResult, LiveRow
+    tab.mode_box.show("cwn")
+    tab._mode_changed()
+    for k, v in files.items():
+        tab.vars[k].set(v[0])
+    items = [LiveItem(k, "G", k.upper(), "changed", "Time changed", [LiveRow(["Time", "0500", "0510"], "changed")])
+             for k in keys]
+    tab._loaded("cwn", LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, files)
+
+
+def test_live_load_progress_during_slow_run_keeps_previous_autosave(tmp_path, monkeypatch):
+    """HIGH-07 / TEST-30: progress loaded for another comparison is never written into the autosave of the one on
+    screen while its run is slow; Load progress is refused during a run."""
+    import time as _t
+    from rstools.live import gui_tab, progress as P
+    app = _live_app(tmp_path, monkeypatch)
+    try:
+        tab = app.live_tab
+        fa = {"a": [str(tmp_path / "a1.xlsx")], "b": [str(tmp_path / "a2.xlsx")]}
+        fb = {"a": [str(tmp_path / "b1.xlsx")], "b": [str(tmp_path / "b2.xlsx")]}
+        _show(tab, fa)
+        tab.toggle_confirmed("k1")
+        tab._autosave()
+        before = open(P.autosave_path("cwn", fa), "rb").read()
+        saved = str(tmp_path / "other.json")
+        assert P.save(saved, "cwn", fb, {"k1": "x", "k2": "y"}, {"mode": "cwn"})
+        told = []
+        monkeypatch.setattr(gui_tab.messagebox, "showinfo", lambda *a, **k: told.append(a))
+        monkeypatch.setattr(gui_tab.filedialog, "askopenfilename", lambda **k: saved)
+        tab.running = True                                      # Load progress during a run: refused
+        tab.load_progress()
+        assert told and tab.confirmed.keys() == {"k1"}
+        tab.running = False
+        monkeypatch.setattr(tab, "run", lambda refresh=False: None)     # the new run is slow: not finished yet
+        tab.load_progress()
+        assert set(tab.confirmed) == {"k1", "k2"}
+        _t.sleep(1.0)
+        app.update()
+        tab._saver.close()
+        assert open(P.autosave_path("cwn", fa), "rb").read() == before
+        assert not __import__("os").path.exists(P.autosave_path("cwn", fb))
+        _show(tab, fb, keys=("k1", "k2", "k3"))                 # the run ends: the loaded ticks, saved for B
+        tab._autosave()
+        assert set(P.load_auto("cwn", fb)["confirmed"]) <= {"k1", "k2"}
+    finally:
+        app.destroy()
+
+
+def test_task_change_within_debounce(tmp_path, monkeypatch):
+    """MED-19 / TEST-30: a tick made just before the task is changed is saved for the comparison it was made on,
+    not under the new task's id."""
+    from rstools.live import progress as P
+    app = _live_app(tmp_path, monkeypatch)
+    try:
+        tab = app.live_tab
+        fa = {"a": [str(tmp_path / "a1.xlsx")], "b": [str(tmp_path / "a2.xlsx")]}
+        _show(tab, fa)
+        tab.toggle_confirmed("k2")                              # the save is still waiting (0.8 s)...
+        tab.mode_box.show("cwn_round")
+        tab._mode_changed()                                     # ...when the task is changed
+        tab._saver.close()
+        assert set(P.load_auto("cwn", fa)["confirmed"]) == {"k2"}
+        assert P.load_auto("cwn_round", fa) is None
+    finally:
+        app.destroy()
+
+
+def test_progress_saves_are_written_in_order_and_bad_files_refused(tmp_path):
+    """LOW-43: saves made one after another are written in that order; LOW-44: a progress file with the wrong
+    types is refused (or its bad parts left out), not a TypeError."""
+    import json
+    from rstools.live import progress as P
+    path = str(tmp_path / "p.json")
+    s = P.Saver()
+    for n in range(20):
+        s.save(path, "cwn", {"a": ["x"]}, {f"k{n}": "f"})
+    s.close()
+    assert P.load(path)["confirmed"] == {"k19": "f"}
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"kind": "live_progress", "changed": 5, "mode": 3, "files": "x", "confirmed": []}))
+    got = P.load(str(bad))
+    assert (got["changed"], got["mode"], got["files"], got["confirmed"]) == ([], "", {}, {})
+
+
+def test_live_parity_counts(tmp_path, monkeypatch):
+    """MED-15 / MED-16 / TEST-36: Live View compares two plans' stats with the Stats Pack tab's days, fleets and
+    mileage flag, matching rows as the report does: it marks as many cells as the report lists differences, and
+    the mileage rises the report flags are issues."""
+    import test_statspack as ts
+    from rstools.live.adapters import compute
+    from rstools.live.model import ISSUE
+    from rstools.statspack.compare import CompareOptions
+    from rstools.statspack.engine import PackOptions, compare_plans
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    d = str(tmp_path)
+    old, new = ts.setup_plan(d, "old"), ts.setup_plan(d, "new", extra_miles=5.0)
+    files = {"xa": [os.path.join(d, "old.xml")], "ta": [os.path.join(d, "old.docx")],
+             "xb": [os.path.join(d, "new.xml")], "tb": [os.path.join(d, "new.docx")]}
+
+    def marked(res):
+        return sum(1 if i.state in ("added", "removed") else sum(r.state in ("changed", ISSUE) for r in i.rows)
+                   for i in res.items)
+    for days, flag in (([0], 2.0), ([0, 1], None)):
+        o = PackOptions(days=days, operators={"SNGX", "TLGN"}, fleets={"377/4"}, output_dir=d,
+                        output_name=f"cmp{len(days)}", compare=CompareOptions(flag_miles=flag))
+        _p, _w, n = compare_plans(old, new, o, "test")
+        res = compute("sp_plans", files, pack={"days": days, "operators": ["SNGX", "TLGN"], "fleets": ["377/4"],
+                                               "flag_miles": flag})
+        assert marked(res) == n > 0
+        groups = {i.group.split(" - ")[0] for i in res.items}
+        assert groups == ({"MO"} if days == [0] else {"Week", "MO", "TO"})          # only the days ticked
+        assert not any("700/0" in i.label for i in res.items if "Mileage by Unit" in i.group)   # fleets ticked
+        assert any(i.state == ISSUE and "up by more than 2 miles" in i.status for i in res.items) == bool(flag)
+    plain = compute("sp_plans", files)                                                # nothing narrowed: as before
+    assert {i.group.split(" - ")[0] for i in plain.items} == {"Week", "MO", "TO"}
+    assert any("700/0" in i.label for i in plain.items if "Mileage by Unit" in i.group)
+
+
+# every comparison task on the other tabs has a Live View task (IMP-10); the others make or change a file, so
+# there is nothing to compare side by side, or (batch) compare whole folders, which Live View does not do
+_LIVE_TASK = {"compare": "cwn", "cumulative": "cwn_round", "berth_compare": "berthing", "berth_round": "berth_round",
+              "plans": "sp_plans", "packs": "sp_packs", "units": "units", "seats": "capacity", "section4": "s4check"}
+_NOT_LIVE = {"batch": "two folders of CWNs: compare a pair in Live View",
+             "work_berth": "makes a file", "add_others": "makes a file", "reorder": "makes a file",
+             "berth_make": "makes a file", "berth_blank": "makes a file", "station": "makes a file",
+             "create": "makes a file", "mileage": "makes a file"}
+
+
+def test_every_comparison_task_has_a_live_view_task():
+    """IMP-10: a task added to a tab must be given a Live View task (rstools.live.adapters.MODE_GROUPS) or be named
+    here with the reason it has none, so Live View cannot silently fall behind the reports."""
+    from cwn_compare.gui import STOCK_TASKS
+    from rstools.live.adapters import MODE_GROUPS
+    from rstools.statspack.gui_tab import TASK_GROUPS as STATS
+    from rstools.timetable.gui_tab import TASK_GROUPS as TIMING
+    live = {m for _g, tasks in MODE_GROUPS for m, _label in tasks}
+    tasks = [m for m, _l in STOCK_TASKS] + [m for _g, ts in STATS + TIMING for m, _l in ts]
+    for task in tasks:
+        assert task in _NOT_LIVE or _LIVE_TASK.get(task, task) in live, f"{task}: no Live View task"
+    assert set(_LIVE_TASK.values()) | {t for t in tasks if t not in _NOT_LIVE and t not in _LIVE_TASK} <= live
+
+
+def test_unticked_timing_rows_are_greyed_in_timetables():
+    """LOW-39: with timing differences unticked, a timetable train's time rows are greyed (as on train prints),
+    not coloured as changes."""
+    import test_timetable as tt
+    from rstools.live.adapters import compute
+    d = tempfile.mkdtemp()
+    g, n = tt._books(d)
+    res = compute("timetables", {"a": [g], "b": [n]}, timing=False)
+    by = {i.label.split()[0]: i for i in res.items}
+    assert by["1A03"].state == "same"
+    assert not [r for r in by["1A03"].rows if r.state == "changed"]
+    assert any(r.cells[4] == "Time mismatch" and r.state == "muted" for r in by["1A03"].rows)
+
+
+def test_live_step_in_check_by_eye_mode():
+    """MED-17 / TEST-32: Next and Previous visit every listed train when differences are not checked (PAIRED) or
+    the list shows trains with no differences; with differences checked they skip to the next difference."""
+    from rstools.live.model import step_target
+    keys = ["a", "b", "c", "d"]
+    diff = {"a": "same", "b": "changed", "c": "same", "d": "added"}
+    assert step_target(keys, diff, "b", 1) == "d" and step_target(keys, diff, "d", 1) == "b"
+    assert step_target(keys, diff, "b", -1) == "d"
+    assert step_target(keys, diff, "a", 1, every=True) == "b" and step_target(keys, diff, "b", 1, every=True) == "c"
+    paired = dict.fromkeys(keys, "paired")
+    assert step_target(keys, paired, "", 1) == "a" and step_target(keys, paired, "a", -1) == "d"
+    assert step_target(keys, dict.fromkeys(keys, "same"), "c", 1) == "d"       # 'Unchanged' filter
+    assert step_target([], {}, "", 1) is None
+
+
+def test_live_window_steps_by_eye_and_has_its_own_stop(tmp_path, monkeypatch):
+    """MED-17, MED-18, LOW-40, LOW-41, LOW-42: by eye, Next goes to every train; popped out, the window has a
+    status line, progress and Stop, Esc there stops a run, and F3 works; a run of an earlier task leaves the status
+    'Ready'; the detail columns follow the text size."""
+    from rstools.live.model import LiveItem, LiveResult, LiveRow
+    app = _live_app(tmp_path, monkeypatch)
+    try:
+        tab, win = app.live_tab, app.live_window
+        app.notebook.select(app.live_page)
+        rows = [LiveRow(["Time", "0500", "0500"], "same")]
+        items = [LiveItem(f"k{i}", "G", f"1A0{i}", "same", "No change", rows) for i in range(3)]
+        tab.check_var.set(False)
+        tab._loaded(tab.mode(), LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, {})
+        app.update()
+        tab.filter_box.set("All")
+        tab._fill_list()
+        app.update()
+        tab.listv.selection_set("k0")
+        tab.step(1)
+        assert tab.listv.selection() == ("k1",)
+        # the detail column widths follow A+ (LOW-41)
+        tab.listv.selection_set("k1")
+        app.update()
+        before = int(tab.detail.column("c0", "width"))
+        tab.set_zoom(4)
+        app.update()
+        assert int(tab.detail.column("c0", "width")) > before
+        tab.set_zoom(0)
+        assert win.pop_out()
+        app.update()
+        assert tab.pop_strip.winfo_ismapped() and tab.pop_stop.instate(["disabled"])
+        app.notebook.select(0)                                   # the main window shows another tab (LOW-42)
+        app.update()
+        tab._f3(1)
+        assert tab.listv.selection() == ("k2",)
+        tab.running = True                                       # Esc in the window stops a run (MED-18)
+        stopped = []
+        monkeypatch.setattr(tab, "stop_run", lambda *_a: stopped.append(1))
+        win._escape()
+        assert stopped
+        tab.running = False
+        tab.status.configure(text="Comparing...")
+        assert tab.pop_status.cget("text") == "Comparing..."
+        tab._loaded("prints" if tab.mode() != "prints" else "cwn", LiveResult("t", ["F"], []), False, {}, None, {})
+        assert tab.status.cget("text").startswith("Ready") and tab.pop_status.cget("text").startswith("Ready")
+        win.bring_back()
+        app.update()
+        assert not tab.pop_strip.winfo_ismapped()
+    finally:
+        app.destroy()
+
+
+def test_live_export_type_name_and_labels_and_repeated_keys(tmp_path):
+    """LOW-50: an export is Excel, PDF or Word whatever ending is typed, and never written over an existing file;
+    LOW-51: a paired train shows 'Paired (check by eye)'; LOW-53: two items with one key are both listed."""
+    import openpyxl
+    from rstools.live.export import export, export_path
+    from rstools.live.model import LiveItem, LiveResult, LiveRow, PAIRED
+    (tmp_path / "x.xlsx").write_bytes(b"keep")
+    assert export_path(str(tmp_path / "x.xlsx")) == str(tmp_path / "x (2).xlsx")
+    assert export_path(str(tmp_path / "x.csv")) == str(tmp_path / "x.csv.xlsx")
+    assert export_path(str(tmp_path / "y.PDF")) == str(tmp_path / "y.pdf")
+    assert (tmp_path / "x.xlsx").read_bytes() == b"keep"
+    rows = [LiveRow(["Time", "0500", "0500"])]
+    res = LiveResult("t", ["Field", "Original", "Updated"],
+                     [LiveItem("k", "G", "1A01", PAIRED, "Paired", rows),
+                      LiveItem("k", "G", "1A01", "same", "x", rows)])
+    assert [i.key for i in res.items] == ["k", "k#2"]
+    out = export_path(str(tmp_path / "e.xlsx"))
+    export(out, res, res.items, "All", "")
+    ws = openpyxl.load_workbook(out)["Trains Listed"]
+    assert ws.cell(2, 3).value == "Paired (check by eye)"

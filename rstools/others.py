@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 DAY = 86400
 WEEK = 7 * DAY
-EMPTY_CLASSES = "035"          # empty stock and light engines: working times shown 'HH+MM'
+EMPTY_CLASSES = "035"          # empty stock and light engines: working times shown 'HH+MM' (every tool)
 
 
 class OthersError(Exception):

@@ -1110,3 +1110,15 @@ def test_a_round_on_all_days_after_a_day_filtered_round_finds_no_false_new_train
     changes = read_meta_file(res2["cwn"])["changes"]
     assert not any(c["category"] == "NEW" for c in changes), [(c["category"], c["train"]) for c in changes]
     assert res2["carried"] == 1
+
+
+def test_one_empty_stock_rule_for_cwns_and_other_operators():
+    """LOW-15 (owner: classes 0, 3 and 5): a CWN and the other operators' trains use one empty-stock rule, so a
+    class 3 train's '+' time matches when other operators' trains are added (no duplicate)."""
+    from types import SimpleNamespace
+    from cwn_compare.model import is_ecs, time_text
+    from rstools import others as O
+    for d in "0123456789":
+        assert is_ecs(d + "Z01") == O.is_empty(SimpleNamespace(id=d + "Z01")) == (d in "035"), d
+    import datetime as dt
+    assert time_text(dt.time(5, 5), ecs=is_ecs("3Q01")) == "05+05"

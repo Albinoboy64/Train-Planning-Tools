@@ -104,8 +104,10 @@ def cell_text(v) -> str:
 
 
 def is_ecs(headcode_text: str) -> bool:
-    """Empty coaching stock / light moves (class 5 and 0 headcodes) use '+' times."""
-    return bool(headcode_text) and headcode_text[0] in "50"
+    """Empty coaching stock / light moves (class 0, 3 and 5 headcodes; the one rule, rstools.others) use '+'
+    times."""
+    from rstools.others import EMPTY_CLASSES
+    return bool(headcode_text) and headcode_text[0] in EMPTY_CLASSES
 
 
 def time_text(v, ecs: bool = False) -> str:

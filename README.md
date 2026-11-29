@@ -431,7 +431,7 @@ Choose the **Task** at the top (the list is grouped: *Timetable checks*, *Train 
 
 ## Live View
 
-The **Live View** tab shows any comparison in the app inside the window: CWNs, stats pack plans or files, GTR vs Network Rail timetables, train prints or an Attune list against a timetable, two sets of train prints or Attune lists, **two sets of Section 4 documents or TPRs**, the **Section 4 check** (watching the XML as you correct it), **two berthing charts**, a berthing chart filled from **two timetables** (as *Add changes to a chart* highlights them), the **unit reports of two plans**, the **capacity report of two plans** (for the group, corridor or stations and time window chosen on the Stats Pack tab) and **a new round** on an earlier comparison CWN (only what changed since that comparison).
+The **Live View** tab shows any comparison in the app inside the window: CWNs, stats pack plans or files, GTR vs Network Rail timetables, train prints or an Attune list against a timetable, two sets of train prints or Attune lists, **two sets of Section 4 documents or TPRs**, the **Section 4 check** (watching the XML as you correct it), **two berthing charts**, a berthing chart filled from **two timetables** (as *Add changes to a chart* highlights them), the **unit reports of two plans**, the **capacity report of two plans** (for the group, corridor or stations and time window chosen on the Stats Pack tab; the stats pack, unit report and capacity tasks use that tab's days, operators, fleets, unit reports and mileage flag too) and **a new round** on an earlier comparison CWN (only what changed since that comparison).
 
 1. Choose what to compare and the files (or drag them onto the tab), then press **Compare** (F5).
 2. Every train (or stats row) is listed on the left. *Show* filters it (differences only, all, changed, issues, added, removed / missing, unchanged, or updated by the last refresh) and *Find* searches it.
@@ -462,7 +462,7 @@ The **Live View** tab shows any comparison in the app inside the window: CWNs, s
 
 **Export...** saves the trains currently listed (with the filter and search applied) to Excel, PDF or Word: a *What Was Compared* sheet, a *Trains Listed* sheet (each train's result and differences in words) and a *Differences in Detail* sheet (each differing call or field, coloured as on screen).
 
-The Live View uses exactly the same reading and matching as the other tabs, so it always agrees with their reports. For CWNs it has the same day tickboxes (and the same *Ignore spacing* choice) as the Stock Tools tab. It never changes the files it compares: what it saves is your ticks (kept automatically in the data folder), progress files you save with **Save progress...**, and the lists you **Export...**.
+The Live View uses exactly the same reading and matching as the other tabs, so it always agrees with their reports. Every comparison task of the other tabs has a Live View task, except *Compare two folders of CWNs* (batch): compare a pair of its CWNs here. For CWNs it has the same day tickboxes (and the same *Ignore spacing* choice) as the Stock Tools tab. It never changes the files it compares: what it saves is your ticks (kept automatically in the data folder), progress files you save with **Save progress...**, and the lists you **Export...**.
 
 ### Track map view
 
@@ -508,6 +508,15 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.18** - Live View keeps your ticks safe and matches the Stats Pack reports
+* **Checking progress can no longer be lost or mixed up**: progress loaded from a file is saved only for its own comparison, never into the autosave of the comparison still on screen; *Load progress* waits until a run has finished; a tick made just before the task is changed is saved for the comparison it was made on; saves are written in order, so an older one never wins. A damaged progress file is refused with a plain message.
+* **Stats Pack tasks in Live View use the Stats Pack tab's choices**: its diagram days, operators, fleets, unit reports and *Flag mileage increases over*, so Live View marks the same differences as the report; flagged mileage rises are shown as issues. With one day ticked there are no week totals, as in the report.
+* **Next, Previous and F3** go through every train when differences are not being checked (checking by eye) or the list shows trains without differences (*Unchanged*, *Confirmed*...). F3 also works in the popped-out window when the main window shows another tab.
+* **The popped-out Live View has its own status line, progress bar and Stop**, and Esc there stops a run.
+* Unticked header and timing differences are greyed in timetable checks too; the detail columns follow A- / A+; the status no longer stays on *Comparing...* after the task is changed during a run.
+* **Export...** always saves an Excel, PDF or Word file (another ending typed becomes Excel) and never over an existing file; a paired train is listed as *Paired (check by eye)*.
+* **Fleet data**: `4 377DQ` is an electric unit (EMU), not diesel, so it is no longer in the Fuel Check (a copy still holding the shipped `D` is corrected). **Empty stock** is classes 0, 3 and 5 in every tool, so a class 3 train added from another operator's file is not listed twice.
 
 **3.42.17** - Stock Tools and berthing corrections
 * **A new round on platform workings** whose day tabs are named with the next week's dates (`MO 14-12-26` to `MO 21-12-26`) keeps every earlier round's highlights and report lines; they were all dropped. An earlier change whose tab is no longer in the updated file is now named in the log.

@@ -92,6 +92,28 @@ def is_mileage(header: str) -> bool:
     return "mile" in h or h.startswith("distance")
 
 
+def _keyed(t: Optional[Table], kc: List[int]) -> Dict[tuple, int]:
+    """{row key: row index}: a row's key columns, numbered when the same key comes again."""
+    out: Dict[tuple, int] = {}
+    seen: Dict[tuple, int] = defaultdict(int)
+    for i, r in enumerate(t.rows if t is not None else []):
+        k = tuple(_norm(r.cells[c]) if c < len(r.cells) else None for c in kc)
+        seen[k] += 1
+        out[k + (seen[k],)] = i
+    return out
+
+
+def match_rows(old: Optional[Table], new: Optional[Table]) -> List[Tuple[tuple, Optional[int], Optional[int]]]:
+    """[(key, old row, new row)] matched as the comparison matches them (the new table's order, then rows only in
+    the old one), for Live View to show the same pairs."""
+    ref = new if new is not None else old
+    if ref is None:
+        return []
+    kc = _key_cols(ref)
+    ko, kn = _keyed(old, kc), _keyed(new, kc)
+    return [(k, ko.get(k), i) for k, i in kn.items()] + [(k, i, None) for k, i in ko.items() if k not in kn]
+
+
 def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[float] = None):
     """Returns (marks for the new table, removed rows to append, list of Diff). With flag_over,
     mileage that goes up by more than that many miles (or a new row with more) is flagged."""
@@ -106,15 +128,7 @@ def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[f
         return " / ".join(str(_show(row.cells[c])) for c in kc
                           if c < len(row.cells) and row.cells[c] not in (None, ""))
 
-    def keyed(t: Table):
-        out: Dict[tuple, int] = {}
-        seen: Dict[tuple, int] = defaultdict(int)
-        for i, r in enumerate(t.rows):
-            k = tuple(_norm(r.cells[c]) if c < len(r.cells) else None for c in kc)
-            seen[k] += 1
-            out[k + (seen[k],)] = i
-        return out
-    ko, kn = keyed(old), keyed(new)
+    ko, kn = _keyed(old, kc), _keyed(new, kc)
     marks: Dict[Tuple[int, int], str] = {}
     diffs: List[Diff] = []
     removed: List[Row] = []
