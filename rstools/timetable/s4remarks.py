@@ -141,6 +141,8 @@ def parse_remarks(text: str) -> Remarks:
         for rm in re.finditer(rf"{_DATE}\s*(?:-|to)\s*{_DATE}", clause):
             g = rm.groups()
             rng = (_dmy(g[0], g[1], g[2]), _dmy(g[3], g[4], g[5]))
+            if not (_real(rng[0]) and _real(rng[1])):       # '23.30 to 01.30' is a time range, not dates
+                continue
             if re.search(r"\b(?:not|except|excluding)\b", low[:rm.start()]):
                 r.not_dates.append(rng[0])
                 r.not_dates.append(rng[1])
@@ -151,8 +153,11 @@ def parse_remarks(text: str) -> Remarks:
             for dm2 in re.finditer(_DATE, clause):
                 if any(a <= dm2.start() < b for a, b in spans):
                     continue
-                if not r.not_dates or _dmy(*dm2.groups()) not in r.not_dates:
-                    r.not_dates.append(_dmy(*dm2.groups()))
+                one = _dmy(*dm2.groups())
+                if not _real(one):                          # 'Not before 23.30' is a time, not a date
+                    continue
+                if not r.not_dates or one not in r.not_dates:
+                    r.not_dates.append(one)
     r.except_trains = list(dict.fromkeys(r.except_trains))
     r.understood = bool(r.except_types or r.only_types or r.except_trains or r.after_train or r.until_train
                         or r.not_dates or r.date_ranges or r.weeks or r.depot_access or r.lines_open
@@ -167,6 +172,16 @@ def _dmy(d: str, m: str, y: Optional[str]) -> Tuple[int, int, Optional[int]]:
     if year is not None and year < 100:
         year += 2000
     return int(d), int(m), year
+
+
+def _real(dmy: Tuple[int, int, Optional[int]]) -> bool:
+    """A day and month that can be a date (a time such as '23.30' cannot)."""
+    d, m, y = dmy
+    try:
+        date(y or 2000, m, d)                       # 2000 is a leap year, so 29/02 counts
+    except ValueError:
+        return False
+    return True
 
 
 def train_type(headcode: str) -> str:
@@ -288,18 +303,36 @@ def _resolve(dmy: Tuple[int, int, Optional[int]], near: Optional[date]) -> Optio
     return None
 
 
+def _spans(lo, hi, a: Optional[date], b: Optional[date]) -> List[Tuple[date, date]]:
+    """Every reading of a date range in the years around the train's dates (one reading when both ends have a
+    year)."""
+    if not a:
+        return []
+    years = sorted({a.year - 1, a.year, a.year + 1} | ({b.year} if b else set()))
+    out = []
+    for yy in ([lo[2]] if lo[2] and hi[2] else years):
+        d1, d2 = _resolve((lo[0], lo[1], lo[2] or yy), None), _resolve((hi[0], hi[1], hi[2] or yy), None)
+        if d1 and d2 and d2 < d1 and not hi[2]:
+            d2 = _resolve((hi[0], hi[1], d2.year + 1), None)
+        if d1 and d2:
+            out.append((d1, d2))
+    return out
+
+
 def _date_outcome(rules: Remarks, t: TrainView) -> Optional[Tuple[str, str]]:
     """Dates in the remarks against the train's own dates: exempt only when every date it runs is excluded."""
     a, b = t.valid_from, t.valid_until
     if rules.date_ranges:
-        hits = []
+        hits, spans = [], []
         for lo, hi in rules.date_ranges:
             d1, d2 = _resolve(lo, a), _resolve(hi, a)
             if d1 and d2 and d2 < d1:
                 d2 = d2.replace(year=d2.year + 1)
             if d1 and d2:
                 hits.append((d1, d2))
-        if hits and a and b and not any(d1 <= b and d2 >= a for d1, d2 in hits):
+                spans += _spans(lo, hi, a, b) or [(d1, d2)]
+        # a range without a year may fall in any year the train runs ('01/01 to 31/01' for a train from 13/12)
+        if hits and a and b and not any(d1 <= b and d2 >= a for d1, d2 in spans):
             return EXEMPT, ("Possession only " + ", ".join(f"{d1:%d/%m} to {d2:%d/%m}" for d1, d2 in hits)
                             + f": the train runs {a:%d/%m/%Y} to {b:%d/%m/%Y}")
         if hits:

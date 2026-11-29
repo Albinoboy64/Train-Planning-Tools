@@ -41,6 +41,11 @@ def _secs(text: str) -> Optional[int]:
     return s + 30 if t[4:5] == "H" else s
 
 
+def _pub(text: str) -> Optional[int]:
+    """A public (passenger) time: like _secs, but '0000' means "no public time" in CIF (a working-only call)."""
+    return None if text.strip() == "0000" else _secs(text)
+
+
 def _date(text: str) -> str:
     """'261213' (yymmdd) as '2026-12-13'; '' if not a date."""
     t = text.strip()
@@ -133,19 +138,21 @@ def _read_records(path: str, head: str, lines):
         elif cur is not None and rec in ("LO", "LI", "LT"):
             tip = line[2:9].strip()
             if rec == "LO":
-                raw.append([tip, None, None, _secs(line[10:15]), _secs(line[15:19]), line[19:22].strip(), True,
-                            True])
+                pub_dep = _pub(line[15:19])
+                raw.append([tip, None, None, _secs(line[10:15]), pub_dep, line[19:22].strip(), True,
+                            pub_dep is not None or not line[15:19].strip()])
             elif rec == "LT":
-                raw.append([tip, _secs(line[10:15]), _secs(line[15:19]), None, None, line[19:22].strip(), True,
-                            True])
+                pub_arr = _pub(line[15:19])
+                raw.append([tip, _secs(line[10:15]), pub_arr, None, None, line[19:22].strip(), True,
+                            pub_arr is not None or not line[15:19].strip()])
             else:
                 passing = _secs(line[20:25])
                 if passing is not None:
                     raw.append([tip, None, None, passing, None, line[33:36].strip(), False, False])
                 else:
-                    pub = _secs(line[25:29]) is not None or _secs(line[29:33]) is not None
-                    raw.append([tip, _secs(line[10:15]), _secs(line[25:29]), _secs(line[15:20]), _secs(line[29:33]),
-                                line[33:36].strip(), True, pub])
+                    pub_arr, pub_dep = _pub(line[25:29]), _pub(line[29:33])
+                    raw.append([tip, _secs(line[10:15]), pub_arr, _secs(line[15:20]), pub_dep,
+                                line[33:36].strip(), True, pub_arr is not None or pub_dep is not None])
         elif rec == "ZZ":
             finish()
     finish()

@@ -509,6 +509,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.15** - Timing Tools report more of the real differences
+* **Section 4 and TPR comparisons** now report half-minute changes (`2` to `2½`), signed margins (`+1`), changed clock-time ranges (`23.30-06.00` to `23.45-06.00`, `2030-0600` to `2045-0600`) and numbers that run together or apart (`Platform 1, 2` to `Platform 12`). Real dates and year spans (`2026/27`) are still ignored. Expect more items marked *changed*.
+* **Section 4 remark dates without a year** are tried in every year the train runs, so a January-only possession is no longer marked *Exempt* for a train that starts in December. A time in a remark (`Not before 23.30`) is no longer read as a date.
+* **Section 4 possessions longer than 48 hours** (`0100 Sat to 0500 Mon`) are checked; one that would run most of a week is listed in the warnings instead of being dropped without a word.
+* **Other operators' CIF files**: a public time of `0000` means "no public time", so working-only calls are no longer counted as passenger stops and later times no longer jump by a day.
+* **Timetable checks**: Great Northern (GN) trains are compared with the other GTR operators', and a check where every reference train is another operator's says so. Every *X* day code now means "Monday to Saturday except" (`MX` runs Tuesday to Saturday), and *Daily* is read. A control character in a warning no longer stops the report being saved.
+
 **3.42.14** - Bognor Regis and the other Sussex pages read correctly
 * The yellow *No TCODS* bars of the Sussex diagrams are no longer read as lines of track (they were drawn as extra running lines and trains were placed on them).
 * A signal box drawn as four sidings is no longer read as sidings.

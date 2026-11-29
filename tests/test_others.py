@@ -311,3 +311,21 @@ def test_links_follow_their_rows_when_other_operators_trains_are_added(home):
     assert now > last                                       # trains were added above it
     assert ws.cell(now, 1).hyperlink is not None and ws.cell(now, 1).hyperlink.location == "'BTN'!A3"
     assert out["BTN"]["A3"].hyperlink.location == f"'VIC'!A{now}"
+
+
+def test_cif_public_time_0000_means_no_public_time(tmp_path):
+    """TEST-11 (HIGH-01): '0000' in a CIF public column is "no public time" (a working-only call), not midnight,
+    so the times stay within one day and the call is not a passenger stop."""
+    from others_fixture import _rec, make_cif
+    from rstools.timetable.cif import read_plan
+    ecs = [_rec("BSNY20001261213270515" + "1111100" + " POO" + "5T50"),
+           _rec("BX" + "    " + "     " + "SE"),
+           _rec("LO" + "BROMLYS ".ljust(8) + "0700 " + "0000" + "1  "),
+           _rec("LI" + "HERNEHL ".ljust(8) + "0730 " + "0731 " + "     " + "0000" + "0000" + "2  "),
+           _rec("LT" + "VICTRIC ".ljust(8) + "0800 " + "0000" + "3  ")]
+    plan = read_plan(make_cif(str(tmp_path / "ecs.cif"), [ecs]))
+    calls = plan.trains["5T50"][0].calls
+    assert [(c.arr, c.dep) for c in calls] == [(None, 7 * 3600), (7 * 3600 + 1800, 7 * 3600 + 1860),
+                                                (8 * 3600, None)]
+    assert all(c.arr_pub is None and c.dep_pub is None for c in calls)
+    assert not any(c.passenger for c in calls) and all(c.stops for c in calls)

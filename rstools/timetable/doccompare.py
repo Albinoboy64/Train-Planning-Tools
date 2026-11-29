@@ -17,10 +17,23 @@ CHANGED, ADDED, REMOVED, SAME = "changed", "added", "removed", "same"
 
 
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
-_DATE = re.compile(rf"\b\d{{1,2}}\s*[/.\-]\s*\d{{1,2}}\s*[/.\-]\s*\d{{2,4}}\b"
+_DAY, _MON = r"(?:0?[1-9]|[12]\d|3[01])", r"(?:0?[1-9]|1[0-2])"
+# A numeric date must be a real day and month ('23.30-06.00' is a time range, not a date): '/' or '-' between its
+# parts, or '.' only with a four-digit year. A year span is 'yyyy/yy' or 'yyyy-yy' for the next year only, so a
+# time range such as '2030-0600' is never taken for one.
+_DATE = re.compile(rf"\b{_DAY}\s*(?P<sep>[/\-])\s*{_MON}\s*(?P=sep)\s*(?:\d{{4}}|\d{{2}})\b"
+                   rf"|\b{_DAY}\s*\.\s*{_MON}\s*\.\s*\d{{4}}\b"
                    rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}(?:\s*,?\s*\d{{4}})?"
                    rf"|\b{_MONTH}\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?\d{{4}}\b"
-                   rf"|\b20\d\d\s*[/-]\s*\d{{2,4}}\b", re.I)
+                   rf"|\b20(?P<y1>\d\d)\s*[/-]\s*(?:20)?(?P<y2>\d\d)\b", re.I)
+
+
+def _blank_date(m: "re.Match[str]") -> str:
+    if m.group("y1") is not None and (int(m.group("y1")) + 1) % 100 != int(m.group("y2")):
+        return m.group(0)                       # '2030-0600' / '2030-45': numbers, not a year span
+    return " "
+
+
 _WORDS = {"junction": "jn", "jcn": "jn", "jct": "jn", "street": "st", "road": "rd", "station": "stn", "sta": "stn",
           "approx": "approximately", "no": "no"}
 
@@ -28,9 +41,14 @@ _WORDS = {"junction": "jn", "jcn": "jn", "jct": "jn", "street": "st", "road": "r
 def content_tokens(text: str) -> List[str]:
     """The words of a text as compared between two issues: dates blanked out (a new issue's dates always move),
     case, punctuation and spacing ignored, and common abbreviations unified."""
-    t = _DATE.sub(" ", (text or "").replace("&", " and "))
+    t = _DATE.sub(_blank_date, (text or "").replace("&", " and "))
     t = norm(t).lower()
-    return [_WORDS.get(w, w) for w in re.findall(r"[a-z0-9]+", t)]
+    # '½' belongs to its number ('2½' is not '2') and a sign to the number it starts ('+1' is not '1')
+    return [_WORDS.get(w, w) for w in re.findall(r"(?<![a-z0-9½])[+-](?=\d|½)|[a-z0-9]+½?|½", t)]
+
+
+def _numeric(token: str) -> bool:
+    return any(ch.isdigit() or ch in "½+-" for ch in token)
 
 
 def content_key(text: str) -> str:
@@ -41,14 +59,16 @@ def same_text(a: str, b: str) -> bool:
     """True when two texts say the same thing: equal as content_tokens, or differing only by a spelling slip in a
     word (never in a number: times, section numbers, platforms and line numbers must match exactly)."""
     ta, tb = content_tokens(a), content_tokens(b)
-    if ta == tb or "".join(ta) == "".join(tb):
+    if ta == tb:
         return True
+    if "".join(ta) == "".join(tb):              # 'Ju ne' / 'June', but never '1 2' / '12'
+        return [x for x in ta if _numeric(x)] == [y for y in tb if _numeric(y)]
     if len(ta) != len(tb):
         return False
     for x, y in zip(ta, tb):
         if x == y:
             continue
-        if any(ch.isdigit() for ch in x + y) or len(x) < 4 or len(y) < 4:
+        if _numeric(x) or _numeric(y) or len(x) < 4 or len(y) < 4:
             return False
         if difflib.SequenceMatcher(None, x, y).ratio() < 0.85:
             return False

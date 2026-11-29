@@ -170,7 +170,7 @@ def build_workbook(cmp: Comparison):
     notes += list(cmp.warnings)
     ws.cell(len(rows) + 3, 1, "Notes").font = Font(bold=True)
     for n, text in enumerate(notes, start=len(rows) + 4):
-        ws.cell(n, 1, text).alignment = Alignment(vertical="top")
+        ws.cell(n, 1, clean_cell(text)).alignment = Alignment(vertical="top")     # notes quote the input files
     # print settings: landscape, fit to one page wide, heading row on every page
     for ws in wb.worksheets:
         ws.page_setup.orientation = "landscape"

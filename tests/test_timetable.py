@@ -1402,3 +1402,87 @@ def test_learnt_location_codes_keep_commas_and_are_added_once(tmp_path, monkeypa
     assert table["ZZTEST1"] == "Somewhere, Sidings" and table["ZZTEST2"] == "X"
     with open(path, encoding="utf-8") as fh:
         assert fh.read().count("ZZTEST1") == 1
+
+
+def test_document_text_keeps_half_minutes_times_and_number_boundaries():
+    """TEST-12 (HIGH-02, HIGH-03, MED-02): half minutes, signs, clock-time ranges and the spacing of numbers count
+    in a Section 4 / TPR comparison; real dates and year spans are still ignored."""
+    from rstools.timetable.doccompare import CHANGED, SAME, DocItem, same_text
+    for a, b in [("2", "2½"), ("½", ""), ("1 2", "12"), ("Platform 1, 2", "Platform 12"),
+                 ("23.30-06.00", "23.45-06.00"), ("2030-0600", "2045-0600"), ("+1", "1"), ("SRT 3", "SRT 3½")]:
+        assert not same_text(a, b), (a, b)
+    for a, b in [("Ju ne", "June"), ("Valid 12.12.2026", "Valid 13.12.2027"), ("TT 2026/27", "TT 2027/28"),
+                 ("TT 2026-27", "TT 2027-28"), ("Headway 2½", "headway  2½"), ("From 01-02-2026", "From 03-04-2027")]:
+        assert same_text(a, b), (a, b)
+    item = DocItem("T|1", "Headways", "Alpha", fields=[("Headway", "3", "3½"), ("Notes", "Up Fast", "up fast")])
+    item.status = CHANGED if item.changes else SAME
+    assert item.status == CHANGED and item.changes == [("Headway", "3", "3½")]
+
+
+def test_section4_yearless_remark_dates_and_times_in_remarks():
+    """TEST-13 (HIGH-04, LOW-68): a January-only possession is a clash for a train from December to May, and a
+    time in a remark ('Not before 23.30') is not read as a date."""
+    from rstools.timetable import s4remarks as R
+    t = R.TrainView("1A01", [], dt.date(2026, 12, 13), dt.date(2027, 5, 15), 0, lambda hc: None)
+    rules = R.parse_remarks("Possession only 01/01 to 31/01")
+    assert R._date_outcome(rules, t)[0] == R.CHECK                     # not 'exempt': it runs in January 2027
+    june = R.parse_remarks("Possession only 20/06 to 30/06")
+    assert R._date_outcome(june, t)[0] == R.EXEMPT                # June: the train never runs then
+    timed = R.parse_remarks("Not before 23.30")
+    assert timed.not_dates == [] and timed.date_ranges == []
+    assert R.parse_remarks("Not 24.12").not_dates == [(24, 12, None)]
+    assert R.parse_remarks("Not 23.30 to 01.30").date_ranges == [] and \
+        R.parse_remarks("Not 23.30 to 01.30").not_dates == []
+
+
+def test_section4_window_over_48_hours_is_read(tmp_path):
+    """TEST-14 (MED-03): '0100 Sat to 0500 Mon' is one window of 52 hours; a window that would last most of a week
+    is left out but named in `skipped` (the reader turns it into a warning)."""
+    from rstools.timetable.section4 import WEEK, parse_windows
+    skipped: list = []
+    (w,) = parse_windows("0100 Sat to 0500 Mon", skipped)
+    assert w.end - w.start == 52 * 60 and w.start == 5 * 1440 + 60 and w.end == WEEK + 300 and skipped == []
+    assert parse_windows("0500 Fri to 0100 Wed", skipped) == [] and skipped == ["0500 Fri to 0100 Wed"]
+    assert [(x.start, x.end) for x in parse_windows("2350 Sat to 0750 Sun")] == [(5 * 1440 + 1430, 6 * 1440 + 470)]
+
+
+def test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns():
+    """MED-01: a GN train is checked like the other GTR operators', and a comparison where every reference train
+    belongs to another operator says so instead of reporting 'No differences'."""
+    from rstools.timetable.compare import compare_timetables
+    from rstools.timetable.parse import Event, Timetable, TTrain
+
+    def tt(dep, op):
+        ev = [Event("kings cross", "Kings Cross", "dep", dep, dep), Event("stevenage", "Stevenage", "arr", "0700",
+                                                                          "0700")]
+        t = TTrain("OUT SX", "1P01", "1P01", op, "SX", "", 0, ev, "Kings Cross", "Stevenage")
+        return Timetable("x", "", {"OUT SX": [t]}, {"OUT SX": [("kings cross", "dep"), ("stevenage", "arr")]}, [])
+
+    cmp = compare_timetables(tt("0630", "GN"), tt("0635", "GN"))
+    assert "GN" in cmp.operators
+    assert [(i.nr_time, i.gtr_time) for r in cmp.sections for m in r.matches for i in m.issues] == [("0635", "0630")]
+    cmp = compare_timetables(tt("0630", "XC"), tt("0635", "XC"), operators={"SN"})
+    assert any("outside SN" in w and "none was compared" in w for w in cmp.warnings)
+
+
+def test_x_day_codes_follow_one_rule_and_daily_is_read():
+    """LOW-67: every 'X' code is Monday-Saturday except those days ('MX' like 'ThX'), and 'Daily' is a day code."""
+    from rstools.timetable.compare import parse_days
+    assert parse_days("MX") == {1, 2, 3, 4, 5} and parse_days("FX") == {0, 1, 2, 3, 5}
+    assert parse_days("ThX") == {0, 1, 2, 4, 5} and parse_days("MSX") == {1, 2, 3, 4}
+    assert parse_days("Daily") == set(range(7))
+
+
+def test_timetable_report_notes_with_control_characters_save(tmp_path):
+    """LOW-66: a warning quoting a control character from an input file does not stop the report being saved."""
+    from rstools.timetable.compare import compare_timetables
+    from rstools.timetable.output import build_workbook
+    from rstools.timetable.parse import Event, Timetable, TTrain
+    ev = [Event("brighton", "Brighton", "dep", "0600", "0600"), Event("hove", "Hove", "arr", "0610", "0610")]
+    t = TTrain("OUT SX", "1A01", "1A01", "SN", "SX", "", 0, ev, "Brighton", "Hove")
+    tt = Timetable("x", "", {"OUT SX": [t]}, {"OUT SX": [("brighton", "dep"), ("hove", "arr")]}, ["Bad\x07 cell"])
+    wb = build_workbook(compare_timetables(tt, tt))
+    out = tmp_path / "r.xlsx"
+    wb.save(out)
+    assert out.stat().st_size > 0
+    assert any(c.value == "Bad cell" for ws in wb.worksheets for row in ws.iter_rows() for c in row)

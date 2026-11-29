@@ -22,7 +22,7 @@ from typing import Dict, List, Optional, Set, Tuple
 from .parse import SECTIONS, Event, Timetable, TTrain
 
 CONFIDENT, POSSIBLE = 80.0, 50.0
-GTR_OPERATORS = frozenset({"SN", "TL", "GX"})
+GTR_OPERATORS = frozenset({"SN", "TL", "GX", "GN"})
 STATUS_CONFIDENT = "Confident match"
 STATUS_UNAMBIGUOUS = "Confident match (unambiguous)"
 STATUS_REVIEW = "Possible match - review"
@@ -36,9 +36,11 @@ OTHERS_MATCH = "All other times present in both timetables match"
 
 _DAYSETS = {
     "SX": {0, 1, 2, 3, 4}, "MF": {0, 1, 2, 3, 4}, "SO": {5}, "SM": {5}, "SU": {6}, "SUO": {6}, "SUN": {6},
-    "MO": {0}, "TO": {1}, "WO": {2}, "THO": {3}, "FO": {4}, "MX": {1, 2, 3, 4}, "MSX": {1, 2, 3, 4},
-    "FX": {0, 1, 2, 3}, "FSX": {0, 1, 2, 3}, "MFO": {0, 4}, "TTHO": {1, 3}, "TWTHO": {1, 2, 3},
+    "MO": {0}, "TO": {1}, "WO": {2}, "THO": {3}, "FO": {4}, "MSX": {1, 2, 3, 4},
+    "FSX": {0, 1, 2, 3}, "MFO": {0, 4}, "TTHO": {1, 3}, "TWTHO": {1, 2, 3}, "DAILY": {0, 1, 2, 3, 4, 5, 6},
 }
+# Every other 'X' code ('MX', 'FX', 'ThX', 'WFX') means Monday-Saturday except those days (rstools.days), so 'MX'
+# runs Tuesday to Saturday like 'ThX' runs Monday to Wednesday, Friday and Saturday.
 
 
 _DAY_LETTERS = (("TH", 3), ("SU", 6), ("M", 0), ("T", 1), ("W", 2), ("F", 4), ("S", 5))
@@ -173,6 +175,9 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
         results.append(_compare_section(sec, g_trains, n_trains, ops, gtr.locations.get(sec, [])))
     if neither:
         warnings.append(f"Not in either file, so not assessed: {', '.join(neither)}.")
+    if any(r.out_of_scope for r in results) and not any(r.nr_trains for r in results):
+        warnings.append(f"Every {base_label} train is run by an operator outside {', '.join(sorted(ops))}, so none "
+                        "was compared. Check that the two files are for the same operator.")
     return Comparison(nr, gtr, ops, results, warnings, base_label, other_label)
 
 

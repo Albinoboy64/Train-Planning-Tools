@@ -1,6 +1,6 @@
 # AUDIT — Train Planning Tools
 
-Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
+Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
 
 ## 0. Scope, method & baseline
 
@@ -310,28 +310,32 @@ The highest risk is **silently wrong planning output**, which the High entries b
 
 ### 2.2 High
 
-#### HIGH-01 — CIF public time `0000` is read as midnight, so every later time shifts by whole days *(Repro)*
+#### HIGH-01 — [DONE] CIF public time `0000` is read as midnight, so every later time shifts by whole days *(Repro)*
+- **Done (3.42.15):** `cif._pub` reads a `0000` public time as none and `passenger` follows it; covered by `tests/test_others.py::test_cif_public_time_0000_means_no_public_time`.
 - **Where:** `rstools/timetable/cif.py:35-41` (`_secs`); `rstools/timetable/cif.py:136-148` (LO/LT/LI public columns); `rstools/timetable/cif.py:100` (`_unroll`). Consumers: `rstools/stationbook.py:140-145`, `rstools/berthing/others.py`, `cwn_compare/other_trains.py`, through `rstools/others.py`.
 - **Root cause:** in the CIF spec, a public time of `0000` means "no public time" (working-only stop). `_secs("0000")` returns 0, so the call is marked `passenger=True`. `rstools/clock.py` `unroll` then sees a time more than 6 h earlier than the previous one and adds 24 h. In the probe, an 08:00 arrival became 56:00.
 - **Impact:** wrong times and wrong passenger flags in other operators' trains, in station books, berthing "other operators" and the platform-workings additions.
 - **Fix:** add a `_pub()` helper that returns `None` for `"0000"` or blank, used for the public columns only, and derive `passenger` from it. Working times are unchanged.
 - **Regression risk:** Low. The synthetic CIF in `tests/others_fixture.py:33` uses blank public times, so tests need a new fixture.
 
-#### HIGH-02 — Section 4 / TPR document comparison ignores `½` (and `+`/`-`), so half-minute changes are never reported *(Repro)*
+#### HIGH-02 — [DONE] Section 4 / TPR document comparison ignores `½` (and `+`/`-`), so half-minute changes are never reported *(Repro)*
+- **Done (3.42.15):** `content_tokens` keeps `½` with its number and a leading sign; covered by `tests/test_timetable.py::test_document_text_keeps_half_minutes_times_and_number_boundaries`.
 - **Where:** `rstools/timetable/doccompare.py:28-55` (`content_tokens` keeps only `[a-z0-9]+`; `same_text`); `rstools/timetable/doccompare.py:93`; also `rstools/timetable/tprcompare.py:94-95,159` and `rstools/timetable/s4compare.py:108`.
 - **Root cause:** the tokeniser drops `½`, so `same_text('2','2½')` is True and `DocItem(fields=[('Headway','2','2½')]).changes == []`.
 - **Impact:** changes to TPR headways, SRTs and margins (mostly half-minute values) are reported "same" and never highlighted in the PDFs.
 - **Fix:** keep `½` and digit-adjacent `+`/`-` inside number tokens, e.g. `r"[a-z]+|\d+(?:½)?|½|[+-](?=\d)"`; any token with a digit or `½` must match exactly.
 - **Regression risk:** Low–Medium. More real differences surface, so update `tests/test_timetable.py:1000-1009`.
 
-#### HIGH-03 — The "ignore dates" regex also eats clock-time ranges, hiding time changes *(Repro)*
+#### HIGH-03 — [DONE] The "ignore dates" regex also eats clock-time ranges, hiding time changes *(Repro)*
+- **Done (3.42.15):** `_DATE` needs a real day and month, `.` only with a four-digit year, and a year span only for the next year; same test as HIGH-02.
 - **Where:** `rstools/timetable/doccompare.py:20-23` (`_DATE` alternatives 1 and 4), used at `rstools/timetable/doccompare.py:31`.
 - **Root cause:** `\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}` matches `23.30-06` in `23.30-06.00`, and `\b20\d\d\s*[/-]\s*\d{2,4}\b` matches `2030-0600`.
 - **Impact:** "23.30-06.00" vs "23.45-06.00" and "2030-0600" vs "2045-0600" compare equal, in Section 4 remarks and notes and every TPR paragraph and cell. The docstring at `rstools/timetable/doccompare.py:41-42` promises times must match exactly.
 - **Fix:** require a real date (day 1–31, month 1–12, `/` separator, or `.` only with a 4-digit year). Restrict the year-span alternative to `20\d\d/\d{2}\b`.
 - **Regression risk:** Medium. Keep the existing date-move tests.
 
-#### HIGH-04 — Section 4 remark dates without a year are resolved in the wrong year, turning a real clash into "Exempt" *(Repro)*
+#### HIGH-04 — [DONE] Section 4 remark dates without a year are resolved in the wrong year, turning a real clash into "Exempt" *(Repro)*
+- **Done (3.42.15):** `_spans` tries the range in each year around the train's dates and exempts only if none overlaps; covered by `tests/test_timetable.py::test_section4_yearless_remark_dates_and_times_in_remarks`.
 - **Where:** `rstools/timetable/s4remarks.py:280-288` (`_resolve` tries `near.year` first); `rstools/timetable/s4remarks.py:296-304` (`_date_outcome`).
 - **Root cause:** with a December timetable start, "Possession only 01/01 to 31/01" is placed in January of the start year, before the train runs. The probe train ran 13/12/2026–15/05/2027 and got a verdict of `exempt`.
 - **Impact:** a real possession clash moves silently to the Exempt sheet.
@@ -368,19 +372,22 @@ The highest risk is **silently wrong planning output**, which the High entries b
 
 ### 2.3 Medium
 
-#### MED-01 — Great Northern trains are always "out of scope" in timetable checks *(Repro)*
+#### MED-01 — [DONE] Great Northern trains are always "out of scope" in timetable checks *(Repro)*
+- **Done (3.42.15):** `GN` added to `GTR_OPERATORS`, with a warning when every reference train is out of scope; covered by `tests/test_timetable.py::test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns`.
 - **Where:** `rstools/timetable/compare.py:25` (`GTR_OPERATORS = {SN, TL, GX}`); `rstools/timetable/compare.py:159-161,183-185`; GN is produced at `rstools/timetable/attune_print.py:43` and `rstools/timetable/base.py:158`.
 - **Root cause and impact:** a GN print train 5 minutes different from the GN timetable is counted out of scope, so the Summary says "No differences".
 - **Fix:** add `GN` to the GTR operators (or derive the scope from the base file), and warn when every base train is out of scope.
 - **Regression risk:** Low–Medium.
 
-#### MED-02 — `same_text` treats "1 2" and "12" as equal *(Repro)*
+#### MED-02 — [DONE] `same_text` treats "1 2" and "12" as equal *(Repro)*
+- **Done (3.42.15):** the joined comparison is allowed only when the number tokens match; same test as HIGH-02.
 - **Where:** `rstools/timetable/doccompare.py:44` (`"".join(ta) == "".join(tb)`).
 - **Impact:** platform, line and section-number changes such as "Platform 1, 2" vs "Platform 12" are hidden.
 - **Fix:** allow the joined comparison only when every differing token is alphabetic, e.g. "Ju ne" vs "June".
 - **Regression risk:** Low.
 
-#### MED-03 — Section 4 possession windows longer than 48 hours are dropped without a warning *(Repro)*
+#### MED-03 — [DONE] Section 4 possession windows longer than 48 hours are dropped without a warning *(Repro)*
+- **Done (3.42.15):** a window into the next week always adds `WEEK`, and one over `MAX_WINDOW` (4 days) becomes a reader warning; covered by `tests/test_timetable.py::test_section4_window_over_48_hours_is_read`.
 - **Where:** `rstools/timetable/section4.py:150-153`; consequence at `rstools/timetable/section4.py:447-449`.
 - **Impact:** `parse_windows("0100 Sat to 0500 Mon")` returns `[]`, so the whole possession is neither checked nor compared. Whether the 2027 EAS has such windows is unverified.
 - **Fix:** when the end day differs from the start day and `end <= start`, always add `WEEK`. Cap at about 4 days, with a warning instead of a silent skip.
@@ -633,9 +640,9 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 #### Timing Tools
 | ID | Defect & where | Fix | Risk |
 |---|---|---|---|
-| LOW-66 | A control character in a warning crashes the timetable report save. `rstools/timetable/output.py:48,96,172-173` | `clean_cell` | None |
-| LOW-67 | "X" day codes are inconsistent (MX/FX weekdays only; ThX/WX/TX include Saturday); "Daily" is unreadable. `rstools/timetable/compare.py:37-65`, `rstools/timetable/base.py:251` | One rule; add DAILY | Low |
-| LOW-68 | Times in remarks are read as dates ("Not before 23.30"). `rstools/timetable/s4remarks.py:32,149-155,308-313` | Validate day and month; fall back to CHECK | Low |
+| LOW-66 | [DONE] 3.42.15: the Summary notes pass through `clean_cell`; `test_timetable_report_notes_with_control_characters_save`. A control character in a warning crashes the timetable report save. `rstools/timetable/output.py:48,96,172-173` | `clean_cell` | None |
+| LOW-67 | [DONE] 3.42.15: `MX`/`FX` follow the Mon–Sat-except rule and `DAILY` is read; `test_x_day_codes_follow_one_rule_and_daily_is_read`. "X" day codes are inconsistent (MX/FX weekdays only; ThX/WX/TX include Saturday); "Daily" is unreadable. `rstools/timetable/compare.py:37-65`, `rstools/timetable/base.py:251` | One rule; add DAILY | Low |
+| LOW-68 | [DONE] 3.42.15: `_real` drops impossible day/month pairs, so the remark falls back to CHECK; `test_section4_yearless_remark_dates_and_times_in_remarks`. Times in remarks are read as dates ("Not before 23.30"). `rstools/timetable/s4remarks.py:32,149-155,308-313` | Validate day and month; fall back to CHECK | Low |
 | LOW-69 | Train list CSVs: comma only, no UTF-16. `rstools/timetable/trainlist.py:113-125` | BOM detection plus `csv.Sniffer` | Low |
 | LOW-70 | Damaged or space-padded VPT numerics raise a bare ValueError. `rstools/timetable/vpt.py:130-137,173-181,195,221` | A `_num()` helper raising `PrintError` | Low |
 | LOW-71 | Five built-in Section 4 rows have garbled "night" values. `rstools/timetable/section4.py:454-464`, `rstools/timetable/section4_builtin.json.gz` | Tolerant match, then rebuild with `python -m rstools.rules` | Low |
@@ -837,10 +844,10 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 ### 4.2 Domain logic regressions
 | ID | Test | Assertion | Closes |
 |---|---|---|---|
-| TEST-11 | CIF with `0000` public times on LO/LI/LT | Times monotonic within one day; `passenger` False | HIGH-01 |
-| TEST-12 | `same_text` / `DocItem.changes` table | "2" vs "2½", "½" vs "", "1 2" vs "12", "23.30-06.00" vs "23.45-06.00", "2030-0600" vs "2045-0600" all differ; a TPR cell "3" → "3½" is CHANGED | HIGH-02, HIGH-03, MED-02 |
-| TEST-13 | `s4remarks._date_outcome` with a December-start train and a January-only range; "Not before 23.30" | Clash stands / CHECK | HIGH-04, LOW-68 |
-| TEST-14 | `parse_windows("0100 Sat to 0500 Mon")` | One window of about 52 h | MED-03 |
+| TEST-11 | [DONE] `tests/test_others.py::test_cif_public_time_0000_means_no_public_time`. CIF with `0000` public times on LO/LI/LT | Times monotonic within one day; `passenger` False | HIGH-01 |
+| TEST-12 | [DONE] `tests/test_timetable.py::test_document_text_keeps_half_minutes_times_and_number_boundaries`. `same_text` / `DocItem.changes` table | "2" vs "2½", "½" vs "", "1 2" vs "12", "23.30-06.00" vs "23.45-06.00", "2030-0600" vs "2045-0600" all differ; a TPR cell "3" → "3½" is CHANGED | HIGH-02, HIGH-03, MED-02 |
+| TEST-13 | [DONE] `tests/test_timetable.py::test_section4_yearless_remark_dates_and_times_in_remarks`. `s4remarks._date_outcome` with a December-start train and a January-only range; "Not before 23.30" | Clash stands / CHECK | HIGH-04, LOW-68 |
+| TEST-14 | [DONE] `tests/test_timetable.py::test_section4_window_over_48_hours_is_read`. `parse_windows("0100 Sat to 0500 Mon")` | One window of about 52 h | MED-03 |
 | TEST-15 | `wash_gap` with stabled days before a wash day | 4 | HIGH-05 |
 | TEST-16 | Cumulative run with renamed dated workings tabs | `carried > 0` | HIGH-06 |
 | TEST-17 | Berth departure with a blank or `Sdg` platform; GN print vs GN timetable; a `ThO` pack round trip; a repeated headcode in Calling Pattern; an export with a `BI7` diagram id; a TLGN chart with notes off, read back | No crash; differences found; all tabs recognised; counts match Service Miles; links resolve; TIPLOCs kept | MED-04, MED-01, MED-13, MED-14, MED-05, MED-06 |
@@ -906,7 +913,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 | Batch | Theme | Contents | Depends on | Risk |
 |---|---|---|---|---|
 | **0** | Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
-| **1** | Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
+| **1** | [DONE] 3.42.15: Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
 | **2** | Stats Pack correctness | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
 | **3** | Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
 | **4** | Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
