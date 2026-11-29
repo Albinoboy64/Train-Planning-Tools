@@ -491,8 +491,8 @@ The map's own text is drawn at its size on the page as zoomed, so names do not r
 
 **Follow a train**: type a headcode in **Follow a train** (or pick one of the day's trains from its list), right-click a train on the map, or click *Follow ... through its journey* under a picked train. The map shows the place the train is at and moves on to the next place it stops at as the time moves - by the slider, **>>**, **Play** or **Real time** - with the train picked and the line beside **Stop following** saying where it is (*Between Brighton (dep 05:22) and ...; next stop ...*). Picking another place by hand stops following. **Real time** (beside the time slider) sets the day and time from the computer's clock and keeps them moving; moving the time by hand leaves it.
 
-**Sidings the map names differently.** The XML and Network Rail's maps do not always use the same name (*Streatham Hill Shed* in the XML is *CARRIAGE SIDINGS* on the map). The app writes out the XML's short forms (*Dn Sdg Nth*, *C.S.*), completes names the XML cut short (*Selhurst Depot Field Sidin*), and takes a *shed*, *depot* or *C.S.* that the map does not name as the map's carriage sidings. For any other:
-* **Settings > Track map names**: the XML location (its name or TIPLOC) and the label the map writes for it. A numbered road (*S3*) is then that road of the sidings the label names. The list comes with *Streatham Hill Shed - CARRIAGE SIDINGS*.
+**Sidings the map names differently.** The XML and Network Rail's maps do not always use the same name (*Streatham Hill Shed* in the XML is the *UP SIDINGS* on Sussex 85). The app writes out the XML's short forms (*Dn Sdg Nth*, *C.S.*), completes names the XML cut short (*Selhurst Depot Field Sidin*), and takes a *shed*, *depot* or *C.S.* that the map does not name as the map's carriage sidings. For any other:
+* **Settings > Track map names**: the XML location (its name or TIPLOC) and the label the map writes for it. A numbered road (*S3*) is then that road of the sidings the label names, by the map's road numbers; a **#** in the label stands for the road's number (*NO. # ROAD* is *NO. 3 ROAD* for road *S3*). The app has its own list of GTR sidings checked against the Sussex and Kent maps (Streatham Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, Horsham, Tonbridge, Hastings, Haywards Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton); a row of your own for the same location replaces its row. Sidings the map draws as one line (Selhurst's *FIELD SIDINGS*) take all their roads.
 * **Pick the track by hand**: click *pick its track here* beside a road listed as not drawn, or right-click a train drawn on the wrong track and choose *Wrong track? Pick the track for ...*, then click the track (Esc cancels). It is kept for that page of that map, in the data folder; right-click a train on it to *Forget the track picked*.
 
 **Depots** (Settings > Depots) are not drawn road by road, because their roads are not planned: a badge on the depot shows how many units are there at the time shown.
@@ -508,6 +508,11 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.10** - Track map view: GTR sidings by the maps' own labels
+* The built-in **Track map names** list now gives the Sussex and Kent maps' labels for GTR's sidings: Streatham Hill Shed is the **UP SIDINGS** (*NO. 1* to *NO. 8*), the Down Siding the **DOWN SIDINGS**, Up Siding W the **UP SIDING WEST**; Littlehampton's *Shed Road*s, *No. 3/4 UP SIDING* and *UP SIDING NO. 1/2*; Selhurst's *FIELD SIDINGS*, *YARD ROAD*s and *GULLET*; Eastbourne's *NO. 1* to *NO. 6 ROAD*; Bognor's *NO. 1* to *NO. 3 SIDING*; and the sidings at Three Bridges, Horsham, Tonbridge, Hastings, Haywards Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead and Brighton.
+* A **#** in a map label stands for the road's number. Road numbers written as *NO. 1 Shed Road (12 CARS)* or *NO. 4 12 CARS* are read; a label in a standage table is passed over for the one beside the sidings.
+* Sidings drawn as one line take all their roads. Your own list keeps your rows and gets the new built-in ones; the wrong *CARRIAGE SIDINGS* row from 3.42.9 is dropped.
 
 **3.42.9** - Track map view: sidings the map names differently
 * **Streatham Hill Shed** (the XML's name) is drawn on the map's **CARRIAGE SIDINGS**, each road on the road the map numbers. A *shed*, *depot* or *C.S.* the map does not name is taken as its carriage sidings, and names the XML cut short (*Selhurst Depot Field Sidin*) are matched in full.
@@ -557,22 +562,7 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 * **Fixes**: the TPR lengths are no longer counted as a seventh track map; a track map PDF named *lengths* can no longer replace the TPR lengths; two PDFs dropped at once can no longer lose each other's lengths; a damaged kept map gives a clear message. The list beside the map no longer repeats a road's car count or shows its yardage, the Page box no longer names a page after a mileage, and the status line's notes are separated properly.
 * **Keys**: + and - zoom, Home fits the place again.
 
-**3.42.0** - Track map view made easy to use
-* **Drop the files on the track map window**: track diagram PDFs, Timetable Planning Rules PDFs and the Attune XML, all at once. The XML and station are remembered.
-* **Pick the station from a list** (busiest first, suggestions as you type): the page showing most of it is found and drawn by itself, zoomed to the place. No more *Find pages* and *Show*.
-* **Overnight berthing view**: the units berthed after the day's diagrams, each train with its arrival and its next day's working (headcode, time and next diagram).
-* **One label per train**, clear of the other trains and labels: headcodes once for the formation, the unit type written once. **Show** tick boxes for headcodes, diagrams, unit types, times, and **train length only** (one bar per train with its cars).
-* **Platform and siding lengths from the TPRs**: trains take their true share of the platform; trains too long for a platform or siding are shown in red.
-* Trains stay on their platform (the middle of a through platform, the buffer stop end of a bay) and follow the track round curves; a siding named without its road spreads its trains over that siding's roads.
-* **Tidier maps**: signal and points numbers, mileages, phone numbers, page references and notes are hidden.
-* **Fixes**:
-  * Littlehampton's shed and up sidings (drawn in a lighter green) and Cambridge's dashed carriage sidings are now read.
-  * A siding road is matched by its number (*Shed S3* is *No. 3 Shed Road*).
-  * The station's own page wins over another page that only mentions it.
-  * Pages next to a station's page (its sidings) are searched as well.
-  * *Cambridge North* is no longer counted as part of *Cambridge*.
-
-Earlier versions (3.41.1 and before) are in [CHANGELOG.md](CHANGELOG.md).
+Earlier versions (3.42.0 and before) are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Command line (optional)
 

@@ -2,6 +2,21 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.0** - Track map view made easy to use
+* **Drop the files on the track map window**: track diagram PDFs, Timetable Planning Rules PDFs and the Attune XML, all at once. The XML and station are remembered.
+* **Pick the station from a list** (busiest first, suggestions as you type): the page showing most of it is found and drawn by itself, zoomed to the place. No more *Find pages* and *Show*.
+* **Overnight berthing view**: the units berthed after the day's diagrams, each train with its arrival and its next day's working (headcode, time and next diagram).
+* **One label per train**, clear of the other trains and labels: headcodes once for the formation, the unit type written once. **Show** tick boxes for headcodes, diagrams, unit types, times, and **train length only** (one bar per train with its cars).
+* **Platform and siding lengths from the TPRs**: trains take their true share of the platform; trains too long for a platform or siding are shown in red.
+* Trains stay on their platform (the middle of a through platform, the buffer stop end of a bay) and follow the track round curves; a siding named without its road spreads its trains over that siding's roads.
+* **Tidier maps**: signal and points numbers, mileages, phone numbers, page references and notes are hidden.
+* **Fixes**:
+  * Littlehampton's shed and up sidings (drawn in a lighter green) and Cambridge's dashed carriage sidings are now read.
+  * A siding road is matched by its number (*Shed S3* is *No. 3 Shed Road*).
+  * The station's own page wins over another page that only mentions it.
+  * Pages next to a station's page (its sidings) are searched as well.
+  * *Cambridge North* is no longer counted as part of *Cambridge*.
+
 **3.41.1** - The LNW track map
 * The **track map view** reads the **WCML (LNW) book**, from Watford Junction south (tracks drawn as filled bands by track circuit, platforms as numbered red blocks). The West London Line is shown from the Sussex and Kent books.
 * **Stations named "Junction"** (Watford Junction, Clapham Junction) are found; before, they were left out with real junctions.

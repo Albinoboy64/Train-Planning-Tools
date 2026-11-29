@@ -767,13 +767,13 @@ def test_track_circuit_names_are_not_shown_and_pages_named_by_code_say_the_place
     assert _head(page, (10.0, 100.0), "London Kings Cross") == "London Kings Cross"   # not its circuit 'ABAF'
 
 
-def _sidings_page(numbers=True, order=(1, 2, 3, 4, 5, 6)):
+def _sidings_page(numbers=True, order=(1, 2, 3, 4, 5, 6), title="CARRIAGE SIDINGS"):
     """A siding fan beside the running line, named only 'CARRIAGE SIDINGS' (as Streatham Hill's is), its roads
     numbered on the map ('1' .. '6', in `order` from the running line outwards) or not at all; the label is nearest
     the outermost road, so the nearest road is not road 1."""
     from rstools.trackmap.pdfmap import Label, MapPage, Track
     tracks = [Track("running", [(0.0, 300.0), (600.0, 300.0)]), Track("running", [(0.0, 320.0), (600.0, 320.0)])]
-    labels = [Label("STREATHAM HILL", 300, 360, 10), Label("Plat 1", 300, 312), Label("CARRIAGE SIDINGS", 250, 150, 5)]
+    labels = [Label("STREATHAM HILL", 300, 360, 10), Label("Plat 1", 300, 312), Label(title, 250, 150, 5)]
     for i, n in enumerate(order):
         y = 280.0 - 22 * i                                       # 280 nearest the running line ... 170 furthest
         tracks.append(Track("siding", [(150.0, y), (450.0, y)]))
@@ -920,6 +920,55 @@ def test_sidings_named_otherwise_on_the_map_are_still_found(tmp_path, monkeypatc
     got = label_for(("LTLHOSH", "S3"), "Littlehampton Outside Shed", "Littlehampton", odd, anchor,
                     alias=mapnames.map_label("LTLHOSH", ""))
     assert got is not None and got.text == "THE BANK"
+
+
+def test_the_built_in_map_names_put_gtr_sidings_on_the_roads_the_maps_label(tmp_path, monkeypatch):
+    """The maps' own labels (checked against the Sussex and Kent diagrams): Streatham Hill Shed is the UP SIDINGS
+    (not a standage table's 'UP SIDINGS' away from any siding), Eastbourne Sidings' roads are 'NO. 3 ROAD' ...,
+    Littlehampton's Up Sdgs 1&2 are 'UP SIDING NO. 1' / 'NO. 2' and its Outside Shed 'No. 3 UP SIDING'; sidings
+    drawn as one line take every road; a user's copy of the list from 3.42.9 loses its wrong Streatham row."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap import mapnames
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.scene import label_for, match_roads
+    assert mapnames.map_label("STRHSH", "Streatham Hill Shed") == "UP SIDINGS"
+    assert mapnames.map_label("EBOUSID", "", "S3") == "NO. 3 ROAD"
+    assert mapnames.map_label("EBOUSID", "", "") == "NO. ROAD"
+    page = _sidings_page(order=(8, 7, 6, 5, 4, 3), title="UP SIDINGS")
+    page.labels.append(Label("UP SIDINGS", 520, 40, 4))               # the clear-standage table, nearer the name
+    page.labels[0] = Label("STREATHAM HILL", 520, 60, 10)
+    y = {n: 280.0 - 22 * i for i, n in enumerate((8, 7, 6, 5, 4, 3))}
+    roads = match_roads(page, [("STRHSH", "S4"), ("STRHSH", "S7")], {"STRHSH": "Streatham Hill Shed"},
+                        "Streatham Hill")
+    assert roads[("STRHSH", "S4")].pts[0][1] == y[4] and roads[("STRHSH", "S7")].pts[0][1] == y[7]
+    anchor = (100.0, 0.0)
+    east = [Label("NO. 5 ROAD", 100, 50), Label("NO. 6 ROAD CARRIAGE CLEANING SIDING", 100, 70),
+            Label("UP CARRIAGE SIDING", 100, 90)]
+    for road, want in (("S5", "NO. 5 ROAD"), ("S6", "NO. 6 ROAD CARRIAGE CLEANING SIDING")):
+        got = label_for(("EBOUSID", road), "Eastbourne Sidings", "Eastbourne", east, anchor,
+                        alias=mapnames.map_label("EBOUSID", "", road))
+        assert got is not None and got.text == want
+    lit = [Label("No. 3 UP SIDING (12 CARS)", 100, 40), Label("UP SIDING NO. 1 (8 CARS)", 100, 60),
+           Label("NO. 1 Shed Road (12 CARS)", 100, 80)]
+    for loc, road, want in (("LTLHUPS", "S1", "UP SIDING NO. 1 (8 CARS)"),
+                            ("LTLHOSH", "S3", "No. 3 UP SIDING (12 CARS)"),
+                            ("LTLHSHD", "S1", "NO. 1 Shed Road (12 CARS)")):
+        got = label_for((loc, road), "", "Littlehampton", lit, anchor, alias=mapnames.map_label(loc, "", road))
+        assert got is not None and got.text == want, loc
+    one = MapPage(0, 842, 595, "Sussex 8", [Track("running", [(0.0, 300.0), (600.0, 300.0)]),
+                                           Track("siding", [(150.0, 270.0), (450.0, 270.0)])],
+                  [Label("SELHURST", 300, 330, 10), Label("FIELD SIDINGS", 300, 260, 5)])
+    keys = [("SLHRSTF", "S1"), ("SLHRSTF", "S3")]
+    roads = match_roads(one, keys, {"SLHRSTF": "Selhurst Depot Field Sidin"}, "Selhurst")
+    assert all(roads[k].pts[0][1] == 270.0 for k in keys)
+    with open(mapnames.user_names_path(), "w", encoding="utf-8") as fh:     # a copy made by 3.42.9
+        fh.write("XML location,Map label,Notes\nStreatham Hill Shed,CARRIAGE SIDINGS,old\nLTLHOSH,The Bank,mine\n")
+    mapnames.ensure_user_names()
+    with open(mapnames.user_names_path(), encoding="utf-8-sig") as fh:
+        text = fh.read()
+    assert "CARRIAGE SIDINGS,old" not in text and "LTLHOSH,The Bank,mine" in text and "STRHSH,UP SIDINGS" in text
+    assert mapnames.map_label("LTLHOSH", "") == "The Bank"           # the user's own row wins
 
 
 def test_a_road_put_on_its_track_by_hand_stays_there(tmp_path, monkeypatch):

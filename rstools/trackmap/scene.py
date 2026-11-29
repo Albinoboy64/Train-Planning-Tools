@@ -284,9 +284,16 @@ def _base_plat(plat: str) -> str:
     return re.sub(r"(?<=\d)[A-Z]$", "", (plat or "").upper())
 
 
-def _alias_label(alias: str, labels: Sequence[Label], anchor: Optional[Point]) -> Optional[Label]:
-    """The label the Map names list gives for a location ('CARRIAGE SIDINGS'): the one reading just that first, the
-    nearest where the page names the place."""
+def _in_order(need: List[str], words: List[str]) -> bool:
+    it = iter(words)
+    return all(w in it for w in need)
+
+
+def _alias_label(alias: str, labels: Sequence[Label], anchor: Optional[Point],
+                 tracks: Sequence[Track] = ()) -> Optional[Label]:
+    """The label the Map names list gives for a location ('UP SIDINGS', 'NO. 3 ROAD'): beside a siding track before
+    one that is not (a standage table's 'UP SIDINGS'), then the one reading just that, then its words in that order
+    ('UP SIDING NO. 1', not 'No. 1 UP SIDING'), the nearest where the page names the place first."""
     need = _words(alias)
     if not need:
         return None
@@ -294,9 +301,15 @@ def _alias_label(alias: str, labels: Sequence[Label], anchor: Optional[Point]) -
     if anchor is not None:
         hits = [lb for lb in hits if math.dist((lb.x, lb.y), anchor) <= 3 * AREA]
         hits.sort(key=lambda lb: math.dist((lb.x, lb.y), anchor))
-    exact = [lb for lb in hits if _words(lb.text) == need]
-    best = exact or hits
-    return best[0] if best else None
+    sidings = [t for t in tracks if t.kind == "siding"]
+    if sidings:
+        beside = [lb for lb in hits if any(_nearest(t.pts, (lb.x, lb.y))[0] <= FAN for t in sidings)]
+        hits = beside + [lb for lb in hits if lb not in beside]
+    for keep in (lambda w: w == need, lambda w: _in_order(need, w), lambda w: True):
+        best = [lb for lb in hits if keep(_words(lb.text))]
+        if best:
+            return best[0]
+    return None
 
 
 def _whole_last(want: List[str], loc_name: str, words: set) -> List[str]:
@@ -312,14 +325,14 @@ def _whole_last(want: List[str], loc_name: str, words: set) -> List[str]:
 
 
 def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[Label],
-              anchor: Optional[Point] = None, alias: str = "") -> Optional[Label]:
+              anchor: Optional[Point] = None, alias: str = "", tracks: Sequence[Track] = ()) -> Optional[Label]:
     """The map label a platform or road of the XML is: 'Plat 7' for platform 7 (or 7F / 7R, its front or rear
     part; 'Plat 4a' for 4A, never for 4) of the place itself - the one nearest where the page names the place, when
     a page shows several stations; for a siding location ('Brighton Wall Siding'), the label naming it ('WALL
     SIDING'), the one naming nothing else first ('Spital Sidings', not 'Spital Tamper Sidings')."""
     loc, plat = key
     if alias:                                       # Settings > Track map names: the map's own name for it
-        got = _alias_label(alias, labels, anchor)
+        got = _alias_label(alias, labels, anchor, tracks)
         if got is not None:
             return got
     own = norm_place(loc_name) in place_variants(place)
@@ -394,7 +407,9 @@ def depot_label(labels: Sequence[Label], depot: str, place: str, anchor: Optiona
 
 _SIGNAL = re.compile(r"^[A-Z]{1,3}\d{1,4}[A-Z]?$")
 
-_ROAD_NO = re.compile(r"^(?:no\.?\s*)?(\d{1,2})(?:\s*(?:road|rd|siding|sdg))?$|^(?:road|rd)\s*(\d{1,2})$", re.I)
+# '1', 'No. 2', 'NO. 1 Shed Road (12 CARS)', 'NO. 4 12 CARS', 'Road 3'
+_ROAD_NO = re.compile(r"^(?:no\.?\s*)?(\d{1,2})(?:\s*(?:(?:shed|yard|up|down)\s+)?(?:road|rd|siding|sdg))?"
+                      r"(?:\s*\(?\d{1,2}\s*cars?\)?)?$|^(?:road|rd)\s*(\d{1,2})$", re.I)
 _ROAD_NAME = re.compile(r"\b(?:sid(?:ing)?s?|sdgs?|road|rd|shed|loop|headshunt|neck|yard|dock|bay|chs|c\.?s\.?d?)\b",
                         re.I)
 ROAD_GAP = 28.0                     # the roads of one siding are drawn within this of each other
@@ -443,6 +458,8 @@ class Sidings:
             ok = 0 <= i < len(self.roads) and i not in self.numbers.values()
             return (self.roads[i], True) if ok else None
         n = len(self.roads)
+        if n == 1:
+            return self.roads[0], True              # sidings drawn as one line ('FIELD SIDINGS'): every road on it
         nums = sorted(set(used) | {number})
         if nums[-1] <= n:
             i = number - 1                          # road 3 is the third road
@@ -568,7 +585,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             if where is not None:
                 out[key] = Road(key, group, [where], depot=True)
             continue
-        lb = label_for(key, name, place, page.labels, anchor, alias=map_label(key[0], name))
+        lb = label_for(key, name, place, page.labels, anchor, alias=map_label(key[0], name, key[1]), tracks=tracks)
         if lb is None:
             continue
         number = road_number(key[1]) if lb not in plat_labels else None

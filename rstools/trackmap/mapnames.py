@@ -24,14 +24,46 @@ def hand_path() -> str:
     return os.path.join(settings_dir(), "trackmap_matches.json")
 
 
+# rows an earlier built-in list gave that were wrong (XML location, Map label), as compared: dropped from a user's copy
+_OLD_ROWS = {("streatham hill shed", "carriage sidings")}
+
+
 def ensure_user_names() -> str:
-    """The editable Map names list (made from the built-in one on first use)."""
+    """The editable Map names list (made from the built-in one on first use; a copy made by an earlier version gets
+    the built-in rows it lacks, and loses the built-in rows found wrong since)."""
     path = user_names_path()
     if not os.path.exists(path):
         from rstools.fsutil import copy_default
         if not copy_default(DEFAULT_NAMES, path):
             return DEFAULT_NAMES
+        return path
+    _upgrade(path)
     return path
+
+
+def _stale(loc: str, label: str) -> bool:
+    return (_key(loc), _key(label)) in _OLD_ROWS
+
+
+def _upgrade(path: str) -> None:
+    rows = _rows(path)
+    if not rows and _stamp(path) and _stamp(path)[1] > 0:
+        return                                      # unreadable: left as it is
+    kept = [r for r in rows if not _stale(r.get("XML location", ""), r.get("Map label", ""))]
+    have = {_key(r.get("XML location", "")) for r in kept}
+    new = [r for r in _rows(DEFAULT_NAMES) if _key(r.get("XML location", "")) not in have]
+    if not new and len(kept) == len(rows):
+        return
+    import csv
+    from rstools.fsutil import atomic_path
+    try:
+        with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(COLUMNS)
+            for r in kept + new:
+                w.writerow([r.get(c, "") for c in COLUMNS])
+    except OSError:
+        pass
 
 
 def _stamp(path: str) -> tuple:
@@ -47,18 +79,21 @@ def _key(text: str) -> str:
 
 
 def names() -> Dict[str, str]:
-    """{XML location name or TIPLOC (as compared: lower case, single spaces): the map's label for it}."""
-    path = user_names_path() if os.path.exists(user_names_path()) else DEFAULT_NAMES
-    stamp = (path,) + _stamp(path)
+    """{XML location name or TIPLOC (as compared: lower case, single spaces): the map's label for it} - the built-in
+    list, with the user's own rows (Settings > Track map names) over it."""
+    user = user_names_path()
+    paths = [DEFAULT_NAMES] + ([user] if os.path.exists(user) else [])
+    stamp = tuple((p,) + _stamp(p) for p in paths)
     got = _CACHE.get("names")
     if got is not None and got[0] == stamp:
         return got[1]                                # type: ignore[return-value]
     from rstools.fsutil import clean_cell
     out: Dict[str, str] = {}
-    for r in _rows(path):
-        loc, label = r.get("XML location", "").strip(), r.get("Map label", "").strip()
-        if loc and label:
-            out[_key(loc)] = clean_cell(label)
+    for path in paths:
+        for r in _rows(path):
+            loc, label = r.get("XML location", "").strip(), r.get("Map label", "").strip()
+            if loc and label and not _stale(loc, label):
+                out[_key(loc)] = str(clean_cell(label))
     _CACHE["names"] = (stamp, out)
     return out
 
@@ -83,10 +118,16 @@ def _rows(path: str) -> List[Dict[str, str]]:
     return []
 
 
-def map_label(tiploc: str, name: str) -> str:
-    """The map's label for a location (by its TIPLOC first, then its name), '' when the list has none."""
+def map_label(tiploc: str, name: str, road: str = "") -> str:
+    """The map's label for a location (by its TIPLOC first, then its name), '' when the list has none. A '#' in it
+    is the road's number ('NO. # ROAD' for road S3: 'NO. 3 ROAD'; left out for a road with no number)."""
+    import re
     table = names()
-    return table.get(_key(tiploc)) or table.get(_key(name)) or ""
+    label = table.get(_key(tiploc)) or table.get(_key(name)) or ""
+    if "#" in label:
+        m = re.search(r"\d+", road or "")
+        label = " ".join(label.replace("#", str(int(m.group())) if m else " ").split())
+    return label
 
 
 # --------------------------------------------------------------------------- tracks picked by hand
