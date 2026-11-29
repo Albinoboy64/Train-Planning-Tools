@@ -69,3 +69,36 @@ When asked for a cleanup, audit, or debloat pass:
 2. Remove dead parameters, unreachable branches, and stale references left behind by renamed flags or modes.
 3. Verify `pyproject.toml`, `build_windows.bat`, `.github/workflows/build-windows.yml`, `packaging/TrainPlanningTools.spec`, and `README.md` agree on the Python version (checked by `tests/test_release.py`), bundled data files, and packaging steps.
 4. Preserve synthetic test coverage for parsing and output behaviour; real CWN, TRENT, or Attune data must not be committed.
+
+## Working alongside the audit (read this if you are the audit instance)
+
+An audit runs in a separate Claude session and keeps its findings in `AUDIT.md`, which is deliberately not in the
+repository. A feature session ("awesome-mendel", the track map and Live View work, versions 3.42.6 to 3.42.14) has been
+changing code at the same time. Before you start, pull the latest `main`, and before you push:
+
+1. Rebase or merge onto the latest `main` and take a `__version__` above `main`'s. Check `git log origin/main` first:
+   the feature session releases often, so the number moves.
+2. Do not edit `AUDIT.md` into the repo, and do not remove `tests/test_audit.py`, `packaging/audit-requirements.txt` or
+   the audit steps of the workflow. `test_audit` needs new files to be git-tracked: run `git add -A` before `pytest`.
+3. Check what the feature session changed against the rules above (it is its job to follow them; yours to confirm):
+   - `rstools/trackmap/pdfmap.py`: reads the track diagram PDFs (`pypdfium2`, in a helper process through
+     `rstools.isolate`). Look at the new `_join_pieces`, `_snap_ends`, `_drop_boxes`, the "pale" yellow-bar handling
+     and `FORMAT = 3` (older kept maps are read again from their PDF where it still exists). Check for unbounded
+     loops, size limits (`limits.py`) and that nothing is written to the PDF's folder.
+   - `rstools/trackmap/running.py` (new): the track network and where a train is between stations. Pure computation.
+   - `rstools/trackmap/route.py`, `window.py`, `engine.py`, `scene.py`, `mapnames.py`: routes, compare on the map,
+     follow a train, real time (`time.monotonic`), the built-in siding names (`map_names_default.csv`, copied to the
+     user's data folder by `ensure_user_names`, which upgrades an older copy without losing the user's own rows).
+   - `rstools/live/model.py`, `adapters.py`, `gui_tab.py`: `LiveItem.versions` / `.names` carry the two trains of a
+     comparison so the map compares them with no XML. Logic stays out of the `gui_tab.py` files.
+   - `rstools/autocomplete.py`, `rstools/widgets.py`, the three tab `gui_tab.py` files: the drop-down and tooltip
+     closing, and the alphabetical place list (3.42.13).
+4. Run all three checks, with a display for the window tests (Xvfb): `ruff check .`, `mypy`, `pytest -q tests`. New
+   tests are `tests/test_running.py` (synthetic data only), `test_route.py`, `test_trackmap.py` and `test_wording.py`.
+5. Real data stays out of the repository. The feature session was given a real Sussex track diagram PDF, a real
+   Attune XML and real timetables to test with; none of them is in the repository and none must be added.
+6. If something the feature session did conflicts with a finding of yours, change your side only for a real defect and
+   say so in your commit message. Do not revert its work to make an audit item pass; fix the cause.
+
+The feature session, for its part, must keep `tests/test_audit.py` passing, run `git add -A` before the tests, bump
+the version for every release and not touch `AUDIT.md`.
