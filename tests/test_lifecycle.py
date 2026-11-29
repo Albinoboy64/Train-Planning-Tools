@@ -74,6 +74,44 @@ def test_pools_stop_all_kills_helpers():
     assert not _helpers_alive()
 
 
+def test_stop_now_waits_for_a_helper_being_started():
+    """A close while submit() is starting the helper (it holds the pool's lock) still ends that helper: on Windows
+    a spawned helper takes a while to start, and one missed ran on until the read's timeout."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    class Helper:
+        ended = False
+
+        def terminate(self):
+            self.ended = True
+    pool = ProcessPoolExecutor(max_workers=1)
+    helper = Helper()
+    pool._shutdown_lock.acquire()                     # submit() is part-way through starting a helper
+    stopper = threading.Thread(target=pools.stop_now, args=(pool,), daemon=True)
+    stopper.start()
+    time.sleep(0.2)
+    pool._processes[1] = helper                       # ... and the helper is now started
+    pool._shutdown_lock.release()
+    stopper.join(10)
+    assert not stopper.is_alive() and helper.ended
+
+
+def test_isolate_run_stopped_before_submit_is_reader_crashed(monkeypatch):
+    """A close that lands before the read is submitted ends the read with ReaderCrashed, never a RuntimeError."""
+    from contextlib import contextmanager
+    real = pools.tracked
+
+    @contextmanager
+    def closing_at_once(pool):
+        with real(pool):
+            pools.stop_now(pool)
+            yield pool
+    monkeypatch.setattr(pools, "tracked", closing_at_once)
+    with pytest.raises(isolate.ReaderCrashed, match="stopped"):
+        isolate.run(_sleep, 60, name="map.pdf")
+    assert not _helpers_alive()
+
+
 # --------------------------------------------------------------------------- #
 # TEST-28: an error in the updated CWN does not wait for the original's read (MED-08)
 # --------------------------------------------------------------------------- #

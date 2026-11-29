@@ -29,7 +29,11 @@ def run(fn: Callable, *args, name: str = "the file"):
     ok = False
     try:
         with pools.tracked(pool):                     # closing the window ends the helper (pools.stop_all)
-            result = pool.submit(fn, *args).result(timeout=TIMEOUT)
+            try:
+                future = pool.submit(fn, *args)
+            except RuntimeError:                      # stopped (window closing) before the read was submitted
+                raise ReaderCrashed(f"The read of {name} was stopped.") from None
+            result = future.result(timeout=TIMEOUT)
         ok = True
         return result
     except BrokenProcessPool:

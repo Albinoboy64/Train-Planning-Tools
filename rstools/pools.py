@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import threading
 import weakref
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 _LIVE: "weakref.WeakSet" = weakref.WeakSet()
 _LOCK = threading.Lock()
@@ -17,7 +17,9 @@ _LOCK = threading.Lock()
 
 def stop_now(pool) -> None:
     """Cancel the pool's queued jobs and end its helper processes, without waiting for them."""
-    procs = list((getattr(pool, "_processes", None) or {}).values())
+    lock = getattr(pool, "_shutdown_lock", None)      # submit() starts helpers holding it: wait, or one is missed
+    with lock if lock is not None else nullcontext():
+        procs = list((getattr(pool, "_processes", None) or {}).values())
     try:
         pool.shutdown(wait=False, cancel_futures=True)
     except Exception:
