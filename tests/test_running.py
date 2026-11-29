@@ -208,3 +208,29 @@ def test_the_live_view_compares_two_print_trains_without_asking_for_xmls(tmp_pat
         assert not asked and shown and shown[0][0] is a and shown[0][1] is b and shown[0][3] == ("Original", "Updated")
     finally:
         app.destroy()
+
+
+def test_a_page_with_yellow_bars_a_signal_box_and_a_curve_in_pieces_is_read_as_its_lines():
+    """The Bognor Regis page (Sussex 81): the yellow 'No TCODS' bars are not track, the signal box drawn as four
+    sidings is not a siding, and a curve drawn in short pieces joins the lines it leaves (synthetic shapes)."""
+    from rstools.trackmap.pdfmap import _drop_boxes, _join_pieces, _snap_ends, _thick_kind
+    assert _thick_kind((249, 237, 148), 8.0, 300.0) == "pale"
+    assert _thick_kind((66, 48, 146), 3.0, 300.0) == "running"
+    box = [{"kind": "siding", "pts": [(0, 0), (40, 0)]}, {"kind": "siding", "pts": [(40, 0), (40, 25)]},
+           {"kind": "siding", "pts": [(40, 25), (0, 25)]}, {"kind": "siding", "pts": [(0, 25), (0, 0)]},
+           {"kind": "siding", "pts": [(8, 12), (35, 12)]}, {"kind": "siding", "pts": [(100, 100), (300, 100)]}]
+    _drop_boxes(box)
+    assert [t["pts"] for t in box] == [[(100, 100), (300, 100)]]
+    tracks = [{"kind": "running", "pts": [(0.0, 100.0), (200.0, 100.0)]},
+              {"kind": "running", "pts": [(240.0, 130.0), (400.0, 130.0)]}]
+    pieces = [{"kind": "running", "pts": [(200.0, 100.0), (210.0, 105.0)]},        # the curve down to the lower line
+              {"kind": "running", "pts": [(210.0, 105.0), (222.0, 118.0)]},
+              {"kind": "running", "pts": [(222.0, 118.0), (240.0, 130.0)]},
+              {"kind": "running", "pts": [(399.0, 126.0), (399.0, 131.0)]}]        # a buffer stop across the end
+    _join_pieces(tracks, pieces)
+    assert tracks[0]["pts"][-1] == (240.0, 130.0) and len(tracks) == 2
+    assert tracks[1]["pts"] == [(240.0, 130.0), (400.0, 130.0)]
+    leave = [{"kind": "running", "pts": [(0.0, 100.0), (300.0, 100.0)]},
+             {"kind": "running", "pts": [(150.0, 104.0), (200.0, 130.0)]}]        # stops short of the line it leaves
+    _snap_ends(leave)
+    assert leave[1]["pts"][0] == (150.0, 100.0)

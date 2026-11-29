@@ -32,7 +32,7 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (166, 70, 154): "platform",      # platform edges (purple)
 }
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
-FORMAT = 2                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 3                           # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour)
 
 
@@ -140,6 +140,8 @@ def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Op
     r, g, b = stroke
     if min(r, g, b) > 235:
         return None                            # white
+    if min(r, g, b) >= 140 and (r + g + b) / 3 >= 200:
+        return "pale"                          # the yellow 'No TCODS' bars: not a line of track
     if dashed and max(r, g, b) < 70:
         return "siding"
     if max(r, g, b) < 70:
@@ -266,6 +268,8 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
         greys: List[Tuple[float, float, float, float]] = []                   # light grey boxes (platforms?)
         dots: List[List[Point]] = []           # thin dotted black or red lines
         thin = 0                               # tracks drawn as thin lines in KINDS' colours
+        pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
+        pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         for obj in page.get_objects(max_depth=8):
             if obj.type != R.FPDF_PAGEOBJ_PATH:
@@ -338,6 +342,9 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     blacks.append(pts)         # thick black: decided once the page's style is known
                     continue
                 kind = _thick_kind(stroke, lw.value, length, dashed)
+                if kind == "pale":
+                    pale.append(pts)           # drawn over the real lines: kept only on a page where nothing else is
+                    continue
                 if kind == "grey":
                     kind = None if _upright(pts) or math.dist(pts[0], pts[-1]) < 0.5 else "siding"
                 if not kind:
@@ -349,6 +356,8 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                 length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
             w, h = _bounds(pts) if pts else (0, 0)
             if len(pts) < 2 or length < MIN_TRACK:
+                if kind == "running" and fill and not stroke and length >= 1.0:
+                    pieces.append({"kind": kind, "pts": pts})      # one piece of a curved line: joined on below
                 continue                       # signal heads, arrows, buffer stops
             if kind in ("siding", "running") and min(w, h) > 6 and math.dist(pts[0], pts[-1]) < 0.5:
                 continue                       # a closed shape: a symbol or a box, not a road
@@ -359,7 +368,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
         # track, and thick black lines are running lines (short ones crossovers or mileage posts: tidy_tracks keeps
         # only those joining the track). In the strip-diagram books, long thick black lines frame the strips.
         sussex = thin >= 20
-        if sussex:
+        if sussex or not any(t["kind"] == "running" for t in tracks):      # (a page with none: its lines are shaded)
             for t in shaded:
                 if not any(o["kind"] == t["kind"] and _same_line(o["pts"], t["pts"]) for o in tracks):
                     tracks.append(t)
@@ -388,6 +397,12 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     continue                   # the other rail of the same siding
                 kept.append(pts)
                 tracks.append({"kind": "siding", "pts": pts})
+        if not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
+            # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
+            tracks.extend({"kind": "running", "pts": pts} for pts in pale)
+        _join_pieces(tracks, pieces)
+        _snap_ends(tracks)
+        _drop_boxes(tracks)
         labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
         for x0, y0, x1, y1 in greys:           # a grey block with 'Platform 7' in it (the Anglia book)
             if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1 and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"])
@@ -418,6 +433,123 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
             codes.setdefault(code, (lb["x"], lb["y"]))
     return {"index": index, "width": round(width, 1), "height": round(height, 1), "title": title,
             "tracks": tracks, "labels": labels, "codes": codes}
+
+
+def _join_pieces(tracks: List[dict], pieces: List[dict]) -> None:
+    """Add the short pieces a curved line is drawn in (a running line leaving the straight at the points) to the
+    running line they continue, so the curve is drawn and a train can follow it. A piece that does not carry on a
+    line's direction (a buffer stop, a signal head) is left out."""
+    segs: List[List[Point]] = []
+    for piece in pieces:
+        pts = piece["pts"]
+        far = max(pts, key=lambda q: math.dist(pts[0], q))
+        seg = [pts[0], far]
+        if math.dist(*seg) >= 1.0 and not any(_same_line(seg, o) for o in segs):
+            segs.append(seg)
+
+    def carries_on(line: List[Point], seg: List[Point]) -> bool:
+        """seg starts where line ends and leads on in much the same direction, not back over it."""
+        x1, y1 = line[-1]
+        x0, y0 = next((q for q in reversed(line[:-1]) if math.dist(q, line[-1]) >= 3.0), line[0])    # (not a hook)
+        dx, dy = x1 - x0, y1 - y0
+        ex, ey = seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]
+        n = math.hypot(dx, dy) * math.hypot(ex, ey)
+        return n > 0 and (dx * ex + dy * ey) / n > 0.5 and not any(math.dist(seg[1], q) < 1.5 for q in line)
+
+    def extend() -> bool:
+        for seg in segs[:]:
+            for t in tracks:
+                if t["kind"] != "running":
+                    continue
+                line = t["pts"]
+                for fwd in (True, False):
+                    here = line if fwd else line[::-1]
+                    for s_ in (seg, seg[::-1]):
+                        if math.dist(here[-1], s_[0]) < 3.0 and carries_on(here, s_):
+                            t["pts"] = here + [s_[1]] if fwd else (here + [s_[1]])[::-1]
+                            segs.remove(seg)
+                            return True
+        return False
+
+    def branch() -> bool:
+        """A piece that leaves a running line part way along it (the curve of points) starts a line of its own."""
+        for seg in segs[:]:
+            for t in tracks:
+                if t["kind"] != "running":
+                    continue
+                for s_ in (seg, seg[::-1]):
+                    for a, b in zip(t["pts"], t["pts"][1:]):
+                        if _seg_gap(s_[0], a, b) < 4.5 and min(_seg_gap(s_[1], c, d) for c, d in
+                                                              zip(t["pts"], t["pts"][1:])) > 4.0:
+                            dx, dy = b[0] - a[0], b[1] - a[1]
+                            u = max(0.0, min(1.0, ((s_[0][0] - a[0]) * dx + (s_[0][1] - a[1]) * dy)
+                                             / max(dx * dx + dy * dy, 1e-9)))
+                            tracks.append({"kind": "running", "pts": [(a[0] + u * dx, a[1] + u * dy), s_[1]]})
+                            segs.remove(seg)
+                            return True
+        return False
+
+    while segs and (extend() or branch()):
+        pass
+
+
+def _snap_ends(tracks: List[dict], reach: float = 4.5) -> None:
+    """Draw the end of a line that stops a little short of the line it leaves (the drawn curve of a crossover, a
+    siding's first point) on to that line, so the two join."""
+    lines = [t for t in tracks if t["kind"] in ("running", "siding") and len(t["pts"]) >= 2]
+    for t in tracks:
+        if t["kind"] not in ("running", "siding", "points") or len(t["pts"]) < 2:
+            continue
+        for end in (0, -1):
+            e = t["pts"][end]
+            best = None
+            for o in lines:
+                if o is t:
+                    continue
+                for a, b in zip(o["pts"], o["pts"][1:]):
+                    d = _seg_gap(e, a, b)
+                    if best is None or d < best[0]:
+                        dx, dy = b[0] - a[0], b[1] - a[1]
+                        u = max(0.0, min(1.0, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9)))
+                        best = (d, (a[0] + u * dx, a[1] + u * dy))
+            if best is not None and 1.0 < best[0] <= reach:
+                t["pts"][end] = best[1]
+
+
+def _length(pts: List[Point]) -> float:
+    return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+
+
+def _drop_boxes(tracks: List[dict]) -> None:
+    """Take out a box drawn as separate sidings' strokes meeting end to end (the signal box symbol), and the short
+    lines drawn inside it."""
+    cand = [i for i, t in enumerate(tracks) if t["kind"] == "siding" and len(t["pts"]) <= 3]
+    seen: set = set()
+    for start in cand:
+        if start in seen:
+            continue
+        group, todo = {start}, [start]
+        while todo:
+            a = tracks[todo.pop()]["pts"]
+            for j in cand:
+                if j not in group and any(math.dist(p, q) < 2.5 for p in (a[0], a[-1])
+                                          for q in (tracks[j]["pts"][0], tracks[j]["pts"][-1])):
+                    group.add(j)
+                    todo.append(j)
+        seen |= group
+        ends = [p for i in group for p in (tracks[i]["pts"][0], tracks[i]["pts"][-1])]
+        closed = len(group) >= 3 and all(sum(1 for q in ends if math.dist(p, q) < 2.5) == 2 for p in ends)
+        if not closed:
+            continue
+        xs, ys = [p[0] for i in group for p in tracks[i]["pts"]], [p[1] for i in group for p in tracks[i]["pts"]]
+        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+        if min(x1 - x0, y1 - y0) < 6:
+            continue                           # a thin loop, not a box
+        for i in cand:
+            if i in group or all(x0 - 1 <= p[0] <= x1 + 1 and y0 - 1 <= p[1] <= y1 + 1 for p in tracks[i]["pts"]):
+                seen.add(i)
+                tracks[i]["kind"] = ""
+    tracks[:] = [t for t in tracks if t["kind"]]
 
 
 def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = False) -> List[dict]:

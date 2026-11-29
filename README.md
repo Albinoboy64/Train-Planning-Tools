@@ -509,6 +509,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.14** - Bognor Regis and the other Sussex pages read correctly
+* The yellow *No TCODS* bars of the Sussex diagrams are no longer read as lines of track (they were drawn as extra running lines and trains were placed on them).
+* A signal box drawn as four sidings is no longer read as sidings.
+* Curves drawn in short pieces (the Up line curving onto Platform 2, the Down line onto Platform 4, the crossovers) are now joined to the lines they leave, and the ends of crossovers are drawn on to the line they meet, so a train can follow a route through the station throat. Kept maps are read again from their PDF.
+
 **3.42.13** - Track map places in alphabetical order
 * The *Place* drop-down on the track map lists every place in alphabetical order (it was cut to the first 80 in the order found).
 
@@ -548,19 +553,6 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 **3.42.5** - Tidier download: smaller README, unused code removed
 * **The README in the download is half the size**: its *Version history* keeps the last ten versions; earlier ones are in *CHANGELOG.md* in the repository.
 * Unused code left behind by earlier track map and workbook changes is removed. Nothing the app does changes.
-
-**3.42.4** - Track map view: better matching, no doubled trains, tidier map
-* **Sidings under their station**: sidings whose names the XML shortens or cuts (*3Bdgs Down Thameslink Sdgs*, *Three BridgesTilgate Sdgs*, *Peterboro Nene C.H.S*, *Hertford Nth C.H.S.*, *Bognor Middle Road*, *Gillingham Reception Road*, *Letchworth C.S.D*, *Eastbourne C.S.*) are listed with their station instead of as places of their own: 22 fewer places in the list, and their units shown on the station's page.
-* **More platforms and sidings found** (300 of the test XML's 369 platforms and roads, from 274): King's Cross 0 to 3, Peterborough 1, Streatham Hill's Up Siding West, Hove Yard's sidings 3 to 6, Orpington Down Sidings, Kings Lynn's stabling siding, Peterborough's washer road and more. A siding is matched by its whole name (*Spital Sidings*, not *Spital Tamper Sidings*), never by a bare number.
-* **No more doubled trains**: two platforms or sidings are never put on one track (West Croydon 3 and 4, Horsham's carriage and Malthouse sidings, Peterborough 2 and 2A), a siding never on a platform's track, and the trains of a platform's front and rear parts (*7F*, *7R*) stand one behind the other instead of over each other. Units waiting at a signal are drawn at the signal.
-* **Tidier map**: the drawing's text scales with the zoom so names no longer run into each other, track circuit names are left out of strip books, train labels keep off the map's names, a depot's count sits beside its name instead of repeating it, and the Page box names the station (*Page 9 - London Kings Cross*, not *ABWR* or a version stamp).
-
-**3.42.3** - Track map view: trains at the buffers at a terminus
-* **Trains stand against the buffers** at a terminus and in a bay, whatever their length, as they do there - not in the middle of the platform. Victoria, London Bridge 10 to 15, Brighton, Littlehampton, Bognor Regis, Eastbourne, King's Cross, Moorgate, Caterham, Tattenham Corner and more were drawn mid-platform because their diagrams draw the platform roads apart from the rest of the track.
-* **Strip-diagram books**: a through platform cut at the edge of a strip is no longer taken for a bay, so its train is drawn beside its platform label, not at the edge of the page; and with no platform drawn, a train is drawn at the usual length per car instead of stretched along the whole line.
-* The list beside the map gives platforms in number order (9 before 10).
-
-Earlier versions (3.42.2 and before) are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Command line (optional)
 

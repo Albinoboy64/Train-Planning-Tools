@@ -2,6 +2,19 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.4** - Track map view: better matching, no doubled trains, tidier map
+* **Sidings under their station**: sidings whose names the XML shortens or cuts (*3Bdgs Down Thameslink Sdgs*, *Three BridgesTilgate Sdgs*, *Peterboro Nene C.H.S*, *Hertford Nth C.H.S.*, *Bognor Middle Road*, *Gillingham Reception Road*, *Letchworth C.S.D*, *Eastbourne C.S.*) are listed with their station instead of as places of their own: 22 fewer places in the list, and their units shown on the station's page.
+* **More platforms and sidings found** (300 of the test XML's 369 platforms and roads, from 274): King's Cross 0 to 3, Peterborough 1, Streatham Hill's Up Siding West, Hove Yard's sidings 3 to 6, Orpington Down Sidings, Kings Lynn's stabling siding, Peterborough's washer road and more. A siding is matched by its whole name (*Spital Sidings*, not *Spital Tamper Sidings*), never by a bare number.
+* **No more doubled trains**: two platforms or sidings are never put on one track (West Croydon 3 and 4, Horsham's carriage and Malthouse sidings, Peterborough 2 and 2A), a siding never on a platform's track, and the trains of a platform's front and rear parts (*7F*, *7R*) stand one behind the other instead of over each other. Units waiting at a signal are drawn at the signal.
+* **Tidier map**: the drawing's text scales with the zoom so names no longer run into each other, track circuit names are left out of strip books, train labels keep off the map's names, a depot's count sits beside its name instead of repeating it, and the Page box names the station (*Page 9 - London Kings Cross*, not *ABWR* or a version stamp).
+
+**3.42.3** - Track map view: trains at the buffers at a terminus
+* **Trains stand against the buffers** at a terminus and in a bay, whatever their length, as they do there - not in the middle of the platform. Victoria, London Bridge 10 to 15, Brighton, Littlehampton, Bognor Regis, Eastbourne, King's Cross, Moorgate, Caterham, Tattenham Corner and more were drawn mid-platform because their diagrams draw the platform roads apart from the rest of the track.
+* **Strip-diagram books**: a through platform cut at the edge of a strip is no longer taken for a bay, so its train is drawn beside its platform label, not at the edge of the page; and with no platform drawn, a train is drawn at the usual length per car instead of stretched along the whole line.
+* The list beside the map gives platforms in number order (9 before 10).
+
+Earlier versions (3.42.2 and before) are in [CHANGELOG.md](CHANGELOG.md).
+
 **3.42.2** - Track map view: every track drawn, the right page for each station
 * **Missing track drawn**: about 100 pages of the Sussex book and 80 of the Kent book drew most of their track in shades the app did not read (Horsham, Blackfriars, London Bridge's platforms 10 to 15 and many more); the Anglia book's black tracks (Cambridge platforms 7 and 8), its grey sidings and platform blocks, and the LNE book's dotted sidings (Spital, Eastfield) were missing too. Curves now follow the track instead of making steps. Signal heads, mileage posts, arrows and panel boundaries are no longer drawn as track.
 * **Maps kept by an older version** are read again from their PDF where it still is; otherwise the window asks for the PDF to be dropped again.
