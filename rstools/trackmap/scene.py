@@ -6,7 +6,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .occupancy import Stand, present
 from .pdfmap import STABLING_TAIL, Label, MapPage, Point, Track, name_codes, norm_place, place_variants
@@ -35,6 +35,13 @@ class Road:
     label_at: float = 0.0           # where its label is along pts
     signal: bool = False            # a signal ('Horsham T1401'): units stand at it, drawn either side of its label
     track: Optional[Track] = field(default=None, repr=False, compare=False)    # the drawn track it is
+    number: str = ""                # the road's number in its sidings ('CARRIAGE SIDINGS' road 3) ...
+    counted: bool = False           # ... counted across the sidings, not read from a number on the map
+
+    @property
+    def name(self) -> str:
+        """How the road is written: its label, with its number in the sidings ('CARRIAGE SIDINGS road 3')."""
+        return self.label + (f" road {self.number}" if self.number else "")
 
     @property
     def capacity(self) -> Optional[float]:
@@ -348,14 +355,157 @@ def depot_label(labels: Sequence[Label], depot: str, place: str, anchor: Optiona
 
 _SIGNAL = re.compile(r"^[A-Z]{1,3}\d{1,4}[A-Z]?$")
 
+_ROAD_NO = re.compile(r"^(?:no\.?\s*)?(\d{1,2})(?:\s*(?:road|rd|siding|sdg))?$|^(?:road|rd)\s*(\d{1,2})$", re.I)
+_ROAD_NAME = re.compile(r"\b(?:sid(?:ing)?s?|sdgs?|road|rd|shed|loop|headshunt|neck|yard|dock|bay|chs|c\.?s\.?d?)\b",
+                        re.I)
+ROAD_GAP = 28.0                     # the roads of one siding are drawn within this of each other
+
+
+def road_number(plat: str) -> Optional[int]:
+    """The number of a road the XML gives ('3', 'S3', 'No.3', '1N'), None when it has none."""
+    m = re.search(r"\d+", plat or "")
+    return int(m.group()) if m else None
+
+
+def _direction(t: Track) -> Point:
+    (x0, y0), (x1, y1) = t.pts[0], t.pts[-1]
+    L = math.hypot(x1 - x0, y1 - y0) or 1.0
+    return (x1 - x0) / L, (y1 - y0) / L
+
+
+def _parallel(a: Track, b: Track) -> bool:
+    (ax, ay), (bx, by) = _direction(a), _direction(b)
+    return abs(ax * by - ay * bx) < 0.2                     # within about 12 degrees
+
+
+def _centre(t: Track) -> Point:
+    return _along(t.pts, t.length / 2)
+
+
+@dataclass
+class Sidings:
+    """The roads of a siding named without them on the map ('CARRIAGE SIDINGS'), in order across, and their
+    numbers: read from the map's own road numbers where it writes them ('1', 'No. 2'), else counted from the road
+    nearest the running line."""
+    roads: List[Track]
+    numbers: Dict[int, int]         # road number -> index in roads (the map's numbers; empty when counted)
+
+    def track(self, number: int, used: Sequence[int]) -> Optional[Tuple[Track, bool]]:
+        """The drawn road of road `number` (and True when counted, not read from the map); None when there is
+        no such road on the page. `used`: every road number the XML gives at this siding."""
+        if self.numbers:
+            i = self.numbers.get(number)
+            if i is not None:
+                return self.roads[i], False
+            known = sorted(self.numbers.items())     # a road the map does not number: counted from the nearest
+            step = 1 if known[-1][1] > known[0][1] else -1      # numbered one, the way the numbers run
+            n0, i0 = min(known, key=lambda kv: abs(kv[0] - number))
+            i = i0 + (number - n0) * step
+            ok = 0 <= i < len(self.roads) and i not in self.numbers.values()
+            return (self.roads[i], True) if ok else None
+        n = len(self.roads)
+        nums = sorted(set(used) | {number})
+        if nums[-1] <= n:
+            i = number - 1                          # road 3 is the third road
+        elif nums[-1] - nums[0] < n:
+            i = number - nums[0]                    # roads 11 to 16: the first to the sixth
+        else:
+            i = nums.index(number)
+        return (self.roads[i], True) if 0 <= i < n else None
+
+
+def sidings_of(page: MapPage, lb: Label, tracks: Sequence[Track], loc_name: str = "") -> Sidings:
+    """The roads of the sidings a label names without their numbers: the siding tracks near it, and those beside
+    them (each within ROAD_GAP of the next), but not a road another siding's label names (nearer to it; a label
+    with no word of its own - 'SIDINGS' under 'CARRIAGE' - is part of this name, not another siding's)."""
+    here = (lb.x, lb.y)
+    pool = [t for t in tracks if t.kind == "siding" and not _diagonal(t)]
+    group = [t for t in pool if _nearest(t.pts, here)[0] <= FAN]
+    grow = True
+    while grow and len(group) < 16:
+        grow = False
+        for t in pool:
+            if t in group or _nearest(t.pts, here)[0] > 3 * FAN:
+                continue
+            c = _centre(t)
+            if any(_parallel(t, g) and _nearest(g.pts, c)[0] <= ROAD_GAP for g in group):
+                group.append(t)
+                grow = True
+    mine = set(_words(lb.text)) | set(_words(norm_place(loc_name)))
+    others = [o for o in page.labels if o is not lb and _ROAD_NAME.search(o.text) and set(_words(o.text)) - mine
+              and not _PLAT.match(o.text.strip()) and not _ROAD_NO.match(o.text.strip())]
+    keep = []
+    for t in group:
+        d_own = _nearest(t.pts, here)[0]
+        if not any(_nearest(t.pts, (o.x, o.y))[0] < min(NEAR, d_own) for o in others):
+            keep.append(t)
+    if not keep:
+        return Sidings([], {})
+    dx, dy = _direction(max(keep, key=lambda t: t.length))
+    nx, ny = -dy, dx
+    across = sorted(keep, key=lambda t: _centre(t)[0] * nx + _centre(t)[1] * ny)
+    roads: List[Track] = []
+    for t in across:                                # one road drawn in pieces (through its points): the longest
+        off = _centre(t)[0] * nx + _centre(t)[1] * ny
+        if roads and abs(off - (_centre(roads[-1])[0] * nx + _centre(roads[-1])[1] * ny)) < 2.5:
+            if t.length > roads[-1].length:
+                roads[-1] = t
+            continue
+        roads.append(t)
+    numbers = _map_numbers(page, roads)
+    if not numbers and len(roads) > 1:              # road 1 nearest the running line (else the label)
+        running = [t for t in tracks if t.kind == "running"]
+
+        def gap(t: Track) -> float:
+            c = _centre(t)
+            return min((_nearest(r.pts, c)[0] for r in running), default=_nearest(t.pts, here)[0])
+        if gap(roads[-1]) < gap(roads[0]) or (gap(roads[-1]) == gap(roads[0]) and
+                                              _nearest(roads[-1].pts, here)[0] < _nearest(roads[0].pts, here)[0]):
+            roads.reverse()
+    return Sidings(roads, numbers)
+
+
+def _map_numbers(page: MapPage, roads: Sequence[Track]) -> Dict[int, int]:
+    """The road numbers the map writes on these roads ('1', '2', 'No. 3'), by the road each is nearest (and clearly
+    nearer than any other); only when at least two are found and they run in order across the sidings."""
+    if len(roads) < 2:
+        return {}
+    found: Dict[int, int] = {}
+    clash = set()
+    for lb in page.labels:
+        m = _ROAD_NO.match(lb.text.strip())
+        if not m:
+            continue
+        n = int(m.group(1) or m.group(2))
+        gaps = sorted((_nearest(t.pts, (lb.x, lb.y))[0], i) for i, t in enumerate(roads))
+        if gaps[0][0] > 10 or (len(gaps) > 1 and gaps[1][0] < 1.6 * gaps[0][0] + 1):
+            continue
+        i = gaps[0][1]
+        if n in found and found[n] != i:
+            clash.add(n)
+        found[n] = i
+    for n in clash:
+        found.pop(n, None)
+    if len(set(found.values())) != len(found) or len(found) < 2:
+        return {}
+    order = [i for _n, i in sorted(found.items())]
+    if not (order == sorted(order) or order == sorted(order, reverse=True)):
+        return {}                                   # not in order across: not road numbers
+    return found
+
 
 def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str, str], place: str,
-                tiplocs: Sequence[str] = (), depots: Optional[Dict[str, str]] = None) -> Dict[Tuple[str, str], Road]:
+                tiplocs: Sequence[str] = (), depots: Optional[Dict[str, str]] = None,
+                used: Optional[Mapping[str, Sequence[str]]] = None) -> Dict[Tuple[str, str], Road]:
     """The drawn track of each (location, platform) key that the page names. A depot (`depots`: TIPLOC -> the depot
     it is part of) is one spot - its label, else the place's name - where only the number of units is shown. Each
     track is one road: two roads or sidings, or two platforms along the same stretch of it, never share one (the
-    platforms first, then the label nearest its track; the other takes its next nearest)."""
+    platforms first, then the label nearest its track; the other takes its next nearest). A numbered road of
+    sidings the map names without their numbers ('Streatham Hill Sidings' road 3, 'CARRIAGE SIDINGS') is that road
+    of them - by the map's road numbers, else counted across from the running line - whatever other roads are in
+    use, so it is always drawn on the same track (`used`: every platform or road the XML gives at each location)."""
     depots = depots or {}
+    used = used or {}
     tracks = [t for t in page.tracks if t.kind in ("running", "siding") and t.length >= 20]
     lines = [t for t in page.tracks if t.kind in ("running", "siding", "points")]
     plat_labels = [lb for lb in page.labels if _PLAT.match(lb.text.strip())]
@@ -363,6 +513,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     anchor = anchor_of(page, place, tiplocs)
     out: Dict[Tuple[str, str], Road] = {}
     wanted = []
+    numbered: List[Tuple[Tuple[str, str], Label, int]] = []
     for key in sorted(keys):
         name = names.get(key[0], key[0])
         if key[0] in depots:
@@ -374,6 +525,10 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             continue
         lb = label_for(key, name, place, page.labels, anchor)
         if lb is None:
+            continue
+        number = road_number(key[1]) if lb not in plat_labels else None
+        if number is not None and not re.search(rf"(?<!\d)0*{number}(?!\d)", lb.text):
+            numbered.append((key, lb, number))      # a road of sidings named without it: by its number
             continue
         here = (lb.x, lb.y)
         found = sorted(((_nearest(t.pts, here), t) for t in tracks), key=lambda x: x[0][0])
@@ -411,20 +566,26 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
 
     taken: List[Road] = []
     order = sorted(wanted, key=lambda w: (w[2] not in plat_labels, w[0], w[1]))      # platforms first
-    for _d, key, lb, near, _fan in order:
-        road = None
-        for _dd, _q, t in near:
-            cand = make(key, lb, t)
-            if not any(o.track is t and _clash(cand, o) for o in taken):
-                road = cand
-                break
-        if road is None:                            # every track of it taken: with the other roads of its sidings
-            mates = [t for _dd, _q, t in near if all(o.label == lb.text for o in taken if o.track is t)]
-            if not mates and lb not in plat_labels:
-                continue                            # not a siding on a platform's track: not found on this page
-            road = make(key, lb, (mates or [near[0][2]])[0])     # (a platform: on the nearest, as its label says)
-        taken.append(road)
-        out[key] = road
+    plats_first = [w for w in order if w[2] in plat_labels]
+    for _d, key, lb, near, _fan in plats_first:
+        _claim(key, lb, near, taken, out, make, plat_labels)
+    groups: Dict[int, Sidings] = {}
+    for key, lb, number in numbered:                # then numbered roads of sidings, each on its own road
+        sid = groups.get(id(lb)) or groups.setdefault(id(lb), sidings_of(page, lb, tracks,
+                                                                         names.get(key[0], key[0])))
+        nums = [n for n in (road_number(p) for p in used.get(key[0], ())) if n is not None]
+        got = sid.track(number, nums or [n for n in (road_number(k[1]) for k in keys if k[0] == key[0])
+                                           if n is not None])
+        if got is None:
+            continue                                # no such road drawn: listed as not on this page
+        cand = make(key, lb, got[0])
+        cand.number, cand.counted = str(number), got[1]
+        if any(o.track is got[0] and o.label != lb.text for o in taken):
+            continue                                # another siding's road (by its own label)
+        taken.append(cand)
+        out[key] = cand
+    for _d, key, lb, near, _fan in order[len(plats_first):]:
+        _claim(key, lb, near, taken, out, make, plat_labels)
     for _d, key, lb, _near, fan in wanted:          # no road given: the units may stand on any road of the sidings
         road = out.get(key)
         if road is not None and fan and not road.platform and not re.search(r"\d", key[1] or ""):
@@ -434,6 +595,23 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     _share([r for r in out.values() if r.platform])
     _find_buffers([r for r in out.values() if r.platform], lines)
     return out
+
+
+def _claim(key, lb, near, taken: List[Road], out: Dict[Tuple[str, str], Road], make, plat_labels) -> None:
+    """Put a road on the nearest of its tracks that no other road is on (along the same stretch of it)."""
+    road = None
+    for _dd, _q, t in near:
+        cand = make(key, lb, t)
+        if not any(o.track is t and _clash(cand, o) for o in taken):
+            road = cand
+            break
+    if road is None:                                # every track of it taken: with the other roads of its sidings
+        mates = [t for _dd, _q, t in near if all(o.label == lb.text and not o.number for o in taken if o.track is t)]
+        if not mates and lb not in plat_labels:
+            return                                  # not a siding on a platform's track: not found on this page
+        road = make(key, lb, (mates or [near[0][2]])[0])     # (a platform: on the nearest, as its label says)
+    taken.append(road)
+    out[key] = road
 
 
 def _measured(a: Road, b: Road, x: float) -> float:
@@ -643,7 +821,7 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
         if over:
             n_all = sum(cars.get(s.fleet) or 4 for s in group)
             room = f"{road.metres:.0f} m platform" if road.metres else f"{road.cars}-car road"
-            out.warnings.append(f"{road.label}: {n_all} cars ({total:.0f} m) - longer than the {room} (TPR)")
+            out.warnings.append(f"{road.name}: {n_all} cars ({total:.0f} m) - longer than the {room} (TPR)")
     out.counts = [(name, where, n) for (name, where), n in sorted(depot_units.items())]
     return out
 

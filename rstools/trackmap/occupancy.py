@@ -31,6 +31,7 @@ class Stand:
     next_unit: str = ""             # ... the diagram it then works ...
     next_time: int = -1             # ... when (seconds from that day's midnight) ...
     next_day: str = ""              # ... and the day, when not the next one ('Mon')
+    leaves_from: str = ""           # the platform or road it leaves from, when not the one it arrived on (`plat`)
 
     def at(self, t: int) -> bool:
         return self.start <= t < self.end
@@ -78,11 +79,14 @@ def stands(xml, locs: Iterable[str], day: int) -> List[Stand]:
             calls = _calls_on_move(train, m)
             form = tuple(m.coupled) or (d.key,)
             if m.origin in want:
-                plat = next((c.plat for c, _a, _d in calls if c.loc == m.origin), "") or (here[1] if here else "")
-                since, arrived, f0 = (here[2], here[3], here[4]) if here and here[0] == m.origin else (0, "", form)
+                dep_plat = next((c.plat for c, _a, _d in calls if c.loc == m.origin), "")
+                same = here is not None and here[0] == m.origin
+                plat = (here[1] if same and here else "") or dep_plat     # where it was put: the road it came
+                since, arrived, f0 = (here[2], here[3], here[4]) if same and here else (0, "", form)  # in on
                 if m.dep > since:
                     out.append(Stand(d.key, d.fleet, m.origin, plat, since, m.dep, arrived, m.train, f0,
-                                     f0.index(d.key) if d.key in f0 else 0))
+                                     f0.index(d.key) if d.key in f0 else 0,
+                                     leaves_from=dep_plat if dep_plat and dep_plat != plat else ""))
             for c, arr, dep in calls[1:-1]:                 # calls on the way, where the train waits
                 if c.loc in want and c.stops and arr is not None and dep is not None and dep > arr:
                     out.append(Stand(d.key, d.fleet, c.loc, c.plat, arr, dep, m.train, m.train, form,
@@ -117,6 +121,9 @@ def _join_next(found: List[Stand], diagrams) -> List[Stand]:
         if follow is not None and s.start < follow.end:      # it arrives before the next diagram leaves
             follow.start, follow.arrived_as, follow.was = s.start, s.arrived_as, s.unit
             follow.formation, follow.order = s.formation, s.order
+            if s.plat and s.plat != follow.plat:           # on the road it came in on, until it leaves
+                follow.leaves_from = follow.leaves_from or follow.plat
+                follow.plat = s.plat
             drop.add(id(s))
     return [s for s in found if id(s) not in drop]
 

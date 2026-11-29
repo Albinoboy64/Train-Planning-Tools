@@ -76,10 +76,12 @@ class TrackMapWindow(tk.Toplevel):
         self._places: List[str] = []
         self._pages: List[Tuple[Tuple[str, int], str]] = []
         self._choices: list = []                    # the pages that may show the place (engine.PageChoice), best first
-        self._picked: Optional[int] = None           # the train clicked
+        self._picked: Optional[int] = None           # the train clicked (its place in the picture shown) ...
+        self._pick_key: Optional[Tuple[str, int]] = None     # ... and which it is (its first unit, when it came)
         self._scene = None
         self._xml_job = None
         self._drag = None
+        self._quiet = False
         self._fitted = False
         self._alltext = None
         self._labels: tuple = (None, [], [])        # (page, all text), names shown, signal / points numbers
@@ -188,7 +190,8 @@ class TrackMapWindow(tk.Toplevel):
         body.add(side, weight=1)
         self.side_head = ttk.Label(side, text="Trains", style="Bold.TLabel")
         self.side_head.pack(anchor="w")
-        self.info = tk.Text(side, height=30, width=44, wrap="word", relief="flat", padx=6, pady=4, cursor="arrow")
+        self.info = tk.Text(side, height=30, width=44, wrap="word", relief="flat", padx=6, pady=4, cursor="arrow",
+                            font=("Segoe UI", 9), spacing1=1, spacing3=1)
         self.info.pack(fill="both", expand=True)
         self.info.tag_configure("head", font=self.bold)
         self.info.tag_configure("warn", foreground=OVER)
@@ -516,7 +519,7 @@ class TrackMapWindow(tk.Toplevel):
             if label:
                 self.page_box.set(label)
             self.view = view
-            self._picked = None
+            self._picked = self._pick_key = None
             self._fit()
             self._report()
 
@@ -588,7 +591,7 @@ class TrackMapWindow(tk.Toplevel):
                     self._pick(int(tag[5:]))
                     return
         if self._picked is not None:
-            self._picked = None
+            self._picked = self._pick_key = None
             self._draw_units()
 
     # ------------------------------------------------------------------ drawing
@@ -614,8 +617,10 @@ class TrackMapWindow(tk.Toplevel):
             line = [v for p in tr.pts for v in self._xy(p)]
             if tr.kind == "platform":
                 c.create_line(*line, fill="#C9A3C6", width=1)
-            else:
-                c.create_line(*line, fill=COLOURS.get(tr.kind, "#777777"), width=2 if tr.kind == "running" else 1.5)
+            else:                                    # a little bolder as the map is zoomed in
+                base = 2.0 if tr.kind == "running" else 1.5
+                c.create_line(*line, fill=COLOURS.get(tr.kind, "#777777"),
+                              width=max(base, min(base * 2, base * self.k / 2)), capstyle="round")
         every = self.show_vars["alltext"].get()
         key = (id(page), every)
         if self._labels[0] != key:                   # sorted once per page: names always, numbers by the trains
@@ -650,6 +655,9 @@ class TrackMapWindow(tk.Toplevel):
         from .scene import place_labels, train_text
         sc = self.view.at(self.t)
         self._scene = sc
+        key = self._pick_key                         # the train clicked stays picked while the time moves
+        self._picked = next((i for i, tr in enumerate(sc.trains)
+                             if key is not None and (tr.stands[0].unit, tr.stands[0].start) == key), None)
         self.time_lbl.configure(text="Night" if self.view.night else clock(self.t))
         show = self._show_flags()
         width = max(5, min(10, int(3 * self.k)))
@@ -669,6 +677,21 @@ class TrackMapWindow(tk.Toplevel):
             for u in sc.units:
                 i, j = index.get(id(u.stand), (-1, 0))
                 bar(u.path or [u.a, u.b], PICKED if i == self._picked else (OVER if u.beyond else UNIT[j % 2]), i)
+        tagged = set()                               # a counted road number (not on the map) at each train's road
+        for tr in sc.trains:
+            road = self.view.roads.get(tr.key)
+            if road is None or not road.counted or id(road) in tagged:
+                continue
+            tagged.add(id(road))
+            (x0, y0), (x1, y1) = self._xy(road.pts[0]), self._xy(road.pts[min(1, len(road.pts) - 1)])
+            d = max(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5, 1.0)
+            x, y = x0 - (x1 - x0) / d * 12, y0 - (y1 - y0) / d * 12         # just past its stop end
+            text = f"Rd {road.number}"
+            half, tall = self.font.measure(text) / 2 + 3, self.font.metrics("linespace") / 2 + 1
+            c.create_rectangle(x - half, y - tall, x + half, y + tall, fill="#EEF3E9", outline="#5DAA45",
+                               tags=("unit",))
+            c.create_text(x, y, text=text, fill="#2F6B1F", font=self.font, tags=("unit",))
+            bars.append((x - half, y - tall, x + half, y + tall))
         track = self._labels[2]
         if track and sc.units:                       # signal and points numbers only on the trains' way
             from .scene import near_paths
@@ -722,15 +745,17 @@ class TrackMapWindow(tk.Toplevel):
         """The trains at the place now, and those not on this page, beside the map."""
         from .engine import clock
         from .pdfmap import map_text
-        from .scene import road_order, train_text
+        from .scene import _base_plat, road_order, train_text
         v = self.view
         names = v.locations
         self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock(self.t)}")
         show = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
         rows: List[Tuple[str, str]] = []
         for i, tr in sorted(enumerate(sc.trains), key=lambda it: road_order(it[1].key)):
-            road = v.roads.get(tr.key) or next((r for k, r in v.roads.items() if k[0] == tr.key[0]), None)
-            where = map_text(road.label) if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
+            road = v.roads.get(tr.key) or v.roads.get((tr.key[0], _base_plat(tr.key[1])))
+            where = map_text(road.name) if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
+            if road is not None and road.key != tr.key:
+                where += f" ({tr.key[1]})"           # the front or rear part of the platform (7F)
             room = ""
             if road is not None and road.capacity and not (road.cars and "car" in where.lower()):
                 room = f" ({road.metres:.0f} m)" if road.metres else f" ({road.cars} cars)"
@@ -738,7 +763,7 @@ class TrackMapWindow(tk.Toplevel):
         for name, _where, n in sc.counts:
             rows.append((f"{name}: {n} units\n", ""))
         if sc.unplaced:
-            rows.append(("\nNot on this page\n", "head"))
+            rows.append(("\nNot drawn on this page\n", "head"))
             for (loc, plat), group in sorted(sc.unplaced.items(), key=lambda it: road_order(it[0])):
                 where = names.get(loc, loc) + (f" {plat}" if plat else "")
                 j = self._elsewhere((loc, plat))
@@ -754,6 +779,12 @@ class TrackMapWindow(tk.Toplevel):
             rows += [(w + "\n", "warn") for w in sc.warnings]
         if not rows:
             rows = [("No unit is berthed here." if v.night else "No unit is at this place now.", "")]
+        if self._picked is not None:
+            from .engine import describe
+            rows.append(("\nSelected\n", "head"))
+            for s in sc.trains[self._picked].stands:
+                extra = f"; then works {s.next_unit} as {s.next_train}" if s.next_train else ""
+                rows.append((describe(s, names) + extra + "\n", ""))
         self._text(rows)
 
     def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
@@ -789,20 +820,17 @@ class TrackMapWindow(tk.Toplevel):
             self._show(page=(c.map_name, c.page.index))
 
     def _pick(self, i: int):
-        """A train clicked (on the map or in the list): highlighted, its units in full below the list."""
-        from .engine import describe
-        self._picked = None if self._picked == i else i
-        self._draw_units()
+        """A train clicked (on the map or in the list): highlighted, its units in full below the list, and kept
+        picked as the time moves while it is still there."""
         sc = self._scene
-        if self._picked is not None and sc is not None and i < len(sc.trains):
-            t = self.info
-            t.configure(state="normal")
-            t.insert("end", "\nSelected\n", ("head",))
-            for s in sc.trains[i].stands:
-                extra = f"; then works {s.next_unit} as {s.next_train}" if s.next_train else ""
-                t.insert("end", describe(s, self.view.locations) + extra + "\n")
-            t.configure(state="disabled")
-            t.see("end")
+        if sc is None or not 0 <= i < len(sc.trains) or self._picked == i:
+            self._pick_key = None
+        else:
+            first = sc.trains[i].stands[0]
+            self._pick_key = (first.unit, first.start)
+        self._draw_units()
+        if self._picked is not None:
+            self.info.see("end")
 
     def _shown_changed(self):
         opts = _opts(self.app)
@@ -816,13 +844,19 @@ class TrackMapWindow(tk.Toplevel):
 
     # ------------------------------------------------------------------ time
     def _slid(self, value):
+        if self._quiet:
+            return                                   # moved by _set, which draws once itself
         self.t = int(float(value))
         if self.view is not None and not self.view.night:
             self._draw_units()
 
     def _set(self, t: int):
         self.t = max(0, min(30 * 3600, t))
-        self.slider.set(self.t)
+        self._quiet = True                           # (setting the slider calls _slid: drawn once, not twice)
+        try:
+            self.slider.set(self.t)
+        finally:
+            self._quiet = False
         self._draw_units()
 
     def _step(self, direction: int):

@@ -8,7 +8,7 @@ import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
 
@@ -82,16 +82,43 @@ def depot_locations(names: Dict[str, str]) -> Dict[str, str]:
     return {t: dep.depot_of(t) for t in sorted(names) if dep.depot_of(t)}
 
 
+_CACHE: list = []                       # [(the XML read, its berthing stays, every road used at each location)]
+
+
+def _of_xml(xml) -> Tuple[list, Dict[str, List[str]]]:
+    """The XML's berthing stays and every platform or road it gives at each location, worked out once while the
+    same XML is shown."""
+    hit = _CACHE[0] if _CACHE else None
+    if hit is not None and hit[0] is xml:
+        return hit[1], hit[2]
+    from rstools.berthing.stays import build as stays_of
+    used: Dict[str, set] = {}
+    for tr in xml.trains.values():
+        for c in tr.calls:
+            if c.plat:
+                used.setdefault(c.loc, set()).add(c.plat)
+    out = (stays_of([xml]).stays, {loc: sorted(p) for loc, p in used.items()})
+    _CACHE[:] = [(xml, *out)]
+    return out
+
+
+def roads_used(xml, locs: Sequence[str]) -> Dict[str, List[str]]:
+    """Every platform or road the XML gives at these locations (on any day): a numbered road of a siding is found
+    by its number among them, the same whichever roads are in use on the day shown."""
+    every = _of_xml(xml)[1]
+    return {loc: every.get(loc, []) for loc in locs}
+
+
 def night_stands(xml, locs: Sequence[str], day: int) -> List[Stand]:
     """The units berthed overnight at these locations after `day`'s diagrams (0 = Monday): each with the train it
     arrived on and the working it leaves on next (Attune's next-day notes, as on the berthing charts)."""
-    from rstools.berthing.stays import _NOTE, build as stays_of
+    from rstools.berthing.stays import _NOTE
     want = set(locs)
     out: List[Stand] = []
     by_key: Dict[str, list] = {}
     for d in xml.diagrams:
         by_key.setdefault(d.key, []).append(d)
-    for st in stays_of([xml]).stays:
+    for st in _of_xml(xml)[0]:
         if st.loc not in want or (st.fleet or "").upper() == "MAINT":
             continue
         if (day - st.first_night) % 7 >= st.nights:
@@ -117,9 +144,11 @@ def night_stands(xml, locs: Sequence[str], day: int) -> List[Stand]:
                     run = days_of_code(days)
                     if run and (day + 1) % 7 not in run:
                         next_day = DAY_NAMES[min(run, key=lambda x: (x - day - 1) % 7)][:3]
-        out.append(Stand(st.unit, st.fleet, st.loc, st.plat, st.arrive.time if st.first_night == day else 0, END,
+        plat = st.plat or (dep.plat if dep is not None else "")
+        out.append(Stand(st.unit, st.fleet, st.loc, plat, st.arrive.time if st.first_night == day else 0, END,
                          st.arrive.train, "", form, form.index(st.unit) if st.unit in form else 0,
-                         next_train=nxt_train, next_unit=nxt_unit, next_time=nxt_time, next_day=next_day))
+                         next_train=nxt_train, next_unit=nxt_unit, next_time=nxt_time, next_day=next_day,
+                         leaves_from=dep.plat if dep is not None and dep.plat and dep.plat != plat else ""))
     out.sort(key=lambda s: (s.loc, s.plat, s.start, s.order))
     return out
 
@@ -131,7 +160,19 @@ def _fleet() -> Tuple[Dict[str, int], Dict[str, float]]:
 
 
 def _stands_for(xml, locs: Sequence[str], day: int, night: bool) -> List[Stand]:
-    return night_stands(xml, locs, day) if night else stands(xml, locs, day)
+    if night:
+        return night_stands(xml, locs, day)
+    found = stands(xml, locs, day)
+    morning = [s for s in found if s.start == 0 and not s.arrived_as and not s.passing]
+    if morning:                                 # there from the start of the day: on the road it was berthed on
+        put = {(n.next_unit or n.unit, n.loc): n.plat for n in night_stands(xml, locs, (day - 1) % 7) if n.plat}
+        for s in morning:                       # the night before (as the overnight view shows it)
+            p = put.get((s.unit, s.loc))
+            if p and p != s.plat:
+                s.leaves_from = s.leaves_from or s.plat
+                s.plat = p
+        found.sort(key=lambda s: (s.loc, s.plat, s.start, s.order))
+    return found
 
 
 def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, night: bool = False) -> View:
@@ -152,7 +193,7 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     keys = sorted({(s.loc, s.plat) for s in found})
     names = {tip: xml.locations.get(tip, tip) for tip in locs}
     depots = depot_locations(names)
-    roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots)
+    roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots, used=roads_used(xml, locs))
     table = stored()
     for r in roads.values():
         if not r.depot:
@@ -167,6 +208,15 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     if off:
         warnings.append("Not on this page (listed beside the map, with the page they are on): "
                         + ", ".join(dict.fromkeys(f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in off)))
+    counted = sorted({r.label for r in roads.values() if r.counted})
+    if counted:
+        warnings.append("Road numbers not written on the map, so counted across from the running line (road 1 "
+                        "nearest it; check against the map): " + ", ".join(counted))
+    split = sorted({f"{names.get(s.loc, s.loc)} {s.plat} (leaves from {s.leaves_from})" for s in found
+                    if s.leaves_from and not s.passing})
+    if split:
+        warnings.append("Shown on the road they came in on, though the XML has them leave from another: "
+                        + ", ".join(split[:6]) + (f" and {len(split) - 6} more" if len(split) > 6 else ""))
     if depots:
         warnings.append("Depots show only how many units are there: "
                         + ", ".join(sorted(set(depots.values()))))
@@ -241,7 +291,8 @@ def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str])
 
 
 def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
-                 locs: Sequence[str], depots: Dict[str, str], limit: int = 40) -> List[PageChoice]:
+                 locs: Sequence[str], depots: Dict[str, str], limit: int = 40,
+                 used: Optional[Mapping[str, Sequence[str]]] = None) -> List[PageChoice]:
     """The pages that may show a place, best first: most of its platforms and roads found, then a page naming the
     place itself, then the surest mention. Pages showing none of them are left out when some page shows any."""
     out = []
@@ -251,7 +302,7 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
         if r >= 2 and not named:
             got = {}                    # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's page
         else:
-            got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots)
+            got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots, used=used)
         choice = PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where, place))
         out.append((len(got), named, -r, -i, choice))
     out.sort(key=lambda x: x[:4], reverse=True)
@@ -275,7 +326,8 @@ def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool =
     found = _stands_for(xml, locs, day, night)
     keys = sorted({(s.loc, s.plat) for s in found})
     lnames = {t: xml.locations.get(t, t) for t in locs}
-    return choose_pages({n: load_map(n) for n in names}, place, keys, lnames, locs, depot_locations(lnames))
+    return choose_pages({n: load_map(n) for n in names}, place, keys, lnames, locs, depot_locations(lnames),
+                        used=roads_used(xml, locs))
 
 
 def clock(t: int) -> str:
@@ -286,7 +338,12 @@ def clock(t: int) -> str:
 
 def describe(s: Stand, names: Optional[Dict[str, str]] = None) -> str:
     """A unit's stand in words, for the details beside the map."""
-    where = (names or {}).get(s.loc, s.loc) + (f" platform / road {s.plat}" if s.plat else "")
+    name = (names or {}).get(s.loc, s.loc)
+    kind = "road" if re.search(r"sid|sdg|road|\brd\b|shed|yard|depot|c\.?h\.?s|c\.?s\.?d|loop", name, re.I) else \
+        "platform"
+    where = name + (f" {kind} {s.plat}" if s.plat else "")
+    if s.leaves_from:
+        where += f" (leaves from {s.leaves_from})"
     came = f"arrived as {s.arrived_as}" if s.arrived_as else "there from the start of the day"
     goes = f"leaves as {s.leaves_as}" if s.leaves_as else "still there at the end of the day"
     with_ = (" with " + " + ".join(u for u in s.formation if u not in (s.unit, s.was))
@@ -343,7 +400,8 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
         mine = [s for s in found if s.loc in tips]
         keys = sorted({(s.loc, s.plat) for s in mine})
         names = {t: xml.locations.get(t, t) for t in tips}
-        picks = choose_pages(maps, place, keys, names, tips, {t: g for t, g in depots.items() if t in tips}, 12)
+        picks = choose_pages(maps, place, keys, names, tips, {t: g for t, g in depots.items() if t in tips}, 12,
+                             used=roads_used(xml, tips))
         best = picks[0] if picks and picks[0].found else None
         got = best.found if best else frozenset()
         rows.append(Cover(place, len(mine), len(keys), len(got), best.map_name if best else "",

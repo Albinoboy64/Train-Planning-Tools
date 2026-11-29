@@ -765,3 +765,129 @@ def test_track_circuit_names_are_not_shown_and_pages_named_by_code_say_the_place
                    codes={"KNGX": (10.0, 100.0)})
     assert [lb.text for lb in shown_names(page)] == ["Platform 1", "DOWN MAIN", "HOVE"]
     assert _head(page, (10.0, 100.0), "London Kings Cross") == "London Kings Cross"   # not its circuit 'ABAF'
+
+
+def _sidings_page(numbers=True, order=(1, 2, 3, 4, 5, 6)):
+    """A siding fan beside the running line, named only 'CARRIAGE SIDINGS' (as Streatham Hill's is), its roads
+    numbered on the map ('1' .. '6', in `order` from the running line outwards) or not at all; the label is nearest
+    the outermost road, so the nearest road is not road 1."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    tracks = [Track("running", [(0.0, 300.0), (600.0, 300.0)]), Track("running", [(0.0, 320.0), (600.0, 320.0)])]
+    labels = [Label("STREATHAM HILL", 300, 360, 10), Label("Plat 1", 300, 312), Label("CARRIAGE SIDINGS", 250, 150, 5)]
+    for i, n in enumerate(order):
+        y = 280.0 - 22 * i                                       # 280 nearest the running line ... 170 furthest
+        tracks.append(Track("siding", [(150.0, y), (450.0, y)]))
+        if numbers:
+            labels.append(Label(str(n), 140, y, 4))
+    tracks.append(Track("points", [(450.0, 280.0), (480.0, 300.0)]))
+    return MapPage(0, 842, 595, "Test 7", tracks, labels)
+
+
+def test_numbered_sidings_go_on_the_road_the_map_numbers():
+    """'Streatham Hill Sidings' road 3 is drawn on the road the map numbers 3 - not on the road nearest the
+    sidings' label - whichever other roads are in use, and with the same road every time."""
+    from rstools.trackmap.scene import match_roads
+    names = {"STRH": "Streatham Hill", "STRHS": "Streatham Hill Sidings"}
+    page = _sidings_page(order=(6, 5, 4, 3, 2, 1))              # numbered from the outside in
+    y = {n: 280.0 - 22 * i for i, n in enumerate((6, 5, 4, 3, 2, 1))}
+    for keys in ([("STRHS", "3"), ("STRHS", "5")], [("STRHS", "5")], [("STRHS", "1"), ("STRHS", "3"), ("STRH", "1")]):
+        roads = match_roads(page, keys, names, "Streatham Hill", used={"STRHS": ["1", "2", "3", "4", "5", "6"]})
+        for k in keys:
+            if k[0] == "STRHS":
+                r = roads[k]
+                assert r.pts[0][1] == y[int(k[1])] and r.number == k[1] and not r.counted, (keys, k)
+                assert r.name == f"CARRIAGE SIDINGS road {k[1]}"
+    roads = match_roads(page, [("STRHS", "S4"), ("STRHS", "9")], names, "Streatham Hill")
+    assert roads[("STRHS", "S4")].pts[0][1] == y[4] and ("STRHS", "9") not in roads    # no road 9: not guessed
+
+
+def test_sidings_the_map_does_not_number_are_counted_from_the_running_line():
+    from rstools.trackmap.scene import match_roads
+    names = {"STRHS": "Streatham Hill Sidings"}
+    page = _sidings_page(numbers=False)
+    roads = match_roads(page, [("STRHS", "2"), ("STRHS", "6")], names, "Streatham Hill",
+                        used={"STRHS": ["1", "2", "3", "4", "5", "6"]})
+    assert roads[("STRHS", "2")].pts[0][1] == 258 and roads[("STRHS", "6")].pts[0][1] == 170
+    assert roads[("STRHS", "2")].counted
+    alone = match_roads(page, [("STRHS", "6")], names, "Streatham Hill", used={"STRHS": ["1", "2", "6"]})
+    assert alone[("STRHS", "6")].pts[0][1] == 170                # the same road on a day only road 6 is used
+
+
+def test_a_named_road_beside_numbered_sidings_keeps_its_own_track():
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.scene import match_roads
+    page = _sidings_page(numbers=False)
+    page.labels.append(Label("UP SIDING WEST", 300, 166, 4))     # names the outermost road itself
+    names = {"STRHS": "Streatham Hill Sidings", "STRHW": "Streatham Hill Up Siding West"}
+    roads = match_roads(page, [("STRHS", "5"), ("STRHW", "")], names, "Streatham Hill",
+                        used={"STRHS": ["1", "2", "3", "4", "5"]})
+    assert roads[("STRHW", "")].pts[0][1] == 170 and roads[("STRHS", "5")].pts[0][1] == 192
+
+
+def test_a_unit_stays_on_the_road_it_came_in_on_all_day_and_overnight(world):
+    """The road a unit stands on is the one it arrived on (as on the berthing charts), through the day and in the
+    overnight view, and the morning picture shows it where it was berthed the night before."""
+    from rstools.trackmap.engine import _read_xml, _stands_for
+    xml = _read_xml(str(world / "plan.xml"))
+    tr = next(t for t in xml.trains.values() if any(c.loc == "BRGHTN" and c.plat for c in t.calls))
+    for t in xml.trains.values():                               # every train leaves Brighton from platform 9
+        for c in t.calls:
+            if c.loc == "BRGHTN" and c.dep is not None and c.arr is None and c.plat:
+                c.plat = "9"
+    assert tr is not None
+    day = [s for s in _stands_for(xml, ["BRGHTN"], 0, False) if s.arrived_as and not s.passing]
+    assert day and all(s.plat != "9" or s.leaves_from == "" for s in day)
+    assert any(s.leaves_from == "9" for s in day)
+    night = {s.unit: s.plat for s in _stands_for(xml, ["BRGHTN"], 0, True)}
+    tue = [s for s in _stands_for(xml, ["BRGHTN"], 1, False) if s.start == 0 and not s.arrived_as]
+    from rstools.trackmap.engine import night_stands
+    put = {(n.next_unit or n.unit): n.plat for n in night_stands(xml, ["BRGHTN"], 0) if n.plat}
+    assert all(s.plat == put[s.unit] for s in tue if s.unit in put)
+    assert night
+
+
+def test_the_list_names_numbered_roads_and_a_picked_train_stays_picked(world, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.scene import Road
+    from rstools.trackmap import window as W
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    root.withdraw()
+    try:
+        win = W.TrackMapWindow(root)
+        page = _sidings_page()
+        road = Road(("STRHS", "3"), "CARRIAGE SIDINGS", [(150.0, 236.0), (450.0, 236.0)], number="3", counted=True)
+        a = Stand("BI1", "377/4", "STRHS", "3", 0, 4 * 3600, "5A01", "5A02", ("BI1",), 0)
+        b = Stand("BI2", "377/4", "STRHS", "3", 3 * 3600, 9 * 3600, "5B01", "5B02", ("BI2",), 0)
+        from rstools.trackmap.engine import View
+        win.view = View(page, "Streatham Hill", 0, {"STRHS": "Streatham Hill Sidings"}, [a, b],
+                        {("STRHS", "3"): road}, {"377/4": 4})
+        win.t = 2 * 3600
+        win.update()
+        win._fit()
+        win._pick(0)
+        assert win._pick_key == ("BI1", 0)
+        text = win.info.get("1.0", "end")
+        assert "CARRIAGE SIDINGS road 3" in text and "Selected" in text
+        assert any(win.canvas.itemcget(i, "text") == "Rd 3" for i in win.canvas.find_all()
+                   if win.canvas.type(i) == "text")             # the counted number drawn at its road
+        win._set(3 * 3600 + 60)                                 # BI2 comes in in front: BI1 is still the one picked
+        assert win._picked is not None and win._scene.trains[win._picked].stands[0].unit == "BI1"
+        win._set(5 * 3600)                                      # BI1 gone: nothing picked
+        assert win._picked is None
+        win._close()
+    finally:
+        root.destroy()
+
+
+def test_a_sidings_name_over_two_lines_does_not_take_a_road_from_it():
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.scene import match_roads
+    page = _sidings_page(numbers=False)
+    page.labels.append(Label("SIDINGS", 300, 175, 5))            # 'CARRIAGE' / 'SIDINGS': its second line
+    roads = match_roads(page, [("STRHS", "6")], {"STRHS": "Streatham Hill Carriage Sidings"}, "Streatham Hill",
+                        used={"STRHS": ["1", "2", "3", "4", "5", "6"]})
+    assert roads[("STRHS", "6")].pts[0][1] == 170
