@@ -566,7 +566,7 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Regression risk:** None.
 
 #### MED-30 — [DONE] The 1366×768 small-screen layout test never runs anywhere *(Repro)*
-- **Done (3.42.20):** `tests/test_tools.py::test_every_tab_and_mode_fits_a_small_screen` fakes a 1366 x 768 screen at 96 dpi (`winfo_screenwidth/height`, `window_dpi`, `screen_area`) instead of skipping, so it runs on every display; it fails when the window is cut to 400 px.
+- **Done (3.42.20):** `tests/test_tools.py::test_every_tab_and_mode_fits_a_small_screen` fakes a 1366 x 768 screen at 96 dpi (`winfo_screenwidth/height`, `window_dpi`, `screen_area`) instead of skipping, so it runs on every display; it fails when the window is cut to 400 px. On Windows (the CI runner) it found LOW-138 and is a strict `xfail` there until Batch 9.
 - **Where:** `tests/test_tools.py:1195-1211`.
 - **Fix:** fake `winfo_screenwidth/height` and dpi, or run a Linux CI job with `xvfb-run -s "-screen 0 1366x768x24 -dpi 96"`. Verified passing that way.
 - **Regression risk:** None.
@@ -813,6 +813,7 @@ Another session shipped 10 commits after the original audit: a track map with ro
 | LOW-135 | [DONE] 3.42.19: `trackmap_xml` and `trackmap_place` are in `OPTION_FIELDS`; `tests/test_route.py::test_clear_options_clears_trackmap_xml`. "Clear remembered inputs" keeps `trackmap_xml`, which the route pane and the right-click "track map" now fall back to. `rstools/remembered.py:14-20`, `rstools/live/routepane.py:138` | Add the `trackmap_*` fields to `OPTION_FIELDS` | None |
 | LOW-136 | [DONE] 3.42.19: `test_route.py` asserts the one exact platform text and re-reads the info after the action; the Stats Pack fleet test uses `with`. No weak check was found at `tests/test_running.py:67` as it now stands. Weak assertions in the new tests: a check made before the action, an either-or formula assertion, and an unclosed handle. `tests/test_route.py:251,335-338`, `tests/test_running.py:67`, `tests/test_statspack.py:1363` | Re-read after the action; assert one exact value; use `with` | None |
 | LOW-137 | [DONE] 3.42.19 (part): the dead `t` is dropped from the route pane's queue. The clipboard keeps the raw text (design note: not a file; `test_live_view_right_click_and_route_pane` asserts it). Dead value passed through the route-pane queue, and "Copy the differences" leaves a leading `=` on the clipboard (clipboard, not a file: design note). `rstools/live/routepane.py:181,184,208,226`, `rstools/live/gui_tab.py:867-870` | Drop the dead value; optionally prefix the label | None |
+| LOW-138 | *(Repro, found in Batch 0)* On Windows (Segoe UI at 96 dpi, the CI runner), Stats Pack's *Seats* mode needs 593 px where a 1366 x 768 screen leaves 565, and the Live View tab also overflows, so both need a scrollbar on such a laptop (under Linux fonts there are 53 px to spare). `rstools/statspack/gui_tab.py` (seats mode), `rstools/live/gui_tab.py`; `tests/test_tools.py::test_every_tab_and_mode_fits_a_small_screen` is a strict `xfail` on Windows until fixed. | Hide or fold a tip / option row in compact mode for these two; check on a real 1366 x 768 laptop | Low |
 
 ## 3. Part B — Proactive UI, UX, Architecture & Capability Upgrades
 
@@ -945,7 +946,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 
 | Batch | Theme | Contents | Depends on | Risk |
 |---|---|---|---|---|
-| **0** | [DONE] 3.42.20 (MED-28's product side with Batch 5, LOW-112's `.json`/`.gz` part with LOW-96; found MED-34, Batch 6): Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
+| **0** | [DONE] 3.42.20 (MED-28's product side with Batch 5, LOW-112's `.json`/`.gz` part with LOW-96; found MED-34, Batch 6, and LOW-138, Batch 9): Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
 | **1** | [DONE] 3.42.15: Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
 | **2** | [DONE] 3.42.16 (LOW-57 partly: owner decision): Stats Pack correctness, plus the Batch 1 follow-ups | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
 | **3** | [DONE] 3.42.17 (LOW-15 open: owner decision): Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
@@ -955,7 +956,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 | **6** | File safety & hostile inputs | MED-07, MED-11, MED-12, MED-31, MED-34; LOW-01, LOW-08, LOW-16, LOW-17, LOW-18, LOW-19, LOW-29, LOW-30, LOW-31, LOW-33, LOW-34, LOW-38, LOW-61; TEST-01 … TEST-10, TEST-37, TEST-40 | 0 | Low–Med (MED-12 must leave number columns alone) |
 | **7** | CLI & packaging | HIGH-08 (start with the documentation fix, then IMP-12), MED-22; LOW-56, LOW-79 … LOW-82, LOW-90, LOW-91; IMP-13, IMP-24; TEST-21, TEST-23 | 0 | Low (docs) to Medium (AttachConsole) |
 | **8** | CI & supply chain | **Workflow files: these need a pull request unless `AUTO_MERGE_TOKEN` is set (CLAUDE.md).** MED-20, MED-21, MED-23, MED-24; LOW-86, LOW-88, LOW-89, LOW-92, LOW-93, LOW-94, LOW-97, LOW-98; IMP-11, IMP-26; TEST-20, TEST-22 | — | Medium (the promote logic) |
-| **9** | Small UX & polish | LOW-05, LOW-06, LOW-07, LOW-20 … LOW-28, LOW-32, LOW-35, LOW-36, LOW-37, LOW-45 … LOW-48, LOW-52, LOW-59, LOW-60, LOW-63, LOW-69 … LOW-78; IMP-15, IMP-16, IMP-25; TEST-24, TEST-25 | 0 | Low |
+| **9** | Small UX & polish | LOW-138 (found in Batch 0), LOW-05, LOW-06, LOW-07, LOW-20 … LOW-28, LOW-32, LOW-35, LOW-36, LOW-37, LOW-45 … LOW-48, LOW-52, LOW-59, LOW-60, LOW-63, LOW-69 … LOW-78; IMP-15, IMP-16, IMP-25; TEST-24, TEST-25 | 0 | Low |
 | **10** | Docs & repo hygiene | LOW-84, LOW-128, LOW-129, LOW-130, TEST-47, LOW-85, LOW-87, LOW-95, LOW-96; IMP-27, IMP-28 (decision), IMP-29; TEST-41 | — | None |
 | **11** | Consolidation (no behaviour change) | IMP-06, IMP-07, IMP-08, IMP-09, IMP-14, IMP-21, IMP-22; LOW-09, LOW-10, LOW-14 | 1–6 (fixes land first, so they aren't merged into copies) | Low–Med |
 | **12** | Large refactors & performance | IMP-01, IMP-02 (remaining steps), IMP-03, IMP-04, IMP-17, IMP-18, IMP-19, IMP-20 (after a decision), IMP-23; LOW-11, LOW-12, LOW-13, LOW-99; TEST-19, TEST-33, TEST-34, TEST-35 | 0, 11 | Medium; one module per patch |
