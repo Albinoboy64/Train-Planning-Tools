@@ -1,0 +1,817 @@
+# AUDIT — Train Planning Tools
+
+Read-only audit of the whole repository at commit `d584941` (version 3.42.5, branch `claude/nice-tesla-ukp3ff`, the same commit as `main`). This file is the only change; no other repository file was modified, created or deleted.
+
+## 0. Scope, method & baseline
+
+**Method:**
+- Every tracked file from `git ls-files` (186 files) was assigned to one of seven parallel read-only reviews:
+  1. Root, packaging, CI & docs
+  2. `cwn_compare/`
+  3. `rstools/` core, `assets/` & `berthing/`
+  4. `live/` & `trackmap/`
+  5. `statspack/`
+  6. `timetable/`
+  7. `tests/`
+- Every text file was read in full, including the large GUI modules and `README.md`.
+- Binary and compressed files were inspected programmatically (structure, integrity, metadata), never dumped.
+- Suspected logic defects were reproduced with synthetic probe scripts kept outside the repository. Part A marks each finding Repro, Read or Unverified.
+- Findings were then reconciled across subsystems (§0.2) and renumbered by severity.
+
+**Environment:**
+- Linux cloud container.
+- Python 3.14.6 virtual environment outside the repo, holding the exact pins from `packaging/build-requirements.txt` (minus the Windows-only exe builder).
+- Xvfb for the Tk tests.
+
+`build_windows.bat`, PyInstaller, the exe smoke tests and all Windows-only paths (`ctypes.windll`, `winreg`, `GetDriveTypeW`, DPAPI, monitor enumeration, `msvcrt` locks) were audited statically only.
+
+### 0.1 Baseline results
+
+| Check | Result | Notes |
+|---|---|---|
+| `ruff check .` | **Pass** | All checks passed |
+| `mypy` (project config) | **Pass** | "no issues found in 120 source files" |
+| `mypy --check-untyped-defs` (informational) | 188 errors in 18 files | Mostly Optional narrowing in GUI modules → LOW-99 |
+| `pytest -q tests` under Xvfb | **495 passed, 1 skipped, 0 failed** (77 s) | The skip is the 1366×768-only layout test (MED-30), a headless-screen limitation |
+| `pytest` without a display | 463 passed, 33 skipped | 9 GUI tests also "pass" without running (MED-26). This is a Linux/headless limitation; CI runs on `windows-latest` |
+| `pytest` with test files in reverse order | 1 failed (`tests/test_live.py::test_live_view_pops_out_and_comes_back`) | Test-isolation defect, not a product defect (MED-28) |
+| `python packaging/make_sbom.py` then `python packaging/check_sbom.py` | **Pass** (10 components, every runtime pin present) | `check_sbom.py` alone needs a generated SBOM argument, as in CI |
+| Repository pollution by tests | None | `git status --porcelain --ignored` and file mtimes unchanged; about 90 temp folders left in `/tmp` (MED-29) |
+| Network during tests | 1 real call to api.github.com | MED-25 |
+| CI smoke helper functions | All exist; all 28 fixture files generated | They are imported from test modules (IMP-29) |
+
+**Not run here (Windows-only or out of scope):**
+- `build_windows.bat`
+- the PyInstaller build and the exe smoke tests
+- the `selftest` subcommand of the frozen exe
+- code signing
+- the updater's self-replacement
+
+The clone is shallow (159 commits), so the history scan for secrets covers only the visible history. It found no tokens, keys or real local paths; the only user-like paths are synthetic strings in `tests/test_tools.py`.
+
+### 0.2 Cross-subsystem synthesis
+
+| Area | Finding |
+|---|---|
+| `cwn_compare/days.py` vs `rstools/days.py` | **Partial duplication with intentional semantic divergence.** `rstools/days.py` owns the constants. `cwn_compare/model.py` `_day_tokens` re-implements `days_of_code` line for line (same regex). "X" codes mean "the CWN's days except" in `cwn_compare/days.py` `code_days`, but "Mon–Sat except" in `rstools/days.py` and `rstools/timetable/compare.py`. Two further code builders (`cwn_compare/reorder.py`, `rstools/others.py`) give different codes for the same days → IMP-06, LOW-67. |
+| `cwn_compare/other_trains.py` vs `rstools/others.py` vs `rstools/berthing/others.py` | **Layered, not copied.** `rstools/others.py` is the shared engine; the other two call it. The only overlap is the one-line "nights == 0 is not a stay" rule. Divergence: ECS headcode classes (`'5','0'` vs `"035"`) → LOW-15. `rstools/berthing/others.py` parses each XML twice → IMP-18. |
+| `cwn_compare/workings_berthing.py` vs `rstools/berthing/` | **No duplicated algorithm.** It reuses `stays.build`, `xmlread.read_xml` and `engine.Result`. Only the siding-flow logic is local; it could move to `rstools/berthing/` for layering. MED-04 is local. |
+| Attune XML readers | **One safe walker** (`rstools/attune_xml.py`, through `safexml`), but the **train/leg loop is copied three times** (station book, berthing, Stats Pack), and the copies diverge (diagram key → MED-05, untimed legs, empty trains, keys, a second `_unroll`) → IMP-04. |
+| CIF | Only `rstools/timetable/cif.py` parses CIF. HIGH-01 therefore spreads to station books, berthing other-operators and platform-workings additions through `rstools/others.py`. |
+| Wiring in `TrainPlanningTools.py` | Subcommands match the README (enforced by `tests/test_audit.py`). Remaining gaps: Stats Pack orchestration duplicated with the GUI (IMP-03), late flag validation (MED-22), mixed exit codes (LOW-81), and no visible output from the windowed exe (HIGH-08). The workflow and `build_windows.bat` smoke lists agree on 58 of 60 runs (LOW-80). |
+| `rstools/live/adapters.py` | All report comparison modes have a Live equivalent and use the report engines, **except**: the Stats Pack options are ignored (MED-15), pack matching is copied (MED-16), and Stock "batch" (two folders) has no Live mode (IMP-10). Adapters reach into 12 private engine functions (IMP-09). |
+| Process pools | `rstools/pools.py` exists, but the `rstools/isolate.py`, `cwn_compare/engine.py` and `cwn_compare/days.py` pools bypass it → MED-08. |
+| Layering | `rstools/xlsave.py` imports `cwn_compare.model` (the reverse direction) → IMP-08. |
+| Formula safety | Every workbook writer passes `clean_cell`/`plain_text` (verified for every output path traced; one gap at LOW-66). The gap is **CSVs** that the app writes and opens in Excel (MED-12). |
+
+### 0.3 CLAUDE.md & invariant compliance
+
+| Rule (CLAUDE.md / `tests/test_audit.py` / `tests/test_release.py`) | Status |
+|---|---|
+| Local outputs only, via `output_folder()` | Mostly met. Gaps: Downloads fallback not network-checked (LOW-18); `\\?\Z:` form (LOW-17); track-map coverage ignores the chosen folder (LOW-45) |
+| `clean_cell` / `plain_text` on copied text | Met for workbooks except LOW-66 and LOW-14; **not applied to app-written CSVs** (MED-12); lone surrogates pass (LOW-16) |
+| Archive guards before unpacking | Met: every Office open traced calls `check_office_file`/`check_zip`. Hardening gaps: entry count and encryption (LOW-29) |
+| XML via `safexml`; limits in `rstools/limits.py` | Met for Attune XML and the app's own Office XML reads. openpyxl's own parsing bypasses it (LOW-34); the Stats Pack regex path skips the DOCTYPE check (LOW-61); `isolate.TIMEOUT` and the track-map/TPR page limits are outside `limits.py` or unenforced (MED-31) |
+| Atomic writes, no overwrites | Met by every engine writer; Live export confirms an overwrite (LOW-50) |
+| Unique temporary files, always removed | Mostly met (random names, `x` mode); `write_json` uses `w` (LOW-33); temp files can be orphaned on close (MED-09) |
+| No real planning data committed | **Met.** Fixtures are synthetic; the built-in berthing layout holds no train/unit data; the Section 4 rules are published NR data; `template.xlsx` has no personal metadata |
+| `.gitignore` covers Office/XML data at any depth | Met for `xml/xls*/doc*/pdf/cif/vpt/csv/txt/zip`; gaps: `json`, `gz`, OpenDocument and others (LOW-96) |
+| No business logic in `gui.py` / `gui_tab.py` | **Partially met:** Stats Pack `_work` (IMP-03), Stock Tools job closures (IMP-01), batch validation (LOW-09) |
+| CLI raises domain errors; validates flags up front | Mostly met; MED-22, LOW-09, LOW-81 |
+| New subcommands have smoke tests in both build scripts | Met (58/60 identical; LOW-80); several modes have no smoke test in either script (§4, TEST-21) |
+| README documents subcommands and flags | Met (test-enforced); some help text is stale (LOW-56) |
+| Live View parity | Partially met (MED-15, MED-16) |
+| Portable data via `settings_dir()` | Met; see IMP-28 for an exe run from a share |
+| Same Python version everywhere (test_release) | **Met** (3.14 / 3.14.6 in pyproject, bat, workflows, README, CONTRIBUTING); `requires-python` and the README aren't tested (LOW-110) |
+| Packaged and source builds share pins (audit item 4) | **Not enforced**: `requirements.txt` has lower bounds only (LOW-97) |
+| Writable-folder probes use unique names, with an unrelated-file test (audit item 1) | Met for `branding._writable` (tested); no other probe exists |
+
+## 1. Coverage Manifest
+
+Every one of the **186** files from `git ls-files` was read in full (text) or inspected programmatically (binary). *Findings* lists every Part A defect (`HIGH`/`MED`/`LOW`) and Part B upgrade (`IMP`) whose references cite the file; `Clean` means no defect or upgrade cites it. Generated from the finding references, so it cannot drift from Parts A–B.
+
+| # | File | Size | Inspection | Findings |
+|---|---|---|---|---|
+| 1 | `.github/CODEOWNERS` | 2 lines | read in full | Clean |
+| 2 | `.github/ISSUE_TEMPLATE/bug_report.yml` | 47 lines | read in full | LOW-95 |
+| 3 | `.github/ISSUE_TEMPLATE/feature_request.yml` | 31 lines | read in full | Clean |
+| 4 | `.github/dependabot.yml` | 19 lines | read in full | LOW-97 |
+| 5 | `.github/pull_request_template.md` | 19 lines | read in full | Clean |
+| 6 | `.github/workflows/build-windows.yml` | 535 lines | read in full | HIGH-08, MED-20, MED-21, MED-23, MED-24, LOW-79, LOW-80, LOW-84, LOW-86, LOW-88, LOW-89 |
+| 7 | `.github/workflows/codeql.yml` | 31 lines | read in full | MED-24 |
+| 8 | `.gitignore` | 54 lines | read in full | LOW-96, LOW-112 |
+| 9 | `CHANGELOG.md` | 651 lines | read in full | LOW-85 |
+| 10 | `CLAUDE.md` | 71 lines | read in full | MED-12, MED-15, MED-20, MED-22, LOW-09, LOW-14, LOW-18, LOW-33, LOW-34, LOW-50, LOW-61, LOW-97, LOW-110, IMP-03 |
+| 11 | `CONTRIBUTING.md` | 41 lines | read in full | LOW-87, LOW-97 |
+| 12 | `LICENSE` | 674 lines | read; GPL-3.0 canonical text (md5 1ebbd3e3…) | LOW-84 |
+| 13 | `README.md` | 677 lines | read in full | HIGH-08, LOW-81, LOW-83, LOW-84, LOW-85, LOW-88, LOW-93, IMP-27 |
+| 14 | `SECURITY.md` | 11 lines | read in full | Clean |
+| 15 | `TrainPlanningTools.py` | 990 lines | read in full | HIGH-08, MED-22, LOW-09, LOW-56, LOW-81, LOW-82, LOW-90, LOW-91, IMP-03, IMP-13 |
+| 16 | `build_windows.bat` | 202 lines | read in full | HIGH-08, LOW-80, IMP-29 |
+| 17 | `cwn_compare/__init__.py` | 2 lines | read in full | Clean |
+| 18 | `cwn_compare/batch.py` | 201 lines | read in full | LOW-09, LOW-10, IMP-23 |
+| 19 | `cwn_compare/compare.py` | 601 lines | read in full | HIGH-06, MED-10, LOW-08 |
+| 20 | `cwn_compare/days.py` | 253 lines | read in full | MED-08, MED-11, LOW-07 |
+| 21 | `cwn_compare/engine.py` | 310 lines | read in full | HIGH-06, MED-08, MED-10, MED-11, LOW-08, IMP-21 |
+| 22 | `cwn_compare/gui.py` | 2,976 lines | read in full | MED-08, MED-09, MED-11, MED-25, MED-28, LOW-05, LOW-06, LOW-09, LOW-91, LOW-99, IMP-01, IMP-16, IMP-21, IMP-22 |
+| 23 | `cwn_compare/loader.py` | 205 lines | read in full | LOW-01, LOW-02, LOW-13, LOW-34 |
+| 24 | `cwn_compare/meta.py` | 76 lines | read in full | MED-11 |
+| 25 | `cwn_compare/model.py` | 600 lines | read in full | LOW-03, LOW-04, LOW-15, IMP-06 |
+| 26 | `cwn_compare/options.py` | 152 lines | read in full | MED-25 |
+| 27 | `cwn_compare/other_trains.py` | 316 lines | read in full | HIGH-01, LOW-15, IMP-18, IMP-21, IMP-22 |
+| 28 | `cwn_compare/reorder.py` | 598 lines | read in full | MED-11, LOW-14, IMP-06, IMP-08, IMP-22 |
+| 29 | `cwn_compare/report.py` | 214 lines | read in full | Clean |
+| 30 | `cwn_compare/sheetrows.py` | 42 lines | read in full | LOW-11 |
+| 31 | `cwn_compare/workings_berthing.py` | 605 lines | read in full | MED-04, IMP-18, IMP-22 |
+| 32 | `cwn_compare/writer.py` | 467 lines | read in full | HIGH-06, LOW-11, LOW-12 |
+| 33 | `cwn_compare/xlsxfix.py` | 3 lines | read in full | IMP-21 |
+| 34 | `packaging/TrainPlanningTools.ico` | 52,168 B | ICONDIR parsed with struct + PIL: 9 sizes 16-256 px, 32-bpp PNG | Clean |
+| 35 | `packaging/TrainPlanningTools.spec` | 153 lines | read in full | HIGH-08, MED-23 |
+| 36 | `packaging/audit-requirements.txt` | 4 lines | read in full | LOW-98 |
+| 37 | `packaging/build-requirements.txt` | 40 lines | read in full | IMP-26 |
+| 38 | `packaging/check_sbom.py` | 53 lines | read in full | Clean |
+| 39 | `packaging/logo.png` | 47,065 B | PIL: 512x512 RGBA, opens/verifies | Clean |
+| 40 | `packaging/make_icon.py` | 167 lines | read in full | Clean |
+| 41 | `packaging/make_sbom.py` | 117 lines | read in full | LOW-92 |
+| 42 | `packaging/make_version_file.py` | 41 lines | read in full | LOW-94 |
+| 43 | `pyproject.toml` | 37 lines | read in full | LOW-95 |
+| 44 | `requirements.txt` | 7 lines | read in full | LOW-97, IMP-26 |
+| 45 | `rstools/__init__.py` | 1 lines | read in full | Clean |
+| 46 | `rstools/assets/THIRD_PARTY_NOTICES.txt` | 46 lines | read in full | LOW-93 |
+| 47 | `rstools/assets/logo.png` | 4,807 B | PIL verify: 64x64 RGBA | Clean |
+| 48 | `rstools/assets/logo_16.png` | 808 B | PIL verify: 16x16 RGBA (matches name) | Clean |
+| 49 | `rstools/assets/logo_32.png` | 2,099 B | PIL verify: 32x32 RGBA (matches name) | Clean |
+| 50 | `rstools/assets/logo_48.png` | 3,586 B | PIL verify: 48x48 RGBA (matches name) | Clean |
+| 51 | `rstools/attune_xml.py` | 156 lines | read in full | MED-05, IMP-04 |
+| 52 | `rstools/autocomplete.py` | 415 lines | read in full | LOW-99 |
+| 53 | `rstools/berthing/__init__.py` | 2 lines | read in full | Clean |
+| 54 | `rstools/berthing/auto.py` | 387 lines | read in full | MED-06, IMP-21 |
+| 55 | `rstools/berthing/berth_locations_default.csv` | 134 lines | read in full | Clean |
+| 56 | `rstools/berthing/chart.py` | 308 lines | read in full | Clean |
+| 57 | `rstools/berthing/compare.py` | 247 lines | read in full | Clean |
+| 58 | `rstools/berthing/default_layout.json.gz` | 3,967 B | gzip+json: 26 sheets, 131 blocks, layout keys only; no train/unit data | Clean |
+| 59 | `rstools/berthing/engine.py` | 513 lines | read in full | MED-06, LOW-35, IMP-21 |
+| 60 | `rstools/berthing/layout.py` | 509 lines | read in full | LOW-34 |
+| 61 | `rstools/berthing/locations_dialog.py` | 171 lines | read in full | LOW-105, IMP-15 |
+| 62 | `rstools/berthing/mapping.py` | 129 lines | read in full | MED-07, IMP-14 |
+| 63 | `rstools/berthing/notes.py` | 172 lines | read in full | MED-06 |
+| 64 | `rstools/berthing/notes_dialog.py` | 173 lines | read in full | Clean |
+| 65 | `rstools/berthing/others.py` | 76 lines | read in full | HIGH-01, IMP-18 |
+| 66 | `rstools/berthing/sets.py` | 228 lines | read in full | MED-12, IMP-14 |
+| 67 | `rstools/berthing/stays.py` | 186 lines | read in full | MED-05, LOW-21 |
+| 68 | `rstools/berthing/writer.py` | 509 lines | read in full | MED-06, IMP-21 |
+| 69 | `rstools/berthing/xmlread.py` | 134 lines | read in full | MED-05, IMP-04 |
+| 70 | `rstools/branding.py` | 86 lines | read in full | IMP-28 |
+| 71 | `rstools/cancel.py` | 45 lines | read in full | Clean |
+| 72 | `rstools/clock.py` | 38 lines | read in full | HIGH-01, IMP-04, IMP-07 |
+| 73 | `rstools/days.py` | 47 lines | read in full | IMP-06 |
+| 74 | `rstools/docexport.py` | 344 lines | read in full | LOW-16, LOW-50 |
+| 75 | `rstools/dropping.py` | 106 lines | read in full | LOW-06 |
+| 76 | `rstools/errorlog.py` | 209 lines | read in full | LOW-33 |
+| 77 | `rstools/errors.py` | 29 lines | read in full | LOW-37 |
+| 78 | `rstools/filecache.py` | 63 lines | read in full | IMP-19 |
+| 79 | `rstools/fsutil.py` | 332 lines | read in full | MED-09, MED-13, LOW-16, LOW-17, LOW-18, LOW-29, LOW-30, LOW-33, LOW-38 |
+| 80 | `rstools/help_text.py` | 291 lines | read in full | LOW-27, IMP-27 |
+| 81 | `rstools/icons.py` | 226 lines | read in full | IMP-21 |
+| 82 | `rstools/isolate.py` | 45 lines | read in full | MED-08 |
+| 83 | `rstools/limits.py` | 115 lines | read in full | LOW-29 |
+| 84 | `rstools/live/__init__.py` | 0 lines | read in full | Clean |
+| 85 | `rstools/live/adapters.py` | 758 lines | read in full | MED-15, MED-16, LOW-39, LOW-53, IMP-09 |
+| 86 | `rstools/live/export.py` | 39 lines | read in full | LOW-51 |
+| 87 | `rstools/live/gui_tab.py` | 1,387 lines | read in full | HIGH-07, MED-17, MED-18, MED-19, LOW-40, LOW-41, LOW-42, LOW-43, LOW-44, LOW-50, LOW-53, LOW-99, IMP-02 |
+| 88 | `rstools/live/model.py` | 78 lines | read in full | MED-17 |
+| 89 | `rstools/live/popout.py` | 230 lines | read in full | MED-18, LOW-52, IMP-16 |
+| 90 | `rstools/live/progress.py` | 105 lines | read in full | LOW-44 |
+| 91 | `rstools/naming.py` | 140 lines | read in full | Clean |
+| 92 | `rstools/notify.py` | 92 lines | read in full | IMP-25 |
+| 93 | `rstools/others.py` | 193 lines | read in full | HIGH-01, LOW-15, LOW-21, IMP-06 |
+| 94 | `rstools/pools.py` | 67 lines | read in full | MED-08 |
+| 95 | `rstools/remembered.py` | 40 lines | read in full | Clean |
+| 96 | `rstools/rules.py` | 358 lines | read in full | LOW-31, LOW-32 |
+| 97 | `rstools/rules_dialog.py` | 189 lines | read in full | LOW-32, LOW-99 |
+| 98 | `rstools/safexml.py` | 76 lines | read in full | Clean |
+| 99 | `rstools/settings_dialog.py` | 545 lines | read in full | MED-12, LOW-19 |
+| 100 | `rstools/stationbook.py` | 994 lines | read in full | HIGH-01, MED-05, LOW-20, LOW-21, LOW-22, LOW-23, IMP-04, IMP-21 |
+| 101 | `rstools/statspack/__init__.py` | 0 lines | read in full | Clean |
+| 102 | `rstools/statspack/attune.py` | 168 lines | read in full | LOW-63, IMP-04 |
+| 103 | `rstools/statspack/compare.py` | 628 lines | read in full | MED-13, MED-16, LOW-61 |
+| 104 | `rstools/statspack/depots_default.csv` | 36 lines | read in full | Clean |
+| 105 | `rstools/statspack/engine.py` | 610 lines | read in full | HIGH-05, MED-13, MED-22, LOW-56, LOW-57, LOW-63, IMP-20 |
+| 106 | `rstools/statspack/fleet.py` | 237 lines | read in full | LOW-59, LOW-60, IMP-14 |
+| 107 | `rstools/statspack/fleet_default.csv` | 22 lines | read in full | LOW-57 |
+| 108 | `rstools/statspack/groups_default.csv` | 36 lines | read in full | Clean |
+| 109 | `rstools/statspack/gui_tab.py` | 1,301 lines | read in full | MED-15, LOW-35, LOW-99, IMP-03, IMP-16 |
+| 110 | `rstools/statspack/layout.json` | 1 lines | read in full | Clean |
+| 111 | `rstools/statspack/model.py` | 477 lines | read in full | MED-14, LOW-54, LOW-62, IMP-04, IMP-20 |
+| 112 | `rstools/statspack/output.py` | 108 lines | read in full | LOW-58 |
+| 113 | `rstools/statspack/period.py` | 233 lines | read in full | Clean |
+| 114 | `rstools/statspack/report_compare.py` | 127 lines | read in full | LOW-55 |
+| 115 | `rstools/statspack/seats.py` | 713 lines | read in full | LOW-58, LOW-64, IMP-14 |
+| 116 | `rstools/statspack/service_groups_default.csv` | 63 lines | read in full | Clean |
+| 117 | `rstools/statspack/stabling.py` | 120 lines | read in full | MED-12, LOW-35, IMP-14 |
+| 118 | `rstools/statspack/stabling_default.csv` | 8 lines | read in full | Clean |
+| 119 | `rstools/statspack/stats.py` | 502 lines | read in full | MED-14, LOW-54, LOW-58 |
+| 120 | `rstools/statspack/trent.py` | 403 lines | read in full | LOW-56, IMP-20 |
+| 121 | `rstools/statspack/trent_names.csv` | 216 lines | read in full | Clean |
+| 122 | `rstools/statspack/units.py` | 1,003 lines | read in full | HIGH-05, LOW-55, LOW-58, LOW-65, IMP-03, IMP-14, IMP-18, IMP-20 |
+| 123 | `rstools/statspack/xlsxw.py` | 566 lines | read in full | Clean |
+| 124 | `rstools/table_editor.py` | 343 lines | read in full | MED-07, MED-12, IMP-14 |
+| 125 | `rstools/theme.py` | 947 lines | read in full | IMP-15, IMP-21 |
+| 126 | `rstools/timetable/__init__.py` | 0 lines | read in full | Clean |
+| 127 | `rstools/timetable/attune_print.py` | 429 lines | read in full | MED-01, IMP-07 |
+| 128 | `rstools/timetable/base.py` | 309 lines | read in full | MED-01, MED-12, LOW-67, IMP-18 |
+| 129 | `rstools/timetable/cif.py` | 162 lines | read in full | HIGH-01, LOW-75 |
+| 130 | `rstools/timetable/compare.py` | 368 lines | read in full | MED-01, LOW-67, IMP-06 |
+| 131 | `rstools/timetable/doccompare.py` | 163 lines | read in full | HIGH-02, HIGH-03, MED-02 |
+| 132 | `rstools/timetable/engine.py` | 445 lines | read in full | LOW-77, LOW-99 |
+| 133 | `rstools/timetable/gui_tab.py` | 802 lines | read in full | LOW-73, LOW-74, LOW-99, IMP-21 |
+| 134 | `rstools/timetable/output.py` | 250 lines | read in full | LOW-66, LOW-72, IMP-21 |
+| 135 | `rstools/timetable/parse.py` | 321 lines | read in full | IMP-07 |
+| 136 | `rstools/timetable/pdfgrid.py` | 257 lines | read in full | LOW-78 |
+| 137 | `rstools/timetable/pdfmark.py` | 112 lines | read in full | Clean |
+| 138 | `rstools/timetable/prints.py` | 954 lines | read in full | IMP-07, IMP-18 |
+| 139 | `rstools/timetable/s4compare.py` | 135 lines | read in full | HIGH-02 |
+| 140 | `rstools/timetable/s4lines.py` | 84 lines | read in full | IMP-21 |
+| 141 | `rstools/timetable/s4remarks.py` | 314 lines | read in full | HIGH-04, LOW-68 |
+| 142 | `rstools/timetable/section4.py` | 938 lines | read in full | MED-03, MED-08, MED-31, LOW-71, IMP-21 |
+| 143 | `rstools/timetable/section4_builtin.info.json` | 16 lines | read in full | Clean |
+| 144 | `rstools/timetable/section4_builtin.json.gz` | 132,988 B | gzip+json: 5,848 rows / 702 sections, matches info.json; public NR data | LOW-71 |
+| 145 | `rstools/timetable/sniff.py` | 48 lines | read in full | LOW-76, IMP-18 |
+| 146 | `rstools/timetable/template.xlsx` | 10,562 B | zipfile+openpyxl: 7 sheets, no macros/links/formulas/personal metadata | LOW-72 |
+| 147 | `rstools/timetable/tiplocs.csv` | 592 lines | read in full | Clean |
+| 148 | `rstools/timetable/tpr.py` | 348 lines | read in full | MED-08, MED-31 |
+| 149 | `rstools/timetable/tprcompare.py` | 205 lines | read in full | HIGH-02 |
+| 150 | `rstools/timetable/trainlist.py` | 357 lines | read in full | LOW-69, IMP-07 |
+| 151 | `rstools/timetable/vpt.py` | 225 lines | read in full | LOW-70 |
+| 152 | `rstools/timetable/xlstyle.py` | 103 lines | read in full | LOW-50, IMP-21 |
+| 153 | `rstools/trackmap/__init__.py` | 2 lines | read in full | Clean |
+| 154 | `rstools/trackmap/engine.py` | 423 lines | read in full | MED-31, LOW-45, IMP-17 |
+| 155 | `rstools/trackmap/lengths.py` | 303 lines | read in full | MED-31, IMP-17 |
+| 156 | `rstools/trackmap/occupancy.py` | 200 lines | read in full | Clean |
+| 157 | `rstools/trackmap/pdfmap.py` | 808 lines | read in full | MED-31, IMP-17 |
+| 158 | `rstools/trackmap/scene.py` | 775 lines | read in full | LOW-46 |
+| 159 | `rstools/trackmap/window.py` | 868 lines | read in full | MED-08, LOW-45, LOW-46, LOW-47, LOW-48, LOW-49, LOW-52, LOW-99, IMP-16, IMP-17 |
+| 160 | `rstools/update_dialog.py` | 188 lines | read in full | LOW-24, LOW-28 |
+| 161 | `rstools/updater.py` | 470 lines | read in full | MED-09, LOW-24, LOW-25, LOW-26, LOW-36, IMP-11 |
+| 162 | `rstools/widgets.py` | 519 lines | read in full | MED-09, LOW-99, IMP-15, IMP-25 |
+| 163 | `rstools/xlsave.py` | 325 lines | read in full | LOW-72, IMP-08 |
+| 164 | `rstools/zipw.py` | 106 lines | read in full | MED-09, LOW-16, LOW-38 |
+| 165 | `tests/conftest.py` | 20 lines | read in full | MED-25, LOW-108 |
+| 166 | `tests/fixtures/synthetic_cwn.xls` | 5,632 B | xlrd: 1 sheet 3x3, synthetic, no summary-info stream (no author) | Clean |
+| 167 | `tests/others_fixture.py` | 60 lines | read in full | HIGH-01 |
+| 168 | `tests/test_audit.py` | 236 lines | read in full | LOW-104, LOW-112 |
+| 169 | `tests/test_berthing.py` | 964 lines | read in full | LOW-111 |
+| 170 | `tests/test_compare.py` | 1,054 lines | read in full | MED-29, LOW-106, LOW-109 |
+| 171 | `tests/test_hardening.py` | 302 lines | read in full | MED-26, LOW-103 |
+| 172 | `tests/test_layout.py` | 55 lines | read in full | Clean |
+| 173 | `tests/test_live.py` | 653 lines | read in full | MED-26, MED-28, MED-29 |
+| 174 | `tests/test_others.py` | 313 lines | read in full | LOW-111 |
+| 175 | `tests/test_outputs.py` | 178 lines | read in full | MED-29 |
+| 176 | `tests/test_release.py` | 128 lines | read in full | MED-20, LOW-110 |
+| 177 | `tests/test_robustness.py` | 1,009 lines | read in full | MED-27, LOW-100 |
+| 178 | `tests/test_stationbook.py` | 344 lines | read in full | MED-29, LOW-109 |
+| 179 | `tests/test_statspack.py` | 1,343 lines | read in full | HIGH-05, LOW-106, LOW-107, LOW-109, LOW-111, IMP-20 |
+| 180 | `tests/test_timetable.py` | 1,404 lines | read in full | HIGH-02, MED-29, LOW-109 |
+| 181 | `tests/test_tools.py` | 1,631 lines | read in full | MED-26, MED-28, MED-29, MED-30, LOW-101, LOW-102, LOW-106, LOW-107, LOW-109, LOW-111 |
+| 182 | `tests/test_trackmap.py` | 767 lines | read in full | MED-27, LOW-111 |
+| 183 | `tests/test_ui.py` | 147 lines | read in full | LOW-105, LOW-111, IMP-01 |
+| 184 | `tests/test_wording.py` | 180 lines | read in full | LOW-105 |
+| 185 | `tests/test_workings.py` | 411 lines | read in full | LOW-103, LOW-111 |
+| 186 | `tests/workings_fixture.py` | 120 lines | read in full | Clean |
+
+**Totals:** 186 files covered, 0 skipped; 44 with no findings.
+
+## 2. Part A — Defects & Risks
+
+How to read this section:
+- **Repro** means the defect was reproduced with a synthetic probe script run from the session scratchpad (never from the repository).
+- **Read** means it was traced through the code without running it.
+- **Unverified** means it needs Windows or a runtime check to confirm, so treat it as a lead.
+
+Each entry lists the file it was found in first. Line numbers are from commit `d584941` (3.42.5).
+
+### 2.1 Critical
+
+**None found.** No defect allows code execution, data exfiltration, overwriting a user's file, or a network write. The security-critical guards held up under hostile probes:
+- `rstools/safexml.py` refused DOCTYPE/ENTITY in every encoding tried, after comments and PIs, in lower case, and with billion-laughs and XXE payloads.
+- Writes through `rstools/zipw.py` / `rstools/fsutil.py` never overwrite an existing file.
+- No workflow `run:` step interpolates attacker-controlled `${{ }}` values.
+
+The highest risk is **silently wrong planning output**, which the High entries below describe.
+
+### 2.2 High
+
+#### HIGH-01 — CIF public time `0000` is read as midnight, so every later time shifts by whole days *(Repro)*
+- **Where:** `rstools/timetable/cif.py:35-41` (`_secs`); `rstools/timetable/cif.py:136-148` (LO/LT/LI public columns); `rstools/timetable/cif.py:100` (`_unroll`). Consumers: `rstools/stationbook.py:140-145`, `rstools/berthing/others.py`, `cwn_compare/other_trains.py`, through `rstools/others.py`.
+- **Root cause:** in the CIF spec, a public time of `0000` means "no public time" (working-only stop). `_secs("0000")` returns 0, so the call is marked `passenger=True`. `rstools/clock.py` `unroll` then sees a time more than 6 h earlier than the previous one and adds 24 h. In the probe, an 08:00 arrival became 56:00.
+- **Impact:** wrong times and wrong passenger flags in other operators' trains, in station books, berthing "other operators" and the platform-workings additions.
+- **Fix:** add a `_pub()` helper that returns `None` for `"0000"` or blank, used for the public columns only, and derive `passenger` from it. Working times are unchanged.
+- **Regression risk:** Low. The synthetic CIF in `tests/others_fixture.py:33` uses blank public times, so tests need a new fixture.
+
+#### HIGH-02 — Section 4 / TPR document comparison ignores `½` (and `+`/`-`), so half-minute changes are never reported *(Repro)*
+- **Where:** `rstools/timetable/doccompare.py:28-55` (`content_tokens` keeps only `[a-z0-9]+`; `same_text`); `rstools/timetable/doccompare.py:93`; also `rstools/timetable/tprcompare.py:94-95,159` and `rstools/timetable/s4compare.py:108`.
+- **Root cause:** the tokeniser drops `½`, so `same_text('2','2½')` is True and `DocItem(fields=[('Headway','2','2½')]).changes == []`.
+- **Impact:** changes to TPR headways, SRTs and margins (mostly half-minute values) are reported "same" and never highlighted in the PDFs.
+- **Fix:** keep `½` and digit-adjacent `+`/`-` inside number tokens, e.g. `r"[a-z]+|\d+(?:½)?|½|[+-](?=\d)"`; any token with a digit or `½` must match exactly.
+- **Regression risk:** Low–Medium. More real differences surface, so update `tests/test_timetable.py:1000-1009`.
+
+#### HIGH-03 — The "ignore dates" regex also eats clock-time ranges, hiding time changes *(Repro)*
+- **Where:** `rstools/timetable/doccompare.py:20-23` (`_DATE` alternatives 1 and 4), used at `rstools/timetable/doccompare.py:31`.
+- **Root cause:** `\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}` matches `23.30-06` in `23.30-06.00`, and `\b20\d\d\s*[/-]\s*\d{2,4}\b` matches `2030-0600`.
+- **Impact:** "23.30-06.00" vs "23.45-06.00" and "2030-0600" vs "2045-0600" compare equal, in Section 4 remarks and notes and every TPR paragraph and cell. The docstring at `rstools/timetable/doccompare.py:41-42` promises times must match exactly.
+- **Fix:** require a real date (day 1–31, month 1–12, `/` separator, or `.` only with a 4-digit year). Restrict the year-span alternative to `20\d\d/\d{2}\b`.
+- **Regression risk:** Medium. Keep the existing date-move tests.
+
+#### HIGH-04 — Section 4 remark dates without a year are resolved in the wrong year, turning a real clash into "Exempt" *(Repro)*
+- **Where:** `rstools/timetable/s4remarks.py:280-288` (`_resolve` tries `near.year` first); `rstools/timetable/s4remarks.py:296-304` (`_date_outcome`).
+- **Root cause:** with a December timetable start, "Possession only 01/01 to 31/01" is placed in January of the start year, before the train runs. The probe train ran 13/12/2026–15/05/2027 and got a verdict of `exempt`.
+- **Impact:** a real possession clash moves silently to the Exempt sheet.
+- **Fix:** for yearless ranges, test `a.year-1`, `a.year`, `a.year+1` (and `b.year`), and exempt only if none overlaps. Do the same for `not_dates`.
+- **Regression risk:** Low.
+
+#### HIGH-05 — `UnitWeek.wash_gap` drops stabled days before a wash day, so overdue units show "OK" *(Repro)*
+- **Where:** `rstools/statspack/units.py:231-241`. Consumers: `rstools/statspack/units.py:588` (`over_wash_limit`), `rstools/statspack/units.py:642-644`, `rstools/statspack/units.py:963`, `rstools/statspack/engine.py:391-395`.
+- **Root cause:** stabled days are added to `run`, which is then reset to 0 on the wash day before `best = max(best, run)`. Example: Mon with no wash, Tue–Thu stabled, Fri washed gives a gap of 1; the correct answer is 4.
+- **Impact:** units really overdue for a wash are missing from Washes by Unit, the warnings and the "only overdue units" possible-slot mode.
+- **Fix:** add `best = max(best, run)` immediately after the stabled days are added.
+- **Regression risk:** Low. `tests/test_statspack.py:930` uses only consecutive days.
+
+#### HIGH-06 — Adding a round to platform workings drops every earlier round when the dated tabs are renamed *(Repro)*
+- **Where:** `cwn_compare/engine.py:236-239` (`sm = m_new.sheets.get(c.sheet)`; `continue`); `cwn_compare/compare.py:226-240,260-265` (alias map built but not returned); `cwn_compare/writer.py:105-108`.
+- **Root cause:** workings tabs carry their date (`MO 14-12-26` becomes `MO 21-12-26` in the next issue). `compare_models` pairs the renamed tabs, but the carry-forward looks earlier changes up by the old tab key, finds nothing, and drops them without a warning. In the probe, renamed tabs carried 0 earlier changes; unchanged names carried 1.
+- **Impact:** a cumulative comparison loses all earlier highlights and its change report history.
+- **Fix:** return the alias map from `compare_models`, re-key earlier changes (`c.sheet`, `c.sheet_title`) in `engine.run`, and log any change dropped because its tab is gone.
+- **Regression risk:** Low–Medium. Cumulative runs only.
+
+#### HIGH-07 — Live View "Load progress" can overwrite the previous comparison's saved ticks *(Read)*
+- **Where:** `rstools/live/gui_tab.py:1150-1170` (`load_progress`), `rstools/live/gui_tab.py:1109-1126` (`_autosave_soon` / `_autosave`), `rstools/live/gui_tab.py:838`, `rstools/live/gui_tab.py:753`, `rstools/live/gui_tab.py:834`, `rstools/live/gui_tab.py:935-937`.
+- **Root cause:** `load_progress` replaces `self.confirmed` and arms the 0.8 s autosave before `run()` finishes. `_autosave` builds the file id from `self._result_files`, which still belongs to the comparison on screen. If the new run is slow, the loaded ticks are written into the previous comparison's autosave file. If Load progress is pressed during a run, `run()` is a no-op and the loaded ticks are discarded later by `_clear()`.
+- **Impact:** checking progress is lost or cross-contaminated between comparisons. This is lost manual work.
+- **Fix:** store the comparison identity (mode and files) with the ticks; cancel any pending autosave and clear `items` / `_result_files` before `run()`; refuse Load progress while running. See IMP-05.
+- **Regression risk:** Low–Medium.
+
+#### HIGH-08 — The released exe is windowed, so command-line output, `--help` and errors are invisible *(Read; Windows behaviour well known, not run here)*
+- **Where:** `packaging/TrainPlanningTools.spec:150` (`console=False`); `TrainPlanningTools.py:49-52` (stdout/stderr sent to devnull); `TrainPlanningTools.py:955-957`; `README.md:420`; `README.md:579-637` (promises a printed summary, `ERROR:` lines and exit codes).
+- **Root cause:** a GUI-subsystem exe has no console. cmd.exe and PowerShell do not wait for it, so `%ERRORLEVEL%` / `$LASTEXITCODE` are not the run's result. The smoke tests only pass because they use `start /wait` (`build_windows.bat:197`) and `Start-Process` + `WaitForExit` (`.github/workflows/build-windows.yml:167-174`), and check output files only.
+- **Impact:** anyone scripting the CLI gets no feedback and wrong exit codes.
+- **Fix:** either (a) `AttachConsole(-1)` and reopen stdio on `CONOUT$` when argv is non-empty, (b) ship a `console=True` twin exe, or at minimum (c) document `start /wait "" TrainPlanningTools.exe … > out.txt 2>&1`.
+- **Regression risk:** Low for (c); Medium for (a), which must not affect the GUI path or the helper processes.
+
+### 2.3 Medium
+
+#### MED-01 — Great Northern trains are always "out of scope" in timetable checks *(Repro)*
+- **Where:** `rstools/timetable/compare.py:25` (`GTR_OPERATORS = {SN, TL, GX}`); `rstools/timetable/compare.py:159-161,183-185`; GN is produced at `rstools/timetable/attune_print.py:43` and `rstools/timetable/base.py:158`.
+- **Root cause and impact:** a GN print train 5 minutes different from the GN timetable is counted out of scope, so the Summary says "No differences".
+- **Fix:** add `GN` to the GTR operators (or derive the scope from the base file), and warn when every base train is out of scope.
+- **Regression risk:** Low–Medium.
+
+#### MED-02 — `same_text` treats "1 2" and "12" as equal *(Repro)*
+- **Where:** `rstools/timetable/doccompare.py:44` (`"".join(ta) == "".join(tb)`).
+- **Impact:** platform, line and section-number changes such as "Platform 1, 2" vs "Platform 12" are hidden.
+- **Fix:** allow the joined comparison only when every differing token is alphabetic, e.g. "Ju ne" vs "June".
+- **Regression risk:** Low.
+
+#### MED-03 — Section 4 possession windows longer than 48 hours are dropped without a warning *(Repro)*
+- **Where:** `rstools/timetable/section4.py:150-153`; consequence at `rstools/timetable/section4.py:447-449`.
+- **Impact:** `parse_windows("0100 Sat to 0500 Mon")` returns `[]`, so the whole possession is neither checked nor compared. Whether the 2027 EAS has such windows is unverified.
+- **Fix:** when the end day differs from the start day and `end <= start`, always add `WEEK`. Cap at about 4 days, with a warning instead of a silent skip.
+- **Regression risk:** Low.
+
+#### MED-04 — "Add berthing arrangements" crashes on a berth departure with a blank or `Sdg` platform *(Repro)*
+- **Where:** `cwn_compare/workings_berthing.py:207` (keyed by `_plat()` = `""`), `cwn_compare/workings_berthing.py:324-344` (`sorted(..., key=int)` raises `ValueError: int('')`); the same sort at `cwn_compare/workings_berthing.py:96`.
+- **Impact:** the run ends with "Unexpected error" and no output.
+- **Fix:** skip and log departures with no platform (as `cwn_compare/workings_berthing.py:180` already does), and sort with `(not p.isdigit(), int(p) if p.isdigit() else 0, p)`.
+- **Regression risk:** Low.
+
+#### MED-05 — Attune diagram keys become "BIBI7" when the export's diagram id already names its depot *(Repro)*
+- **Where:** `rstools/attune_xml.py:67,78-81` (`RawDiagram.key = depot + number`), `rstools/attune_xml.py:133` (coupled key, same rule); `rstools/berthing/xmlread.py:77`; `rstools/berthing/stays.py:131`. The station book already handles this case at `rstools/stationbook.py:159-160`.
+- **Impact:** for such exports every berthing next-day link misses, so all stays are unlinked with false warnings. Station-book coupled formations show `(?)` (`rstools/stationbook.py:396`).
+- **Fix:** move the station book's rule into `RawDiagram.key` and the coupled key (`num if num[:1].isalpha() else depot + num`), and use `raw.key` everywhere.
+- **Regression risk:** Medium. This touches Stats Pack, the station book and berthing at once; add a fixture with both id styles.
+
+#### MED-06 — Berthing chart with "Show location notes" off also deletes the `TIPLOC` lines, so the chart cannot take a later round *(Repro)*
+- **Where:** `rstools/berthing/notes.py:166-172` (`sh.preface = []`); `rstools/berthing/engine.py:241,249,313,369`; `rstools/berthing/auto.py:183,203`; `rstools/berthing/writer.py:199-201`.
+- **Impact:** a TLGN or XML-made chart saved with notes off loses its locations. A later "Add a round of changes" cannot place units on those sheets.
+- **Fix:** in `strip`, keep the preface rows that match `auto._TIPLOC`.
+- **Regression risk:** Low.
+
+#### MED-07 — One stray comma in a settings CSV crashes the reader *(Repro)*
+- **Where:** `rstools/table_editor.py:71` and `rstools/berthing/mapping.py:83` (`(v or "").strip()` on DictReader's `None` key, whose value is a list); `rstools/berthing/mapping.py:123-126` only catches `OSError`.
+- **Impact:** that Settings page will not open. A stray comma in `berth_locations.csv` makes every berthing chart run fail with "Unexpected error".
+- **Fix:** skip the `None` key, join or drop surplus fields, and share one reader (IMP-14).
+- **Regression risk:** Low.
+
+#### MED-08 — Helper process pools are not tracked, so Stop and errors wait for them and closing the app can hang *(Read; exit behaviour inferred from CPython)*
+- **Where:**
+  - `rstools/isolate.py:25-45` (own `ProcessPoolExecutor`, 900 s timeout, not in `rstools/pools.py`), used by `rstools/timetable/tpr.py:110`, `rstools/timetable/section4.py:189` and `rstools/trackmap/window.py:305-319`.
+  - `cwn_compare/engine.py:174-195` (`shutdown()` waits for the running original-CWN read even after an error or Stop).
+  - `cwn_compare/days.py:215-231` (a new pool for every debounced edit).
+  - `cwn_compare/gui.py:1062-1063` (`stop_all()` stops only tracked pools).
+- **Impact:** after a failed or stopped compare, the error appears only once the other file finishes loading. Closing the window can leave the process alive until a PDF or CWN read finishes, up to 15 minutes.
+- **Fix:** wrap every pool in `rstools.pools.tracked(...)`; on exception or Stop call `pools.stop_now(executor)`; log helper failures (`cwn_compare/engine.py:189-190` swallows them and re-reads in-process).
+- **Regression risk:** Low.
+
+#### MED-09 — Closing the window mid-save can leave `~tpt*.tmp` files in the user's output folder *(Read)*
+- **Where:** `rstools/widgets.py:244` (`daemon=True` workers); `cwn_compare/gui.py:1042-1077` (`_on_close`); `rstools/zipw.py:74-78`; `rstools/fsutil.py:181-193`. Clean-up exists only for `~tptdl*.part` (`rstools/updater.py:394-399`).
+- **Fix:** in `_on_close`, after `stop()`, join running workers with a bounded wait (about 3 s). At start-up, remove `~tpt*.tmp` files older than a day from Downloads and the last output folder.
+- **Regression risk:** Low.
+
+#### MED-10 — A day-filtered comparison stores only those days' trains as the next round's baseline *(Read; intent unconfirmed)*
+- **Where:** `cwn_compare/engine.py:217-218`, `cwn_compare/engine.py:266` (`"baseline": model_to_dict(m_new)`); `cwn_compare/compare.py:311-312`.
+- **Impact:** a later unfiltered round reports every other-day train as "New train".
+- **Fix:** store the unfiltered model as the baseline, or warn when the day filters differ between rounds. **Needs an owner decision.**
+- **Regression risk:** Medium.
+
+#### MED-11 — `is_comparison_output` skips `long_path` and treats a locked file as "not a comparison" *(Read)*
+- **Where:** `cwn_compare/meta.py:34-41`. Callers: `cwn_compare/engine.py:140,149-152`, `cwn_compare/reorder.py:515`, `cwn_compare/days.py:160`, `cwn_compare/gui.py:2297-2298,2314`.
+- **Impact:** a file open in Excel gives "The first file is not a comparison CWN", and reorder silently loses rich text on deep paths.
+- **Fix:** apply `long_path`, let `PermissionError` / `OSError` raise a `LoadError` ("may be open in Excel").
+- **Regression risk:** Low.
+
+#### MED-12 — CSVs the app writes and opens in Excel are not protected against formulas *(Repro)*
+- **Where:** `rstools/table_editor.py:49-58` (`to_csv`), `rstools/table_editor.py:291-296` and `rstools/settings_dialog.py:237` ("Open in Excel"), `rstools/berthing/sets.py:214-220`, `rstools/statspack/stabling.py:67-74,104-113` (names learned from the XML `longDesc`), `rstools/timetable/base.py:94-103` (learned TIPLOC names; it also reads with `utf-8` rather than `utf-8-sig`, so a BOM makes it re-append every code on each run).
+- **Root cause:** CLAUDE.md's formula-safety rule is applied to workbooks only. These CSVs carry XML-derived text and are opened in Excel from the app.
+- **Fix:** on write, prefix `'` to values starting with `= + - @ \t \r` (skip number columns), and strip the prefix on read. In the TIPLOC learner, use `utf-8-sig` and the size limit.
+- **Regression risk:** Medium. Number columns with negative values must be left alone.
+
+#### MED-13 — Comparing two stats packs silently skips two Thursday (`ThO`) tabs *(Repro)*
+- **Where:** `rstools/statspack/engine.py:245` (`f"{DAYS[d]} {n}"[:31]` leaves a trailing space), `rstools/fsutil.py:326` (`sheet_title` strips it), `rstools/statspack/compare.py:553-560` (`_base_name` expects the space), `rstools/statspack/compare.py:416-418`.
+- **Impact:** "ThO Vehicle Mileage by Service Code" and "ThO Vehicle Counts at Stops by Peak" are never compared, with no message.
+- **Fix:** build tab names in one helper used by both the writer and the reader, and compare after `sheet_title()`.
+- **Regression risk:** Low.
+
+#### MED-14 — Calling Pattern tabs count a headcode once even when it runs twice in a day *(Repro)*
+- **Where:** `rstools/statspack/stats.py:318-320` (`{t.headcode: t}` keeps the last run); `rstools/statspack/model.py:460-462` deliberately splits such runs.
+- **Impact:** Calling Pattern totals disagree with Service Miles.
+- **Fix:** map each headcode to a list of runs and iterate over all of them.
+- **Regression risk:** Low.
+
+#### MED-15 — Live View ignores the Stats Pack tab's chosen days, operators, fleets and unit reports *(Read; CLAUDE.md Live View parity)*
+- **Where:** `rstools/live/adapters.py:479-482` (`stats_plans`), `rstools/live/adapters.py:674-678` (`unit_plans`), `rstools/live/adapters.py:708-711` (`capacity_plans`); compare `rstools/statspack/gui_tab.py:1097-1117`.
+- **Impact:** for the same inputs, the Live result differs from the report whenever the user has narrowed the choices.
+- **Fix:** add `StatsTab.pack_state()` and build `PackOptions` from it, as capacity already does with `_seat_state()` (`rstools/statspack/gui_tab.py:780-782`).
+- **Regression risk:** Medium (two Live tests expect the defaults).
+
+#### MED-16 — Live stats-pack matching is a copy of the report's and drops the mileage-rise flags *(Read; parity)*
+- **Where:** `rstools/live/adapters.py:414-454` vs `rstools/statspack/compare.py:109-116,128-132`.
+- **Fix:** expose `match_rows()` from `rstools/statspack/compare.py`, build Live rows from it, and map `flagged` to ISSUE.
+- **Regression risk:** Low–Medium.
+
+#### MED-17 — Live Next, Previous and F3 do nothing in "check by eye" mode and in the Unchanged and Confirmed filters *(Read)*
+- **Where:** `rstools/live/gui_tab.py:1288-1301` (`step` stops only on `DIFF_STATES`); `rstools/live/model.py:10,68-70` (`PAIRED` is not a diff state).
+- **Fix:** step through every listed row when differences are not being checked or the filter is not a difference filter.
+- **Regression risk:** Low.
+
+#### MED-18 — The Live pop-out window has no Stop, progress or status; Esc there does not stop a run *(Read)*
+- **Where:** `rstools/live/gui_tab.py:180-227`; `rstools/live/popout.py:121-124`; `rstools/live/gui_tab.py:1376-1381` (refresh failures shown only on the main window).
+- **Fix:** put a slim status, progress and Stop strip in `out_holder`, and make Esc call `stop_run()` when running and not full screen.
+- **Regression risk:** Low.
+
+#### MED-19 — Changing the Live task within 0.8 s of a tick saves the ticks under the new task's id *(Read)*
+- **Where:** `rstools/live/gui_tab.py:496-499,538,935-937,1121`.
+- **Fix:** flush the pending autosave at the top of `_mode_changed`. HIGH-07's identity fix also removes this.
+- **Regression risk:** Low.
+
+#### MED-20 — The promote job's concurrency group can silently drop a branch's merge into `main` *(Read; GitHub Actions semantics)*
+- **Where:** `.github/workflows/build-windows.yml:439-441`.
+- **Root cause:** one job runs and one waits. A newer pending job cancels the waiting one, so with three green branches the middle one shows "cancelled" and is never merged. CLAUDE.md only tells agents to react to failures.
+- **Fix:** make promote re-runnable, so each run merges every green branch not yet in main; or drop the group and widen the push-retry loop at `.github/workflows/build-windows.yml:475-514`. Update `tests/test_release.py`, which asserts `for attempt in 1 2`.
+- **Regression risk:** Medium.
+
+#### MED-21 — The `AUTO_MERGE_TOKEN` PAT is visible while tests and pip installs run in promote *(Read)*
+- **Where:** `.github/workflows/build-windows.yml:442-443` (job-level env), `.github/workflows/build-windows.yml:451` (checkout keeps the credentials), `.github/workflows/build-windows.yml:466-474` (pip install and pytest of the merged code).
+- **Fix:** scope the token to the push step only, use `persist-credentials: false`, and run `check_merge` with no token.
+- **Regression risk:** Low.
+
+#### MED-22 — `statspack --old-xml` without `--old-trent` is refused only after the whole new plan is parsed *(Read; CLAUDE.md "validate up front")*
+- **Where:** `TrainPlanningTools.py:400,406-409,430-432`; validation lives in `rstools/statspack/engine.py:112-119`.
+- **Fix:** check the pairing in `_statspack_combinations` before any read, through an `engine.check_inputs()` helper.
+- **Regression risk:** Low.
+
+#### MED-23 — The CI build step does not stop on failing native commands, so an exe can ship without version or publisher details *(Read)*
+- **Where:** `.github/workflows/build-windows.yml:139-143` (no `$PSNativeCommandUseErrorActionPreference = $true`, unlike lines 72, 134 and 311); `packaging/TrainPlanningTools.spec:20,152`.
+- **Fix:** set the preference in the step, and fail the spec in CI when `version_info.txt` is missing.
+- **Regression risk:** Low.
+
+#### MED-24 — Actions are pinned by tag, not commit SHA, including a third-party action with write access *(Read)*
+- **Where:** `.github/workflows/build-windows.yml:28,31,402,448` and the other `uses:` lines (`softprops/action-gh-release@v3` runs with `contents: write`); `.github/workflows/codeql.yml` `uses:` lines.
+- **Fix:** pin each action to a full SHA with a version comment. Dependabot still updates them.
+- **Regression risk:** Low.
+
+#### MED-25 — GUI tests call api.github.com for real *(Repro: 1 call recorded)*
+- **Where:** `cwn_compare/gui.py:244` (`after(3000, _startup_update_check)`), `cwn_compare/options.py:90`; there is no fixture in `tests/conftest.py`.
+- **Fix:** add an autouse fixture that makes `rstools.updater.latest_release` and `urlopen` raise.
+- **Regression risk:** None.
+
+#### MED-26 — Nine GUI tests report "passed" without running when Tk is unavailable *(Repro)*
+- **Where:** `tests/test_hardening.py:197-198`, `tests/test_live.py:528-529`, `tests/test_tools.py:381-382,420-421,1175-1176,1434-1435,1496-1497,1539-1540,1614-1615` (`except tk.TclError: return`).
+- **Fix:** `pytest.skip("no display")`, through a shared `tk_root` / `app` fixture.
+- **Regression risk:** None.
+
+#### MED-27 — Assertions that cannot fail hide gaps in the safety guards *(Repro)*
+- **Where:**
+  - `tests/test_trackmap.py:63-64`: the condition is never true when run from source, so the assert always passes.
+  - `tests/test_robustness.py:948`: accepts `data_type == "f"` for the `=cmd|…` fixture cell.
+  - `tests/test_robustness.py:815-826` (and `tests/test_robustness.py:759`): the hostile Office packages are so broken that the test passes even with the DOCTYPE guard removed.
+- **Fix:** assert the real condition (`== "s"`; no `.pdf` in `store_dir()`), and inject the DOCTYPE into *valid* packages.
+- **Regression risk:** Low. They may expose a real loader gap, which is the point.
+
+#### MED-28 — An order-dependent test failure, and `after()` jobs not cancelled when the App is destroyed *(Repro)*
+- **Where:** `tests/test_live.py:437-493` fails when run after `tests/test_tools.py:1008-1061`. Product side: `cwn_compare/gui.py:244` and the other `after()` schedules are not cancelled on `destroy()` ("invalid command name …_tick" on stderr).
+- **Fix:** reset theme globals in a fixture, close Apps with `_on_close()`, keep and cancel `after` ids in the App, and add `pytest-randomly` to CI.
+- **Regression risk:** Low.
+
+#### MED-29 — The test suite leaks about 90 temporary folders per run *(Repro)*
+- **Where:** 56 `tempfile.mkdtemp()` call sites in `tests/test_compare.py` (18), `tests/test_tools.py` (11), `tests/test_live.py` (10), `tests/test_stationbook.py` (9), `tests/test_timetable.py` (7) and `tests/test_outputs.py:55`.
+- **Fix:** use `tmp_path` or `TemporaryDirectory()`.
+- **Regression risk:** None.
+
+#### MED-30 — The 1366×768 small-screen layout test never runs anywhere *(Repro)*
+- **Where:** `tests/test_tools.py:1195-1211`.
+- **Fix:** fake `winfo_screenwidth/height` and dpi, or run a Linux CI job with `xvfb-run -s "-screen 0 1366x768x24 -dpi 96"`. Verified passing that way.
+- **Regression risk:** None.
+
+#### MED-31 — Track-diagram and TPR PDFs skip the page-count limit, and the TPR probe runs before the size check *(Read)*
+- **Where:** `rstools/trackmap/pdfmap.py:476-487`, `rstools/trackmap/lengths.py:76-119`, `rstools/trackmap/engine.py:416-417`; compare `rstools/timetable/section4.py:217` and `rstools/timetable/tpr.py:140`.
+- **Fix:** call `limits.check_pdf(path)` first in `_add_pdf`, and `limits.check_pages` in `_read_all`, `_lines` and `is_tpr`.
+- **Regression risk:** Low.
+
+### 2.4 Low
+
+Each row gives the ID, the defect with its location, the fix, and the regression risk (Low unless marked).
+
+#### Stock Tools (`cwn_compare/`)
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-01 | An unknown extension that cannot be opened (locked, or too large) is reported as "not a recognised Excel file". `cwn_compare/loader.py:100-113,121-124` | Catch `PermissionError` and `LoadError` before the generic fallback | Low |
+| LOW-02 | `.xls` times are written as `h:mm:ss` in the output CWN (number formats are not copied). `cwn_compare/loader.py:146-150,161` | Copy the xlrd `format_str`, or set `hh.mm` for time cells | Low |
+| LOW-03 | The same time can read as a different minute by file type: `datetime.time` is truncated, a float is rounded. `cwn_compare/model.py:113-117` | Round both | Low |
+| LOW-04 | Times with no separator (`2359`) are not normalised, so they give false time changes against `23.59` (unverified whether real CWNs use them). `cwn_compare/model.py:63` | Accept `^\d{4}$` in time fields | Low |
+| LOW-05 | The completion notice can name the wrong task: drops and section focus change the mode mid-run. `cwn_compare/gui.py:2708-2716,2254-2285,1210,1223,1468,2127-2131` | Store the task in `_start()`; ignore drops while running | Low |
+| LOW-06 | Blocking file I/O on the Tk thread: batch `pair_files`, the layout read in `_choose_locations`, zip opens and `getmtime` on drop. `cwn_compare/gui.py:2514,1584,2297-2298,2314,2317` | Use `pump.start`; wrap `getmtime` like `rstools/dropping.py:85-89` | Low |
+| LOW-07 | The days of a comparison output do not fall back to an ordinary read, and the reason is swallowed. `cwn_compare/days.py:160-162,181-186,226-227` | Fall back to `load_model`; show the reason | Low |
+| LOW-08 | Damaged hidden `rounds`/`changes` data gives "Unexpected error" instead of `RunError`. `cwn_compare/engine.py:110,163,226`, `cwn_compare/compare.py:70-73` | Validate the meta in `_baseline` | Low |
+| LOW-09 | Batch folder validation is duplicated in the GUI and CLI, with no `BatchError` (CLAUDE.md domain-error rule). `cwn_compare/gui.py:2507-2518`, `TrainPlanningTools.py:135-143`, `cwn_compare/batch.py` | Add `batch.check_folders()` raising `BatchError` | Low |
+| LOW-10 | Batch helper processes don't inherit `limits.use()` overrides. `cwn_compare/batch.py:159-161` | Pass `limits.current()` into `_one` | Low |
+| LOW-11 | Inserting or removing rows doesn't move data validations or conditional formats (impact unverified). `cwn_compare/writer.py:314-401`, `cwn_compare/sheetrows.py:9-30` | Shift `sqref` with the same `row_map` | Low |
+| LOW-12 | Reinserted cancelled trains copy their style from the row above, so a time may show as a decimal (unverified). `cwn_compare/writer.py:177-179,377-378` | Store the block's own number formats | Low |
+| LOW-13 | An unknown extension falling back to openpyxl ignores `read_only`, `rich_text` and `progress`. `cwn_compare/loader.py:103` | Call `_load_native(...)` with all arguments | Low |
+| LOW-14 | Text written into data-validation prompts skips `clean_cell` (CLAUDE.md formula rule; values come from openpyxl). `cwn_compare/reorder.py:334-342` | Apply `clean_cell` | None |
+| LOW-15 | Headcode ECS classes differ: `'5','0'` vs `"035"`, so the dedupe can miss (needs a domain decision). `cwn_compare/model.py:105-107`, `rstools/others.py:21`, `cwn_compare/other_trains.py:122,182-187` | Choose one rule, kept in `rstools` | Low–Med |
+
+#### Shared core (`rstools/`)
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-16 | A lone surrogate in any text crashes the Word export; `clean_cell` keeps surrogates. `rstools/docexport.py:18,25`, `rstools/zipw.py:40`, `rstools/fsutil.py:309-315` | Add `\ud800-\udfff` to both filters | Low |
+| LOW-17 | `is_network_path("\\?\Z:\…")` returns False before the drive-type check; there is no `realpath` (junction to a share). `rstools/fsutil.py:62-69` | Strip `\\?\`; resolve before testing | Low |
+| LOW-18 | The Downloads fallback (`~\Downloads`, `~`) isn't checked for the network, against the CLAUDE.md local-outputs rule. `rstools/fsutil.py:46-52,77-82` | Check the fallbacks; last resort `%LOCALAPPDATA%` | Low |
+| LOW-19 | The File limits page crashes on `inf`/`nan`/`1e400`; tiny values silently become the default. `rstools/settings_dialog.py:517-534` | Require `math.isfinite` and a value of at least 1 | Low |
+| LOW-20 | The station book page header has an unescaped `&` and no 255-character cap (Excel rendering unverified). `rstools/stationbook.py:644,775-776` | Use `&&`, `clean_cell` and truncate | Low |
+| LOW-21 | Plan priority defaults differ (2 vs 0), and two LTP versions can both be returned. `rstools/stationbook.py:332,548`, `rstools/others.py:60-61`, `rstools/berthing/stays.py:79` | One `plan_rank()` helper | Low |
+| LOW-22 | `timetable_name` raises IndexError for month 13 and gives "Dec" for 00. `rstools/stationbook.py:656-660` | Validate 1–12 | None |
+| LOW-23 | The platform range has no cap: `1-999999999` builds a billion strings. `rstools/stationbook.py:669-672` | Cap the span (about 200) | None |
+| LOW-24 | An orphan `TrainPlanningTools.exe.new` (about 25 MB) is left after a cancelled update. `rstools/updater.py:201-202,382-404`, `rstools/update_dialog.py:50-54,133-136` | Remove it at start-up | Low |
+| LOW-25 | The script-based update fallback may not wait: `timeout` needs a console, but the script runs detached (Unverified, Windows). `rstools/updater.py:297,362-371,379` | Use `ping -n 2 127.0.0.1` | Low |
+| LOW-26 | There is no single-instance guard, so an in-place update breaks a second running copy (Read from the docstring). `rstools/updater.py:309-325` | Named mutex, or "close other copies" in the prompt | Low |
+| LOW-27 | Two help texts no longer match the controls ("Edit corridors…", "Chart for:"). `rstools/help_text.py:107-108,171-172` | Update the text | None |
+| LOW-28 | `UpdateDialog._download` assumes every tab exists. `rstools/update_dialog.py:73-74` (compare line 117) | Use `getattr(..., None)` | None |
+| LOW-29 | `check_zip` has no entry-count or encryption check, and parses the whole central directory first. `rstools/fsutil.py:269-306` | Add `ZIP_MAX_ENTRIES` and `OFFICE_MAX_BYTES` to `rstools/limits.py`; refuse encrypted entries | Low |
+| LOW-30 | `sheet_title` accepts "History", a name Excel reserves (it then repairs the file). `rstools/fsutil.py:321-332` | Treat it as taken | None |
+| LOW-31 | A damaged rule set (a list, or non-dict entries) crashes `load_set`; the gzip read has no size cap. `rstools/rules.py:303-337` | Type checks; `RULESET_MAX_BYTES` limit | Low |
+| LOW-32 | The rule set "Replace?" prompt compares the raw name, while the stored name is `_safe(name)`. `rstools/rules_dialog.py:126-128`, `rstools/rules.py:246` | Compare `_safe(name)` | None |
+| LOW-33 | `write_json` opens its random temp name with `"w"`, not `"x"` (CLAUDE.md temp rule); error-log rotation isn't locked. `rstools/fsutil.py:245`, `rstools/errorlog.py:35-44` | Use `"x"`; add a `threading.Lock` | None |
+| LOW-34 | Office XML parts read by openpyxl bypass `safexml` (defusedxml absent), against the CLAUDE.md XML rule; this applies to every openpyxl reader. `rstools/berthing/layout.py:141-142`, `cwn_compare/loader.py:80` | Pin `defusedxml`, or pre-scan the parts in `check_office_file` | Low |
+| LOW-35 | Stabling learning fails silently in berthing, Stats Pack and the corridor load. `rstools/berthing/engine.py:83-91`, `rstools/statspack/stabling.py:114-115`, `rstools/statspack/gui_tab.py:508-511` | Write to `errorlog` | None |
+| LOW-36 | The update token is sent to an `asset["url"]` whose host isn't checked. `rstools/updater.py:124,145` | Require the `https://api.github.com/repos/{REPO}/releases/assets/` prefix | None |
+| LOW-37 | `errors.user_errors` omits `ReorderError`, `OtherTrainsError`, `OthersError`, `UpdateError` and `CifError`. `rstools/errors.py:13-29` | Add them | None |
+| LOW-38 | `write_zip` raises `ValueError("Workbook too large")`, which `save_output` doesn't translate. `rstools/zipw.py:76,85,98`, `rstools/fsutil.py:225-238` | Raise a `TooLargeError` the callers already handle | Low |
+
+#### Live View & Track map
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-39 | Timing and header rows stay coloured after being unticked (the prints adapter greys them). `rstools/live/adapters.py:271-280` | Use `muted` | Low |
+| LOW-40 | The status stays on "Comparing..." after the task is changed mid-run. `rstools/live/gui_tab.py:829-832,957-958` | Set READY before the early return | None |
+| LOW-41 | Detail columns don't follow A−/A+ zoom or the pop-out's DPI. `rstools/live/gui_tab.py:387-392,874-880` | Re-apply widths in `rescale()` | Low |
+| LOW-42 | F3 does nothing in the pop-out unless the main window shows the Live tab. `rstools/live/gui_tab.py:1283-1286` | Use the `_find_key` check | None |
+| LOW-43 | Autosave threads can finish out of order (older ticks win); `stop()` doesn't wait. `rstools/live/gui_tab.py:737-743,1123-1124` | One single-worker queue; join on stop | Low |
+| LOW-44 | A malformed progress file raises TypeError instead of a clear refusal. `rstools/live/progress.py:91-92`, `rstools/live/gui_tab.py:657,1159` | Type-check inside `progress.load` | None |
+| LOW-45 | The track map coverage workbook ignores "Save to folder". `rstools/trackmap/window.py:434`, `rstools/trackmap/engine.py:362` | Pass `opts.output_dir` | None |
+| LOW-46 | The highlighted train jumps to another train when the time changes (it is held by list index). `rstools/trackmap/window.py:79,791-795,818-857`, `rstools/trackmap/scene.py:582-648` | Hold a stable identity | Low |
+| LOW-47 | Space and arrow keys act twice when a button, check box or the slider has focus. `rstools/trackmap/window.py:204-215` | Exclude those classes in `_typing` | Low |
+| LOW-48 | A stale "places" answer can win; any error re-enables Coverage mid-run. `rstools/trackmap/window.py:351-361,458-459` | Request counter; re-enable only for coverage errors | Low |
+| LOW-49 | `after` jobs aren't cancelled when the track map closes, so TclError dialogs appear. `rstools/trackmap/window.py:99-101,333,859-868` | Cancel them; check `winfo_exists()` | None |
+| LOW-50 | Live export accepts any typed extension (`.csv` becomes a Word file) and confirms an overwrite (CLAUDE.md no-overwrite rule). `rstools/live/gui_tab.py:894-899`, `rstools/timetable/xlstyle.py:95-103`, `rstools/docexport.py:340` | Force `.xlsx`/`.pdf`/`.docx`; `unique_stem` | Low |
+| LOW-51 | The export shows the raw state `paired`. `rstools/live/export.py:9-11` | Add a label | None |
+| LOW-52 | Fixed pixel sizes; the saved pop-out size isn't clamped; the track map is 1320×860 (off a 1366×768 screen). `rstools/live/popout.py:24,51-52,113`, `rstools/trackmap/window.py:67-68,636-639,655,709` | Scale by `dpi_scale`; clamp with `fit_geometry` | Low |
+| LOW-53 | Duplicate item keys silently merge Live items (Unverified). `rstools/live/gui_tab.py:841,975`, `rstools/live/adapters.py:360,367` | De-duplicate in `LiveResult` | Low |
+
+#### Stats Pack
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-54 | Wheel-turning time differs between the Formation and Unit tabs. `rstools/statspack/stats.py:196`, `rstools/statspack/model.py:56-60,406-407` | One helper for both | Low |
+| LOW-55 | A unit or capacity report present only in the original is dropped from the comparison. `rstools/statspack/report_compare.py:106-115`, `rstools/statspack/units.py:998-999` | Loop over the union of names | Low |
+| LOW-56 | The CLI `--trent` help and the docstrings say VL23/11/05 are read; they are refused. `TrainPlanningTools.py:295-297`, `rstools/statspack/trent.py:1-12,340-341`, `rstools/statspack/engine.py:83-85` | Correct the text (see IMP-20) | None |
+| LOW-57 | Four class 377 "Q" rows count as diesel, so EMUs appear in the Fuel Check. `rstools/statspack/engine.py:385`, `rstools/statspack/fleet_default.csv` | Exact Power Type match; fix the CSV (domain check) | Low |
+| LOW-58 | Averages round half-to-even (1/8 gives 0.12), and PDF/Word can differ from xlsx by 0.01. `rstools/statspack/units.py:699-700`, `rstools/statspack/seats.py:597-598`, `rstools/statspack/stats.py:381-382`, `rstools/statspack/output.py:48-49` | A `round_half_up` helper | Low |
+| LOW-59 | An oversized, badly encoded or header-less `fleet.csv` gives an empty fleet with no warning. `rstools/statspack/fleet.py:61-73,107-125` | Warn and fall back to the default | Low |
+| LOW-60 | Upgrading `fleet.csv` drops the user's extra columns. `rstools/statspack/fleet.py:224-237` | Keep the existing header plus the new columns | Low |
+| LOW-61 | Stats pack sheets are scanned by regex with no DOCTYPE check (CLAUDE.md XML rule). `rstools/statspack/compare.py:467-527` | Run the safexml head check first | None |
+| LOW-62 | `_resolve_formations` sorts a shared list in place (results depend on order). `rstools/statspack/model.py:336-339` | Use `sorted(...)` | None |
+| LOW-63 | Redundant and duplicate imports. `rstools/statspack/engine.py:18,22,25,350`, `rstools/statspack/attune.py:15,86` | Tidy them | None |
+| LOW-64 | Standing-only capacity reports still pick the formation by seats. `rstools/statspack/seats.py:545,564,377-378` | Use `hour_figure` as the key | Low |
+| LOW-65 | The CET note says "3 days"; the rule flags "more than 3". `rstools/statspack/units.py:593,649,668-669` | Reword | None |
+
+#### Timing Tools
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-66 | A control character in a warning crashes the timetable report save. `rstools/timetable/output.py:48,96,172-173` | `clean_cell` | None |
+| LOW-67 | "X" day codes are inconsistent (MX/FX weekdays only; ThX/WX/TX include Saturday); "Daily" is unreadable. `rstools/timetable/compare.py:37-65`, `rstools/timetable/base.py:251` | One rule; add DAILY | Low |
+| LOW-68 | Times in remarks are read as dates ("Not before 23.30"). `rstools/timetable/s4remarks.py:32,149-155,308-313` | Validate day and month; fall back to CHECK | Low |
+| LOW-69 | Train list CSVs: comma only, no UTF-16. `rstools/timetable/trainlist.py:113-125` | BOM detection plus `csv.Sniffer` | Low |
+| LOW-70 | Damaged or space-padded VPT numerics raise a bare ValueError. `rstools/timetable/vpt.py:130-137,173-181,195,221` | A `_num()` helper raising `PrintError` | Low |
+| LOW-71 | Five built-in Section 4 rows have garbled "night" values. `rstools/timetable/section4.py:454-464`, `rstools/timetable/section4_builtin.json.gz` | Tolerant match, then rebuild with `python -m rstools.rules` | Low |
+| LOW-72 | The template's title, subject and description are copied into every report. `rstools/timetable/output.py:40`, `rstools/timetable/template.xlsx`, `rstools/xlsave.py:289` | Reset the properties | None |
+| LOW-73 | Dropped folders are discarded with a misleading hint. `rstools/timetable/gui_tab.py:247` | Expand one level, or say why | None |
+| LOW-74 | "Highlight PDFs" isn't remembered, though other options are. `rstools/timetable/gui_tab.py:519-548` | Save `hl_var` | None |
+| LOW-75 | CIF keeps one schedule per UID and days; mid-year changes are collapsed silently. `rstools/timetable/cif.py:91,104-106,127` | Warn with a count | Low |
+| LOW-76 | A workbook with a "Notes" sheet is sniffed as an NR timetable. `rstools/timetable/sniff.py:44` | Also require OUT_/RTN_ sheets | Low |
+| LOW-77 | The docstring says "Three comparisons"; there are seven. `rstools/timetable/engine.py:3` | Update | None |
+| LOW-78 | PDFium text outside the BMP becomes lone surrogates (Unverified). `rstools/timetable/pdfgrid.py:80-87` | Decode as `utf-16-le` with "replace" | Low |
+
+#### Entry point, CI, packaging and docs
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-79 | A pushed `v*` tag is released without checking it matches `__version__`. `.github/workflows/build-windows.yml:5-6,346-347` | Use the same check as dispatch | Low |
+| LOW-80 | Smoke-test drift: `--merge-xml` vs `--merge`, and `--issue Smoke` in the workflow only. `.github/workflows/build-windows.yml:221,236`, `build_windows.bat:35,51` | Make both lists identical; add a parity test | None |
+| LOW-81 | Refused options exit 2 or 1 depending on the check; the README contradicts itself. `TrainPlanningTools.py:271-284,444-446,520-535,601-605,808-824`, `README.md:420,637` | Send flag errors through `ap.error` | Low |
+| LOW-82 | Unexpected CLI exceptions never reach `error.log` (and stderr is devnull, HIGH-08). `TrainPlanningTools.py:158-162,627-629` | Top-level handler that logs and exits 1 | Low |
+| LOW-83 | The README says "the last ten versions" but lists 11. `README.md:500` | Fix the count, or move 3.39.0 to the CHANGELOG | None |
+| LOW-84 | README relative links break in the portable zip (`LICENSE` is shipped as `LICENSE.txt`). `README.md:1,491,495,500,577`, `.github/workflows/build-windows.yml:300-304` | Absolute URLs at package time | None |
+| LOW-85 | CHANGELOG anchors point at README sections; a missing blank line merges the 3.28.2 heading into a list. `CHANGELOG.md:110,151,162-163,405` | Prefix with `README.md#`; add the blank line | None |
+| LOW-86 | The signing step leaves the `.pfx` on disk if signing fails. `.github/workflows/build-windows.yml:152-160` | `try/finally` | None |
+| LOW-87 | CONTRIBUTING disagrees with the workflow (`claude/**` only; advice to protect `main` would break promote). `CONTRIBUTING.md:31,35,37` | Align the text | None |
+| LOW-88 | Release notes for the oldest README entry include the "Earlier versions…" line. `.github/workflows/build-windows.yml:380`, `README.md:577` | Extend the lookahead | None |
+| LOW-89 | A queued `main` release can be cancelled by a newer one, leaving an untagged version. `.github/workflows/build-windows.yml:104-108` | Document it, or tag missing versions | Low |
+| LOW-90 | `timetable --s4-check` validates less than `section4`; `.docm` is accepted but the message says `.pdf/.docx`. `TrainPlanningTools.py:652-688` | One shared validator | Low |
+| LOW-91 | Dead and duplicated CLI code: `flag_miles` test always true, `--sheets` parsed 3×, `close_splash` duplicated, `--xml nargs="*"`. `TrainPlanningTools.py:197,211,223,487,839,932-940`, `cwn_compare/gui.py:2949-2956` | Tidy | None |
+| LOW-92 | The SBOM leaves out Tcl/Tk, tkdnd, PDFium and the bootloader, and takes the Python version from the workflow file. `packaging/make_sbom.py:63-67,82-87` | Add the components; use `platform.python_version()` | Low |
+| LOW-93 | THIRD_PARTY_NOTICES gives licence names and links, not the notice texts MIT/BSD/HPND require. `rstools/assets/THIRD_PARTY_NOTICES.txt:5-6`, `README.md:495` | Gather the licence texts at build time | Low |
+| LOW-94 | The publisher name goes into a Python-literal template unescaped. `packaging/make_version_file.py:12,24,28` | `repr()` | None |
+| LOW-95 | Stale comment ("Python 3.12") in `pyproject.toml:35`; the issue-template version placeholder is old. `.github/ISSUE_TEMPLATE/bug_report.yml` | Update | None |
+| LOW-96 | `.gitignore` gaps: `*.json` (Live progress files), `*.gz`/`*.cif.gz`, `.ods/.odt/.rtf/.ppt*/.7z/.msg/.eml/.tsv`. `.gitignore` | Add patterns, with negations for the built-in `.json.gz` and `.json` | Low |
+| LOW-97 | Dependabot's `/` ecosystem bumps the `requirements.txt` minimums, contrary to CONTRIBUTING; `requirements.txt` has no upper bounds and isn't tied to the pins (CLAUDE.md audit item 4). `.github/dependabot.yml`, `requirements.txt`, `CONTRIBUTING.md:41` | Ignore or align; add a test (TEST-20) | Low |
+| LOW-98 | `audit-requirements.txt` pins pip-audit but not its dependency tree. `packaging/audit-requirements.txt` | Pin the whole tree with hashes | None |
+| LOW-99 | `mypy --check-untyped-defs` reports 188 errors in 18 files, mostly Optional narrowing in GUI code; none checked was a live bug (e.g. `rstools/timetable/engine.py:363-375` is an inference false positive). `cwn_compare/gui.py`, `rstools/live/gui_tab.py`, `rstools/statspack/gui_tab.py`, `rstools/timetable/gui_tab.py`, `rstools/rules_dialog.py`, `rstools/trackmap/window.py`, `rstools/widgets.py`, `rstools/autocomplete.py` | Annotate gradually; enable the flag per module | None |
+
+#### Test-suite hygiene
+| ID | Defect & where | Fix | Risk |
+|---|---|---|---|
+| LOW-100 | The download-target test depends on the platform (Windows ignores HOME). `tests/test_robustness.py:348-360` | Monkeypatch `downloads_dir` | None |
+| LOW-101 | One test tests the standard library's ElementTree, not the app. `tests/test_tools.py:210-223` | Point it at `safexml` or delete it | None |
+| LOW-102 | Stale temp-file assertion (`path + ".tmp"`; temp names are now `~tpt<hex>.tmp`). `tests/test_tools.py:22` | `os.listdir == ["t.xlsx"]` | None |
+| LOW-103 | Assertions that cannot fail. `tests/test_hardening.py:47,84`, `tests/test_workings.py:95-96,313` | Assert the specific state | None |
+| LOW-104 | Flag-refusal tests check the exit code only. `tests/test_audit.py:159-164` | Also assert the message | None |
+| LOW-105 | The static wording and message-box scans skip `gui*.py` and use a fixed file list (missing `rstools/berthing/locations_dialog.py`). `tests/test_wording.py:99`, `tests/test_ui.py:14-17` | Glob modules that import tkinter | Low |
+| LOW-106 | `__main__` runners in the middle of modules, and print noise. `tests/test_compare.py:96,206,424`, `tests/test_statspack.py:816`, `tests/test_tools.py:43` | Remove | None |
+| LOW-107 | Midnight races (`date.today()` called twice). `tests/test_tools.py:646-652`, `tests/test_statspack.py:322-323` | Freeze the date | None |
+| LOW-108 | One data folder for the whole session; Downloads, HOME and module caches aren't isolated. `tests/conftest.py:8-20` | Function-scoped fixture; reset caches | Low |
+| LOW-109 | Unclosed file handles. `tests/test_compare.py:1049`, `tests/test_stationbook.py:230-247`, `tests/test_tools.py:161-171`, `tests/test_timetable.py:1269,1340`, `tests/test_statspack.py:703-767` | Use `with` / `write_text` | None |
+| LOW-110 | Release checks are narrower than CLAUDE.md says (no README Python version, no `requires-python`, no requirements ranges). `tests/test_release.py:95-116` | Extend (TEST-20) | None |
+| LOW-111 | Sleep and wall-clock waits. `tests/test_ui.py:134`, `tests/test_tools.py:934-937,1039-1047,1084-1087`, `tests/test_others.py:266-270`, `tests/test_berthing.py:825-828`, `tests/test_statspack.py:1190-1204`, `tests/test_workings.py:307-310`, `tests/test_trackmap.py:221-228` | Wait on events | None |
+| LOW-112 | The `.gitignore` test samples no `.xls/.xlsb/.doc/.json/.gz`. `tests/test_audit.py:204-214` | Extend the sample list | None |
+
+## 3. Part B — Proactive UI, UX, Architecture & Capability Upgrades
+
+| ID | Upgrade | User impact | Effort | Implementation notes |
+|---|---|---|---|---|
+| IMP-01 | **Split `cwn_compare/gui.py`** (2,976 lines; `App._build` is 341 lines at 1112-1452; `_poll` is 168 lines at 2779-2946) | Fewer regressions; Stock Tools logic testable without Tk | Large | Six mechanical steps, each covered by `tests/test_ui.py`. (1) `gui_shell.py`: window, DPI, menu, status bar, close. (2) `gui_saved.py`: saved settings mixin. (3) `gui_dialogs.py`: error log, licences, about, shortcuts, updates. (4) `stock_tab.py`: a `StockToolsTab(ttk.Frame)` like the other tabs, ending the double meaning of `App.running`/`App.q`. (5) `stock_jobs.py`: no-Tk job functions holding the `work()` closure bodies, with `_poll` becoming a `{kind: handler}` table. (6) `stock_drop.py`: pure drop routing. Boundaries: jobs import no tkinter; tabs import no engine internals. |
+| IMP-02 | **Split `rstools/live/gui_tab.py`** (1,387 lines; `_build` 134-379) | Maintainability; fixes HIGH-07, MED-17, MED-19, LOW-43 by construction | Medium | `live/specs.py` (constants, re-exported), `live/listing.py` (pure `visible()`/`step_target()`), `live/session.py` (`ProgressSession` with identity and snapshot), split the build into mixins, `live/watch.py` (file-watch state machine). Keep `LiveTab` at about 500 lines. |
+| IMP-03 | **Move Stats Pack run orchestration out of `rstools/statspack/gui_tab.py`** (`_work` 1162-1235 duplicates `TrainPlanningTools.py:399-438`, with different empty-day handling) | One behaviour for GUI and CLI; CLAUDE.md compliance | Medium | `engine.run_task(mode, files, opts, …)`, `engine.inspect_inputs()`, `engine.validate()`, shared by the CLI's `_statspack_combinations`. Then split `rstools/statspack/units.py` (`follow_units` 372-551) into follow, reports and fuel modules, with re-exports. |
+| IMP-04 | **One Attune train/leg reader.** The loop is copied in `rstools/stationbook.py:147-204`, `rstools/berthing/xmlread.py:60-123` and `rstools/statspack/attune.py:85-155`, and the copies diverge: diagram key (MED-05), untimed legs, empty trains, train keys; plus a second `_unroll` (`rstools/statspack/attune.py:158-171` vs `rstools/clock.py:23-38`) | Consistent results across tools | Large | Add a `read_trains()` to `rstools/attune_xml.py` beside `UnitDiagramParser`, with flags for the documented differences. Move `day_diagrams` (`rstools/stationbook.py:540-550` vs `rstools/statspack/model.py`). |
+| IMP-05 | **Progress identity in Live View**: ticks carry `(mode, files)` | Removes the whole class of lost-tick bugs | Small | Part of IMP-02 step 3. |
+| IMP-06 | **One day-code module.** There are five tokenisers or code builders: `cwn_compare/model.py:70-72,127-135`, `rstools/days.py:12-35`, `rstools/timetable/compare.py:37-67`, `cwn_compare/reorder.py:95-106,185-186`, `rstools/others.py:180-193`. Mon–Fri in a 7-day CWN gives `SSuX` from one and `MTWThFO` from another | Consistent day codes; fixes LOW-67 | Medium | Keep the two documented X meanings (relative to the CWN's days vs Mon–Sat) as named functions over one tokenizer in `rstools/days.py`. |
+| IMP-07 | **One time parser** in `rstools/clock.py`, replacing `rstools/timetable/parse.py` `norm_time`, `rstools/timetable/trainlist.py`, `rstools/timetable/prints.py`, `rstools/timetable/attune_print.py`, and the cif/attune `_secs` | Fewer inconsistencies (e.g. LOW-03, LOW-04) | Medium | — |
+| IMP-08 | **Reverse a layering violation**: `rstools/xlsave.py:172` imports `cwn_compare.model.cell_text` | Clean dependency direction | Small | Move `cell_text` and `MARKER` (duplicated at `cwn_compare/reorder.py:118`) to `rstools/cells.py`. |
+| IMP-09 | **Public engine entry points for Live View.** `rstools/live/adapters.py` imports 12 private `_x` functions from the engines | Refactors can't silently break Live | Medium | Expose `baseline`, `compare_pair`, `tables_by_key`, `unit_report_list`, `seats_list`, etc. |
+| IMP-10 | **Live parity guard**: a test mapping every comparison task in each tab to a `MODE_GROUPS` key or an allow-list | Stops parity drift (MED-15/16) | Small | Today only Stock "batch" (two folders) lacks a Live mode; document it as by design or add a folder-pair picker. |
+| IMP-11 | **Update authenticity.** The SHA-256 comes from the same GitHub API response, and unsigned exes are accepted (`rstools/updater.py:244-259`) | Account or repo compromise would otherwise mean code on every PC | Medium | Sign releases (Authenticode, or minisign with a pinned key); refuse "none" once signing is in place. |
+| IMP-12 | **Console-capable CLI** (see HIGH-08) | Usable scripting | Medium | Either `AttachConsole`, or a `TrainPlanningTools-cli.exe` twin sharing the PYZ. |
+| IMP-13 | **Faster CLI start**: parse arguments before importing engines (`TrainPlanningTools.py:56-57,288-291`) | Instant `--help` and flag errors | Small | Lazy imports after `parse_args`. |
+| IMP-14 | **One settings-CSV module** (reader and writer). There are five fallback-encoding loops (`rstools/statspack/fleet.py:58-73`, `rstools/statspack/stabling.py:38-53`, `rstools/statspack/units.py:48-57,149-161`, `rstools/statspack/seats.py:200-213`), plus `rstools/table_editor.py` / `rstools/berthing/mapping.py` / `rstools/berthing/sets.py` | Fixes MED-07 and MED-12 once | Small | `rstools.fsutil.read_settings_csv(path, limit_name)` / `write_settings_csv()`. |
+| IMP-15 | **Keyboard and accessibility pass** | Accessibility; power users | Medium | Show tooltips on `<FocusIn>` (`rstools/widgets.py:129-132`); make caption labels focusable (`rstools/theme.py:903-921`); add a state glyph column (`~ + - !`) to Live detail rows (colour is the only cue today); add "(too long)" to over-length trains in the track map; Esc in the track map; `grab_set()` on modal dialogs (`rstools/berthing/locations_dialog.py`). |
+| IMP-16 | **DPI-safe sizes**: route pixel paddings and minsizes through `theme.px` | Clean layout at 125–200% | Small | `cwn_compare/gui.py:1136,1167`; `rstools/statspack/gui_tab.py:122-123` and its wraplengths; `rstools/live/popout.py:24,113`; `rstools/trackmap/window.py:67-68,636-639`. |
+| IMP-17 | **Track map rendering** | Smoother play and drag | Medium | Debounce `<Configure>` (`rstools/trackmap/window.py:197`); update the side list only when the train set changes; open the PDF once in `_read_all` (`rstools/trackmap/pdfmap.py:476-487`); bucket the O(n²) dedupe (`rstools/trackmap/pdfmap.py:355-403`); LRU-bound `_LOADED` (`rstools/trackmap/pdfmap.py:547`); size-check `rstools/trackmap/lengths.py:216-225`; show "01:00 +1" past midnight (`rstools/trackmap/engine.py:281-284`). |
+| IMP-18 | **Faster engines** | Large files | Medium | Insert other operators' rows in one rebuild, not one `insert_rows` per row (`cwn_compare/other_trains.py:303-310`); don't load the workbook twice (`cwn_compare/workings_berthing.py:544-574`); compute `ends` once (`cwn_compare/other_trains.py:109,113`); index base trains (`rstools/timetable/base.py` build_base: 1,500×2,800 trains took 4.7 s); reuse one PDFium pool (`rstools/timetable/prints.py:294-325`); sniff page 1 without loading the whole PDF (`rstools/timetable/sniff.py`); index the `follow_units` inference (`rstools/statspack/units.py:452-489`); parse the other operators' XML once (`rstools/berthing/others.py:24`). |
+| IMP-19 | **Memory-weighted file cache** (`rstools/filecache.py:12`: 8 entries of 400 MB XMLs can hold several GB) | Avoids memory blow-ups on long sessions | Small | Weight entries by file size. |
+| IMP-20 | **Remove unreachable TRENT layouts** (VL23/11/05: about 250 lines across `rstools/statspack/trent.py`, `rstools/statspack/model.py`, `rstools/statspack/units.py`, `rstools/statspack/engine.py:135-136`, plus tests at `tests/test_statspack.py:794-839`) | Debloat | Medium | Or re-enable them; decide first. |
+| IMP-21 | **Small duplicate clean-ups** | Less to maintain | Small | `_colour_word`/`_colour_name` (`cwn_compare/engine.py:94-97`, `cwn_compare/gui.py:2695-2698`); two `Result` types (`cwn_compare/other_trains.py:37-42`, `rstools/berthing/engine.py:27-31`); retire the `cwn_compare/xlsxfix.py` shim (7 internal imports); `_rgb` in `rstools/icons.py` and `rstools/theme.py`; `sheet_name` in `rstools/berthing/auto.py` vs `fsutil.sheet_title`; Section 4 date helpers (`rstools/timetable/section4.py:753-775`); blocked-direction logic twice (`rstools/timetable/section4.py:90-97` vs `rstools/timetable/s4lines.py:40-45`); `_num_key` ×2; drop-split blocks in `rstools/timetable/gui_tab.py:297-342`; page set-up (`rstools/timetable/output.py:175-181` vs `rstools/timetable/xlstyle.py:82-92`); redundant `plain_text` passes (`rstools/stationbook.py:646`, `rstools/berthing/writer.py`); `gui_tab._split` vs `engine.split_paths` (Stats Pack). |
+| IMP-22 | **One output-naming function** so GUI hints match the real names (`cwn_compare/gui.py:2028-2077` vs `cwn_compare/workings_berthing.py:596`, `cwn_compare/other_trains.py:269-270`, `cwn_compare/reorder.py`) | Hints can't drift | Small | `rstools.naming.default_output_name(mode, files, opts)`. |
+| IMP-23 | **Batch progress and Stop inside a pair** (`cwn_compare/batch.py:194-196`; Stop is checked only between pairs) | Responsive long batches | Medium | Forward progress from `_one` through a Manager queue. |
+| IMP-24 | **CLI consistency**: aliases for `--operator` (title in stationbook, chart type in berthing) and for `--other`/`--others`/`--other-vpt`/`--merge`/`--merge-xml`; `allow_abbrev=False` | Less confusion | Medium | Deprecate gradually. |
+| IMP-25 | **Notices**: offset stacked notices (`rstools/notify.py:70-72`); show "Something went wrong — see error.log" when a QueuePump handler fails (`rstools/widgets.py:282-292`) | Visible failures | Small | — |
+| IMP-26 | **Supply chain**: `--require-hashes` for `packaging/build-requirements.txt`, a CI job installing the lowest versions in `requirements.txt`, Dependabot grouping, CodeQL on push to `main` only | Reproducible, tamper-evident builds | Medium | — |
+| IMP-27 | **README slimming** (still about 132 KB; e.g. the Track map prose at `README.md:460-487`) | Easier to read | Medium | Keep setup, the CLI reference and the version history; move UI walkthroughs into `rstools/help_text.py` and in-app help; link the CHANGELOG with absolute URLs (LOW-84). |
+| IMP-28 | **Portable data on a share**: `rstools/branding.py` puts `TrainPlanningTools-data` (error log with paths, settings, token blob) beside an exe run from a network share | Privacy | Small | Prefer `%LOCALAPPDATA%` when the exe folder is a network path. **Owner decision.** |
+| IMP-29 | **Move the smoke-test fixture helpers into `tests/fixtures_lib.py`.** CI and `build_windows.bat` import whole test modules, so renaming a test helper breaks the release build | Robust release builds | Small | Keep re-exports. |
+
+## 4. Part C — Missing Tests & Hostile Edge-Case Fixtures
+
+Every fixture is synthetic and built inside `tmp_path`; nothing real is committed. "Closes" names the Part A item each test guards.
+
+### 4.1 Corrupt, hostile and locked inputs
+| ID | Test | Fixture and assertion | Closes |
+|---|---|---|---|
+| TEST-01 | `test_office_part_with_doctype_in_a_valid_package_is_refused` | Build a valid xlsx/docx/xlsb/chart/pack/train list, then prepend `<!DOCTYPE x [<!ENTITY e "boom">]>` to one part. Assert the reader's own error with "declaration" and no expansion; drop the docx exemption. | MED-27, LOW-34, LOW-61 |
+| TEST-02 | `test_utf16_attune_xml_files_are_read` | Re-encode `test_stationbook.write_xml` as UTF-16 LE/BE, with and without BOM. `read_plan`, `parse_attune_xml` and `read_xml` must return the same trains as the UTF-8 file. | IMP-04 |
+| TEST-03 | `test_docx_and_list_zip_bombs_refused` | 600 KB of zeros as `word/document.xml`, with the limits scaled down; plus a 100k-entry zip, an encrypted entry, and a ratio exactly at the limit. | LOW-29 |
+| TEST-04 | `test_settings_csv_with_extra_and_short_fields` | `A,B\n1,2,3\n`, a short row, cp1252, a BOM; for `table_editor.read_csv` and `mapping.load`. | MED-07 |
+| TEST-05 | `test_xls_formula_text_never_becomes_a_formula_end_to_end` | Compare `tests/fixtures/synthetic_cwn.xls` against a copy; assert no `<f>` and `data_type == "s"`. | MED-27 |
+| TEST-06 | `test_formula_like_text_in_every_input_stays_text` | Inject `= + - @` strings into Attune names and ids, TRENT, CIF, VPT, F3, train lists and TPR text; run every writer, including those missing from test_outputs (workings-berthing, other-trains, berthing generate/blank/round, seats, mileage, unit pdf/docx, coverage). Also CSV round trips. | MED-12 |
+| TEST-07 | `test_locked_output_is_reported_plainly` | Monkeypatch `os.replace` to raise `PermissionError(13)` for each engine. Assert an "open in Excel" message, no temp file, and the target unchanged; add a Windows-only `msvcrt.locking` variant. Include `is_comparison_output` on a locked file. | MED-11, LOW-01 |
+| TEST-08 | `test_corrupt_pdfs` | `%PDF` plus junk, zero pages, encrypted, and more than `PDF_MAX_PAGES` for track maps and TPRs (limit lowered through `limits.json`). | MED-31 |
+| TEST-09 | `test_damaged_meta_and_rule_sets` | `rounds=[{}]`, `changes=[1]`, rule set `[]` / `{"possessions":[1]}`, a gzip bomb, a malformed Live progress file. | LOW-08, LOW-31, LOW-44 |
+| TEST-10 | `test_parse_limit_hostile_values` | `inf`, `nan`, `1e400`, `0.0000001`, `-1`, `1,024`. | LOW-19 |
+
+### 4.2 Domain logic regressions
+| ID | Test | Assertion | Closes |
+|---|---|---|---|
+| TEST-11 | CIF with `0000` public times on LO/LI/LT | Times monotonic within one day; `passenger` False | HIGH-01 |
+| TEST-12 | `same_text` / `DocItem.changes` table | "2" vs "2½", "½" vs "", "1 2" vs "12", "23.30-06.00" vs "23.45-06.00", "2030-0600" vs "2045-0600" all differ; a TPR cell "3" → "3½" is CHANGED | HIGH-02, HIGH-03, MED-02 |
+| TEST-13 | `s4remarks._date_outcome` with a December-start train and a January-only range; "Not before 23.30" | Clash stands / CHECK | HIGH-04, LOW-68 |
+| TEST-14 | `parse_windows("0100 Sat to 0500 Mon")` | One window of about 52 h | MED-03 |
+| TEST-15 | `wash_gap` with stabled days before a wash day | 4 | HIGH-05 |
+| TEST-16 | Cumulative run with renamed dated workings tabs | `carried > 0` | HIGH-06 |
+| TEST-17 | Berth departure with a blank or `Sdg` platform; GN print vs GN timetable; a `ThO` pack round trip; a repeated headcode in Calling Pattern; an export with a `BI7` diagram id; a TLGN chart with notes off, read back | No crash; differences found; all tabs recognised; counts match Service Miles; links resolve; TIPLOCs kept | MED-04, MED-01, MED-13, MED-14, MED-05, MED-06 |
+| TEST-18 | Day-filtered round followed by an unfiltered round | No spurious "New train" (after the owner decides) | MED-10 |
+
+### 4.3 Frozen-path and packaging resolution
+| ID | Test | Assertion |
+|---|---|---|
+| TEST-19 | `test_bundled_assets_resolve_when_frozen` | With `sys.frozen=True` and `sys._MEIPASS` set to a temporary copy laid out the way the spec's `_app_data` lays it out, reload `cwn_compare.gui`; every `DEFAULT_*`/`BUILT_IN_*` path, `rstools/timetable/template.xlsx`, `rstools/timetable/tiplocs.csv` and the logos must exist. Also assert the spec walk covers each such path. |
+| TEST-20 | `test_requirements_ranges_match_build_pins`, `test_readme_python_version`, `test_requires_python` | Each pin satisfies its `requirements.txt` range; README and pyproject say 3.14. Closes LOW-97, LOW-110. |
+| TEST-21 | `test_smoke_lists_match` | The set of exe runs in the workflow equals that in `build_windows.bat`. Closes LOW-80. |
+| TEST-22 | Workflow hygiene | Every `uses:` is a 40-hex SHA; every pwsh step calling python or pyinstaller sets `$PSNativeCommandUseErrorActionPreference`; the tag-push path checks the version; the release-notes regex never includes "Earlier versions". Closes MED-24, MED-23, LOW-79, LOW-88. |
+| TEST-23 | CLI contract | `statspack --old-xml` without `--old-trent` exits 2 before any read; every flag refusal exits 2 with its message; a monkeypatched `RuntimeError` writes `error.log`; a UNC `--out` is refused for every subcommand. Closes MED-22, LOW-81, LOW-82. |
+
+### 4.4 Multi-monitor, DPI and window clamping
+| ID | Test | Assertion |
+|---|---|---|
+| TEST-24 | `fit_geometry` clamps a saved 3840×2000 pop-out onto a 1920×1080 monitor, and onto a monitor that has been removed | Window fully visible (LOW-52) |
+| TEST-25 | Fake `winfo_screenwidth/height` = 1366×768 at 96 dpi and 144 dpi | The small-screen layout test runs everywhere (MED-30); the track map's initial geometry fits |
+
+### 4.5 Cancellation, re-entrancy and lifecycle
+| ID | Test | Assertion |
+|---|---|---|
+| TEST-26 | `test_cancel_mid_run_leaves_no_output_or_temp` (cwn engine, Stats Pack `write_pack`, timetable `run`, berthing generate) | The callback raises `Cancelled` on its 2nd call; the output folder holds only the inputs, with no `~tpt*.tmp` |
+| TEST-27 | `test_isolate_run_reports_crash_and_hang` / `test_pools_stop_all_kills_helpers` | `os._exit(3)` gives ReaderCrashed; a timeout gives ReaderCrashed; ValueError propagates; after `stop_all()` no helper is alive (MED-08) |
+| TEST-28 | `test_updated_cwn_error_returns_without_waiting_for_original` | A slow fake `load_model`; the error arrives in under 1 s (MED-08) |
+| TEST-29 | `test_run_twice_while_running_is_ignored`; `test_drop_while_running_keeps_task` | One output; task name unchanged (LOW-05) |
+| TEST-30 | `test_live_load_progress_during_slow_run_keeps_previous_autosave`; `test_task_change_within_debounce` | The previous autosave file is byte-identical (HIGH-07, MED-19) |
+| TEST-31 | `test_closing_the_live_popout_mid_load`; `test_trackmap_close_with_pending_after` | No TclError on stderr; the result is dropped (LOW-49) |
+| TEST-32 | `test_live_step_in_check_by_eye_mode` | Next/Prev visit PAIRED and SAME rows (MED-17) |
+
+### 4.6 Output-file invariants
+| ID | Test | Assertion |
+|---|---|---|
+| TEST-33 | `test_every_writer_never_overwrites_an_existing_output` | Pre-create every default output name with `b"sentinel"`; the sentinel is unchanged and the result is named "… (2)". Include Live export (LOW-50). |
+| TEST-34 | `test_outputs_are_deterministic` | Run each engine twice, and once with `PYTHONHASHSEED=1` through a subprocess; cell values are identical (ignoring date stamps). |
+| TEST-35 | `test_output_cell_types` | Headcode, platform and diagram columns are `str` ("0510" stays "0510"); miles and counts are numeric; times use the expected number format (LOW-02). |
+| TEST-36 | `test_live_parity_counts` | For `sp_plans`, `sp_packs`, `print_tt`, `list_tt` (not yet run through `compute()`) and for narrowed Stats options, the number of non-same Live items equals the report's difference count (MED-15, MED-16, IMP-10). |
+| TEST-37 | `test_exports_survive_surrogates_and_control_chars` | `\ud800`, `\x0b`, `\x0c`, `\ufffe` and a 1 MB cell in docx, PDF and xlsx exports (LOW-16, LOW-66). |
+
+### 4.7 Suite infrastructure
+| ID | Change |
+|---|---|
+| TEST-38 | `tests/conftest.py`: autouse network block (MED-25); a function-scoped data folder; patch `downloads_dir`, HOME and USERPROFILE; reset `filecache`, `limits`, `branding._chosen` and theme globals; shared `tk_root`/`app` fixtures that skip cleanly and close with `_on_close()` (MED-26, MED-28, LOW-108). |
+| TEST-39 | Replace all `tempfile.mkdtemp()` with `tmp_path` (MED-29); add `pytest-randomly` to CI. |
+| TEST-40 | `test_readers_use_the_guards` (AST): `load_workbook`/`ZipFile` appear only in modules that call `check_office_file`/`check_zip`; `ET.fromstring`/`ET.parse`/`iterparse` only in `rstools/safexml.py`; no numeric size literal beside `getsize` outside `rstools/limits.py`. |
+| TEST-41 | Extend the `.gitignore` sample list: `x.cif.gz`, `deep/progress.json`, `a.xls`, `b.XLSB`, `c.doc` (LOW-96, LOW-112). |
+
+## 5. Part D — Phased Remediation Plan
+
+Each batch is small, self-contained and shippable as one patch version, following the CLAUDE.md release rules (bump `__version__`, add a README history entry, ruff, mypy, pytest). Within a batch, write the Part C tests first so each fix is shown to work. Order: wrong-output defects first, then data loss, then safety and robustness, then infrastructure, then refactors.
+
+| Batch | Theme | Contents | Depends on | Risk |
+|---|---|---|---|---|
+| **0** | Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
+| **1** | Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
+| **2** | Stats Pack correctness | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
+| **3** | Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
+| **4** | Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
+| **5** | Lifecycle, cancellation & temp files | MED-08, MED-09, MED-28 (product side: cancel `after` jobs); LOW-49; TEST-26 … TEST-29, TEST-31 | 0 | Low |
+| **6** | File safety & hostile inputs | MED-07, MED-11, MED-12, MED-31; LOW-01, LOW-08, LOW-16, LOW-17, LOW-18, LOW-19, LOW-29, LOW-30, LOW-31, LOW-33, LOW-34, LOW-38, LOW-61; TEST-01 … TEST-10, TEST-37, TEST-40 | 0 | Low–Med (MED-12 must leave number columns alone) |
+| **7** | CLI & packaging | HIGH-08 (start with the documentation fix, then IMP-12), MED-22; LOW-56, LOW-79 … LOW-82, LOW-90, LOW-91; IMP-13, IMP-24; TEST-21, TEST-23 | 0 | Low (docs) to Medium (AttachConsole) |
+| **8** | CI & supply chain | **Workflow files: these need a pull request unless `AUTO_MERGE_TOKEN` is set (CLAUDE.md).** MED-20, MED-21, MED-23, MED-24; LOW-86, LOW-88, LOW-89, LOW-92, LOW-93, LOW-94, LOW-97, LOW-98; IMP-11, IMP-26; TEST-20, TEST-22 | — | Medium (the promote logic) |
+| **9** | Small UX & polish | LOW-05, LOW-06, LOW-07, LOW-20 … LOW-28, LOW-32, LOW-35, LOW-36, LOW-37, LOW-45 … LOW-48, LOW-52, LOW-59, LOW-60, LOW-63, LOW-69 … LOW-78; IMP-15, IMP-16, IMP-25; TEST-24, TEST-25 | 0 | Low |
+| **10** | Docs & repo hygiene | LOW-83, LOW-84, LOW-85, LOW-87, LOW-95, LOW-96; IMP-27, IMP-28 (decision), IMP-29; TEST-41 | — | None |
+| **11** | Consolidation (no behaviour change) | IMP-06, IMP-07, IMP-08, IMP-09, IMP-14, IMP-21, IMP-22; LOW-09, LOW-10, LOW-14 | 1–6 (fixes land first, so they aren't merged into copies) | Low–Med |
+| **12** | Large refactors & performance | IMP-01, IMP-02 (remaining steps), IMP-03, IMP-04, IMP-17, IMP-18, IMP-19, IMP-20 (after a decision), IMP-23; LOW-11, LOW-12, LOW-13, LOW-99; TEST-19, TEST-33, TEST-34, TEST-35 | 0, 11 | Medium; one module per patch |
+
+**Decisions needed from the owner before the relevant batch:**
+- MED-10: what a day-filtered baseline should hold.
+- LOW-15: the ECS class rule.
+- LOW-57: what Power Type `D` means on the 377Q rows.
+- IMP-20: drop or support the VL23/11/05 TRENT layouts.
+- IMP-28: where portable data lives when the exe runs from a share.
+- The wash-gap behaviour across the week boundary (statspack audit note).
+- Whether CLI users need a console exe (HIGH-08 option a or b).
