@@ -81,6 +81,8 @@ def _same_tk_scaling():
     def init(self, *a, **k):
         made(self, *a, **k)
         _MADE_TK.append(1)
+        if not k.get("useTk", a[3] if len(a) > 3 else True):
+            return                           # tkinter.Tcl(): an interpreter with no Tk, so no scaling
         if "scaling" not in first:
             first["scaling"] = self.tk.call("tk", "scaling")
         else:

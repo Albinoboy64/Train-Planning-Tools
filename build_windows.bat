@@ -13,12 +13,13 @@ REM a clean environment each time, so nothing left from an earlier build changes
 python -m venv --clear .venv || goto :failed
 call .venv\Scripts\activate.bat
 python -m pip install pip==26.3 || goto :failed
-pip install --no-deps -r packaging\build-requirements.txt || goto :failed
+pip install --require-hashes --no-deps -r packaging\build-requirements.txt || goto :failed
 pip check || goto :failed
 ruff check . || goto :failed
 mypy || goto :failed
 python -m pytest -q tests --cov --cov-report=term || goto :failed
 python packaging\make_version_file.py version_info.txt || goto :failed
+python packaging\make_notices.py build\notices\THIRD_PARTY_NOTICES.txt || goto :failed
 pyinstaller --noconfirm packaging\TrainPlanningTools.spec || goto :failed
 REM smoke test: the built exe compares two small CWNs (as the release build does)
 python -c "import sys, os; sys.path.insert(0, 'tests'); import test_compare as t; d = os.path.abspath('smoke'); os.makedirs(d, exist_ok=True); t.make(os.path.join(d, 'a.xlsx'), t.BTN_ORIG, t.VIC_ORIG); b, v = t._upd_rows(); t.make(os.path.join(d, 'b.xlsx'), b, v)" || goto :failed

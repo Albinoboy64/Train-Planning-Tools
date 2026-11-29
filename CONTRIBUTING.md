@@ -13,7 +13,7 @@ python TrainPlanningTools.py
 
 ## Run the same checks as CI
 
-Install the exact packages from `packaging/build-requirements.txt` in a clean environment (`pip install --no-deps -r packaging/build-requirements.txt`), then run:
+Install the exact packages from `packaging/build-requirements.txt` in a clean environment (`pip install --require-hashes --no-deps -r packaging/build-requirements.txt`), then run:
 
 ```powershell
 ruff check .
@@ -24,8 +24,8 @@ python -m pytest -q tests --cov --cov-report=term-missing
 The coverage run fails under the floor set in `pyproject.toml`; raise the floor as coverage grows. The dependency audit uses its own pins:
 
 ```powershell
-python -m pip install -r packaging/audit-requirements.txt
-pip-audit --strict --disable-pip --no-deps -r packaging/build-requirements.txt
+python -m pip install --require-hashes -r packaging/audit-requirements.txt
+pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt
 ```
 
 CI (`.github/workflows/build-windows.yml`) runs these as separate jobs: **lint**, **typecheck**, **test** (with coverage) and **audit**. Only when all four pass does the **build** job make the portable executable, run the packaged-app smoke tests, make the CycloneDX SBOM and checksums and, for a new version, publish the release; the **promote** job then merges a green `claude/**` branch into `main`. `.github/workflows/codeql.yml` runs CodeQL code scanning separately. `build_windows.bat` runs the same checks and smoke tests locally (Python 3.14 needed). For changes to packaging, CLI entry points, file readers, or output generation, add or check the smoke tests in both the workflow and `build_windows.bat` as well as the unit tests. Test data must be synthetic; do not commit real CWNs, XML exports, train prints, timetables, or other sensitive operational data.
@@ -34,8 +34,8 @@ CI (`.github/workflows/build-windows.yml`) runs these as separate jobs: **lint**
 
 Protect `main` in the repository's Branch protection rules or Rulesets settings. Require the Windows build workflow's checks before merging, disallow force pushes and branch deletion, and require review if there are additional maintainers. GitHub branch protection cannot be configured from repository files.
 
-Keep Actions permissions least-privilege. The workflow's default is `contents: read`; only the jobs that need more ask for it themselves: `build` (`contents: write` to publish GitHub Releases, plus `id-token: write` and `attestations: write` for the build provenance attestation) and `promote` (`contents: write` to merge into `main`). The `lint`, `typecheck`, `test` and `audit` jobs only read the repository; if the build and the release are ever split into separate jobs, give `contents: write` to the release job only. The `build` job of `main` uses a concurrency group so two builds can never publish a version at the same time. Releases carry `TrainPlanningTools.cdx.json` (SBOM) and `SHA256SUMS.txt`; a new runtime package must be pinned in the `# the app` section of `packaging/build-requirements.txt` so it appears in the SBOM (`tests/test_release.py` checks this).
+Keep Actions permissions least-privilege. The workflow's default is `contents: read`; only the jobs that need more ask for it themselves: `build` (`contents: write` to publish GitHub Releases, plus `id-token: write` and `attestations: write` for the build provenance attestation) and `promote` (`contents: write` to merge into `main`). The `lint`, `typecheck`, `test` and `audit` jobs only read the repository; if the build and the release are ever split into separate jobs, give `contents: write` to the release job only. The `build` job of `main` uses a concurrency group so two builds can never publish a version at the same time. Every action is pinned to a full commit SHA with its version in a comment (Dependabot updates both). `promote` has no concurrency group (a waiting run would be replaced and its branch never merged): it merges and checks again whenever `main` moves, and only its push step gets the token that can push. Releases carry `TrainPlanningTools.cdx.json` (SBOM) and `SHA256SUMS.txt`; a new runtime package must be pinned in the `# the app` section of `packaging/build-requirements.txt` so it appears in the SBOM (`tests/test_release.py` checks this).
 
 ## Dependency updates
 
-Use a separate change for dependency updates. Update the tested pins in `packaging/build-requirements.txt` deliberately, run the full Windows workflow, and only then consider changing the source-install minimums in `requirements.txt`. Dependabot (`.github/dependabot.yml`) proposes updates for the pinned packages and the GitHub Actions; its PRs for major Actions updates should be checked against the Windows runner and Node runtime requirements before merging, and a bumped package must pass the audit job.
+Use a separate change for dependency updates. Every pin in `packaging/build-requirements.txt` and `packaging/audit-requirements.txt` carries the SHA-256 of each of its files on PyPI and is installed with `--require-hashes`: after changing a version, run `python packaging/pins.py hash` to refresh the hashes (it reads only PyPI's JSON API). Update the tested pins run the full Windows workflow, and only then consider changing the source-install minimums in `requirements.txt`. Dependabot (`.github/dependabot.yml`) proposes updates for the pinned packages and the GitHub Actions (minor and patch updates grouped; it leaves `requirements.txt` alone); its PRs for major Actions updates should be checked against the Windows runner and Node runtime requirements before merging, and a bumped package must pass the audit job.

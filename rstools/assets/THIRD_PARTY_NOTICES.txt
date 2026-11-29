@@ -2,8 +2,8 @@ Train Planning Tools - third-party software
 ===========================================
 
 Train Planning Tools is built with the open-source software below, included in TrainPlanningTools.exe.
-Each is the copyright of its authors and used under its own licence, summarised here. The full licence
-texts are at the project pages listed.
+Each is the copyright of its authors and used under its own licence, summarised here. In the exe, the
+full licence texts follow this list (they are also at the project pages listed).
 
 Python - Python Software Foundation License
   https://www.python.org/  (licence: https://docs.python.org/3/license.html)

@@ -1,5 +1,6 @@
 """Check the release SBOM: valid CycloneDX JSON listing every runtime package pinned in
-packaging/build-requirements.txt at exactly its pinned version, and the app at its current version.
+packaging/build-requirements.txt at exactly its pinned version, Python and the bundled native libraries (Tcl/Tk,
+tkdnd, PDFium, the PyInstaller bootloader) each with a version, and the app at its current version.
 
     python packaging/check_sbom.py TrainPlanningTools.cdx.json
 
@@ -14,6 +15,8 @@ from typing import List
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_sbom import app_version, purl_name, runtime_pins  # noqa: E402
 
+NATIVE = ("python", "tcl-tk", "tkdnd", "pdfium", "pyinstaller-bootloader")
+
 
 def problems(bom: dict, pins=None, version: str = "") -> List[str]:
     out: List[str] = []
@@ -26,6 +29,10 @@ def problems(bom: dict, pins=None, version: str = "") -> List[str]:
             out.append(f"{name}=={ver} is not in the SBOM at that version")
         if f"pkg:pypi/{purl_name(name)}@{ver}" not in purls:
             out.append(f"{name}=={ver} has no matching pkg:pypi purl")
+    versions = {c.get("name", ""): c.get("version", "") for c in bom.get("components", [])}
+    for name in NATIVE:
+        if not versions.get(name):
+            out.append(f"{name} is not in the SBOM with a version")
     app = bom.get("metadata", {}).get("component", {})
     want = version or app_version()
     if app.get("name") != "TrainPlanningTools" or app.get("version") != want:

@@ -18,6 +18,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 ICON = os.path.join(ROOT, "packaging", "TrainPlanningTools.ico")
 VERSION_FILE = os.path.join(ROOT, "version_info.txt")
+if not os.path.isfile(VERSION_FILE):          # without it the exe has no version or publisher in Properties
+    raise SystemExit("version_info.txt is missing: run python packaging/make_version_file.py version_info.txt first")
 
 EXCLUDES = [
     "bz2", "_bz2", "lzma", "_lzma",       # zipfile handles their absence
@@ -75,13 +77,20 @@ def _keep_tcl(dest):
     return True
 
 
+# the notices with every bundled package's full licence text (packaging/make_notices.py), in place of the summary
+NOTICES = os.path.join(ROOT, "build", "notices", "THIRD_PARTY_NOTICES.txt")
+if not os.path.isfile(NOTICES):
+    raise SystemExit("build/notices/THIRD_PARTY_NOTICES.txt is missing: run python packaging/make_notices.py first")
+
+
 def _app_data():
     """Every data file the app ships with (logos, layouts, default tables, the TT Comparison template)."""
     out = []
     for folder, _dirs, files in os.walk(os.path.join(ROOT, "rstools")):
         for name in files:
             if not name.endswith((".py", ".pyc")) and "__pycache__" not in folder:
-                out.append((os.path.join(folder, name), os.path.relpath(folder, ROOT)))
+                src = NOTICES if name == "THIRD_PARTY_NOTICES.txt" else os.path.join(folder, name)
+                out.append((src, os.path.relpath(folder, ROOT)))
     return out
 
 
@@ -149,5 +158,5 @@ exe = EXE(
     upx=False,
     console=False,
     icon=ICON if os.path.exists(ICON) else None,
-    version=VERSION_FILE if os.path.exists(VERSION_FILE) else None,
+    version=VERSION_FILE,
 )

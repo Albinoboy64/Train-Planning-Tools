@@ -109,12 +109,10 @@ def test_python_version_is_the_same_everywhere():
 
 
 def test_audit_and_build_pins_are_separate():
-    build = _read("packaging", "build-requirements.txt")
-    audit = _read("packaging", "audit-requirements.txt")
-    assert "pip-audit" not in build and re.search(r"^pip-audit==[\d.]+$", audit, re.M)
-    for line in build.splitlines():
-        line = line.split("#")[0].strip()
-        assert not line or re.match(r"^[A-Za-z0-9_.\-]+==[\w.\-+!]+$", line), line    # every build package pinned
+    import pins
+    build = {p.name for p in pins.read(pins.BUILD)}           # read() refuses anything not pinned as name==version
+    audit = {p.name for p in pins.read(pins.AUDIT)}
+    assert "pip-audit" not in build and "pip-audit" in audit
 
 
 def test_promote_checks_the_merge_and_skips_dependabot():
@@ -125,8 +123,8 @@ def test_promote_checks_the_merge_and_skips_dependabot():
     assert "refs/heads/main" in cond and "dependabot[bot]" in cond
     assert "claude/" not in cond                            # every branch, from any account, not only claude/**
     assert "ruff check . && mypy && python -m pytest -q tests" in job
-    assert job.index("check_merge") < job.index('git push origin "$target:refs/heads/main"')
-    assert "back to" in job and "for attempt in 1 2" in job
+    assert job.index("check_merge") < job.index('remote push --force-with-lease')
+    assert "back to" in job and "for attempt in 1 2 3 4 5" in job
 
 
 def test_readme_python_version():
@@ -141,19 +139,15 @@ def test_requirements_ranges_match_build_pins():
     allows (so the exe and a source run use compatible packages)."""
     from packaging.specifiers import SpecifierSet
     from packaging.version import Version
-    pins = {}
-    for line in _read("packaging", "build-requirements.txt").splitlines():
-        line = line.split("#")[0].strip()
-        if line:
-            name, ver = line.split("==")
-            pins[name.lower().replace("_", "-")] = Version(ver)
+    import pins as pinfile
+    pins = {pinfile.norm(p.name): Version(p.version) for p in pinfile.read(pinfile.BUILD)}
     for line in _read("requirements.txt").splitlines():
         line = line.split("#")[0].strip()
         if not line:
             continue
         m = re.match(r"^([A-Za-z0-9_.\-]+)\s*(.*)$", line)
         assert m, line
-        name, spec = m.group(1).lower().replace("_", "-"), m.group(2)
+        name, spec = m.group(1).lower().replace("_", "-").replace(".", "-"), m.group(2)
         assert name in pins, f"{name} is not pinned in build-requirements.txt"
         assert pins[name] in SpecifierSet(spec), (name, str(pins[name]), spec)
 

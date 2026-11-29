@@ -199,9 +199,14 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
             fh.close()
             os.remove(tmp)
             raise UpdateError("The download is not a Windows program, so it was not used.")
-    if signature_state(tmp) == "bad":
+    state = signature_state(tmp)
+    if state == "bad":
         os.remove(tmp)
         raise UpdateError("The download has a digital signature that Windows does not accept, so it was not used.")
+    if state != "good" and running_exe_signed():
+        os.remove(tmp)                         # once releases are signed, an unsigned one is never accepted
+        raise UpdateError("This copy of the app is digitally signed but the download is not, so it was not used. "
+                          "Download it from the release page and check it with your IT team.")
     if dest.endswith(".new"):
         os.replace(tmp, dest)                  # beside the exe: a half-used '.new' from an earlier try is replaced
     else:
@@ -250,6 +255,13 @@ def signature_state(path: str) -> str:
     if result in (0x800B0100, 0x800B0003, 0x800B0001):    # no signature / unknown subject or provider
         return "none"
     return "bad"
+
+
+def running_exe_signed() -> bool:
+    """True when the running exe has a signature Windows accepts: from then on every update must be signed too, so
+    a release made with the repository (or the account) but not the signing certificate is refused."""
+    exe = running_exe()
+    return exe is not None and signature_state(exe) == "good"
 
 
 def expected_sha256(rel: Release) -> str:

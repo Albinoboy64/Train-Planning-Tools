@@ -19,20 +19,23 @@ permissions:
   contents: read             # jobs that publish or merge ask for more themselves (build, promote)
 
 jobs:
-  # Checks first, as separate jobs (each shows on its own): lint, type-check, tests with coverage and the dependency
-  # audit. The exe is built, smoke-tested and released only when all four pass.
+  # Checks first, as separate jobs (each shows on its own): lint, type-check, tests with coverage, the dependency
+  # audit and the tests with the oldest versions requirements.txt allows. The exe is built, smoke-tested and released
+  # only when all five pass.
   lint:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.sha || '' }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
-      - name: Install the pinned linter
-        run: python -m pip install "$(grep -i '^ruff==' packaging/build-requirements.txt)"
+      - name: Install the pinned linter (hash-checked)
+        run: |
+          python packaging/pins.py select --only ruff > "$RUNNER_TEMP/req.txt"
+          python -m pip install --require-hashes --no-deps -r "$RUNNER_TEMP/req.txt"
       - name: Lint
         run: ruff check .
 
@@ -40,18 +43,18 @@ jobs:
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.sha || '' }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
-      - name: Install the pinned packages (not the exe builder)
+      - name: Install the pinned packages (not the exe builder; hash-checked)
         run: |
-          grep -v -i -E '^(pyinstaller|pyinstaller-hooks-contrib|altgraph|pefile|pywin32-ctypes)==' \
-            packaging/build-requirements.txt > "$RUNNER_TEMP/req.txt"
+          python packaging/pins.py select --without pyinstaller,pyinstaller-hooks-contrib,altgraph,pefile,pywin32-ctypes \
+            > "$RUNNER_TEMP/req.txt"
           python -m pip install pip==26.3
-          pip install --no-deps -r "$RUNNER_TEMP/req.txt"
+          pip install --require-hashes --no-deps -r "$RUNNER_TEMP/req.txt"
       - name: Type-check
         run: mypy
 
@@ -59,10 +62,10 @@ jobs:
     timeout-minutes: 40
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.sha || '' }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
       - name: Show the Python and Tcl/Tk versions
@@ -71,11 +74,11 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install pip==26.3
-          pip install --no-deps -r packaging/build-requirements.txt
+          pip install --require-hashes --no-deps -r packaging/build-requirements.txt
           pip check
       - name: Run tests with coverage (fails under the floor in pyproject.toml)
         run: python -m pytest -q tests --cov --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: coverage
@@ -86,23 +89,52 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.sha || '' }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
-      - name: Install pip-audit (its own pins, apart from the app's)
-        run: python -m pip install -r packaging/audit-requirements.txt
+      - name: Install pip-audit (its own hash-checked pins, apart from the app's)
+        run: python -m pip install --require-hashes -r packaging/audit-requirements.txt
       - name: Audit the pinned packages for known vulnerabilities
-        run: pip-audit --strict --disable-pip --no-deps -r packaging/build-requirements.txt
+        run: pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt
+
+  lowest:
+    # A run from source with the oldest versions requirements.txt allows passes the tests too, so its minimums are
+    # true (the test tools are the pinned ones; the packages those versions need are whatever pip picks for them).
+    timeout-minutes: 40
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.sha || '' }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14.6"
+      - name: Install the oldest versions requirements.txt allows, and the pinned test tools
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install pip==26.3
+          (Get-Content requirements.txt) -replace '>=', '==' | Set-Content "$env:RUNNER_TEMP\lowest.txt"
+          Get-Content "$env:RUNNER_TEMP\lowest.txt"
+          pip install -r "$env:RUNNER_TEMP\lowest.txt"     # lowest: the minimums themselves, not hash-pinned
+          python packaging/pins.py select --only pytest,pytest-randomly,iniconfig,pluggy,pygments,packaging,colorama `
+            > "$env:RUNNER_TEMP\tools.txt"
+          pip install --require-hashes --no-deps -r "$env:RUNNER_TEMP\tools.txt"
+          pip check
+      - name: Run the tests with the oldest versions
+        run: python -m pytest -q tests
 
   build:
-    needs: [lint, typecheck, test, audit]
+    needs: [lint, typecheck, test, audit, lowest]
     timeout-minutes: 90
     runs-on: windows-latest
     # Builds of main run one after another (a waiting older build is replaced by the newest), so two releases of
-    # one version can never publish at the same time: the newest build always publishes last.
+    # one version can never publish at the same time: the newest build always publishes last. When three versions
+    # reach main within one build's time, the middle one's waiting build is replaced, so that version gets no
+    # release of its own: the newest release contains it (the updater only ever offers the newest), and its own
+    # release can be made by starting this workflow on main with its tag and commit (release_tag and sha).
     concurrency:
       group: ${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}
       cancel-in-progress: false
@@ -116,16 +148,17 @@ jobs:
       #   SIGNING_CERT_PASSWORD    - the .pfx password
       HAS_SIGNING_CERT: ${{ secrets.SIGNING_CERT_PFX_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.sha || '' }}
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
 
       - name: Install the pinned build packages
-        # Exact versions from packaging/build-requirements.txt (nothing unpinned: --no-deps, then pip check).
+        # Exact versions from packaging/build-requirements.txt, each file checked against its pinned SHA-256
+        # (--require-hashes; nothing unpinned: --no-deps, then pip check).
         # PyInstaller is compiled from source with its own bootloader: one not shared with other PyInstaller
         # apps, which greatly reduces false antivirus / Defender warnings.
         env:
@@ -133,12 +166,14 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true     # stop at the first command that fails
           python -m pip install pip==26.3
-          pip install --no-deps --no-binary pyinstaller -r packaging/build-requirements.txt
+          pip install --require-hashes --no-deps --no-binary pyinstaller -r packaging/build-requirements.txt
           pip check
 
       - name: Build TrainPlanningTools.exe (single portable file)
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true     # a failed version file or build stops the step
           python packaging/make_version_file.py version_info.txt
+          python packaging/make_notices.py build/notices/THIRD_PARTY_NOTICES.txt
           pyinstaller --noconfirm packaging/TrainPlanningTools.spec
           "TrainPlanningTools.exe size: {0:N1} MB" -f ((Get-Item dist\TrainPlanningTools.exe).Length / 1MB)
 
@@ -149,19 +184,24 @@ jobs:
           PFX_B64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
           PFX_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "signing.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
-          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
-            /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools.exe
-          if ($LASTEXITCODE -ne 0) { throw "signing failed" }
-          & $signtool.FullName verify /pa dist\TrainPlanningTools.exe
-          Remove-Item $pfx
+          $pfx = Join-Path $env:RUNNER_TEMP "signing-$([guid]::NewGuid()).pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools.exe
+            if ($LASTEXITCODE -ne 0) { throw "signing failed" }
+            & $signtool.FullName verify /pa dist\TrainPlanningTools.exe
+            if ($LASTEXITCODE -ne 0) { throw "the signature did not verify" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue     # the certificate never stays on the runner
+          }
 
       - name: Smoke test the exe (command-line mode)
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true     # a failed python helper stops the step
           # every run of the exe: at most 5 minutes (a crash in a windowed exe can wait on a dialog for ever), and a
           # non-zero exit code fails the step (-MayFail: the caller checks the exit code itself)
           function Run-Exe([string[]]$argList, [switch]$MayFail) {
@@ -320,14 +360,14 @@ jobs:
         # Attestations need a public repository or a plan that includes them; elsewhere this step is skipped with
         # a warning and the build carries on.
         continue-on-error: true
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a  # v3.0.0
         with:
           subject-path: |
             dist/TrainPlanningTools.exe
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: TrainPlanningTools-portable
           path: |
@@ -344,6 +384,12 @@ jobs:
         run: |
           tag=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # a pushed version tag is released only when it names the version being built
+            version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
+            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match the version being built ($version)."
+              exit 1
+            fi
             tag="$GITHUB_REF_NAME"
           elif [[ -n "$INPUT_TAG" ]]; then
             version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
@@ -377,7 +423,7 @@ jobs:
           import os, re
           text = open("README.md", encoding="utf-8").read()
           version = os.environ["TAG"].lstrip("vV")
-          m = re.search(r"^\*\*" + re.escape(version) + r"\*\*[^\n]*\n(.*?)(?=^\*\*\d|^## )", text, re.S | re.M)
+          m = re.search(r"^\*\*" + re.escape(version) + r"\*\*[^\n]*\n(.*?)(?=^\*\*\d|^## |^Earlier versions|\Z)", text, re.S | re.M)
           changes = m.group(1).strip() if m else "See the README for the version history."
           intro = ("Portable Windows app for GTR train planning: Stock Tools (compare Carriage Working Notices and "
                    "platform workings, put day variants in order, make TRACS-RS style station working books and "
@@ -399,7 +445,7 @@ jobs:
 
       - name: Publish release (version tags, a manual run with a release tag, or a new version on main)
         if: steps.rel.outputs.tag != ''
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}
@@ -418,7 +464,12 @@ jobs:
   #   * When main has moved on since the branch was made (another branch was merged first), the merge result itself is
   #     linted, type-checked and tested before it is pushed, so main only ever gets code that passed. A branch that
   #     would take __version__ backwards (one made from an old main) is refused.
-  #   * If main moves while this runs (a push by hand), the merge and checks are done again once on the new main.
+  #   * If main moves while this runs (another branch merged first, or a push by hand), the merge and checks are done
+  #     again on the new main, up to five times. There is no concurrency group: several branches that pass at the same
+  #     time are each merged in turn (a waiting run in a group would be replaced by a newer one and never merged).
+  #   * The token that pushes (AUTO_MERGE_TOKEN, else GitHub's own) is given only to the push step, after the checks.
+  #     The checkout keeps no credentials, and the install and checks of the merged code run in a child process
+  #     without the token that fetches main. The push is refused unless main is still the commit that was checked.
   #   * With no setup, GitHub's own token does the merge. GitHub does not let that token change files in
   #     .github/workflows, and a push it makes does not start the build on main, so main is built and released by
   #     starting the workflow on main directly (below). A branch that edits a workflow is then merged by a pull request.
@@ -436,44 +487,51 @@ jobs:
     permissions:
       contents: write
       actions: write
-    concurrency:
-      group: promote-to-main
-      cancel-in-progress: false
     env:
-      AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+      HAS_AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN != '' }}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
+          persist-credentials: false   # the checks below run the branch's code: no token left in .git/config
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
 
-      - name: Merge the tested commit into main (checking the merge result when main has moved on)
+      - name: Merge the tested commit into main and check the result (the checks run without any token)
         id: merge
+        env:
+          FETCH_TOKEN: ${{ github.token }}     # only to fetch main; the checks run in a child without it
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$header"
+          fetch_main() { git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" fetch -q origin main; }
           tested="$GITHUB_SHA"
           version_of() { git show "$1:cwn_compare/__init__.py" | python -c "import re, sys; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', sys.stdin.read()).group(1))"; }
           installed=""
-          check_merge() {
-            if [[ -z "$installed" ]]; then
-              python -m pip install pip==26.3
-              pip install --no-deps -r packaging/build-requirements.txt
-              pip check
-              installed=1
-            fi
-            ruff check . && mypy && python -m pytest -q tests
+          check_merge() {     # in a child process without the token: the merged code's checks never see it
+            env -u FETCH_TOKEN bash -c '
+              set -e
+              if [[ -z "$1" ]]; then
+                python -m pip install pip==26.3
+                pip install --require-hashes --no-deps -r packaging/build-requirements.txt
+                pip check
+              fi
+              ruff check . && mypy && python -m pytest -q tests' check "$installed"
+            installed=1
           }
-          for attempt in 1 2; do
-            git fetch origin main
+          # main can move while the checks run (another branch merged first, or a push by hand): the merge and its
+          # checks are then done again on the new main, up to five times
+          ready=false
+          for attempt in 1 2 3 4 5; do
+            fetch_main
             main_sha=$(git rev-parse origin/main)
             if git merge-base --is-ancestor "$tested" "$main_sha"; then
               target="$main_sha"; merged=false                 # main already has this commit
@@ -497,39 +555,58 @@ jobs:
               echo "::error::main has changed since $GITHUB_REF_NAME was made, and the two merged together fail the checks above. Merge main into the branch, fix what fails, push, and this runs again. main is unchanged."
               exit 1
             fi
-            if [[ "$target" == "$main_sha" ]]; then
-              echo "main already has this commit; nothing to merge."
+            fetch_main
+            if [[ "$(git rev-parse origin/main)" == "$main_sha" ]]; then
+              ready=true
               break
             fi
-            if git push origin "$target:refs/heads/main"; then
-              break
-            fi
-            git fetch origin main
-            if [[ "$attempt" == 1 && "$(git rev-parse origin/main)" != "$main_sha" ]]; then
-              echo "main moved while this ran: merging and checking again on the new main."
-              continue
-            fi
-            echo "::error::GitHub refused the push to main. If the message above mentions workflow files, this change edits .github/workflows: merge this branch into main once by hand (a pull request), or add the AUTO_MERGE_TOKEN secret (see the notes on this job). If it mentions protected branch or required checks, allow this push in Settings > Rules / Branches."
-            exit 1
+            echo "main moved while this ran: merging and checking again on the new main."
           done
-          version=$(version_of "$target")
+          if [[ "$ready" != true ]]; then
+            echo "::error::main kept moving while $GITHUB_REF_NAME was checked (five times). Re-run this job."
+            exit 1
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Push the checked commit to main (only if main is still the commit it was checked against)
+        id: push
+        env:
+          PUSH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
+          TARGET: ${{ steps.merge.outputs.target }}
+          MAIN_SHA: ${{ steps.merge.outputs.main_sha }}
+        run: |
+          set -euo pipefail
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$header"
+          remote() { git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" "$@"; }
+          version_of() { git show "$1:cwn_compare/__init__.py" | python -c "import re, sys; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', sys.stdin.read()).group(1))"; }
+          if [[ "$TARGET" == "$MAIN_SHA" ]]; then
+            echo "main already has this commit; nothing to merge."
+          # --force-with-lease: refused unless main is still the commit the merge was checked against (the target
+          # is built on it, so this is a fast-forward)
+          elif ! remote push --force-with-lease="refs/heads/main:$MAIN_SHA" origin "$TARGET:refs/heads/main"; then
+            echo "::error::GitHub refused the push to main. If main moved at that moment, re-run this job (it merges and checks again). If the message above mentions workflow files, this change edits .github/workflows: merge this branch into main once by hand (a pull request), or add the AUTO_MERGE_TOKEN secret (see the notes on this job). If it mentions protected branch or required checks, allow this push in Settings > Rules / Branches."
+            exit 1
+          fi
+          version=$(version_of "$TARGET")
           tag=""
-          if [[ -n "$version" && -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]]; then
+          if [[ -n "$version" && -z "$(remote ls-remote --tags origin "refs/tags/v$version")" ]]; then
             tag="v$version"
           else
             echo "v$version is already released: main is updated and built but no new release is made (bump __version__ for one)."
           fi
-          moved=$([[ "$target" == "$main_sha" ]] && echo false || echo true)
+          moved=$([[ "$TARGET" == "$MAIN_SHA" ]] && echo false || echo true)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "moved=$moved" >> "$GITHUB_OUTPUT"
-          echo "sha=$target" >> "$GITHUB_OUTPUT"
+          echo "sha=$TARGET" >> "$GITHUB_OUTPUT"
           echo "Merged into main; release tag: ${tag:-none}"
 
       - name: Build (and release) main (started directly, as a push by GitHub's own token does not start it)
         # the exact commit merged is built and released, even if main moves on before the run starts
-        if: (steps.merge.outputs.tag != '' || steps.merge.outputs.moved == 'true') && env.AUTO_MERGE_TOKEN == ''
+        if: (steps.push.outputs.tag != '' || steps.push.outputs.moved == 'true') && env.HAS_AUTO_MERGE_TOKEN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.merge.outputs.tag }}
-          SHA: ${{ steps.merge.outputs.sha }}
+          TAG: ${{ steps.push.outputs.tag }}
+          SHA: ${{ steps.push.outputs.sha }}
         run: gh workflow run build-windows.yml --ref main -f release_tag="$TAG" -f sha="$SHA"
