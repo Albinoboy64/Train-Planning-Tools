@@ -509,6 +509,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.13** - Track map places in alphabetical order
+* The *Place* drop-down on the track map lists every place in alphabetical order (it was cut to the first 80 in the order found).
+
 **3.42.12** - Trains moving between stations; compare without XMLs
 * **Trains between stations** (a *Show* choice, on by default): a train followed or compared on the track map is drawn moving along the line between stations, on the drawn tracks and placed by its times, and the map stays on the page (moving to keep it in sight) until the train leaves it, instead of jumping from station to station.
 * **Compare its two versions on the track map** no longer asks for XMLs for train prints, VPTs and timetables: the two trains the Live View compared are drawn from those files, both moving along the line.

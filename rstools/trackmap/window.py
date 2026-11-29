@@ -564,8 +564,8 @@ class TrackMapWindow(tk.Toplevel):
         elif kind == "places":
             places, then_show, self._routes = value
             self.follow_box.configure(values=[r.label() for r in self._routes])
-            self._places = [p for p, _n in places]
-            self.place_box.configure(values=self._places[:80])
+            self._places = sorted((p for p, _n in places), key=lambda p: (p.casefold(), p))     # alphabetical
+            self.place_box.configure(values=self._places)
             if then_show and self.place_var.get().strip():
                 self._show()
             elif not self.place_var.get().strip():
