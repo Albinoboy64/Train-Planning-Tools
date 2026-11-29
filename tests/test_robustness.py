@@ -2,6 +2,7 @@
 day-detection helper process, the built-in rule set's summary file, the cached Section 4 XML, the reorder flag
 checks, the updater's download folder / downloads / install recovery, and every reader's behaviour on cut-off files.
 Everything is synthetic; the network, the clock and the real app folder are never used."""
+from pathlib import Path
 import contextlib
 import io
 import itertools
@@ -266,7 +267,7 @@ def test_section4_check_reports_a_cut_off_xml_every_time(tmp_path, monkeypatch):
     xml, pdf = str(tmp_path / "plan.xml"), str(tmp_path / "s4.pdf")
     tt.write_s4_xml(xml)
     tt.write_s4_pdf(pdf, tt.S4_ROWS)
-    data = open(xml, "rb").read()
+    data = Path(xml).read_bytes()
     with open(xml, "wb") as fh:
         fh.write(data[: len(data) // 2])
     filecache.clear()
@@ -345,12 +346,15 @@ def _release(version="9.9.9", **kw):
     return updater.Release(**dict(base, **kw))
 
 
-def test_download_target_uses_the_real_downloads_folder(tmp_path, monkeypatch):
+def test_download_target_uses_the_real_downloads_folder(tmp_path, monkeypatch, real_downloads_dir):
     from rstools import updater
     home = tmp_path / "home"
     (home / "Downloads").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    if os.name != "nt":                                             # (Windows asks the shell, not HOME)
+        assert real_downloads_dir() == str(home / "Downloads")
+    monkeypatch.setattr("rstools.fsutil.downloads_dir", lambda: str(home / "Downloads"))
     monkeypatch.setattr(updater, "running_exe", lambda: None)
     assert updater.download_target(_release()) == str(home / "Downloads" / "TrainPlanningTools-9.9.9.exe")
     assert updater.download_target(_release("")).endswith("TrainPlanningTools-latest.exe")
@@ -756,7 +760,7 @@ def test_oversized_archives_are_refused_by_every_zip_based_reader(tmp_path, monk
         for name, read, error in readers:
             with pytest.raises(error) as caught:
                 read(path)
-            assert "unrealistic size" in str(caught.value) or kind == "docx", (kind, name, str(caught.value))
+            assert "unrealistic size" in str(caught.value), (kind, name, str(caught.value))
 
 
 def test_sheet_titles_are_valid_and_unique(tmp_path):
@@ -812,18 +816,34 @@ def test_every_xml_reader_refuses_declarations_and_external_entities(tmp_path):
             assert label != "lol" or "declaration" in str(caught.value), (name, str(caught.value))
 
 
-def test_office_parts_with_declarations_are_refused(tmp_path):
-    """A Word or Excel file whose XML part has a DOCTYPE is refused by every zip-based reader."""
+# readers that open Excel files through openpyxl, which does not check the parts for a DOCTYPE (MED-34, Batch 6)
+_OPENPYXL_READERS = ("CWN", "timetable", "train list", "berthing chart")
+_DECL_CASES = [("xlsx", r) for r in _OPENPYXL_READERS + ("stats pack",)] + [("docx", r) for r in ("TRENT print",
+                                                                                                  "train print")]
+
+
+@pytest.mark.parametrize("kind,reader", [
+    pytest.param(k, r, marks=pytest.mark.xfail(strict=True, reason="MED-34: openpyxl readers skip the DOCTYPE check"))
+    if r in _OPENPYXL_READERS else (k, r) for k, r in _DECL_CASES])
+def test_office_parts_with_declarations_are_refused(tmp_path, kind, reader):
+    """A real (synthetic) Word or Excel file whose main XML part has had a DOCTYPE put in front of it is refused by
+    every zip-based reader, in words that say why (not as a damaged file or one of the wrong layout)."""
+    import zipfile
     kinds, _wb = hostile_and_cut(tmp_path)
-    for kind in ("xlsx", "docx"):
-        _make, ext, readers = kinds[kind]
-        parts = {"[Content_Types].xml": "<Types/>", "xl/workbook.xml": LOL, "word/document.xml": LOL,
-                 "xl/sharedStrings.xml": LOL, "xl/_rels/workbook.xml.rels": LOL}
-        path = make_zip(tmp_path / f"decl{ext}", parts)
-        for name, read, error in readers:
-            with pytest.raises(error) as caught:
-                read(path)
-            assert str(caught.value), (kind, name)
+    make, ext, readers = kinds[kind]
+    read, error = next((rd, e) for n, rd, e in readers if n == reader)
+    whole = tmp_path / f"whole{ext}"
+    make(str(whole))
+    with zipfile.ZipFile(whole) as z:
+        parts = {i.filename: z.read(i.filename) for i in z.infolist()}
+    part = "xl/workbook.xml" if kind == "xlsx" else "word/document.xml"
+    data = parts[part]
+    at = data.index(b"?>") + 2 if data.startswith(b"<?xml") else 0
+    parts[part] = data[:at] + b'<!DOCTYPE r [<!ENTITY a "aaaaaaaaaa">]>' + data[at:]
+    path = make_zip(tmp_path / f"decl{ext}", parts)
+    with pytest.raises(error) as caught:
+        read(path)
+    assert "declaration" in str(caught.value), str(caught.value)
 
 
 def test_normal_files_pass_the_guards(tmp_path):
@@ -945,7 +965,7 @@ def test_xls_workbook_is_read_with_values_and_formatting(monkeypatch):
     assert ws["B3"].value == datetime.time(5, 37)
     assert ws["A1"].font.bold and ws["A1"].fill.fgColor.rgb not in (None, "00000000")
     assert str(ws["C2"].value).startswith("=")                      # kept as text: the output code makes it safe
-    assert ws["C2"].data_type == "s" or ws["C2"].data_type == "f"
+    assert ws["C2"].data_type == "s"
 
 
 def test_xlsb_values_are_read_through_pyxlsb(tmp_path, monkeypatch):

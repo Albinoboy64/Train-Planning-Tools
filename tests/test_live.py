@@ -1,4 +1,5 @@
 """Live View: every comparison laid out train by train, agreeing with the reports."""
+from pathlib import Path
 import os
 import sys
 import tempfile
@@ -7,10 +8,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
-def test_live_cwn_matches_report_and_days():
+def test_live_cwn_matches_report_and_days(tmp_path):
     import test_compare as t
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     b, v = t._upd_rows()
     t.make(os.path.join(d, "b.xlsx"), b, v)
@@ -27,12 +28,12 @@ def test_live_cwn_matches_report_and_days():
     assert "2C02BT (FO)" not in {i.label for i in mon.items}           # the Friday train is left out
 
 
-def test_live_cwn_highlights_extra_lines_as_the_comparison_judges_them():
+def test_live_cwn_highlights_extra_lines_as_the_comparison_judges_them(tmp_path):
     """Next-day working lines are compared as a set (order and units swapped between lines are not changes):
     Live View highlights only the line that really differs, never lines that merely moved."""
     import test_compare as t
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     old = [list(r) for r in t.BTN_ORIG] + t._berth_rows([("Berth BI150 06+10MO (2)", "146"),
                                                          ("Berth BI149 06+10MO (1)", "147")])
     moved = [list(r) for r in t.BTN_ORIG] + t._berth_rows([("Berth BI149 06+10MO (1)", "146"),
@@ -68,11 +69,11 @@ def test_live_comparison_cwn_without_stored_data_is_explained(monkeypatch):
         raise AssertionError("expected a plain error")
 
 
-def test_live_timetables_and_lists():
+def test_live_timetables_and_lists(tmp_path):
     import openpyxl
     import test_timetable as tt
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     g, n = tt._books(d)
     res = compute("timetables", {"a": [g], "b": [n]})
     by = {i.label.split()[0]: i for i in res.items}
@@ -92,22 +93,22 @@ def test_live_timetables_and_lists():
     assert sorted(i.state for i in lr.items) == ["changed", "same"]
 
 
-def test_live_prints():
+def test_live_prints(tmp_path):
     import test_timetable as tt
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     p = os.path.join(d, "p.pdf")
     tt.write_attune_pdf(p)
     res = compute("prints", {"a": [p], "b": [p]})
     assert {i.state for i in res.items} == {"same"} and len(res.items) == 2       # no false differences
 
 
-def test_live_export_all_formats():
+def test_live_export_all_formats(tmp_path):
     import openpyxl
     import test_timetable as tt
     from rstools.live.adapters import compute
     from rstools.live.export import export
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     g, n = tt._books(d)
     res = compute("timetables", {"a": [g], "b": [n]})
     items = [i for i in res.items if i.state != "same"]
@@ -120,7 +121,7 @@ def test_live_export_all_formats():
     assert wb["Trains Listed"].max_row == len(items) + 1
 
 
-def test_live_parallel_reading():
+def test_live_parallel_reading(tmp_path):
     """Big files are read in helper processes: every Live View reader must work there (a reader defined
     inside a function cannot be sent to a helper - this once broke the CWN Live View)."""
     import test_compare as t
@@ -131,7 +132,7 @@ def test_live_parallel_reading():
     import pickle
     for r in readers:
         pickle.dumps(r)                                   # module-level: can go to a helper process
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     b, v = t._upd_rows()
     t.make(os.path.join(d, "b.xlsx"), b, v)
@@ -203,11 +204,11 @@ def test_live_f3_prints_side_by_side():
         assert any(r[0] == "Haywards Heath" and r[5] == "4 → 5" for r in cells)
 
 
-def test_live_cwn_without_location_tabs_names_the_file():
+def test_live_cwn_without_location_tabs_names_the_file(tmp_path):
     import openpyxl
     import test_compare as t
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     wb = openpyxl.Workbook()
     wb.active["A1"] = "not a CWN"
@@ -248,12 +249,12 @@ def test_live_passenger_times_only():
         assert not any("not compared" in r.cells[-1] for i in tt.items for r in i.rows)
 
 
-def test_live_new_modes():
+def test_live_new_modes(tmp_path):
     """Section 4 and TPR documents, the Section 4 check, berthing charts and unit reports in the Live View, using
     the same engines as their tabs."""
     import test_timetable as tt
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     f = tt.write_rule_docs(d)
     s4 = compute("s4docs", {"a": [f["s4_old"]], "b": [f["s4_new"]]})
     by = {i.label: i for i in s4.items}
@@ -336,12 +337,12 @@ def test_live_progress_confirmations(tmp_path, monkeypatch):
     assert [ws.cell(r, 6).value for r in (2, 3)] == ["Yes", None]
 
 
-def test_live_cwn_ignores_spacing_like_the_report():
+def test_live_cwn_ignores_spacing_like_the_report(tmp_path):
     """Live CWN compares free text ignoring spacing, as Stock Tools does by default, and shows a changed
     Start/Call/Pass value as a row."""
     import test_compare as t
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     rows = [list(r) for r in t.BTN_ORIG]
     rows[0][4] = "Victoria "                                  # trailing space only
@@ -490,7 +491,7 @@ def test_live_view_pops_out_and_comes_back(tmp_path, monkeypatch):
         win.toggle()
         assert not win.out
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_live_berthing_rows_stay_in_chart_column_order(tmp_path, monkeypatch):
@@ -526,7 +527,7 @@ def test_live_output_display_options(tmp_path, monkeypatch):
     try:
         app = gui.App()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         tab = app.live_tab
         app.notebook.select(app.live_page)
@@ -579,7 +580,7 @@ def test_live_output_display_options(tmp_path, monkeypatch):
         tab._list_visibility()
         assert str(tab.left) in [str(p) for p in tab.pane.panes()]
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_live_window_geometry_needs_a_real_monitor():
@@ -593,13 +594,13 @@ def test_live_window_geometry_needs_a_real_monitor():
     assert fit_geometry("1000x700+1500+-300", desk, (1366, 768), monitors) == "1000x700+1500+-300"
 
 
-def test_live_new_round_on_a_comparison_cwn():
+def test_live_new_round_on_a_comparison_cwn(tmp_path):
     """'Add a new round': only what changed since the earlier comparison's updated CWN is shown."""
     import test_compare as t
     from cwn_compare.engine import run
     from cwn_compare.options import Options
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     a, b, c = (os.path.join(d, n) for n in ("a.xlsx", "b.xlsx", "c.xlsx"))
     t.make(a, t.BTN_ORIG, t.VIC_ORIG)
     btn, vic = t._upd_rows()
@@ -690,7 +691,7 @@ def test_live_load_progress_during_slow_run_keeps_previous_autosave(tmp_path, mo
         _show(tab, fa)
         tab.toggle_confirmed("k1")
         tab._autosave()
-        before = open(P.autosave_path("cwn", fa), "rb").read()
+        before = Path(P.autosave_path("cwn", fa)).read_bytes()
         saved = str(tmp_path / "other.json")
         assert P.save(saved, "cwn", fb, {"k1": "x", "k2": "y"}, {"mode": "cwn"})
         told = []
@@ -706,13 +707,13 @@ def test_live_load_progress_during_slow_run_keeps_previous_autosave(tmp_path, mo
         _t.sleep(1.0)
         app.update()
         tab._saver.close()
-        assert open(P.autosave_path("cwn", fa), "rb").read() == before
+        assert Path(P.autosave_path("cwn", fa)).read_bytes() == before
         assert not __import__("os").path.exists(P.autosave_path("cwn", fb))
         _show(tab, fb, keys=("k1", "k2", "k3"))                 # the run ends: the loaded ticks, saved for B
         tab._autosave()
         assert set(P.load_auto("cwn", fb)["confirmed"]) <= {"k1", "k2"}
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_task_change_within_debounce(tmp_path, monkeypatch):
@@ -731,7 +732,7 @@ def test_task_change_within_debounce(tmp_path, monkeypatch):
         assert set(P.load_auto("cwn", fa)["confirmed"]) == {"k2"}
         assert P.load_auto("cwn_round", fa) is None
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_progress_saves_are_written_in_order_and_bad_files_refused(tmp_path):
@@ -809,12 +810,12 @@ def test_every_comparison_task_has_a_live_view_task():
     assert set(_LIVE_TASK.values()) | {t for t in tasks if t not in _NOT_LIVE and t not in _LIVE_TASK} <= live
 
 
-def test_unticked_timing_rows_are_greyed_in_timetables():
+def test_unticked_timing_rows_are_greyed_in_timetables(tmp_path):
     """LOW-39: with timing differences unticked, a timetable train's time rows are greyed (as on train prints),
     not coloured as changes."""
     import test_timetable as tt
     from rstools.live.adapters import compute
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     g, n = tt._books(d)
     res = compute("timetables", {"a": [g], "b": [n]}, timing=False)
     by = {i.label.split()[0]: i for i in res.items}
@@ -887,7 +888,7 @@ def test_live_window_steps_by_eye_and_has_its_own_stop(tmp_path, monkeypatch):
         app.update()
         assert not tab.pop_strip.winfo_ismapped()
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_live_export_type_name_and_labels_and_repeated_keys(tmp_path):

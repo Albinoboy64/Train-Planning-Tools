@@ -3,9 +3,9 @@ time by the plan, following it on the track map view, and the Live View's route 
 (synthetic XML only - real plans are never committed)."""
 import os
 import sys
-import time
 
 import pytest
+from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -94,13 +94,8 @@ def test_a_file_that_is_not_a_plan_is_refused_plainly(tmp_path):
         R.plan_of(str(tmp_path / "missing.xml"))
 
 
-def _wait(root, done, tries=300):
-    for _i in range(tries):
-        root.update()
-        if done():
-            return True
-        time.sleep(0.02)
-    return False
+def _wait(root, done, timeout=10.0):
+    return wait_until(root, done, timeout)
 
 
 def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monkeypatch):
@@ -233,7 +228,7 @@ def test_live_view_right_click_and_route_pane(tmp_path, monkeypatch):
         live._route_toggled()
         assert not pane.winfo_manager()
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_every_timing_point_is_kept_when_the_xml_leaves_things_out():
@@ -424,7 +419,7 @@ def test_route_pane_edge_cases(tmp_path, monkeypatch):
         pane.stop()
         assert pane._job is None and pane._lookup_job is None and pane._poll_job is None
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_clear_options_clears_trackmap_xml():

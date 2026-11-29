@@ -1,6 +1,6 @@
 # AUDIT — Train Planning Tools
 
-Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15, Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, Batch 3 (Stock Tools and berthing correctness) in 3.42.17, Batch 4 (Live View data safety and parity, with LOW-15 and LOW-57) in 3.42.18, and Batch 4b (track map and route pane) in 3.42.19; their items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
+Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15, Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, Batch 3 (Stock Tools and berthing correctness) in 3.42.17, Batch 4 (Live View data safety and parity, with LOW-15 and LOW-57) in 3.42.18, Batch 4b (track map and route pane) in 3.42.19, and Batch 0 (the test harness, no change to the app) in 3.42.20; their items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
 
 ## 0. Scope, method & baseline
 
@@ -532,17 +532,20 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** pin each action to a full SHA with a version comment. Dependabot still updates them.
 - **Regression risk:** Low.
 
-#### MED-25 — GUI tests call api.github.com for real *(Repro: 1 call recorded)*
+#### MED-25 — [DONE] GUI tests call api.github.com for real *(Repro: 1 call recorded)*
+- **Done (3.42.20):** `tests/conftest.py::_private_folders` blocks `urllib.request.urlopen` and `HTTPConnection.connect` for every test; covered by `tests/test_harness.py::test_the_network_is_blocked` (which reached GitHub before).
 - **Where:** `cwn_compare/gui.py:244` (`after(3000, _startup_update_check)`), `cwn_compare/options.py:90`; there is no fixture in `tests/conftest.py`.
 - **Fix:** add an autouse fixture that makes `rstools.updater.latest_release` and `urlopen` raise.
 - **Regression risk:** None.
 
-#### MED-26 — Nine GUI tests report "passed" without running when Tk is unavailable *(Repro)*
+#### MED-26 — [DONE] Nine GUI tests report "passed" without running when Tk is unavailable *(Repro)*
+- **Done (3.42.20):** the nine `except tk.TclError: return` sites now `pytest.skip("no display")`, and `tests/conftest.py` adds shared `tk_root` / `app` fixtures that skip cleanly and close the window; `tests/test_harness.py::test_window_settings_do_not_carry_over` uses `tk_root`.
 - **Where:** `tests/test_hardening.py:197-198`, `tests/test_live.py:528-529`, `tests/test_tools.py:381-382,420-421,1175-1176,1434-1435,1496-1497,1539-1540,1614-1615` (`except tk.TclError: return`).
 - **Fix:** `pytest.skip("no display")`, through a shared `tk_root` / `app` fixture.
 - **Regression risk:** None.
 
-#### MED-27 — Assertions that cannot fail hide gaps in the safety guards *(Repro)*
+#### MED-27 — [DONE] Assertions that cannot fail hide gaps in the safety guards *(Repro)*
+- **Done (3.42.20):** the track-map test asserts the kept maps hold no `.pdf` and nothing is written beside the PDF (`store_dir()`, run from source too); the `.xls` test asserts `data_type == "s"`; the DOCTYPE test now injects the declaration into valid synthetic packages, one case per reader (`tests/test_robustness.py::test_office_parts_with_declarations_are_refused`), and fails for every reader with the guard taken out. It exposed MED-34 (the four openpyxl readers), kept as strict `xfail` until Batch 6. The oversized-archive test no longer excuses `.docx`.
 - **Where:**
   - `tests/test_trackmap.py:63-64`: the condition is never true when run from source, so the assert always passes.
   - `tests/test_robustness.py:948`: accepts `data_type == "f"` for the `=cmd|…` fixture cell.
@@ -550,17 +553,20 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** assert the real condition (`== "s"`; no `.pdf` in `store_dir()`), and inject the DOCTYPE into *valid* packages.
 - **Regression risk:** Low. They may expose a real loader gap, which is the point.
 
-#### MED-28 — An order-dependent test failure, and `after()` jobs not cancelled when the App is destroyed *(Repro)*
+#### MED-28 — [PART] An order-dependent test failure, and `after()` jobs not cancelled when the App is destroyed *(Repro)*
+- **Done (3.42.20), test side:** Tk keeps one display connection per process, so `tk scaling` set by `test_rescale_waits_for_the_drag_to_end_then_fits_the_window` (and `theme.COMPACT`) carried into the Live View test. `tests/conftest.py` resets `theme.COMPACT` / `theme.CURRENT`, `filecache`, `limits._cache` and `branding._chosen` around every test and gives each new `tk.Tk` the first window's scaling; every test App is closed with `_on_close(ask=False)`; `pytest-randomly` is pinned in `packaging/build-requirements.txt`, so the CI test job runs in a random order (no workflow change). Covered by `tests/test_harness.py::test_window_settings_do_not_carry_over` and two full runs with different seeds. **Open (Batch 5):** the product side, cancelling the App's `after` jobs on `destroy()`; also `rstools/updater.py` leaves `HTTPError` responses unclosed (`ResourceWarning: Implicitly cleaning up <HTTPError ...>`).
 - **Where:** `tests/test_live.py:437-493` fails when run after `tests/test_tools.py:1008-1061`. Product side: `cwn_compare/gui.py:244` and the other `after()` schedules are not cancelled on `destroy()` ("invalid command name …_tick" on stderr).
 - **Fix:** reset theme globals in a fixture, close Apps with `_on_close()`, keep and cancel `after` ids in the App, and add `pytest-randomly` to CI.
 - **Regression risk:** Low.
 
-#### MED-29 — The test suite leaks about 90 temporary folders per run *(Repro)*
+#### MED-29 — [DONE] The test suite leaks about 90 temporary folders per run *(Repro)*
+- **Done (3.42.20):** every `tempfile.mkdtemp()` in a test is now `tmp_path`, and `tests/conftest.py` points `tempfile.tempdir` into pytest's own temporary folder, so the two helpers that still call `mkdtemp()` (and the app's own temporary files) leave nothing behind; `tests/test_harness.py::test_each_test_has_its_own_folders`.
 - **Where:** 56 `tempfile.mkdtemp()` call sites in `tests/test_compare.py` (18), `tests/test_tools.py` (11), `tests/test_live.py` (10), `tests/test_stationbook.py` (9), `tests/test_timetable.py` (7) and `tests/test_outputs.py:55`.
 - **Fix:** use `tmp_path` or `TemporaryDirectory()`.
 - **Regression risk:** None.
 
-#### MED-30 — The 1366×768 small-screen layout test never runs anywhere *(Repro)*
+#### MED-30 — [DONE] The 1366×768 small-screen layout test never runs anywhere *(Repro)*
+- **Done (3.42.20):** `tests/test_tools.py::test_every_tab_and_mode_fits_a_small_screen` fakes a 1366 x 768 screen at 96 dpi (`winfo_screenwidth/height`, `window_dpi`, `screen_area`) instead of skipping, so it runs on every display; it fails when the window is cut to 400 px.
 - **Where:** `tests/test_tools.py:1195-1211`.
 - **Fix:** fake `winfo_screenwidth/height` and dpi, or run a Linux CI job with `xvfb-run -s "-screen 0 1366x768x24 -dpi 96"`. Verified passing that way.
 - **Regression risk:** None.
@@ -700,19 +706,19 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 #### Test-suite hygiene
 | ID | Defect & where | Fix | Risk |
 |---|---|---|---|
-| LOW-100 | The download-target test depends on the platform (Windows ignores HOME). `tests/test_robustness.py:348-360` | Monkeypatch `downloads_dir` | None |
-| LOW-101 | One test tests the standard library's ElementTree, not the app. `tests/test_tools.py:210-223` | Point it at `safexml` or delete it | None |
-| LOW-102 | Stale temp-file assertion (`path + ".tmp"`; temp names are now `~tpt<hex>.tmp`). `tests/test_tools.py:22` | `os.listdir == ["t.xlsx"]` | None |
-| LOW-103 | Assertions that cannot fail. `tests/test_hardening.py:47,84`, `tests/test_workings.py:95-96,313` | Assert the specific state | None |
-| LOW-104 | Flag-refusal tests check the exit code only. `tests/test_audit.py:159-164` | Also assert the message | None |
-| LOW-105 | The static wording and message-box scans skip `gui*.py` and use a fixed file list (missing `rstools/berthing/locations_dialog.py`). `tests/test_wording.py:99`, `tests/test_ui.py:14-17` | Glob modules that import tkinter | Low |
-| LOW-106 | `__main__` runners in the middle of modules, and print noise. `tests/test_compare.py:96,206,424`, `tests/test_statspack.py:816`, `tests/test_tools.py:43` | Remove | None |
-| LOW-107 | Midnight races (`date.today()` called twice). `tests/test_tools.py:646-652`, `tests/test_statspack.py:322-323` | Freeze the date | None |
-| LOW-108 | One data folder for the whole session; Downloads, HOME and module caches aren't isolated. `tests/conftest.py:8-20` | Function-scoped fixture; reset caches | Low |
-| LOW-109 | Unclosed file handles. `tests/test_compare.py:1049`, `tests/test_stationbook.py:230-247`, `tests/test_tools.py:161-171`, `tests/test_timetable.py:1269,1340`, `tests/test_statspack.py:703-767` | Use `with` / `write_text` | None |
-| LOW-110 | Release checks are narrower than CLAUDE.md says (no README Python version, no `requires-python`, no requirements ranges). `tests/test_release.py:95-116` | Extend (TEST-20) | None |
-| LOW-111 | Sleep and wall-clock waits. `tests/test_ui.py:134`, `tests/test_tools.py:934-937,1039-1047,1084-1087`, `tests/test_others.py:266-270`, `tests/test_berthing.py:825-828`, `tests/test_statspack.py:1190-1204`, `tests/test_workings.py:307-310`, `tests/test_trackmap.py:221-228` | Wait on events | None |
-| LOW-112 | The `.gitignore` test samples no `.xls/.xlsb/.doc/.json/.gz`. `tests/test_audit.py:204-214` | Extend the sample list | None |
+| LOW-100 | [DONE] 3.42.20: the test patches `downloads_dir` for the folder it expects and checks the HOME fallback through the real function (`real_downloads_dir` fixture) off Windows only; every other test gets a temporary Downloads folder. `tests/test_robustness.py::test_download_target_uses_the_real_downloads_folder`. The download-target test depends on the platform (Windows ignores HOME). `tests/test_robustness.py:348-360` | Monkeypatch `downloads_dir` | None |
+| LOW-101 | [DONE] 3.42.20: the test now drives `rstools.safexml.fromstring` and `check_file` (billion laughs and XXE, refused as declarations, no secret in the message). `tests/test_tools.py::test_xml_entity_attacks_are_refused`. One test tests the standard library's ElementTree, not the app. `tests/test_tools.py:210-223` | Point it at `safexml` or delete it | None |
+| LOW-102 | [DONE] 3.42.20: `os.listdir(directory) == ["t.xlsx"]`. `tests/test_tools.py::test_zip_round_trip`. Stale temp-file assertion (`path + ".tmp"`; temp names are now `~tpt<hex>.tmp`). `tests/test_tools.py:22` | `os.listdir == ["t.xlsx"]` | None |
+| LOW-103 | [DONE] 3.42.20: the `base64 and zlib` assert and the redundant `shown[0] in (...)` removed; `signature_state` of an empty file must be `"none"`; the yellow-platform check asserts a highlighted cell was found. Assertions that cannot fail. `tests/test_hardening.py:47,84`, `tests/test_workings.py:95-96,313` | Assert the specific state | None |
+| LOW-104 | [DONE] 3.42.20: each refused flag combination also asserts its own `error:` message. `tests/test_audit.py::test_cli_refuses_flags_that_do_not_go_together`. Flag-refusal tests check the exit code only. `tests/test_audit.py:159-164` | Also assert the message | None |
+| LOW-105 | [DONE] 3.42.20: the wording scan includes `gui*.py`; the message-box scans use every module that imports tkinter (19 now, `locations_dialog.py` included). `tests/test_ui.py`, `tests/test_wording.py`. The static wording and message-box scans skip `gui*.py` and use a fixed file list (missing `rstools/berthing/locations_dialog.py`). `tests/test_wording.py:99`, `tests/test_ui.py:14-17` | Glob modules that import tkinter | Low |
+| LOW-106 | [DONE] 3.42.20: the three `__main__` runners and the two debug prints removed. `__main__` runners in the middle of modules, and print noise. `tests/test_compare.py:96,206,424`, `tests/test_statspack.py:816`, `tests/test_tools.py:43` | Remove | None |
+| LOW-107 | [DONE] 3.42.20: the error-log and stats-pack name tests freeze the date (`errorlog.datetime`, `naming.today`). Midnight races (`date.today()` called twice). `tests/test_tools.py:646-652`, `tests/test_statspack.py:322-323` | Freeze the date | None |
+| LOW-108 | [DONE] 3.42.20: `tests/conftest.py::_private_folders` is function-scoped: data folder, HOME / USERPROFILE, Downloads and `tempfile.tempdir` per test, caches reset. `tests/test_harness.py::test_each_test_has_its_own_folders`. One data folder for the whole session; Downloads, HOME and module caches aren't isolated. `tests/conftest.py:8-20` | Function-scoped fixture; reset caches | Low |
+| LOW-109 | [DONE] 3.42.20: bare `open(...).read()/.write()` in the tests are `Path.read_text/read_bytes/write_*`, the logo images are opened with `with`; the suite runs with `-W error::ResourceWarning` apart from the updater's `HTTPError` (MED-28, Batch 5). Unclosed file handles. `tests/test_compare.py:1049`, `tests/test_stationbook.py:230-247`, `tests/test_tools.py:161-171`, `tests/test_timetable.py:1269,1340`, `tests/test_statspack.py:703-767` | Use `with` / `write_text` | None |
+| LOW-110 | [DONE] 3.42.20 (TEST-20): README and CONTRIBUTING name only Python 3.14, and every `requirements.txt` range admits its build pin. `requires-python` is left out: `pyproject.toml` has no `[project]` table (tooling only), and adding one would make the folder an installable package. `tests/test_release.py::test_readme_python_version`, `test_requirements_ranges_match_build_pins`. Release checks are narrower than CLAUDE.md says (no README Python version, no `requires-python`, no requirements ranges). `tests/test_release.py:95-116` | Extend (TEST-20) | None |
+| LOW-111 | [DONE] 3.42.20: the polling loops use `tests/waiting.py::wait_until` (window events, monotonic clock, one place); the only fixed wait left measures the track-map play rate over one second on `time.monotonic`. Sleep and wall-clock waits. `tests/test_ui.py:134`, `tests/test_tools.py:934-937,1039-1047,1084-1087`, `tests/test_others.py:266-270`, `tests/test_berthing.py:825-828`, `tests/test_statspack.py:1190-1204`, `tests/test_workings.py:307-310`, `tests/test_trackmap.py:221-228` | Wait on events | None |
+| LOW-112 | [PART] 3.42.20: `.xls`, `.xlsb`, `.doc` / `.DOC` and a deep `.Xml` added (ignored), and the shipped `section4_builtin.json.gz` / `.info.json` and `map_names_default.csv` checked as tracked. `.json` / `.gz` samples go with the `.gitignore` change itself (LOW-96, TEST-41, Batch 10). `tests/test_audit.py::test_gitignore_covers_planning_data_in_any_letter_case`. The `.gitignore` test samples no `.xls/.xlsb/.doc/.json/.gz`. `tests/test_audit.py:204-214` | Extend the sample list | None |
 
 ### 2.5 Changes in 3.42.6 – 3.42.14 (re-audit of `d584941..f2ebc26`)
 
@@ -745,7 +751,7 @@ Another session shipped 10 commits after the original audit: a track map with ro
 | LOW-84 / LOW-85 | Still open | `README.md:504`; `CHANGELOG.md:186,227,239` |
 | LOW-88 | Changed (resolved in the README) | The README's "Earlier versions" line was removed; the line now sits wrongly in the CHANGELOG (LOW-128) |
 | LOW-96 | Still open, more important | The new CLAUDE.md step "`git add -A` before `pytest`" can stage `*.json`/`*.gz` real data (LOW-129) |
-| LOW-109 / LOW-111 | Still open, slightly extended | `tests/test_statspack.py:1363`; polling sleeps at `tests/test_route.py:97-103`, `tests/test_running.py:93-99` |
+| LOW-109 / LOW-111 | [DONE] 3.42.20 (see the rows above); was: still open, slightly extended | `tests/test_statspack.py:1363`; polling sleeps at `tests/test_route.py:97-103`, `tests/test_running.py:93-99` |
 | IMP-17 | Still open, partly worse | See MED-33 and LOW-116; `<Configure>` still not debounced (`rstools/trackmap/window.py:248`); no "+1" past midnight (`rstools/trackmap/engine.py:346-349`, `rstools/trackmap/route.py:158-160`) |
 | HIGH-08, LOW-79 … LOW-82, LOW-86 … LOW-98 | Not touched | No change to `TrainPlanningTools.py`, the workflows, `build_windows.bat` or `packaging/`; no new CLI flag |
 
@@ -770,6 +776,13 @@ Another session shipped 10 commits after the original audit: a track map with ro
 - **Impact:** synthetic timings: 400 pieces × 200 lines takes 2.8 s per page, growing quadratically. A page drawn as about 1,000 short filled pieces would take about 30 s, so a whole book can fail with "took too long" (`rstools/isolate.py` TIMEOUT). Real books were not measured.
 - **Fix:** put the segment end points in a 3 pt grid with a work queue of open ends, and hoist the per-track distance out of the inner loop, keeping the order in which candidates are tried (`tests/test_running.py:230`).
 - **Regression risk:** Low.
+
+#### MED-34 — Excel files with a DOCTYPE in a part are opened by the four openpyxl-based readers *(Repro, found in Batch 0)*
+- **Where:** `cwn_compare/loader.py` (`load_any`), `rstools/timetable/parse.py` (`read_timetable`), `rstools/timetable/trainlist.py` (`read_train_list`), `rstools/berthing/layout.py` (`read_chart`): they pass the workbook to `openpyxl.load_workbook` after `check_office_file`, which checks sizes only. The Stats Pack reader and the TRENT / train print readers parse their parts through `rstools.safexml.fromstring` and already refuse it.
+- **Impact:** CLAUDE.md requires every Office XML part to go through `safexml`. Python 3.14's expat bounds entity expansion and does not fetch external entities, so this is a rule breach and defence in depth rather than a known exploit; a crafted CWN opens instead of being refused.
+- **Fix:** in `check_office_file` (or a shared `check_office_parts`), read the head of each `.xml` / `.rels` part (`HEAD_BYTES`) and run `safexml`'s declaration check, raising `UnsafeXMLError`, before openpyxl unpacks it.
+- **Test:** `tests/test_robustness.py::test_office_parts_with_declarations_are_refused` (its four openpyxl cases are strict `xfail` until fixed: remove the marks).
+- **Regression risk:** Low. Real Office parts never carry a declaration.
 
 #### 2.5.2 New Low findings
 
@@ -877,7 +890,7 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 | ID | Test | Assertion |
 |---|---|---|
 | TEST-19 | `test_bundled_assets_resolve_when_frozen` | With `sys.frozen=True` and `sys._MEIPASS` set to a temporary copy laid out the way the spec's `_app_data` lays it out, reload `cwn_compare.gui`; every `DEFAULT_*`/`BUILT_IN_*` path, `rstools/timetable/template.xlsx`, `rstools/timetable/tiplocs.csv` and the logos must exist. Also assert the spec walk covers each such path. |
-| TEST-20 | `test_requirements_ranges_match_build_pins`, `test_readme_python_version`, `test_requires_python` | Each pin satisfies its `requirements.txt` range; README and pyproject say 3.14. Closes LOW-97, LOW-110. |
+| TEST-20 | [DONE] 3.42.20 (LOW-110; LOW-97's Dependabot side stays in Batch 8). `test_requirements_ranges_match_build_pins`, `test_readme_python_version`, `test_requires_python` | Each pin satisfies its `requirements.txt` range; README and pyproject say 3.14. Closes LOW-97, LOW-110. |
 | TEST-21 | `test_smoke_lists_match` | The set of exe runs in the workflow equals that in `build_windows.bat`. Closes LOW-80. |
 | TEST-22 | Workflow hygiene | Every `uses:` is a 40-hex SHA; every pwsh step calling python or pyinstaller sets `$PSNativeCommandUseErrorActionPreference`; the tag-push path checks the version; the release-notes regex never includes "Earlier versions". Closes MED-24, MED-23, LOW-79, LOW-88. |
 | TEST-23 | CLI contract | `statspack --old-xml` without `--old-trent` exits 2 before any read; every flag refusal exits 2 with its message; a monkeypatched `RuntimeError` writes `error.log`; a UNC `--out` is refused for every subcommand. Closes MED-22, LOW-81, LOW-82. |
@@ -911,8 +924,8 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 ### 4.7 Suite infrastructure
 | ID | Change |
 |---|---|
-| TEST-38 | `tests/conftest.py`: autouse network block (MED-25); a function-scoped data folder; patch `downloads_dir`, HOME and USERPROFILE; reset `filecache`, `limits`, `branding._chosen` and theme globals; shared `tk_root`/`app` fixtures that skip cleanly and close with `_on_close()` (MED-26, MED-28, LOW-108). |
-| TEST-39 | Replace all `tempfile.mkdtemp()` with `tmp_path` (MED-29); add `pytest-randomly` to CI. |
+| TEST-38 | [DONE] 3.42.20: `tests/conftest.py`, `tests/test_harness.py`. `tests/conftest.py`: autouse network block (MED-25); a function-scoped data folder; patch `downloads_dir`, HOME and USERPROFILE; reset `filecache`, `limits`, `branding._chosen` and theme globals; shared `tk_root`/`app` fixtures that skip cleanly and close with `_on_close()` (MED-26, MED-28, LOW-108). |
+| TEST-39 | [DONE] 3.42.20: `tmp_path` everywhere, `tempfile.tempdir` redirected, `pytest-randomly==3.16.0` in the build pins. Replace all `tempfile.mkdtemp()` with `tmp_path` (MED-29); add `pytest-randomly` to CI. |
 | TEST-40 | `test_readers_use_the_guards` (AST): `load_workbook`/`ZipFile` appear only in modules that call `check_office_file`/`check_zip`; `ET.fromstring`/`ET.parse`/`iterparse` only in `rstools/safexml.py`; no numeric size literal beside `getsize` outside `rstools/limits.py`. |
 | TEST-41 | Extend the `.gitignore` sample list: `x.cif.gz`, `deep/progress.json`, `a.xls`, `b.XLSB`, `c.doc` (LOW-96, LOW-112). |
 
@@ -932,14 +945,14 @@ Each batch is small, self-contained and shippable as one patch version, followin
 
 | Batch | Theme | Contents | Depends on | Risk |
 |---|---|---|---|---|
-| **0** | Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
+| **0** | [DONE] 3.42.20 (MED-28's product side with Batch 5, LOW-112's `.json`/`.gz` part with LOW-96; found MED-34, Batch 6): Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
 | **1** | [DONE] 3.42.15: Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
 | **2** | [DONE] 3.42.16 (LOW-57 partly: owner decision): Stats Pack correctness, plus the Batch 1 follow-ups | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
 | **3** | [DONE] 3.42.17 (LOW-15 open: owner decision): Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
 | **4** | [DONE] 3.42.18 (with LOW-15 and LOW-57 after the owner's decisions): Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
 | **4b** | [DONE] 3.42.19 (IMP-30 and IMP-36 in part, IMP-31 deferred to Batch 11, TEST-43's page-limit part with MED-31): Track map & route pane (3.42.6 – 3.42.14) | MED-32, MED-33; LOW-113 … LOW-127, LOW-131 … LOW-137; LOW-45, LOW-47, LOW-48, LOW-49; IMP-30 … IMP-36; TEST-42 … TEST-46 | 0, 5 (MED-08 helpers) | Low–Med: LOW-113 changes how track joins are read, so test on real books locally |
 | **5** | Lifecycle, cancellation & temp files | MED-08, MED-09, MED-28 (product side: cancel `after` jobs); LOW-49; TEST-26 … TEST-29, TEST-31 | 0 | Low |
-| **6** | File safety & hostile inputs | MED-07, MED-11, MED-12, MED-31; LOW-01, LOW-08, LOW-16, LOW-17, LOW-18, LOW-19, LOW-29, LOW-30, LOW-31, LOW-33, LOW-34, LOW-38, LOW-61; TEST-01 … TEST-10, TEST-37, TEST-40 | 0 | Low–Med (MED-12 must leave number columns alone) |
+| **6** | File safety & hostile inputs | MED-07, MED-11, MED-12, MED-31, MED-34; LOW-01, LOW-08, LOW-16, LOW-17, LOW-18, LOW-19, LOW-29, LOW-30, LOW-31, LOW-33, LOW-34, LOW-38, LOW-61; TEST-01 … TEST-10, TEST-37, TEST-40 | 0 | Low–Med (MED-12 must leave number columns alone) |
 | **7** | CLI & packaging | HIGH-08 (start with the documentation fix, then IMP-12), MED-22; LOW-56, LOW-79 … LOW-82, LOW-90, LOW-91; IMP-13, IMP-24; TEST-21, TEST-23 | 0 | Low (docs) to Medium (AttachConsole) |
 | **8** | CI & supply chain | **Workflow files: these need a pull request unless `AUTO_MERGE_TOKEN` is set (CLAUDE.md).** MED-20, MED-21, MED-23, MED-24; LOW-86, LOW-88, LOW-89, LOW-92, LOW-93, LOW-94, LOW-97, LOW-98; IMP-11, IMP-26; TEST-20, TEST-22 | — | Medium (the promote logic) |
 | **9** | Small UX & polish | LOW-05, LOW-06, LOW-07, LOW-20 … LOW-28, LOW-32, LOW-35, LOW-36, LOW-37, LOW-45 … LOW-48, LOW-52, LOW-59, LOW-60, LOW-63, LOW-69 … LOW-78; IMP-15, IMP-16, IMP-25; TEST-24, TEST-25 | 0 | Low |

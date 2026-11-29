@@ -4,6 +4,7 @@ import sys
 
 import openpyxl
 import pytest
+from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -795,7 +796,6 @@ def test_blank_tlgn_chart_from_an_xml_or_from_the_locations_added(data):
 
 
 def test_the_window_makes_a_blank_tlgn_chart(tmp_path, monkeypatch):
-    import time
     tk = pytest.importorskip("tkinter")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -822,15 +822,12 @@ def test_the_window_makes_a_blank_tlgn_chart(tmp_path, monkeypatch):
         app.berth_timetable.set("May 2027")
         app.out_dir.set(str(tmp_path))
         app._run()
-        end = time.time() + 60
-        while time.time() < end and not shown:
-            app.update()
-            time.sleep(0.05)
+        wait_until(app, lambda: shown, 60)
         assert shown == ["info"], (shown, app.log.get("1.0", "end"), app.status.cget("text"))
         out = os.path.join(str(tmp_path), "TLGN Blank Berthing Chart May 2027.xlsx")
         assert openpyxl.load_workbook(out).sheetnames == ["Cover", "Brighton", "Notes"]
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_tlgn_location_set_made_from_an_xml_and_used_for_charts(data):

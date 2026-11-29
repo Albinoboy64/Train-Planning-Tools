@@ -45,14 +45,14 @@ def check_workbook(path: str):
     return wb
 
 
-def test_every_output_is_valid_and_safe(monkeypatch):
+def test_every_output_is_valid_and_safe(tmp_path, monkeypatch):
     import openpyxl
     import test_berthing as tb
     import test_compare as tc
     import test_stationbook as tsb
     import test_statspack as ts
     import test_timetable as tt
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", os.path.join(d, "appdata"))
     outputs = []
 
@@ -161,7 +161,6 @@ def test_numbers_stored_as_text_are_not_flagged_in_the_schema_order():
 
 
 def test_saved_workbooks_carry_the_flag_and_still_open():
-    import tempfile
     import zipfile
 
     import openpyxl

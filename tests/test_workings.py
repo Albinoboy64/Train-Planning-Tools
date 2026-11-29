@@ -5,6 +5,7 @@ import sys
 
 import openpyxl
 import pytest
+from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -92,8 +93,8 @@ def test_workings_are_compared_with_lines_cars_operators_and_colours(tmp_path):
     assert got[("9O25", "Operator")] == ("TLK", "GTR") and got[("1L04", "Number of cars")] == ("(4", "(5")
     out = openpyxl.load_workbook(res["cwn"], rich_text=True)
     ws = out["MO "]
-    hit = next(c for row in ws.iter_rows() for c in row if "13" in str(c.value) and c.fill.fgColor.rgb == "FFFFFF00")
-    assert hit is not None
+    hits = [c for row in ws.iter_rows() for c in row if "13" in str(c.value) and c.fill.fgColor.rgb == "FFFFFF00"]
+    assert hits, "the changed platform is not highlighted in yellow"
     assert "yellow" in out["Cover "]["A5"].value.lower()
 
 
@@ -280,7 +281,6 @@ def test_command_line(tmp_path, capsys):
 
 
 def test_the_window_runs_the_berthing_task(tmp_path, monkeypatch):
-    import time
     tk = pytest.importorskip("tkinter")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -304,15 +304,12 @@ def test_the_window_runs_the_berthing_task(tmp_path, monkeypatch):
         app.berth_vars["work_berth"][0].set(src)
         app.out_dir.set(str(tmp_path))
         app._run()
-        end = time.time() + 60
-        while time.time() < end and not shown:
-            app.update()
-            time.sleep(0.05)
+        wait_until(app, lambda: shown, 60)
         assert shown == ["info"], (shown, app.log.get("1.0", "end"), app.status.cget("text"))
         assert os.path.isfile(app.result["cwn"]) and "berthing added" in app.result["cwn"]
-        assert section(app.result["cwn"], "MO")["Platform 5"] != "" and shown[0] in ("info", "warn")
+        assert section(app.result["cwn"], "MO")["Platform 5"] != ""
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_a_longer_section_never_overwrites_what_follows_it(tmp_path):

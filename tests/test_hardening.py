@@ -1,9 +1,8 @@
 """Safety fixes found in the 3.36 review: write probes, formula text from older Excel files, the hidden
 comparison data, update downloads, temporary files and settings copies (synthetic data only)."""
-import base64
+from pathlib import Path
 import os
 import sys
-import zlib
 
 import pytest
 
@@ -44,7 +43,6 @@ def test_hidden_comparison_data_has_a_size_cap(tmp_path, monkeypatch):
     assert meta.read_meta_file(str(path)) == {"x": "y" * 5000}
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "META_MAX_BYTES": 1000})
     assert meta.read_meta_file(str(path)) is None             # would unpack to more than the cap
-    assert base64 and zlib                                     # (imports used by the format)
 
 
 def test_temporary_names_are_random_and_short(tmp_path):
@@ -79,9 +77,9 @@ def test_update_page_and_file_names_are_safe(tmp_path, monkeypatch):
     rel = updater.Release("..\\..\\evil", "", "", "", "", 0, "")
     first = updater.download_target(rel)
     assert os.path.dirname(first) == str(tmp_path) and ".." not in os.path.basename(first)
-    open(first, "w").close()
+    Path(first).write_bytes(b"")
     assert updater.download_target(rel) != first             # an earlier download is never overwritten
-    assert updater.signature_state(first) in ("none", "bad", "good")
+    assert updater.signature_state(first) == "none"           # an empty file is not a signed program
 
 
 def test_a_download_larger_than_expected_is_refused(tmp_path, monkeypatch):
@@ -120,7 +118,7 @@ def test_the_file_cache_keeps_unchanged_files_and_is_bounded(tmp_path):
 
     def reader(path):
         reads.append(path)
-        return open(path).read()
+        return Path(path).read_text()
     paths = []
     for i in range(filecache.SIZE + 2):
         p = tmp_path / f"f{i}.txt"
@@ -195,7 +193,7 @@ def test_the_stop_buttons_follow_each_tabs_run(monkeypatch, tmp_path):
         import cwn_compare.gui as g
         app = g.App()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         tab = app.stats_tab
         assert "disabled" in tab.stop_btn.state()
@@ -212,7 +210,7 @@ def test_the_stop_buttons_follow_each_tabs_run(monkeypatch, tmp_path):
         app.set_busy(True)
         assert not tab.q.stopping                                       # a new run starts afresh
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_left_out_categories_are_not_counted_as_changes(tmp_path):

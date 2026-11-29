@@ -3,6 +3,7 @@
 Builds a tiny TRENT VehicleLayout29 print (.docx) and Attune XML, then runs every Stats Pack mode.
 Run with:  python -m pytest tests
 """
+from pathlib import Path
 import json
 import os
 import sys
@@ -10,6 +11,7 @@ import tempfile
 import zipfile
 
 import pytest
+from waiting import wait_until
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -299,8 +301,9 @@ def test_comparison_options():
         assert [r.cells[0] for r in unit.rows] == ["377/4", "Total"]                  # unchanged 700/0 row hidden
 
 
-def test_mileage_flags_and_names():
-    from rstools.naming import today
+def test_mileage_flags_and_names(monkeypatch):
+    from rstools import naming
+    monkeypatch.setattr(naming, "today", lambda: "01-02-2027")             # no midnight between two reads
     from rstools.statspack.compare import CompareOptions
     with tempfile.TemporaryDirectory() as d:
         old = setup_plan(d, "old")
@@ -320,7 +323,7 @@ def test_mileage_flags_and_names():
         assert os.path.basename(cmp).startswith("old vs new15 MO"), cmp     # '(2)' if the name is taken
         from rstools.naming import compare_name
         assert compare_name("C:/x/DEC26 CWN Proof 1.xlsx", "DEC26 CWN Proof 2 (1).xlsx") == \
-            f"{today()} DEC26 Proof 1 vs Proof 2"
+            "01-02-2027 DEC26 Proof 1 vs Proof 2"
 
 
 def test_unit_reports():
@@ -700,7 +703,7 @@ def test_379_seats_replace_old_placeholders_only(monkeypatch):
                 r["Standing Capacity"] = "500"                  # the user's own figure
         F._write(path, rows)
         F._upgrade(path)
-        got = {r["Class Name"]: r for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+        got = {r["Class Name"]: r for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
         assert [got["379/0"][c] for c in F._SEAT_COLS] == ["20", "189", "136", "325"]
         assert got["717/0"]["Standing Capacity"] == "500"
     # unit lengths: blanks filled (379/0, 717/0), the old wrong 171/8 length corrected, a user's own kept
@@ -716,7 +719,8 @@ def test_379_seats_replace_old_placeholders_only(monkeypatch):
                 r["Unit Length (metres)"] = "81.0"
         F._write(path, rows)
         F._upgrade(path)
-        got = {r["Class Name"]: r["Unit Length (metres)"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+        got = {r["Class Name"]: r["Unit Length (metres)"] for r in csv.DictReader(lines)}
         assert (got["379/0"], got["717/0"], got["171/8"], got["377/4"]) == ("80.77", "121.7", "70.86", "81.0")
 
 
@@ -733,7 +737,7 @@ def test_retired_701_5_removed_unless_edited():
             rows.append(dict(shipped, **{"Units Available": units}))
             F._write(path, rows)
             F._upgrade(path)
-            got = {r["Class Name"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+            got = {r["Class Name"] for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
             assert ("701/5" in got) is expect_kept
             assert {r["Class Name"] for r in rows if r["Class Name"] != "701/5"} <= got
 
@@ -755,7 +759,7 @@ def test_withdrawn_313_455_removed_once():
         F._upgrade(path)
 
         def names():
-            return {r["Class Name"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
+            return {r["Class Name"] for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
         assert not {"313/2", "3 313Q", "455/8"} & names()
         assert {r["Class Name"] for r in rows} <= names()
         F._write(path, rows + old[2:])                     # the user adds a 455 back
@@ -764,7 +768,7 @@ def test_withdrawn_313_455_removed_once():
     with tempfile.TemporaryDirectory() as d:               # a new copy never gets them back
         path = os.path.join(d, "fleet.csv")
         F._upgrade(path)
-        assert sorted(json.load(open(os.path.join(d, "fleet_withdrawn.json")))) == ["313", "455"]
+        assert sorted(json.loads(Path(os.path.join(d, "fleet_withdrawn.json")).read_text())) == ["313", "455"]
 
 
 def test_vl11_vl05_and_merged_layouts():
@@ -812,12 +816,6 @@ def test_vl11_vl05_and_merged_layouts():
             except TrentFormatError as exc:
                 assert "VehicleLayout29" in str(exc)
 
-
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("ok", name)
 
 
 def test_stp_inferred_week_names_and_new_locations():
@@ -1163,7 +1161,6 @@ def test_mileage_over_a_period_counts_each_date_and_stp_only_on_its_dates():
 
 
 def test_the_window_makes_mileage_for_a_month(tmp_path, monkeypatch):
-    import time
     tk = pytest.importorskip("tkinter")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -1187,10 +1184,7 @@ def test_the_window_makes_mileage_for_a_month(tmp_path, monkeypatch):
         assert tab.run_btn.cget("text") == "Create mileage" and str(tab.mileage_frame.winfo_manager()) == "grid"
         tab.vars["xml_a"].set(os.path.join(plan_dir, "a.xml"))
         tab.vars["trent_a"].set(os.path.join(plan_dir, "a.docx"))
-        end = time.time() + 30
-        while time.time() < end and not tab.month_box.cget("values"):
-            app.update()
-            time.sleep(0.05)
+        wait_until(app, lambda: tab.month_box.cget("values"), 30)
         assert "January 2027" in tab.month_box.cget("values")
         tab.mileage_month.set("January 2027")
         assert tab.mileage_kind.get() == "month"
@@ -1198,15 +1192,12 @@ def test_the_window_makes_mileage_for_a_month(tmp_path, monkeypatch):
         for v in tab.day_vars:
             v.set(False)                                # the days are not used for a period
         tab.run()
-        end = time.time() + 60
-        while time.time() < end and tab.running:
-            app.update()
-            time.sleep(0.05)
+        wait_until(app, lambda: not tab.running, 60)
         assert tab.outputs and os.path.basename(tab.outputs[0]) == "DEC26 Mileage January 2027.xlsx", \
             (shown, tab.log.get("1.0", "end"))
         assert [k for k, _m in shown] == ["showinfo"]
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 DEPOT_GROUPS = {

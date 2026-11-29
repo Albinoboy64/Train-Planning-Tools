@@ -1,5 +1,6 @@
 """The window's wording, order and responsiveness (3.37 review): plurals, message boxes over the window, the
 Live View run row and list, task tips and the shared run rows (synthetic data only)."""
+from pathlib import Path
 import ast
 import os
 import sys
@@ -11,10 +12,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from rstools.naming import file_label, plural  # noqa: E402
 
-GUI_FILES = ["cwn_compare/gui.py", "rstools/statspack/gui_tab.py", "rstools/timetable/gui_tab.py",
-             "rstools/live/gui_tab.py", "rstools/update_dialog.py", "rstools/rules_dialog.py", "rstools/widgets.py",
-             "rstools/live/popout.py", "rstools/berthing/notes_dialog.py", "rstools/settings_dialog.py",
-             "rstools/table_editor.py", "rstools/trackmap/window.py", "rstools/live/routepane.py"]
+
+
+def _gui_files():
+    """Every module of the app that uses tkinter (found, so a new window or dialog is never left out)."""
+    found = []
+    for folder in ("cwn_compare", "rstools"):
+        for dirpath, _dirs, files in os.walk(os.path.join(ROOT, folder)):
+            for f in sorted(files):
+                if f.endswith(".py"):
+                    path = os.path.join(dirpath, f)
+                    with open(path, encoding="utf-8") as fh:
+                        if "tkinter" in fh.read():
+                            found.append(os.path.relpath(path, ROOT).replace(os.sep, "/"))
+    return sorted(found)
+
+
+GUI_FILES = _gui_files()
 
 
 def test_plurals_and_box_names_read_as_words():
@@ -31,7 +45,7 @@ def test_every_message_box_opens_over_the_window():
     """A message box without parent= can open behind the Live View window or on another display."""
     missing = []
     for rel in GUI_FILES:
-        tree = ast.parse(open(os.path.join(ROOT, rel), encoding="utf-8").read())
+        tree = ast.parse(Path(os.path.join(ROOT, rel)).read_text(encoding="utf-8"))
         for fn in ast.walk(tree):
             if not isinstance(fn, ast.FunctionDef) or not fn.args.args or fn.args.args[0].arg != "self":
                 continue
@@ -48,13 +62,13 @@ def test_every_message_box_opens_over_the_window():
 
 def test_every_help_tip_belongs_to_a_control_that_exists():
     """Tips are found by a control's text: a renamed control leaves its tip behind, never shown."""
-    tips_tree = ast.parse(open(os.path.join(ROOT, "rstools/help_text.py"), encoding="utf-8").read())
+    tips_tree = ast.parse(Path(os.path.join(ROOT, "rstools/help_text.py")).read_text(encoding="utf-8"))
     TIPS = next(ast.literal_eval(n.value) for n in tips_tree.body          # read from the source: runs without Tk
                 if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TIPS" for t in n.targets))
     texts = []                                         # every string in the window code (joined parts too)
     for rel in GUI_FILES + ["rstools/live/adapters.py", "rstools/statspack/engine.py",
                             "rstools/timetable/engine.py", "rstools/theme.py"]:
-        tree = ast.parse(open(os.path.join(ROOT, rel), encoding="utf-8").read())
+        tree = ast.parse(Path(os.path.join(ROOT, rel)).read_text(encoding="utf-8"))
         texts += [" ".join(n.value.split()) for n in ast.walk(tree)
                   if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     source = "\n".join(texts)

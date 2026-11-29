@@ -1,9 +1,11 @@
 """Track map view: a track diagram PDF read into its layout, the units standing at a place through the day, and where
 they are drawn (synthetic map and XML only - real track diagrams are never committed)."""
+from pathlib import Path
 import os
 import sys
 
 import pytest
+from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,8 +62,10 @@ def test_a_track_map_is_read_into_its_layout_and_kept_small(world):
     roads = [t for t in page.tracks if t.kind == "running"]
     assert len(roads) == 4 and all(abs(t.pts[0][1] - t.pts[-1][1]) < 1.5 for t in roads)      # level lines
     assert {lb.text for lb in page.labels} >= {"Plat 1", "Plat 2", "Plat 4", "Plat 7"}
-    assert not any(f.endswith(".pdf") for f in os.listdir(world / "appdata" / "TrainPlanningTools-data" / "trackmaps")
-                   ) if (world / "appdata" / "TrainPlanningTools-data").exists() else True   # the PDF is not copied
+    from rstools.trackmap.pdfmap import store_dir
+    kept = os.listdir(store_dir())
+    assert kept and not any(f.lower().endswith(".pdf") for f in kept)                          # the PDF is not copied
+    assert sorted(os.listdir(world)) == ["appdata", "map.pdf", "plan.xml"]          # nothing written beside the PDF
 
 
 def test_units_are_drawn_on_their_platform_from_the_buffer_stop(world):
@@ -218,14 +222,8 @@ def test_coverage_lists_each_place_and_is_saved_without_overwriting(world):
     assert first != second and os.path.isfile(first) and os.path.isfile(second)
 
 
-def _wait(root, done, tries=200):
-    import time
-    for _ in range(tries):                           # the work is done off the window's thread
-        root.update()
-        if done():
-            return True
-        time.sleep(0.05)
-    return False
+def _wait(root, done, timeout=10.0):
+    return wait_until(root, done, timeout)                 # the work is done off the window's thread
 
 
 def test_the_window_finds_the_place_by_itself_and_draws_trains_and_depot_totals(world, monkeypatch):
@@ -533,7 +531,7 @@ def test_signal_and_points_numbers_show_only_beside_a_standing_train():
 def test_kept_maps_are_read_once_and_the_lengths_are_not_a_map(world):
     from rstools.trackmap.pdfmap import NOT_A_MAP, import_map, load_map, store_dir, stored_maps
     name = import_map(str(world / "map.pdf"))
-    open(os.path.join(store_dir(), NOT_A_MAP), "wb").close()
+    Path(os.path.join(store_dir(), NOT_A_MAP)).write_bytes(b"")
     assert stored_maps() == [name]
     assert load_map(name) is load_map(name)                     # unchanged: not read again
     import shutil

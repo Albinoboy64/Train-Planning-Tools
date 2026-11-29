@@ -1,6 +1,7 @@
 """Timing Tools: parsing, matching, the template output, train prints and train lists.
 
 All inputs are small synthetic workbooks / prints built here (no real timetable data is stored)."""
+from pathlib import Path
 import datetime as dt
 import os
 import sys
@@ -532,7 +533,7 @@ def test_attune_train_list_columns():
     assert cmp.ignored == ["Last Update", "Last Updated By", "Lock Id"]
 
 
-def test_section4_windows_sections_and_check():
+def test_section4_windows_sections_and_check(tmp_path):
     """Section 4: windows ('0140 T-F to 0350 T-F'), section names, cells holding two possessions, and the check of
     an Attune XML: a train over both ends of a section inside a window clashes; outside it, or on a line left open
     in its direction, it does not."""
@@ -553,7 +554,7 @@ def test_section4_windows_sections_and_check():
     assert "London Victoria (Eastern)" in S4._alternatives("Victoria Eastern")
     assert "Holloway" in S4._alternatives("Holloway (Excl.)")
     # a timetable: 1A01 Alpha 01:50 -> Beta 02:10 Tue-Fri (Down); 1A02 Beta 02:00 -> Alpha 02:20 (Up); 1A03 at 05:00
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     x = os.path.join(d, "plan.xml")
 
     def tr(tid, a, t1, b, t2):
@@ -605,13 +606,13 @@ def test_section4_remarks_parsed():
     assert R._headcode_hits("5EXX", "5E12AB") and not R._headcode_hits("5EXX", "1E12AB")
 
 
-def test_section4_remarks_rar_and_maint():
+def test_section4_remarks_rar_and_maint(tmp_path):
     """The check applies remarks (excepted types and headcodes, after passage of, depot access, unknown wording)
     and leaves out RAR non-passenger trains and trains on MAINT diagrams."""
     from datetime import date
     from rstools import stationbook as SB
     from rstools.timetable import section4 as S4
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     x = os.path.join(d, "plan.xml")
 
     def tr(tid, a, t1, b, t2, extra="", via=""):
@@ -893,12 +894,12 @@ def write_rule_docs(folder):
     return out
 
 
-def test_section4_documents_compared():
+def test_section4_documents_compared(tmp_path):
     """Two Section 4 PDFs: a window changed, a section removed and one added, a note edited; headings are not
     compared but the versions and dates are shown for information."""
     import openpyxl
     from rstools.timetable.engine import run
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     f = write_rule_docs(d)
     res = run("s4docs", [f["s4_old"]], [f["s4_new"]], d)
     wb = openpyxl.load_workbook(res.path)
@@ -924,12 +925,12 @@ def test_section4_documents_compared():
     assert not any("Version" in n.text or "uncontrolled" in n.text for n in st.notes)     # not header or footer
 
 
-def test_section4_rows_repeating_a_section_and_night_pair_correctly():
+def test_section4_rows_repeating_a_section_and_night_pair_correctly(tmp_path):
     """A section can have several possessions for one night (one per line blocked): an inserted row, or one whose
     blocked line changed, never shifts the pairing of the others."""
     from rstools.timetable.s4compare import compare_statements
     from rstools.timetable.section4 import read_statement
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     base = [("Alpha and Beta Jn 100.1", "MID WEEK", f"0140 T-F to 0350 T-F {line} BLOCKED", "")
             for line in ("Down Slow", "Up Slow", "Fast")]
     old, ins, ren = (os.path.join(d, n) for n in ("old.pdf", "ins.pdf", "ren.pdf"))
@@ -946,14 +947,14 @@ def test_section4_rows_repeating_a_section_and_night_pair_correctly():
     assert len(diff) == 1 and diff[0].status == "changed" and [x[0] for x in diff[0].changes] == ["Blocked"]
 
 
-def test_tpr_documents_compared():
+def test_tpr_documents_compared(tmp_path):
     """Two TPR PDFs: a table cell changed, a row added and one removed, a paragraph edited. The covering commentary,
     the running header and footer, deleted (green struck-through) text and the change bar in the margin are not
     part of the comparison; a table carried over two pages is one table."""
     import openpyxl
     from rstools.timetable.engine import run
     from rstools.timetable.tpr import read_tpr
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     f = write_rule_docs(d)
     doc = read_tpr([f["tpr_old"]])
     (table,) = doc.tables
@@ -1013,13 +1014,13 @@ def test_document_text_ignores_dates_case_and_spelling_but_not_numbers():
     assert books_of("2027 EAS V4 S4 - EC.pdf", "2028 EAS V1 S4 - EC.pdf") == "EC"
 
 
-def test_changes_highlighted_in_copies_of_the_pdfs():
+def test_changes_highlighted_in_copies_of_the_pdfs(tmp_path):
     import hashlib
     import pypdf
     from rstools.timetable.engine import run
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     f = write_rule_docs(d)
-    before = {k: hashlib.sha256(open(v, "rb").read()).hexdigest() for k, v in f.items() if v.endswith(".pdf")}
+    before = {k: hashlib.sha256(Path(v).read_bytes()).hexdigest() for k, v in f.items() if v.endswith(".pdf")}
     for mode, old, new, kinds in (("s4docs", "s4_old", "s4_new", {"Highlight"}),
                                   ("tprs", "tpr_old", "tpr_new", {"Highlight"})):
         res = run(mode, [f[old]], [f[new]], d, highlight_pdfs=True)
@@ -1035,7 +1036,7 @@ def test_changes_highlighted_in_copies_of_the_pdfs():
             counts[path] = [str(a["/Contents"]) for a in annots]
         texts = " ".join(" ".join(v) for v in counts.values())
         assert "Changed" in texts and "Added" in texts and "Removed" in texts, texts
-    assert before == {k: hashlib.sha256(open(v, "rb").read()).hexdigest() for k, v in f.items()
+    assert before == {k: hashlib.sha256(Path(v).read_bytes()).hexdigest() for k, v in f.items()
                       if v.endswith(".pdf")}                    # the sources are untouched
     res = run("s4docs", [f["s4_old"]], [f["s4_new"]], d)
     assert res.extra == []
@@ -1193,7 +1194,7 @@ def test_live_vpt_against_vpt_and_print():
         assert [i.status for i in res.items] == ["Timing change"]
 
 
-def test_section4_check_uses_vpt_running_lines_and_other_operators():
+def test_section4_check_uses_vpt_running_lines_and_other_operators(tmp_path):
     """A VPT of the timetable gives each train's line: where only the Fast lines are blocked, a train on the Fast line
     clashes (every line) and one on the Slow line is lifted; another operator's VPT trains are checked and marked."""
     from datetime import date
@@ -1207,7 +1208,7 @@ def test_section4_check_uses_vpt_running_lines_and_other_operators():
     assert L.verdict("Fast Lines BLOCKED", ["9"])[0] == L.UNKNOWN
     assert L.verdict("Fast Lines BLOCKED", [])[0] == L.UNKNOWN
     assert L.verdict("Down Slow BLOCKED", ["UBS"])[0] == L.OPEN
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     x = os.path.join(d, "plan.xml")
 
     def tr(tid, t1, t2):
@@ -1266,7 +1267,7 @@ def test_section4_subcommand_flag_checks(tmp_path):
     xml = os.path.join(d, "plan.xml")
     write_s4_xml(xml)
     notvpt = os.path.join(d, "x.vpt")
-    open(notvpt, "w").write("not a vpt")
+    Path(notvpt).write_text("not a vpt")
     cases = [
         ([], "--xml"),                                                           # --xml is required
         (["--xml", os.path.join(d, "missing.xml")], "could not be found"),
@@ -1337,7 +1338,7 @@ def test_section4_check_takes_an_f3_print_for_another_operator(tmp_path):
     xml, f3, txt = os.path.join(d, "plan.xml"), os.path.join(d, "south.pdf"), os.path.join(d, "x.txt")
     write_s4_xml(xml)
     write_attune_pdf(f3)
-    open(txt, "w").write("text")
+    Path(txt).write_text("text")
     from rstools.timetable.attune_print import read_plan
     plan = read_plan(f3)
     assert plan.operator == "SN" and set(plan.trains) == {"1H05BS", "5H07BV"}

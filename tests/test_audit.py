@@ -139,29 +139,36 @@ def test_wheel_over_a_task_box_does_not_change_the_task():
         root.destroy()
 
 
-@pytest.mark.parametrize("cmd,args", [
-    ("statspack", ["--xml", "missing.xml", "--unit-reports", "washes,nonsense"]),
-    ("statspack", ["--xml", "missing.xml", "--unit-reports", ","]),
-    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--capacity-corridor", "X"]),
-    ("statspack", ["--xml", "missing.xml", "--capacity-from", "Brighton"]),
-    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--unit-reports", "washes"]),
-    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--no-seating", "--no-standing"]),
-    ("statspack", ["--xml", "missing.xml", "--no-summary"]),
-    ("statspack", ["--xml", "missing.xml", "--corridor-direction", "reverse"]),
-    ("statspack", ["--old-pack", "a.xlsx", "--new-pack", "b.xlsx", "--old-xml", "c.xml"]),
-    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--between", "07:00-07:00", "--at", "X"]),
-    ("stationbook", ["--xml", "missing.xml", "--station", "Alpha", "--sheets", "SX,XX"]),
-    ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--check", "c.xlsx"]),
-    ("timetable", ["--prints", "a.pdf", "--vs", "b.pdf", "--nr", "c.xlsx"]),
-    ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--vs", "c.pdf"]),
-    ("", ["--original-folder", "a", "--updated", "b", "--name", "x"]),
+@pytest.mark.parametrize("cmd,args,message", [
+    ("statspack", ["--xml", "missing.xml", "--unit-reports", "washes,nonsense"], "unknown unit report 'nonsense'"),
+    ("statspack", ["--xml", "missing.xml", "--unit-reports", ","], "needs at least one report"),
+    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--capacity-corridor", "X"],
+     "choose --capacity-group or --capacity-corridor, not both"),
+    ("statspack", ["--xml", "missing.xml", "--capacity-from", "Brighton"], "--capacity-from and --capacity-to go"),
+    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--unit-reports", "washes"],
+     "run a capacity report or --unit-reports, not both"),
+    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--no-seating", "--no-standing"],
+     "leave nothing to count"),
+    ("statspack", ["--xml", "missing.xml", "--no-summary"], "--no-summary used with a comparison"),
+    ("statspack", ["--xml", "missing.xml", "--corridor-direction", "reverse"],
+     "--corridor-direction is used with --capacity-corridor"),
+    ("statspack", ["--old-pack", "a.xlsx", "--new-pack", "b.xlsx", "--old-xml", "c.xml"], "leave out --old-xml"),
+    ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--between", "07:00-07:00", "--at", "X"],
+     "the two times are the same"),
+    ("stationbook", ["--xml", "missing.xml", "--station", "Alpha", "--sheets", "SX,XX"], "--sheets: unknown XX"),
+    ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--check", "c.xlsx"], "--check is used with --base-prints"),
+    ("timetable", ["--prints", "a.pdf", "--vs", "b.pdf", "--nr", "c.xlsx"], "--nr is used with --gtr"),
+    ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--vs", "c.pdf"], "--vs is used with --prints or --lists"),
+    ("", ["--original-folder", "a", "--updated", "b", "--name", "x"], "--name cannot be used with --original-folder"),
 ])
-def test_cli_refuses_flags_that_do_not_go_together(cmd, args, capsys):
-    """Refused up front (exit code 2, before any file is read: none of these files exists)."""
+def test_cli_refuses_flags_that_do_not_go_together(cmd, args, message, capsys):
+    """Refused up front (exit code 2, before any file is read: none of these files exists), saying why."""
     import TrainPlanningTools as cli
     with pytest.raises(SystemExit) as exc:
         cli.main(([cmd] if cmd else []) + args)
-    assert exc.value.code == 2, capsys.readouterr()
+    err = capsys.readouterr().err
+    assert exc.value.code == 2, err
+    assert "error: " in err and message in err, err
 
 
 def test_cli_unknown_corridor_refused_before_the_plan_is_read(capsys):
@@ -204,13 +211,15 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
     for path in ("a.xml", "deep/x/b.XML", "c.XLSX", "d.xltx", "e.xlsm", "f.docx", "g.DOCM", "h.pdf", "i.PDF",
                  "j.vpt", "k.CIF", "trains.csv", "nested/list.CSV", "TrainPlanningTools-data/settings.json",
                  "x/TrainPlanningTools-data/error.log", "cif_saved_as.txt", "deep/x/CIF.TXT",
-                 "rstools/statspack/real_trains.csv", "rstools/timetable/deep/list.csv"):
+                 "rstools/statspack/real_trains.csv", "rstools/timetable/deep/list.csv", "old/cwn.xls",
+                 "deep/pack.XLSB", "print.doc", "x/y/PRINT.DOC", "a/b/c/plan.Xml", "list.xlsx.csv"):
         assert ignored(path), path
     for path in ("rstools/statspack/fleet_default.csv", "rstools/timetable/template.xlsx",
                  "tests/fixtures/synthetic_cwn.xls", "packaging/TrainPlanningTools.spec", "README.md",
                  "requirements.txt", "packaging/build-requirements.txt", "rstools/assets/THIRD_PARTY_NOTICES.txt",
                  "rstools/timetable/tiplocs.csv", "rstools/berthing/berth_locations_default.csv",
-                 "rstools/statspack/stabling_default.csv"):
+                 "rstools/statspack/stabling_default.csv", "rstools/timetable/section4_builtin.json.gz",
+                 "rstools/timetable/section4_builtin.info.json", "rstools/trackmap/map_names_default.csv"):
         assert not ignored(path), path
 
 

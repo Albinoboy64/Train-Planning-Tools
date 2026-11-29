@@ -1,7 +1,7 @@
 """Station Working Book (TRACS-RS layout) from an Attune XML."""
+from pathlib import Path
 import os
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -62,8 +62,8 @@ def write_xml(path):
         fh.write(xml)
 
 
-def test_station_working_book_rows():
-    d = tempfile.mkdtemp()
+def test_station_working_book_rows(tmp_path):
+    d = str(tmp_path)
     x = os.path.join(d, "plan.xml")
     write_xml(x)
     plan = SB.read_plan(x)
@@ -88,9 +88,9 @@ def test_station_working_book_rows():
     assert [r.cells[1].split("\n")[0] for r in b.build(0)] == ["1A02XX", "1C04XX", "2E05XX", "1F06XX"]
 
 
-def test_station_working_book_file_and_day_notes(monkeypatch):
+def test_station_working_book_file_and_day_notes(tmp_path, monkeypatch):
     import openpyxl
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", d)
     x = os.path.join(d, "plan.xml")
     write_xml(x)
@@ -119,8 +119,8 @@ def test_day_phrases_and_platforms():
     assert SB.parse_platforms("1, 2,4a") == {"1", "2", "4A"} and SB.parse_platforms("") is None
 
 
-def test_several_station_books_in_one_run(monkeypatch):
-    d = tempfile.mkdtemp()
+def test_several_station_books_in_one_run(tmp_path, monkeypatch):
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", d)
     x = os.path.join(d, "plan.xml")
     write_xml(x)
@@ -131,10 +131,10 @@ def test_several_station_books_in_one_run(monkeypatch):
     assert not results[2][1] and "not a location" in results[2][4]               # the rest are still made
 
 
-def test_stp_unit_diagram_replaces_ltp():
+def test_stp_unit_diagram_replaces_ltp(tmp_path):
     """An XML holding the LTP and STP versions of a unit diagram for the same day uses the STP one only (a unit
     is not counted twice)."""
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     x = os.path.join(d, "plan.xml")
     t = train("1A02XX", [leg("AAA", "05:30:00", "BBB", "05:40:00", depPlat="1")])
     ltp = diagram("1", "377/4", [move("1A02XX", "AAA", "05:30:00", "BBB", "05:40:00")]).replace(
@@ -170,10 +170,10 @@ def write_late_xml(path, start="2026-12-13", operator="", tid_prefix="", depot_k
                  + "".join(diagrams) + "</unitDiagramList></diagramExchange>")
 
 
-def test_stock_day_starts_with_the_diagrams_first_train():
+def test_stock_day_starts_with_the_diagrams_first_train(tmp_path):
     """A train after midnight on Monday's diagram ends Monday's stock day; Tuesday starts with its first diagram's
     train, not the 00:30."""
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     x = os.path.join(d, "late.xml")
     write_late_xml(x)
     b = SB.Builder(SB.read_plan(x), {"AAA"}, "Alpha", cars={"377/4": 4})
@@ -181,9 +181,9 @@ def test_stock_day_starts_with_the_diagrams_first_train():
     assert [r.cells[1].split("\n")[0] for r in b.build(1)] == ["2A12XX"]
 
 
-def test_other_operator_xml_merged(monkeypatch):
+def test_other_operator_xml_merged(tmp_path, monkeypatch):
     import openpyxl
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", d)
     x, other = os.path.join(d, "plan.xml"), os.path.join(d, "other.xml")
     write_late_xml(x)
@@ -216,19 +216,19 @@ def test_station_names_network_rail_and_attune():
     assert st.find("London King’s Cross") == {"KNGX"} and st.find("Kensington Olympia") == {"KENOLYM"}
 
 
-def test_other_operator_vpt_merged(monkeypatch):
+def test_other_operator_vpt_merged(tmp_path, monkeypatch):
     """Another operator's VPT adds its trains to the book (marked with its operator, stock blank, working times)."""
     import openpyxl
     from test_timetable import write_vpt
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", d)
     x, vpt = os.path.join(d, "plan.xml"), os.path.join(d, "other.vpt")
     write_late_xml(x)
     write_vpt(vpt, [dict(id="9Z99XX", start="20261213", end="20270514", bits=2,
                          points=[dict(tip="AAA", dep=23 * 3600 + 30 * 60, plat="2"),
                                  dict(tip="BBB", arr=23 * 3600 + 50 * 60)])])
-    text = open(vpt, encoding="latin-1").read().replace("20270516,20271211", "20261213,20270514", 1)
-    open(vpt, "w", encoding="latin-1", newline="").write(text)
+    text = Path(vpt).read_text(encoding="latin-1").replace("20270516,20271211", "20261213,20270514", 1)
+    Path(vpt).write_text(text, encoding="latin-1", newline="")
     plan = SB.read_plan(vpt)
     assert plan.operator == "AA" and plan.trains["9Z99XX"][0].calls[0].plat == "2"
     path, warnings, _s = SB.make_book(x, "Alpha", d, operator="GTR(TLGN)", day_types=["MO"], merge_xml=[vpt])
@@ -240,18 +240,18 @@ def test_other_operator_vpt_merged(monkeypatch):
 def _depots_xml(path):
     """write_xml with diagrams 1-2 at an SNGX depot (SL), 3 at a TLGN depot (HE); 4 stays at another depot."""
     write_xml(path)
-    text = open(path, encoding="utf-8").read()
+    text = Path(path).read_text(encoding="utf-8")
     for num, depot in (("1", "SL"), ("2", "SL"), ("3", "HE")):
         text = text.replace(f'<unitDiagram id="{num}" daysrun="{WEEK}"><depot id="XX"/>',
                             f'<unitDiagram id="{num}" daysrun="{WEEK}"><depot id="{depot}"/>')
-    open(path, "w", encoding="utf-8").write(text)
+    Path(path).write_text(text, encoding="utf-8")
 
 
-def test_book_operator_chooses_trains_by_depot(monkeypatch):
+def test_book_operator_chooses_trains_by_depot(tmp_path, monkeypatch):
     """TLGN / SNGX books have only the trains worked by that operator's unit diagrams (by depot), All GTR has them
     all; the heading and sheet names follow the choice, and trains of neither operator are reported."""
     import openpyxl
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", d)
     x = os.path.join(d, "plan.xml")
     _depots_xml(x)
@@ -283,12 +283,12 @@ def test_book_operator_chooses_trains_by_depot(monkeypatch):
         raise AssertionError("an unknown book operator was accepted")
 
 
-def test_other_operator_f3_print_merged_and_chosen(monkeypatch):
+def test_other_operator_f3_print_merged_and_chosen(tmp_path, monkeypatch):
     """An Attune Single Train Report (F3) print adds another operator's trains (each with its own operator from the
     print); list_operators names them and other_operators leaves the unticked ones out."""
     import openpyxl
     from test_timetable import write_attune_pdf
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", d)
     x, f3, vpt = os.path.join(d, "plan.xml"), os.path.join(d, "south.pdf"), os.path.join(d, "other.vpt")
     _depots_xml(x)

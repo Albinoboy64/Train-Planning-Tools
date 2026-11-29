@@ -5,6 +5,7 @@ import sys
 
 import openpyxl
 import pytest
+from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -242,7 +243,6 @@ def test_a_station_book_merges_a_cif(home):
 
 
 def _run_window(tmp_path, monkeypatch, mode, files, toggle=True):
-    import time
     tk = pytest.importorskip("tkinter")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -264,14 +264,11 @@ def _run_window(tmp_path, monkeypatch, mode, files, toggle=True):
         app.out_dir.set(str(tmp_path))
         app.update()
         app._run()
-        end = time.time() + 60
-        while time.time() < end and not shown:
-            app.update()
-            time.sleep(0.05)
+        wait_until(app, lambda: shown, 60)
         assert shown and shown[0] in ("info", "warn"), (shown, app.log.get("1.0", "end"))
         return app.result["cwn"], str(app.use_others_cb.winfo_manager())
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_the_window_adds_other_operators_trains(home, monkeypatch):

@@ -96,7 +96,7 @@ def test_no_count_with_s_in_brackets_followed_by_a_verb():
     for folder in ("rstools", "cwn_compare"):
         for dirpath, _dirs, files in os.walk(os.path.join(root, folder)):
             for f in files:
-                if f.endswith(".py") and not f.startswith("gui"):
+                if f.endswith(".py"):
                     with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
                         for n, line in enumerate(fh, 1):
                             if pattern.search(line):
@@ -177,4 +177,4 @@ def test_app_clear_remembered_inputs(monkeypatch):
             assert app.stats_tab.seat_station.get() == "London Victoria" and app.stats_tab.out_dir.get() == ""
             assert app.tt_tab.vars["a"].get() == ""
         finally:
-            app.destroy()
+            app._on_close(ask=False)

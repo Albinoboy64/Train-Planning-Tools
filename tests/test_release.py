@@ -1,5 +1,6 @@
 """Release checks that run with the tests: the SBOM lists the pinned runtime packages, the exe bundles no planning
 data or personal files, and every place that names the Python version agrees."""
+from pathlib import Path
 import json
 import os
 import re
@@ -23,7 +24,7 @@ def test_sbom_lists_every_pinned_runtime_package(tmp_path):
     assert not names & {"pytest", "ruff", "mypy", "pyinstaller", "pytest-cov", "coverage"}    # not shipped
     out = str(tmp_path / "sbom.cdx.json")
     assert make_sbom.main([out]) == 0
-    bom = json.load(open(out, encoding="utf-8"))
+    bom = json.loads(Path(out).read_text(encoding="utf-8"))
     assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
     assert bom["metadata"]["component"]["version"] == make_sbom.app_version()
     for name, ver in pins:
@@ -126,3 +127,32 @@ def test_promote_checks_the_merge_and_skips_dependabot():
     assert "ruff check . && mypy && python -m pytest -q tests" in job
     assert job.index("check_merge") < job.index('git push origin "$target:refs/heads/main"')
     assert "back to" in job and "for attempt in 1 2" in job
+
+
+def test_readme_python_version():
+    """The README and CONTRIBUTING name the same Python as the build (3.14), and no other."""
+    for name in ("README.md", "CONTRIBUTING.md"):
+        said = set(re.findall(r"Python (3\.\d+)", _read(name)))
+        assert said == {"3.14"}, (name, said)
+
+
+def test_requirements_ranges_match_build_pins():
+    """Every package needed to run from source is pinned for the build, at a version its requirements.txt range
+    allows (so the exe and a source run use compatible packages)."""
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import Version
+    pins = {}
+    for line in _read("packaging", "build-requirements.txt").splitlines():
+        line = line.split("#")[0].strip()
+        if line:
+            name, ver = line.split("==")
+            pins[name.lower().replace("_", "-")] = Version(ver)
+    for line in _read("requirements.txt").splitlines():
+        line = line.split("#")[0].strip()
+        if not line:
+            continue
+        m = re.match(r"^([A-Za-z0-9_.\-]+)\s*(.*)$", line)
+        assert m, line
+        name, spec = m.group(1).lower().replace("_", "-"), m.group(2)
+        assert name in pins, f"{name} is not pinned in build-requirements.txt"
+        assert pins[name] in SpecifierSet(spec), (name, str(pins[name]), spec)

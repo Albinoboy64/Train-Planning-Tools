@@ -2,9 +2,9 @@
 the Live View's own trains (train prints, VPTs, timetables) with no Attune XML (synthetic data only)."""
 import os
 import sys
-import time
 
 import pytest
+from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -90,13 +90,8 @@ def make_strip(path):
     c.save()
 
 
-def _wait(root, done, tries=300):
-    for _i in range(tries):
-        root.update()
-        if done():
-            return True
-        time.sleep(0.02)
-    return False
+def _wait(root, done, timeout=10.0):
+    return wait_until(root, done, timeout)
 
 
 def test_two_print_trains_are_compared_on_the_map_moving_along_the_line(tmp_path, monkeypatch):
@@ -207,7 +202,7 @@ def test_the_live_view_compares_two_print_trains_without_asking_for_xmls(tmp_pat
         live._compare_on_map(it)
         assert not asked and shown and shown[0][0] is a and shown[0][1] is b and shown[0][3] == ("Original", "Updated")
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_a_page_with_yellow_bars_a_signal_box_and_a_curve_in_pieces_is_read_as_its_lines():

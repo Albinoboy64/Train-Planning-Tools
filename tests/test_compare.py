@@ -2,6 +2,7 @@
 
 Run with:  python -m pytest tests   (or simply: python tests/test_compare.py)
 """
+from pathlib import Path
 import os
 import sys
 import tempfile
@@ -82,8 +83,8 @@ def _upd_rows():
     return btn, [list(r) for r in VIC_ORIG]
 
 
-def test_all():
-    d = tempfile.mkdtemp()
+def test_all(tmp_path):
+    d = str(tmp_path)
     o_p, u_p = os.path.join(d, "orig.xlsx"), os.path.join(d, "upd.xlsx")
     make(o_p, BTN_ORIG, VIC_ORIG)
     btn, vic = _upd_rows()
@@ -93,7 +94,6 @@ def test_all():
     res = run(opts)
     meta = read_meta_file(res["cwn"])
     cats = sorted((c["category"], c["train"]) for c in meta["changes"])
-    print(cats)
     assert ("TIME", "1A01BT") in cats
     assert ("PLATFORM", "2C02BT") in cats
     assert ("STOCK", "2U08BT") in cats
@@ -164,7 +164,7 @@ def _run_pair(btn_o, btn_u, name, vic_o=None, vic_u=None, **kw):
     return res, meta["changes"]
 
 
-def test_copied_text_never_becomes_a_formula():
+def test_copied_text_never_becomes_a_formula(tmp_path):
     """A CWN cell holding text such as '=cmd|...' stays text in the output, even on rows the writer moves."""
     import zipfile
     evil = "=cmd|' /C calc'!A0"
@@ -172,7 +172,7 @@ def test_copied_text_never_becomes_a_formula():
     o[6][4] = evil                                  # 1W07BT's destination, after the cancelled 2C08BT
     u, _vic = _upd_rows()
     u = [r if r[0] != "1W07BT" else r[:4] + [evil] + r[5:] for r in u]
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     paths = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
     for p, rows in zip(paths, (o, u)):
         make(p, rows, VIC_ORIG)
@@ -203,7 +203,6 @@ def test_days_only_and_split_and_diag():
     u = u[:2] + [fsx, fo] + u[3:]
     res, changes = _run_pair(o, u, "split")
     got = sorted((c["category"], c["train"]) for c in changes)
-    print(got)
     assert got == [("DAYS", "2U08BT (SO)"), ("PLATFORM", "2C02BT (FO)")], got
     days = [c for c in changes if c["category"] == "DAYS"][0]
     assert days["hide_old"] is True
@@ -252,8 +251,8 @@ def test_time_text():
     assert time_text("05+07") == "05+07"
 
 
-def test_hyperlinks_follow_inserted_rows():
-    d = tempfile.mkdtemp()
+def test_hyperlinks_follow_inserted_rows(tmp_path):
+    d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
     make(o_p, BTN_ORIG, VIC_ORIG)
     u = [list(r) for r in BTN_ORIG]
@@ -361,12 +360,12 @@ def test_merged_variants_show_old_value_once():
     assert str(cell.value).replace("\n", "|") == "7|6", repr(str(cell.value))
 
 
-def test_links_removed_before_formatting():
+def test_links_removed_before_formatting(tmp_path):
     """Link styling must not leak into struck-through rows or old/new rich-text values."""
     from openpyxl.styles import Font
     from openpyxl.worksheet.hyperlink import Hyperlink
     from openpyxl.cell.rich_text import CellRichText
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
     make(o_p, BTN_ORIG, VIC_ORIG)
     u = [list(r) for r in BTN_ORIG]
@@ -421,14 +420,8 @@ def test_change_report_as_pdf_and_word():
         assert res["cwn"].endswith(".xlsx")
 
 
-if __name__ == "__main__":
-    for _name, _fn in list(globals().items()):
-        if _name.startswith("test_") and callable(_fn):
-            _fn()
-    print("all tests passed")
 
-
-def test_day_filter():
+def test_day_filter(tmp_path):
     """Only the trains running on the chosen days are checked and written; days not in the CWN are known."""
     from cwn_compare.days import coverage, code_days, parse_day_list
     from cwn_compare.engine import load_model
@@ -447,7 +440,7 @@ def test_day_filter():
     wb = openpyxl.load_workbook(res["cwn"])
     ids = [r[0] for r in wb["BTN"].iter_rows(min_row=3, values_only=True) if r[0]]
     assert "2U08BT" not in ids and "2C02BT" in ids                     # output holds Friday trains only
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     make(os.path.join(d, "x.xlsx"), o, VIC_ORIG)
     base, assumed = coverage(load_model(os.path.join(d, "x.xlsx")), os.path.join(d, "x.xlsx"))
     assert base == {0, 1, 2, 3, 4} and assumed                         # weekday codes, no wording
@@ -500,11 +493,11 @@ def make_multi_day(path):
     make(path, [rows[0], rows[1], fo, tw, mo, U("377/3", "BTN", "312")] + rows[3:], VIC_ORIG)
 
 
-def test_reorder_day_variants():
+def test_reorder_day_variants(tmp_path):
     """Each train's day variants are put in day order (or time order) without changing or losing anything,
     and links from other tabs follow the rows."""
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     src = os.path.join(d, "multi.xlsx")
     make_multi_day(src)
     wb = openpyxl.load_workbook(src)
@@ -529,11 +522,11 @@ def test_reorder_day_variants():
     assert res["trains"] == 1 and openpyxl.load_workbook(src)["BTN"]["B5"].value == "FO"   # original untouched
 
 
-def test_reorder_keeps_reused_headcodes_apart():
+def test_reorder_keeps_reused_headcodes_apart(tmp_path):
     """The same headcode used for two trains on a tab (morning and evening) is two trains: each one's
     variants are ordered among themselves and never swapped with the other train's."""
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     rows = [list(r) for r in BTN_ORIG]
     def v(days, time, unit):
         r = list(rows[2]); r[1], r[2], r[3] = days, time, unit; return r
@@ -546,9 +539,9 @@ def test_reorder_keeps_reused_headcodes_apart():
     assert got == [("MTWThO", "06.05"), ("FO", "06.00"), ("MTWThO", "18.10"), ("FO", "18.00")]
 
 
-def test_reorder_already_in_order_saves_nothing():
+def test_reorder_already_in_order_saves_nothing(tmp_path):
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     src = os.path.join(d, "plain.xlsx")
     make(src, BTN_ORIG, VIC_ORIG)
     res = reorder_cwn(src, d)
@@ -615,11 +608,11 @@ def test_next_day_leftovers_are_never_guessed():
     assert [(o, n) for _k, o, n in got] == [("Berth AA1 06+10MO", "Berth CC3 05+00MO")]
 
 
-def test_damaged_tab_is_left_out_of_both_sides():
+def test_damaged_tab_is_left_out_of_both_sides(tmp_path):
     """A tab that cannot be read in the original CWN (damaged file) is left out of the updated one too, so its
     trains are not reported as changed, and the run says so."""
     import zipfile
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     good, bad = os.path.join(d, "good.xlsx"), os.path.join(d, "bad.xlsx")
     b, v = _upd_rows()
     make(good, b, v)
@@ -634,11 +627,11 @@ def test_damaged_tab_is_left_out_of_both_sides():
     assert any("left out of the comparison" in m for m in logs)
 
 
-def test_reorder_first_day_decides():
+def test_reorder_first_day_decides(tmp_path):
     """The first day a variant runs decides its place (MWO before ThFO, whatever their times); variants are
     still put in order when they run hours apart or either side of midnight."""
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     rows = [list(r) for r in BTN_ORIG]
 
     def v(days, time, unit):
@@ -655,12 +648,12 @@ def test_reorder_first_day_decides():
         assert got == want, (name, got)
 
 
-def test_reorder_merges_variants_the_same_apart_from_days():
+def test_reorder_merges_variants_the_same_apart_from_days(tmp_path):
     """With merging on, variants of a train that are the same on a tab apart from their days become one with
     both days; its rows replace theirs, the rows below move up and links follow."""
     from openpyxl.worksheet.hyperlink import Hyperlink
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     rows = [list(r) for r in BTN_ORIG]
 
     def v(days, pl):
@@ -902,13 +895,13 @@ def _sheet_xml(path, title):
         return z.read("xl/" + target.lstrip("/").replace("xl/", "")).decode()
 
 
-def test_no_unused_formatting_in_outputs():
+def test_no_unused_formatting_in_outputs(tmp_path):
     """A CWN whose formatting runs on to the last column and far below its trains (common in real CWNs): the
     comparison CWN, the change report and the reordered copy carry no formatting past their data."""
     import re
     from openpyxl.styles import Border, Side
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     rows = [list(r) for r in BTN_ORIG]
     btn = rows[:3] + [[*rows[2][:1], "MO", *rows[2][2:]]] + rows[3:]
     btn[2][1] = "FO"
@@ -961,10 +954,10 @@ def test_added_note_is_highlighted_with_ignore_spacing_on():
     assert cell.fill.fgColor.rgb.endswith("FFFF00"), cell.fill.fgColor.rgb
 
 
-def test_template_input_gives_a_workbook_excel_opens():
+def test_template_input_gives_a_workbook_excel_opens(tmp_path):
     """A CWN saved as an Excel template (.xltx) gives an ordinary .xlsx output, not a template in disguise."""
     import zipfile
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xltx")
     make(o_p, BTN_ORIG, VIC_ORIG)
     btn, vic = _upd_rows()
@@ -978,11 +971,11 @@ def test_template_input_gives_a_workbook_excel_opens():
     assert "spreadsheetml.template" not in types and "spreadsheetml.sheet.main+xml" in types
 
 
-def test_reorder_merge_with_merged_cells_below_the_trains():
+def test_reorder_merge_with_merged_cells_below_the_trains(tmp_path):
     """Merging variants moves the rows below up: merged cells there (a notes box, two rows tall) move with them
     instead of stopping the run, and '=' text among the trains is not mistaken for a formula."""
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     rows = [list(r) for r in BTN_ORIG]
 
     def v(days, pl):
@@ -1007,11 +1000,11 @@ def test_reorder_merge_with_merged_cells_below_the_trains():
     assert out["E3"].value == "=== see note" and out["E3"].data_type == "s"
 
 
-def test_comments_and_hidden_rows_move_with_their_trains():
+def test_comments_and_hidden_rows_move_with_their_trains(tmp_path):
     """When a cancelled train is put back (rows move down), Excel comments and hidden rows below stay with
     their own trains."""
     from openpyxl.comments import Comment
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
     make(o_p, BTN_ORIG, VIC_ORIG)
     btn = [list(r) for r in BTN_ORIG]
@@ -1032,10 +1025,10 @@ def test_comments_and_hidden_rows_move_with_their_trains():
     assert out.row_dimensions[row].hidden and not out.row_dimensions[last].hidden
 
 
-def test_output_name_taken_while_saving_moves_to_the_next_free_name(monkeypatch):
+def test_output_name_taken_while_saving_moves_to_the_next_free_name(tmp_path, monkeypatch):
     """Another run took the chosen name while this one was saving: saved under the next free name, never over it."""
     from cwn_compare import engine
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
     make(o_p, BTN_ORIG, VIC_ORIG)
     btn, vic = _upd_rows()
@@ -1046,12 +1039,12 @@ def test_output_name_taken_while_saving_moves_to_the_next_free_name(monkeypatch)
     def first_taken(wb, path, **kw):
         calls.append(path)
         if len(calls) == 1:
-            open(path, "wb").write(b"another run's file")
+            Path(path).write_bytes(b"another run's file")
             raise FileExistsError(17, "exists", path)
         return real(wb, path, **kw)
     monkeypatch.setattr(engine, "save_workbook", first_taken)
     res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="taken"))
-    assert res["cwn"].endswith("taken (2).xlsx") and open(calls[0], "rb").read() == b"another run's file"
+    assert res["cwn"].endswith("taken (2).xlsx") and Path(calls[0]).read_bytes() == b"another run's file"
 
 
 def test_times_read_the_same_whatever_the_file_type_and_separator():

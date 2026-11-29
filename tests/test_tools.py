@@ -1,4 +1,5 @@
 """Tests for the shared helpers: parallel ZIP writer, updater logic, and default names."""
+from pathlib import Path
 import os
 import sys
 import tempfile
@@ -8,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools import naming, updater  # noqa: E402
 from rstools.zipw import write_zip  # noqa: E402
+from waiting import wait_until  # noqa: E402
 
 
 def test_zip_round_trip():
@@ -19,7 +21,7 @@ def test_zip_round_trip():
         with zipfile.ZipFile(path) as archive:
             assert archive.testzip() is None
             assert [(name, archive.read(name)) for name in archive.namelist()] == parts
-        assert not os.path.exists(path + ".tmp")
+        assert os.listdir(directory) == ["t.xlsx"]                    # no temporary file left beside it
 
 
 def test_versions_and_token():
@@ -40,20 +42,13 @@ def test_names():
     assert len(naming.clip("x" * 500)) == naming.MAX_NAME
 
 
-if __name__ == "__main__":
-    for _name, _fn in list(globals().items()):
-        if _name.startswith("test_") and callable(_fn):
-            _fn()
-            print("ok", _name)
 
-
-def test_batch_pairing_and_run():
-    import tempfile
+def test_batch_pairing_and_run(tmp_path):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_compare as t
     from cwn_compare.batch import pair_files, run_batch
     from cwn_compare.options import Options
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     a, b = os.path.join(d, "orig"), os.path.join(d, "upd")
     os.makedirs(a)
     os.makedirs(b)
@@ -97,10 +92,9 @@ def test_help_text_lookup():
     assert lookup("nothing like this") is None
 
 
-def test_output_paths_fit_and_never_overwrite():
-    import tempfile
+def test_output_paths_fit_and_never_overwrite(tmp_path):
     from rstools import fsutil
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     deep = os.path.join(d, *["Long Term Planning Team folder"] * 4)
     os.makedirs(deep)
     stem = "20-11-2026 SNGX SX Dec 26 Proof 3 vs Proof 5"
@@ -111,7 +105,7 @@ def test_output_paths_fit_and_never_overwrite():
         assert len(fitted) <= room and stem.startswith(fitted)
     else:                                             # too deep to help: the full name is kept
         assert fitted == stem
-    open(os.path.join(deep, fitted + ".xlsx"), "w").close()
+    Path(os.path.join(deep, fitted + ".xlsx")).write_bytes(b"")
     assert fsutil.unique_stem(deep, stem, tails) == fitted + " (2)"
     very_deep = os.path.join(d, "x" * 200)
     assert fsutil.fit_stem(very_deep, stem, tails) == stem                 # never cut to a useless name
@@ -120,7 +114,8 @@ def test_output_paths_fit_and_never_overwrite():
     assert os.path.basename(fsutil.temp_path(os.path.join(deep, stem + " - Change Report.xlsx"))).startswith("~tpt")
     with fsutil.atomic_path(os.path.join(deep, "a.txt")) as tmp, open(tmp, "w") as fh:
         fh.write("ok")
-    assert open(os.path.join(deep, "a.txt")).read() == "ok" and not [n for n in os.listdir(deep) if n.endswith(".tmp")]
+    assert Path(os.path.join(deep, "a.txt")).read_text() == "ok"
+    assert not [n for n in os.listdir(deep) if n.endswith(".tmp")]
 
 
 def test_every_module_imports():
@@ -142,24 +137,24 @@ def test_every_module_imports():
             importlib.import_module(name)
 
 
-def test_logo_files_ship_and_icons_refresh_after_an_update(monkeypatch):
+def test_logo_files_ship_and_icons_refresh_after_an_update(tmp_path, monkeypatch):
     """The logo is in every place it is shown (exe icon in all sizes, header and window PNGs), the build
     embeds it, and after an update Windows is told to refresh the icon - once per new exe."""
-    import tempfile
     import pytest
     Image = pytest.importorskip("PIL.Image")          # installed for the tests in the Windows build
     from rstools import updater
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ico = Image.open(os.path.join(root, "packaging", "TrainPlanningTools.ico"))
-    assert {(16, 16), (32, 32), (48, 48), (256, 256)} <= set(ico.info["sizes"])
+    with Image.open(os.path.join(root, "packaging", "TrainPlanningTools.ico")) as ico:
+        assert {(16, 16), (32, 32), (48, 48), (256, 256)} <= set(ico.info["sizes"])
     for name, size in (("logo.png", 64), ("logo_48.png", 48), ("logo_32.png", 32), ("logo_16.png", 16)):
-        assert Image.open(os.path.join(root, "rstools", "assets", name)).size == (size, size)
-    spec = open(os.path.join(root, "packaging", "TrainPlanningTools.spec"), encoding="utf-8").read()
+        with Image.open(os.path.join(root, "rstools", "assets", name)) as im:
+            assert im.size == (size, size)
+    spec = Path(os.path.join(root, "packaging", "TrainPlanningTools.spec")).read_text(encoding="utf-8")
     assert "icon=ICON" in spec and '(ICON, "packaging")' in spec
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     exe = os.path.join(d, "TrainPlanningTools.exe")
-    open(exe, "wb").write(b"v1")
-    open(exe + ".old", "wb").write(b"v0")
+    Path(exe).write_bytes(b"v1")
+    Path(exe + ".old").write_bytes(b"v0")
     refreshed = []
     monkeypatch.setattr(updater, "running_exe", lambda: exe)
     monkeypatch.setattr(updater, "refresh_icons", lambda e=None: refreshed.append(e))
@@ -168,19 +163,18 @@ def test_logo_files_ship_and_icons_refresh_after_an_update(monkeypatch):
     assert refreshed == [exe] and not os.path.exists(exe + ".old")       # first start of this exe
     updater.after_start(stamp)
     assert refreshed == [exe]                                             # same exe: nothing to do
-    open(exe, "wb").write(b"version 2")                                   # updated
+    Path(exe).write_bytes(b"version 2")                                   # updated
     updater.after_start(stamp)
     assert refreshed == [exe, exe]
 
 
-def test_outputs_never_contain_formulas_from_input_text():
+def test_outputs_never_contain_formulas_from_input_text(tmp_path):
     """A cell such as '=cmd|...' in an input file is written to outputs as text, never as a live formula."""
-    import tempfile
     import zipfile
     import openpyxl
     from rstools.timetable.xlstyle import add_sheet, new_workbook
     from cwn_compare.xlsxfix import save_workbook
-    p = os.path.join(tempfile.mkdtemp(), "x.xlsx")
+    p = os.path.join(str(tmp_path), "x.xlsx")
     wb = new_workbook()
     add_sheet(wb, "S", ["A", "B"], [['=cmd|"/c calc"!A1', '=HYPERLINK("http://example.com","x")']], [10, 10])
     save_workbook(wb, p)
@@ -207,31 +201,35 @@ def test_zip_bomb_is_refused(tmp_path, monkeypatch):
         load_any(p)
 
 
-def test_xml_entity_attacks_are_refused():
-    """The XML parser refuses 'billion laughs' entity expansion and never reads other files (XXE)."""
-    import tempfile
-    import xml.etree.ElementTree as ET
+def test_xml_entity_attacks_are_refused(tmp_path):
+    """The app's XML guard (rstools.safexml) refuses 'billion laughs' entity expansion and an external entity (XXE),
+    as an Office part and as a file, and says why."""
     import pytest
+    from rstools import safexml
     lol = ('<?xml version="1.0"?><!DOCTYPE l [<!ENTITY a "aaaaaaaaaa">' + "".join(
         f'<!ENTITY {chr(98 + i)} "' + ("&" + chr(97 + i) + ";") * 10 + '">' for i in range(9)) + ']><l>&j;</l>')
-    with pytest.raises(ET.ParseError):
-        ET.fromstring(lol)
-    secret = os.path.join(tempfile.mkdtemp(), "secret.txt")
+    secret = os.path.join(str(tmp_path), "secret.txt")
     with open(secret, "w") as fh:
         fh.write("TOPSECRET")
-    with pytest.raises(ET.ParseError):
-        ET.fromstring(f'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file://{secret}">]><r>&x;</r>')
+    xxe = f'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file://{secret}">]><r>&x;</r>'
+    for i, text in enumerate((lol, xxe)):
+        with pytest.raises(safexml.UnsafeXMLError, match="declaration"):
+            safexml.fromstring(text.encode(), "part.xml")
+        path = tmp_path / f"attack{i}.xml"
+        path.write_text(text)
+        with pytest.raises(safexml.UnsafeXMLError, match="declaration") as caught:
+            safexml.check_file(str(path))
+        assert "TOPSECRET" not in str(caught.value)
 
 
-def test_updater_only_installs_verified_windows_programs(monkeypatch):
+def test_updater_only_installs_verified_windows_programs(tmp_path, monkeypatch):
     """No checksum, a wrong checksum or a file that is not a Windows program: nothing is installed."""
     import hashlib
     import io
-    import tempfile
     import pytest
     from rstools import updater
     good = b"MZ" + b"\0" * 100
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
 
     def fake_open(self, req, timeout=None):
         return io.BytesIO(payload)
@@ -257,27 +255,25 @@ def test_updater_only_installs_verified_windows_programs(monkeypatch):
         updater._cmd_path('C:\\a" & del x\\b.exe')
 
 
-def test_typed_output_names_stay_in_the_chosen_folder():
-    import tempfile
+def test_typed_output_names_stay_in_the_chosen_folder(tmp_path):
     from rstools.fsutil import unique_stem
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     for name in (r"..\..\Windows\x", "../../etc/x", "a:b", "CON", "..."):
         stem = unique_stem(d, name)
         full = os.path.abspath(os.path.join(d, stem + ".xlsx"))
         assert os.path.dirname(full) == os.path.abspath(d), name
 
 
-def test_control_characters_never_break_an_output():
+def test_control_characters_never_break_an_output(tmp_path):
     """A stray control character in an input (e.g. text from a PDF print) is dropped, so Excel, Word
     and PDF outputs are still written and open cleanly."""
-    import tempfile
     import zipfile
     import xml.etree.ElementTree as ET
     from rstools.statspack.output import sink_for
     from rstools.statspack.units import Report
     from rstools.timetable.xlstyle import add_sheet, new_workbook
     from cwn_compare.xlsxfix import save_workbook
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     nasty = ["ctrl\x01\x0bchar", "\x00null", "<b>&amp;", "line\nbreak"]
     wb = new_workbook()
     add_sheet(wb, "S", ["A"], [[v] for v in nasty], [10])
@@ -362,7 +358,7 @@ def test_third_party_notices_ship():
     """The licences of the bundled open-source software ship with the app (Help > Third-party software)."""
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rstools", "assets",
                         "THIRD_PARTY_NOTICES.txt")
-    text = open(path, encoding="utf-8").read()
+    text = Path(path).read_text(encoding="utf-8")
     for name in ("openpyxl", "pyxlsb", "LGPL", "pypdf", "pypdfium2", "PDFium", "ReportLab", "tkinterdnd2"):
         assert name in text
 
@@ -379,7 +375,7 @@ def test_station_suggestions_open_above_a_box_at_the_bottom_of_the_screen():
     try:
         root = tk.Tk()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         box = ttk.Entry(root)
         box.pack()
@@ -418,7 +414,7 @@ def test_station_suggestions_as_you_type():
     try:
         root = tk.Tk()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         picked = []
         box = ttk.Combobox(root, values=names)
@@ -522,7 +518,7 @@ def test_data_folder_beside_the_exe(monkeypatch, tmp_path):
     monkeypatch.setattr(branding, "_chosen", {})
     path = branding.settings_dir()
     assert path == str(exe_dir / branding.PORTABLE_FOLDER)
-    assert open(os.path.join(path, "settings.json")).read() == '{"theme": "dark"}'
+    assert Path(os.path.join(path, "settings.json")).read_text() == '{"theme": "dark"}'
     assert os.path.isfile(os.path.join(path, "rules", "s4.json.gz"))
     assert os.path.isfile(appdata / branding.FOLDER / "settings.json")        # the original is left alone
     assert not [n for n in os.listdir(path) if n.endswith(".tmp")]           # the write test leaves nothing
@@ -562,7 +558,7 @@ def test_error_messages(monkeypatch, tmp_path):
     except KeyError as exc:
         msg = errorlog.describe(exc)
     assert msg.startswith("Unexpected error") and errorlog.log_path() in msg
-    assert "KeyError" in open(errorlog.log_path(), encoding="utf-8").read()
+    assert "KeyError" in Path(errorlog.log_path()).read_text(encoding="utf-8")
 
 
 def test_help_menu_opens_the_error_log(monkeypatch):
@@ -644,12 +640,19 @@ def test_error_log_never_keeps_file_contents_and_export_never_overwrites(tmp_pat
     out = tmp_path / "out"
     out.mkdir()
     import datetime
-    existing = out / f"error log {datetime.date.today():%Y-%m-%d}.txt"
+    import types
+
+    class Day(datetime.date):
+        @classmethod
+        def today(cls):
+            return cls(2027, 2, 1)                                  # one day for the whole test (no midnight race)
+    monkeypatch.setattr(E, "datetime", types.SimpleNamespace(date=Day, datetime=datetime.datetime))
+    existing = out / "error log 2027-02-01.txt"
     existing.write_text("keep me")
     p1 = E.export("first", str(out))
     p2 = E.export("second", str(out))
     assert existing.read_text() == "keep me"
-    assert len({str(existing), p1, p2}) == 3 and open(p1).read() == "first" and open(p2).read() == "second"
+    assert len({str(existing), p1, p2}) == 3 and Path(p1).read_text() == "first" and Path(p2).read_text() == "second"
     assert sorted(os.listdir(out)) == sorted([existing.name, os.path.basename(p1), os.path.basename(p2)])  # no temp
     import pytest
     with pytest.raises(OSError, match="this PC only"):
@@ -840,7 +843,7 @@ def test_professional_layout_captions_icons_and_status_bar(monkeypatch):
             assert str(app.run_btn.cget("image")) and str(app.open_cwn.cget("image"))
             assert all(str(app.notebook.tab(i, "image")) for i in range(4))
             out = os.path.join(d, "result.xlsx")
-            open(out, "w").close()
+            Path(out).write_bytes(b"")
             app.open_outputs([out])                         # a run finished (not opened: the box is unticked)
             app.notify_done("CWN comparison finished", "3 change(s) found.")
             app.update()
@@ -903,7 +906,6 @@ def test_tick_boxes_and_radio_buttons_drawn_for_the_scaling(monkeypatch):
 def test_display_watcher_only_watches_the_main_window(monkeypatch):
     """Child widgets resizing never run the display watcher; a move within the same display schedules nothing;
     moving to a display with other scaling rescales once, soon after."""
-    import time
     import pytest
     pytest.importorskip("tkinter")
     import tkinter as tk
@@ -931,10 +933,7 @@ def test_display_watcher_only_watches_the_main_window(monkeypatch):
             app.geometry("1310x850")
             app.update()
             assert app._dpi_after is not None
-            end = time.time() + 2
-            while not rescaled and time.time() < end:
-                app.update()
-                time.sleep(0.02)
+            wait_until(app, lambda: rescaled, 2)
             assert rescaled == [shown["dpi"]]
         finally:
             app._on_close()
@@ -1008,7 +1007,6 @@ def test_window_placed_on_screen_after_a_scaling_change():
 def test_rescale_waits_for_the_drag_to_end_then_fits_the_window(monkeypatch):
     """While the mouse button is held (the window still being dragged) the rescale waits; once let go it rescales
     in one step, and the window ends up fully on the screen and big enough for its content."""
-    import time
     import pytest
     pytest.importorskip("tkinter")
     import tkinter as tk
@@ -1036,15 +1034,10 @@ def test_rescale_waits_for_the_drag_to_end_then_fits_the_window(monkeypatch):
             app.update()
             assert app.dpi == base and app._dpi_after is not None          # still dragging: waits
             shown["held"] = False
-            end = time.time() + 2
-            while app.dpi == base and time.time() < end:
-                app.update()
-                time.sleep(0.02)
+            wait_until(app, lambda: app.dpi != base, 2)
             assert app.dpi == base * 2
-            end = time.time() + 2                   # the final check runs once painting is back on
-            while time.time() < end and not (area[0] <= app.winfo_x() and area[1] <= app.winfo_y()):
-                app.update()
-                time.sleep(0.02)
+            # the final check runs once painting is back on
+            wait_until(app, lambda: area[0] <= app.winfo_x() and area[1] <= app.winfo_y(), 2)
             app.update()
             need_w, need_h = app._needed_size()
             where = (f"window {app.winfo_x()},{app.winfo_y()} {app.winfo_width()}x{app.winfo_height()}, "
@@ -1062,7 +1055,6 @@ def test_rescale_waits_for_the_drag_to_end_then_fits_the_window(monkeypatch):
 
 
 def test_window_partly_off_screen_is_moved_back(monkeypatch):
-    import time
     import pytest
     pytest.importorskip("tkinter")
     import tkinter as tk
@@ -1081,10 +1073,7 @@ def test_window_partly_off_screen_is_moved_back(monkeypatch):
             app.geometry(f"{w}x600+{area[0] - 150}+{area[1] + 10}")        # sticking out past the left edge
             app.update()
             app._keep_on_screen()
-            end = time.time() + 2
-            while app.winfo_x() < area[0] and time.time() < end:
-                app.update()
-                time.sleep(0.02)
+            wait_until(app, lambda: app.winfo_x() >= area[0], 2)
             assert app.winfo_x() >= area[0], (app.winfo_x(), area)
             assert app.winfo_x() + app.winfo_width() <= area[2] + 1
         finally:
@@ -1103,14 +1092,14 @@ class _Var:
         self.v = v
 
 
-def test_drop_replaces_the_box_it_is_dropped_on():
+def test_drop_replaces_the_box_it_is_dropped_on(tmp_path):
     """A file dropped on a filled box replaces it; dropped elsewhere it fills an empty box first, else replaces
     the box it belongs in; two files for two boxes go in date order; files with no box are left over."""
     from rstools.dropping import Slot, route_drop
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     old, new = os.path.join(d, "old.xlsx"), os.path.join(d, "new.xlsx")
     for i, p in enumerate((old, new)):
-        open(p, "w").close()
+        Path(p).write_bytes(b"")
         os.utime(p, (1000 + i, 1000 + i))
     xlsx = (lambda p: p.endswith(".xlsx"))
     a, b = _Var("a.xlsx"), _Var("b.xlsx")
@@ -1129,10 +1118,10 @@ def test_drop_replaces_the_box_it_is_dropped_on():
     assert many.v == "p1.pdf ; p2.pdf"                                             # a box of several adds
 
 
-def test_outputs_saved_locally(monkeypatch):
+def test_outputs_saved_locally(tmp_path, monkeypatch):
     """No folder chosen, or a network folder: outputs go to Downloads; a local folder chosen is used."""
     from rstools import fsutil
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     monkeypatch.setattr(fsutil, "downloads_dir", lambda: d)
     assert fsutil.is_network_path(r"\\server\share\CWNs")
     assert fsutil.is_network_path(r"\\?\UNC\server\share")
@@ -1143,13 +1132,13 @@ def test_outputs_saved_locally(monkeypatch):
     assert fsutil.output_folder(tempfile.gettempdir()) == tempfile.gettempdir()
 
 
-def test_progress_never_goes_back():
+def test_progress_never_goes_back(tmp_path):
     """Real progress from the reorder engine only ever moves forward and ends at 1."""
     import openpyxl
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_compare as tc
     from cwn_compare.reorder import reorder_cwn
-    d = tempfile.mkdtemp()
+    d = str(tmp_path)
     rows = [list(r) for r in tc.BTN_ORIG]
     rows[2][1] = "FO"
     late = list(rows[2]); late[1] = "MO"
@@ -1173,7 +1162,7 @@ def test_idle_window_runs_no_fast_timers(monkeypatch):
             import cwn_compare.gui as g
             app = g.App()
         except tk.TclError:
-            return
+            pytest.skip("no display")
         try:
             assert app.pump.parts and len(app.pump.parts) == 4                     # one pump for every tab
             for q, handle, _busy in app.pump.parts:                                 # start-up work read
@@ -1189,7 +1178,7 @@ def test_idle_window_runs_no_fast_timers(monkeypatch):
                 assert not hasattr(tab, "_poll_id")
             assert app.live_tab._watch_id is None                                  # nothing to watch yet
         finally:
-            app.destroy()
+            app._on_close(ask=False)
 
 
 def test_every_tab_and_mode_fits_a_small_screen(tmp_path, monkeypatch):
@@ -1202,13 +1191,19 @@ def test_every_tab_and_mode_fits_a_small_screen(tmp_path, monkeypatch):
     from cwn_compare import gui
     from rstools.statspack import gui_tab as sg
     from rstools.timetable import gui_tab as tg
+    # whatever the real screen (a CI runner's is often bigger, or has no fixed size), measure as on that laptop:
+    # 1366 x 768 at 100% scaling, with the taskbar taking the bottom 72 pixels
+    monkeypatch.setattr(tk.Misc, "winfo_screenwidth", lambda self: 1366)
+    monkeypatch.setattr(tk.Misc, "winfo_screenheight", lambda self: 768)
+    monkeypatch.setattr(gui.theme, "window_dpi", lambda root: 96)
+    monkeypatch.setattr(gui.theme, "displays", lambda: [])
+    monkeypatch.setattr(gui.theme, "screen_area", lambda root: (0, 0, 1366, 696))
     try:
         app = gui.App()
     except tk.TclError:
         pytest.skip("no display")
     try:
-        if app.winfo_screenwidth() != 1366 or app.winfo_screenheight() != 768 or app.dpi != 96:
-            pytest.skip("measured on a 1366 x 768 screen at 96 dpi only")
+        assert app.dpi == 96 and gui.theme.COMPACT["on"]
         app.geometry("1366x696+0+0")
         app.update()
         over = []
@@ -1234,7 +1229,7 @@ def test_every_tab_and_mode_fits_a_small_screen(tmp_path, monkeypatch):
             over.append((3, "live"))
         assert not over, over
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_task_box_groups_headings_and_picks():
@@ -1289,7 +1284,7 @@ def test_stats_tab_shows_its_task_and_numbers_its_frames_without_gaps(tmp_path, 
             numbers = [int(f.cget("text").split(".")[0]) for f in shown]
             assert numbers == list(range(1, len(shown) + 1)), (mode, [f.cget("text") for f in shown])
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_settings_are_saved_even_when_the_live_window_place_cannot_be(tmp_path, monkeypatch):
@@ -1359,7 +1354,7 @@ def test_update_dialog_reports_a_new_version_and_an_error(tmp_path, monkeypatch)
         assert "(No release notes.)" in dlg.notes.get("1.0", "end")
         dlg.destroy()
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_rules_dialog_lists_sets_and_protects_the_built_in_one(tmp_path, monkeypatch):
@@ -1389,7 +1384,7 @@ def test_rules_dialog_lists_sets_and_protects_the_built_in_one(tmp_path, monkeyp
         assert "is now the Section 4 rule set in use" in dlg.status.cget("text")
         dlg.destroy()
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_display_is_decided_by_the_window_centre_and_rescales_are_limited():
@@ -1432,7 +1427,7 @@ def test_a_failed_rescale_is_logged_and_leaves_the_window_usable(tmp_path, monke
     try:
         app = gui.App()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         written = []
         monkeypatch.setattr(errorlog, "write", lambda text: written.append(text))
@@ -1443,7 +1438,7 @@ def test_a_failed_rescale_is_logged_and_leaves_the_window_usable(tmp_path, monke
         assert app.dpi == before and app.winfo_exists()                  # nothing half rescaled
         app.update()
     finally:
-        app.destroy()
+        app._on_close(ask=False)
 
 
 def test_painting_is_held_on_the_client_window_and_always_switched_back(monkeypatch):
@@ -1494,7 +1489,7 @@ def test_no_tip_over_an_open_drop_down_list():
     try:
         root = tk.Tk()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         label = tk.Label(root, text="x")
         label.pack()
@@ -1537,7 +1532,7 @@ def test_file_box_arrow_lists_whole_recent_paths():
     try:
         root = tk.Tk()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         picked = []
         box = ttk.Combobox(root, width=15)
@@ -1596,7 +1591,7 @@ def test_file_limits_page_saves_only_changed_positive_limits(tmp_path, monkeypat
     assert save_limits(values)
     from rstools.branding import settings_dir
     path = os.path.join(settings_dir(), limits.FILE_NAME)
-    assert json.load(open(path)) == {"PDF_MAX_PAGES": 500}
+    assert json.loads(Path(path).read_text()) == {"PDF_MAX_PAGES": 500}
     assert save_limits(dict(limits.DEFAULTS)) and not os.path.exists(path)
     limits.reload()
 
@@ -1612,7 +1607,7 @@ def test_settings_window_opens_every_page(tmp_path, monkeypatch):
     try:
         app = gui.App()
     except tk.TclError:
-        return
+        pytest.skip("no display")
     try:
         app.withdraw()
         win = app.open_settings()
@@ -1628,4 +1623,4 @@ def test_settings_window_opens_every_page(tmp_path, monkeypatch):
         assert settings_dialog.open_settings(app, "Rules") is win
         win.close()
     finally:
-        app.destroy()
+        app._on_close(ask=False)
