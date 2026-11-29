@@ -159,7 +159,12 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
         note.append("Both use half minutes, so times were compared to the half minute.")
     warnings = list(gtr.warnings) + list(nr.warnings) + note
     if operators is None:                       # GTR's own operators, as shown in its TOC row
-        operators = {t.operator for trains in gtr.sections.values() for t in trains} & GTR_OPERATORS
+        own = {t.operator for trains in gtr.sections.values() for t in trains if t.operator}
+        operators = own & GTR_OPERATORS
+        if own and not operators:               # another operator's timetable: check its own trains
+            operators = own
+            warnings.append(f"The {other_name} is for {', '.join(sorted(own))}, not a GTR operator, so "
+                            f"{base_label} trains of {', '.join(sorted(own))} were compared.")
     ops = set(operators) or set(GTR_OPERATORS)
     results, neither = [], []
     for sec in SECTIONS:

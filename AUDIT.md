@@ -1,6 +1,6 @@
 # AUDIT — Train Planning Tools
 
-Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
+Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15 and Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16; its items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
 
 ## 0. Scope, method & baseline
 
@@ -312,6 +312,7 @@ The highest risk is **silently wrong planning output**, which the High entries b
 
 #### HIGH-01 — [DONE] CIF public time `0000` is read as midnight, so every later time shifts by whole days *(Repro)*
 - **Done (3.42.15):** `cif._pub` reads a `0000` public time as none and `passenger` follows it; covered by `tests/test_others.py::test_cif_public_time_0000_means_no_public_time`.
+- **Follow-up (3.42.16):** a blank LO/LT public time is also no public time; `test_cif_blank_public_time_at_origin_or_destination_is_not_a_passenger_call`.
 - **Where:** `rstools/timetable/cif.py:35-41` (`_secs`); `rstools/timetable/cif.py:136-148` (LO/LT/LI public columns); `rstools/timetable/cif.py:100` (`_unroll`). Consumers: `rstools/stationbook.py:140-145`, `rstools/berthing/others.py`, `cwn_compare/other_trains.py`, through `rstools/others.py`.
 - **Root cause:** in the CIF spec, a public time of `0000` means "no public time" (working-only stop). `_secs("0000")` returns 0, so the call is marked `passenger=True`. `rstools/clock.py` `unroll` then sees a time more than 6 h earlier than the previous one and adds 24 h. In the probe, an 08:00 arrival became 56:00.
 - **Impact:** wrong times and wrong passenger flags in other operators' trains, in station books, berthing "other operators" and the platform-workings additions.
@@ -336,13 +337,15 @@ The highest risk is **silently wrong planning output**, which the High entries b
 
 #### HIGH-04 — [DONE] Section 4 remark dates without a year are resolved in the wrong year, turning a real clash into "Exempt" *(Repro)*
 - **Done (3.42.15):** `_spans` tries the range in each year around the train's dates and exempts only if none overlaps; covered by `tests/test_timetable.py::test_section4_yearless_remark_dates_and_times_in_remarks`.
+- **Follow-up (3.42.16):** a yearless `Not` date is matched by day and month for a single-day train; `test_batch1_follow_ups_dates_scope_windows_and_cells`.
 - **Where:** `rstools/timetable/s4remarks.py:280-288` (`_resolve` tries `near.year` first); `rstools/timetable/s4remarks.py:296-304` (`_date_outcome`).
 - **Root cause:** with a December timetable start, "Possession only 01/01 to 31/01" is placed in January of the start year, before the train runs. The probe train ran 13/12/2026–15/05/2027 and got a verdict of `exempt`.
 - **Impact:** a real possession clash moves silently to the Exempt sheet.
 - **Fix:** for yearless ranges, test `a.year-1`, `a.year`, `a.year+1` (and `b.year`), and exempt only if none overlaps. Do the same for `not_dates`.
 - **Regression risk:** Low.
 
-#### HIGH-05 — `UnitWeek.wash_gap` drops stabled days before a wash day, so overdue units show "OK" *(Repro)*
+#### HIGH-05 — [DONE] `UnitWeek.wash_gap` drops stabled days before a wash day, so overdue units show "OK" *(Repro)*
+- **Done (3.42.16):** `wash_gap` counts the stabled days before the wash-day reset; covered by `tests/test_statspack.py::test_wash_gap_counts_stabled_days_before_a_wash_day`.
 - **Where:** `rstools/statspack/units.py:231-241`. Consumers: `rstools/statspack/units.py:588` (`over_wash_limit`), `rstools/statspack/units.py:642-644`, `rstools/statspack/units.py:963`, `rstools/statspack/engine.py:391-395`.
 - **Root cause:** stabled days are added to `run`, which is then reset to 0 on the wash day before `best = max(best, run)`. Example: Mon with no wash, Tue–Thu stabled, Fri washed gives a gap of 1; the correct answer is 4.
 - **Impact:** units really overdue for a wash are missing from Washes by Unit, the warnings and the "only overdue units" possible-slot mode.
@@ -374,6 +377,7 @@ The highest risk is **silently wrong planning output**, which the High entries b
 
 #### MED-01 — [DONE] Great Northern trains are always "out of scope" in timetable checks *(Repro)*
 - **Done (3.42.15):** `GN` added to `GTR_OPERATORS`, with a warning when every reference train is out of scope; covered by `tests/test_timetable.py::test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns`.
+- **Follow-up (3.42.16):** when the checked timetable has no GTR operator, its own operators are the scope, with a note; same test.
 - **Where:** `rstools/timetable/compare.py:25` (`GTR_OPERATORS = {SN, TL, GX}`); `rstools/timetable/compare.py:159-161,183-185`; GN is produced at `rstools/timetable/attune_print.py:43` and `rstools/timetable/base.py:158`.
 - **Root cause and impact:** a GN print train 5 minutes different from the GN timetable is counted out of scope, so the Summary says "No differences".
 - **Fix:** add `GN` to the GTR operators (or derive the scope from the base file), and warn when every base train is out of scope.
@@ -388,6 +392,7 @@ The highest risk is **silently wrong planning output**, which the High entries b
 
 #### MED-03 — [DONE] Section 4 possession windows longer than 48 hours are dropped without a warning *(Repro)*
 - **Done (3.42.15):** a window into the next week always adds `WEEK`, and one over `MAX_WINDOW` (4 days) becomes a reader warning; covered by `tests/test_timetable.py::test_section4_window_over_48_hours_is_read`.
+- **Follow-up (3.42.16):** a window of more than 4 days within one week is kept and named in a warning; same test.
 - **Where:** `rstools/timetable/section4.py:150-153`; consequence at `rstools/timetable/section4.py:447-449`.
 - **Impact:** `parse_windows("0100 Sat to 0500 Mon")` returns `[]`, so the whole possession is neither checked nor compared. Whether the 2027 EAS has such windows is unverified.
 - **Fix:** when the end day differs from the start day and `end <= start`, always add `WEEK`. Cap at about 4 days, with a warning instead of a silent skip.
@@ -450,13 +455,15 @@ The highest risk is **silently wrong planning output**, which the High entries b
 - **Fix:** on write, prefix `'` to values starting with `= + - @ \t \r` (skip number columns), and strip the prefix on read. In the TIPLOC learner, use `utf-8-sig` and the size limit.
 - **Regression risk:** Medium. Number columns with negative values must be left alone.
 
-#### MED-13 — Comparing two stats packs silently skips two Thursday (`ThO`) tabs *(Repro)*
+#### MED-13 — [DONE] Comparing two stats packs silently skips two Thursday (`ThO`) tabs *(Repro)*
+- **Done (3.42.16):** one `stats.day_tab` helper names the tabs for the writer and the reader (no trailing space); covered by `tests/test_statspack.py::test_every_day_tab_name_is_read_back_after_it_is_saved`.
 - **Where:** `rstools/statspack/engine.py:245` (`f"{DAYS[d]} {n}"[:31]` leaves a trailing space), `rstools/fsutil.py:326` (`sheet_title` strips it), `rstools/statspack/compare.py:553-560` (`_base_name` expects the space), `rstools/statspack/compare.py:416-418`.
 - **Impact:** "ThO Vehicle Mileage by Service Code" and "ThO Vehicle Counts at Stops by Peak" are never compared, with no message.
 - **Fix:** build tab names in one helper used by both the writer and the reader, and compare after `sheet_title()`.
 - **Regression risk:** Low.
 
-#### MED-14 — Calling Pattern tabs count a headcode once even when it runs twice in a day *(Repro)*
+#### MED-14 — [DONE] Calling Pattern tabs count a headcode once even when it runs twice in a day *(Repro)*
+- **Done (3.42.16):** `calling_patterns` keeps every run of a headcode; covered by `tests/test_statspack.py::test_calling_pattern_counts_every_run_of_a_headcode`.
 - **Where:** `rstools/statspack/stats.py:318-320` (`{t.headcode: t}` keeps the last run); `rstools/statspack/model.py:460-462` deliberately splits such runs.
 - **Impact:** Calling Pattern totals disagree with Service Miles.
 - **Fix:** map each headcode to a list of runs and iterate over all of them.
@@ -624,18 +631,18 @@ Each row gives the ID, the defect with its location, the fix, and the regression
 #### Stats Pack
 | ID | Defect & where | Fix | Risk |
 |---|---|---|---|
-| LOW-54 | Wheel-turning time differs between the Formation and Unit tabs. `rstools/statspack/stats.py:196`, `rstools/statspack/model.py:56-60,406-407` | One helper for both | Low |
-| LOW-55 | A unit or capacity report present only in the original is dropped from the comparison. `rstools/statspack/report_compare.py:106-115`, `rstools/statspack/units.py:998-999` | Loop over the union of names | Low |
+| LOW-54 | [DONE] 3.42.16: one `model.wheel_time` helper for the Formation and Unit/Vehicle tabs; `test_wheel_turning_time_is_the_same_on_the_formation_and_unit_tabs`. Wheel-turning time differs between the Formation and Unit tabs. `rstools/statspack/stats.py:196`, `rstools/statspack/model.py:56-60,406-407` | One helper for both | Low |
+| LOW-55 | [DONE] 3.42.16: `compare_reports` loops over the reports of both packs; `test_a_report_only_in_the_original_pack_is_compared`. A unit or capacity report present only in the original is dropped from the comparison. `rstools/statspack/report_compare.py:106-115`, `rstools/statspack/units.py:998-999` | Loop over the union of names | Low |
 | LOW-56 | The CLI `--trent` help and the docstrings say VL23/11/05 are read; they are refused. `TrainPlanningTools.py:295-297`, `rstools/statspack/trent.py:1-12,340-341`, `rstools/statspack/engine.py:83-85` | Correct the text (see IMP-20) | None |
-| LOW-57 | **Partly fixed in 3.42.9 (§2.5).** Four class 377 "Q" rows count as diesel, so EMUs appear in the Fuel Check. `rstools/statspack/engine.py:385`, `rstools/statspack/fleet_default.csv` | Exact Power Type match; fix the CSV (domain check) | Low |
-| LOW-58 | Averages round half-to-even (1/8 gives 0.12), and PDF/Word can differ from xlsx by 0.01. `rstools/statspack/units.py:699-700`, `rstools/statspack/seats.py:597-598`, `rstools/statspack/stats.py:381-382`, `rstools/statspack/output.py:48-49` | A `round_half_up` helper | Low |
+| LOW-57 | [PARTLY DONE] 3.42.16: the engine matches Power Type exactly (`DIESEL_POWER`); `4 377DQ` = `D` still waits for the owner's domain check; `test_fuel_check_matches_diesel_power_types_exactly`. **Partly fixed in 3.42.9 (§2.5).** Four class 377 "Q" rows count as diesel, so EMUs appear in the Fuel Check. `rstools/statspack/engine.py:385`, `rstools/statspack/fleet_default.csv` | Exact Power Type match; fix the CSV (domain check) | Low |
+| LOW-58 | [DONE] 3.42.16: `model.round_half_up` in the averages, `_round` and the PDF/Word text; `test_averages_round_halves_up_everywhere`. Averages round half-to-even (1/8 gives 0.12), and PDF/Word can differ from xlsx by 0.01. `rstools/statspack/units.py:699-700`, `rstools/statspack/seats.py:597-598`, `rstools/statspack/stats.py:381-382`, `rstools/statspack/output.py:48-49` | A `round_half_up` helper | Low |
 | LOW-59 | An oversized, badly encoded or header-less `fleet.csv` gives an empty fleet with no warning. `rstools/statspack/fleet.py:61-73,107-125` | Warn and fall back to the default | Low |
 | LOW-60 | Upgrading `fleet.csv` drops the user's extra columns. `rstools/statspack/fleet.py:224-237` | Keep the existing header plus the new columns | Low |
 | LOW-61 | Stats pack sheets are scanned by regex with no DOCTYPE check (CLAUDE.md XML rule). `rstools/statspack/compare.py:467-527` | Run the safexml head check first | None |
-| LOW-62 | `_resolve_formations` sorts a shared list in place (results depend on order). `rstools/statspack/model.py:336-339` | Use `sorted(...)` | None |
+| LOW-62 | [DONE] 3.42.16: `sorted(cands, ...)` instead of an in-place sort; `test_resolving_formations_leaves_the_shared_diagram_lists_in_order`. `_resolve_formations` sorts a shared list in place (results depend on order). `rstools/statspack/model.py:336-339` | Use `sorted(...)` | None |
 | LOW-63 | Redundant and duplicate imports. `rstools/statspack/engine.py:18,22,25,350`, `rstools/statspack/attune.py:15,86` | Tidy them | None |
-| LOW-64 | Standing-only capacity reports still pick the formation by seats. `rstools/statspack/seats.py:545,564,377-378` | Use `hour_figure` as the key | Low |
-| LOW-65 | The CET note says "3 days"; the rule flags "more than 3". `rstools/statspack/units.py:593,649,668-669` | Reword | None |
+| LOW-64 | [DONE] 3.42.16: `seats_for_day` picks the formation by `hour_figure`; `test_standing_only_capacity_chooses_the_formation_by_standing_room`. Standing-only capacity reports still pick the formation by seats. `rstools/statspack/seats.py:545,564,377-378` | Use `hour_figure` as the key | Low |
+| LOW-65 | [DONE] 3.42.16: the CET note says "more than"; `test_cet_note_says_more_than_the_limit`. The CET note says "3 days"; the rule flags "more than 3". `rstools/statspack/units.py:593,649,668-669` | Reword | None |
 
 #### Timing Tools
 | ID | Defect & where | Fix | Risk |
@@ -848,9 +855,9 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 | TEST-12 | [DONE] `tests/test_timetable.py::test_document_text_keeps_half_minutes_times_and_number_boundaries`. `same_text` / `DocItem.changes` table | "2" vs "2½", "½" vs "", "1 2" vs "12", "23.30-06.00" vs "23.45-06.00", "2030-0600" vs "2045-0600" all differ; a TPR cell "3" → "3½" is CHANGED | HIGH-02, HIGH-03, MED-02 |
 | TEST-13 | [DONE] `tests/test_timetable.py::test_section4_yearless_remark_dates_and_times_in_remarks`. `s4remarks._date_outcome` with a December-start train and a January-only range; "Not before 23.30" | Clash stands / CHECK | HIGH-04, LOW-68 |
 | TEST-14 | [DONE] `tests/test_timetable.py::test_section4_window_over_48_hours_is_read`. `parse_windows("0100 Sat to 0500 Mon")` | One window of about 52 h | MED-03 |
-| TEST-15 | `wash_gap` with stabled days before a wash day | 4 | HIGH-05 |
+| TEST-15 | [DONE] `tests/test_statspack.py::test_wash_gap_counts_stabled_days_before_a_wash_day`. `wash_gap` with stabled days before a wash day | 4 | HIGH-05 |
 | TEST-16 | Cumulative run with renamed dated workings tabs | `carried > 0` | HIGH-06 |
-| TEST-17 | Berth departure with a blank or `Sdg` platform; GN print vs GN timetable; a `ThO` pack round trip; a repeated headcode in Calling Pattern; an export with a `BI7` diagram id; a TLGN chart with notes off, read back | No crash; differences found; all tabs recognised; counts match Service Miles; links resolve; TIPLOCs kept | MED-04, MED-01, MED-13, MED-14, MED-05, MED-06 |
+| TEST-17 | [PARTLY DONE] 3.42.15–16: GN print vs timetable (`test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns`), ThO tab names and a repeated headcode are covered; the MED-04/05/06 parts wait for Batch 3. Berth departure with a blank or `Sdg` platform; GN print vs GN timetable; a `ThO` pack round trip; a repeated headcode in Calling Pattern; an export with a `BI7` diagram id; a TLGN chart with notes off, read back | No crash; differences found; all tabs recognised; counts match Service Miles; links resolve; TIPLOCs kept | MED-04, MED-01, MED-13, MED-14, MED-05, MED-06 |
 | TEST-18 | Day-filtered round followed by an unfiltered round | No spurious "New train" (after the owner decides) | MED-10 |
 
 ### 4.3 Frozen-path and packaging resolution
@@ -914,7 +921,7 @@ Each batch is small, self-contained and shippable as one patch version, followin
 |---|---|---|---|---|
 | **0** | Test harness first (no product change) | TEST-38, TEST-39; MED-25, MED-26, MED-27, MED-28 (test side), MED-29, MED-30; LOW-100 … LOW-112 | — | None; makes later batches trustworthy |
 | **1** | [DONE] 3.42.15: Timing Tools correctness | HIGH-01, HIGH-02, HIGH-03, HIGH-04, MED-01, MED-02, MED-03; LOW-66, LOW-67, LOW-68; tests TEST-11 … TEST-14 | 0 | Low–Med: more real differences reported; release notes should say so |
-| **2** | Stats Pack correctness | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
+| **2** | [DONE] 3.42.16 (LOW-57 partly: owner decision): Stats Pack correctness, plus the Batch 1 follow-ups | HIGH-05, MED-13, MED-14; LOW-54, LOW-55, LOW-57 (after a domain check), LOW-58, LOW-62, LOW-64, LOW-65; TEST-15, TEST-17 (parts) | 0 | Low: some figures change |
 | **3** | Stock Tools & berthing correctness | HIGH-06, MED-04, MED-05, MED-06, MED-10 (after the owner decides); LOW-02, LOW-03, LOW-04, LOW-15 (after a decision); TEST-16 … TEST-18 | 0 | Medium: MED-05 spans three tools |
 | **4** | Live View data safety & parity | HIGH-07, MED-19, LOW-43, LOW-44 (via IMP-05 / IMP-02 step 3); MED-15, MED-16, MED-17, MED-18; LOW-39 … LOW-42, LOW-50, LOW-51, LOW-53; IMP-10; TEST-30, TEST-32, TEST-36 | 0, 2 | Medium |
 | **4b** | Track map & route pane (3.42.6 – 3.42.14) | MED-32, MED-33; LOW-113 … LOW-127, LOW-131 … LOW-137; LOW-45, LOW-47, LOW-48, LOW-49; IMP-30 … IMP-36; TEST-42 … TEST-46 | 0, 5 (MED-08 helpers) | Low–Med: LOW-113 changes how track joins are read, so test on real books locally |

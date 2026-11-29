@@ -11,7 +11,7 @@ from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
-from .model import DayModel, Part, TrainRun, service_type
+from .model import DayModel, Part, TrainRun, round_half_up, service_type, wheel_time
 
 MORNING = (7 * 3600, 9 * 3600 + 59 * 60)       # 07:00 - 09:59 (end exclusive, as TRACS-RS)
 EVENING = (16 * 3600, 19 * 3600)               # 16:00 - 19:00 (to 18:59:59)
@@ -49,6 +49,13 @@ TAB_ORDER = ["Glossary", "Fleet", "Service Miles", "Service Count by Formation",
              "Vehicle Counts at Stops", "Vehicle Counts at Stops by Peak", "Calling Pattern (stops+passes)",
              "Calling Pattern (stops only)", "Diagram Summary", "Formation Data", "Diagram Data"]
 LIST_TABS = {"Service Miles", "Diagram Summary", "Formation Data", "Diagram Data"}
+
+
+def day_tab(code: str, name: str) -> str:
+    """The tab name of one day's copy of a tab ('ThO Vehicle Counts at Stops by Peak'), as the pack is saved:
+    cut to Excel's 31 characters with no trailing space (fsutil.sheet_title strips one). Used both to write a pack
+    and to read one back for a comparison."""
+    return f"{code} {name}"[:31].rstrip()
 
 
 # --------------------------------------------------------------------------- #
@@ -193,8 +200,7 @@ def formation_tabs(model: DayModel, parts) -> List[Table]:
         c[2] += 1
         miles[k].append((st, p.miles))
         diag_t[k].append((st, p.arr - p.dep))
-        run = sum(leg.arr - leg.dep for leg in p.legs) if p.legs else p.arr - p.dep
-        wheel_t[k].append((st, run))
+        wheel_t[k].append((st, wheel_time(p.legs, p.dep, p.arr)))
     m = {k: _split_sum(v) for k, v in miles.items()}
     dt = {k: _split_sum(v) for k, v in diag_t.items()}
     wt = {k: _split_sum(v) for k, v in wheel_t.items()}
@@ -315,9 +321,11 @@ def stops_tabs(model: DayModel) -> List[Table]:
 
 def calling_patterns(model: DayModel) -> List[Table]:
     """Trains grouped by origin, destination and calling points, in diagram order."""
-    by_code = {t.headcode: t for t in model.trains}
-    ordered = [by_code[h] for h in dict.fromkeys(mv.headcode for d in model.diagrams for mv in d.moves)
-               if h in by_code]
+    by_code: Dict[str, list] = defaultdict(list)        # a headcode can run more than once a day: every run counts
+    for t in model.trains:
+        by_code[t.headcode].append(t)
+    ordered = [t for h in dict.fromkeys(mv.headcode for d in model.diagrams for mv in d.moves)
+               for t in by_code.get(h, ())]
     out = []
     for name, stops_only in (("Calling Pattern (stops+passes)", False), ("Calling Pattern (stops only)", True)):
         groups: "OrderedDict[tuple, list]" = OrderedDict()
@@ -379,7 +387,7 @@ def formation_data(model: DayModel, parts) -> Table:
 
 
 def _round(v):
-    return None if v is None else round(v, 2)
+    return None if v is None else round_half_up(v, 2)
 
 
 def _q(v):

@@ -18,7 +18,7 @@ from typing import Collection, Dict, List, Optional, Sequence, Set, Tuple, cast
 from .attune import AttuneData
 from rstools.days import DAYS, DAY_NAMES, days_of_code
 from .fleet import user_fleet_path
-from .model import _pick_diagrams
+from .model import _pick_diagrams, round_half_up
 from .trent import TrentData
 from rstools.naming import agree, plural
 
@@ -235,6 +235,7 @@ class UnitWeek:
         for d in self.diagrams:
             if prev is not None:
                 run += max((d.day - prev.day) % 7 - 1, 0)
+                best = max(best, run)           # the stabled days count even when this day has a wash
             run = 0 if d.washes else run + 1
             best = max(best, run)
             prev = d
@@ -666,7 +667,7 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
                   ["body"] * len(rows),
                   "Each unit followed through the week with the next-day workings ('>' from the XML or TRENT print, "
                   "'>?' inferred: see Inferred Links). Only days in passenger service count towards the limit: a "
-                  f"unit should not go {CET_LIMIT} days in service without a CET"
+                  f"unit should not go more than {CET_LIMIT} days in service without a CET"
                   + (f": {plural(len(late_cet), 'unit')} "
                      f"{agree(len(late_cet), 'does', 'do')}." if late_cet else ": none do."))
 
@@ -696,8 +697,8 @@ def _agg(items) -> Dict[str, List[int]]:
 def _fleet_row(label: str, a: List[int], kind: str) -> list:
     n, w, c, f, nw, nc = a
     if kind == "washes":
-        return [label, n, w, f, round(w / n, 2) if n else 0, nw]
-    return [label, n, c, round(c / n, 2) if n else 0, nc]
+        return [label, n, w, f, round_half_up(w / n) if n else 0, nw]
+    return [label, n, c, round_half_up(c / n) if n else 0, nc]
 
 
 def _fleet_heads(what: str, kind: str) -> List[str]:

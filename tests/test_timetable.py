@@ -1486,3 +1486,33 @@ def test_timetable_report_notes_with_control_characters_save(tmp_path):
     wb.save(out)
     assert out.stat().st_size > 0
     assert any(c.value == "Bad cell" for ws in wb.worksheets for row in ws.iter_rows() for c in row)
+
+
+def test_batch1_follow_ups_dates_scope_windows_and_cells(tmp_path):
+    """Batch 1 follow-ups: a yearless 'Not' date matches the train's single date in any year; another operator's
+    timetable is checked against that operator's trains; a window of more than four days within one week is kept
+    but named; the summary and template text pass through clean_cell."""
+    from rstools.timetable import s4remarks as R
+    from rstools.timetable.compare import compare_timetables
+    from rstools.timetable.parse import Event, Timetable, TTrain
+    from rstools.timetable.section4 import parse_windows
+    one_day = R.TrainView("1A01", [], dt.date(2027, 1, 2), dt.date(2027, 1, 2), 0, lambda hc: None)
+    assert R._date_outcome(R.parse_remarks("Not 02/01"), one_day)[0] == R.EXEMPT
+    assert R._date_outcome(R.parse_remarks("Not 02/01/2026"), one_day)[0] == R.CHECK
+
+    def tt(dep, op):
+        ev = [Event("a", "A", "dep", dep, dep), Event("b", "B", "arr", "0700", "0700")]
+        t = TTrain("OUT SX", "1P01", "1P01", op, "SX", "", 0, ev, "A", "B")
+        return Timetable("x", "", {"OUT SX": [t]}, {"OUT SX": [("a", "dep"), ("b", "arr")]}, [])
+
+    cmp = compare_timetables(tt("0630", "XC"), tt("0635", "XC"))
+    assert cmp.operators == {"XC"} and any("not a GTR operator" in w for w in cmp.warnings)
+    assert [(i.nr_time, i.gtr_time) for r in cmp.sections for m in r.matches for i in m.issues] == [("0635", "0630")]
+    long: list = []
+    (w,) = parse_windows("0100 Mon to 0500 Sun", None, long)
+    assert w.end - w.start == 6 * 1440 + 240 and long == ["0100 Mon to 0500 Sun"]
+    import openpyxl
+    from rstools.timetable.output import _summary_row
+    ws = openpyxl.Workbook().active
+    _summary_row(ws, 2, ["Bad\x07 text"] + [0] * 7)
+    assert ws.cell(2, 2).value == "Bad text"

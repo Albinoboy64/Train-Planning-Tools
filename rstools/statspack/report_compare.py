@@ -104,11 +104,15 @@ def compare_reports(old: List[Report], new: List[Report], old_label: str, new_la
                     notes: Sequence[str] = ()) -> List[Report]:
     """A summary of what changed, then each report compared, then notes."""
     by_old = {r.name: r for r in old}
+    by_new = {r.name: r for r in new}
     out, summary = [], []
-    for rep in new:
-        if rep.name == "Notes":
+    # every report in either pack: one only in the original is compared against an empty one, not dropped
+    for name in dict.fromkeys([r.name for r in new] + [r.name for r in old]):
+        if name == "Notes":
             continue
-        base = by_old.get(rep.name, Report(rep.name, rep.title, rep.headers, []))
+        only = by_new.get(name) or by_old[name]
+        rep = by_new.get(name) or Report(name, only.title, only.headers, [])
+        base = by_old.get(name) or Report(name, only.title, only.headers, [])
         cmp, counts = compare_report(base, rep)
         out.append(cmp)
         summary.append([rep.name, counts["same"] + counts["changed"], counts["changed"], counts["only_old"],

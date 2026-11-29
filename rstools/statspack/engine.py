@@ -17,12 +17,15 @@ from .attune import AttuneData, AttuneError, parse_attune_xml
 from rstools.days import DAYS, DAY_NAMES
 from .fleet import FleetTable
 from .model import build_day
-from .stats import TAB_ORDER, Table, build_tables, weekly_tables
+from .stats import TAB_ORDER, Table, build_tables, day_tab, weekly_tables
 from .trent import FORMAT_HELP, TrentData, TrentFormatError, parse_vehicle_layout
 from .output import sink_for
 from .report_compare import compare_reports
 from rstools.naming import agree, plural
 from .output import save_sink
+
+# Power Type values that mean a diesel unit (exactly: a prefix match would take any type starting with 'D')
+DIESEL_POWER = frozenset({"D", "DMU", "DEMU", "DIESEL"})
 
 OUTPUTS = {
     "totals_days": "One workbook: totals for the selected days, then every day's tabs",
@@ -242,7 +245,7 @@ def _plan_books(days: List[int], opts: PackOptions, stem: str):
     """[(file stem, [(sheet name, title, tab name, day or 'week')])] for the chosen output.
     A single day always gives one single-day workbook in the TRACS-RS layout."""
     def day_tabs(d, prefix):
-        return [((f"{DAYS[d]} {n}"[:31] if prefix else n), _title(n) + (f" - {DAY_NAMES[d]}" if prefix else ""), n, d)
+        return [((day_tab(DAYS[d], n) if prefix else n), _title(n) + (f" - {DAY_NAMES[d]}" if prefix else ""), n, d)
                 for n in TAB_ORDER if not (prefix and n == "Glossary")]
     if len(days) == 1:
         return [(stem, day_tabs(days[0], False))]
@@ -382,7 +385,7 @@ def _unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str],
     progress(0.6, "Writing the report...")
     reports = []
     kinds = tuple(k for k in ("washes", "cets") if k in which)
-    diesel = {r.cls for r in table.rows if (r.power or "").upper().startswith("D") or r.cls.startswith("171")}
+    diesel = {r.cls for r in table.rows if (r.power or "").strip().upper() in DIESEL_POWER or r.cls.startswith("171")}
     possible = week and opts.possible != "off" and any(k in which for k in ("washes", "cets", "fuel"))
     if possible:
         reports += attach_possible(units, per_day, diesel, days, names, opts.possible)

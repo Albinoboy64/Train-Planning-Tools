@@ -140,11 +140,11 @@ def _read_records(path: str, head: str, lines):
             if rec == "LO":
                 pub_dep = _pub(line[15:19])
                 raw.append([tip, None, None, _secs(line[10:15]), pub_dep, line[19:22].strip(), True,
-                            pub_dep is not None or not line[15:19].strip()])
+                            pub_dep is not None])
             elif rec == "LT":
                 pub_arr = _pub(line[15:19])
                 raw.append([tip, _secs(line[10:15]), pub_arr, None, None, line[19:22].strip(), True,
-                            pub_arr is not None or not line[15:19].strip()])
+                            pub_arr is not None])
             else:
                 passing = _secs(line[20:25])
                 if passing is not None:

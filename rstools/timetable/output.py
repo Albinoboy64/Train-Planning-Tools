@@ -45,7 +45,8 @@ def build_workbook(cmp: Comparison):
             for row in ws.iter_rows():
                 for cell in row:
                     if isinstance(cell.value, str):
-                        cell.value = re.sub(r"\bGTR\b", "\x00", re.sub(r"\bNR\b", B, cell.value)).replace("\x00", O)
+                        cell.value = clean_cell(re.sub(r"\bGTR\b", "\x00", re.sub(r"\bNR\b", B, cell.value))
+                                                .replace("\x00", O))
     thin = Side(style="thin", color="FFBFBFBF")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     top = Alignment(vertical="top", wrap_text=True)
@@ -227,10 +228,12 @@ def document_sections(wb):
 
 def _summary_row(ws, r, vals):
     from openpyxl.styles import Alignment, Border, PatternFill, Side
+
+    from rstools.fsutil import clean_cell
     thin = Side(style="thin", color="FFBFBFBF")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     for c, v in enumerate(vals, start=2):
-        cell = ws.cell(r, c, v)
+        cell = ws.cell(r, c, clean_cell(v))
         cell.alignment = Alignment(vertical="top", horizontal="center" if c < 9 else "left", wrap_text=True)
     for c in range(1, 10):
         ws.cell(r, c).border = border

@@ -341,7 +341,8 @@ def _date_outcome(rules: Remarks, t: TrainView) -> Optional[Tuple[str, str]]:
     if rules.not_dates:
         days = [_resolve(x, a) for x in rules.not_dates]
         shown = ", ".join(f"{d:%d/%m}" for d in days if d)
-        if a and b and a == b and any(d == a for d in days):
+        # a date without a year is that day and month in whichever year the train runs
+        if a and b and a == b and any(x[:2] == (a.day, a.month) and x[2] in (None, a.year) for x in rules.not_dates):
             return EXEMPT, f"Not on {shown}: the train only runs {a:%d/%m/%Y}"
         return CHECK, f"Not on {shown} - the clash stands on the other dates"
     return None

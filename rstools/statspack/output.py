@@ -12,6 +12,7 @@ from rstools.branding import APP_NAME
 from rstools.docexport import Section, ext_for, write_document
 
 from .compare import Diff, headers_of, write_differences
+from .model import round_half_up
 from .stats import Clock, Dur, Table
 from .xlsxw import HIGHLIGHT, UNKNOWN, Workbook, _is_measure, fmt_clock, fmt_dur, render_report, render_table
 
@@ -45,8 +46,8 @@ def _show(v, unknown: bool) -> str:
         return fmt_clock(v)
     if isinstance(v, Dur):
         return fmt_dur(v)
-    if isinstance(v, float):
-        return f"{v:,.2f}"
+    if isinstance(v, float):                        # halves up, as the workbook shows them (Excel)
+        return f"{round_half_up(v, 2):,.2f}"
     if isinstance(v, _dt.date):
         return f"{v:%d/%m/%Y}"
     return str(v)

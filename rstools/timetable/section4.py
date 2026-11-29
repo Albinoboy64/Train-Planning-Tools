@@ -134,9 +134,10 @@ def _days(code: str) -> List[int]:
 MAX_WINDOW = 4 * 1440                  # a possession window longer than this is not read as one (minutes)
 
 
-def parse_windows(text: str, skipped: Optional[List[str]] = None) -> List[Window]:
+def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None) -> List[Window]:
     """Every '0140 T-F to 0350 T-F' in a cell as windows (one per day: Tue, Wed, Thu, Fri). A window that runs
-    into the next week and would be longer than MAX_WINDOW is left out and its text added to `skipped`."""
+    into the next week and would be longer than MAX_WINDOW is left out and its text added to `skipped`; one
+    within the week that is longer than MAX_WINDOW is kept, and its text added to `long` to be checked."""
     out = []
     for m in _WINDOW.finditer(text):
         h1, m1, d1, h2, m2, d2 = m.groups()
@@ -157,6 +158,8 @@ def parse_windows(text: str, skipped: Optional[List[str]] = None) -> List[Window
                     if skipped is not None:
                         skipped.append(f"{h1}{m1} {DAY_SHORT[x]} to {h2}{m2} {DAY_SHORT[y]}")
                     continue
+            elif y != x and end - start > MAX_WINDOW and long is not None:
+                long.append(f"{h1}{m1} {DAY_SHORT[x]} to {h2}{m2} {DAY_SHORT[y]}")
             out.append(Window(start, end, f"{h1}{m1} {DAY_SHORT[x]} to {h2}{m2} {DAY_SHORT[y]}"))
     return out
 
@@ -313,7 +316,8 @@ def _read_pdf(path: str, st: Statement):
                     if not covered:
                         continue
                     skipped: List[str] = []
-                    for windows, blocked in _segments_of(text, skipped):
+                    long: List[str] = []
+                    for windows, blocked in _segments_of(text, skipped, long):
                         line_of_route = known.get(number.split(".")[0].lstrip("0"), route)
                         st.possessions.append(Possession(line_of_route, section, number, ends, night, covered, windows,
                                                          blocked, remarks, f"{os.path.basename(path)} p{pno + 1}",
@@ -323,6 +327,10 @@ def _read_pdf(path: str, st: Statement):
                         st.warnings.append(f"Section {number} ({os.path.basename(path)} p{pno + 1}): the possession "
                                            f"window '{w}' is longer than {MAX_WINDOW // 1440} days and was not "
                                            "checked.")
+                    for w in long:
+                        st.warnings.append(f"Section {number} ({os.path.basename(path)} p{pno + 1}): the possession "
+                                           f"window '{w}' is longer than {MAX_WINDOW // 1440} days. It was "
+                                           "checked as read: make sure it is right.")
         try:
             _read_notes(pdf, path, boxes, st)
         except Exception as exc:                    # the notes are extra: never lose the possessions over them
@@ -445,14 +453,15 @@ def _by_number(titles: Sequence[Tuple[str, str]], known: Dict[str, str]):
             known[code.lstrip("0")] = title
 
 
-def _segments_of(text: str, skipped: Optional[List[str]] = None) -> List[Tuple[List[Window], str]]:
+def _segments_of(text: str, skipped: Optional[List[str]] = None,
+                 long: Optional[List[str]] = None) -> List[Tuple[List[Window], str]]:
     """A cell can hold several possessions, each a window (or a run of windows) then what it blocks:
     '2350 Sat to 0750 Sun Fast Lines BLOCKED or 0150 Sun to 0750 Sun Slow Lines BLOCKED'."""
     found = list(_WINDOW.finditer(text))
     out: List[Tuple[List[Window], str]] = []
     pending: List[Window] = []
     for i, m in enumerate(found):
-        pending += parse_windows(m.group(0), skipped)
+        pending += parse_windows(m.group(0), skipped, long)
         after = text[m.end():found[i + 1].start() if i + 1 < len(found) else len(text)]
         after = " ".join(re.sub(r"^\s*(or|and|/)\s+|\s+(or|and)\s*$", " ", after, flags=re.I).split())
         if after.strip(" ,;/") or i + 1 == len(found):      # its own blocked text: one possession

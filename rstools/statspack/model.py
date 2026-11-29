@@ -32,6 +32,22 @@ def service_type(headcode: str) -> str:
     return "Empty" if is_empty_headcode(headcode) else "In Service"
 
 
+
+def round_half_up(value: float, places: int = 2) -> float:
+    """`value` rounded to `places` decimals with halves going up (1/8 -> 0.13), as Excel shows it. Python's
+    round() goes to the even digit and works on the binary value, so 0.125 would give 0.12."""
+    from decimal import ROUND_HALF_UP, Decimal
+    return float(Decimal(repr(value)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))
+
+
+def wheel_time(legs, dep: int, arr: int) -> int:
+    """Wheel-turning time of a move or train part: its legs' running times without the dwell at intermediate
+    stops, plus any part of it not in the XML (all of it when the train is not in the XML). The Formation and the
+    Unit / Vehicle tabs both use this, so their totals agree."""
+    if legs:
+        return (sum(leg.arr - leg.dep for leg in legs) + max(0, arr - legs[-1].arr) + max(0, legs[0].dep - dep))
+    return arr - dep
+
 @dataclass
 class Move:
     """One unit diagram's working of (part of) a train."""
@@ -53,11 +69,7 @@ class Move:
         self.stype = service_type(self.headcode)
         # wheel-turning time: leg running times without dwell at intermediate stops, plus any part
         # of the move not in the XML (the whole move when the train is not in the XML)
-        if self.legs:
-            self.wheel = (sum(leg.arr - leg.dep for leg in self.legs) + max(0, self.arr - self.legs[-1].arr)
-                          + max(0, self.legs[0].dep - self.dep))
-        else:
-            self.wheel = self.arr - self.dep
+        self.wheel = wheel_time(self.legs, self.dep, self.arr)
 
 
 @dataclass
@@ -336,7 +348,7 @@ def _resolve_formations(all_diags: Dict[str, Diagram], trent: TrentData, fleet: 
                     cands = by_num.get(num, [])
                     if len(cands) > 1:
                         cands = ([c for c in cands if (c.key, m.headcode, m.dep) in works] or cands)
-                        cands.sort(key=lambda c: c.depot != d.depot)
+                        cands = sorted(cands, key=lambda c: c.depot != d.depot)    # never reorder by_num's list
                     if cands:
                         key = cands[0].key
                     elif num in elsewhere:

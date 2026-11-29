@@ -509,6 +509,16 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 ## Version history
 
+**3.42.16** - Stats Pack figures corrected
+* **Washes by Unit**: days a unit stands in a siding before a wash day now count, so a unit unwashed on Monday, stabled Tuesday to Thursday and washed on Friday shows 4 days without a wash (it showed 1, and units overdue a wash could show *OK*).
+* **Comparing two stats packs** now compares every Thursday tab: *ThO Vehicle Mileage by Service Code* and *ThO Vehicle Counts at Stops by Peak* were skipped without a word. A unit or capacity report only in the original pack is now listed, with its rows *only in the original*.
+* **Calling Pattern** tabs count a headcode each time it runs in a day, so their totals agree with *Service Miles*.
+* **Wheel Turning Time by Formation** now counts the part of a move outside the XML, as the Unit and Vehicle tabs do.
+* **Averages round halves up** (1/8 is 0.13, not 0.12), the same in the workbook, PDF and Word.
+* **Capacity**: with standing room only, a train's largest (or, station to station, smallest) formation is chosen by standing room, not by seats.
+* The CET note says *more than* 3 days, the rule it applies. Only a diesel Power Type (D, DMU, DEMU) puts a fleet in the Fuel Check.
+* **Timing Tools**: a blank public time at a CIF train's origin or destination is a working-only call; a single-day train is exempt from a remark's yearless *Not* date in any year; another operator's timetable is checked against that operator's trains; a Section 4 window of more than four days within one week is kept and named in the warnings.
+
 **3.42.15** - Timing Tools report more of the real differences
 * **Section 4 and TPR comparisons** now report half-minute changes (`2` to `2½`), signed margins (`+1`), changed clock-time ranges (`23.30-06.00` to `23.45-06.00`, `2030-0600` to `2045-0600`) and numbers that run together or apart (`Platform 1, 2` to `Platform 12`). Real dates and year spans (`2026/27`) are still ignored. Expect more items marked *changed*.
 * **Section 4 remark dates without a year** are tried in every year the train runs, so a January-only possession is no longer marked *Exempt* for a train that starts in December. A time in a remark (`Not before 23.30`) is no longer read as a date.

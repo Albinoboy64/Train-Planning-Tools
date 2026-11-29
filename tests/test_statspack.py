@@ -1362,3 +1362,145 @@ def test_377q_rows_are_electric_units():
         F._upgrade(path)
         got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(open(path, encoding="utf-8-sig"))}
         assert (got["3 377Q"], got["4 377Q"], got["5 377Q"]) == ("EMU", "EMU", "AC")
+
+
+# --------------------------------------------------------------------------- #
+# audit Batch 2 (AUDIT.md): Stats Pack correctness
+# --------------------------------------------------------------------------- #
+def test_wash_gap_counts_stabled_days_before_a_wash_day():
+    """TEST-15 (HIGH-05): Monday unwashed, stabled Tuesday to Thursday, washed Friday is 4 days without a wash."""
+    from rstools.statspack.units import DayDiagram, UnitWeek, over_wash_limit
+
+    def day(d, washes):
+        return DayDiagram(d, f"SX{d}", "377/4", "BRGHTN", 300, "BRGHTN", 1400, washes, 0, 0)
+
+    unit = UnitWeek([day(0, 0), day(4, 1)])
+    assert unit.wash_gap == 4 and over_wash_limit([unit]) == [unit]
+    assert UnitWeek([day(0, 1), day(1, 0), day(2, 1)]).wash_gap == 1
+
+
+def test_every_day_tab_name_is_read_back_after_it_is_saved():
+    """MED-13 / TEST-17 (ThO pack): every day's copy of every tab, as saved (31 characters, no trailing space), is
+    recognised when two packs are compared, the ThO tabs whose cut name ended in a space included."""
+    from rstools.days import DAYS
+    from rstools.fsutil import sheet_title
+    from rstools.statspack.compare import _base_name
+    from rstools.statspack.stats import TAB_ORDER, day_tab
+    for code in DAYS:
+        for name in TAB_ORDER:
+            saved = sheet_title(day_tab(code, name))
+            assert saved == day_tab(code, name) and _base_name(saved) == name, (code, name)
+    assert day_tab("ThO", "Vehicle Counts at Stops by Peak") == "ThO Vehicle Counts at Stops by"
+    assert day_tab("ThO", "Vehicle Mileage by Service Code") == "ThO Vehicle Mileage by Service"
+
+
+def test_calling_pattern_counts_every_run_of_a_headcode():
+    """MED-14 / TEST-17: a headcode that runs twice in a day is counted twice, as in Service Miles."""
+    from types import SimpleNamespace
+    from rstools.statspack.model import Diagram, Move, _build_trains
+    from rstools.statspack.stats import calling_patterns
+    d = Diagram("SL", "101", "377/4", "", 4, None)
+    d.moves = [Move("1A01", "VIC", "BTN", 6 * 3600, 7 * 3600, None, None, 50.0, ("SL101",), []),
+               Move("1A01", "VIC", "BTN", 19 * 3600, 20 * 3600, None, None, 50.0, ("SL101",), [])]
+    trains = _build_trains([d])
+    assert len(trains) == 2
+    tabs = calling_patterns(SimpleNamespace(trains=trains, diagrams=[d]))
+    for t in tabs:
+        assert [r.cells[:6] for r in t.rows] == [["VIC", "BTN", "", 2, 0, 2]]
+
+
+def test_wheel_turning_time_is_the_same_on_the_formation_and_unit_tabs():
+    """LOW-54: the part of a move outside the XML legs counts on the Formation tab as it does on the Unit tab."""
+    from types import SimpleNamespace
+    from rstools.statspack.attune import Leg
+    from rstools.statspack.model import Diagram, Move, Part, wheel_time
+    from rstools.statspack.stats import formation_tabs, unit_tabs
+    legs = [Leg("A", 6 * 3600 + 300, "B", 6 * 3600 + 1500, None, None, True, True, "", "")]
+    assert wheel_time(legs, 6 * 3600, 6 * 3600 + 1800) == 1800 and wheel_time([], 0, 600) == 600
+    d = Diagram("SL", "101", "377/4", "", 4, None)
+    d.moves = [Move("1A01", "A", "B", 6 * 3600, 6 * 3600 + 1800, None, None, 10.0, ("SL101",), legs)]
+    model = SimpleNamespace(all_diagrams={"SL101": d}, diagrams=[d])
+    part = Part("1A01", "A", "B", 6 * 3600, 6 * 3600 + 1800, None, None, 10.0, ("SL101",), legs)
+    form = {t.name: t for t in formation_tabs(model, [(None, part)])}["Wheel Turning Time by Formation"]
+    unit = {t.name: t for t in unit_tabs(model)}["Wheel Turning Time by Unit"]
+    assert d.moves[0].wheel == 1800
+    from rstools.statspack.stats import Dur
+    durs = lambda t: [c for c in t.rows[0].cells if isinstance(c, Dur)]
+    assert durs(form) and durs(form) == durs(unit)                  # 30 minutes on both, not 20 on the Formation tab
+
+
+def test_a_report_only_in_the_original_pack_is_compared():
+    """LOW-55: a unit or capacity report that only the original has is listed, every row 'only in original'."""
+    from rstools.statspack.report_compare import compare_reports
+    from rstools.statspack.units import Report
+    old = [Report("Next-Day Checks", "t", ["Day", "Diagram", "Fleet", "Check", "Detail"], [["MO", "SX1", "377/4",
+                                                                                            "x", "y"]])]
+    out = compare_reports(old, [], "a", "b")
+    names = [r.name for r in out]
+    assert "Next-Day Checks" in names
+    summary = {r[0]: r for r in out[0].rows}
+    assert summary["Next-Day Checks"][3] == 1                     # one row only in the original
+
+
+def test_averages_round_halves_up_everywhere():
+    """LOW-58: 1/8 is 0.13 (not 0.12) in the workbook, and the PDF / Word text shows the same."""
+    from rstools.statspack.model import round_half_up
+    from rstools.statspack.output import _show
+    from rstools.statspack.units import _fleet_row
+    assert round_half_up(1 / 8) == 0.13 and round_half_up(0.125) == 0.13 and round_half_up(2.675) == 2.68
+    assert round_half_up(0.25, 1) == 0.3 and round_half_up(-0.125) == -0.13
+    assert _fleet_row("377/4", [8, 1, 0, 0, 0, 0], "washes")[4] == 0.13
+    assert _show(2.675, False) == "2.68"
+
+
+def test_resolving_formations_leaves_the_shared_diagram_lists_in_order():
+    """LOW-62: choosing a diagram by depot never reorders the shared list of diagrams with that number, so the
+    next look-up (from a third depot) gets the same answer whatever was looked up first."""
+    from types import SimpleNamespace
+    from rstools.statspack.model import Diagram, Move, _resolve_formations
+
+    def run(first_su):
+        bi, su = Diagram("BI", "164", "377/4", "", 4, None), Diagram("SU", "164", "377/3", "", 3, None)
+        a, z = Diagram("SU", "1", "377/3", "", 3, None), Diagram("ZZ", "2", "377/3", "", 3, None)
+        a.moves = [Move("1A01", "X", "Y", 100, 200, None, None, 1.0, ("164",), [])]
+        z.moves = [Move("1A02", "X", "Y", 300, 400, None, None, 1.0, ("164",), [])]
+        order = [a, z] if first_su else [z, a]
+        diags = {d.key: d for d in [bi, su] + order}
+        _resolve_formations(diags, SimpleNamespace(diagrams=[]), SimpleNamespace(get=lambda f: None))
+        return a.moves[0].formation, z.moves[0].formation
+
+    assert run(True)[1] == run(False)[1] == (Diagram("BI", "164", "377/4", "", 4, None).key,)
+    assert run(True)[0] == (Diagram("SU", "164", "377/3", "", 3, None).key,)
+
+
+def test_standing_only_capacity_chooses_the_formation_by_standing_room(monkeypatch):
+    """LOW-64: with standing room only, the train's largest formation is the one with the most standing room."""
+    from types import SimpleNamespace
+    from rstools.statspack import seats as S
+    small_seats_big_stand = S.Capacity(units=1, standard=100, standing=300)
+    big_seats_small_stand = S.Capacity(units=1, standard=200, standing=50)
+    caps = {"p1": (small_seats_big_stand, "A"), "p2": (big_seats_small_stand, "B")}
+    parts = [SimpleNamespace(name="p1", formation=()), SimpleNamespace(name="p2", formation=())]
+    tr = SimpleNamespace(stype="In Service", parts=parts, headcode="1A01", dep=0)
+    monkeypatch.setattr(S, "calls", lambda t: [SimpleNamespace(part=p) for p in parts])
+    monkeypatch.setattr(S, "capacity", lambda part, model, fleet: caps[part.name])
+    matcher = SimpleNamespace(matches=lambda *a: True, group=SimpleNamespace(kind="group"), on_route=lambda c: True)
+    model = SimpleNamespace(trains=[tr], all_diagrams={}, day=0)
+    stand = S.seats_for_day(model, None, matcher, None, set(), seating=False, standing=True)
+    seat = S.seats_for_day(model, None, matcher, None, set())
+    assert stand[0].formation == "A" and seat[0].formation == "B"
+
+
+def test_cet_note_says_more_than_the_limit():
+    """LOW-65: the CET note says 'more than 3 days', the rule it states."""
+    from rstools.statspack.units import CET_LIMIT, DayDiagram, UnitWeek, wash_cet_reports
+    u = UnitWeek([DayDiagram(0, "SX0", "377/4", "A", 300, "A", 1400, 0, 1, 0, passenger=True)])
+    (rep,) = [r for r in wash_cet_reports([u], {0: u.diagrams}, "week", ("cets",)) if r.name == "CETs by Unit"]
+    assert f"more than {CET_LIMIT} days in service without a CET" in rep.note
+
+
+def test_fuel_check_matches_diesel_power_types_exactly():
+    """LOW-57 (engine part): only a diesel Power Type (D, DMU, DEMU) makes a fleet diesel, not any type that
+    starts with 'D'."""
+    from rstools.statspack.engine import DIESEL_POWER
+    assert {"D", "DMU", "DEMU"} <= DIESEL_POWER and "DUAL" not in DIESEL_POWER and "DC" not in DIESEL_POWER

@@ -329,3 +329,15 @@ def test_cif_public_time_0000_means_no_public_time(tmp_path):
                                                 (8 * 3600, None)]
     assert all(c.arr_pub is None and c.dep_pub is None for c in calls)
     assert not any(c.passenger for c in calls) and all(c.stops for c in calls)
+
+
+def test_cif_blank_public_time_at_origin_or_destination_is_not_a_passenger_call(tmp_path):
+    """Batch 1 follow-up to HIGH-01: a blank public time on LO / LT is also "no public time"."""
+    from others_fixture import _rec, make_cif
+    from rstools.timetable.cif import read_plan
+    sched = [_rec("BSNY20002261213270515" + "1111100" + " POO" + "2T51"),
+             _rec("BX" + "    " + "     " + "SE"),
+             _rec("LO" + "BROMLYS ".ljust(8) + "0700 " + "    " + "1  "),
+             _rec("LT" + "VICTRIC ".ljust(8) + "0800 " + "0800" + "3  ")]
+    calls = read_plan(make_cif(str(tmp_path / "b.cif"), [sched])).trains["2T51"][0].calls
+    assert [c.passenger for c in calls] == [False, True]

@@ -21,7 +21,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.days import DAY_NAMES
 from .fleet import FleetTable, user_fleet_path
-from .model import DayModel, Part, TrainRun
+from .model import DayModel, Part, TrainRun, round_half_up
 from .units import Report
 from rstools.naming import plural
 
@@ -526,7 +526,12 @@ class TrainSeats:
 
 
 def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: Optional[Window],
-                  window_tips: Set[str]) -> List[TrainSeats]:
+                  window_tips: Set[str], seating: bool = True, standing: bool = False) -> List[TrainSeats]:
+    """Each matching train's formation and capacity. Where a train has several formations, the smallest (on a
+    journey) or largest (over the day) is chosen by the figure the report shows (hour_figure): seats, standing
+    room or both."""
+    def figure(x):
+        return hour_figure(x[0], seating, standing)
     out = []
     for tr in model.trains:
         if tr.stype != "In Service":
@@ -542,7 +547,7 @@ def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: 
                 continue
             # the smallest formation between the two stations limits the seats for the journey
             parts = list({id(c.part): c.part for c in cs[i:j]}.values())
-            cap, form = min((capacity(p, model, fleet) for p in parts), key=lambda x: x[0].seats)
+            cap, form = min((capacity(p, model, fleet) for p in parts), key=figure)
             out.append(TrainSeats(model.day, tr, form, cap, dep, True))
             continue
         if window is not None:
@@ -561,7 +566,7 @@ def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: 
         # the whole day: the train's largest formation while it is on the route
         parts = [c.part for c in cs if matcher.on_route(c)] or tr.parts
         unique = list({id(p): p for p in parts}.values())
-        cap, form = max((capacity(p, model, fleet) for p in unique), key=lambda x: x[0].seats)
+        cap, form = max((capacity(p, model, fleet) for p in unique), key=figure)
         out.append(TrainSeats(model.day, tr, form, cap, tr.dep, None))
     out.sort(key=lambda s: (s.day, (s.at_time or 0) % DAY_SECONDS if window else s.train.dep, s.train.headcode))
     return out
@@ -594,8 +599,8 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
             tot.add(per_day[d])
         n = sum(trains_per_day.values())
         rows.append(["Week total", n] + pick(tot.figures()))
-        rows.append(["Average per day", round(n / len(days), 1)] + [round(v / len(days), 1)
-                                                                     for v in pick(tot.figures())])
+        rows.append(["Average per day", round_half_up(n / len(days), 1)] + [round_half_up(v / len(days), 1)
+                                                                            for v in pick(tot.figures())])
         kinds += ["total", "total"]
     summary = Report("Capacity Summary", f"Capacity ({', '.join(n.lower() for n in names_shown[2:])}) - {where}",
                      ["Day", "Trains"] + names_shown, rows, kinds,
@@ -703,7 +708,7 @@ def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, windo
             raise SeatsError(f"'{window.station}' is not a station in the XML.")
     found: List[TrainSeats] = []
     for m in models:
-        day = seats_for_day(m, fleet, matcher, window, window_tips)
+        day = seats_for_day(m, fleet, matcher, window, window_tips, seating, standing)
         log(f"{DAY_NAMES[m.day]}: {plural(len(day), 'train')}, {sum(s.cap.seats for s in day):,} seats")
         found += day
     if stations.missing:

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import safexml
-from .stats import Clock, Dur, Row, Table, TAB_ORDER
+from .stats import Clock, Dur, Row, Table, TAB_ORDER, day_tab
 from .xlsxw import HIGHLIGHT, LAYOUT, Workbook, nowrap, font_size, fit_columns, fmt_dur
 
 # columns identifying a row in each tab (0-based, before any Day column)
@@ -555,7 +555,7 @@ def _base_name(sheet: str) -> Optional[str]:
         return sheet
     for name in TAB_ORDER:
         for code in ("MO", "TO", "WO", "ThO", "FO", "SO", "Su"):
-            if sheet == f"{code} {name}"[:31]:
+            if sheet.rstrip() == day_tab(code, name):
                 return name
     return None
 
