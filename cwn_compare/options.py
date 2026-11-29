@@ -84,6 +84,9 @@ class Options:
     live_list_hidden: bool = False   # Live View: the train list hidden (details only)
     live_mode: str = ""              # Live View: the task last used ('' = the first)
     live_folder: str = ""            # Live View: the folder files were last chosen from
+    live_route: bool = False         # Live View: the selected train's planned route shown below the details
+    live_route_live: bool = False    # ... its position followed in real time (the computer's clock)
+    live_route_xml: str = ""         # ... the Attune XML read for it when the task compared has none
     trackmap_xml: str = ""           # Track map view: the Attune XML last shown
     trackmap_place: str = ""         # ... the station or siding
     trackmap_show: Dict[str, bool] = field(default_factory=dict)     # ... what is written beside each train

@@ -1,0 +1,203 @@
+"""A train's planned route from an Attune XML: its timing points, junctions, lines and units, where it is at any
+time by the plan, following it on the track map view, and the Live View's route pane and right-click menu
+(synthetic XML only - real plans are never committed)."""
+import os
+import sys
+import time
+from datetime import datetime
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import test_berthing as tb  # noqa: E402
+from rstools.trackmap import route as R  # noqa: E402
+
+LOCS = ('<location tiploc="PRSTPRK" longDesc="Preston Park"/><location tiploc="WNDMLBJ" longDesc="Windmill '
+        'Bridge Jn"/><location tiploc="VIC" longDesc="London Victoria"/>')
+
+
+def _train(tid, key, days, legs):
+    """legs: (origin, dep, dest, arr, depPlat, arrPlat, passes at dest)"""
+    body = ""
+    for o, d, t, a, dp, ap, passes in legs:
+        stop = ' arrStopType="P"' if passes else ""
+        body += (f'<leg origin="{o}" dep="{d}" dest="{t}" arr="{a}" depPlat="{dp}" arrPlat="{ap}" depLine="FL" '
+                 f'arrPath="SL"{stop}/>')
+    return f'<train id="{tid}" trainKey="{key}" daysRun="{days}" planType="L">{body}</train>'
+
+
+def _plan(tmp_path):
+    trains = [_train("1A23XX", "9", tb.WEEKDAYS, [("BRGHTN", "06:00:00", "PRSTPRK", "06:04:00", "1", "", False),
+                                                  ("PRSTPRK", "06:05:00", "WNDMLBJ", "06:40:00", "", "", True),
+                                                  ("WNDMLBJ", "06:40:00", "VIC", "06:55:00", "", "7", False)]),
+              _train("1A23XX", "10", "NNNNNNNYN", [("BRGHTN", "09:00:00", "VIC", "10:00:00", "2", "8", False)]),
+              _train("2N99XX", "11", tb.WEEKDAYS, [("VIC", "23:30:00", "BRGHTN", "00:40:00", "3", "4", False)])]
+    diagrams = [tb.diagram("19", "377/4", [("BRGHTN", "06:00:00", "VIC", "06:55:00", "1A23XX", "9", ["19", "20"])],
+                           "x", days=tb.WEEKDAYS)]
+    path = tmp_path / "route.xml"
+    path.write_text(tb.xml(trains, diagrams).replace("</locationList>", LOCS + "</locationList>"))
+    return str(path)
+
+
+def test_a_train_is_read_with_every_timing_point_its_junctions_lines_and_units(tmp_path):
+    xml = _plan(tmp_path)
+    r = R.routes_for(xml, "1A23", 0)
+    assert len(r) == 1                                   # the Saturday version left out on a Monday
+    r = r[0]
+    assert r.label() == "1A23 06:00 Brighton - London Victoria (Mon-Fri)"
+    assert r.units == ["BI19", "BI20"] and r.fleets == ["377/4"]
+    assert [p.name for p in r.points] == ["Brighton", "Preston Park", "Windmill Bridge Jn", "London Victoria"]
+    jn = r.points[2]
+    assert jn.junction and not jn.stops and [p.name for p in r.junctions()] == ["Windmill Bridge Jn"]
+    assert r.points[0].plat == "1" and r.points[-1].plat == "7"
+    assert r.points[0].line == "FL" and r.points[1].path == "SL"
+
+
+def test_where_the_train_is_by_the_plan_at_any_time(tmp_path):
+    r = R.routes_for(_plan(tmp_path), "1A23", 0)[0]
+    six = 6 * 3600
+    assert r.where(six - 60).state == "before" and "leaves Brighton at 06:00" in r.describe(six - 60)
+    w = r.where(six + 120)
+    assert (w.state, w.index, w.next, round(w.frac, 2)) == ("moving", 0, 1, 0.5)
+    assert r.where(six + 270).state == "at" and r.describe(six + 270).startswith("At Preston Park")
+    text = r.describe(six + 20 * 60)                     # past the junction's timing point it heads for
+    assert "Windmill Bridge Jn (pass 06:40)" in text and "next stop London Victoria at 06:55" in text
+    assert r.stop_at(six + 20 * 60) == (3, "next")       # the map shows where it is heading
+    assert r.where(7 * 3600).state == "after" and r.describe(7 * 3600).startswith("Finished")
+    assert R.follow_target(_plan(tmp_path), r, six - 60)[0] == "Brighton"
+
+
+def test_the_version_meant_and_the_one_running_now(tmp_path):
+    xml = _plan(tmp_path)
+    both = R.routes_for(xml, "1A23", None, near=9 * 3600)
+    assert [x.key for x in both] == ["10", "9"]          # the one starting nearest the time first
+    night = R.routes_for(xml, "2N99", 1)
+    got, t = R.running_now(night, 1, 600)                # Tuesday 00:10: Monday's train, past 24:00
+    assert got is not None and got.key == "11" and t == 600 + R.DAY
+    assert "Between London Victoria" in got.describe(t)
+    assert [r.headcode for r in R.trains_on(xml, 0)] == ["1A23", "2N99"]
+
+
+def test_live_view_items_name_their_train_and_the_plan_clock():
+    assert R.item_hint("1A23 SX", "pair|1A23|SX|06:12") == ("1A23", {0, 1, 2, 3, 4}, 6 * 3600 + 720)
+    assert R.item_hint("Brighton P1", "Sheet|berth") == ("", None, None)
+    assert R.headcode_in("5H73BV") == "5H73" and R.headcode_in("BI19") == ""
+    assert R.now_on_plan(datetime(2026, 11, 30, 8, 0)) == (0, 8 * 3600)          # Monday morning
+    assert R.now_on_plan(datetime(2026, 12, 1, 1, 0)) == (0, 25 * 3600)          # Tuesday 01:00: still Monday's
+    assert R.is_junction("Windmill Bridge Jn") and R.is_junction("Clapham Junction") and not R.is_junction("Jnr")
+
+
+def test_a_file_that_is_not_a_plan_is_refused_plainly(tmp_path):
+    bad = tmp_path / "bad.xml"
+    bad.write_text('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "boom">]><x>&e;</x>')
+    with pytest.raises(R.RouteError):
+        R.read_plan(str(bad))
+    with pytest.raises(R.RouteError):
+        R.plan_of(str(tmp_path / "missing.xml"))
+
+
+def _wait(root, done, tries=300):
+    for _i in range(tries):
+        root.update()
+        if done():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    from types import SimpleNamespace
+    import test_trackmap as tt
+    from rstools.trackmap.pdfmap import import_map
+    from rstools.trackmap.window import TrackMapWindow
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    trains, diagrams = tb.base_plan()
+    (tmp_path / "plan.xml").write_text(tb.xml(trains, diagrams))
+    tt.make_map(str(tmp_path / "map.pdf"))
+    import_map(str(tmp_path / "map.pdf"))
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.opts = SimpleNamespace(trackmap_xml="", trackmap_place="", trackmap_show={}, save=lambda: None)
+        import rstools.trackmap.window as w
+        warned = []
+        monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: warned.append(a))
+        monkeypatch.setattr(w.messagebox, "showinfo", lambda *a, **k: warned.append(a))
+        win = TrackMapWindow(root)
+        xml = str(tmp_path / "plan.xml")
+        win.show_train(xml, "1U04", 0, None, follow=True)          # from the Live View: follow 1U04 (05:22 out)
+        assert _wait(root, lambda: win.view is not None and win._follow is not None), (win.status.cget("text"),
+                                                                                       warned)
+        assert win.place_var.get() == "Brighton" and win.t == 5 * 3600 + 21 * 60
+        assert win._picked is not None
+        assert any(s.leaves_as == "1U04BS" for s in win._scene.trains[win._picked].stands)
+        assert "Following 1U04" in win.follow_lbl.cget("text")
+        assert any(lab.startswith("1U04 05:22") for lab in win.follow_box.cget("values")) or _wait(
+            root, lambda: any(lab.startswith("1U04 05:22") for lab in win.follow_box.cget("values")))
+        win._set(5 * 3600 + 40 * 60)                                # on its way: the map moves on to Victoria
+        assert win._follow_place == "VIC" and win.place_var.get() == "VIC"
+        assert "Between Brighton" in win.follow_lbl.cget("text")
+        win._manual_show()                                          # a place picked by hand: following stops
+        assert win._follow is None
+        monkeypatch.setattr(R, "now_on_plan", lambda: (2, 8 * 3600))    # a fixed clock: Wednesday 08:00
+        win.live_var.set(True)                                      # real time: today's day and the clock
+        win._live_toggled()
+        assert win.day_var.get() == "Wednesday" and win.t == 8 * 3600
+        win._step(1)                                                # stepping by hand leaves real time
+        assert not win.live_var.get() and win._live_job is None
+        win._close()
+    finally:
+        root.destroy()
+
+
+def test_live_view_right_click_and_route_pane(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    try:
+        import cwn_compare.gui as g
+        app = g.App()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        from rstools.live.model import CHANGED, LiveItem, LiveResult, LiveRow
+        live = app.live_tab
+        live.mode_box.show("cwn")                       # a task without an XML: the one chosen for routes is read
+        live._task_picked()
+        app.opts.live_route_xml = _plan(tmp_path)
+        res = LiveResult("t", ["Field", "a", "b"],
+                         [LiveItem("pair|1A23|SX|06:00", "g", "1A23 SX", CHANGED, "Time changed",
+                                   [LiveRow(["Time", "0600", "0602"], CHANGED)], ["Dep 0600 -> 0602"]),
+                          LiveItem("pair|berth", "g", "Brighton P1", CHANGED, "Berth changed")])
+        live._loaded("cwn", res, False, {}, None)
+        shown = []
+        monkeypatch.setattr(tk.Menu, "tk_popup",
+                            lambda self, *_a: shown.append([(self.entrycget(i, "label"), self.entrycget(i, "state"))
+                                                            for i in range(self.index("end") + 1)
+                                                            if self.type(i) == "command"]))
+        live.listv.selection_set("pair|1A23|SX|06:00")
+        live._list_menu(None)
+        items = dict(shown[-1])
+        assert items["Show 1A23's planned route"] == "normal" and items["Follow 1A23 on the track map"] == "normal"
+        live._show_route()                                    # the route pane opens with the train's journey
+        pane = live.route_pane
+        assert live.route_var.get() and pane.winfo_manager() == "pack"
+        assert _wait(app, lambda: pane.route is not None), pane.status.cget("text")
+        assert len(pane.table.get_children()) == 4 and "Windmill Bridge Jn" in pane.status.cget("text")
+        pane._at(6 * 3600 + 120)                              # between Brighton and Preston Park
+        assert "now" in pane.table.item("0", "tags") and pane.strip.find_all()
+        live._copy("=cmd|x")
+        assert app.clipboard_get() == "=cmd|x"
+        live.listv.selection_set("pair|berth")
+        live._list_menu(None)
+        assert dict(shown[-1])["Show this row's planned route"] == "disabled"
+        assert _wait(app, lambda: "not a train" in pane.status.cget("text"))
+        live.route_var.set(False)
+        live._route_toggled()
+        assert not pane.winfo_manager()
+    finally:
+        app.destroy()

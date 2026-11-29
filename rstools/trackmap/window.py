@@ -86,6 +86,12 @@ class TrackMapWindow(tk.Toplevel):
         self._alltext = None
         self._labels: tuple = (None, [], [])        # (page, all text), names shown, signal / points numbers
         self._outdated: List[str] = []              # kept maps an older version read (drop their PDFs again)
+        self._follow = None                         # the train followed through its journey (route.Route) ...
+        self._follow_place = ""                     # ... and the place last shown for it
+        self._want: Optional[str] = None            # once the next picture is in: the train to pick there
+        self._routes: list = []                     # the day's trains, for the follow box (route.Route)
+        self._live_job = None
+        self.live_var = tk.BooleanVar(value=False)  # Real time: the day and time follow the clock
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self._fonts: Dict[int, tkfont.Font] = {}
@@ -127,10 +133,10 @@ class TrackMapWindow(tk.Toplevel):
         self.place_var = tk.StringVar()
         self.place_box = ttk.Combobox(top, textvariable=self.place_var, width=30)
         self.place_box.grid(row=1, column=1, sticky="w", padx=4, pady=(6, 0))
-        self.place_box.bind("<<ComboboxSelected>>", lambda _e: self._show())
-        self.place_box.bind("<Return>", lambda _e: self._show(), add="+")
+        self.place_box.bind("<<ComboboxSelected>>", lambda _e: self._manual_show())
+        self.place_box.bind("<Return>", lambda _e: self._manual_show(), add="+")
         from rstools.autocomplete import Suggest
-        Suggest(self.place_box, lambda: self._places, on_pick=lambda _n: self._show())
+        Suggest(self.place_box, lambda: self._places, on_pick=lambda _n: self._manual_show())
         ttk.Label(top, text="Page:").grid(row=1, column=2, sticky="e", pady=(6, 0))
         self.page_var = tk.StringVar()
         self.page_box = ttk.Combobox(top, textvariable=self.page_var, state="readonly", width=44)
@@ -168,6 +174,24 @@ class TrackMapWindow(tk.Toplevel):
         self.slider.grid(row=0, column=5, sticky="we", padx=6)
         self.slider.set(self.t)
         self.bar.columnconfigure(5, weight=1)
+        ttk.Checkbutton(self.bar, text="Real time", variable=self.live_var, command=self._live_toggled).grid(
+            row=0, column=6, padx=(6, 0))
+
+        fol = ttk.Frame(self, padding=(10, 0, 10, 4))
+        fol.pack(fill="x")
+        ttk.Label(fol, text="Follow a train:").pack(side="left")
+        self.follow_var = tk.StringVar()
+        self.follow_box = ttk.Combobox(fol, textvariable=self.follow_var, width=46)
+        self.follow_box.pack(side="left", padx=4)
+        self.follow_box.bind("<<ComboboxSelected>>", lambda _e: self._follow_picked())
+        self.follow_box.bind("<Return>", lambda _e: self._follow_picked(), add="+")
+        ttk.Button(fol, text="Follow", command=self._follow_picked).pack(side="left")
+        self.stop_btn = ttk.Button(fol, text="Stop following", command=self.stop_following)
+        self.stop_btn.pack(side="left", padx=4)
+        self.stop_btn.state(["disabled"])
+        self.follow_lbl = ttk.Label(fol, text="Type a headcode or pick a train: the map follows it from place to "
+                                              "place as the time moves.", style="Small.TLabel")
+        self.follow_lbl.pack(side="left", padx=(6, 0))
 
         opts = _opts(self.app)
         saved = dict(getattr(opts, "trackmap_show", {}) or {}) if opts else {}
@@ -204,6 +228,7 @@ class TrackMapWindow(tk.Toplevel):
         self.canvas.bind("<ButtonPress-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._move)
         self.canvas.bind("<ButtonRelease-1>", self._release)
+        self.canvas.bind("<Button-3>", self._menu)
         for key, step in (("<Left>", -1), ("<Right>", 1)):
             self.bind(key, lambda e, s=step: None if self._typing(e) else self._step(s))
         self.bind("<space>", lambda e: None if self._typing(e) else self._toggle_play())
@@ -354,8 +379,15 @@ class TrackMapWindow(tk.Toplevel):
         def work():
             from .engine import places_in
             from .pdfmap import TrackMapError
+            from .route import RouteError, trains_on
             try:
-                self.q.put(("places", (places_in(xml, self._day(xml, day)), then_show), ""))
+                d = self._day(xml, day)
+                found = places_in(xml, d)
+                try:
+                    trains = trains_on(xml, d)
+                except RouteError:
+                    trains = []
+                self.q.put(("places", (found, then_show, trains), ""))
             except TrackMapError as exc:
                 self.q.put(("places", None, str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -466,8 +498,12 @@ class TrackMapWindow(tk.Toplevel):
                 self.view = None
                 self._draw_empty(first)
                 self._text([])
-            if kind in ("coverage", "places"):
+            if kind in ("coverage", "places", "train"):
                 messagebox.showwarning(TITLE, error, parent=self)
+            return
+        if kind == "train":
+            route, t, xml, keep = value
+            self.follow(route, t, xml, keep)
             return
         if kind == "outdated":
             done, self._outdated = value
@@ -484,7 +520,8 @@ class TrackMapWindow(tk.Toplevel):
             if done:
                 self._show()
         elif kind == "places":
-            places, then_show = value
+            places, then_show, self._routes = value
+            self.follow_box.configure(values=[r.label() for r in self._routes])
             self._places = [p for p, _n in places]
             self.place_box.configure(values=self._places[:80])
             if then_show and self.place_var.get().strip():
@@ -522,6 +559,13 @@ class TrackMapWindow(tk.Toplevel):
             self._picked = self._pick_key = None
             self._fit()
             self._report()
+            if self._want is not None:               # a train asked for (followed, or from the Live View)
+                train = self._want
+                self._want = None
+                self._set(self.t)
+                i = self._index_of(train)
+                if i is not None and self._follow is None:
+                    self._pick(i)
 
     def _report(self):
         v = self.view
@@ -658,6 +702,9 @@ class TrackMapWindow(tk.Toplevel):
         key = self._pick_key                         # the train clicked stays picked while the time moves
         self._picked = next((i for i, tr in enumerate(sc.trains)
                              if key is not None and (tr.stands[0].unit, tr.stands[0].start) == key), None)
+        if self._follow is not None:                 # a followed train is the one picked wherever it is
+            self._picked = self._index_of(self._follow.train)
+            self.follow_lbl.configure(text=f"Following {self._follow.label()}: {self._follow.describe(self.t)}")
         self.time_lbl.configure(text="Night" if self.view.night else clock(self.t))
         show = self._show_flags()
         width = max(5, min(10, int(3 * self.k)))
@@ -785,6 +832,9 @@ class TrackMapWindow(tk.Toplevel):
             for s in sc.trains[self._picked].stands:
                 extra = f"; then works {s.next_unit} as {s.next_train}" if s.next_train else ""
                 rows.append((describe(s, names) + extra + "\n", ""))
+            if self._follow is None and not v.night:
+                for train in self._trains_at(self._picked):
+                    rows.append((f"Follow {train[:4]} through its journey\n", f"follow{train}"))
         self._text(rows)
 
     def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
@@ -805,6 +855,10 @@ class TrackMapWindow(tk.Toplevel):
                 i = int(tag[5:])
                 t.insert("end", text, (tag, "picked") if i == self._picked else (tag,))
                 t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self._pick(n))
+            elif tag.startswith("follow"):
+                train = tag[6:]
+                t.insert("end", text, (tag, "link"))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=train: self.follow_train(n))
             elif tag.startswith("goto"):
                 j = int(tag[4:])
                 t.insert("end", text, (tag, "link"))
@@ -842,13 +896,233 @@ class TrackMapWindow(tk.Toplevel):
         else:
             self._draw_units()
 
+    # ------------------------------------------------------------------ following a train
+    def _manual_show(self):
+        """A place picked by hand: a train followed is no longer followed."""
+        if self._follow is not None:
+            self.stop_following()
+        self._show()
+
+    def _index_of(self, train: str) -> Optional[int]:
+        """The train drawn (its place in the picture shown) that comes in as or leaves as `train` (the XML's id)."""
+        sc = self._scene
+        if sc is None or not train:
+            return None
+        return next((i for i, tr in enumerate(sc.trains) for s in tr.stands if train in (s.leaves_as, s.arrived_as)),
+                    None)
+
+    def _trains_at(self, i: int) -> List[str]:
+        """The trains a picked train's units leave as and came in as (to follow one)."""
+        sc = self._scene
+        if sc is None or not 0 <= i < len(sc.trains):
+            return []
+        return list(dict.fromkeys(t for s in sc.trains[i].stands for t in (s.leaves_as, s.arrived_as) if t))[:2]
+
+    def _menu(self, event):
+        """Right-click on a train: follow the train it leaves as (or came in as)."""
+        i = next((int(tag[5:]) for item in reversed(self.canvas.find_overlapping(event.x - 3, event.y - 3,
+                                                                                  event.x + 3, event.y + 3))
+                  for tag in self.canvas.gettags(item) if tag.startswith("train") and tag[5:].isdigit()), None)
+        menu = tk.Menu(self, tearoff=0)
+        if i is not None:
+            for train in self._trains_at(i):
+                menu.add_command(label=f"Follow {train[:4]} through its journey",
+                                 command=lambda n=train: self.follow_train(n))
+        if self._follow is not None:
+            menu.add_command(label=f"Stop following {self._follow.headcode}", command=self.stop_following)
+        if menu.index("end") is not None:
+            menu.tk_popup(event.x_root, event.y_root)
+
+    def follow_train(self, train: str):
+        """Follow a train of the XML shown (its id or headcode): the version running nearest the time shown."""
+        day = self.view.day if self.view is not None else None
+        self.show_train(self.xml_var.get().strip(), train, day, self.t, follow=True)
+
+    def _follow_picked(self):
+        text = self.follow_var.get().strip()
+        if not text:
+            return
+        route = next((r for r in self._routes if r.label() == text), None)
+        if route is not None:
+            self.follow(route)
+            return
+        from .route import headcode_in
+        code = headcode_in(text)
+        if not code:
+            self.follow_lbl.configure(text="Type a headcode (such as 1A23), or pick a train from the list.")
+            return
+        self.follow_train(code)
+
+    def show_train(self, xml: str, train: str, day: Optional[int] = None, t: Optional[int] = None,
+                   follow: bool = False, near: Optional[int] = None):
+        """Show a train on the map (from the Live View, or followed): the place it is at, at t (by default just
+        before it leaves its first station), with its units picked; and, with `follow`, the map then moves with it
+        from place to place as the time moves. The train is looked up in the XML in the background."""
+        try:
+            self.deiconify()
+            self.lift()
+        except tk.TclError:
+            return
+        if not os.path.isfile(xml):
+            messagebox.showinfo(TITLE, "Choose the Attune XML first (Browse..., or drop it on this window).",
+                                parent=self)
+            return
+        day_name = self.day_var.get()
+
+        def work():
+            from .pdfmap import TrackMapError
+            from .route import RouteError, routes_for, running_now
+            try:
+                d = day if day is not None else self._day(xml, day_name)
+                found = routes_for(xml, train, d, near)
+                if not found:
+                    raise RouteError(f"{train[:4]} is not a train in {os.path.basename(xml)}.")
+                pick, when = found[0], t
+                if t is not None and near is None:
+                    running, when = running_now(found, d, t)
+                    pick = running or pick
+                exact = [r for r in found if r.train == train]          # the very train asked for (its full id)
+                if exact and pick.train != train:
+                    pick = exact[0]
+                self.q.put(("train", (pick, when, xml, follow), ""))
+            except (RouteError, TrackMapError) as exc:
+                self.q.put(("train", None, str(exc)))
+            except Exception as exc:                 # shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("train", None, errorlog.describe(exc)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def follow(self, route, t: Optional[int] = None, xml: Optional[str] = None, keep: bool = True):
+        """Show `route`'s train at t (by default the time shown, when it is running then; else just before it
+        starts) at the place it is at, picked; with `keep`, followed from then on."""
+        from .route import RouteError, follow_target
+        if xml and xml != self.xml_var.get().strip():
+            self.xml_var.set(xml)
+            if self._xml_job is not None:
+                try:
+                    self.after_cancel(self._xml_job)
+                except tk.TclError:
+                    pass
+            self._read_places(then_show=False)
+        xml = self.xml_var.get().strip()
+        name = self.day_var.get()
+        day = DAY_NAMES.index(name) if name in DAY_NAMES else (self.view.day if self.view is not None else None)
+        if day is None or not route.runs(day):
+            day = min(route.days) if route.days else 0
+        if self.day_var.get() != DAY_NAMES[day]:
+            self.day_var.set(DAY_NAMES[day])
+            self._read_places(then_show=False)
+        if self.mode_var.get() == NIGHT_MODE:
+            self.mode_var.set(DAY_MODE)
+            for b in self.step_btns:
+                b.state(["!disabled"])
+            self.slider.state(["!disabled"])
+        if t is None:
+            t = self.t if route.start - 1800 <= self.t <= route.end + 1800 else route.start - 60
+        try:
+            place = follow_target(xml, route, t)[0]
+        except RouteError as exc:
+            self.status.configure(text=str(exc))
+            return
+        self._follow = route if keep else None
+        self.stop_btn.state(["!disabled"] if keep else ["disabled"])
+        if keep:
+            self.follow_var.set(route.label())
+            self.follow_lbl.configure(text=f"Following {route.label()}: {route.describe(t)}")
+        self.t = max(0, min(30 * 3600, t))
+        self._follow_place = place
+        v = self.view
+        if v is not None and not v.night and v.day == day and place == self.place_var.get().strip():
+            self._set(self.t)                        # already shown here
+            i = self._index_of(route.train)
+            if i is not None and not keep:
+                self._pick(i)
+            return
+        self._want = route.train
+        self.place_var.set(place)
+        self._show()
+
+    def _follow_check(self):
+        """While a train is followed: the place it is at (or heading for) shown as the time moves."""
+        r = self._follow
+        if r is None or self.mode_var.get() == NIGHT_MODE:
+            return
+        from .route import RouteError, follow_target
+        try:
+            place = follow_target(self.xml_var.get().strip(), r, self.t)[0]
+        except RouteError:
+            return
+        self.follow_lbl.configure(text=f"Following {r.label()}: {r.describe(self.t)}")
+        if place != self._follow_place:
+            self._follow_place = place
+            self._want = r.train
+            self.place_var.set(place)
+            self._show()
+
+    def stop_following(self):
+        self._follow = None
+        self._follow_place = ""
+        self.stop_btn.state(["disabled"])
+        self.follow_lbl.configure(text="")
+        if self.view is not None:
+            self._draw_units()
+
+    # ------------------------------------------------------------------ real time
+    def _live_toggled(self):
+        """Real time: the day and time follow the computer's clock (moved every 10 seconds)."""
+        if self.live_var.get():
+            if self.playing:
+                self.playing = False
+                self.play_btn.configure(text="Play")
+            if self.mode_var.get() == NIGHT_MODE:
+                self.mode_var.set(DAY_MODE)
+                for b in self.step_btns:
+                    b.state(["!disabled"])
+                self.slider.state(["!disabled"])
+            self._live_tick()
+        else:
+            self._live_off()
+
+    def _live_off(self):
+        if self.live_var.get():
+            self.live_var.set(False)
+        if self._live_job is not None:
+            try:
+                self.after_cancel(self._live_job)
+            except tk.TclError:
+                pass
+            self._live_job = None
+
+    def _live_tick(self):
+        self._live_job = None
+        if not self.live_var.get():
+            return
+        from .route import now_on_plan
+        day, t = now_on_plan()
+        if self.day_var.get() != DAY_NAMES[day]:     # a new day (or the window was on another day)
+            self.day_var.set(DAY_NAMES[day])
+            self.t = t
+            self._read_places(then_show=False)
+            self._follow_place = ""
+            if self._follow is not None:
+                self._follow_check()
+            else:
+                self._show()
+        else:
+            self._set(t)
+        self._live_job = self.after(10000, self._live_tick)
+
     # ------------------------------------------------------------------ time
     def _slid(self, value):
         if self._quiet:
             return                                   # moved by _set, which draws once itself
         self.t = int(float(value))
+        if self.live_var.get():                      # moved by hand: no longer the clock's time
+            self.live_var.set(False)
+            self._live_toggled()
         if self.view is not None and not self.view.night:
             self._draw_units()
+        self._follow_check()
 
     def _set(self, t: int):
         self.t = max(0, min(30 * 3600, t))
@@ -858,10 +1132,12 @@ class TrackMapWindow(tk.Toplevel):
         finally:
             self._quiet = False
         self._draw_units()
+        self._follow_check()
 
     def _step(self, direction: int):
         if self.view is None or self.view.night:
             return
+        self._live_off()
         times = self.view.events()
         nxt = ([x for x in times if x > self.t][:1] if direction > 0 else [x for x in times if x < self.t][-1:])
         if nxt:
@@ -870,6 +1146,7 @@ class TrackMapWindow(tk.Toplevel):
     def _toggle_play(self):
         if not self.playing and (self.view is None or self.view.night):
             return
+        self._live_off()
         self.playing = not self.playing
         self.play_btn.configure(text="Pause" if self.playing else "Play")
         if self.playing:
@@ -892,6 +1169,7 @@ class TrackMapWindow(tk.Toplevel):
 
     def _close(self):
         self.playing = False
+        self._live_off()
         _OPEN.pop("win", None)
         opts = _opts(self.app)
         if opts is not None:

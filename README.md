@@ -452,6 +452,11 @@ The **Live View** tab shows any comparison in the app inside the window: CWNs, s
     * **Changed rows only**: the details show only the rows that differ.
     * **Text A- / A+**: the list and details are made smaller or bigger, whatever the rest of the window is set to. In a window on a display with other scaling the text follows that display.
     * **Hide train list**: the details only, full width; **< Previous** / **Next >** in the toolbar move through the trains.
+11. **Right-click a train** in the list (or press the menu key / Shift+F10) for: its **planned route**, **Show on the track map** (the track map view opens at the place the train is, with its units picked), **Follow on the track map** (the map then moves with the train from place to place), mark it confirmed or take the mark off, copy its name or its differences, and the next or previous difference.
+12. **Train route** (ticked above the results; remembered) shows the selected train's **whole planned journey** under the list and details, read from the Attune XML: the comparison's own XML when the task has one (the updated one first), else one chosen with **Plan XML...**, else the track map view's.
+    * A strip of the journey from end to end, with its stops, the junctions it takes (red diamonds) and the train where the plan has it at the time shown, and a table of **every timing point** - arrival, departure or passing time, platform, the line it leaves on and the path it takes in, *Junction (pass)*, *Operational stop*, *Starts* / *Terminates*. The points passed are greyed and the one it is at (or last passed) highlighted; the line underneath says where it is in words (*Between Preston Park (dep 06:05) and Windmill Bridge Jn (pass 06:40), 43% of the way; next stop London Victoria at 06:55*) and lists its junctions with their lines. Its units (diagrams and type) are named in the heading.
+    * Between two timing points the train is placed by the time between them (the plan gives times, not distances). Drag the **slider**, click the strip, or double-click a row to see the train at that time. **Real time** follows the computer's clock and today's day (the plan's day runs on past midnight: a train at 01:00 on Tuesday is Monday's), and the version of the train running now is shown.
+    * A headcode that runs more than once is matched to the one in the item (by its days and first time); the others are offered in the box beside the heading. Right-click a row of the table to show that place on the track map at that time.
 
 **Export...** saves the trains currently listed (with the filter and search applied) to Excel, PDF or Word: a *What Was Compared* sheet, a *Trains Listed* sheet (each train's result and differences in words) and a *Differences in Detail* sheet (each differing call or field, coloured as on screen).
 
@@ -482,6 +487,8 @@ Platform labels are read however the book writes them: *Plat 7*, *P1*, *P 3*, *P
 
 The map's own text is drawn at its size on the page as zoomed, so names do not run into each other; a strip book's track circuit names (*AAAB*, *ABWR*) are left out. Train labels keep clear of the map's names where they can.
 
+**Follow a train**: type a headcode in **Follow a train** (or pick one of the day's trains from its list), right-click a train on the map, or click *Follow ... through its journey* under a picked train. The map shows the place the train is at and moves on to the next place it stops at as the time moves - by the slider, **>>**, **Play** or **Real time** - with the train picked and the line beside **Stop following** saying where it is (*Between Brighton (dep 05:22) and ...; next stop ...*). Picking another place by hand stops following. **Real time** (beside the time slider) sets the day and time from the computer's clock and keeps them moving; moving the time by hand leaves it.
+
 **Depots** (Settings > Depots) are not drawn road by road, because their roads are not planned: a badge on the depot shows how many units are there at the time shown.
 
 **Coverage report** lists every place units stand at between trains on the day, with the page that shows it and any platforms or roads the maps do not show. It is saved as a workbook in the output folder.
@@ -495,6 +502,11 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+**3.42.7** - Live View: right-click a train, its whole route, and follow it on the track map
+* **Right-click a train** in the Live View for its planned route, to show it on the track map or follow it there, to confirm it, or to copy its name or differences.
+* **Train route** (tick it above the results): the selected train's whole planned journey from the Attune XML - every timing point with its times, platform, line and path, the junctions it takes, its units - and where the train is by the plan at any time, on a slider or in **real time**.
+* **Follow a train on the track map**: pick a train (or right-click one on the map) and the map moves with it from place to place through its journey, as the time plays or in real time. The track map view has a **Real time** setting too.
 
 **3.42.6** - Track map view: trains on the right siding road, all day
 * **Numbered sidings drawn on the right road**: a road of a siding that the map names only as a whole (*Streatham Hill Sidings* road 3 under *CARRIAGE SIDINGS*) is now drawn on that road - found by the road numbers the map writes beside its roads, else counted across the sidings from the running line (road 1 nearest it) - instead of on whichever road was nearest the label. Each road keeps its track whichever other roads are in use, on every day and in the overnight view, and a road the map does not draw is listed beside the map, never drawn on another road. Where the map writes no road numbers, a small *Rd 3* tag shows the counted number at the road and the status line says so, so it can be checked against the map.
@@ -554,10 +566,7 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 * **Depots show a total**: the number of units at the depot at the time shown, not each unit.
 * **Coverage report**: every place units stand at between trains, with the page that shows it and what the maps do not show.
 
-**3.40.0** - Track map view
-* **Track map view** (Live View tab): the units at a station or siding drawn on a route track diagram, in their formations with their headcodes, at any time of the day - drag the time, step train by train or play the day. Add the track diagram PDF once; only its track layout is kept on this PC. See [Track map view](#track-map-view).
-
-Earlier versions (3.39.1 and before) are in [CHANGELOG.md](CHANGELOG.md).
+Earlier versions (3.40.0 and before) are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Command line (optional)
 

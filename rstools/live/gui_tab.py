@@ -265,8 +265,15 @@ class LiveTab(ttk.Frame):
         self.top_cb = ttk.Checkbutton(win, text="Always on top", command=lambda: self.window and
                                       self.window.set_on_top())
         self.top_cb.grid(row=0, column=2, padx=(4, 0))
+        self.route_var = tk.BooleanVar(value=bool(getattr(self.app.opts, "live_route", False)))
+        self.route_cb = ttk.Checkbutton(win, text="Train route", variable=self.route_var, command=self._route_toggled)
+        self.route_cb.grid(row=0, column=3, padx=(8, 0))
+        Tooltip(self.route_cb, "Show the selected train's whole planned journey from the Attune XML below the "
+                               "details: every timing point with its times, platform, line and path, the junctions "
+                               "it takes, and where the train is by the plan - at a time you pick, or in real time. "
+                               "Right-click a train in the list for more.")
         self.map_btn = ttk.Button(win, text="Track map view...", command=self._track_map)
-        self.map_btn.grid(row=0, column=3, padx=(8, 0))
+        self.map_btn.grid(row=0, column=4, padx=(8, 0))
         Tooltip(self.map_btn, "The units at a station or siding drawn on a track diagram, through the day or berthed "
                               "overnight with their next day's workings. Drop the track diagram and TPR PDFs and the "
                               "Attune XML on its window, then pick the station.")
@@ -283,6 +290,8 @@ class LiveTab(ttk.Frame):
         self.right = right = ttk.Frame(self.out_holder, padding=(6, 0, 0, 0))
         self.pane = ttk.Panedwindow(self.out_holder)         # replaced at once by the layout's own
         self._arrange_panes()
+        from .routepane import RoutePane
+        self.route_pane = RoutePane(self.out_holder, self)     # below the list and details, when ticked
 
         left.columnconfigure(0, weight=1)
         left.rowconfigure(1, weight=1)
@@ -308,6 +317,12 @@ class LiveTab(ttk.Frame):
             self.listv.column(col, anchor="center" if col == "ok" else "w", stretch=col == "status")
         self.listv.bind("<ButtonRelease-1>", self._list_click, add="+")
         self.listv.bind("<space>", lambda _e: self.toggle_confirmed() or "break")
+        self.listv.bind("<Button-3>", self._list_menu)
+        for key in ("<Shift-F10>", "<App>", "<Menu>"):      # the keyboard's own way to the menu
+            try:                                             # (the menu key's name differs: App on Windows)
+                self.listv.bind(key, lambda _e: self._list_menu(None) or "break")
+            except tk.TclError:
+                pass
         self.rescale()
         self.listv.grid(row=1, column=0, sticky="nsew")
         sb = ttk.Scrollbar(left, orient="vertical", command=self.listv.yview)
@@ -377,6 +392,7 @@ class LiveTab(ttk.Frame):
         self.bind_all("<Shift-F3>", lambda _e: self._f3(-1), add="+")
         self._apply_zoom()
         self.retheme(self.app.palette)
+        self._route_toggled(save=False)
 
     def _char_width(self) -> int:
         from tkinter import font
@@ -480,6 +496,8 @@ class LiveTab(ttk.Frame):
                              highlightcolor=p["accent"], insertbackground=p["fg"])
         for state, key in ((CHANGED, "d_changed"), (ADDED, "d_added"), (REMOVED, "d_removed"), (ISSUE, "d_issue")):
             self._swatches[state].configure(background=p[key], highlightbackground=p["border"])
+        if hasattr(self, "route_pane"):
+            self.route_pane.retheme(p)
 
     # ------------------------------------------------------------------ mode and files
     def mode(self) -> str:
@@ -698,6 +716,101 @@ class LiveTab(ttk.Frame):
         from cwn_compare.days import days_of_files
         return days_of_files(files[key][0] for key in ("a", "b"))
 
+    # ------------------------------------------------------------------ train route and right-click menu
+    def selected_item(self):
+        sel = self.listv.selection()
+        return self.items.get(sel[0]) if sel else None
+
+    def _route_toggled(self, save: bool = True):
+        """'Train route' ticked: the selected train's planned journey below the list and details."""
+        on = self.route_var.get()
+        if save:
+            self.app.opts.live_route = on
+            self.app.save_app_settings()
+        if on:
+            self.route_pane.pack(side="bottom", fill="both", before=self.pane)
+            self.route_pane.show_item(self.selected_item())
+        else:
+            self.route_pane.stop()
+            self.route_pane.pack_forget()
+
+    def _list_menu(self, event):
+        """Right-click on a train: its route, the track map, confirming and copying."""
+        from rstools.trackmap.route import item_hint
+        row = self.listv.identify_row(event.y) if event is not None else (self.listv.selection() or ("",))[0]
+        if not row:
+            return
+        if self.listv.selection() != (row,):
+            self.listv.selection_set(row)
+        self.listv.focus(row)
+        it = self.items.get(row)
+        if it is None:
+            return
+        code = item_hint(it.label, it.key)[0]
+        xml = self.route_pane.xml_path()
+        menu = tk.Menu(self, tearoff=0)
+        train = "normal" if code else "disabled"
+        mapped = "normal" if code and xml else "disabled"
+        name = code or "this row"
+        menu.add_command(label=f"Show {name}'s planned route", state=train, command=self._show_route)
+        menu.add_command(label=f"Show {name} on the track map", state=mapped,
+                         command=lambda: self._item_to_map(it, False))
+        menu.add_command(label=f"Follow {name} on the track map", state=mapped,
+                         command=lambda: self._item_to_map(it, True))
+        menu.add_separator()
+        menu.add_command(label="Take off the confirmed mark" if row in self.confirmed else f"{TICK} Mark as confirmed",
+                         command=lambda: self.toggle_confirmed(row))
+        menu.add_command(label="Copy the train's name", command=lambda: self._copy(it.label))
+        menu.add_command(label="Copy the differences",
+                         command=lambda: self._copy("\n".join([f"{it.label} - {it.status} ({it.group})"]
+                                                               + list(it.notes))))
+        menu.add_separator()
+        menu.add_command(label="Next difference (F3)", command=lambda: self.step(1))
+        menu.add_command(label="Previous difference (Shift+F3)", command=lambda: self.step(-1))
+        if event is not None:
+            x, y = event.x_root, event.y_root
+        else:
+            box = self.listv.bbox(row) or (0, 0, 0, 0)
+            x, y = self.listv.winfo_rootx() + 40, self.listv.winfo_rooty() + box[1] + box[3]
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _show_route(self):
+        if not self.route_var.get():
+            self.route_var.set(True)
+            self._route_toggled()
+        else:
+            self.route_pane.show_item(self.selected_item())
+
+    def _item_to_map(self, it, follow: bool):
+        """Open the track map view at the place the train is: at the time the route pane shows when it shows this
+        train, else (in real time) now, else just before it leaves its first station."""
+        from rstools.trackmap.route import item_hint, now_on_plan
+        pane = self.route_pane
+        if self.route_var.get() and pane.route is not None and pane._want[1:] == (it.label, it.key):
+            pane.to_map(follow)
+            return
+        code, days, near = item_hint(it.label, it.key)
+        xml = pane.xml_path()
+        if not code or not xml:
+            return
+        from rstools.trackmap.window import open_view
+        win = open_view(self.app)
+        day, t = (min(days) if days else None), None
+        if pane.live_var.get():
+            day, t = now_on_plan()
+            if follow:
+                win.live_var.set(True)
+                win._live_toggled()
+        win.show_train(xml, code, day, t, follow=follow, near=None if t is not None else near)
+
+    def _copy(self, text: str):
+        from rstools.fsutil import clean_cell
+        self.clipboard_clear()
+        self.clipboard_append(clean_cell(text))
+
     # ------------------------------------------------------------------ comparing
     # ------------------------------------------------------------------ own window
     def _track_map(self):
@@ -741,6 +854,8 @@ class LiveTab(ttk.Frame):
             except tk.TclError:
                 pass
             self._autosave()
+        if hasattr(self, "route_pane"):
+            self.route_pane.stop()
         for job in (self._watch_id, getattr(self, "_search_after", None)):
             if not job:
                 continue
@@ -954,6 +1069,8 @@ class LiveTab(ttk.Frame):
         self.head.configure(text="")
         self._set_notes([])
         self.count_lbl.configure(text="")
+        if hasattr(self, "route_pane"):
+            self.route_pane.show_item(None)
         if not self.running:
             self.status.configure(text=READY)
 
@@ -1206,6 +1323,8 @@ class LiveTab(ttk.Frame):
                                + [""] * (len(self.result.columns) - 1 if self.result else 0), tags=("muted",))
         self._item_notes = it.notes or ([it.status] if it.state != SAME else ["No differences."])
         self._set_notes(self._item_notes)
+        if self.route_var.get():
+            self.route_pane.show_item(it)
 
     # ------------------------------------------------------------------ train details (fold) and picked rows
     def _details_open(self) -> bool:
