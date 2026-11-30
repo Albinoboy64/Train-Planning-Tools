@@ -1525,3 +1525,34 @@ def test_inferred_links_work_out_each_place_pair_once(monkeypatch):
                                                 ("BRGHTN", "VICTRIC")] * 3)]
     U.follow_units(TrentData("t", diagrams, [], "VL29"), None, list(range(5)))
     assert calls and len(calls) == len(set(calls))
+
+
+def test_one_run_for_the_window_and_the_command_line(tmp_path, capsys):
+    """IMP-03: the Stats Pack window and the command line both run engine.run_task, so they treat days a plan
+    does not have, and a pack with nothing in it, the same way."""
+    import ast
+    import TrainPlanningTools as cli
+    from rstools.statspack.engine import run_task
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def calls(path, fn):
+        tree = ast.parse(Path(root, path).read_text(encoding="utf-8"))
+        node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == fn)
+        return {c.func.id if isinstance(c.func, ast.Name) else getattr(c.func, "attr", "")
+                for c in ast.walk(node) if isinstance(c, ast.Call)}
+    for path, fn in (("rstools/statspack/gui_tab.py", "_work"), ("TrainPlanningTools.py", "statspack_cli")):
+        used = calls(path, fn)
+        assert "run_task" in used and not used & {"build_pack", "compare_plans", "unit_reports", "seats_report",
+                                                  "load_plan"}, (path, used)
+    d = str(tmp_path)
+    plan_x, plan_d = os.path.join(d, "a.xml"), os.path.join(d, "a.docx")
+    write_xml(plan_x)
+    write_docx(plan_d, plan_lines())                         # Monday and Tuesday only
+    with pytest.raises(SystemExit):
+        cli.statspack_cli(["--xml", plan_x, "--trent", plan_d, "--days", "SU", "--out", d])
+    assert "ERROR: None of the ticked days are in the TRENT print" in capsys.readouterr().out
+    told = []
+    with pytest.raises(StatsPackError, match="No diagrams match"):
+        run_task("create", {"xml_a": plan_x, "trent_a": plan_d},
+                 PackOptions(days=[0, 1], operators={"NONE"}, fleets=None, output_dir=d), missing=told.append)
+    assert os.listdir(d) == ["a.docx", "a.xml"]                # nothing written

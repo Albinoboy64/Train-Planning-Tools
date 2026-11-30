@@ -608,3 +608,78 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     total = by_date.rows[-1].cells
     miles = f"{total[6]:,.2f} unit miles" if isinstance(total[6], float) else "unit miles unknown (???)"
     return [path], warnings, f"{per.label}: {plural(per.days, 'day')}, {miles}."
+
+
+TASKS = ("create", "plans", "packs", "mileage", "units", "seats")
+
+
+def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = None, version: str = "",
+             progress: Callable[[float, str], None] = lambda f, m: None,
+             log: Callable[..., None] = lambda m, *tag: None,
+             missing: Callable[[List[str]], None] = lambda flagged: None) -> Tuple[List[str], List[str], str]:
+    """One Stats Pack run, the same from the window and the command line (IMP-03): (output paths, warnings,
+    summary). `files`: 'xml_a' / 'trent_a' (the plan; the original when two plans are compared), 'xml_b' /
+    'trent_b' (the updated plan), 'pack_a' / 'pack_b'. `extra`: 'two_plans' (a unit or capacity report compared
+    with a second plan), 'mileage' {kind, month, from, to}, 'seats' {kind, groups, week, window, station, from,
+    to, direction, corridor_dir, journey, seating, standing}, 'which' and 'unit_period' (unit reports).
+    `missing(flagged)` is told the ticked days a plan does not have. Raises StatsPackError."""
+    extra = extra or {}
+    if mode == "packs":
+        progress(0.1, "Reading and comparing the stats packs...")
+        out, n = compare_packs(files["pack_a"], files["pack_b"], opts.output_dir, opts.output_name, opts.compare,
+                               opts.fmt)
+        return [out], [], f"{plural(n, 'difference')} found between the stats packs."
+    progress(0.02, "Reading the files...")
+    plans = [load_plan(PlanInputs(files["xml_a"], files["trent_a"]), log, xml_optional=mode == "units")]
+    two = mode == "plans" or bool(extra.get("two_plans"))
+    if two:
+        plans.append(load_plan(PlanInputs(files["xml_b"], files["trent_b"]), log, xml_optional=mode == "units"))
+    labels = ("Original plan: ", "Updated plan: ") if two else ("",)
+    warnings: List[str] = []
+    flagged: List[str] = []
+    if mode == "mileage":
+        st = extra["mileage"]
+        warnings += plans[0].warnings
+        outs, w, summary = period_mileage(plans[0], opts, st["kind"], version, st.get("month", ""),
+                                          st.get("from", ""), st.get("to", ""), progress)
+        return outs, warnings + w, "Mileage created for " + summary
+    for pre, p in zip(labels, plans):
+        flagged += [pre + m for m in day_availability(p, opts.days)]
+        warnings += [pre + w for w in p.warnings]
+    if flagged:
+        missing(flagged)
+    usable = sorted(set(opts.days).intersection(*[p.trent.days() for p in plans]))
+    if not usable:
+        raise StatsPackError("None of the ticked days are in the TRENT print.")
+    opts.days = usable
+    old = plans[0] if two and mode != "plans" else None
+    if mode == "seats":
+        st = extra["seats"]
+        window = (st["station"], st["from"], st["to"]) if st.get("window") else None
+        outs, w, summary = seats_report(plans[-1], opts, st["kind"], st.get("groups", {}).get(st["kind"], ""),
+                                        st["week"], window, st.get("direction", "both"), progress, log, old=old,
+                                        corridor_dir=st.get("corridor_dir", "both"),
+                                        journey=tuple(st.get("journey", ("", ""))),   # type: ignore[arg-type]
+                                        seating=st.get("seating", True), standing=st.get("standing", True))
+        warnings += w
+    elif mode == "units":
+        which = extra["which"]
+        outs, w = unit_reports(plans[-1], opts, which, extra["unit_period"], progress, old=old)
+        warnings += w
+        summary = ("Unit report comparison created: " if old else "Unit report created: ") + "; ".join(
+            UNIT_REPORTS[k] for k in which) + "."
+    elif mode == "create":
+        per_day, w = build_pack(plans[0], opts, version, progress)
+        if not per_day:
+            raise StatsPackError("No diagrams match the selected days, operators and fleets.")
+        warnings += w
+        progress(0.75, "Writing the stats pack...")
+        outs = write_pack(per_day, opts, plans[0], version)
+        summary = f"Stats pack created for {', '.join(DAY_NAMES[d] for d, _t in per_day)}."
+    elif mode == "plans":
+        outs, w, n = compare_plans(plans[0], plans[1], opts, version, progress)
+        warnings += w
+        summary = f"{plural(n, 'difference')} found between the plans."
+    else:
+        raise StatsPackError(f"Unknown task '{mode}'.")
+    return outs, warnings, summary

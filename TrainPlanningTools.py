@@ -402,8 +402,7 @@ def statspack_cli(argv):
     if a.per_day and not (a.unit_reports or capacity):
         ap.error("--per-day is used with --unit-reports or a capacity report")
     _statspack_combinations(ap, a, capacity)  # every mix of flags checked before any file is read
-    from rstools.statspack.engine import (PackOptions, PlanInputs, StatsPackError, build_pack, compare_packs,
-                                          compare_plans, day_availability, load_plan, unit_reports, write_pack)
+    from rstools.statspack.engine import (PackOptions, StatsPackError, compare_packs)
     codes = {c.strip().upper(): i for i, c in enumerate(DAYS)}
     try:
         window = _capacity_window(a)          # checked before the (slow) timetable is read
@@ -424,52 +423,43 @@ def statspack_cli(argv):
                         fleets={x.strip() for x in a.fleets.split(",") if x.strip()} or None,
                         output=a.output, output_dir=a.out, output_name=a.name, compare=cmp, fmt=a.format,
                         possible=a.possible or "every", wash_carry=a.wash_carry)
-        new = load_plan(PlanInputs(a.xml or "", a.trent), print, xml_optional=bool(a.unit_reports))
-        for m in day_availability(new, days) + new.warnings:
-            print("WARNING:", m)
-        o.days = [d for d in days if d in new.trent.days()]
-        old = None
+        # one run for the window and the command line (IMP-03): the original plan (if any) is 'a', the new 'b'
         seats = a.seats_group or a.seats_corridor or a.seats_from or a.seats_to
-        if (seats or a.unit_reports) and (a.old_xml or a.old_trent):
-            old = load_plan(PlanInputs(a.old_xml or "", a.old_trent), print,
-                            xml_optional=bool(a.unit_reports))                     # compare with this timetable
-            o.days = [d for d in o.days if d in old.trent.days()]
-        if a.mileage_period:
-            from rstools.statspack.engine import period_mileage
-            paths, warnings, summary = period_mileage(new, o, a.mileage_period, version, a.month, a.period_from,
-                                                      a.period_to)
-            print(summary)
-        elif seats:
-            from rstools.statspack.engine import seats_report
+        mode = ("mileage" if a.mileage_period else "seats" if seats else "units" if a.unit_reports
+                else "plans" if (a.old_xml or a.old_trent) else "create")
+        two = bool(a.old_xml or a.old_trent) and mode != "mileage"
+        files = ({"xml_a": a.old_xml or "", "trent_a": a.old_trent, "xml_b": a.xml or "", "trent_b": a.trent} if two
+                 else {"xml_a": a.xml or "", "trent_a": a.trent})
+        extra: dict = {"two_plans": two}
+        if mode == "mileage":
+            extra["mileage"] = {"kind": a.mileage_period, "month": a.month, "from": a.period_from, "to": a.period_to}
+        elif mode == "seats":
             journey = a.seats_from or a.seats_to
             kind, name = (("Station to station", "") if journey else ("Service group", a.seats_group)
                           if a.seats_group else ("Corridor", a.seats_corridor))
-            paths, warnings, summary = seats_report(new, o, kind, name, not a.per_day, window,
-                                                    a.direction or "arriving", old=old,
-                                                    corridor_dir=a.corridor_direction,
-                                                    journey=(a.seats_from, a.seats_to),
-                                                    seating=not a.no_seating, standing=not a.no_standing)
-            print(summary)
-        elif a.unit_reports:
-            which = [w.strip().lower() for w in a.unit_reports.split(",") if w.strip()]   # checked up front
-            paths, warnings = unit_reports(new, o, which, a.unit_period or ("days" if a.per_day else "week"),
-                                           old=old)
-        elif a.old_xml or a.old_trent:
-            old = load_plan(PlanInputs(a.old_xml, a.old_trent), print)
-            o.days = [d for d in o.days if d in old.trent.days()]
-            paths, warnings, n = compare_plans(old, new, o, version)
-            print(n, "difference(s)")
-        else:
-            per_day, warnings = build_pack(new, o, version)
-            if not per_day:
-                raise StatsPackError("No diagrams match the selected days, operators and fleets.")
-            paths = write_pack(per_day, o, new, version)
+            extra["seats"] = {"kind": kind, "groups": {kind: name}, "week": not a.per_day, "window": window is not None,
+                              "station": window[0] if window else "", "from": window[1] if window else "",
+                              "to": window[2] if window else "", "direction": a.direction or "arriving",
+                              "corridor_dir": a.corridor_direction, "journey": (a.seats_from, a.seats_to),
+                              "seating": not a.no_seating, "standing": not a.no_standing}
+        elif mode == "units":
+            extra["which"] = [w.strip().lower() for w in a.unit_reports.split(",") if w.strip()]  # checked up front
+            extra["unit_period"] = a.unit_period or ("days" if a.per_day else "week")
+        from rstools.statspack.engine import run_task
+        paths, warnings, summary = run_task(mode, files, o, extra, version, log=lambda m, *tag: print(m),
+                                            missing=_print_warnings)
+        print(summary)
         for w in warnings:
             print("WARNING:", w)
         for p in paths:
             print("Saved:", p)
     except StatsPackError as exc:
         _fail(exc)
+
+
+def _print_warnings(lines) -> None:
+    for m in lines:
+        print("WARNING:", m)
 
 
 def _statspack_combinations(ap, a, capacity: bool):

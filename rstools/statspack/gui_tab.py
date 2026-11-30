@@ -20,9 +20,8 @@ from rstools.naming import file_label, plural
 from rstools.fsutil import write_json
 
 from rstools.days import DAYS, DAY_NAMES
-from .engine import (OUTPUTS, PackOptions, PlanInputs, StatsPackError, build_pack, cached, compare_packs,
-                     compare_plans, day_availability, load_plan, pack_name, packs_name, plans_name, seats_name,
-                     seats_report, timetable, UNIT_REPORTS, unit_reports, write_pack)
+from .engine import (OUTPUTS, PackOptions, StatsPackError, cached, pack_name, packs_name, plans_name, seats_name,
+                     timetable, UNIT_REPORTS)
 from .compare import CompareOptions
 from .fleet import FleetTable, user_fleet_path
 from .model import OPERATOR_DEPOTS, OPERATORS, OTHER, operator_of
@@ -1193,65 +1192,9 @@ class StatsPackTab(ttk.Frame):
         def log(m, tag=None):
             self.q.put(("log", m, tag))
         try:
-            version = _version()
-            if mode == "packs":
-                progress(0.1, "Reading and comparing the stats packs...")
-                out, n = compare_packs(files["pack_a"], files["pack_b"], opts.output_dir, opts.output_name,
-                                       opts.compare, opts.fmt)
-                self.q.put(("done", [out], [], f"{plural(n, 'difference')} found between the stats packs."))
-                return
-            progress(0.02, "Reading the files...")
-            plans = [load_plan(PlanInputs(files["xml_a"], files["trent_a"]), log, xml_optional=mode == "units")]
-            two = mode == "plans" or extra["two_plans"]
-            if two:
-                plans.append(load_plan(PlanInputs(files["xml_b"], files["trent_b"]), log))
-            labels = ("Original plan: ", "Updated plan: ") if two else ("",)
-            warnings, flagged = [], []
-            if mode == "mileage":
-                from .engine import period_mileage
-                st = extra["mileage"]
-                warnings += plans[0].warnings
-                outs, w, summary = period_mileage(plans[0], opts, st["kind"], version, st["month"], st["from"],
-                                                  st["to"], progress)
-                warnings += w
-                for msg in warnings:
-                    log("WARNING: " + msg, "warn")
-                self.q.put(("done", outs, warnings, "Mileage created for " + summary))
-                return
-            for pre, p in zip(labels, plans):
-                flagged += [pre + m for m in day_availability(p, opts.days)]
-                warnings += [pre + w for w in p.warnings]
-            if flagged:
-                self.q.put(("missing_days", flagged))
-            usable = sorted(set(opts.days) & set.intersection(*[p.trent.days() for p in plans]))
-            if not usable:
-                raise StatsPackError("None of the ticked days are in the TRENT print.")
-            opts.days = usable
-            old = plans[0] if two and mode != "plans" else None
-            if mode == "seats":
-                st = extra["seats"]
-                window = (st["station"], st["from"], st["to"]) if st["window"] else None
-                outs, w, summary = seats_report(plans[-1], opts, st["kind"], st["groups"].get(st["kind"], ""),
-                                                st["week"], window, st["direction"], progress, log, old=old,
-                                                corridor_dir=st["corridor_dir"], journey=tuple(st["journey"]),
-                                                seating=st["seating"], standing=st["standing"])
-                warnings += w
-            elif mode == "units":
-                which = extra["which"]
-                outs, w = unit_reports(plans[-1], opts, which, extra["unit_period"], progress, old=old)
-                warnings += w
-                summary = ("Unit report comparison created: " if old else "Unit report created: ") + "; ".join(
-                    UNIT_REPORTS[k] for k in which) + "."
-            elif mode == "create":
-                per_day, w = build_pack(plans[0], opts, version, progress)
-                warnings += w
-                progress(0.75, "Writing the stats pack...")
-                outs = write_pack(per_day, opts, plans[0], version)
-                summary = f"Stats pack created for {', '.join(DAY_NAMES[d] for d, _t in per_day)}."
-            else:
-                outs, w, n = compare_plans(plans[0], plans[1], opts, version, progress)
-                warnings += w
-                summary = f"{plural(n, 'difference')} found between the plans."
+            from .engine import run_task
+            outs, warnings, summary = run_task(mode, files, opts, extra, _version(), progress, log,
+                                               lambda flagged: self.q.put(("missing_days", flagged)))
             for msg in warnings:
                 log("WARNING: " + msg, "warn")
             self.q.put(("done", outs, warnings, summary))
