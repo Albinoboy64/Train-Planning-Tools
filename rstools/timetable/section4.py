@@ -620,6 +620,14 @@ def _lines_between(vt, tips_a: Set[str], tips_b: Set[str], minute: int, day: int
     return list(line_codes(vt, ia, ib).values())
 
 
+def _in_window(s: float, e: float, start: float, end: float) -> bool:
+    """A train there from minute `s` to `e` is in a window open from `start` until `end`. A train passing in a
+    single minute (`s == e`) is in it at the minute the window opens, not at the minute it closes (LOW-143)."""
+    if s == e:
+        return start <= s < end
+    return s < end and e > start
+
+
 def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     """The trains in `plan` (stationbook.read_plan) running over a Section 4 section in one of its windows.
     `lines`: the same timetable as a VPT plan, whose running lines settle the clashes where only some lines are
@@ -699,7 +707,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
             for day in t.days:
                 for w in p.windows:
                     s, e = day * 1440 + lo, day * 1440 + hi
-                    if not any(s < w.end + k and e > w.start + k for k in (-WEEK, 0, WEEK)):
+                    if not any(_in_window(s, e, w.start + k, w.end + k) for k in (-WEEK, 0, WEEK)):
                         continue
                     for per in pers:
                         if not _valid_in(t, per, start, end):

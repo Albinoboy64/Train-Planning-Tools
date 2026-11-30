@@ -512,6 +512,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.30** - Five small corrections
+* **Berthing charts**: a unit that stands all day in a diagram and is then not followed (its next diagram is missing from the XML, or none is named) now keeps its berth for those days instead of only the first night. An LTP + STP chart takes its timetable name and location notes from the LTP export and its dates from both, whichever order the files are given in (before, the last file decided).
+* **Stats Pack**: comparing a stats pack saved again in LibreOffice (or another program that marks numbers as numbers) compares its figures as numbers, not text.
+* **Section 4 check**: a train passing the possession's section within a single minute is reported when that minute is the one the possession starts in.
+* **Track map view**: label sizes are measured the right way on every page, so the map's title is picked correctly where two labels sit side by side.
+
 **3.42.29** - Data kept off network drives; tidier documentation
 * **Run from a network drive**: the app's data folder (settings, rule sets, fleet data and the error log, which holds file paths) is now kept in your **Downloads** folder on this PC instead of beside the exe on the share. Settings already saved on this PC are copied into it the first time.
 * **Fleet data**: the fleet table in your data folder is no longer saved again every time the app starts when nothing in it has changed.
@@ -568,11 +574,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Stopping at the very end of a comparison**: a stop pressed after the comparison CWN was saved but before the change report, which left the CWN without its report while the window said nothing was saved, is now too late: the run finishes with both and says so.
 * **Stock Tools**: a file dropped on the window while a run is going on is ignored (the status line says why) instead of changing the task, and the notice at the end always names the task that ran.
 * Closing the window cancels all its timers (the start-up update check and tidy-up among them), and a PDF read ended by closing the window no longer logs an internal error. The tests now fail on any file, socket or web reply left open.
-
-**3.42.20** - More trustworthy tests (no change to the app)
-* **Every test runs on its own**: each test gets its own data folder, home, Downloads and temporary files folder, so no test sees what another left, and the suite no longer leaves about 90 folders in the PC's temporary folder. The network is blocked, so the window tests no longer ask GitHub for updates. Display scaling and the compact layout no longer carry over from one window test to the next, which made one Live View test fail when run after another. The tests now run in a random order in the build (`pytest-randomly`), so a test that only passes in one order is found.
-* **Tests that could not fail now can**: window tests that ended early with "passed" when there was no display are now reported as skipped; the 1366 x 768 small-screen layout test runs everywhere, not only on that screen; several checks of the file-safety guards, command-line refusals, wording and message boxes are stricter, and the release checks also compare the README's Python version and `requirements.txt` with the build pins.
-* **Two gaps found** by the stricter tests: an Excel file whose workbook part has a document type declaration (DOCTYPE) is still opened by the CWN, timetable, train list and berthing chart readers; the Stats Pack, TRENT and train print readers already refuse it. To be fixed with the other file-safety work; the test is marked as known to fail until then. Also found: on Windows, Stats Pack's *Seats* mode and the Live View tab are slightly too tall for a 1366 x 768 screen and need a scrollbar; to be fixed with the other layout polish.
 
 ## Command line (optional)
 

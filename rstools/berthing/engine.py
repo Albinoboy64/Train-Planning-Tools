@@ -60,6 +60,22 @@ def _stays(paths: Sequence[str], log: Log):
     return xmls, build(xmls, mark_stp=len(xmls) > 1)
 
 
+def _ltp(xmls):
+    """LOW-140: the export a chart is named and noted from: of an LTP + STP pair the LTP one (the smallest share of
+    STP diagrams, then the earliest start), whatever order the files were given in."""
+    def stp_share(x) -> float:
+        n = len(x.diagrams)
+        return sum(1 for d in x.diagrams if d.plan.upper() == "S") / n if n else 1.0
+    return min(xmls, key=lambda x: (stp_share(x), x.start or "9999"))
+
+
+def _span(xmls):
+    """The dates every export together covers: (earliest start, latest end); '' where none gives one."""
+    starts = [x.start for x in xmls if x.start]
+    ends = [x.end for x in xmls if x.end]
+    return (min(starts) if starts else "", max(ends) if ends else "")
+
+
 def _fill(layout: Layout, paths: Sequence[str], log: Log, fleets=None, read=None, extra=None):
     """The layout filled from the XML(s); `extra`: other operators' (stays, warnings, names) added to it."""
     import dataclasses
@@ -234,7 +250,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     picked = choose_sheets(layout, xmls, berthing, operator, table, leave_out, add)
     if not layout.sheets:
         raise BerthingError("No locations are left on the chart. Choose at least one location.")
-    first = xmls[-1]
+    first, span = _ltp(xmls), _span(xmls)
     layout.cover = auto.set_cover(layout.cover, auto.timetable_name(first.start), issue, clear_issue=True)
     extra = _others(others, log)
     _x, filled, warnings = _fill(layout, xml_paths, log, auto.operator_fleets(operator, table), read, extra)
@@ -247,7 +263,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     path = _out(out_dir, name, default + (" STP" if stp and "stp" not in default.lower() else ""))
     where = layout_path or (layout.path if not layout.path.startswith("the built-in") or operator == "SNGX"
                             else f"the {operator} locations in the XML")
-    _save(lambda: writer.write(filled, path, writer.cover_rewriter("", first.start, first.end),
+    _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span),
                                _legend(stp, operator, bool(others)), _notes(xml_paths, where, warnings, others),
                                counts), path)
     n = _count(filled)
@@ -308,8 +324,8 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
             "Settings > Berthing locations." if operator != "SNGX" and not xmls
             else " Choose at least one location."))
     if xmls:
-        start, end = xmls[-1].start, xmls[-1].end
-        timetable = auto.timetable_name(start) or timetable
+        start, end = _span(xmls)
+        timetable = auto.timetable_name(_ltp(xmls).start) or timetable
     layout.cover = auto.set_cover(layout.cover, timetable.strip(), issue, clear_issue=True)
     _location_notes(layout, xmls, show_notes, log, operator, timetable)
     rewrite = writer.cover_rewriter("", start, end)
@@ -372,9 +388,9 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     path = _out(out_dir, name, f"{stem} - {issue}" if issue else f"{stem} updated", WITH_REPORT)
     report = os.path.splitext(path)[0] + " - Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
-    first = xmls[-1]
+    first = _ltp(xmls)
     after.cover = auto.set_cover(after.cover, auto.timetable_name(first.start), issue, clear_issue=False)
-    rewrite = writer.cover_rewriter("", first.start, first.end)
+    rewrite = writer.cover_rewriter("", *_span(xmls))
     cover = lambda t: _updates_line(rewrite(t), shade)
     progress(0.75, "Writing the chart...")
     _save(lambda: writer.write(after, path, cover, _legend(len(updated) > 1, operator, bool(others)),
@@ -450,19 +466,19 @@ def _location_notes(layout: Layout, xmls, show: bool, log: Log, operator: str = 
         notes.strip(layout)
         log("Location notes left off the chart.")
         return
-    starts = [x.start for x in xmls if x.start]
-    tt = notes.timetable_of_start(starts[-1]) if starts else notes.timetable_of_name(timetable)
+    dated = [x for x in xmls if x.start]
+    tt = notes.timetable_of_start(_ltp(dated).start) if dated else notes.timetable_of_name(timetable)
     n = notes.apply(layout, tt, operator=operator) if tt else 0
     if n:
         log(f"{plural(n, 'location note')} from the app's {notes.timetable_label(tt)} notes.")
 
 
 def _timetable(xmls) -> str:
-    starts = [x.start for x in xmls if x.start]
-    if not starts:
+    dated = [x for x in xmls if x.start]
+    if not dated:
         return ""
     try:
-        d = datetime.date.fromisoformat(starts[-1][:10])     # a date, even with a time after it
+        d = datetime.date.fromisoformat(_ltp(dated).start[:10])     # a date, even with a time after it
     except ValueError:
         return ""
     return f"{naming.MONTHS[d.month - 1].title()} {d:%y}"

@@ -122,6 +122,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
                      is_empty_headcode(last.train), is_stp(d), (d.source, last.key), list(last.coupled))
         # follow the next-day working, through any diagrams in which the unit only stands (still berthed)
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
+        stood = 0                               # nights through diagrams in which the unit only stands
         for _hop in range(7):
             m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
             if m is None:
@@ -140,12 +141,15 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
                 depart.rp = _moved_in_front(best, nday, nxt.key, fm)
                 depart.unit = nxt.key
                 break
-            at, notes = nday, nxt.notes
+            at, notes, stood = nday, nxt.notes, nights
             if nights >= 7:
                 break
         if depart is None or nxt is None:
             unlinked += 1
-            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, 1, arrive, None))
+            # LOW-139: a stay that went on through a standing-only diagram keeps those nights: up to the day the
+            # missing diagram is named for, or (no note to follow) at least the night after the standing day
+            held = 1 if not stood else min(max(nights if nxt is None else stood + 1, 1), 7)
+            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, held, arrive, None))
             continue
         stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart)
         target = (depart.day, nxt.key)

@@ -498,7 +498,7 @@ def _sheet_cells(data: bytes, sst: List[str], times: Optional[Dict[int, type]] =
                 val = None
             elif t == b"s":
                 val = sst[int(v)]
-            elif t == b"":
+            elif t in (b"", b"n"):                        # LOW-142: t="n" (LibreOffice, openpyxl) is a number too
                 kind = times.get(int(s)) if s else None
                 val = _timed(kind, v.decode()) if kind else int(v) if v.isdigit() else _number(v.decode())
             elif t == b"b":

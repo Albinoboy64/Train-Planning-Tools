@@ -705,10 +705,11 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
         if boxes:
             far = math.dist(centre(box), centre(boxes[-1])) > 25        # the next character is elsewhere
             level = len(boxes) > 1 and abs(angle(boxes[0], boxes[-1])) < 5      # a word written level...
-            turned = spaced and level and abs(box[1] - boxes[0][1]) > 1.5      # ...then text off its line: two
+            split = spaced and level and abs(box[1] - boxes[0][1]) > 1.5       # ...then text off its line: two
                                                                                 # labels side by side ('Plat 1',
-                                                                                # 'Plat 2' just above)
-            if far or turned:
+                                                                                # 'Plat 2' just above). Not
+                                                                                # `turned`: flush() reads that.
+            if far or split:
                 flush()
         spaced = False
         word.append(ch)
