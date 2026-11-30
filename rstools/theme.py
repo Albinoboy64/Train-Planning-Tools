@@ -602,7 +602,8 @@ def _png(w: int, h: int, px: List[Tuple[int, int, int, int]]) -> str:
     return base64.b64encode(png).decode("ascii")
 
 
-def _rgb(colour: str) -> Tuple[int, int, int]:
+def rgb(colour: str) -> Tuple[int, int, int]:
+    """'#1F6FB2' / '1F6FB2' as (red, green, blue) 0-255 (rstools.icons uses it too)."""
     c = colour.lstrip("#")
     return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
 
@@ -641,12 +642,12 @@ def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: st
             best = min(best, math.hypot(x - ax - t * vx, y - ay - t * vy))
         return best - stroke / 2
 
-    layers = [(_rgb(edge), lambda x, y: cover(shape(x, y))), (_rgb(box), lambda x, y: cover(shape(x, y, bw)))]
+    layers = [(rgb(edge), lambda x, y: cover(shape(x, y))), (rgb(box), lambda x, y: cover(shape(x, y, bw)))]
     if on and kind == "check":
-        layers.append((_rgb(mark), lambda x, y: cover(tick(x, y))))
+        layers.append((rgb(mark), lambda x, y: cover(tick(x, y))))
     elif on:
         dot = max(1.5, s * 0.2)
-        layers.append((_rgb(mark), lambda x, y: cover(math.hypot(x - c, y - c) - dot)))
+        layers.append((rgb(mark), lambda x, y: cover(math.hypot(x - c, y - c) - dot)))
     w = size + gap
     px: List[Tuple[int, int, int, int]] = []
     for yi in range(size):

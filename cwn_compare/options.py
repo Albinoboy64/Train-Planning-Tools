@@ -20,6 +20,12 @@ PRESET_COLOURS = {
 }
 
 
+def colour_name(hex_colour: str) -> str:
+    """'Yellow' for 'FFFF00' (any case, with or without alpha); '#9ABCDE' for a colour that is not a preset."""
+    h = hex_colour.upper()[-6:]
+    return next((n for n, v in PRESET_COLOURS.items() if v.upper() == h), "#" + h)
+
+
 def default_name(original: str = "", updated: str = "") -> str:
     """Output name used when none is given: today's date and 'original vs updated' (shortened)."""
     from rstools.naming import compare_name

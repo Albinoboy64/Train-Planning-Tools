@@ -24,7 +24,7 @@ from rstools.naming import plural
 from .options import Options, default_name
 from .report import write_report
 from .writer import apply_changes
-from .xlsxfix import save_workbook
+from rstools.xlsave import save_workbook
 
 NOTHING_LEFT = ("No tabs are left to compare: every tab that could be read in one CWN could not be read in the "
                 "other (see the warnings). Open the damaged file in Excel, save it and run again.")
@@ -118,12 +118,6 @@ def _save(fn, path):
     save_output(fn, path, RunError)
 
 
-def _colour_word(hex_colour: str) -> str:
-    from cwn_compare.options import PRESET_COLOURS
-    h = hex_colour.upper()[-6:]
-    return next((n for n, v in PRESET_COLOURS.items() if v.upper() == h), "#" + h)
-
-
 def _workings_finish(wb, model: CWNModel, full: Optional[CWNModel], rounds: list):
     """Platform workings only: tabs of days that were not chosen are left out, and the cover's 'UPDATES
     HIGHLIGHTED IN <colour>' line names the colours of the rounds."""
@@ -134,7 +128,8 @@ def _workings_finish(wb, model: CWNModel, full: Optional[CWNModel], rounds: list
         for key, sh in full.sheets.items():
             if key not in model.sheets and sheet_day(sh) is not None and sh.title in wb.sheetnames:
                 wb.remove(wb[sh.title])
-    words = list(dict.fromkeys(_colour_word(r["colour"]) for r in rounds))
+    from cwn_compare.options import colour_name
+    words = list(dict.fromkeys(colour_name(r["colour"]) for r in rounds))
     for ws in wb.worksheets:
         if ws.title in {sh.title for sh in model.sheets.values()}:
             continue

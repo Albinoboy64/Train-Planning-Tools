@@ -344,7 +344,7 @@ def _add_validations(ws, dvs: Dict[tuple, list]):
 
 def _fit_columns(ws, wanted: Dict[int, list]):
     """Widen columns (never narrow) so the text written into their cells shows in full."""
-    from .xlsxfix import fit_column
+    from rstools.xlsave import fit_column
     for col, cells in wanted.items():
         fit_column(ws, col, cells)
 
@@ -356,7 +356,7 @@ def _rewrite(ws, sm: SheetModel, new_order: List[Optional[Block]],
     code, and its cells that differ by day the value for most days, a marker and a click-to-show list.
     Returns {old row: new row} for every row that moved (rows removed point to the variant they were
     merged into)."""
-    from .xlsxfix import data_extent
+    from rstools.xlsave import data_extent
     merges = merges or {}
     first = min(b.start_row for b in sm.blocks)
     last = max(b.end_row for b in sm.blocks)
@@ -499,7 +499,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     from .meta import is_comparison_output
     from .model import parse_workbook
     from .writer import _fix_hyperlinks
-    from .xlsxfix import save_workbook
+    from rstools.xlsave import save_workbook
     if not path or not os.path.isfile(path):
         raise ReorderError(f"This file could not be found:\n{path}")
     comparison = is_comparison_output(path)

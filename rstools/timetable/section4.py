@@ -89,12 +89,9 @@ class Possession:
 
     @property
     def direction(self) -> str:
-        """'Down' / 'Up' when only that line is blocked, else ''."""
-        b = self.blocked.lower()
-        down, up = bool(re.search(r"\b(down|dn)\b", b)), bool(re.search(r"\bup\b", b))
-        if re.search(r"\ball\b|\bboth\b|reversible", b) or down == up:
-            return ""
-        return "Down" if down else "Up"
+        """'Down' / 'Up' when only that line is blocked, else '' (rstools.timetable.s4lines.blocked_direction)."""
+        from .s4lines import blocked_direction
+        return blocked_direction(self.blocked)
 
 
 @dataclass
@@ -800,6 +797,7 @@ def _apply_remarks(clashes: List[Clash], info, tips, versions) -> Tuple[List[Cla
 
 
 def _date(s: str) -> Optional[date]:
+    """'2027-05-16' (or the start of '2027-05-16T00:00:00') as a date; None for anything else."""
     try:
         return datetime.strptime((s or "")[:10], "%Y-%m-%d").date()
     except ValueError:
@@ -807,23 +805,13 @@ def _date(s: str) -> Optional[date]:
 
 
 def _plan_dates(plan) -> Tuple[Optional[date], Optional[date]]:
-    def d(s):
-        try:
-            return datetime.strptime((s or "")[:10], "%Y-%m-%d").date()
-        except ValueError:
-            return None
-    return d(getattr(plan, "start", "")), d(getattr(plan, "end", ""))
+    return _date(getattr(plan, "start", "")), _date(getattr(plan, "end", ""))
 
 
 def _valid_in(t, per: Period, start, end) -> bool:
     """The train version runs at some time in the period (its own dates, else the XML's)."""
-    def d(s):
-        try:
-            return datetime.strptime((s or "")[:10], "%Y-%m-%d").date()
-        except ValueError:
-            return None
-    a = d(getattr(t, "valid_from", "")) or start
-    b = d(getattr(t, "valid_until", "")) or end
+    a = _date(getattr(t, "valid_from", "")) or start
+    b = _date(getattr(t, "valid_until", "")) or end
     if a and per.end < a:
         return False
     if b and per.start > b:
@@ -929,9 +917,14 @@ def build_workbook(result: CheckResult, statement: Statement, xml: str):
     return wb
 
 
-def _num_key(n: str):
-    parts = re.findall(r"\d+|[a-z]+", n)
-    return [int(p) if p.isdigit() else p for p in parts]
+def natural_key(text: str):
+    """A sort key putting possession numbers (and the like) in natural order: '2' < '12' < '12A' < '12B' (numbers
+    as numbers, letters in any case; keys of any mix of the two compare)."""
+    parts = re.findall(r"\d+|[a-z]+", (text or "").lower())
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in parts]
+
+
+_num_key = natural_key
 
 
 def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: str = "xlsx",

@@ -34,7 +34,6 @@ def build_workbook(cmp: Comparison):
     """The filled template as an openpyxl workbook."""
     import openpyxl
     from openpyxl.styles import Alignment, Border, Font, Side
-    from openpyxl.worksheet.properties import PageSetupProperties
 
     from rstools.fsutil import clean_cell
     wb = openpyxl.load_workbook(TEMPLATE)
@@ -175,12 +174,9 @@ def build_workbook(cmp: Comparison):
     for n, text in enumerate(notes, start=len(rows) + 4):
         ws.cell(n, 1, clean_cell(text)).alignment = Alignment(vertical="top")     # notes quote the input files
     # print settings: landscape, fit to one page wide, heading row on every page
+    from .xlstyle import print_setup
     for ws in wb.worksheets:
-        ws.page_setup.orientation = "landscape"
-        ws.page_setup.paperSize = ws.PAPERSIZE_A4
-        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-        ws.print_title_rows = "1:1"
+        print_setup(ws, 1, gridlines=True)
         ws.row_dimensions[1].height = max(ws.row_dimensions[1].height or 0, 30)
         for cell in ws[1]:
             cell.alignment = Alignment(vertical="center", horizontal=cell.alignment.horizontal, wrap_text=True)

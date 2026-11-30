@@ -66,8 +66,7 @@ def _settings_path() -> str:
     return os.path.join(settings_dir(), "timetable.json")
 
 
-def split_paths(text: str) -> list:
-    return [p.strip().strip('"') for p in text.split(SEP.strip()) if p.strip().strip('"')]
+from rstools.fsutil import split_paths  # noqa: E402  (the files in one box)
 
 
 class TimetableTab(ttk.Frame):
@@ -294,14 +293,7 @@ class TimetableTab(ttk.Frame):
         mode = self.mode.get()
         if vpts:                                        # VPT exports are compared as train prints
             self._set_mode("prints")
-            files = sorted(vpts + prints, key=os.path.getmtime)         # older file(s) are the original
-            if len(files) >= 2:
-                half = len(files) // 2
-                self.vars["a"].set(SEP.join(files[:half]))
-                self.vars["b"].set(SEP.join(files[half:]))
-            else:
-                empty = [k for k in ("a", "b") if not self.vars[k].get().strip()]
-                self.vars[(empty or ["b"])[0]].set(files[0])
+            self._split_older_newer(vpts + prints)
             return
         if key:                                         # dropped on a box that takes these files: they go there
             side = 0 if key == "a" else 1
@@ -313,14 +305,7 @@ class TimetableTab(ttk.Frame):
                     self.status.configure(text="That box takes one file - the first was used.")
                 return
         if mode in ("s4docs", "tprs") and all(p.lower().endswith(".pdf") for p in paths):
-            files = sorted(paths, key=os.path.getmtime)         # older file(s) are the original
-            if len(files) >= 2:
-                half = len(files) // 2
-                self.vars["a"].set(SEP.join(files[:half]))
-                self.vars["b"].set(SEP.join(files[half:]))
-            else:
-                empty = [k for k in ("a", "b") if not self.vars[k].get().strip()]
-                self.vars[(empty or ["b"])[0]].set(files[0])
+            self._split_older_newer(paths)
             return
         kinds = {p: sniff_timetable(p) for p in sheets}
         tts = sorted((p for p in sheets if kinds[p]), key=lambda p: kinds[p] != "gtr")      # GTR first
@@ -332,14 +317,7 @@ class TimetableTab(ttk.Frame):
                 self.vars["b"].set(tts[0])
         elif prints:
             self._set_mode("prints")
-            files = sorted(prints, key=os.path.getmtime)        # older file(s) are the original
-            if len(files) >= 2:
-                half = len(files) // 2
-                self.vars["a"].set(SEP.join(files[:half]))
-                self.vars["b"].set(SEP.join(files[half:]))
-            else:
-                empty = [k for k in ("a", "b") if not self.vars[k].get().strip()]
-                self.vars[(empty or ["b"])[0]].set(files[0])
+            self._split_older_newer(prints)
         elif tts and lists:
             self._set_mode("list_tt")
             self.vars["a"].set(lists[0])
@@ -367,6 +345,18 @@ class TimetableTab(ttk.Frame):
             else:
                 empty = [k for k in ("a", "b") if not self.vars[k].get().strip()]
                 self.vars[(empty or ["b"])[0]].set(lists[0])
+
+    def _split_older_newer(self, paths):
+        """Dropped files of two versions: the older half are the originals, the newer half the updated ones; one
+        file goes in the empty box (the updated one when both are empty or both filled)."""
+        files = sorted(paths, key=os.path.getmtime)
+        if len(files) >= 2:
+            half = len(files) // 2
+            self.vars["a"].set(SEP.join(files[:half]))
+            self.vars["b"].set(SEP.join(files[half:]))
+        else:
+            empty = [k for k in ("a", "b") if not self.vars[k].get().strip()]
+            self.vars[(empty or ["b"])[0]].set(files[0])
 
     @staticmethod
     def _join(existing: str, new) -> str:

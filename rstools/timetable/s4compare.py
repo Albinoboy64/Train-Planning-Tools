@@ -10,12 +10,11 @@ compared.
 """
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
 from .doccompare import ADDED, CHANGED, REMOVED, SAME, DocComparison, DocItem, books_of, norm, pair_fields
-from .section4 import Possession, Statement
+from .section4 import Possession, Statement, natural_key
 from rstools.naming import plural
 
 FIELDS = ("Section", "Locations", "Periods", "Windows", "Blocked", "Remarks")
@@ -37,8 +36,8 @@ def _key(p: Possession) -> Tuple[str, str, str]:
 
 
 def _num_key(k: Tuple[str, ...]):
-    parts = re.findall(r"\d+|[a-z]+", k[0].lower())
-    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in parts] + [(2, 0, x) for x in k[1:]]
+    """A group key ('12A', ...) in natural order of its number, then its other parts (section4.natural_key)."""
+    return natural_key(k[0]) + [(2, 0, x) for x in k[1:]]
 
 
 def _pair_group(left: List[Possession], right: List[Possession], fallback: bool):

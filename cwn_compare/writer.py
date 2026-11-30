@@ -25,7 +25,7 @@ from rstools.fsutil import clean_cell
 from .compare import Change
 from .model import CWNModel, SheetModel, Block, cell_text
 from .options import Options
-from .xlsxfix import MAX_AUTO_WIDTH, col_dim, text_width
+from rstools.xlsave import MAX_AUTO_WIDTH, col_dim, text_width
 
 _LINK_RE = re.compile(r"^'?(.*?)'?!\$?([A-Z]{1,3})\$?(\d+)(.*)$")
 
@@ -317,7 +317,7 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
 
     Returns {original row: new row (None if dropped)} so hyperlinks can be re-pointed.
     """
-    from .xlsxfix import data_extent
+    from rstools.xlsave import data_extent
     hr = sm.header_row
     max_row, data_cols = data_extent(ws)          # not formatting that runs on past the data
     max_row = max(max_row, hr)

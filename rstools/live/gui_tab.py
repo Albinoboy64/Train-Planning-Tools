@@ -95,8 +95,7 @@ def _orient(layout: str) -> str:
     return "vertical" if layout == "stacked" else "horizontal"
 
 
-def _split(text: str):
-    return [p.strip().strip('"') for p in text.split(SEP.strip()) if p.strip().strip('"')]
+from rstools.fsutil import split_paths as _split  # noqa: E402  (the files in one box)
 
 
 def _join(existing: str, new) -> str:

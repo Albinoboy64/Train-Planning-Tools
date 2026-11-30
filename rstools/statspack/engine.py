@@ -71,9 +71,7 @@ def cached(parser, path: str):
     return filecache.remember(parser, path)
 
 
-def split_paths(text: str) -> List[str]:
-    """Several files in one box, separated by ';' (e.g. the TLGN SX, SO and SU unit diagram prints)."""
-    return [p.strip().strip('"') for p in (text or "").split(";") if p.strip().strip('"')]
+from rstools.fsutil import split_paths  # noqa: E402,F401  (several prints in one box, e.g. TLGN SX, SO and SU)
 
 
 def _read_trents(paths: List[str], log) -> TrentData:

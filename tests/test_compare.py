@@ -838,7 +838,7 @@ def test_merge_when_only_am_pm_berths_differ():
 
 
 def test_fit_column_widens_only():
-    from cwn_compare.xlsxfix import fit_column
+    from rstools.xlsave import fit_column
     ws = openpyxl.Workbook().active
     ws.column_dimensions["B"].width = 4
     ws["B2"] = "MTWThO"

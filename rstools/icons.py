@@ -103,17 +103,12 @@ SHAPES: Dict[str, Shape] = {
 
 
 # --------------------------------------------------------------------------- drawing
-def _rgb(colour: str) -> Tuple[int, int, int]:
-    c = colour.lstrip("#")
-    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
-
-
 @lru_cache(maxsize=512)
 def draw(name: str, size: int, colour: str) -> str:
     """The icon `size` pixels square in `colour`, as PNG data (transparent background)."""
-    from rstools.theme import _png
+    from rstools.theme import _png, rgb
     shape = SHAPES[name]
-    r, g, b = _rgb(colour)
+    r, g, b = rgb(colour)
     px: List[Tuple[int, int, int, int]] = []
     edge = 1.0 / size                           # one pixel, in icon units
     for yi in range(size):

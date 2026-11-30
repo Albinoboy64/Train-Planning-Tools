@@ -273,9 +273,16 @@ def charted_tiplocs(layout: Layout, locations: Locations) -> Set[str]:
 
 
 def sheet_name(name: str, tiploc: str, taken: Iterable[str]) -> str:
+    """The location's sheet name: cleaned as every sheet name is (rstools.fsutil.sheet_title), the TIPLOC for a
+    name with nothing left, and a name already taken told apart by its TIPLOC ('Brighton (BRGHTN)')."""
+    from rstools.fsutil import sheet_title
+    taken = list(taken)
     used = {norm(t) for t in taken}
-    clean = re.sub(r"[\[\]:*?/\\]", " ", name).strip()[:31] or tiploc
-    return clean if norm(clean) not in used else f"{clean[:31 - len(tiploc) - 3]} ({tiploc})"
+    clean = sheet_title(re.sub(r"[\[\]:*?/\\]", " ", name)) if name.strip(" '[]:*?/\\") else ""
+    clean = clean or sheet_title(tiploc)
+    if norm(clean) not in used:
+        return clean
+    return sheet_title(f"{clean[:31 - len(tiploc) - 3].rstrip()} ({tiploc})", taken)
 
 
 # ------------------------------------------------------------------ cover

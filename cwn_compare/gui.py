@@ -28,7 +28,7 @@ from .compare import CATEGORIES
 from .days import DAY_LABELS
 from .loader import FILE_TYPES, SUPPORTED_EXT, LoadError
 from .meta import is_comparison_output, read_meta_file
-from .options import Options, PRESET_COLOURS, default_categories, default_name
+from .options import Options, PRESET_COLOURS, colour_name, default_categories, default_name
 
 APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "check_updates", "github_token",
             "notify_done", "saved",
@@ -2753,17 +2753,12 @@ class App(tk.Tk):
                     rs = meta.get("rounds", [])
                     cols = [r["colour"] for r in rs]
                     msg = "Previous rounds: " + "; ".join(
-                        f"Round {r['round']} ({self._colour_name(r['colour'])}, {r.get('updated', '')})" for r in rs)
+                        f"Round {r['round']} ({colour_name(r['colour'])},{r.get('updated', '')})" for r in rs)
                 self.q.put(("previnfo", token, msg, cols))
             except Exception as exc:
                 self.q.put(("previnfo", token, f"This file could not be read: {exc}", []))
         self.pump.start(work)
         self.pump.kick()
-
-    @staticmethod
-    def _colour_name(c):
-        c = c.upper()[-6:]
-        return next((n for n, v in PRESET_COLOURS.items() if v == c), "#" + c)
 
     def _finish(self, how: str = "done"):
         """Common end of a run: buttons back, the progress bar and status line show how it ended."""

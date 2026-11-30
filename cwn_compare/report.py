@@ -16,7 +16,7 @@ from .model import FIELD_LABELS
 from rstools.fsutil import clean_cell
 from rstools.timetable.xlstyle import HEAD_FILL as _HEAD, print_setup     # the shared report look
 
-from .xlsxfix import save_workbook
+from rstools.xlsave import save_workbook
 
 HEAD_FILL = PatternFill("solid", fgColor=_HEAD)
 HEAD_FONT = Font(bold=True, color="FFFFFFFF")

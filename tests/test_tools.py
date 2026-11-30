@@ -173,7 +173,7 @@ def test_outputs_never_contain_formulas_from_input_text(tmp_path):
     import zipfile
     import openpyxl
     from rstools.timetable.xlstyle import add_sheet, new_workbook
-    from cwn_compare.xlsxfix import save_workbook
+    from rstools.xlsave import save_workbook
     p = os.path.join(str(tmp_path), "x.xlsx")
     wb = new_workbook()
     add_sheet(wb, "S", ["A", "B"], [['=cmd|"/c calc"!A1', '=HYPERLINK("http://example.com","x")']], [10, 10])
@@ -272,7 +272,7 @@ def test_control_characters_never_break_an_output(tmp_path):
     from rstools.statspack.output import sink_for
     from rstools.statspack.units import Report
     from rstools.timetable.xlstyle import add_sheet, new_workbook
-    from cwn_compare.xlsxfix import save_workbook
+    from rstools.xlsave import save_workbook
     d = str(tmp_path)
     nasty = ["ctrl\x01\x0bchar", "\x00null", "<b>&amp;", "line\nbreak"]
     wb = new_workbook()

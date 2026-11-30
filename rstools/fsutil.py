@@ -417,6 +417,11 @@ _NOT_XML = re.compile("[\ud800-\udfff\ufffe\uffff]")     # lone surrogates and n
 _SHEET_BAD = str.maketrans({"/": "-", "\\": "-", "?": "", "*": "", "[": "(", "]": ")", ":": "."})
 
 
+def split_paths(text: str) -> "list[str]":
+    """The files in one box, separated by ';' (several prints, PDFs or XMLs), each without surrounding quotes."""
+    return [p.strip().strip('"') for p in (text or "").split(";") if p.strip().strip('"')]
+
+
 def sheet_title(name: str, taken=None) -> str:
     """A worksheet name Excel accepts: no \\ / ? * [ ] :, no leading or trailing apostrophe, 31 characters at most,
     and different (ignoring case) from every name in `taken` (a ' (2)' is added where needed)."""

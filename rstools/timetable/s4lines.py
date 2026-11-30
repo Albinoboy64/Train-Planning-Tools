@@ -37,12 +37,20 @@ def parse_code(code: str) -> Tuple[str, str]:
     return direction, ""
 
 
+def blocked_direction(text: str) -> str:
+    """'Down' / 'Up' when a possession's Blocked text blocks only that direction, else '' (both, all lines, or a
+    reversible line, which trains of either direction use). The one reading of it (IMP-21)."""
+    t = (text or "").lower()
+    down, up = bool(re.search(r"\b(down|dn)\b", t)), bool(re.search(r"\bup\b", t))
+    if re.search(r"\ball\b|\bboth\b|reversible", t) or down == up:
+        return ""
+    return "Down" if down else "Up"
+
+
 def parse_blocked(text: str) -> Tuple[str, Set[str]]:
     """(direction, kinds) of a possession's Blocked text: ('', {'Fast'}) for 'Fast Lines BLOCKED'."""
     t = (text or "").lower()
-    down, up = bool(re.search(r"\b(down|dn)\b", t)), bool(re.search(r"\bup\b", t))
-    direction = "" if down == up or re.search(r"\ball\b|\bboth\b", t) else ("Down" if down else "Up")
-    return direction, {k for w, k in _WORDS.items() if re.search(rf"\b{w}\b", t)}
+    return blocked_direction(text), {k for w, k in _WORDS.items() if re.search(rf"\b{w}\b", t)}
 
 
 def verdict(blocked: str, codes: Sequence[str]) -> Tuple[str, str]:

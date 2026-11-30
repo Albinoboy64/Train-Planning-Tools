@@ -571,7 +571,7 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     arrangements too (worked out from a copy with their trains added; the workings' own rows are not changed)."""
     from rstools.berthing.engine import Result
     from .loader import LoadError, load_any
-    from .xlsxfix import save_workbook
+    from rstools.xlsave import save_workbook
     if not path or not os.path.isfile(path):
         raise WorkingsError(f"This file could not be found:\n{path}")
     for x in xml_paths:

@@ -89,9 +89,7 @@ def _kind(key: str) -> str:
     return key.split("_")[0]
 
 
-def _split(text: str):
-    """The files in one box (several TRENT prints are separated by ';')."""
-    return [p.strip().strip('"') for p in (text or "").split(";") if p.strip().strip('"')]
+from rstools.fsutil import split_paths as _split  # noqa: E402  (several TRENT prints in one box)
 
 
 class StatsPackTab(ttk.Frame):

@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import naming, others as O
+from rstools.berthing.engine import Result  # (chart: the saved copy; one result type for the berthing-like tasks)
 from rstools.days import DAY_CODES
 
 from .model import SheetModel, parse_workbook, sheet_key
@@ -32,14 +33,6 @@ GREY = "FF7F7F7F"
 
 class OtherTrainsError(Exception):
     pass
-
-
-@dataclass
-class Result:
-    chart: str                  # the saved copy (named like the other tasks' outputs, for the window)
-    summary: str
-    warnings: List[str] = field(default_factory=list)
-    report: str = ""
 
 
 @dataclass
@@ -243,7 +236,7 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
 
     from .days import coverage
     from .loader import LoadError, load_any
-    from .xlsxfix import save_workbook
+    from rstools.xlsave import save_workbook
     if not path or not os.path.isfile(path):
         raise OtherTrainsError(f"This file could not be found:\n{path}")
     if not other_paths:
@@ -271,7 +264,8 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
     out = os.path.join(folder, stem + ".xlsx")
     save_output(lambda: save_workbook(wb, out), out, OtherTrainsError)
     ops = ", ".join(sorted({O.operator(p) for p in plans}))
-    return Result(out, f"{plural(added, 'row')} of other operators' trains ({ops}) added, in grey italics.", warnings)
+    return Result(out, summary=f"{plural(added, 'row')} of other operators' trains ({ops}) added, in grey italics.",
+                  warnings=warnings)
 
 
 def add_to_workbook(wb, model, plans, cover: Set[int], log: Log = lambda _m: None) -> Tuple[int, List[str]]:

@@ -606,7 +606,7 @@ def sheet_rows(builder: Builder, days: Sequence[int]) -> Tuple[List[List[str]], 
 def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str):
     import openpyxl
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-    from openpyxl.worksheet.properties import PageSetupProperties
+    from rstools.timetable.xlstyle import print_setup
     from rstools.fsutil import clean_cell, plain_text, sheet_title
     wb = openpyxl.Workbook()
     wb.properties.creator = wb.properties.lastModifiedBy = "Train Planning Tools"
@@ -634,11 +634,7 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
                 cell.border = border
                 n = max(n, _lines(text or "", WRAP["ABCDEFG"[c - 1]]))
             ws.row_dimensions[r].height = n * LINE_HEIGHT
-        ws.page_setup.orientation = "landscape"
-        ws.page_setup.paperSize = ws.PAPERSIZE_A4
-        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-        ws.print_title_rows = "1:1"
+        print_setup(ws, 1, gridlines=True)          # A4 landscape, one page wide, heading on every page
         ws.oddHeader.center.text = page_header(header)
         ws.oddFooter.right.text = "&P/&N"
         plain_text(ws)
