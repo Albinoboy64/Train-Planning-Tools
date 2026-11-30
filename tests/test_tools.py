@@ -129,6 +129,50 @@ def test_batch_reports_progress_and_stops_inside_a_pair(tmp_path, monkeypatch, h
     assert {f for f in os.listdir(stopped) if f.endswith(".xlsx")} == kept
 
 
+def test_stop_keeps_a_pair_finishing_as_it_comes_and_ends_the_rest(monkeypatch, tmp_path):
+    """A pair whose helper is just finishing when Stop comes (its CWN saved, its result on the way back) is kept and
+    reported like the pairs done before it; a pair still being compared is ended and leaves nothing, even a CWN it
+    saved in that moment; if every pair finishes in that moment, the batch is simply done (threads stand in for the
+    helper processes here)."""
+    import queue
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace as NS
+    from cwn_compare import batch
+    from rstools.cancel import Cancelled
+    release = threading.Event()
+
+    def fake_one(job, _limits, i):
+        out = tmp_path / f"{job.output_name}.xlsx"
+        if i == 1:
+            time.sleep(0.15)                     # finishing just after Stop
+        out.write_text("cwn")
+        if i == 2:
+            release.wait(5)                      # saved, but still going when Stop comes
+        return {"output": str(out)}
+    monkeypatch.setattr(batch, "_one", fake_one)
+    pairs = [(f"a{i}", f"b{i}") for i in range(3)]
+    jobs = [NS(original=a, updated=b, output_dir=str(tmp_path), output_name=f"P{i}", report_format="xlsx")
+            for i, (a, b) in enumerate(pairs)]
+    seen = []
+
+    def stop(_f, _m):
+        raise Cancelled()
+    try:
+        with pytest.raises(Cancelled):
+            batch._run_pool(ThreadPoolExecutor(3), jobs, pairs, lambda *a: seen.append(a), stop, queue.Queue())
+        assert sorted(a[2] for a in seen) == ["a0", "a1"] and all(a[4] and not a[5] for a in seen)
+        assert sorted(os.listdir(tmp_path)) == ["P0.xlsx", "P1.xlsx"]      # the ended pair left nothing
+    finally:
+        release.set()
+    for f in os.listdir(tmp_path):
+        os.remove(tmp_path / f)
+    seen.clear()                                 # all finish in that moment: done, not stopped
+    out = batch._run_pool(ThreadPoolExecutor(3), jobs, pairs, lambda *a: seen.append(a), stop, queue.Queue())
+    assert len(out) == len(seen) == 3
+
+
 def test_a_stopped_batch_says_what_was_kept(tmp_path, monkeypatch):
     """The Stock Tools batch job: Stop inside a pair gives 'batch_stopped' (never 'nothing was saved')."""
     from cwn_compare import batch, stock_jobs

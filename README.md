@@ -208,6 +208,7 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.39** - A safer track map place-name check; the audit complete
 * **Track map**: the check that works out which place a siding, depot or yard belongs to (*Selhurst T&R.S.M.D* is at *Selhurst*) no longer slows down on a long, unusual name. Before, a name of many numbered or depot-like words could make it take minutes; now it is read at once, with the same results as before for every name. This closes the one open finding from GitHub's code scanning.
+* **Stopping a batch**: a pair that had just been saved as you pressed **Stop** is now listed as kept with the others, and a pair still being compared leaves nothing behind (before, either could leave a CWN in the folder without it being mentioned). If every pair finishes in that moment, the batch simply says it is done.
 * **The code audit is complete**: every approved batch and the follow-up improvements are released. What is still open is listed under *Known issues*.
 **3.42.38** - Clearer station book and berthing messages; more tests
 * **Station Working Book**: a TLGN book made from an XML of Southern trains (or an SNGX book from a Thameslink XML) no longer just says *No train departs Brighton*: it says how many trains there are worked by the other operator's unit diagrams and to choose that operator or *All GTR*. The command line's book is TLGN unless `--book-operator` says otherwise.

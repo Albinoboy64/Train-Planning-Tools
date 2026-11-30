@@ -237,6 +237,42 @@ def run_batch(pairs: List[Tuple[str, str]], base: Options,
 
 def _run_pool(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, tell, progress_q) -> List[dict]:
     """The pairs compared in helper processes, as many at a time as the pool has (run_batch)."""
+    from rstools.cancel import Cancelled
+    ended: set = set()
+    try:
+        return _pool_loop(pool, jobs, pairs, done, tell, progress_q, ended)
+    except Cancelled:
+        # the pairs that were ended leave nothing: a helper may have saved its CWN in the moment before it was
+        # stopped. Only the names this batch chose for those pairs (none existed before) are removed
+        _remove_outputs([job for i, job in enumerate(jobs) if i not in ended])
+        raise
+
+
+def _remove_outputs(jobs: List[Options], tries: int = 20) -> None:
+    """Remove what the given (ended) pairs may have saved: their CWN and change report. A helper being ended can
+    still hold a file for a moment on Windows, so each is tried again for up to about a second."""
+    import time
+    from rstools.docexport import ext_for
+    paths = [os.path.join(job.output_dir, job.output_name + tail) for job in jobs
+             for tail in (".xlsx", " - Change Report" + ext_for(job.report_format))]
+    for _ in range(tries):
+        left = []
+        for path in paths:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                left.append(path)
+        if not left:
+            return
+        paths = left
+        time.sleep(0.05)
+
+
+def _pool_loop(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, tell, progress_q,
+               ended: set) -> List[dict]:
+    from rstools.cancel import Cancelled
     from rstools.pools import stoppable
     results: List[dict] = []
     total = len(jobs)
@@ -245,29 +281,46 @@ def _run_pool(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, tel
         in_force = limits.current()
         futures = {pool.submit(_one, job, in_force, i): i for i, job in enumerate(jobs)}
         part: Dict[int, float] = {}               # pair -> how far it has got
-        ended: set = set()
         pending = set(futures)
         n = 0
-        while pending:
-            finished, pending = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
-            while True:                   # how far the pairs still being compared have got
-                try:
-                    i, frac = progress_q.get_nowait()
-                except (queue.Empty, OSError, ValueError, EOFError):
-                    break
-                if i not in ended:                # (a late message from a pair already finished)
-                    part[i] = max(part.get(i, 0.0), min(1.0, float(frac)))
-            for fut in finished:
-                i = futures[fut]
-                part.pop(i, None)
-                ended.add(i)
-                n += 1
-                try:
-                    res, err = fut.result(), ""
-                except Exception as exc:          # one bad file does not stop the others
-                    res, err = None, str(exc) or type(exc).__name__
-                results.append(res or {})
-                done(n, total, pairs[i][0], pairs[i][1], res, err)
-            if pending:
-                tell((n + sum(part.values())) / total, f"Comparing {n + 1} of {total}")
+
+        def report(fut) -> None:
+            nonlocal n
+            i = futures[fut]
+            part.pop(i, None)
+            ended.add(i)
+            n += 1
+            try:
+                res, err = fut.result(), ""
+            except Exception as exc:              # one bad file does not stop the others
+                res, err = None, str(exc) or type(exc).__name__
+            results.append(res or {})
+            done(n, total, pairs[i][0], pairs[i][1], res, err)
+        try:
+            while pending:
+                finished, pending = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+                while True:               # how far the pairs still being compared have got
+                    try:
+                        i, frac = progress_q.get_nowait()
+                    except (queue.Empty, OSError, ValueError, EOFError):
+                        break
+                    if i not in ended:            # (a late message from a pair already finished)
+                        part[i] = max(part.get(i, 0.0), min(1.0, float(frac)))
+                for fut in finished:
+                    report(fut)
+                if pending:
+                    tell((n + sum(part.values())) / total, f"Comparing {n + 1} of {total}")
+        except Cancelled:
+            # a pair whose helper had saved its CWN as Stop came is kept and reported, as the pairs done before it
+            # are (its result may still be on its way back): only the pairs still being compared are ended
+            late, _rest = wait([f for f, i in futures.items() if i not in ended], timeout=0.5)
+            for fut in sorted(late, key=futures.__getitem__):
+                if fut.exception() is None:
+                    try:
+                        report(fut)
+                    except Cancelled:
+                        pass
+            if len(ended) < total:
+                raise
+            # every pair had finished by then: nothing was left to stop
     return results
