@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Dict, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
+from rstools.widgets import debounce
 from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
@@ -214,7 +215,7 @@ class TrackMapWindow(tk.Toplevel):
 
         self.bar = ttk.Frame(self, padding=(10, 0, 10, 2))
         self.bar.pack(fill="x")
-        self.time_lbl = ttk.Label(self.bar, text="08:00", font="AppHead", width=6)
+        self.time_lbl = ttk.Label(self.bar, text="08:00", font="AppHead", width=8)     # (room for '01:10 +1')
         self.time_lbl.grid(row=0, column=0)
         back = ttk.Button(self.bar, text="<<", width=3, command=lambda: self._step(-1))
         back.grid(row=0, column=1)
@@ -288,7 +289,8 @@ class TrackMapWindow(tk.Toplevel):
         self.info.tag_configure("picked", background="#FFE8C2")
         self.info.tag_configure("note", foreground="#777777")
         self.info.tag_configure("ghostline", foreground=GHOST_LINE)
-        self.canvas.bind("<Configure>", lambda _e: self._fit(keep=True))
+        self.canvas.bind("<Configure>", lambda _e: debounce(self, "fit", 50, lambda: self._fit(keep=True)))  # once
+                                                                     # a resize has stopped, not for every step of it
         self.canvas.bind("<MouseWheel>", self._wheel)
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, 1.15))
         self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.15))
@@ -825,7 +827,7 @@ class TrackMapWindow(tk.Toplevel):
         c.delete("unit")
         if self.view is None:
             return
-        from .engine import clock
+        from .engine import clock, clock_day
         from .scene import place_labels, train_text
         sc = self.view.at(self.t)
         self._scene = sc
@@ -835,7 +837,7 @@ class TrackMapWindow(tk.Toplevel):
         if self._follow is not None:                 # a followed train is the one picked wherever it is
             self._picked = self._index_of(self._follow.train)
             self.follow_lbl.configure(text=self._follow_text())
-        self.time_lbl.configure(text="Night" if self.view.night else clock(self.t))
+        self.time_lbl.configure(text="Night" if self.view.night else clock_day(self.t))
         show = self._show_flags()
         width = max(5, min(10, int(3 * self.k)))
         bars: List[Tuple[float, float, float, float]] = []
@@ -1000,12 +1002,12 @@ class TrackMapWindow(tk.Toplevel):
     def _list(self, sc):
         """The trains at the place now, and those not on this page, beside the map."""
         self._hand_keys = []
-        from .engine import clock
+        from .engine import clock, clock_day
         from .pdfmap import map_text
         from .scene import _base_plat, road_order, train_text
         v = self.view
         names = v.locations
-        self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock(self.t)}")
+        self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock_day(self.t)}")
         show = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
         rows: List[Tuple[str, str]] = []
         for i, tr in sorted(enumerate(sc.trains), key=lambda it: road_order(it[1].key)):
@@ -1048,6 +1050,8 @@ class TrackMapWindow(tk.Toplevel):
             if self._follow is None and not v.night:
                 for train in self._trains_at(self._picked):
                     rows.append((f"Follow {train[:4]} through its journey\n", f"follow{train}"))
+        if (tuple(rows), self._picked) == getattr(self, "_shown_rows", None):
+            return                                   # the same list as shown: not written again on every tick (IMP-17)
         self._text(rows)
 
     def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
@@ -1059,6 +1063,7 @@ class TrackMapWindow(tk.Toplevel):
                      if (c.map_name, c.page.index) != here and (key in c.found or bare in c.found)), None)
 
     def _text(self, rows: Sequence[Tuple[str, str]]):
+        self._shown_rows = (tuple(rows), self._picked)
         t = self.info
         t.configure(state="normal")
         t.delete("1.0", "end")

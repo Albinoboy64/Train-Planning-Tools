@@ -77,7 +77,7 @@ class RoutePane(ttk.Frame):
         Tooltip(live, "Run the train through its journey at real speed (a second each second) from the time shown. "
                       "Move the slider, click the strip or pick a timing point to choose the time; it carries on "
                       "from there.")
-        self.time_lbl = ttk.Label(bar, text="--:--", font="AppBold", width=7)
+        self.time_lbl = ttk.Label(bar, text="--:--", font="AppBold", width=9)      # (room for '01:10 +1')
         self.time_lbl.pack(side="left", padx=(10, 0))
         self.slider = ttk.Scale(bar, from_=0, to=1, orient="horizontal", command=self._slid)
         self.slider.pack(side="left", fill="x", expand=True, padx=6)
@@ -344,8 +344,8 @@ class RoutePane(ttk.Frame):
         r = self.route
         if r is None:
             return
-        from rstools.trackmap.route import clock
-        self.time_lbl.configure(text=clock(self.t))
+        from rstools.trackmap.engine import clock_day
+        self.time_lbl.configure(text=clock_day(self.t))
         self._quiet = True
         try:
             self.slider.set(self.t)

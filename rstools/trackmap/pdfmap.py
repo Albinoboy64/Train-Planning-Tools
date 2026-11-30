@@ -120,6 +120,30 @@ def _same_line(a: List[Point], b: List[Point]) -> bool:
             or (math.dist(a[0], b[-1]) < 2.5 and math.dist(a[-1], b[0]) < 2.5))
 
 
+class _SameLines:
+    """Whether a line is already among `tracks` (`_same_line` with a track of its kind), looked up in a grid of the
+    tracks' ends rather than against every track, so a page of thousands of lines is not read pair by pair
+    (IMP-17). Tracks appended to the list are taken in as it grows; it must not be changed otherwise."""
+    CELL = 2.5                                   # _same_line's ends are under 2.5 pt apart: a neighbouring cell
+
+    def __init__(self, tracks: List[dict]):
+        self.tracks, self.seen = tracks, 0
+        self.grid: Dict[Tuple[str, int, int], List[int]] = {}
+
+    def _cell(self, p: Point) -> Tuple[int, int]:
+        return math.floor(p[0] / self.CELL), math.floor(p[1] / self.CELL)
+
+    def has(self, kind: str, pts: List[Point]) -> bool:
+        while self.seen < len(self.tracks):
+            tr = self.tracks[self.seen]
+            for end in {self._cell(tr["pts"][0]), self._cell(tr["pts"][-1])}:
+                self.grid.setdefault((tr["kind"],) + end, []).append(self.seen)
+            self.seen += 1
+        cx, cy = self._cell(pts[0])
+        return any(_same_line(self.tracks[i]["pts"], pts) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                   for i in self.grid.get((kind, cx + dx, cy + dy), ()))
+
+
 def _bounds(pts: List[Point]) -> Tuple[float, float]:
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     return max(xs) - min(xs), max(ys) - min(ys)
@@ -296,20 +320,23 @@ def _page_point(rotation: int, w0: float, h0: float):
     return lambda x, y: (x, h0 - y)
 
 
-def read_page_layout(pdf_path: str, index: int) -> dict:
-    """One page's layout as plain data (runs in a helper process)."""
+def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
+    """One page's layout as plain data (runs in a helper process). `pdf`: the PDF already open (left open)."""
     import ctypes
     import re
 
     import pypdfium2 as pdfium
     import pypdfium2.raw as R
-    pdf = pdfium.PdfDocument(pdf_path)
+    own = pdf is None
+    if own:
+        pdf = pdfium.PdfDocument(pdf_path)
     try:
         page = pdf[index]
         width, height = page.get_size()
         left, bottom, right, top = page.get_mediabox()
         shown = _page_point(page.get_rotation(), right - left, top - bottom)
         tracks: List[dict] = []
+        same = _SameLines(tracks)              # (tracks are only added to until the lines are joined below)
         bands: List[dict] = []                 # filled colour bands (the WCML book): used if nothing else is
         blocks: List[Tuple[float, float, float, float]] = []                  # red platform blocks
         blacks: List[List[Point]] = []         # thick black lines
@@ -411,7 +438,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                 continue                       # signal heads, arrows, buffer stops
             if kind in ("siding", "running") and min(w, h) > 6 and math.dist(pts[0], pts[-1]) < 0.5:
                 continue                       # a closed shape: a symbol or a box, not a road
-            if any(t["kind"] == kind and _same_line(t["pts"], pts) for t in tracks):
+            if same.has(kind, pts):
                 continue                       # the same track drawn twice (its outline and its band)
             (shaded if hued else tracks).append({"kind": kind, "pts": pts})
         # Pages drawn in thin lines of KINDS' colours (the Sussex and Kent books): other shades of track colour are
@@ -420,7 +447,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
         sussex = thin >= 20
         if sussex or not any(t["kind"] == "running" for t in tracks):      # (a page with none: its lines are shaded)
             for t in shaded:
-                if not any(o["kind"] == t["kind"] and _same_line(o["pts"], t["pts"]) for o in tracks):
+                if not same.has(t["kind"], t["pts"]):
                     tracks.append(t)
         for pts in blacks + (thin_blacks if sussex else []):
             length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
@@ -434,7 +461,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
             else:                              # track drawn black (the Anglia book): short slants are crossovers
                 w, h = _bounds(pts)
                 kind = "points" if length < 120 and h > 0.35 * w and w > 0.35 * h else "running"
-                if not any(t["kind"] == kind and _same_line(t["pts"], pts) for t in tracks):
+                if not same.has(kind, pts):
                     tracks.append({"kind": kind, "pts": pts})
         if not sussex:                         # dotted sidings (the LNE book), unless the centre of a drawn line
             drawn = [t["pts"] for t in tracks]
@@ -463,11 +490,12 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
         if len(bands) > 2 * len(tracks):       # the WCML book: tracks drawn as filled bands, platforms as red blocks
             upright = Counter(round(abs(b["pts"][1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
                               if abs(b["pts"][0][0] - b["pts"][1][0]) < 1)                       # four or more
+            same = _SameLines(tracks)          # (the lines have been joined and tidied since)
             for b in bands:                    # numbered '1', '2'... (named here as the other books name them)
                 (x0, y0), (x1, y1) = b["pts"]                                                   # alike, upright
                 if abs(x0 - x1) < 1 and upright[round(abs(y1 - y0))] >= 4:
                     continue
-                if not any(t["kind"] == b["kind"] and _same_line(t["pts"], b["pts"]) for t in tracks):
+                if not same.has(b["kind"], b["pts"]):
                     tracks.append(b)
             for x0, y0, x1, y1 in blocks:     # the platforms, as the other books' platform edges
                 tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
@@ -476,7 +504,8 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                         x0 - 1 <= lb["x"] <= x1 + 1 and y0 - 1 <= lb["y"] <= y1 + 1 for x0, y0, x1, y1 in blocks):
                     lb["text"] = "Plat " + lb["text"]
     finally:
-        pdf.close()
+        if own:
+            pdf.close()
     title = page_title([(lb["text"], lb["size"]) for lb in labels], pdf_path)          # 'Sussex 25'
     codes: Dict[str, Point] = {}
     for lb in labels:                          # '54299 : MORGATEGN' (STANOX : TIPLOC) in the strip-diagram books
@@ -778,10 +807,15 @@ def page_count(pdf_path: str) -> int:
 
 def _read_all(pdf_path: str) -> List[dict]:
     """Every page's layout (in one helper process); a PDF over PDF_MAX_PAGES is refused (TooLargeError)."""
+    import pypdfium2 as pdfium
     from rstools import limits
-    count = page_count(pdf_path)
-    limits.check_pages(count, pdf_path)
-    return [read_page_layout(pdf_path, i) for i in range(count)]
+    pdf = pdfium.PdfDocument(pdf_path)            # opened once for the whole book (IMP-17)
+    try:
+        count = len(pdf)
+        limits.check_pages(count, pdf_path)
+        return [read_page_layout(pdf_path, i, pdf) for i in range(count)]
+    finally:
+        pdf.close()
 
 
 # --------------------------------------------------------------------------- the map kept in the data folder

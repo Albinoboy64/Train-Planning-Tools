@@ -221,9 +221,9 @@ def _load_raw() -> Dict[str, dict]:
     path = store_path()
     if not os.path.isfile(path):
         return {}
+    from .pdfmap import _read_capped
     try:
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = _read_capped(path)          # never unpacked past TRACKMAP_MAX_BYTES (IMP-17)
     except (OSError, ValueError, EOFError):
         return {}
     return {str(k): v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}

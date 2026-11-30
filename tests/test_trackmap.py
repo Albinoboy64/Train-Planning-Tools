@@ -1411,3 +1411,121 @@ def test_a_map_kept_before_titles_by_name_gets_them_when_read(tmp_path):
         fh.write(gzip.compress(json.dumps({"source": "Wessex Track Diagrams.pdf", "format": 3,
                                            "pages": [page]}).encode()))
     assert load_map("wessex")[0].title == "Wessex 12"
+
+
+def test_track_map_drawing_does_less_work(world, monkeypatch):
+    """IMP-17: a burst of resizes fits the map once, after it stops; the list beside the map is written only when
+    what it lists changes (not on every tick of the clock); the time reads '01:10 +1' once it runs past midnight."""
+    import time
+    import types
+    tk = pytest.importorskip("tkinter")
+    from rstools.trackmap.engine import clock_day
+    assert (clock_day(5 * 3600 + 34 * 60), clock_day(86400 + 70 * 60), clock_day(86400)) == ("05:34", "01:10 +1",
+                                                                                            "00:00 +1")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        win = _window(root, monkeypatch)
+        fits = []
+        monkeypatch.setattr(win, "_fit", lambda keep=False: fits.append(keep))
+        root.update()
+        fits.clear()
+        for w in (300, 320, 340, 360, 380):
+            win.canvas.event_generate("<Configure>", width=w, height=200)
+        root.update()
+        assert fits == []                                            # not once per step of the resize
+        end = time.monotonic() + 0.5
+        while time.monotonic() < end and not fits:
+            root.update()
+            time.sleep(0.01)
+        assert fits == [True]
+        written = []
+        real_text = win._text
+        monkeypatch.setattr(win, "_text", lambda rows: (written.append(list(rows)), real_text(rows)))
+        win.view = types.SimpleNamespace(night=False, locations={}, place="Brighton", roads={}, cars={})
+        sc = types.SimpleNamespace(trains=[], counts=[], unplaced={}, warnings=[])
+        for t in (8 * 3600, 8 * 3600 + 60, 8 * 3600 + 120):
+            win.t = t
+            win._list(sc)
+        assert len(written) == 1                                     # the same list: written once
+        assert win.side_head.cget("text") == "At Brighton at 08:02"   # (the time beside it still moves on)
+        win.t = 86400 + 600
+        win._list(sc)
+        assert len(written) == 1 and win.side_head.cget("text") == "At Brighton at 00:10 +1"
+        sc.warnings = ["Something to say."]
+        win._list(sc)
+        assert len(written) == 2                                     # something new: written again
+        win._close()
+    finally:
+        root.destroy()
+
+
+def test_same_lines_index_matches_the_plain_search():
+    """IMP-17: the grid lookup for a line drawn twice gives exactly the plain search's answer, much faster."""
+    import random
+    import time
+    from rstools.trackmap.pdfmap import _SameLines, _same_line
+    rnd = random.Random(3)
+    tracks: list = []
+    same = _SameLines(tracks)
+    for _ in range(3000):
+        kind = rnd.choice(("running", "siding"))
+        x, y = rnd.uniform(0, 400), rnd.uniform(0, 300)
+        pts = [(x, y), (x + rnd.uniform(-60, 60), y + rnd.uniform(-60, 60))]
+        if tracks and rnd.random() < 0.3:                         # near an existing track's ends, either way round
+            t = rnd.choice(tracks)
+            a, b = t["pts"][0], t["pts"][-1]
+            jit = lambda p: (p[0] + rnd.uniform(-3, 3), p[1] + rnd.uniform(-3, 3))   # noqa: E731
+            pts = [jit(b), jit(a)] if rnd.random() < 0.5 else [jit(a), jit(b)]
+            kind = t["kind"] if rnd.random() < 0.8 else kind
+        plain = any(t["kind"] == kind and _same_line(t["pts"], pts) for t in tracks)
+        assert same.has(kind, pts) == plain
+        if not plain:
+            tracks.append({"kind": kind, "pts": pts})
+    lines = [{"kind": "running", "pts": [(i * 0.5, 0.0), (i * 0.5, 50.0)]} for i in range(20000)]
+    start = time.perf_counter()
+    grid = _SameLines(lines)
+    assert all(grid.has("running", [(i * 0.5 + 7.0, 0.0), (i * 0.5 + 7.0, 50.0)]) for i in range(0, 20000, 50))
+    assert time.perf_counter() - start < 5.0                          # (the plain search: 8 million comparisons)
+
+
+def test_a_track_map_pdf_is_opened_once_and_the_lengths_file_is_size_checked(world, monkeypatch):
+    """IMP-17: reading a whole book opens its PDF once, not once a page; the kept TPR lengths file is never unpacked
+    past TRACKMAP_MAX_BYTES (it is then read as empty)."""
+    import gzip
+    import json
+    import pypdfium2 as pdfium
+    from rstools import limits
+    from rstools.trackmap import lengths
+    from rstools.trackmap.pdfmap import _read_all
+    from reportlab.pdfgen import canvas
+    path = str(world / "three.pdf")
+    c = canvas.Canvas(path, pagesize=(400, 300))
+    for _ in range(3):
+        c.setLineWidth(2)
+        c.line(20, 100, 380, 100)
+        c.showPage()
+    c.save()
+    opened = []
+    real = pdfium.PdfDocument
+
+    class Counting(real):                                          # type: ignore[misc, valid-type]
+        def __init__(self, *a, **k):
+            opened.append(a[0])
+            super().__init__(*a, **k)
+    monkeypatch.setattr(pdfium, "PdfDocument", Counting)
+    assert len(_read_all(path)) == 3 and opened == [path]
+    os.makedirs(os.path.dirname(lengths.store_path()), exist_ok=True)
+    with open(lengths.store_path(), "wb") as fh:
+        fh.write(gzip.compress(json.dumps({"brighton": {"name": "Brighton", "platforms": {"1": 200.0},
+                                                         "berths": {}}}).encode() + b" " * 5000))
+    lengths._CACHE.clear()
+    assert "brighton" in lengths._load_raw()
+    try:
+        limits.use({**limits.current(), "TRACKMAP_MAX_BYTES": 1000})
+        assert lengths._load_raw() == {}
+    finally:
+        limits.reload()
+        lengths._CACHE.clear()

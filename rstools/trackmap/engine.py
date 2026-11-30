@@ -350,6 +350,12 @@ def clock(t: int) -> str:
     return f"{t // 3600:02d}:{t % 3600 // 60:02d}"
 
 
+def clock_day(t: int) -> str:
+    """The time the map or route is at: '05:34', and '01:10 +1' once it has run on past midnight (IMP-17), so the
+    small hours of the next day are not taken for those of the day shown."""
+    return clock(t) + (" +1" if t >= 86400 else "")
+
+
 def describe(s: Stand, names: Optional[Dict[str, str]] = None) -> str:
     """A unit's stand in words, for the details beside the map."""
     name = (names or {}).get(s.loc, s.loc)
