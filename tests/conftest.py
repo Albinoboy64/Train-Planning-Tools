@@ -5,6 +5,7 @@ user's files and never see what an earlier test left. The network is blocked (a 
 put back for every new window. `tk_root` and `app` give a window that is closed afterwards, and skip the test when
 there is no display."""
 import gc
+import os
 import tempfile
 import urllib.error
 import urllib.request
@@ -23,6 +24,52 @@ def real_downloads_dir():
 
 
 _MADE_TK: list = []                          # a Tk window was made during this test
+TK_RETRIES: list = []                        # (test, error) for each window that started only on a later try
+
+# TEST-49: on Windows, about one full run in two, a new window failed because Tcl could not read one of its own
+# library files ('couldn't read file .../init.tcl: no such file or directory', or 'No error', or 'invalid command
+# name "tcl_findLibrary"') although the file was there: at that moment Python read the same file, a Tcl
+# interpreter without Tk started, and a second window made straight after started (seen in pytest runs only; 600
+# windows made in a loop outside pytest, with or without PDFium or helper processes, never failed). The cause
+# inside Tcl was not found. Such a start is tried again (and listed at the end of the run), and a window that
+# still cannot start where there is a display fails its test instead of skipping it as 'no display', so lost
+# coverage is never hidden.
+_TCL_LIBRARY = ("Can't find a usable", "tcl_findLibrary", "couldn't read file")
+
+
+def display_exists() -> bool:
+    """A screen windows can open on (Windows and macOS always have one; elsewhere, an X or Wayland display)."""
+    import os
+    import sys
+    return sys.platform in ("win32", "darwin") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def start_tk(made, self, a, k, tries: int = 3, pause: float = 0.2, display=display_exists):
+    """made(self, *a, **k) (tkinter.Tk.__init__), tried again when Tcl could not read its own library; a window
+    that cannot start although there is a display fails the test (pytest.fail), so it is not skipped as 'no
+    display'."""
+    import time
+    import tkinter as tk
+    for attempt in range(tries):
+        try:
+            made(self, *a, **k)
+            return
+        except tk.TclError as exc:
+            if not display():
+                raise                            # really no display: the test skips, as it says
+            if attempt + 1 < tries and any(s in str(exc) for s in _TCL_LIBRARY):
+                TK_RETRIES.append((os.environ.get("PYTEST_CURRENT_TEST", ""), str(exc).splitlines()[0][:120]))
+                time.sleep(pause)
+                continue
+            pytest.fail(f"A window could not start although there is a display: {exc}", pytrace=False)
+
+
+def pytest_terminal_summary(terminalreporter):
+    if TK_RETRIES:
+        terminalreporter.write_line(f"TEST-49: {len(TK_RETRIES)} window(s) started on a later try "
+                                    "(Tcl could not read its own library at first):")
+        for test, error in TK_RETRIES:
+            terminalreporter.write_line(f"  {test}: {error}")
 
 
 def _blocked(*_a, **_k):
@@ -79,7 +126,7 @@ def _same_tk_scaling():
     made = tk.Tk.__init__
 
     def init(self, *a, **k):
-        made(self, *a, **k)
+        start_tk(made, self, a, k)
         _MADE_TK.append(1)
         if not k.get("useTk", a[3] if len(a) > 3 else True):
             return                           # tkinter.Tcl(): an interpreter with no Tk, so no scaling

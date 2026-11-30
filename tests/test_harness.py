@@ -38,3 +38,34 @@ def test_window_settings_do_not_carry_over(run, tk_root):
     theme.COMPACT["on"] = True
     theme.CURRENT["bg"] = "#000000"
     tk_root.tk.call("tk", "scaling", 3.0)                            # (as the app does on a 300% display)
+
+
+def test_a_window_that_cannot_start_where_there_is_a_display_fails_its_test():
+    """TEST-49: Tcl failing to read its own library (seen on Windows, about one run in two) is tried again; a window
+    that still cannot start where there is a display fails the test rather than skipping it as 'no display'; with
+    no display, the TclError reaches the test (which skips)."""
+    import tkinter as tk
+    import conftest
+    tries = []
+
+    def flaky(_self, *a, **k):
+        tries.append(1)
+        if len(tries) == 1:
+            raise tk.TclError('Can\'t find a usable init.tcl ...: couldn\'t read file "init.tcl": no such file')
+    before = len(conftest.TK_RETRIES)
+    conftest.start_tk(flaky, None, (), {}, pause=0, display=lambda: True)
+    assert len(tries) == 2 and len(conftest.TK_RETRIES) == before + 1          # started on the second try
+    del conftest.TK_RETRIES[before:]
+
+    def broken(_self, *a, **k):
+        raise tk.TclError("couldn't read file \"tk.tcl\": No error")
+    with pytest.raises(pytest.fail.Exception, match="although there is a display"):
+        conftest.start_tk(broken, None, (), {}, pause=0, display=lambda: True)
+    del conftest.TK_RETRIES[before:]
+
+    def no_screen(_self, *a, **k):
+        raise tk.TclError("no display name and no $DISPLAY environment variable")
+    with pytest.raises(tk.TclError):
+        conftest.start_tk(no_screen, None, (), {}, pause=0, display=lambda: False)
+    with pytest.raises(pytest.fail.Exception):                                  # a display, but no window
+        conftest.start_tk(no_screen, None, (), {}, pause=0, display=lambda: True)
