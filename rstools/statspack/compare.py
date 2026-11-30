@@ -43,14 +43,14 @@ class Diff:
     flag: bool = False                 # a mileage increase over the threshold
 
 
-def _key_cols(t: Table) -> List[int]:
+def key_columns(t: Table) -> List[int]:
     shift = 1 if t.has_day else 0
     base = list(range(KEYS.get(t.name, 1)))
     cols = [c + shift for c in base + EXTRA_KEY.get(t.name, [])]
     return ([0] if shift else []) + cols
 
 
-def _norm(v):
+def norm_value(v):
     if v is None or type(v) is int:
         return v
     if isinstance(v, (Clock, Dur)):
@@ -75,7 +75,7 @@ def _is_time(v) -> bool:
 
 
 def _change(old, new) -> str:
-    a, b = _norm(old), _norm(new)
+    a, b = norm_value(old), norm_value(new)
     if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
         d = b - a
         if not d:
@@ -97,7 +97,7 @@ def _keyed(t: Optional[Table], kc: List[int]) -> Dict[tuple, int]:
     out: Dict[tuple, int] = {}
     seen: Dict[tuple, int] = defaultdict(int)
     for i, r in enumerate(t.rows if t is not None else []):
-        k = tuple(_norm(r.cells[c]) if c < len(r.cells) else None for c in kc)
+        k = tuple(norm_value(r.cells[c]) if c < len(r.cells) else None for c in kc)
         seen[k] += 1
         out[k + (seen[k],)] = i
     return out
@@ -109,7 +109,7 @@ def match_rows(old: Optional[Table], new: Optional[Table]) -> List[Tuple[tuple, 
     ref = new if new is not None else old
     if ref is None:
         return []
-    kc = _key_cols(ref)
+    kc = key_columns(ref)
     ko, kn = _keyed(old, kc), _keyed(new, kc)
     return [(k, ko.get(k), i) for k, i in kn.items()] + [(k, i, None) for k, i in ko.items() if k not in kn]
 
@@ -117,7 +117,7 @@ def match_rows(old: Optional[Table], new: Optional[Table]) -> List[Tuple[tuple, 
 def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[float] = None):
     """Returns (marks for the new table, removed rows to append, list of Diff). With flag_over,
     mileage that goes up by more than that many miles (or a new row with more) is flagged."""
-    kc = _key_cols(new)
+    kc = key_columns(new)
     # vehicle miles are unit miles x cars, so only train / unit / formation mileage is flagged
     miles = ({c for c, h in enumerate(headers) if is_mileage(h)}
              if flag_over and "Vehicle" not in new.name else set())
@@ -125,7 +125,7 @@ def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[f
 
     def label_of(row: Row) -> str:
         """How a row is named in the Differences tab, e.g. '1A02BI / 05:40:00'."""
-        return " / ".join(str(_show(row.cells[c])) for c in kc
+        return " / ".join(str(show_value(row.cells[c])) for c in kc
                           if c < len(row.cells) and row.cells[c] not in (None, ""))
 
     ko, kn = _keyed(old, kc), _keyed(new, kc)
@@ -140,10 +140,10 @@ def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[f
             marks[(ni, -1)] = "added"
             diffs.append(Diff(new.name, label, "(row)", "", "added", ""))
             for c in miles:
-                v = _norm(nrow.cells[c]) if c < len(nrow.cells) else None
+                v = norm_value(nrow.cells[c]) if c < len(nrow.cells) else None
                 if isinstance(v, (int, float)) and v > limit and nrow.kind != "total":
                     marks[(ni, c)] = "flagged"
-                    diffs.append(Diff(new.name, label, headers[c], "", _show(nrow.cells[c]), f"+{v:g}", True))
+                    diffs.append(Diff(new.name, label, headers[c], "", show_value(nrow.cells[c]), f"+{v:g}", True))
             continue
         orow = old.rows[oi]
         if orow.cells == nrow.cells:
@@ -151,13 +151,13 @@ def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[f
         for c in range(max(len(nrow.cells), len(orow.cells))):
             a = orow.cells[c] if c < len(orow.cells) else None
             b = nrow.cells[c] if c < len(nrow.cells) else None
-            if a != b and _norm(a) != _norm(b):
-                na, nb = _norm(a), _norm(b)
+            if a != b and norm_value(a) != norm_value(b):
+                na, nb = norm_value(a), norm_value(b)
                 up = (c in miles and isinstance(na, (int, float)) and isinstance(nb, (int, float))
                       and nb - na > limit)
                 marks[(ni, c)] = "flagged" if up else "changed"
                 diffs.append(Diff(new.name, label, headers[c] if c < len(headers) else f"Column {c + 1}",
-                                  _show(a), _show(b), _change(a, b), up))
+                                  show_value(a), show_value(b), _change(a, b), up))
     for k, oi in ko.items():
         if k not in kn:
             removed.append(Row(old.rows[oi].cells, old.rows[oi].kind))
@@ -168,7 +168,7 @@ def diff_table(old: Table, new: Table, headers: List[str], flag_over: Optional[f
     return marks, removed, diffs
 
 
-def _show(v):
+def show_value(v):
     if isinstance(v, Clock):
         return "%02d:%02d:%02d" % (v // 3600, v % 3600 // 60, v % 60)
     if isinstance(v, Dur):
@@ -239,7 +239,7 @@ def _sum_col(t: Optional[Table], col: int):
     for r in t.rows:
         if r.kind == "total":
             continue
-        v = _norm(r.cells[col + shift]) if col + shift < len(r.cells) else None
+        v = norm_value(r.cells[col + shift]) if col + shift < len(r.cells) else None
         if isinstance(v, (int, float)):
             total += v
     return total
@@ -270,7 +270,7 @@ def headline(tables: Dict[str, Table]) -> List[Tuple[str, object]]:
 
 def summary_rows(old: Dict[str, Table], new: Dict[str, Table]) -> List[Tuple[str, object, object, str]]:
     def shown(v):
-        return "???" if v is None else _show(v)        # unknown (e.g. no car count for a fleet)
+        return "???" if v is None else show_value(v)        # unknown (e.g. no car count for a fleet)
     return [(label, shown(a), shown(b), _change(a, b) if a is not None and b is not None else "")
             for (label, a), (_l, b) in zip(headline(old), headline(new))]
 
@@ -454,7 +454,7 @@ _FAST_CELL = re.compile(rb'<c r="([A-Z]+)(\d+)"(?: s="(\d+)")?(?: t="(\w*)")?(?:
 
 def _time_formats(z: zipfile.ZipFile) -> Dict[int, type]:
     """{cell format index: Clock or Dur} for the formats that show a number as a time (packs made since 3.36
-    store times as real Excel times; earlier ones as text, which _norm reads)."""
+    store times as real Excel times; earlier ones as text, which norm_value reads)."""
     try:
         root = safexml.fromstring(z.read("xl/styles.xml"), "styles.xml")
     except (KeyError, OSError, ET.ParseError, zipfile.BadZipFile):

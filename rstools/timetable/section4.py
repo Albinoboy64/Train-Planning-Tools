@@ -940,7 +940,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
     Rules) - check, and save the report. `vpt`: a VPT of the same timetable, for the running lines;
     `others`: other operators' VPTs or Attune Single Train Report (F3) prints, whose trains are checked
     too. Returns (path, result, statement, plan start)."""
-    from rstools.stationbook import StationBookError, _plan_of
+    from rstools.stationbook import StationBookError, plan_of
     from rstools import naming, rules
     from rstools.fsutil import output_folder
     out_dir = output_folder(out_dir)       # a folder on this PC (blank or a network path: Downloads)
@@ -961,17 +961,17 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
     progress(0.4, "Reading the Attune XML...")
     log(f"Reading {os.path.basename(xml)}")
     try:
-        plan = _plan_of(xml)                        # kept while the file is unchanged: a repeat check is quicker
+        plan = plan_of(xml)                        # kept while the file is unchanged: a repeat check is quicker
     except StationBookError as exc:
         raise Section4Error(str(exc))
     own, theirs = None, []
     try:
         if vpt:
             log(f"Reading {os.path.basename(vpt)} for the running lines")
-            own = _plan_of(vpt)
+            own = plan_of(vpt)
         for o in others:
             log(f"Reading {os.path.basename(o)} (another operator)")
-            theirs.append(_plan_of(o))
+            theirs.append(plan_of(o))
             for w in theirs[-1].warnings:
                 log(f"WARNING: {w}")
     except (StationBookError, PrintError) as exc:

@@ -79,7 +79,7 @@ def load_model(path: str) -> CWNModel:
             close()
 
 
-def _baseline(meta: dict, path: str) -> CWNModel:
+def baseline_model(meta: dict, path: str) -> CWNModel:
     """The trains a comparison CWN compares on from: every train of its updated CWN ('full_baseline', kept when
     that round checked chosen days only), so a later round on other days finds no false 'New train'."""
     try:
@@ -192,7 +192,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     tracking = ExitStack()                            # lists the helper's pool so closing the window ends it
     m_old: Optional[CWNModel] = None
     if meta:
-        m_old = _baseline(meta, opts.original)
+        m_old = baseline_model(meta, opts.original)
         if cumulative:
             prev_changes, rounds = _history(meta, opts.original)
             lg(f"Previous comparison contains {len(rounds)} round(s) and {len(prev_changes)} change(s)")

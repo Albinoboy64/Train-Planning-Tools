@@ -664,7 +664,7 @@ def kinds_text(changes: Iterable["PrintChange"]) -> str:
     return ", ".join(k for k in KIND_ORDER if k in found) + " change" if found else "No change"
 
 
-def _compare_pair(a: PrintTrain, b: PrintTrain, passenger_only: bool = False, header: bool = True,
+def compare_pair(a: PrintTrain, b: PrintTrain, passenger_only: bool = False, header: bool = True,
                   timing: bool = True) -> List[PrintChange]:
     """The differences between two paired trains. `passenger_only`: passing times and calls with no public time
     are left out (one print may not show the intermediate timing points). `header` / `timing`: whether the train's
@@ -891,7 +891,7 @@ def compare_prints(original: List[PrintTrain], updated: List[PrintTrain], warnin
     pairs.sort(key=lambda p: (p[0].source, p[0].page, p[0].first_time, p[0].headcode))
     changes, counted = [], []
     for a, b, how in pairs:
-        found = _compare_pair(a, b, passenger_only)
+        found = compare_pair(a, b, passenger_only)
         changes.extend(found)
         counted.append((a, b, how, len(found)))
     return PrintComparison(original, updated, counted, added, removed, changes, list(warnings), passenger_only)

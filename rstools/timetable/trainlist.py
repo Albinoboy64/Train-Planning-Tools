@@ -320,7 +320,7 @@ def _same(old: str, new: str) -> bool:
         return False
 
 
-def _ident(lst: TrainList, r: int) -> List[str]:
+def train_ident(lst: TrainList, r: int) -> List[str]:
     row = lst.rows[r]
     roles = lst.roles
     return [row[roles[k]] if k in roles else "" for k in ("headcode", "uid", "days", "origin", "origin_time")]
@@ -346,7 +346,7 @@ def build_workbook(cmp: ListComparison):
     add_sheet(wb, "Changes by Train",
               [(ident + ["Column", "Original", "Updated", "Original row", "Updated row"])[k] for k in keep],
               [[row[k] for k in keep] for row in
-               ([*_ident(a, i), h, old or "-", new or "-", a.excel_rows[i], b.excel_rows[j]]
+               ([*train_ident(a, i), h, old or "-", new or "-", a.excel_rows[i], b.excel_rows[j]]
                 for i, j, h, old, new in cmp.changes)],
               [widths[k] for k in keep], formats=fmt, center=centre)
     widths = [max(10, min(30, len(h) + 4)) for h in b.headers]

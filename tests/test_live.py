@@ -8,6 +8,18 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
+def test_live_view_uses_only_public_engine_functions():
+    """IMP-09: Live View reaches the engines through their public functions only, so renaming a private helper in
+    an engine cannot silently break it."""
+    import ast
+    src = Path(__file__).resolve().parents[1] / "rstools" / "live" / "adapters.py"
+    private = [f"{node.module}.{a.name} (line {node.lineno})" for node in ast.walk(ast.parse(src.read_text("utf-8")))
+               if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in (
+                   "rstools", "cwn_compare") and not node.module.startswith("rstools.live")
+               for a in node.names if a.name.startswith("_") and not a.name.endswith("__")]   # (not __version__)
+    assert not private, private
+
+
 def test_live_cwn_matches_report_and_days(tmp_path):
     import test_compare as t
     from rstools.live.adapters import compute

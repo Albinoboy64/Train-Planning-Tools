@@ -277,7 +277,7 @@ def test_section4_check_reports_a_cut_off_xml_every_time(tmp_path, monkeypatch):
     for _ in range(2):
         with pytest.raises(S4.Section4Error, match="could not be read"):
             S4.run_check(xml, [pdf], str(tmp_path), "cut")
-    assert len(reads) == 2 and filecache.get(*filecache.key_of(SB._plan_of, xml)) is None   # failed: never kept
+    assert len(reads) == 2 and filecache.get(*filecache.key_of(SB.plan_of, xml)) is None   # failed: never kept
 
 
 # --------------------------------------------------------------------------- 6. reorder flag checks

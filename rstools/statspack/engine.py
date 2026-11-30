@@ -209,7 +209,7 @@ def unique_path(folder: str, stem: str, ext: str = ".xlsx") -> str:
     return os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
 
 
-def _info(plan: LoadedPlan, version: str) -> dict:
+def plan_info(plan: LoadedPlan, version: str) -> dict:
     return {"version": version, "created": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "inputs": f"Attune XML: {plan.attune.path}\nTRENT print: {plan.trent.path}"}
 
@@ -218,7 +218,7 @@ def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
                progress: Callable[[float, str], None] = lambda f, m: None
                ) -> Tuple[List[Tuple[int, List[Table]]], List[str]]:
     fleet = FleetTable.load()
-    info = _info(plan, version)
+    info = plan_info(plan, version)
     per_day, warnings = [], ([fleet.warning] if fleet.warning else [])
     xml_days = plan.attune.days()
     no_cars: set = set()
@@ -257,7 +257,7 @@ def _plan_books(days: List[int], opts: PackOptions, stem: str):
     return [(stem, week + [t for d in days for t in day_tabs(d, True)])]
 
 
-def _tables_by_key(per_day, info, need_week: bool):
+def tables_by_key(per_day, info, need_week: bool):
     by = {d: {t.name: t for t in tables} for d, tables in per_day}
     if need_week:
         by["week"] = {t.name: t for t in weekly_tables([(DAYS[d], t) for d, t in per_day], info)}
@@ -271,7 +271,7 @@ def write_pack(per_day: List[Tuple[int, List[Table]]], opts: PackOptions, plan: 
     folder = output_folder(opts.output_dir)
     days = [d for d, _t in per_day]
     books = _plan_books(days, opts, _safe(opts.output_name.strip() or pack_name(plan.trent, days)))
-    tables = _tables_by_key(per_day, _info(plan, version), any(k == "week" for _s, tabs in books for *_x, k in tabs))
+    tables = tables_by_key(per_day, plan_info(plan, version), any(k == "week" for _s, tabs in books for *_x, k in tabs))
     paths = []
     for stem, tabs in books:
         sink = sink_for(opts.fmt)
@@ -306,9 +306,9 @@ def compare_plans(old: LoadedPlan, new: LoadedPlan, opts: PackOptions, version: 
     books = _plan_books(days, opts, _safe(opts.output_name.strip()
                                           or plans_name(old.trent, new.trent, old.attune.path, new.attune.path, days)))
     need_week = any(k == "week" for _s, tabs in books for *_x, k in tabs)
-    info = _info(new, version)
-    new_t = _tables_by_key(new_pd, info, need_week)
-    old_t = _tables_by_key(old_pd, info, need_week and bool(old_pd))
+    info = plan_info(new, version)
+    new_t = tables_by_key(new_pd, info, need_week)
+    old_t = tables_by_key(old_pd, info, need_week and bool(old_pd))
     progress(0.75, "Writing the comparison...")
     paths, total = [], 0
     for stem, tabs in books:
@@ -347,7 +347,7 @@ UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns and
                 "captive": "Captive diagrams / units", "fuel": "Fuel check (171s, every 48 hours)"}
 
 
-def _unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], period,
+def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], period,
                       progress: Callable[[float, str], None] = lambda f, m: None) -> Tuple[list, List[str]]:
     from .model import operator_of
     from .units import (CET_LIMIT, WASH_LIMIT, Depots, Report, _period, attach_possible, captive_reports,
@@ -447,11 +447,11 @@ def unit_reports(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], week
     if not which:
         raise StatsPackError("Tick at least one unit report.")
     days = sorted(opts.days)
-    reports, warnings = _unit_report_list(plan, opts, which, week, progress)
+    reports, warnings = unit_report_list(plan, opts, which, week, progress)
     tt = timetable(plan.trent)
     if old is not None:
         progress(0.3, "Original timetable...")
-        old_reports, old_warn = _unit_report_list(old, opts, which, week)
+        old_reports, old_warn = unit_report_list(old, opts, which, week)
         warnings = [f"Original: {w}" for w in old_warn] + [f"Updated: {w}" for w in warnings]
         reports = compare_reports(old_reports, reports, _plan_label(old), _plan_label(plan))
         default = f"Unit report {timetable(old.trent) or 'original'} vs {tt or 'updated'}"
@@ -503,7 +503,7 @@ def seats_group(kind: str, name: str, corridor_dir: str = "both", journey: Tuple
                                                              " Use a headcode group such as 1F."))
 
 
-def _seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, direction: str, progress, log,
+def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, direction: str, progress, log,
                 seating: bool = True, standing: bool = True):
     from .seats import SeatsError, Window, parse_time, run_seats
     fleet = FleetTable.load()
@@ -552,7 +552,7 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         raise StatsPackError("Tick seating capacity, standing room or both.")
     from .seats import capacity_words, hour_figure
     what = capacity_words(seating, standing)
-    reports, found, warnings, group, win = _seats_list(plan, opts, group, week, window, direction, progress, log,
+    reports, found, warnings, group, win = seats_list(plan, opts, group, week, window, direction, progress, log,
                                                        seating, standing)
     seats = sum(hour_figure(s.cap, seating, standing) for s in found)
     where = group.label + (f", {win.text}" if win else "")
@@ -560,7 +560,7 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
             if win else "")                                  # e.g. '07:00-10:00 arr'
     if old is not None:
         log("Original timetable:")
-        o_reports, o_found, o_warn, _g, _w = _seats_list(old, opts, group, week, window, direction,
+        o_reports, o_found, o_warn, _g, _w = seats_list(old, opts, group, week, window, direction,
                                                          lambda f, m: None, log, seating, standing)
         o_seats = sum(hour_figure(s.cap, seating, standing) for s in o_found)
         warnings = [f"Original: {w}" for w in o_warn] + [f"Updated: {w}" for w in warnings]
@@ -598,7 +598,7 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     from . import period as pm
     try:
         per = pm.resolve(plan.trent, kind, month, start, end)
-        info = _info(plan, version)
+        info = plan_info(plan, version)
         info["inputs"] += f"\nPeriod: {per.label}"
         totals, by_date, warnings = pm.build(plan.trent, plan.attune, opts.operators, opts.fleets, per, info,
                                              progress)

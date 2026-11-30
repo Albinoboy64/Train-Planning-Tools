@@ -124,14 +124,14 @@ def _passes(blk) -> bool:
 def baseline_of(path: str):
     """The clean CWN stored inside a comparison CWN made by this app (what its last round compared against), as
     'Add a new round' uses it."""
-    from cwn_compare.engine import RunError, _baseline
+    from cwn_compare.engine import RunError, baseline_model
     from cwn_compare.meta import read_meta_file
     meta = read_meta_file(path)
     if not meta:
         raise LiveError(f"'{os.path.basename(path)}' is not a comparison CWN made by this app: choose the output of "
                         "an earlier comparison (Stock Tools tab).")
     try:
-        return _baseline(meta, path)
+        return baseline_model(meta, path)
     except RunError as exc:
         raise LiveError(str(exc))
 
@@ -340,7 +340,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
     """Each pair of trains laid out like the timetable comparison (a row per location and time, both
     prints side by side) with the prints' own details: public times, platform, line, activity codes,
     dwell and allowances; the train's days run, IDs and dates at the top."""
-    from rstools.timetable.prints import SIDE_COLUMNS, _compare_pair, kinds_text, side_by_side, train_details
+    from rstools.timetable.prints import SIDE_COLUMNS, compare_pair, kinds_text, side_by_side, train_details
 
     pax = getattr(cmp, "passenger_only", False)
 
@@ -362,7 +362,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
     items: List[LiveItem] = []
     for a, b, how, _n in cmp.pairs:
         rows = live_rows(a, b)
-        changes = _compare_pair(a, b, pax, header, timing)
+        changes = compare_pair(a, b, pax, header, timing)
         items.append(LiveItem(f"pair|{a.label()}|{a.days}|{a.first_time}", a.source, f"{a.label()} {a.days}".strip(),
                               CHANGED if changes else SAME, kinds_text(changes),
                               rows, [f"{c.location}: {c.change} ({c.original} -> {c.updated})" for c in changes]
@@ -384,7 +384,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
 
 # --------------------------------------------------------------------------- Attune train lists
 def lists(cmp) -> LiveResult:
-    from rstools.timetable.trainlist import _ident
+    from rstools.timetable.trainlist import train_ident
     a, b = cmp.original, cmp.updated
     changed: Dict[tuple, dict] = defaultdict(dict)
     for i, j, h, old, new in cmp.changes:
@@ -402,17 +402,17 @@ def lists(cmp) -> LiveResult:
         diff = changed.get((i, j), {})
         ra, rb = a.rows[i], b.rows[j]
         rows = [LiveRow([h, ra[ca], rb[cb]], CHANGED if h in diff else SAME) for h, ca, cb in cols]
-        label = " ".join(x for x in _ident(a, i)[:3] if x)
-        items.append(LiveItem(key(f"pair|{'|'.join(_ident(a, i))}"), "Paired", label, CHANGED if diff else SAME,
+        label = " ".join(x for x in train_ident(a, i)[:3] if x)
+        items.append(LiveItem(key(f"pair|{'|'.join(train_ident(a, i))}"), "Paired", label, CHANGED if diff else SAME,
                               ", ".join(diff) + " changed" if diff else "No change", rows,
                               [f"{h}: {o or '-'} -> {n or '-'}" for h, (o, n) in diff.items()], len(items)))
     for lst, idxs, state, word in ((a, cmp.removed, REMOVED, "Removed"), (b, cmp.added, ADDED, "Added")):
         for r in idxs:
             rows = [LiveRow([h, v if state == REMOVED else "", v if state == ADDED else ""], state)
                     for h, v in zip(lst.headers, lst.rows[r]) if v]
-            items.append(LiveItem(key(f"{word}|{'|'.join(_ident(lst, r))}"), word,
-                                  " ".join(x for x in _ident(lst, r)[:3] if x), state, f"Train {word.lower()}", rows,
-                                  [], len(items)))
+            ident = train_ident(lst, r)
+            items.append(LiveItem(key(f"{word}|{'|'.join(ident)}"), word, " ".join(x for x in ident[:3] if x), state,
+                                  f"Train {word.lower()}", rows, [], len(items)))
     return LiveResult("Attune train lists", ["Column", "Original", "Updated"], items, list(cmp.warnings))
 
 
@@ -420,14 +420,14 @@ def lists(cmp) -> LiveResult:
 def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optional[float] = None):
     """Rows of one stats table matched by their key columns (rstools.statspack.compare.match_rows, as the stats
     pack comparison does). A mileage rise the comparison flags (over `flag_over` miles) is an issue."""
-    from rstools.statspack.compare import _key_cols, _norm, _show, diff_table, headers_of, match_rows
+    from rstools.statspack.compare import key_columns, norm_value, show_value, diff_table, headers_of, match_rows
     from rstools.statspack.stats import Table
     ref = new or old
     try:
         headers = headers_of(ref)
     except Exception:
         headers = []
-    kc = _key_cols(ref)
+    kc = key_columns(ref)
     flagged = set()
     if flag_over and new is not None:
         try:
@@ -438,8 +438,8 @@ def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optiona
         flagged = {pos for pos, m in marks.items() if m == "flagged"}
 
     def label(r):
-        return " / ".join(str(_show(r.cells[c])) for c in kc if c < len(r.cells) and r.cells[c] not in (None, "")) \
-            or "(row)"
+        return " / ".join(str(show_value(r.cells[c])) for c in kc
+                          if c < len(r.cells) and r.cells[c] not in (None, "")) or "(row)"
     for k, oi, ni in match_rows(old, new):
         ro = old.rows[oi] if oi is not None else None
         rn = new.rows[ni] if ni is not None else None
@@ -452,13 +452,13 @@ def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optiona
                 continue
             name = headers[c] if c < len(headers) and headers[c] else f"Column {c + 1}"
             st = (ADDED if ro is None else REMOVED if rn is None
-                  else SAME if a == b or _norm(a) == _norm(b) else CHANGED)
+                  else SAME if a == b or norm_value(a) == norm_value(b) else CHANGED)
             if (ni, c) in flagged:
                 st = ISSUE
                 issue.append(name)
             elif st == CHANGED:
                 diff.append(name)
-            rows.append(LiveRow([name, str(_show(a)), str(_show(b))], st))
+            rows.append(LiveRow([name, str(show_value(a)), str(show_value(b))], st))
         state = (ISSUE if issue else ADDED if ro is None else REMOVED if rn is None else
                  (CHANGED if diff else SAME))
         status = ({ADDED: "Row added", REMOVED: "Row removed", SAME: "No change"}.get(state)
@@ -505,7 +505,7 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
     """Both plans' stats packs, built with the days, operators and fleets chosen on the Stats Pack tab."""
     from cwn_compare import __version__
     from rstools.days import DAYS
-    from rstools.statspack.engine import PlanInputs, _info, _tables_by_key, build_pack, load_plan
+    from rstools.statspack.engine import PlanInputs, plan_info, tables_by_key, build_pack, load_plan
     old = load_plan(PlanInputs(xml_a, trent_a), log)
     new = load_plan(PlanInputs(xml_b, trent_b), log)
     opts = _pack_options(pack, set(old.trent.days()) & set(new.trent.days()))
@@ -514,8 +514,8 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
     old_pd, w_old = build_pack(old, opts, __version__)
     new_pd, w_new = build_pack(new, opts, __version__)
     week = len(days) > 1                      # one day: no week totals, as in the report (its single-day layout)
-    old_t = _tables_by_key(old_pd, _info(old, __version__), week)
-    new_t = _tables_by_key(new_pd, _info(new, __version__), week)
+    old_t = tables_by_key(old_pd, plan_info(old, __version__), week)
+    new_t = tables_by_key(new_pd, plan_info(new, __version__), week)
     items: List[LiveItem] = []
     keys: List[object] = (["week"] if week else []) + list(days)
     for key in keys:
@@ -592,10 +592,10 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
                              "Rules.")
         statement = stored
     log(f"Reading {os.path.basename(xml)}")
-    from rstools.stationbook import _plan_of
+    from rstools.stationbook import plan_of
     (plan,) = read_jobs([(read_plan, xml)])
-    own = _plan_of(vpt) if vpt else None              # kept while unchanged, like the XML
-    theirs = [_plan_of(o) for o in others]
+    own = plan_of(vpt) if vpt else None              # kept while unchanged, like the XML
+    theirs = [plan_of(o) for o in others]
     res = check(plan, statement, own, theirs)
     items: List[LiveItem] = []
 
@@ -700,14 +700,14 @@ def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
                pack: Optional[dict] = None) -> LiveResult:
     """Unit reports (washes and CETs, depot moves, captive units, fuel) of two plans, row by row, matched as in
     the unit report comparison: the reports, days, operators and fleets chosen on the Stats Pack tab."""
-    from rstools.statspack.engine import PlanInputs, _unit_report_list, load_plan
+    from rstools.statspack.engine import PlanInputs, unit_report_list, load_plan
     old = load_plan(PlanInputs(xml_a, trent_a), log, xml_optional=True)
     new = load_plan(PlanInputs(xml_b, trent_b), log, xml_optional=True)
     opts = _pack_options(pack, set(old.trent.days()) & set(new.trent.days()))
     which = list((pack or {}).get("which") or ["washes", "cets", "depots", "captive", "fuel"])
     log("Following units in both plans...")
-    old_reps, w_old = _unit_report_list(old, opts, which, True)
-    new_reps, w_new = _unit_report_list(new, opts, which, True)
+    old_reps, w_old = unit_report_list(old, opts, which, True)
+    new_reps, w_new = unit_report_list(new, opts, which, True)
     return LiveResult(f"Unit reports: {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Figure", "Original", "Updated"], _report_items(old_reps, new_reps),
                       [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
@@ -718,7 +718,7 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
     """The capacity report of two plans, row by row, for the group, corridor or journey (and time window, seating /
     standing choice) chosen on the Stats Pack tab - the same trains and figures as its 'compare two timetables'
     capacity report."""
-    from rstools.statspack.engine import PlanInputs, StatsPackError, _seats_list, load_plan, seats_group
+    from rstools.statspack.engine import PlanInputs, StatsPackError, seats_list, load_plan, seats_group
     if not seats:
         raise LiveError("Choose the capacity report's group, corridor or stations on the Stats Pack tab first.")
     kind = seats.get("kind", "")
@@ -738,8 +738,8 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
             bool(seats.get("seating", True)), bool(seats.get("standing", True)))
     try:
         log("Counting capacity in both plans...")
-        old_reps, _f0, w_old, _g0, _w0 = _seats_list(old, opts, group, *args)
-        new_reps, _f1, w_new, grp, _w1 = _seats_list(new, opts, group, *args)
+        old_reps, _f0, w_old, _g0, _w0 = seats_list(old, opts, group, *args)
+        new_reps, _f1, w_new, grp, _w1 = seats_list(new, opts, group, *args)
     except StatsPackError as exc:
         raise LiveError(str(exc))
     return LiveResult(f"Capacity ({grp.label}): {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
@@ -750,7 +750,7 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
 def _report_items(old_reps, new_reps) -> List[LiveItem]:
     """Each row of each report of two plans, matched by its key columns as the report comparison does
     (rstools.statspack.report_compare), as one item with its figures side by side."""
-    from rstools.statspack.report_compare import SKIP, SPEC, _keyed
+    from rstools.statspack.report_compare import SKIP, SPEC, keyed_rows
     by_old = {r.name: r for r in old_reps}
     items: List[LiveItem] = []
     for rep in new_reps:
@@ -760,7 +760,7 @@ def _report_items(old_reps, new_reps) -> List[LiveItem]:
         nkeys = SPEC.get(rep.name, (1, False))[0] + (1 if rep.name.endswith("by Fleet") and rep.headers[:1] == ["Day"]
                                                       else 0)
         nkeys = min(nkeys, len(rep.headers))
-        a, b = _keyed(base.rows if base else [], nkeys), _keyed(rep.rows, nkeys)
+        a, b = keyed_rows(base.rows if base else [], nkeys), keyed_rows(rep.rows, nkeys)
         for k in list(b) + [k for k in a if k not in b]:
             ra, rb = a.get(k), b.get(k)
             rows, diff = [], []

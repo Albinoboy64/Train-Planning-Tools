@@ -31,7 +31,7 @@ def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def _keyed(rows: Sequence[Sequence], nkeys: int) -> Dict[tuple, Sequence]:
+def keyed_rows(rows: Sequence[Sequence], nkeys: int) -> Dict[tuple, Sequence]:
     """Rows by key; a key seen again gets a running number so no row is lost."""
     seen: Counter = Counter()
     out = {}
@@ -54,7 +54,7 @@ def compare_report(old: Report, new: Report) -> Tuple[Report, Counter]:
         nkeys = 2                                       # each day's fleets
     nkeys = min(nkeys, len(new.headers))
     figures = new.headers[nkeys:]
-    a, b = _keyed(old.rows, nkeys), _keyed(new.rows, nkeys)
+    a, b = keyed_rows(old.rows, nkeys), keyed_rows(new.rows, nkeys)
     order = list(a) + [k for k in b if k not in a]
     if show_all:                                   # keep the updated plan's order (totals last)
         order = [k for k in b] + [k for k in a if k not in b]

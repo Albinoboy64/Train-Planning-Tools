@@ -727,14 +727,14 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         services = services.strip() or BOOK_OPERATORS[group][1]
     log(f"Reading {os.path.basename(xml)}")
     progress(0.03, "Reading the XML...")
-    plan = _plan_of(xml)
+    plan = plan_of(xml)
     read_notes: List[str] = list(plan.warnings)
     if merge_xml:
         others = []
         for p in merge_xml:
             log(f"Merging {os.path.basename(p)}")
             try:
-                others.append(_plan_of(p))
+                others.append(plan_of(p))
             except Exception as exc:                  # a VPT that cannot be read (PrintError)
                 if p.lower().endswith((".vpt", ".cif", ".mca")):
                     raise StationBookError(str(exc))
@@ -809,21 +809,21 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
 
 def xml_summary(xml: str) -> Tuple[List[str], str, List[int], str]:
     """What the window shows about an XML chosen for a station book: (its stations, its timetable name, the days
-    it has unit diagrams for, its start date). The plan read is kept (_plan_of), so making the book does not read
+    it has unit diagrams for, its start date). The plan read is kept (plan_of), so making the book does not read
     the XML again."""
     from rstools.statspack.attune import parse_attune_xml
     from rstools.statspack.engine import cached
     from rstools.statspack.seats import network_stations
-    plan = _plan_of(xml)
+    plan = plan_of(xml)
     stations = network_stations(cached(parse_attune_xml, xml))
     return stations, timetable_name(plan), sorted(plan.diagram_days), plan.start
 
 
-def _plan_of(xml: str) -> Plan:
+def plan_of(xml: str) -> Plan:
     """read_plan, kept while the file is unchanged (several books from one XML read it once), in the app's
     shared store of files read (rstools.filecache). A file that fails to read is never kept."""
     from rstools import filecache
-    key, stamp = filecache.key_of(_plan_of, xml)
+    key, stamp = filecache.key_of(plan_of, xml)
     plan = filecache.get(key, stamp)
     if plan is None:
         plan = read_plan(xml)
@@ -990,7 +990,7 @@ def list_operators(paths: Sequence[str]) -> List[str]:
     found: Set[str] = set()
     for p in paths:
         try:
-            other = _plan_of(p)
+            other = plan_of(p)
         except Exception:
             continue
         op = other.operator or os.path.splitext(os.path.basename(p))[0][:12]
