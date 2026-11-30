@@ -556,7 +556,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     folder = output_folder(out_dir)
     from rstools.fsutil import save_output
     from rstools.naming import output_stem
-    stem = output_stem(name) or os.path.splitext(os.path.basename(path))[0] + variants_suffix(by_time, merge)
+    stem = output_stem(name) or default_stem(path, by_time, merge)
     out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
     save_output(lambda: save_workbook(wb, out, trim="data", progress=lambda f: progress(0.85 + 0.15 * f, "Saving...")),
                 out, ReorderError)                     # a plain message if it cannot be saved
@@ -586,3 +586,8 @@ APART_SHOWN = 300                  # lines of 'kept apart' detail in the log (th
 def variants_suffix(by_time: bool, merge: bool) -> str:
     """The end of the default output name: ' (variants in day order)', ' (variants by time, merged)'."""
     return f" (variants {'by time' if by_time else 'in day order'}{', merged' if merge else ''})"
+
+
+def default_stem(path: str, by_time: bool, merge: bool) -> str:
+    """The name the tidier copy is saved under when none is typed (the window's hint too, IMP-22)."""
+    return (os.path.splitext(os.path.basename(path))[0] if path else "CWN name") + variants_suffix(by_time, merge)

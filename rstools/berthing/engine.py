@@ -47,6 +47,24 @@ def _check_paths(paths: Sequence[str], what: str):
 WITH_REPORT = (".xlsx", " - Change Report.xlsx")       # a chart and its change report: both names must be free
 
 
+def default_name(mode: str, files: Sequence[str], operator: str = "SNGX", issue: str = "", timetable: str = "") -> str:
+    """The name a berthing run saves under when none is typed; the window shows the same as its hint (IMP-22).
+    mode: 'make' (files: the XMLs), 'blank', 'round' (files[0]: the chart) or 'compare' (the two charts);
+    timetable: the XML's ('<timetable>' in the window, before it is read), or for a blank chart the one typed."""
+    prefix = "" if operator == "SNGX" else operator + " "
+    tail = f" {issue}" if issue else ""
+    if mode == "make":
+        name = f"{prefix}Berthing Chart {timetable or naming.today()}{tail}"
+        return name + (" STP" if len(files) > 1 and "stp" not in name.lower() else "")     # an LTP + STP chart
+    if mode == "blank":
+        return f"{prefix}Blank Berthing Chart" + (f" {timetable}" if timetable else "") + tail
+    if mode == "round":
+        stem = os.path.splitext(os.path.basename(files[0]))[0] if files and files[0] else "chart name"
+        return f"{stem} - {issue}" if issue else f"{stem} updated"
+    a, b = (list(files) + ["", ""])[:2]
+    return naming.compare_name(a, b)
+
+
 def _out(folder: str, name: str, default: str, tails=(".xlsx",)) -> str:
     folder = output_folder(folder)
     return os.path.join(folder, unique_stem(folder, naming.clip(name or default), tails) + tails[0])
@@ -258,9 +276,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     _location_notes(filled, xmls, show_notes, log, operator)
     progress(0.6, "Writing the chart...")
     stp = len(xml_paths) > 1
-    prefix = "" if operator == "SNGX" else operator + " "
-    default = f"{prefix}Berthing Chart {_timetable(xmls) or naming.today()}" + (f" {issue}" if issue else "")
-    path = _out(out_dir, name, default + (" STP" if stp and "stp" not in default.lower() else ""))
+    path = _out(out_dir, name, default_name("make", xml_paths, operator, issue, _timetable(xmls)))
     where = layout_path or (layout.path if not layout.path.startswith("the built-in") or operator == "SNGX"
                             else f"the {operator} locations in the XML")
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span),
@@ -337,10 +353,8 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
             return ""                       # the built-in chart's own dates are not this chart's
         return rewrite(text)
     progress(0.6, "Writing the chart...")
-    prefix = "" if operator == "SNGX" else operator + " "
     when = _timetable(xmls) or (timetable.strip() if timetable.strip() else "")
-    default = f"{prefix}Blank Berthing Chart" + (f" {when}" if when else "") + (f" {issue}" if issue else "")
-    path = _out(out_dir, name, default)
+    path = _out(out_dir, name, default_name("blank", [], operator, issue, when))
     where = layout_path or (layout.path if operator == "SNGX" else f"the {operator} locations")
     made = (f"Made {datetime.datetime.now():%d/%m/%Y %H:%M} as a blank chart, in the layout of "
             + (where if where.startswith("the ") else os.path.basename(where))
@@ -384,8 +398,7 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     highlight(after, marked, colour.upper())
     carry_colours(chart, after, skip=[STP_FILL])
     _location_notes(after, xmls, show_notes, log, operator)
-    stem = os.path.splitext(os.path.basename(chart_path))[0]
-    path = _out(out_dir, name, f"{stem} - {issue}" if issue else f"{stem} updated", WITH_REPORT)
+    path = _out(out_dir, name, default_name("round", [chart_path], issue=issue), WITH_REPORT)
     report = os.path.splitext(path)[0] + " - Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     first = _ltp(xmls)
@@ -422,8 +435,7 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     progress(0.65, "Finding the changes...")
     changes, marked = diff(old, new)
     highlight(new, marked, colour.upper())
-    a, b = (naming.short_label(p) for p in (old_path, new_path))
-    path = _out(out_dir, name, f"{naming.today()} {naming.vs(a, b)}", WITH_REPORT)
+    path = _out(out_dir, name, default_name("compare", [old_path, new_path]), WITH_REPORT)
     report = os.path.splitext(path)[0] + " - Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     progress(0.75, "Writing the chart...")

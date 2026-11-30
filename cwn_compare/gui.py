@@ -2084,37 +2084,33 @@ class App(tk.Tk):
             self.name_hint.configure(text=name)
             return
         mode = self.mode.get()
-        if mode in BERTH_MODES:
+        if mode in BERTH_MODES:                 # the engines' own default names (IMP-22), so the hint cannot drift
+            from rstools.berthing.engine import default_name as berth_name
+            from rstools.fsutil import split_paths
             files = self._berth_paths(mode)
-            issue = self.berth_issue.get().strip()
+            issue, op = self.berth_issue.get().strip(), self.berth_operator.get()
             if mode == "berth_make":
-                op = self.berth_operator.get()
-                name = ("" if op == "SNGX" else op + " ") + "Berthing Chart <timetable>" + (f" {issue}" if issue
-                                                                                            else "")
+                name = berth_name("make", split_paths(files[0]), op, issue, "<timetable>")
             elif mode == "berth_blank":
-                op = self.berth_operator.get()
                 when = "<timetable>" if files[0] else self.berth_timetable.get().strip()
-                name = (("" if op == "SNGX" else op + " ") + "Blank Berthing Chart" + (f" {when}" if when else "")
-                        + (f" {issue}" if issue else ""))
+                name = berth_name("blank", [], op, issue, when)
             elif mode == "berth_round":
-                stem = os.path.splitext(os.path.basename(files[0]))[0] if files[0] else "chart name"
-                name = f"{stem} - {issue}" if issue else f"{stem} updated"
+                name = berth_name("round", files[:1], issue=issue)
             elif mode == "work_berth":
-                stem = os.path.splitext(os.path.basename(files[0]))[0] if files[0] else "workings name"
-                name = f"{stem} (berthing added)"
+                from .workings_berthing import default_stem
+                name = default_stem(files[0])
             elif mode == "add_others":
-                stem = os.path.splitext(os.path.basename(files[0]))[0] if files[0] else "CWN name"
-                name = f"{stem} (other operators added)"
+                from .other_trains import default_stem as others_stem
+                name = others_stem(files[0])
             else:
-                name = default_name(files[0], files[1])
+                name = berth_name("compare", files[:2])
             self.name_hint.configure(text=name)
             return
         if self.mode.get() == "reorder":
-            p = self.util.get().strip().strip('"')
-            stem = os.path.splitext(os.path.basename(p))[0] if p else "CWN name"
-            from .reorder import variants_suffix
-            what = variants_suffix(self.variant_order.get() == "time", bool(self.merge_var.get()))
-            self.name_hint.configure(text=f"{stem}{what}")
+            from .reorder import default_stem as reorder_stem
+            name = reorder_stem(self.util.get().strip().strip('"'), self.variant_order.get() == "time",
+                                bool(self.merge_var.get()))
+            self.name_hint.configure(text=name)
             return
         if self.mode.get() == "batch":
             self.name_hint.configure(text="each pair is named after its two CWNs")

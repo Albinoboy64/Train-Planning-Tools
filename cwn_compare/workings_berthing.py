@@ -564,6 +564,11 @@ def _with_others(path: str, others: Sequence[str], log: Log):
     return parse_workbook(wb2)
 
 
+def default_stem(path: str) -> str:
+    """The name the copy with berthing added is saved under when none is typed (the window's hint too, IMP-22)."""
+    return f"{os.path.splitext(os.path.basename(path))[0] if path else 'workings name'} (berthing added)"
+
+
 def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", name: str = "",
                  log: Log = lambda _m: None, others: Sequence[str] = ()):
     """Save a copy of the platform workings with each day's berthing arrangements made from its trains.
@@ -605,7 +610,7 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     for day, sm in tabs.items():
         diffs += _write(wb[sm.title], sm, lay, day, sections[day], log)
     folder = output_folder(out_dir)
-    stem = naming.clip(naming.output_stem(name) or f"{os.path.splitext(os.path.basename(path))[0]} (berthing added)")
+    stem = naming.clip(naming.output_stem(name) or default_stem(path))
     stem = unique_stem(folder, stem)
     out = os.path.join(folder, stem + ".xlsx")
     from rstools.fsutil import save_output

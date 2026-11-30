@@ -229,6 +229,11 @@ def _write_row(ws, r: int, sm: SheetModel, row: NewRow, like: int):
             ws.cell(row=r, column=col).value = clean_cell(text)
 
 
+def default_stem(path: str) -> str:
+    """The name the copy with other operators' trains is saved under when none is typed (the window's hint too)."""
+    return f"{os.path.splitext(os.path.basename(path))[0] if path else 'CWN name'} (other operators added)"
+
+
 def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", name: str = "",
                      log: Log = lambda _m: None) -> Result:
     """Save a copy of a CWN or platform workings with other operators' trains added (see the module notes)."""
@@ -259,8 +264,7 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
     cover, _assumed = coverage(model, path)
     added, warnings = add_to_workbook(wb, model, plans, cover, log)
     folder = output_folder(out_dir)
-    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or f"{os.path.splitext(os.path.basename(path))[0]} "
-                                                   "(other operators added)"))
+    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(path)))
     out = os.path.join(folder, stem + ".xlsx")
     save_output(lambda: save_workbook(wb, out), out, OtherTrainsError)
     ops = ", ".join(sorted({O.operator(p) for p in plans}))
