@@ -217,3 +217,68 @@ def test_every_smoke_fixture_command_runs(tmp_path):
     for name in ("a.xlsx", "b.xlsx", "sp.xml", "sp.docx", "swb.xml", "attune.pdf", "v1.vpt", "s4plan.xml",
                  "late.xml", "multi.xlsx", "berth.xml", "berth_layout.xlsx", "tlgn.xml", "se.cif"):
         assert name in made, name
+
+
+def _spec_app_data(root):
+    """The spec's own _app_data() (the data files the exe ships), run without PyInstaller."""
+    import ast
+    spec = Path(root, "packaging", "TrainPlanningTools.spec").read_text(encoding="utf-8")
+    fn = next(n for n in ast.parse(spec).body if isinstance(n, ast.FunctionDef) and n.name == "_app_data")
+    notices = os.path.join(root, "rstools", "assets", "THIRD_PARTY_NOTICES.txt")   # (the build makes its own)
+    scope = {"os": os, "ROOT": root, "NOTICES": notices}
+    exec(compile(ast.Module([fn], []), "spec", "exec"), scope)
+    return scope["_app_data"]()
+
+
+def _data_paths():
+    """Every module-level data path the app's modules name: (module, constant, path)."""
+    import importlib
+    import pkgutil
+    out = []
+    for pkg in ("cwn_compare", "rstools"):
+        for mod in pkgutil.walk_packages([os.path.join(ROOT, pkg)], prefix=pkg + "."):
+            if mod.name.endswith(("gui_tab", "window", "routepane", "popout")):
+                continue                                         # (windows: the same constants as their modules)
+            try:
+                m = importlib.import_module(mod.name)
+            except ImportError:
+                continue
+            for name, value in vars(m).items():
+                if (name.isupper() and isinstance(value, str) and os.path.isabs(value)
+                        and os.path.splitext(value)[1] and os.path.abspath(value).startswith(ROOT)):
+                    out.append((mod.name, name, os.path.abspath(value)))
+    return out
+
+
+def test_bundled_assets_resolve_when_frozen(tmp_path, monkeypatch):
+    """TEST-19: every data file the code names (DEFAULT_*, TIPLOCS, TEMPLATE...) exists and is one the spec ships,
+    at the same place under the exe's folder; and with sys.frozen / sys._MEIPASS set to a copy laid out as the spec
+    lays it out, the window's logos and licences are found there."""
+    import importlib
+    import shutil
+    import sys
+    shipped = _spec_app_data(ROOT)
+    where = {os.path.abspath(src): dest for src, dest in shipped}
+    paths = _data_paths()
+    assert len(paths) >= 9, paths
+    for module, name, path in paths:
+        assert os.path.isfile(path), (module, name, path)
+        assert path in where, f"{module}.{name} ({os.path.relpath(path, ROOT)}) is not shipped by the spec"
+        assert where[path] == os.path.relpath(os.path.dirname(path), ROOT)      # at the same place as the module
+    for extra in ("template.xlsx", "tiplocs.csv"):
+        assert os.path.join(ROOT, "rstools", "timetable", extra) in where
+    meipass = tmp_path / "_MEI"
+    for src, dest in shipped:
+        os.makedirs(meipass / dest, exist_ok=True)
+        shutil.copy(src, meipass / dest / os.path.basename(src))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(meipass), raising=False)
+    from cwn_compare import gui_shell
+    try:
+        importlib.reload(gui_shell)
+        assert gui_shell.ASSETS == os.path.join(str(meipass), "rstools", "assets")
+        for name in ("logo.png", "logo_48.png", "logo_32.png", "logo_16.png", "THIRD_PARTY_NOTICES.txt"):
+            assert os.path.isfile(os.path.join(gui_shell.ASSETS, name)), name
+    finally:
+        monkeypatch.undo()
+        importlib.reload(gui_shell)
