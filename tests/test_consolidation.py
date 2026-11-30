@@ -1,0 +1,62 @@
+"""Batch 11 of the audit (AUDIT.md Part D): consolidation. Synthetic data only."""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+# ------------------------------------------------------------------ LOW-09: one batch folder check
+def test_batch_folders_are_checked_in_one_place(tmp_path):
+    from cwn_compare.batch import BatchError, check_folders
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    check_folders(str(tmp_path / "a"), str(tmp_path / "b"))
+    for a, b, says in ((tmp_path / "nope", tmp_path / "b", "does not exist"),
+                       (tmp_path / "a", tmp_path / "nope", "updated"),
+                       (tmp_path / "a", tmp_path / "a" / ".." / "a", "the same folder"),
+                       ("", tmp_path / "b", "Choose the folder")):
+        with pytest.raises(BatchError, match=says):
+            check_folders(str(a) if a else "", str(b))
+
+
+# ------------------------------------------------------------------ LOW-10: limits in the batch helpers
+def test_a_batch_helper_uses_the_limits_in_force(monkeypatch):
+    from cwn_compare import batch, engine
+    from cwn_compare.options import Options
+    from rstools import limits
+    monkeypatch.setattr(engine, "run", lambda o: {"xlsx": limits.get("CSV_MAX_BYTES")})
+    try:
+        assert batch._one(Options(), {**limits.current(), "CSV_MAX_BYTES": 12345}) == {"xlsx": 12345}
+    finally:
+        limits.reload()
+
+
+# ------------------------------------------------------------------ LOW-14: day-variant pop-ups
+def test_a_varies_pop_up_holds_only_characters_a_workbook_can(tmp_path):
+    import openpyxl
+    from cwn_compare.reorder import Varies, _add_validations, _write_varies
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    dvs: dict = {}
+    _write_varies(ws["A1"], Varies("Plat\x01 1", "Plat\x02form", [("Plat\x03 1", "MO"), ("Plat 2", "TO")]), dvs)
+    _add_validations(ws, dvs)
+    path = tmp_path / "out.xlsx"
+    wb.save(path)                                      # a control character would make the file invalid
+    dv = openpyxl.load_workbook(path).active.data_validations.dataValidation[0]
+    assert openpyxl.load_workbook(path).active["A1"].value == "Plat 1"
+    assert "\x02" not in dv.promptTitle and "\x03" not in dv.prompt and "\x03" not in dv.formula1
+
+
+# ------------------------------------------------------------------ IMP-08: rstools does not import cwn_compare
+def test_rstools_workbook_helpers_do_not_import_cwn_compare():
+    """rstools.xlsave (and rstools.cells, which it uses) work without the CWN tools."""
+    import re
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rstools")
+    for name in ("xlsave.py", "cells.py"):
+        with open(os.path.join(root, name), encoding="utf-8") as fh:
+            assert not re.search(r"^\s*(from|import) cwn_compare", fh.read(), re.M), name
+    from cwn_compare import model, reorder
+    from rstools import cells
+    assert model.cell_text is cells.cell_text and reorder.MARKER == model.MARKER == cells.MARKER == "▾"

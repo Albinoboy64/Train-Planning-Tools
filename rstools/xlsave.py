@@ -169,7 +169,7 @@ def col_dim(ws, c: int):
 def fit_column(ws, c: int, cells):
     """Widen column c (never narrow it, and not past MAX_AUTO_WIDTH unless it already is) so the text of
     `cells` shows in full on one line - e.g. a longer DAYS code after variants were merged."""
-    from cwn_compare.model import cell_text
+    from rstools.cells import cell_text
     need = max((text_width(cell_text(cell.value), cell.font) for cell in cells if cell.value not in (None, "")),
                default=0)
     if not need:

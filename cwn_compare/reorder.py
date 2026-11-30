@@ -26,6 +26,8 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from rstools.days import DAY_LETTERS as _DAY_TOKENS
 
 from .days import coverage, code_days
+from rstools.cells import MARKER
+
 from .model import Block, SheetModel, cell_text
 from rstools.naming import agree, plural
 
@@ -115,7 +117,7 @@ class MergeRules:
     berth_diagrams: bool = False    # ... and that next working's diagram number
 
 
-MARKER = "\u25be"                   # '▾': a value that varies by day (click the cell for each day's value)
+# MARKER ('▾'): a value that varies by day (click the cell for each day's value); one definition in rstools.cells
 ACCENT = "FF00707A"                 # dark teal: stands out, reads well printed
 _NW_PARTS = re.compile(r"^(?P<pre>berth\s+)?(?P<diag>[a-z]{1,4}\d{1,4}[a-z]?)\s+(?P<time>\d{1,2}[.+:]\d{2})"
                        r"(?:\s?(?P<days>[a-z]{1,8}))?(?P<rest>\b.*)?$", re.I)
@@ -326,19 +328,21 @@ def plan_sheet(sm: SheetModel, base, by_time: bool, merge: bool = False, sx_styl
 def _write_varies(cell, v: "Varies | str", dvs: Dict[tuple, list]):
     """Write a merged cell that differs by day: the main value and marker in the accent colour, and an input
     message (and drop-down) listing each day's value, shown when the cell is clicked."""
+    from rstools.fsutil import clean_cell
     if isinstance(v, str):
-        cell.value = v
+        cell.value = clean_cell(v)
         cell.data_type = "s"                       # text from the CWN stays text, never a formula
         return
     from openpyxl.styles import Font
-    cell.value = v.text
+    cell.value = clean_cell(v.text)
     cell.data_type = "s"
     f = cell.font
     cell.font = Font(name=f.name, sz=f.sz, b=f.b, i=f.i, u=f.u, strike=f.strike, vertAlign=f.vertAlign,
                      color=ACCENT)
     items = [f"{val} ({code})" if code else val for val, code in v.items]
-    listed = ",".join(i.replace(",", " ").replace('"', "'") for i in items)
-    key = (v.title[:32], v.prompt()[:255], listed if len(listed) <= 250 else "")
+    listed = clean_cell(",".join(i.replace(",", " ").replace('"', "'") for i in items))
+    # LOW-14: the pop-up's text comes from the CWN too, so it loses the characters a workbook cannot hold
+    key = (clean_cell(v.title)[:32], clean_cell(v.prompt())[:255], listed if len(listed) <= 250 else "")
     dvs.setdefault(key, []).append(cell.coordinate)
 
 

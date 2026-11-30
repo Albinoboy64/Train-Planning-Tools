@@ -113,11 +113,11 @@ def cli(argv):
         if extra:
             ap.error(f"{', '.join(extra)} cannot be used with --original-folder: each pair is named after its CWNs "
                      "and every day is compared")
-        for label, folder in (("original", a.original_folder), ("updated", a.updated)):
-            if not os.path.isdir(folder):
-                ap.error(f"the {label} folder '{folder}' does not exist")
-        if os.path.normcase(os.path.abspath(a.original_folder)) == os.path.normcase(os.path.abspath(a.updated)):
-            ap.error("the original and updated folders are the same folder")
+        from cwn_compare.batch import BatchError, check_folders
+        try:
+            check_folders(a.original_folder, a.updated)
+        except BatchError as exc:
+            ap.error(str(exc))
     from cwn_compare.options import Options
     o = Options()
     unknown = [k for k in filter(None, (x.strip().upper() for x in a.exclude.split(","))) if k not in o.categories]

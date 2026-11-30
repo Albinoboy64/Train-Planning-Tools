@@ -2551,14 +2551,11 @@ class App(tk.Tk):
         self.prev_info.configure(text=text)
 
     def _run_batch(self, o: Options):
-        from .batch import pair_files
-        if not (os.path.isdir(o.original) and os.path.isdir(o.updated)):
-            messagebox.showwarning(APP_NAME, "Choose the folder of original CWNs and the folder of "
-                                              "updated CWNs.", parent=self)
-            return
-        if os.path.normcase(os.path.abspath(o.original)) == os.path.normcase(os.path.abspath(o.updated)):
-            messagebox.showwarning(APP_NAME, "The same folder is chosen for the originals and the updated CWNs. "
-                                             "Choose two different folders.", parent=self)
+        from .batch import BatchError, check_folders, pair_files
+        try:
+            check_folders(o.original, o.updated)
+        except BatchError as exc:
+            messagebox.showwarning(APP_NAME, str(exc), parent=self)
             return
         if o.output_dir and not os.path.isdir(o.output_dir):
             messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)

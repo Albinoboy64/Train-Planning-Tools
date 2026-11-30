@@ -512,6 +512,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.31** - Batch comparisons and day-variant notes
+* **Comparing two folders of CWNs**: the window and the command line check the two folders the same way and say the same thing when one is missing or both are the same folder. The comparisons running side by side now use the file size limits set in *Settings > File limits*, as a single comparison does.
+* **Putting day variants in order**: a stray control character copied from a CWN into a cell that varies by day, or into its pop-up list of each day's value, no longer stops the tidier copy from being saved.
+
 **3.42.30** - Five small corrections
 * **Berthing charts**: a unit that stands all day in a diagram and is then not followed (its next diagram is missing from the XML, or none is named) now keeps its berth for those days instead of only the first night. An LTP + STP chart takes its timetable name and location notes from the LTP export and its dates from both, whichever order the files are given in (before, the last file decided).
 * **Stats Pack**: comparing a stats pack saved again in LibreOffice (or another program that marks numbers as numbers) compares its figures as numbers, not text.
@@ -567,13 +571,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Exports**: a stray character copied from another program (a lone surrogate) no longer stops a Word or PDF export, and a very long cell no longer stops a PDF export (it is cut short there, with a note; the Word and Excel outputs keep it whole).
 * **Settings > File limits** refuses values such as `inf` or a value smaller than one byte instead of quietly keeping the default. A sheet is never named *History* (Excel keeps that name and would repair the file). A network drive written as `\\?\Z:\...`, or a folder that links to a share, is recognised as a network drive, and the Downloads fallback is never on the network.
 * **Temporary files**: a file already at a temporary name is never removed or written over, and the error log is written by one thread at a time.
-
-**3.42.21** - Stopping and closing cleanly
-* **Stop and errors no longer wait for the other file**: when a CWN comparison is stopped, or the updated CWN cannot be read, the message now comes at once instead of after the original CWN has finished loading in the background. The background read of a CWN's days and the PDF readers (Section 4, TPRs, track maps) are also ended when the window closes, so closing the app never waits for a long read to finish.
-* **Closing the window mid-save**: the app now waits up to three seconds for a run it has stopped, so its temporary file is removed. Temporary files of this app (`~tpt....tmp`) more than a day old, left by a save that was cut short, are removed from Downloads and the chosen output folders when the app starts; no other file is touched.
-* **Stopping at the very end of a comparison**: a stop pressed after the comparison CWN was saved but before the change report, which left the CWN without its report while the window said nothing was saved, is now too late: the run finishes with both and says so.
-* **Stock Tools**: a file dropped on the window while a run is going on is ignored (the status line says why) instead of changing the task, and the notice at the end always names the task that ran.
-* Closing the window cancels all its timers (the start-up update check and tidy-up among them), and a PDF read ended by closing the window no longer logs an internal error. The tests now fail on any file, socket or web reply left open.
 
 ## Command line (optional)
 

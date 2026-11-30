@@ -12,6 +12,7 @@ class LiveError(ValueError):
 
 def user_errors() -> Tuple[type, ...]:
     """Every error class whose message is written for the user."""
+    from cwn_compare.batch import BatchError
     from cwn_compare.engine import RunError
     from cwn_compare.loader import LoadError
     from cwn_compare.other_trains import OtherTrainsError
@@ -32,4 +33,4 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.timetable.trainlist import TrainListError
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
             PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
-            ReorderError, OtherTrainsError, OthersError, UpdateError, CifError)
+            ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError)

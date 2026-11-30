@@ -16,6 +16,21 @@ from .options import Options
 # Underscores and hyphens are read as spaces first: they are word characters to a regular expression, so
 # 'BTN_CWN_v1.2' or '..._14-12-2026' would otherwise keep their version or date and never pair. Digits joined by
 # an underscore ('V1_2', '14_12_2026') are read as one number ('1.2', '14.12.2026').
+class BatchError(Exception):
+    """Two folders that cannot be compared (a plain message for the window and the command line)."""
+
+
+def check_folders(original: str, updated: str) -> None:
+    """LOW-09: the one check of the two folders, before they are read (the window and the CLI both use it)."""
+    for label, folder in (("original", original), ("updated", updated)):
+        if not folder or not os.path.isdir(folder):
+            raise BatchError(f"The folder of {label} CWNs does not exist: '{folder}'." if folder else
+                             "Choose the folder of original CWNs and the folder of updated CWNs.")
+    if os.path.normcase(os.path.abspath(original)) == os.path.normcase(os.path.abspath(updated)):
+        raise BatchError("These are the same folder: choose two different folders for the original and the updated "
+                         "CWNs.")
+
+
 _DIGIT_JOIN = re.compile(r"(?<=\d)_(?=\d)")
 _SEPARATORS = re.compile(r"[_\-]+")
 _NOISE = re.compile(
@@ -156,7 +171,9 @@ def _distinct_names(pairs: List[Tuple[str, str]], folder: str, report_format: st
     return out
 
 
-def _one(opts: Options) -> dict:
+def _one(opts: Options, limits_in_force: Optional[Dict[str, int]] = None) -> dict:
+    from rstools import limits
+    limits.use(limits_in_force)             # LOW-10: a helper process uses the app's limits, not only limits.json
     from .engine import run
     return run(opts)
 
@@ -181,7 +198,9 @@ def run_batch(pairs: List[Tuple[str, str]], base: Options,
         if pool is not None:
             from rstools.pools import stoppable
             with stoppable(pool):                 # Stop (raised by done()) ends the helpers at once
-                futures = {pool.submit(_one, job): i for i, job in enumerate(jobs)}
+                from rstools import limits
+                in_force = limits.current()
+                futures = {pool.submit(_one, job, in_force): i for i, job in enumerate(jobs)}
                 for n, fut in enumerate(as_completed(futures), start=1):
                     i = futures[fut]
                     try:
