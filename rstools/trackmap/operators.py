@@ -1,7 +1,9 @@
 """Which GTR operator works a train or unit - Southern, Gatwick Express, Thameslink or Great Northern - and each one's
 colour, for the track map view and the Live View's route pane. Worked out from the unit type first (700 Thameslink,
 717 Great Northern, 387/2 Gatwick Express, 377 / 171 Southern ...), then the diagram's depot (Brighton, Selhurst,
-Stewarts Lane: Southern; Three Bridges: Thameslink; Hornsey: Great Northern), then the fleet data's operator code."""
+Stewarts Lane: Southern; Three Bridges: Thameslink; Hornsey: Great Northern), then the fleet data's operator code.
+The unit type's brand is the fleet data's GTR Brand column (Settings > Fleet data, so a new unit type needs no new
+release; IMP-31), else the built-in table below (which also has types not in the fleet data, e.g. 365 and 455)."""
 from __future__ import annotations
 
 from typing import Dict, Iterable, Optional, Tuple
@@ -17,11 +19,51 @@ _FLEETS = {"700": THAMESLINK, "717": GREAT_NORTHERN, "365": GREAT_NORTHERN, "313
 _DEPOTS = {"BI": SOUTHERN, "SU": SOUTHERN, "SL": SOUTHERN, "TB": THAMESLINK, "HE": GREAT_NORTHERN}
 
 
-def _by_fleet(fleet: str) -> Optional[str]:
+def _longest(fleet: str, table: Dict[str, str]) -> Optional[str]:
+    """The brand of the longest key `fleet`'s type starts with ('387/2' over '387'); a count first is skipped
+    ('3 377Q' -> '377Q')."""
     words = (fleet or "").strip().upper().split()
-    f = words[-1] if words else ""                  # '3 377Q' (a count first) -> '377Q'
-    best = max((k for k in _FLEETS if f.startswith(k)), key=len, default="")
-    return _FLEETS.get(best)
+    f = words[-1] if words else ""
+    best = max((k for k in table if f.startswith(k)), key=len, default="")
+    return table.get(best) if best else None
+
+
+def _builtin_fleet(fleet: str) -> Optional[str]:
+    return _longest(fleet, _FLEETS)
+
+
+_LISTED: Dict[str, object] = {"at": None, "table": None, "brands": {}}
+RECHECK = 2.0                                       # seconds between looks at the fleet data (drawing asks often)
+
+
+def _listed_brands() -> Dict[str, str]:
+    """The fleet data's GTR Brand column: unit type (its last word, upper case) -> brand, for known brands only.
+    Kept between calls: the fleet file is looked at again at most every RECHECK seconds (an edit in Settings shows
+    at once after that), and the brands worked out again only when the file has changed."""
+    import time
+    now = time.monotonic()
+    at = _LISTED["at"]
+    if isinstance(at, float) and now - at < RECHECK:
+        return _LISTED["brands"]                    # type: ignore[return-value]
+    _LISTED["at"] = now
+    try:
+        from rstools.statspack.fleet import FleetTable
+        table = FleetTable.load()
+    except Exception as exc:                        # the fleet data is a help only
+        from rstools import errorlog
+        errorlog.note_once("Track map operator: the fleet data could not be read", exc)
+        _LISTED.update(table=None, brands={})
+        return {}
+    if table is not _LISTED["table"]:               # FleetTable.load gives the same table while the file is unchanged
+        names = {b.casefold(): b for b in ORDER}
+        _LISTED.update(table=table, brands={
+            cls.strip().upper().split()[-1]: names[b.strip().casefold()]
+            for cls, b in table.brands().items() if cls.strip() and b.strip().casefold() in names})
+    return _LISTED["brands"]                        # type: ignore[return-value]
+
+
+def _by_fleet(fleet: str) -> Optional[str]:
+    return _longest(fleet, _listed_brands()) or _builtin_fleet(fleet)
 
 
 def _by_depot(unit: str) -> Optional[str]:

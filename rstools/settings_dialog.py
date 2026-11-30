@@ -238,8 +238,9 @@ def _csv_page(master, app, page: str) -> ttk.Frame:
     if page == "Fleet data":
         from rstools.statspack import fleet
         text = ("Each unit type: its operator, seats, units and length. Used by the stats pack, unit reports, "
-                "capacity reports, berthing charts and station working books.")
-        numbers = [c for c in fleet.COLUMNS if c not in ("Class Name", "Operator", "Power Type")]
+                "capacity reports, berthing charts and station working books. GTR Brand (Southern, Gatwick "
+                "Express, Thameslink or Great Northern) colours its trains on the track map and route pane.")
+        numbers = [c for c in fleet.COLUMNS if c not in fleet.TEXT_COLUMNS]
         ed = csv_editor(frame, fleet.ensure_user_copy, fleet.DEFAULT_CSV, numbers, open_path=open_path)
     elif page == "Depots":
         from rstools.statspack import units

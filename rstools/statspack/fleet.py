@@ -17,7 +17,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CSV = os.path.join(HERE, "fleet_default.csv")
 COLUMNS = ["Class Name", "Operator", "Power Type", "Vehicles per Unit", "First Class Seated Capacity",
            "Standard Class Seated Capacity", "Standing Capacity", "Total Capacity (excl. First Class)",
-           "Units Available", "Spare Units", "Unit Length (metres)"]
+           "Units Available", "Spare Units", "Unit Length (metres)", "GTR Brand"]
+# GTR Brand (IMP-31): Southern, Gatwick Express, Thameslink or Great Northern, for the track map's colours (the
+# Operator column holds the TOC code, SNGX or TLGN, which covers two brands each)
+TEXT_COLUMNS = ("Class Name", "Operator", "Power Type", "GTR Brand")
 
 
 def user_fleet_path() -> str:
@@ -38,6 +41,7 @@ class FleetInfo:
     available: Optional[int]
     spare: Optional[int]
     length: Optional[float]
+    brand: str = ""                     # GTR Brand ('' when not given)
 
 
 def _int(v) -> Optional[int]:
@@ -75,6 +79,10 @@ class FleetTable:
     def operator(self, cls: str) -> str:
         r = self._by.get(cls)
         return r.operator if r else ""
+
+    def brands(self) -> Dict[str, str]:
+        """Class name -> GTR Brand, for the classes that have one."""
+        return {r.cls: r.brand for r in self.rows if r.brand}
 
     @classmethod
     def load(cls, path: Optional[str] = None) -> "FleetTable":
@@ -117,7 +125,7 @@ class FleetTable:
                                   _int(rec.get("Standard Class Seated Capacity")), _int(rec.get("Standing Capacity")),
                                   _int(rec.get("Total Capacity (excl. First Class)")),
                                   _int(rec.get("Units Available")), _int(rec.get("Spare Units")),
-                                  _float(rec.get("Unit Length (metres)"))))
+                                  _float(rec.get("Unit Length (metres)")), rec.get("GTR Brand", "")))
         return cls(rows, warning)
 
 

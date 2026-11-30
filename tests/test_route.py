@@ -273,6 +273,42 @@ def test_two_versions_of_a_train_are_compared_in_words(tmp_path):
     assert [n for n, _w in cmp.describe(6 * 3600 + 120)] == ["Original", "Updated"]
 
 
+def test_a_unit_types_brand_comes_from_the_fleet_data(monkeypatch):
+    """IMP-31: the fleet data's GTR Brand column decides a unit type's brand on the track map (a new type needs no
+    release), before the built-in table; a user's older fleet list gains the column, filled with the built-in
+    brands, and keeps its own values and columns."""
+    import csv
+    from rstools.statspack import fleet
+    from rstools.trackmap import operators as O
+    path = fleet.user_fleet_path()
+    old_cols = [c for c in fleet.COLUMNS if c != "GTR Brand"] + ["My notes"]
+    with open(fleet.DEFAULT_CSV, encoding="utf-8-sig", newline="") as fh:
+        built_in = list(csv.DictReader(fh))
+    rows = [{c: r.get(c, "") for c in old_cols} for r in built_in]
+    rows.append({"Class Name": "999/1", "Operator": "TLGN", "My notes": "new trains"})
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, old_cols)
+        w.writeheader()
+        w.writerows(rows)
+    fleet._CHECKED.clear()
+    fleet.ensure_user_copy()                                    # the upgrade on first use
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        got = {r["Class Name"]: r for r in csv.DictReader(fh)}
+    assert got["387/2"]["GTR Brand"] == "Gatwick Express" and got["999/1"]["My notes"] == "new trains"
+    O._LISTED.update(at=None)
+    assert O.operator_of("999/1") == O.GREAT_NORTHERN           # no brand yet: its TLGN code (not a class 9 train)
+    got["999/1"]["GTR Brand"] = "thameslink"                    # typed in Settings > Fleet data (any case)
+    got["377/4"]["GTR Brand"] = "Great Northern"                # and one changed
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, list(next(iter(got.values()))))
+        w.writeheader()
+        w.writerows(got.values())
+    O._LISTED.update(at=None)
+    assert O.operator_of("999/1") == O.THAMESLINK and O.operator_of("377/4") == O.GREAT_NORTHERN
+    assert O.operator_of("377/3") == O.SOUTHERN and O.operator_of("455/8") == O.SOUTHERN   # built-in still used
+    O._LISTED.update(at=None, table=None, brands={})
+
+
 def test_gtr_operators_and_their_colours():
     from rstools.trackmap import operators as O
     assert O.operator_of("377/4", "BI19", "1A23") == O.SOUTHERN
