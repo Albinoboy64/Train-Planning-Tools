@@ -291,8 +291,8 @@ class LayoutMixin(LiveBase):
         keys.grid(row=0, column=0, sticky="w")
         self._swatches = {}
         at = 0
-        for state, text in ((CHANGED, "changed"), (ADDED, "added"), (REMOVED, "removed or missing"),
-                            (ISSUE, "issue")):
+        for state, text in ((CHANGED, "~ changed"), (ADDED, "+ added"), (REMOVED, "- removed or missing"),
+                            (ISSUE, "? issue")):
             sw = self._swatches[state] = tk.Label(keys, text="", width=2, borderwidth=1, relief="solid")
             sw.grid(row=0, column=at, padx=(0 if at == 0 else 10, 3))
             ttk.Label(keys, text=text, style="Small.TLabel").grid(row=0, column=at + 1)
@@ -320,6 +320,8 @@ class LayoutMixin(LiveBase):
         """The detail columns sized to what they hold (in characters), for the text size shown now."""
         cw = self._char_width()
         chars = getattr(self, "_detail_chars", [])
+        if chars:
+            self.detail.column("mark", width=3 * cw, minwidth=2 * cw, anchor="center", stretch=False)
         for i, n in enumerate(chars):
             self.detail.column(f"c{i}", width=max(6 * cw, min(52 * cw, cw * n + 2 * cw)), anchor="w",
                                stretch=i == len(chars) - 1)   # columns keep their widths (scroll sideways if

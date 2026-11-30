@@ -421,7 +421,10 @@ class LiveTab(ReviewMixin):
                 cap = 24 if row.state == "muted" else 200      # long train details (operator name...) may be
                 for i, cell in enumerate(row.cells[:len(cols)]):   # cut short rather than widen every column
                     widths[i] = max(widths[i], min(cap, len(str(cell))))
-        self.detail.configure(columns=[f"c{i}" for i in range(len(cols))])
+        names = [f"c{i}" for i in range(len(cols))]
+        # the change mark (~ + - ?) is the last value but shown first, so colour is not the only cue (IMP-15)
+        self.detail.configure(columns=names + ["mark"], displaycolumns=["mark"] + names)
+        self.detail.heading("mark", text="")
         for i, name in enumerate(cols):
             self.detail.heading(f"c{i}", text=name)
         self._detail_chars = widths

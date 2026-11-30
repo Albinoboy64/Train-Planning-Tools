@@ -10,7 +10,7 @@ from rstools.naming import plural
 
 from .tab_map import MapMixin
 from . import listing
-from .model import CHANGED, SAME, view
+from .model import CHANGED, SAME, marked, view
 from .specs import (DIFF_FILTERS, FILES, LIST_BATCH, MAX_LIST, SEP, TICK, TITLE, _split)
 
 
@@ -225,13 +225,15 @@ class ReviewMixin(MapMixin):
             # train prints: the train's details under one heading
             self._details_iid = self.detail.insert("", "end", values=self._details_label(details),
                                                    open=self._details_open(), tags=self._details_tags(details))
+        width = len(self.result.columns) if self.result else 0
         for row in shown:
             parent = self._details_iid if row.group == "details" else ""
-            iid = self.detail.insert(parent, "end", values=row.cells, tags=(row.state,) if row.state != SAME else ())
+            iid = self.detail.insert(parent, "end", values=marked(row.cells, width, row.state),
+                                     tags=(row.state,) if row.state != SAME else ())
             self._rows[iid] = row
         if only and it.rows and not shown:
-            self.detail.insert("", "end", values=["(every row is the same on both sides)"]
-                               + [""] * (len(self.result.columns) - 1 if self.result else 0), tags=("muted",))
+            self.detail.insert("", "end", values=marked(["(every row is the same on both sides)"], width, SAME),
+                               tags=("muted",))
         self._item_notes = it.notes or ([it.status] if it.state != SAME else ["No differences."])
         self._set_notes(self._item_notes)
         if self.route_var.get():
@@ -260,7 +262,7 @@ class ReviewMixin(MapMixin):
             cells[2] = info                        # in a wide column: nothing is clipped by the next one
         else:
             cells[0] = title + f" ({len(details)})"
-        return cells
+        return marked(cells, len(cells), CHANGED if differ else SAME)
 
     def _details_tags(self, details):
         return ("dhead",) + ((CHANGED,) if any(r.state not in (SAME, "muted") for r in details) else ())

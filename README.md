@@ -192,8 +192,6 @@ Still open after the code audit (finished in 3.42.36):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
 * **The command line from a Command Prompt**: `TrainPlanningTools.exe` is a windowed program, so a Command Prompt does not wait for it or show what it prints. Use `start /wait` and send its output to a file, as the *Command line* section shows. A console version of the exe would remove the need.
-* **Keyboard and screen readers**: caption labels cannot be reached with Tab; in the Live View detail rows the kind of change is shown by colour only; the track map does not say *(too long)* for a train longer than its platform, and Esc does not close it.
-* **High display scaling**: some paddings in the Stock Tools tab and the Stats Pack's text widths do not grow with Windows display scaling (125% to 200%), so the layout can be a little cramped there.
 * **For developers**, gaps in the tests: a CWN in the old `.xls` format is not tested end to end (no tool here writes one), formula-like text (`=`, `+`, `-`, `@`) is not yet fed into every reader and through every writer, and the track diagram reader's page limit and import folder have no test of their own. On Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
 
 ## Licence
@@ -208,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.37** - Easier with the keyboard and at high display scaling
+* **Keyboard and screen readers**: the *Tips* captions can now be reached with **Tab** (highlighted when they are) and open their full text with **Enter** or **Space**, as a click does. Live View's detail rows now show what kind of difference each is with a mark as well as a colour (**~** changed, **+** added, **-** removed or missing, **?** issue), and the key below says so. On the track map a train longer than its platform or siding says *(too long)* beside it as well as having the red edge, and **Esc** closes the map (or cancels picking a track).
+* **High display scaling**: the gaps and margins around controls now grow with Windows display scaling and the text size, as the text and columns already did, so the tabs are not cramped at 125% to 200%.
 **3.42.36** - One way of reading Attune XMLs; the audit finished
 * **One reader for Attune XMLs**: the station book, berthing charts and the Stats Pack now take an Attune XML's trains, legs and unit diagrams from one shared reader, so they cannot drift apart. What each tool makes from them is unchanged (checked on four real XMLs and 800 made-up ones).
 * **Berthing charts with other operators**: another operator's Attune XML is now read once instead of twice.
@@ -252,13 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.28** - Audit notes (no change to the app)
 * Five more findings recorded for a later release (berthing stays through a standing day, the cover of an LTP + STP chart, track map label sizes, Stats Pack packs saved by LibreOffice, a Section 4 window's first minute). The app is the same as 3.42.27.
-
-**3.42.27** - Fits a small laptop; washes over the week
-* **Washes: carry over the week** (Stats Pack unit reports, whole week; `statspack --wash-carry`): a new option takes the week as repeating, so the days without a wash at the end of the week run on into the start of the next. A unit washed only on Thursday then shows 6 days without a wash (Friday to Wednesday) rather than 3. Off unless ticked.
-* **A 1366 x 768 laptop**: the Stats Pack's *Seats* task and Live View now fit without a scroll bar (in the compact layout *Edit corridors...* sits beside the corridor's direction, the built-in groups note is the box's tooltip, and Live View's lists show four rows). The track map opens at a size that fits the screen, and a Live View pop-out saved on a bigger screen is made to fit the one it opens on.
-* **Dropping a folder** on the Timing Tools tab uses the files in it (not those in its subfolders); *Highlight PDFs* is remembered between sessions.
-* **Never stuck**: the two batch folders are paired, and a chart chosen as the berthing layout is read, without the window freezing; a finished-run notice no longer covers an earlier one; if something goes wrong behind the scenes the app says so (with where error.log is) instead of carrying on silently.
-* **Keyboard**: a control's help appears when you reach it with Tab, as it does for the mouse; the berthing *Choose locations* window keeps the focus until it is closed.
 
 ## Command line (optional)
 

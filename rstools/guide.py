@@ -1007,7 +1007,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'changed, issues, added, removed / missing, unchanged, or updated by the last refresh) and Find '
              'searches it.'),
             ('• Click a train to see it side by side with its match on the right, with differences coloured '
-             '(yellow changed, green added, red removed / missing, orange issue, grey not compared) and '
+             '(yellow changed, green added, red removed / missing, orange issue, grey not compared), marked '
+             'in the first column as well (~ changed, + added, - removed / missing, ? issue) and '
              'described underneath. Next > / < Previous (F3 / Shift+F3) step through the trains with '
              'differences.'),
             ('• Click a row on the right to highlight it right across, original and updated side by side, with'
@@ -1171,7 +1172,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "first to arrive nearest the stop, a train's units front first), following the track round its "
              "curves. With the TPR added, a train takes its true share of the platform (its units' lengths "
              "from Settings > Fleet against the platform's usable length in metres, or a siding's berthing "
-             'capacity in cars), and a train longer than the platform or siding is shown in red with a note. '
+             'capacity in cars), and a train longer than the platform or siding is shown in red, says '
+             '(too long) in its label, and has a note. Esc closes the map. '
              'Without it, a train is drawn at a fixed length per car but never past the end of the platform as'
              ' drawn. A siding the XML names without its road (Cambridge Carriage Sidings) has its trains '
              'spread over the roads of that siding.'),

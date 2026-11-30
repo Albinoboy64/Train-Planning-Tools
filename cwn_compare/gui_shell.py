@@ -277,6 +277,7 @@ class ShellMixin(AppBase):
                     setattr(w, "_base_wrap", base)       # the label's own wrap at 100%, kept for rescaling
                 if base:
                     w.configure(wraplength=round(base * scale))
+            theme.scale_spacing(w, scale)                    # gaps and paddings grow with it too (IMP-16)
 
     def step_text_size(self, step: int):
         sizes = list(theme.TEXT_SIZES)

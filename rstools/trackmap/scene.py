@@ -945,6 +945,11 @@ def train_text(tr: TrainDraw, show: Dict[str, bool], clock=None, night: bool = F
                 parts.append(fleet if len(diags) == 1 else f"{len(diags)}x{fleet}")
         if parts:
             lines.append(" + ".join(parts))
+    if tr.over:                                 # said in words, not only by the red edge (IMP-15)
+        if lines:
+            lines[-1] += " (too long)"
+        else:
+            lines.append("(too long)")
     return lines
 
 

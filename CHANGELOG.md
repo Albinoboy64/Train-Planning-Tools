@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.27** - Fits a small laptop; washes over the week
+* **Washes: carry over the week** (Stats Pack unit reports, whole week; `statspack --wash-carry`): a new option takes the week as repeating, so the days without a wash at the end of the week run on into the start of the next. A unit washed only on Thursday then shows 6 days without a wash (Friday to Wednesday) rather than 3. Off unless ticked.
+* **A 1366 x 768 laptop**: the Stats Pack's *Seats* task and Live View now fit without a scroll bar (in the compact layout *Edit corridors...* sits beside the corridor's direction, the built-in groups note is the box's tooltip, and Live View's lists show four rows). The track map opens at a size that fits the screen, and a Live View pop-out saved on a bigger screen is made to fit the one it opens on.
+* **Dropping a folder** on the Timing Tools tab uses the files in it (not those in its subfolders); *Highlight PDFs* is remembered between sessions.
+* **Never stuck**: the two batch folders are paired, and a chart chosen as the berthing layout is read, without the window freezing; a finished-run notice no longer covers an earlier one; if something goes wrong behind the scenes the app says so (with where error.log is) instead of carrying on silently.
+* **Keyboard**: a control's help appears when you reach it with Tab, as it does for the mouse; the berthing *Choose locations* window keeps the focus until it is closed.
+
 **3.42.26** - Small fixes and clearer warnings
 * **Station Working Book**: an `&` in the title now prints in the page header (Excel read it as a header code), a damaged start date no longer gives a wrong month name or stops the book, and a platform range wider than 200 (such as `1-999999999`) is refused at once with a plain message.
 * **Which version of a train is used** (STP over draft over LTP) is now decided by one rule everywhere: a version with an unknown plan type no longer wins over an LTP one in the station book, and a train filed twice in another operator's file is counted once.

@@ -134,6 +134,7 @@ class TrackMapWindow(tk.Toplevel):
         self._build()
         self._fill_maps()
         self.protocol("WM_DELETE_WINDOW", self._close)
+        self.bind("<Escape>", self._escape)          # Esc: cancels a pick, else closes the map (IMP-15)
         self._enable_drops()
         opts = _opts(app)
         xml = getattr(opts, "trackmap_xml", "") if opts else ""
@@ -1164,7 +1165,14 @@ class TrackMapWindow(tk.Toplevel):
         self.canvas.configure(cursor="crosshair")
         self.status.configure(text=f"Click the track {name} is on (Esc to cancel). It is kept for this page of "
                                    "the map; right-click a train on it to change or forget it.")
-        self.bind("<Escape>", lambda _e: self._cancel_pick())
+
+    def _escape(self, _e=None):
+        """Esc: a track being picked by hand is cancelled; otherwise the map window closes."""
+        if self._picking is not None:
+            self._cancel_pick()
+        else:
+            self._close()
+        return "break"
 
     def _cancel_pick(self, quiet: bool = False):
         if self._picking is None:
@@ -1172,7 +1180,6 @@ class TrackMapWindow(tk.Toplevel):
         self._picking = self._picking_page = None
         try:
             self.canvas.configure(cursor="")
-            self.unbind("<Escape>")
         except tk.TclError:
             return
         if not quiet:

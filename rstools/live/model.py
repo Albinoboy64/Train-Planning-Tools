@@ -8,6 +8,15 @@ from typing import Dict, List, Optional
 # item states (filtering and colours)
 SAME, CHANGED, ADDED, REMOVED, ISSUE = "same", "changed", "added", "removed", "issue"
 DIFF_STATES = (CHANGED, ADDED, REMOVED, ISSUE)
+# a mark for each kind of difference, so a detail row does not say it by colour alone (IMP-15)
+STATE_MARK = {CHANGED: "~", ADDED: "+", REMOVED: "-", ISSUE: "?"}
+
+
+def marked(cells: List[str], width: int, state: str) -> List[str]:
+    """A detail row's values for the table: its cells filled out to `width` columns, then the mark for its state
+    (the mark is shown first, but kept last so the first value stays the row's own first cell)."""
+    out = [str(c) for c in cells][:width]
+    return out + [""] * (width - len(out)) + [STATE_MARK.get(state, "")]
 
 
 @dataclass

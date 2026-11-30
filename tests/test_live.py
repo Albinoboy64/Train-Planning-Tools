@@ -553,6 +553,9 @@ def test_live_output_display_options(tmp_path, monkeypatch):
         tab.listv.selection_set("k1")
         app.update()
         assert len(tab.detail.get_children()) == 3
+        # IMP-15: the kind of change is a mark shown first, not only a colour
+        assert str(tab.detail.tk.splitlist(tab.detail.cget("displaycolumns"))[0]) == "mark"
+        assert [tab.detail.item(i, "values")[-1] for i in tab.detail.get_children()] == ["~", "", ""]
         tab.changed_only.set(True)
         tab._display_changed()
         assert [tab.detail.item(i, "values")[0] for i in tab.detail.get_children()] == ["Time"]

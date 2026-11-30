@@ -220,6 +220,52 @@ def px(widget, n: float) -> int:
     return int(round(n * scale))
 
 
+_GAPS = ("padx", "pady", "ipadx", "ipady")
+
+
+def _pixels(value) -> Tuple[int, ...]:
+    """A Tk distance option ('8', '0 8', (0, 8)) as whole pixels."""
+    parts = value if isinstance(value, (tuple, list)) else str(value).split()
+    return tuple(int(round(float(str(p)))) for p in parts)
+
+
+def scale_spacing(widget, scale: float):
+    """The widget's gaps (grid / pack padx, pady, ipadx, ipady) and a ttk.Frame's padding as written for 100%
+    scaling and normal text, grown by `scale` (the display's scaling times the text size). The first call keeps the
+    values as written, so calling it again for another scale never compounds. Label frames are left alone: the
+    compact layout sets their padding itself."""
+    try:
+        manager = widget.winfo_manager()
+        frame = widget.winfo_class() == "TFrame"
+    except tk.TclError:
+        return
+    if manager not in ("grid", "pack") and not frame:
+        return                                   # not placed yet (or hidden for a mode): nothing kept until it is
+    base = widget.__dict__.get("_base_gaps")
+    if base is None or ("gaps" not in base and manager in ("grid", "pack")):
+        base = dict(base or {})
+        try:
+            if manager in ("grid", "pack"):
+                info = widget.grid_info() if manager == "grid" else widget.pack_info()
+                base["gaps"] = {k: _pixels(info[k]) for k in _GAPS if k in info and any(_pixels(info[k]))}
+            if frame and "padding" not in base:
+                pad = str(widget.cget("padding")).strip()
+                base["padding"] = _pixels(widget.cget("padding")) if pad else ()
+        except (tk.TclError, ValueError):
+            return
+        widget._base_gaps = base
+    grown = {k: tuple(int(round(v * scale)) for v in vals) for k, vals in base.get("gaps", {}).items()}
+    try:
+        if base.get("padding"):
+            widget.configure(padding=tuple(int(round(v * scale)) for v in base["padding"]))
+        if grown and manager == "grid":
+            widget.grid_configure(**{k: v if len(v) > 1 else v[0] for k, v in grown.items()})
+        elif grown and manager == "pack":
+            widget.pack_configure(**{k: v if len(v) > 1 else v[0] for k, v in grown.items()})
+    except tk.TclError:
+        pass
+
+
 def work_area(root):
     """(left, top, right, bottom) of the work area (no taskbar) of the display the window is on, or None."""
     if not sys.platform.startswith("win"):
@@ -527,6 +573,7 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("Link.TLabel", foreground=p["accent"], font="AppLink")
     style.configure("Small.TLabel", foreground=p["muted"], font="AppSmall")
     style.configure("Caption.TLabel", foreground=p["muted"], font="AppSmall")
+    style.map("Caption.TLabel", foreground=[("focus", p["accent"])])      # a caption reached with Tab
     style.configure("Warn.TLabel", foreground=p["warn"])
     style.configure("Bold.TCheckbutton", font="AppBold")
     style.configure("Run.TButton", font="AppRun", padding=(14, 7))
@@ -917,8 +964,13 @@ def _caption(widget, caption: str):
         return real(cnf, **kw) if (cnf is not None or kw) else real()
     full = str(widget.cget("text"))
     widget.configure = widget.config = configure        # this label only
-    widget.configure(text=full, compound="left", cursor="question_arrow", style="Caption.TLabel")
+    # reachable with Tab (IMP-15): focus shows the full text as the mouse does, Enter or Space shows it at once
+    widget.configure(text=full, compound="left", cursor="question_arrow", style="Caption.TLabel",
+                     takefocus=lambda *_w: 1 if hover.text else 0)   # Tk itself skips one not shown
     widget.bind("<Button-1>", lambda _e: hover.show(), add="+")
+    for key in ("<Return>", "<KP_Enter>", "<space>"):
+        widget.bind(key, lambda _e: hover.show(), add="+")
+    widget.bind("<Escape>", hover.hide, add="+")
     widget.full_text = lambda: hover.text
 
 

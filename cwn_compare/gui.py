@@ -64,6 +64,8 @@ class App(StockToolsMixin):
         if self.compact:                                       # a short screen (e.g. a 1366 x 768 laptop)
             theme.set_compact(self, True)
             self._head.configure(padding=(12, 2, 12, 0))
+            self._head.__dict__.pop("_base_gaps", None)          # the compact padding is the one to scale
+            theme.scale_spacing(self._head, self.ui_scale)
             self.live_tab.notes.configure(height=3)
             self.live_tab.listv.configure(height=4)            # Live View fits a 1366 x 768 laptop (LOW-138)
             self.live_tab.detail.configure(height=4)

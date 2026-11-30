@@ -428,6 +428,105 @@ def test_the_locations_dialog_is_modal(tk_root):
         dlg.destroy()
 
 
+def test_a_caption_is_reached_with_tab_and_opens_with_enter(tk_root, monkeypatch):
+    """IMP-15: a caption ('Tips') can be reached with Tab, shows its full text on Enter or Space as on a click, and
+    is passed over while it has nothing to show."""
+    from tkinter import ttk
+    from rstools import theme
+    from rstools.widgets import Tooltip
+    shown = []
+    monkeypatch.setattr(Tooltip, "show", lambda self, _e=None: shown.append(self.text))
+    monkeypatch.setattr(Tooltip, "_focused", lambda self, _e=None: None)     # only the keys show it here
+    tk_root.deiconify()
+    before = ttk.Button(tk_root, text="a")                 # Tab goes in the order the controls were made
+    before.pack()
+    cap = ttk.Label(tk_root, text="The full note.")
+    theme.tip(cap, caption="Tips")
+    cap.pack()
+    after = ttk.Button(tk_root, text="b")
+    after.pack()
+    tk_root.update()
+    assert str(before.tk_focusNext()) == str(cap)
+    cap.focus_force()
+    tk_root.update()
+    for key in ("<Return>", "<space>"):
+        cap.event_generate(key)
+    tk_root.update()
+    assert shown == ["The full note.", "The full note."]
+    cap.configure(text="")
+    tk_root.update()
+    assert str(before.tk_focusNext()) == str(after)       # an empty caption is hidden and skipped
+
+
+def test_live_detail_rows_carry_a_mark_as_well_as_a_colour():
+    """IMP-15: each detail row says what kind of difference it is with a mark (~ + - ?), kept as the last value
+    so the row's own first cell is still values[0]."""
+    from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, STATE_MARK, marked
+    assert marked(["Time", "0500", "0510"], 3, CHANGED) == ["Time", "0500", "0510", "~"]
+    assert marked(["Dest"], 3, ADDED) == ["Dest", "", "", "+"]
+    assert marked(["a", "b", "c", "d"], 3, REMOVED) == ["a", "b", "c", "-"]
+    assert marked(["x"], 1, SAME) == ["x", ""] and marked(["x"], 1, "muted") == ["x", ""]
+    assert len(set(STATE_MARK.values())) == 4 and STATE_MARK[ISSUE] == "?"
+
+
+def test_the_track_map_says_too_long_in_words_and_esc_closes_it():
+    """IMP-15: a train longer than its platform says '(too long)' in its label (not only a red edge); Esc cancels a
+    track being picked, otherwise closes the map."""
+    from types import SimpleNamespace as NS
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.scene import TrainDraw, train_text
+    from rstools.trackmap.window import TrackMapWindow
+    s = [Stand("BI1", "377/4", "TV", "1", 0, 3600, "2A01", "2A02", ("A",), 0)]
+    long_one = TrainDraw(("TV", "1"), s, (0, 0), (1, 0), 260.0, 12, over=True)
+    assert train_text(long_one, {"headcodes": True, "diagrams": True, "types": True}) == \
+        ["2A01 > 2A02", "377/4 BI1 (too long)"]
+    assert train_text(long_one, {"headcodes": False, "diagrams": False, "types": False}) == ["(too long)"]
+    assert train_text(TrainDraw(("TV", "1"), s, (0, 0), (1, 0), 80.0, 4), {"headcodes": True}) == \
+        ["2A01 > 2A02", "377/4 BI1"]
+    done = []
+    win = NS(_picking=("BTN", "1", "P1"), _cancel_pick=lambda: done.append("pick"), _close=lambda: done.append("close"))
+    assert TrackMapWindow._escape(win) == "break" and done == ["pick"]
+    win._picking = None
+    TrackMapWindow._escape(win)
+    assert done == ["pick", "close"]
+
+
+def test_gaps_and_paddings_grow_with_display_scaling(tk_root):
+    """IMP-16: gaps (grid / pack padx and pady) and a frame's padding, written for 100%, grow with the scale and go
+    back again, never compounding; a label frame's padding (set by the compact layout) is left alone."""
+    from tkinter import ttk
+    from rstools.theme import scale_spacing
+    outer = ttk.Frame(tk_root, padding=(12, 8, 12, 10))
+    outer.pack(padx=4)
+    left = ttk.Label(outer, text="x")
+    left.grid(row=0, column=0, padx=(0, 8), pady=6)
+    hidden = ttk.Label(outer, text="y")
+    lf = ttk.Labelframe(outer, text="z", padding=(6, 3, 6, 4))
+    lf.grid(row=1, column=0)
+
+    def ints(value):
+        return [int(str(v)) for v in (value if isinstance(value, (tuple, list)) else str(value).split())]
+
+    def pads(w):
+        return ints(w.grid_info()["padx"]), ints(w.grid_info()["pady"])[0]
+    for _ in range(2):
+        for scale in (1.5, 2.0, 1.0):
+            for w in (outer, left, hidden, lf):
+                scale_spacing(w, scale)
+            if scale == 1.5:
+                assert pads(left) == ([0, 12], 9) and ints(outer.pack_info()["padx"])[0] == 6
+                assert [int(str(v)) for v in outer.cget("padding")] == [18, 12, 18, 15]
+            if scale == 2.0:
+                assert pads(left) == ([0, 16], 12)
+            if scale == 1.0:
+                assert pads(left) == ([0, 8], 6) and [int(str(v)) for v in outer.cget("padding")] == [12, 8, 12, 10]
+            assert [int(str(v)) for v in lf.cget("padding")] == [6, 3, 6, 4]
+    assert "_base_gaps" not in hidden.__dict__                # not placed yet: nothing kept until it is
+    hidden.grid(row=2, column=0, padx=10)
+    scale_spacing(hidden, 2.0)
+    assert ints(hidden.grid_info()["padx"])[0] == 20
+
+
 # ------------------------------------------------------------------ the owner's wash-gap option
 def test_wash_gap_can_carry_over_the_week():
     from rstools.statspack.units import DayDiagram, UnitWeek
