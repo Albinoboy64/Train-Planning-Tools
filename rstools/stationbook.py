@@ -125,8 +125,10 @@ def _unroll_calls(values: List[Optional[int]]) -> List[Optional[int]]:
     return unroll_calls(values)
 
 
-def read_plan(path: str) -> Plan:
-    """Trains, unit diagrams and location names from an Attune diagram XML (or the trains of a VPT export)."""
+def read_plan(path: str, records: Optional[list] = None) -> Plan:
+    """Trains, unit diagrams and location names from an Attune diagram XML (or the trains of a VPT export).
+    records: a list to keep an Attune XML's records in (rstools.attune_xml.records), for another view of the same
+    reading (the berthing chart's of another operator's XML, IMP-18)."""
     if path.lower().endswith(".vpt"):
         from rstools.timetable.vpt import read_plan as read_vpt_plan
         return read_vpt_plan(path)
@@ -148,7 +150,10 @@ def read_plan(path: str) -> Plan:
             raise StationBookError(str(exc))
     from rstools import attune_xml as AX
     try:
-        return plan_from_records(path, AX.records(path))
+        if records is None:
+            return plan_from_records(path, AX.records(path))
+        records[:] = AX.records(path)
+        return plan_from_records(path, records)
     except ET.ParseError as exc:
         raise StationBookError(f"The XML could not be read ({exc}). Check it is a complete Attune export.")
     except OSError as exc:

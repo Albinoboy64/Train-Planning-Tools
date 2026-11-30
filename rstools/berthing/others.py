@@ -7,21 +7,22 @@ a stay. With no unit type known, the headcodes stand in for it. Other operators'
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import others as O
 
 from .stays import End, Stay, build
-from .xmlread import BerthingError, read_xml
+from .xmlread import BerthingError, from_records, read_xml
 from rstools.naming import plural
 
 SOURCE = 1000                   # other operators' files are told apart from the chart's own XMLs (0, 1)
 
 
-def _from_diagrams(path: str, source: int, op: str) -> List[Stay]:
-    """The stays of an Attune XML whose diagrams give the next-day workings, else []."""
+def _from_diagrams(path: str, source: int, op: str, records: Optional[list] = None) -> List[Stay]:
+    """The stays of an Attune XML whose diagrams give the next-day workings, else []. records: the file's
+    records as already read for its plan (rstools.attune_xml.records), so it is not read again."""
     try:
-        x = read_xml(path, source)
+        x = from_records(path, records, source) if records is not None else read_xml(path, source)
     except BerthingError:
         return []
     stays = build([x]).stays
@@ -55,14 +56,24 @@ def other_stays(paths: Sequence[str], log=lambda _m: None) -> Tuple[List[Stay], 
     stays: List[Stay] = []
     warnings: List[str] = []
     names: Dict[str, str] = {}
+    from rstools.stationbook import read_plan
+    kept: Dict[str, list] = {}
+
+    def read(path: str):
+        records: list = []
+        plan = read_plan(path, records)
+        if records:
+            kept[path] = records
+        return plan
     try:
-        plans = O.load(paths, log)
+        plans = O.load(paths, log, read)
     except O.OthersError as exc:
         raise BerthingError(str(exc))
     for i, (path, plan) in enumerate(zip(paths, plans)):
         names.update(plan.locations)
         op = O.operator(plan)
-        found = _from_diagrams(path, SOURCE + i, op) if path.lower().endswith(".xml") and plan.diagrams else []
+        found = (_from_diagrams(path, SOURCE + i, op, kept.pop(path, None))
+                 if path.lower().endswith(".xml") and plan.diagrams else [])
         how = "their next-day workings"
         if not found:
             found = _from_places(plan, SOURCE + i)

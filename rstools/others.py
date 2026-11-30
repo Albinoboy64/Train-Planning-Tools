@@ -25,17 +25,18 @@ class OthersError(Exception):
     pass
 
 
-def load(paths: Sequence[str], log=lambda _m: None) -> list:
+def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
     """The plans (stationbook.Plan) of other operators' files: Attune XML, VPT or CIF. Raises OthersError
-    with a plain message for a file that cannot be read."""
+    with a plain message for a file that cannot be read. read: how to read one file (stationbook.plan_of)."""
     from rstools.stationbook import StationBookError, plan_of
+    read = read or plan_of
     plans = []
     for p in paths:
         if not os.path.isfile(p):
             raise OthersError(f"This file could not be found:\n{p}")
         log(f"Reading other operator's trains: {os.path.basename(p)}")
         try:
-            plans.append(plan_of(p))
+            plans.append(read(p))
             for w in plans[-1].warnings:
                 log(f"WARNING: {w}")
         except (StationBookError, ValueError) as exc:

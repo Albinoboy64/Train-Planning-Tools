@@ -347,3 +347,19 @@ def test_rows_for_one_place_are_inserted_together():
     placed = sorted([(20, 0, "a"), (12, 1, "b"), (20, 2, "c"), (20, 3, "d"), (5, 4, "e")],
                     key=lambda x: (-x[0], -x[1]))
     assert _groups(placed) == [(20, ["a", "c", "d"]), (12, ["b"]), (5, ["e"])]
+
+
+def test_an_other_operator_xml_is_read_once_for_the_berthing_chart(home, monkeypatch):
+    """IMP-18: the plan and the next-day workings of another operator's Attune XML come from one reading of it."""
+    from test_berthing import base_plan, xml
+    from rstools import attune_xml as AX
+    from rstools.berthing.others import other_stays
+    trains, diagrams = base_plan()
+    (home / "other.xml").write_text(xml(trains, diagrams).replace('plantype="L"', 'plantype="L" operator="ZZ"'))
+    walks = []
+    real = AX.walk
+    monkeypatch.setattr(AX, "walk", lambda p: walks.append(p) or real(p))
+    stays, warnings, _names = other_stays([str(home / "other.xml")])
+    assert len(walks) == 1
+    assert stays and all(s.other == "ZZ" for s in stays)
+    assert any("from their next-day workings" in w for w in warnings)
