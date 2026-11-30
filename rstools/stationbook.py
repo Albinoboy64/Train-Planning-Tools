@@ -785,6 +785,10 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     if not total:
         warnings.append(f"No {group + ' ' if theirs else ''}train departs {station}"
                         + (f" from platform(s) {platforms}" if plats else "") + " in this XML.")
+    else:
+        warnings += empty_sheet_notes(day_groups, [rows for _, rows in sheets], plan.diagram_days,
+                                      f"{group + ' ' if theirs else ''}train departs {station.strip()}"
+                                      + (f" from platform(s) {platforms}" if plats else ""))
     header = (f"{operator.strip() + ' ' if operator.strip() else ''}{timetable + ' ' if timetable else ''}"
               f"Station Working Book - {station.strip()}" + (f" ({services.strip()})" if services.strip() else ""))
     folder = output_folder(out_dir)
@@ -799,6 +803,25 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     progress(1.0, "Done")
     summary = f"{plural(total, 'departure row')} on {plural(len(sheets), 'sheet')} for {station.strip()}."
     return path, warnings, summary
+
+
+def empty_sheet_notes(day_groups: Sequence[Tuple[str, Sequence[int]]], sheet_rows: Sequence[Sequence[object]],
+                      diagram_days: Iterable[int], what: str) -> List[str]:
+    """Why a sheet of a book that has rows elsewhere is empty (a Week 37 XML with no Saturday unit diagrams gave
+    an empty SO sheet with nothing said). `what`: 'train departs Brighton', say. Names the days the XML has no unit
+    diagrams for either, which usually means it was exported without them."""
+    have = set(diagram_days)
+    notes = []
+    for (dt, days), rows in zip(day_groups, sheet_rows):
+        if rows:
+            continue
+        when = days_phrase(sorted(days)).removesuffix(" only")
+        note = f"The {dt} sheet is empty: no {what} on {when} in this XML."
+        if not have & set(days):
+            note = note[:-1] + (f", and it has no unit diagrams for {when} either. Check that it was exported for "
+                                f"{agree(len(days), 'that day', 'those days')}.")
+        notes.append(note)
+    return notes
 
 
 def xml_summary(xml: str) -> Tuple[List[str], str, List[int], str]:

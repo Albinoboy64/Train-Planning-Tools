@@ -107,7 +107,8 @@ def test_station_working_book_file_and_day_notes(tmp_path, monkeypatch):
     assert note == f"BETA{SB.NBSP}(0720)\nRuns Monday and Friday only"   # 2E05XX runs MO and FO only
     assert ws.row_dimensions[2].height == 3 * SB.LINE_HEIGHT
     assert os.path.basename(path) == "GTR(TLGN) Dec23 Station Working Book - Alpha.xlsx"
-    assert summary.endswith("for Alpha.") and not warnings          # diagrams for every day it runs
+    assert summary.endswith("for Alpha.")              # diagrams for every day it runs; nothing on Sunday
+    assert [w[:40] for w in warnings] == ["The Su sheet is empty: no train departs "]
 
 
 def test_day_phrases_and_platforms():
@@ -378,3 +379,27 @@ def test_a_book_for_the_other_gtr_operator_says_whose_trains_are_there(tmp_path,
     assert "No TLGN train departs Alpha in this XML." in warnings
     _p, warnings, summary = SB.make_book(x, "Alpha", d, day_types=["MO"], book_operator="SNGX")
     assert not summary.startswith("0 ") and not any("unit diagrams, so" in w for w in warnings)
+
+
+def test_an_empty_sheet_says_why(tmp_path, monkeypatch):
+    """Found on a real Week 37 XML with no Saturday unit diagrams: the SO sheet was empty with nothing said."""
+    import openpyxl
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", d)
+    x = os.path.join(d, "plan.xml")
+    write_xml(x)                                    # trains and diagrams Monday to Friday only
+    path, warnings, summary = SB.make_book(x, "Alpha", d, day_types=["SX", "SO"])
+    assert openpyxl.load_workbook(path)["Alpha SO"].max_row == 1
+    assert warnings == ["The SO sheet is empty: no train departs Alpha on Saturday in this XML, and it has no unit "
+                        "diagrams for Saturday either. Check that it was exported for that day."]
+    _, warnings, _ = SB.make_book(x, "Alpha", d, day_types=["SX"], platforms="3")   # 2E05XX: MO and FO
+    assert warnings == []
+
+
+def test_empty_sheet_notes():
+    groups = [("SX", [0, 1, 2, 3, 4]), ("SO", [5]), ("Su", [6])]
+    notes = SB.empty_sheet_notes(groups, [[], ["row"], []], {5, 6}, "train departs Beta from platform(s) 1")
+    assert notes == [
+        "The SX sheet is empty: no train departs Beta from platform(s) 1 on Monday to Friday in this XML, and it "
+        "has no unit diagrams for Monday to Friday either. Check that it was exported for those days.",
+        "The Su sheet is empty: no train departs Beta from platform(s) 1 on Sunday in this XML."]
