@@ -131,6 +131,53 @@ def _colour(get, raw):
     return (r.value, g.value, b.value) if get(raw, *(ctypes.byref(v) for v in (r, g, b, a))) else None
 
 
+def _pastel(stroke) -> bool:
+    """A light colour (the pale yellow No TCODS bars of the Sussex and Wessex books, (249, 237, 148))."""
+    r, g, b = stroke
+    return min(r, g, b) >= 140 and (r + g + b) / 3 >= 200
+
+
+def _strong_yellow(stroke) -> bool:
+    """A strong yellow, not pastel: red and green high and close, blue low ((255, 242, 0) No TCODS bars; the LNE
+    book's Moorgate lines (246, 225, 17))."""
+    r, g, b = stroke
+    return min(r, g) >= 180 and abs(r - g) <= 40 and b <= min(r, g) - 80 and not _pastel(stroke)
+
+
+YELLOW_OVER = 3.0                        # a yellow bar this close along a drawn track lies over it (points)
+YELLOW_END = 6.0                         # ...measured this far in from its ends (a crossover touches its lines there)
+
+
+def _along(pts: List[Point], step: float = 5.0) -> List[Point]:
+    """Points every `step` along a line, its ends included."""
+    out: List[Point] = []
+    for a, b in zip(pts, pts[1:]):
+        n = max(1, int(math.dist(a, b) / step))
+        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
+    return out + [pts[-1]]
+
+
+def _yellow_lines(tracks: List[dict], yellow: List[List[Point]]) -> None:
+    """LOW-144: of the strong-yellow strokes (LOW-115), those mostly away from the tracks already read are lines of
+    track and are added as running lines (the LNE book draws its Moorgate branch and crossovers in yellow); the rest
+    lie along the tracks - No TCODS bars, a second drawing of a yellow line, or an outline along two lines (the EM
+    book's) - and are left out. Measured away from the stroke's ends, as a crossover touches its lines at both ends.
+    Longest first, so a bar over a yellow line is still a bar."""
+    for pts in sorted(yellow, key=_length, reverse=True):
+        drawn = [t["pts"] for t in tracks]
+        whole = _length(pts)
+        probe, gone = [], 0.0
+        for a, b in zip(pts, pts[1:]):
+            for q in _along([a, b], 2.0)[:-1]:
+                d = gone + math.dist(a, q)
+                if YELLOW_END <= d <= whole - YELLOW_END:
+                    probe.append(q)
+            gone += math.dist(a, b)
+        on = sum(1 for q in probe if any(_gap_to(q, d) <= YELLOW_OVER for d in drawn))
+        if not probe or on < 0.5 * len(probe):
+            tracks.append({"kind": "running", "pts": pts})
+
+
 def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Optional[str]:
     """Track in the strip-diagram books (East Midlands, LNE, Anglia): thick strokes, coloured by track circuit or
     direction. Thick black lines are crossovers when short, the frames of the strips when long - but dashed, sidings
@@ -140,9 +187,9 @@ def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Op
     r, g, b = stroke
     if min(r, g, b) > 235:
         return None                            # white
-    if min(r, g, b) >= 140 and (r + g + b) / 3 >= 200:
+    if _pastel(stroke):
         return "pale"                          # the yellow 'No TCODS' bars: not a line of track
-    if min(r, g) >= 180 and abs(r - g) <= 40 and b <= min(r, g) - 80:
+    if _strong_yellow(stroke):
         return "pale"                          # the same bars in a strong yellow (255, 242, 0)
     if dashed and max(r, g, b) < 70:
         return "siding"
@@ -271,6 +318,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
         dots: List[List[Point]] = []           # thin dotted black or red lines
         thin = 0                               # tracks drawn as thin lines in KINDS' colours
         pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
+        yellow: List[List[Point]] = []         # strong-yellow strokes: bars over lines, or lines (LOW-144)
         pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         for obj in page.get_objects(max_depth=8):
@@ -345,8 +393,8 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     continue
                 kind = _thick_kind(stroke, lw.value, length, dashed)
                 if kind == "pale":
-                    pale.append(pts)           # drawn over the real lines: kept only on a page where nothing else is
-                    continue
+                    (yellow if _strong_yellow(stroke) else pale).append(pts)   # drawn over the real lines: kept
+                    continue                   # only on a page where nothing else is (a yellow line alone: below)
                 if kind == "grey":
                     kind = None if _upright(pts) or math.dist(pts[0], pts[-1]) < 0.5 else "siding"
                 if not kind:
@@ -401,8 +449,10 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                 tracks.append({"kind": "siding", "pts": pts})
         if not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
             # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
-            tracks.extend({"kind": "running", "pts": pts} for pts in pale)
+            tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
+            yellow = []
         _join_pieces(tracks, pieces)
+        _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
         _drop_boxes(tracks)
         labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))

@@ -1084,6 +1084,55 @@ def test_thick_kind_yellow():
     assert _thick_kind((230, 30, 30), 3.0, 300.0) == "running"
 
 
+def test_a_yellow_line_with_nothing_under_it_is_a_running_line(tmp_path):
+    """LOW-144: a strip page with a blue running line, a strong-yellow 'No TCODS' bar laid along it, and a line
+    drawn in the same yellow on its own (the LNE book's Moorgate branch) keeps the lone yellow line as a running
+    line and the bar out; a second yellow bar over the lone yellow line is still a bar. A yellow crossover between
+    two lines (touching them only at its ends, the Moorgate platforms') is kept; a yellow outline along two blue
+    lines (crossing between them at one end, the EM book's) is not."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    from rstools.trackmap.pdfmap import page_from_dict, read_page_layout
+    path = str(tmp_path / "yellow.pdf")
+    blue, yellow = Color(66 / 255, 48 / 255, 146 / 255), Color(246 / 255, 225 / 255, 17 / 255)
+    bar = Color(1, 242 / 255, 0)
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setLineWidth(4)
+    c.setStrokeColor(blue)
+    c.line(100, 400, 700, 400)                                  # a running line (y 195 as shown)
+    c.line(100, 500, 700, 500)                                  # two lines the outline runs along (y 95 and 65)
+    c.line(100, 530, 700, 530)
+    c.setStrokeColor(yellow)
+    c.line(100, 200, 700, 200)                                  # a running line drawn in yellow, nothing under it
+    c.line(100, 100, 700, 100)                                  # two yellow lines (y 495 and 465) ...
+    c.line(100, 130, 700, 130)
+    c.line(300, 100, 340, 130)                                  # ... and a yellow crossover between them
+    c.setLineWidth(8)
+    c.setStrokeColor(bar)
+    c.line(250, 400, 450, 400)                                  # a No TCODS bar over the blue line
+    c.line(300, 200, 500, 200)                                  # and one over the yellow line
+    c.setLineWidth(2)
+    p = c.beginPath()                                           # an outline along both lines, crossing at one end
+    p.moveTo(150, 500)
+    p.lineTo(650, 500)
+    p.lineTo(660, 530)
+    p.lineTo(150, 530)
+    c.drawPath(p, stroke=1, fill=0)
+    c.showPage()
+    c.save()
+    page = page_from_dict(read_page_layout(path, 0))
+    roads = [t for t in page.tracks if t.kind == "running"]
+
+    def at(y):
+        return sorted(round(t.length) for t in roads if all(abs(q[1] - y) < 1 for q in t.pts))
+    assert at(195) == [600]                                     # the blue line, not the bar
+    assert at(395) == [600]                                     # the lone yellow line, not the bar over it
+    assert at(495) == [600] and at(465) == [600]
+    assert any(abs(t.length - 50) < 1 for t in roads)           # the crossover
+    assert at(95) == [600] and at(65) == [600]                  # the outline's two lines only
+    assert not [t for t in roads if t.length > 900], [round(t.length) for t in roads]     # not the outline
+
+
 def test_kept_map_format_is_read_from_its_note_and_few_maps_stay_in_memory(world, monkeypatch):
     """Opening the window reads each kept map's format from the small note beside it, not the whole map (LOW-116),
     only a few maps are kept in memory, and a map unpacking past TRACKMAP_MAX_BYTES is refused (IMP-33)."""

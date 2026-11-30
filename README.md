@@ -512,6 +512,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.33** - Moorgate lines back on the track map
+* **Track map**: a line of track drawn in a strong yellow with no other track under it is read as a running line again. Since 3.42.19 every strong-yellow line was taken for a *No TCODS* bar laid over a track, which dropped the Moorgate branch (drawn in yellow in the LNE book): its pages now have their lines and a crossover at the platforms, so trains can be shown and followed there. Yellow bars over a line, a second drawing of a yellow line, and yellow outlines along two lines are still left out. Checked on seven real track diagram books: only the LNE pages with yellow lines and a few short pieces in the Anglia and Wessex books change.
+
 **3.42.32** - Checked on Windows (no change to the app)
 * **Built and tested on a Windows PC**: the whole build (`build_windows.bat`) and every test now also pass on a Windows 11 PC, not only in the cloud. Two tests that expected Linux timing were corrected: one about rescaling the window when it moves to a display with other scaling, the other about the PDF reader's helper process, which takes about half a second to start on Windows.
 * **Updated test and build tools**: pytest-randomly 5.1.0 (it runs the tests in a random order) and the step that signs where each release was built (attest-build-provenance 4.2.2).
@@ -563,9 +566,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * `statspack --old-xml` without `--old-trent` (and the other way round) is refused at once, not after the new plan has been read. `timetable --s4-check` now checks its files as `section4` does (a `--s4` that is not a PDF is refused), and a `.docm` F3 print is accepted by both.
 * Options must be spelt in full (an abbreviation such as `--acw` for `--acwn` is refused, as it could come to mean another option). New other names, the old ones still work: `stationbook --title-operator` (for `--operator`) and `--others` (for `--merge`), `berthing --chart-operator` (for `--operator`), and `--others` for `section4` / `timetable --other-vpt`.
 * `--help` and option mistakes answer straight away, without loading the comparison engines. The `--trent` help no longer says VehicleLayout23, 11 and 05 prints are read (only VehicleLayout29 is used).
-
-**3.42.23** - A PDF read stopped when the window closes
-* Closing the window just as a track diagram or Section 4 PDF starts to be read now ends that read at once. On Windows the reader could carry on in the background until the read timed out.
 
 ## Command line (optional)
 
