@@ -84,7 +84,7 @@ def _upgrade(path: str) -> None:
     seen = _seen()
     new = [r for r in _rows(DEFAULT_NAMES) if _key(r.get("XML location", "")) not in have | seen]
     if new or len(kept) != len(rows):
-        from rstools.table_editor import Column, write_csv
+        from rstools.table_rows import Column, write_csv
         if not write_csv(path, [Column(c) for c in COLUMNS], kept + new):
             return
     if seen != set(_default_keys()):

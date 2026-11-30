@@ -160,3 +160,52 @@ def test_the_readme_points_to_the_guide_in_the_app():
         assert tuple(p.split(" > ", 1)) in have, p
     assert set(guide.TAB_CHAPTERS.values()) <= set(guide.chapter_titles())
     assert all(paras for _c, sections in guide.GUIDE for _s, paras in sections)
+
+
+def _layers():
+    """{module: (path, imported modules)} for cwn_compare and rstools, and the window modules (those importing
+    tkinter or tkinterdnd2 anywhere in them)."""
+    import ast
+    mods = {}
+    for pkg in ("cwn_compare", "rstools"):
+        for folder, _dirs, files in os.walk(os.path.join(ROOT, pkg)):
+            for f in files:
+                if not f.endswith(".py"):
+                    continue
+                path = os.path.join(folder, f)
+                name = os.path.relpath(path, ROOT)[:-3].replace(os.sep, ".").removesuffix(".__init__")
+                here = name if f == "__init__.py" else name.rsplit(".", 1)[0]
+                found = set()
+                with open(path, encoding="utf-8") as fh:
+                    tree = ast.parse(fh.read())
+                for n in ast.walk(tree):
+                    if isinstance(n, ast.Import):
+                        found |= {a.name for a in n.names}
+                    elif isinstance(n, ast.ImportFrom):
+                        parts = here.split(".")
+                        base = ".".join(parts[:len(parts) - n.level + 1] + [n.module or ""]) if n.level else \
+                            n.module or ""
+                        base = base.rstrip(".")
+                        found |= {base} | {f"{base}.{a.name}" for a in n.names}
+                mods[name] = (path, found)
+    window = {m for m, (_p, found) in mods.items()
+              if any(i.split(".")[0] in ("tkinter", "_tkinter", "tkinterdnd2") for i in found)}
+    return mods, window
+
+
+def test_the_backend_never_loads_the_window_code():
+    """Every module outside the window code (parsing, matching, calculating, writing outputs) is free of tkinter: it
+    imports neither tkinter nor a window module, not even inside a function, and importing all of them together
+    loads no tkinter. So each tool's work runs, and is tested, with no window (the command line, helper processes)."""
+    import subprocess
+    mods, window = _layers()
+    assert {"cwn_compare.gui", "rstools.trackmap.window", "rstools.live.gui_tab"} <= window
+    backend = sorted(set(mods) - window)
+    assert len(backend) > 100
+    mixed = {m: sorted(i for i in mods[m][1] if i in window) for m in backend}
+    assert not {m: v for m, v in mixed.items() if v}, "backend modules importing window code"
+    probe = ("import importlib, sys\n"
+             f"for m in {backend!r}:\n"
+             "    importlib.import_module(m)\n"
+             "sys.exit(1 if [m for m in sys.modules if m.split('.')[0] in ('tkinter', '_tkinter')] else 0)\n")
+    assert subprocess.run([sys.executable, "-c", probe], cwd=ROOT, timeout=300).returncode == 0
