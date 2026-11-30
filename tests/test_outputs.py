@@ -57,10 +57,16 @@ def _sheet_names(path: str) -> list:
 def _values(path: str) -> dict:
     """{sheet: rows of cell values}, with the date and time stamps and the folder the run was in taken out."""
     import openpyxl
+    from cwn_compare.meta import META_SHEET, read_meta_file
     folder = os.path.dirname(path)
     stamp = re.compile(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?|\d\d/\d\d/\d{4} \d\d:\d\d(:\d\d)?")
     out = {}
     for ws in openpyxl.load_workbook(path).worksheets:
+        if ws.title == META_SHEET:              # a comparison's own data, compressed: compared as what it holds,
+            import json                         # with its stamps (a round's 'created') taken out like the cells'
+            text = json.dumps(read_meta_file(path), sort_keys=True).replace(json.dumps(folder)[1:-1], "<folder>")
+            out[ws.title] = stamp.sub("<stamp>", text)
+            continue
         rows = []
         for row in ws.iter_rows(values_only=True):
             rows.append([stamp.sub("<stamp>", str(v).replace(folder, "<folder>")) if v is not None else None
