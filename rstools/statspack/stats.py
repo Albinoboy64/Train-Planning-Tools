@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as _dt
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from .model import DayModel, Part, TrainRun, round_half_up, service_type, wheel_time
 
@@ -443,7 +443,7 @@ def _weekly_fleet(tables):
 def _weekly_list(name, tables):
     rows = []
     side = [0, 0]
-    totals = defaultdict(lambda: 0.0)
+    totals: Dict[str, float] = defaultdict(lambda: 0.0)
     for code, t in tables:
         for r in t.rows:
             if r.kind == "total":
@@ -498,7 +498,7 @@ def _weekly_keyed(name, tables):
     if name not in _UNSORTED:
         rows.sort(key=lambda r: r.cells[0])
     if has_total and rows:
-        sums = [None] * (k - 1)
+        sums: List[Any] = [None] * (k - 1)
         for i in range(k, len(rows[0].cells)):
             vals = [r.cells[i] for r in rows]
             if any(isinstance(v, str) for v in vals):

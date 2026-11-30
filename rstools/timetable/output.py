@@ -199,7 +199,8 @@ def document_sections(wb):
     for ws in wb.worksheets:
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
         headers = [text(h) for h in rows[0]]
-        body, rest = [], []
+        body: List[list] = []
+        rest: List[list] = []
         for r in rows[1:]:
             (rest if (rest or not any(v not in (None, "") for v in r)) else body).append(r)
         if ws.title == "Summary":                   # section rows and the total; the notes follow

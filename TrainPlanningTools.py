@@ -914,10 +914,11 @@ def selftest_cli(argv):
         sys.exit(1)
     print(f"PDFium OK: {len(pages)} page(s)")
     from rstools import rules
-    if rules._builtin_data() is None:
+    builtin = rules._builtin_data()
+    if builtin is None:
         print("ERROR: the built-in Section 4 rule set is missing from the exe")
         sys.exit(1)
-    print(f"Rules OK: {rules.BUILT_IN_S4}, {len(rules._builtin_data()['possessions'])} possession rows")
+    print(f"Rules OK: {rules.BUILT_IN_S4}, {len(builtin['possessions'])} possession rows")
     from rstools.berthing.layout import default_info
     lay = default_info()
     if lay is None:

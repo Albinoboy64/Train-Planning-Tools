@@ -17,7 +17,7 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from multiprocessing import get_context
-from typing import Callable, List, Optional, Sequence
+from typing import Any, Callable, List, Optional, Sequence
 
 from rstools.docexport import ext_for
 from rstools.naming import clip, compare_name
@@ -336,7 +336,7 @@ def _cmp_docs(mode, first, second, p, lg):
                            _reading(p, 0.05, 0.6))
     except (Section4Error, TPRError) as exc:
         raise TimetableRunError(str(exc))
-    sides = []
+    sides: List[Any] = []                      # Section 4 statements or TPR documents
     for paths, res in ((first, results[:len(first)]), (second, results[len(first):])):
         if s4:
             st = Statement()

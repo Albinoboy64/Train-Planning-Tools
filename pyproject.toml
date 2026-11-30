@@ -25,6 +25,35 @@ platform = "win32"          # the app is built for Windows (ctypes.windll, winre
 ignore_missing_imports = true
 warn_unused_configs = true
 files = ["cwn_compare", "rstools", "TrainPlanningTools.py"]
+check_untyped_defs = true    # every function's body is checked (LOW-99), except in the window modules below
+
+[[tool.mypy.overrides]]
+# Window code still to annotate (mostly Optional widgets set after __init__): take a module off this list once
+# `mypy` passes for it with the check on.
+module = [
+    "cwn_compare.gui",
+    "cwn_compare.gui_shell",
+    "cwn_compare.stock_berth",
+    "cwn_compare.stock_book",
+    "cwn_compare.stock_tab",
+    "rstools.autocomplete",
+    "rstools.berthing.locations_dialog",
+    "rstools.help_text",
+    "rstools.live.gui_tab",
+    "rstools.live.routepane",
+    "rstools.live.tab_layout",
+    "rstools.live.tab_map",
+    "rstools.live.tab_review",
+    "rstools.rules_dialog",
+    "rstools.settings_dialog",
+    "rstools.statspack.gui_tab",
+    "rstools.theme",
+    "rstools.timetable.gui_tab",
+    "rstools.trackmap.window",
+    "rstools.update_dialog",
+    "rstools.widgets",
+]
+check_untyped_defs = false
 
 [tool.coverage.run]
 source = ["cwn_compare", "rstools"]
