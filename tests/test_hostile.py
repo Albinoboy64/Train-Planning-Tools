@@ -454,6 +454,30 @@ def test_unknown_extension_says_why_it_was_not_opened(tmp_path, monkeypatch, sma
         load_any(str(p))
 
 
+def test_a_workbook_with_another_extension_is_read_as_asked(tmp_path):
+    """LOW-13: a workbook whose extension is not a known one is read like a .xlsx: read-only when asked, keeping
+    the text formatting within cells (a comparison CWN's struck-through values) and saying how far it has got."""
+    import openpyxl
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+    from cwn_compare.loader import load_any
+    wb = openpyxl.Workbook()
+    wb.active["A1"] = CellRichText([TextBlock(InlineFont(strike=True), "05.10"), " 05.12"])
+    wb.create_sheet("Sat")
+    p = tmp_path / "cwn.dat"
+    wb.save(p)
+    rich = load_any(str(p), rich_text=True).active["A1"].value
+    assert isinstance(rich, CellRichText) and str(rich) == "05.10 05.12"
+    ro = load_any(str(p), read_only=True)
+    try:
+        assert ro.read_only
+    finally:
+        ro.close()
+    seen = []
+    load_any(str(p), progress=seen.append)
+    assert seen and seen[-1] == 1.0 and seen == sorted(seen)
+
+
 def test_an_output_too_large_for_the_format_is_reported(tmp_path):
     from rstools.fsutil import save_output
     from rstools.zipw import write_zip

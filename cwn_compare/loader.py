@@ -7,8 +7,9 @@ the output CWN is always written as .xlsx.
 from __future__ import annotations
 
 import datetime as _dt
+import io
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO, Union
 
 from rstools.fsutil import clean_cell, sheet_title
 
@@ -37,7 +38,7 @@ def _put(ws, row: int, col: int, value):
     return cell
 
 
-def _load_native(path: str, read_only: bool, rich_text: bool, progress):
+def _load_native(path: Union[str, BinaryIO], read_only: bool, rich_text: bool, progress):
     """openpyxl's load_workbook, reporting how many of the tabs have been read so far."""
     import openpyxl
     if progress is None or read_only:
@@ -71,7 +72,6 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
     from rstools.fsutil import UnsafeFileError, long_path
     from rstools.limits import TooLargeError
     path = long_path(path)              # files in very deep folders
-    import openpyxl                     # imported here so the app window opens faster
     ext = os.path.splitext(path)[1].lower()
     if not os.path.exists(path):
         raise LoadError(f"This file could not be found: {path}")
@@ -103,7 +103,9 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
     from rstools.fsutil import check_office_file
     try:
         check_office_file(path)     # refuse a 'zip bomb' before unpacking
-        wb = openpyxl.load_workbook(path, data_only=True)
+        with open(path, "rb") as fh:    # openpyxl refuses a path with any other extension: read from memory
+            data = io.BytesIO(fh.read())
+        wb = _load_native(data, read_only, rich_text, progress)    # read as asked, like a .xlsx (LOW-13)
         wb.template = False
         return wb
     except (UnsafeFileError, TooLargeError) as exc:   # the guard's own message, not "not a recognised Excel file"
