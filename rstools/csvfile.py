@@ -43,9 +43,9 @@ def unguard(value: str) -> str:
     return value
 
 
-def rows_of(reader: "csv.DictReader") -> List[Row]:
-    """A DictReader's rows with the headings and values stripped: surplus fields (no heading) are left out and
-    missing ones are blank."""
+def rows_of(reader: Iterable[dict]) -> List[Row]:
+    """A DictReader's rows (or raw()'s) with the headings and values stripped: surplus fields (no heading) are left
+    out and missing ones are blank."""
     out = []
     for r in reader:
         out.append({k.strip(): unguard(v.strip()) if isinstance(v, str) else ""
@@ -53,22 +53,33 @@ def rows_of(reader: "csv.DictReader") -> List[Row]:
     return out
 
 
-def read(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "settings list") -> Tuple[List[str], List[Row]]:
-    """(headings, rows) of a CSV. OSError (TooLargeError among them) for a file that is missing, too large or
-    cannot be read; ([], []) for one in neither encoding."""
+ENCODINGS = ("utf-8-sig", "cp1252")          # UTF-8 (with or without a byte order mark), else what Excel saves
+
+
+def raw(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "settings list") -> Tuple[List[str], List[dict]]:
+    """(headings as written, csv.DictReader rows as they are: surplus fields under None) of a CSV, in the first of
+    ENCODINGS it reads in. The one reader of the settings CSVs (IMP-14). OSError (TooLargeError among them) for a
+    file that is missing, too large, cannot be read or is not a CSV; ([], []) for one in neither encoding."""
     from rstools import limits
     limits.check_size(path, limit, what)
-    for enc in ("utf-8-sig", "cp1252"):
+    for enc in ENCODINGS:
         try:
             with open(path, newline="", encoding=enc) as fh:
                 reader = csv.DictReader(fh)
-                rows = rows_of(reader)
-                return [h.strip() for h in (reader.fieldnames or []) if isinstance(h, str)], rows
+                rows = list(reader)
+                return [h for h in (reader.fieldnames or []) if isinstance(h, str)], rows
         except UnicodeDecodeError:
             continue
         except csv.Error as exc:
             raise OSError(f"'{os.path.basename(path)}' is not a readable CSV ({exc})")
     return [], []
+
+
+def read(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "settings list") -> Tuple[List[str], List[Row]]:
+    """(headings, rows) of a CSV, headings and values stripped and unguarded (rows_of). OSError (TooLargeError
+    among them) for a file that is missing, too large or cannot be read; ([], []) for one in neither encoding."""
+    headings, rows = raw(path, limit, what)
+    return [h.strip() for h in headings], rows_of(rows)
 
 
 def text(columns: Sequence[str], rows: Iterable[Row]) -> str:

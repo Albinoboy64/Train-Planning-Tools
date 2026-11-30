@@ -12,7 +12,6 @@ Seats come from the fleet data for each unit in the formation (First, Standard, 
 """
 from __future__ import annotations
 
-import csv
 import os
 import re
 from collections import defaultdict
@@ -196,24 +195,16 @@ def network_stations(attune) -> List[str]:
 
 def load_groups(path: Optional[str] = None) -> List[Group]:
     path = path or ensure_user_groups()
-    from rstools import limits
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "settings list")
-            with open(path, newline="", encoding=enc) as fh:
-                rows = list(csv.DictReader(fh))
-            break
-        except UnicodeDecodeError:
-            continue
-        except OSError:
-            if path != DEFAULT_GROUPS:
-                return load_groups(DEFAULT_GROUPS)
-            return []
-    else:
+    from rstools import csvfile
+    try:
+        _headings, rows = csvfile.read(path)
+    except OSError:                         # missing, too large or not a CSV: the built-in groups
+        if path != DEFAULT_GROUPS:
+            return load_groups(DEFAULT_GROUPS)
         return []
     out = []
     for r in rows:
-        r = {k.strip().casefold(): v.strip() for k, v in r.items() if isinstance(k, str) and isinstance(v, str)}
+        r = {k.casefold(): v for k, v in r.items()}
         kind = next((k for k in KINDS if k.casefold() == r.get("type", "").casefold()), "")
         name = r.get("name", "")
         route = _split(r.get("route stations", ""))

@@ -8,7 +8,6 @@ same fleet; those links are marked 'inferred' so they can be checked.
 """
 from __future__ import annotations
 
-import csv
 import os
 import re
 from collections import Counter, defaultdict
@@ -21,7 +20,7 @@ from .fleet import user_fleet_path
 from .model import _pick_diagrams, round_half_up
 from .trent import TrentData
 from rstools.naming import agree, plural
-from rstools.csvfile import rows_of, text, unguard
+from rstools.csvfile import text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DEPOTS = os.path.join(HERE, "depots_default.csv")
@@ -47,15 +46,9 @@ RETIRED_DEPOT_ROWS = frozenset({("STRHSH", "Streatham Hill"), ("LTLHSHD", "Littl
 
 
 def _read_depot_rows(path: str) -> Tuple[List[str], List[Dict[str, str]]]:
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            with open(path, newline="", encoding=enc) as fh:
-                rd = csv.DictReader(fh)
-                rows = rows_of(rd)                   # a stray comma or a short row is read (csvfile)
-                return [h for h in (rd.fieldnames or []) if isinstance(h, str)], rows
-        except UnicodeDecodeError:
-            continue
-    return [], []
+    """Headings and rows of a depot list (rstools.csvfile: a stray comma or a short row is read)."""
+    from rstools import csvfile
+    return csvfile.read(path, what="depot list")
 
 
 def _retired(tip: str, depot: str) -> bool:
@@ -139,25 +132,16 @@ class Depots:
     @classmethod
     def load(cls, names: Dict[str, str], path: Optional[str] = None) -> "Depots":
         table: Dict[str, str] = {}
-        from rstools import limits
+        from rstools import csvfile
         for p in (DEFAULT_DEPOTS, path or ensure_user_depots()):
             try:
-                limits.check_size(p, "SETTINGS_CSV_MAX_BYTES", "depot list")
-            except OSError:                   # missing or far too large: the other list is still used
+                _headings, rows = csvfile.read(p, what="depot list")
+            except OSError:                   # missing, locked or far too large: the other list and the name rules
                 continue
-            for enc in ("utf-8-sig", "cp1252"):
-                try:
-                    with open(p, newline="", encoding=enc) as fh:
-                        for rec in csv.DictReader(fh):
-                            tip = unguard(str(rec.get("TIPLOC") or "").strip()).upper()
-                            dep = unguard(str(rec.get("Depot") or "").strip())
-                            if tip and not (p != DEFAULT_DEPOTS and _retired(tip, dep)):
-                                table[tip] = dep
-                    break
-                except UnicodeDecodeError:
-                    continue
-                except OSError:                 # missing / locked list: the name rules still apply
-                    break
+            for rec in rows:
+                tip, dep = rec.get("TIPLOC", "").upper(), rec.get("Depot", "")
+                if tip and not (p != DEFAULT_DEPOTS and _retired(tip, dep)):
+                    table[tip] = dep
         from .stabling import keys as stabling_keys
         # sidings and yards (Settings > Stabling locations) are never a depot, whatever the name says; a location
         # listed as a depot stays one. The stabling list is the one beside the depot list (the same data folder)

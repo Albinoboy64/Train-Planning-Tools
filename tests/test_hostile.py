@@ -199,6 +199,28 @@ def test_csv_values_are_guarded_and_read_back():
         assert guard(value) == value and unguard(value) == value          # numbers and plain text as they are
 
 
+def test_every_settings_list_is_read_by_one_reader(tmp_path, monkeypatch):
+    """IMP-14: the corridor groups, depot list and track map names are read by rstools.csvfile like the other
+    settings lists: a guarded value comes back as written, a spaced heading is matched, a cp1252 file is read, and a
+    groups file that is not a CSV gives the built-in groups (it stopped the run before)."""
+    from rstools import csvfile
+    from rstools.statspack import seats, units
+    groups = tmp_path / "groups.csv"
+    groups.write_text(csvfile.text(["Type", "Name", "Route stations", "Minimum route stations"],
+                                   [{"Type": "Corridor", "Name": "-Test line", "Route stations": "Alpha; Beta",
+                                     "Minimum route stations": "2"}]), encoding="utf-8-sig")
+    assert groups.read_text(encoding="utf-8-sig").count("'-Test line") == 1          # written guarded
+    assert [g.name for g in seats.load_groups(str(groups))] == ["-Test line"]       # read back as written
+    groups.write_bytes(b"Type,Name\nCorridor," + b"x" * 200_000 + b"\n")      # a field past csv's limit: csv.Error
+    built_in = [g.name for g in seats.load_groups(seats.DEFAULT_GROUPS)]
+    assert [g.name for g in seats.load_groups(str(groups))] == built_in
+    depots = tmp_path / "depots.csv"
+    depots.write_bytes(" TIPLOC ,Depot\r\nTESTDEP,Caf\xe9 depot\r\n".encode("cp1252"))   # spaced heading, cp1252
+    monkeypatch.setattr(units, "DEFAULT_DEPOTS", str(tmp_path / "none.csv"))
+    table = units.Depots.load({}, str(depots))
+    assert table.depot_of("TESTDEP") == "Café depot"
+
+
 def _excel_formulas(path):
     """The cells Excel would run as a formula: values starting '=', '+', '-' or '@' that are not numbers."""
     import csv

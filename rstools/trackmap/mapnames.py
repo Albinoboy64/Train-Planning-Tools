@@ -131,21 +131,12 @@ def names() -> Dict[str, str]:
 
 def _rows(path: str) -> List[Dict[str, str]]:
     """The list's rows ([] for a file that cannot be read; checked against the settings size limit)."""
-    import csv
-    from rstools import limits
+    from rstools import csvfile
     try:
-        limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "track map names list")
+        _headings, rows = csvfile.raw(path, what="track map names list")   # raw: _row needs the surplus fields
     except OSError:
         return []
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            with open(path, newline="", encoding=enc) as fh:
-                return [_row(r) for r in csv.DictReader(fh)]
-        except UnicodeDecodeError:
-            continue
-        except (OSError, csv.Error):
-            return []
-    return []
+    return [_row(r) for r in rows]
 
 
 def _row(r: dict) -> Dict[str, str]:
