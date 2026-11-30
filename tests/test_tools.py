@@ -5,6 +5,8 @@ import sys
 import tempfile
 import zipfile
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools import naming, updater  # noqa: E402
@@ -65,6 +67,76 @@ def test_batch_pairing_and_run(tmp_path):
     seen = []
     results = run_batch(pairs, Options(output_dir=d), lambda *a: seen.append(a))
     assert len(results) == 2 and all(r.get("changes") for r in results) and len(seen) == 2
+
+
+def _batch_pairs(tmp_path, n):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import test_compare as t
+    a, b = tmp_path / "orig", tmp_path / "upd"
+    a.mkdir()
+    b.mkdir()
+    btn, vic = t._upd_rows()
+    pairs = []
+    for i in range(n):
+        t.make(str(a / f"P{i}.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
+        t.make(str(b / f"P{i}.xlsx"), btn, vic)
+        pairs.append((str(a / f"P{i}.xlsx"), str(b / f"P{i}.xlsx")))
+    return pairs
+
+
+@pytest.mark.parametrize("helpers", [1, 2])
+def test_batch_reports_progress_and_stops_inside_a_pair(tmp_path, monkeypatch, helpers):
+    """IMP-23: a batch says how far it has got while a pair is being compared (not only as each pair ends), and
+    Stop takes effect inside a pair: nothing more is saved and no more pairs are compared."""
+    from cwn_compare import batch
+    from cwn_compare.options import Options
+    from rstools.cancel import Cancelled
+    pairs = _batch_pairs(tmp_path, 3)
+    monkeypatch.setattr(batch, "workers_for", lambda _p: helpers)
+    out = tmp_path / "out"
+    out.mkdir()
+    events = []
+    batch.run_batch(pairs, Options(output_dir=str(out)), lambda n, *a: events.append(("done", n)),
+                    lambda f, m: events.append(("prog", f)))
+    fracs = [f for kind, f in events if kind == "prog"]
+    assert [n for kind, n in events if kind == "done"] == [1, 2, 3]
+    assert fracs and fracs == sorted(fracs) and all(0 <= f <= 1 for f in fracs)
+    if helpers == 1:                                        # each pair's own steps, before it ends
+        first_done = events.index(("done", 1))
+        assert len([e for e in events[:first_done] if e[0] == "prog"]) >= 3
+    stopped = tmp_path / "stopped"
+    stopped.mkdir()
+    seen = []
+
+    def stop_at_once(frac, _msg):
+        raise Cancelled()
+    with pytest.raises(Cancelled):
+        batch.run_batch(pairs, Options(output_dir=str(stopped)), lambda *a: seen.append(a),
+                        stop_at_once if helpers == 1 else lambda f, m: (_ for _ in ()).throw(Cancelled()))
+    assert seen == [] and not [f for f in os.listdir(stopped) if f.endswith(".xlsx")]
+
+
+def test_a_stopped_batch_says_what_was_kept(tmp_path, monkeypatch):
+    """The Stock Tools batch job: Stop inside a pair gives 'batch_stopped' (never 'nothing was saved')."""
+    from cwn_compare import batch, stock_jobs
+    from cwn_compare.options import Options
+    from rstools.cancel import StopQueue
+    pairs = _batch_pairs(tmp_path, 2)
+    monkeypatch.setattr(batch, "workers_for", lambda _p: 1)
+    q = StopQueue()
+    real = batch._one
+
+    def first_then_stop(opts, *a, **k):                    # Stop pressed while the second pair is compared
+        if opts.original == pairs[1][0]:
+            q.stop()
+        return real(opts, *a, **k)
+    monkeypatch.setattr(batch, "_one", first_then_stop)
+    stock_jobs.batch(pairs, Options(output_dir=str(tmp_path)), q)
+    kinds = []
+    while not q.empty():
+        kinds.append(q.get_nowait())
+    assert [k[0] for k in kinds if k[0] != "prog"] == ["batch_one", "batch_stopped"]
+    assert kinds[-1] == ("batch_stopped", 1, 2)
 
 
 def test_settings_keep_app_wide_values():

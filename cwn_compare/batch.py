@@ -6,7 +6,8 @@ import dataclasses
 import difflib
 import os
 import re
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import queue
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from multiprocessing import get_context
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -171,16 +172,33 @@ def _distinct_names(pairs: List[Tuple[str, str]], folder: str, report_format: st
     return out
 
 
-def _one(opts: Options, limits_in_force: Optional[Dict[str, int]] = None) -> dict:
+_PROGRESS = None                        # in a helper process: the queue its pair's progress goes back on
+
+
+def _helper_start(progress_q) -> None:
+    global _PROGRESS
+    _PROGRESS = progress_q
+
+
+def _one(opts: Options, limits_in_force: Optional[Dict[str, int]] = None, index: int = -1,
+         progress: Optional[Callable[[float, str], None]] = None) -> dict:
     from rstools import limits
     limits.use(limits_in_force)             # LOW-10: a helper process uses the app's limits, not only limits.json
     from .engine import run
-    return run(opts)
+    if progress is None and _PROGRESS is not None:          # a helper: how far its pair has got (IMP-23)
+        q = _PROGRESS
+
+        def progress(frac: float, _msg: str) -> None:
+            q.put((index, frac))
+    return run(opts, progress=progress)
 
 
 def run_batch(pairs: List[Tuple[str, str]], base: Options,
-              done: Callable[[int, int, str, str, Optional[dict], str], None] = lambda *a: None) -> List[dict]:
-    """Compare every pair; done(index, total, original, updated, result or None, error) after each one."""
+              done: Callable[[int, int, str, str, Optional[dict], str], None] = lambda *a: None,
+              progress: Optional[Callable[[float, str], None]] = None) -> List[dict]:
+    """Compare every pair; done(index, total, original, updated, result or None, error) after each one.
+    progress(fraction of the whole batch, text) as the pairs go (IMP-23): it may raise Cancelled to stop at once,
+    inside a pair too (pairs still being compared are ended and leave nothing; those done are kept)."""
     from rstools.fsutil import output_folder
     folder = output_folder(base.output_dir)
     if pairs and folder != base.output_dir:   # no folder chosen: a folder in Downloads named after the updated CWNs'
@@ -189,32 +207,67 @@ def run_batch(pairs: List[Tuple[str, str]], base: Options,
     jobs = [dataclasses.replace(base, original=o, updated=u, output_name=name, days=[], output_dir=folder)
             for (o, u), name in zip(pairs, _distinct_names(pairs, folder, base.report_format))]
     results: List[dict] = []
+    total = len(jobs)
+    tell = progress or (lambda _f, _m: None)
     workers = workers_for(pairs)
     if workers > 1:
+        ctx = get_context("spawn")
         try:
-            pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
+            progress_q = ctx.Queue()
+            pool = ProcessPoolExecutor(max_workers=workers, mp_context=ctx, initializer=_helper_start,
+                                       initargs=(progress_q,))
         except Exception:
             pool = None
         if pool is not None:
-            from rstools.pools import stoppable
-            with stoppable(pool):                 # Stop (raised by done()) ends the helpers at once
-                from rstools import limits
-                in_force = limits.current()
-                futures = {pool.submit(_one, job, in_force): i for i, job in enumerate(jobs)}
-                for n, fut in enumerate(as_completed(futures), start=1):
-                    i = futures[fut]
-                    try:
-                        res, err = fut.result(), ""
-                    except Exception as exc:          # one bad file does not stop the others
-                        res, err = None, str(exc) or type(exc).__name__
-                    results.append(res or {})
-                    done(n, len(jobs), pairs[i][0], pairs[i][1], res, err)
-            return results
+            try:
+                return _run_pool(pool, jobs, pairs, done, tell, progress_q)
+            finally:
+                progress_q.close()
     for n, job in enumerate(jobs, start=1):
+        def one(frac: float, msg: str, n: int = n) -> None:
+            tell((n - 1 + frac) / total, f"{n} of {total}: {msg}")
         try:
-            res, err = _one(job), ""
+            res, err = _one(job, progress=one), ""
         except Exception as exc:
             res, err = None, str(exc) or type(exc).__name__
         results.append(res or {})
-        done(n, len(jobs), job.original, job.updated, res, err)
+        done(n, total, job.original, job.updated, res, err)
+    return results
+
+
+def _run_pool(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, tell, progress_q) -> List[dict]:
+    """The pairs compared in helper processes, as many at a time as the pool has (run_batch)."""
+    from rstools.pools import stoppable
+    results: List[dict] = []
+    total = len(jobs)
+    with stoppable(pool):         # Stop (raised by done() or progress()) ends the helpers at once
+        from rstools import limits
+        in_force = limits.current()
+        futures = {pool.submit(_one, job, in_force, i): i for i, job in enumerate(jobs)}
+        part: Dict[int, float] = {}               # pair -> how far it has got
+        ended: set = set()
+        pending = set(futures)
+        n = 0
+        while pending:
+            finished, pending = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+            while True:                   # how far the pairs still being compared have got
+                try:
+                    i, frac = progress_q.get_nowait()
+                except (queue.Empty, OSError, ValueError, EOFError):
+                    break
+                if i not in ended:                # (a late message from a pair already finished)
+                    part[i] = max(part.get(i, 0.0), min(1.0, float(frac)))
+            for fut in finished:
+                i = futures[fut]
+                part.pop(i, None)
+                ended.add(i)
+                n += 1
+                try:
+                    res, err = fut.result(), ""
+                except Exception as exc:          # one bad file does not stop the others
+                    res, err = None, str(exc) or type(exc).__name__
+                results.append(res or {})
+                done(n, total, pairs[i][0], pairs[i][1], res, err)
+            if pending:
+                tell((n + sum(part.values())) / total, f"Comparing {n + 1} of {total}")
     return results
