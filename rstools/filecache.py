@@ -1,7 +1,8 @@
 """Files already read, remembered while they are unchanged (same time stamp and size), so the same TRENT print,
 Attune XML or CWN is not read again when the app lists its contents, re-compares in the Live View, or makes
 several outputs from it. One store for the whole app, safe to use from the window's worker threads, keeping the
-most recently used results only (a parsed Attune XML can be large)."""
+most recently used results only: at most SIZE of them, and only as many as come from WEIGHT bytes of files (a parsed
+Attune XML can be several times the size of its file, and one can be 400 MB), the newest always kept (IMP-19)."""
 from __future__ import annotations
 
 import os
@@ -10,6 +11,7 @@ from collections import OrderedDict
 from typing import Callable, Optional, Tuple
 
 SIZE = 8                                   # results kept
+WEIGHT = 1 << 30                           # ...from at most this many bytes of files (1 GB), the newest always kept
 
 _LOCK = threading.RLock()
 _STORE: "OrderedDict[tuple, tuple]" = OrderedDict()      # key -> (stamp, result)
@@ -37,13 +39,21 @@ def get(key: Optional[tuple], stamp: Optional[tuple]):
         return hit[1]
 
 
+def _weight(stamp: Optional[tuple]) -> int:
+    """The size of the file a result was read from (its stamp is (time, size))."""
+    try:
+        return max(0, int(stamp[1])) if stamp else 0
+    except (TypeError, ValueError, IndexError):
+        return 0
+
+
 def put(key: Optional[tuple], stamp: Optional[tuple], result) -> None:
     if key is None:
         return
     with _LOCK:
         _STORE.pop(key, None)
         _STORE[key] = (stamp, result)
-        while len(_STORE) > SIZE:
+        while len(_STORE) > 1 and (len(_STORE) > SIZE or sum(_weight(s) for s, _r in _STORE.values()) > WEIGHT):
             _STORE.popitem(last=False)
 
 

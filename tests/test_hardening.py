@@ -132,6 +132,34 @@ def test_the_file_cache_keeps_unchanged_files_and_is_bounded(tmp_path):
     assert reads.count(paths[0]) == 2 and len(filecache._STORE) == filecache.SIZE
 
 
+def test_the_file_cache_is_bounded_by_the_size_of_its_files(tmp_path, monkeypatch):
+    """IMP-19: results are kept only for as many bytes of files as WEIGHT allows (oldest dropped first), however
+    few they are; the newest is kept even if its file alone is larger."""
+    from rstools import filecache
+    filecache.clear()
+    monkeypatch.setattr(filecache, "WEIGHT", 1000)
+    reads = []
+
+    def reader(path):
+        reads.append(os.path.basename(path))
+        return len(Path(path).read_bytes())
+    for name, size in (("a", 400), ("b", 400), ("c", 400), ("big", 5000)):
+        (tmp_path / name).write_bytes(b"x" * size)
+    for name in ("a", "b"):
+        filecache.remember(reader, str(tmp_path / name))
+    assert len(filecache._STORE) == 2                            # 800 bytes: both kept
+    filecache.remember(reader, str(tmp_path / "c"))              # 1,200 bytes: the oldest goes
+    assert len(filecache._STORE) == 2
+    filecache.remember(reader, str(tmp_path / "b"))
+    filecache.remember(reader, str(tmp_path / "a"))
+    assert reads == ["a", "b", "c", "a"]                         # b still kept, a read again
+    filecache.remember(reader, str(tmp_path / "big"))            # larger than WEIGHT alone: kept, all others go
+    assert len(filecache._STORE) == 1
+    filecache.remember(reader, str(tmp_path / "big"))
+    assert reads.count("big") == 1
+    filecache.clear()
+
+
 def test_save_failures_become_one_plain_message(tmp_path):
     class Problem(Exception):
         pass
