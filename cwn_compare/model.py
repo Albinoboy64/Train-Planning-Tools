@@ -368,6 +368,11 @@ def _head_text(ws, rows: int) -> List[str]:
         return []
 
 
+def _is_clock(v) -> bool:
+    """A time of day as Excel holds it (kept in a row spec as a day fraction)."""
+    return isinstance(v, _dt.time) or (isinstance(v, _dt.datetime) and v.year <= 1900)
+
+
 def _spec_value(v):
     """Serialisable copy of a cell value (times kept as day fractions so they re-parse identically)."""
     if v is None or type(v) is str:
@@ -376,7 +381,7 @@ def _spec_value(v):
         return cell_text(v)
     if isinstance(v, (int, float)):
         return v
-    if isinstance(v, _dt.time) or (isinstance(v, _dt.datetime) and v.year <= 1900):
+    if _is_clock(v):
         return (v.hour * 60 + v.minute) / 1440
     return cell_text(v)
 
@@ -428,6 +433,9 @@ def parse_sheet(ws) -> Optional[SheetModel]:
         if not any(i < len(vals) and vals[i] not in (None, "") and cell_text(vals[i]) for i in check):
             continue
         spec = {"r": r, "v": [_spec_value(v) for v in vals]}
+        fmts = {str(i): c.number_format for i, c in enumerate(cells) if _is_clock(c.value) and c.number_format}
+        if fmts:                        # a time's own format, for when the row is put back (LOW-12)
+            spec["nf"] = fmts
         spec.update(_style_of(cells[id_i]) if id_i < len(cells) else {"b": False, "i": False, "fill": None})
         specs.append(spec)
     sm = build_sheet(ws.title, header_row, cols, max_col, specs)

@@ -368,6 +368,7 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
         fill = _fill(item["colour"])
         for spec in item["rows"]:                      # removed rows put back, struck through
             vals = spec.get("v", [])
+            fmts = spec.get("nf") or {}                # its times' own formats (LOW-12)
             for c in range(1, mc + 1):
                 cell = ws.cell(row=t, column=c)
                 v = vals[c - 1] if c - 1 < len(vals) else None
@@ -376,6 +377,9 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
                     cell.data_type = "s"       # a re-inserted train's text, never a live formula
                 if c - 1 < len(tmpl_cells):
                     cell._style = copy(tmpl_cells[c - 1][1])
+                fmt = fmts.get(str(c - 1)) if isinstance(fmts, dict) else None
+                if isinstance(fmt, str) and isinstance(cell.value, (int, float)):
+                    cell.number_format = fmt           # a time shown as a time, not as the row beside it is
                 if cell.value is not None:             # strike and colour the text, not the empty cells
                     cell.font = _font_with(cell.font, b=bool(spec.get("b")), i=bool(spec.get("i")), strike=True)
                     cell.fill = fill

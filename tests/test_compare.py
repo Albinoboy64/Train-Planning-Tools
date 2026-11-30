@@ -251,6 +251,26 @@ def test_time_text():
     assert time_text("05+07") == "05+07"
 
 
+def test_a_cancelled_trains_times_keep_their_format(tmp_path):
+    """LOW-12: a cancelled train put back (struck through) takes its cell styles from the row it goes beside; a time
+    it held as a real time keeps its own time format there, instead of showing as a decimal (0.4659...)."""
+    import datetime
+    d = str(tmp_path)
+    o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
+    make(o_p, BTN_ORIG, VIC_ORIG)
+    wb = openpyxl.load_workbook(o_p)
+    ws = wb["BTN"]
+    row = next(r[0].row for r in ws.iter_rows(min_row=3) if r[0].value == "2C08BT")
+    ws.cell(row=row, column=3, value=datetime.time(11, 11)).number_format = "hh:mm"    # a real time, not text
+    wb.save(o_p)
+    make(u_p, BTN_ORIG[:7], VIC_ORIG)                    # 2C08BT cancelled: put back after 1W07BT (text times)
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="times"))
+    out = openpyxl.load_workbook(res["cwn"])["BTN"]
+    cell = next(r[2] for r in out.iter_rows(min_row=3) if r[0].value == "2C08BT")
+    assert cell.is_date and cell.number_format == "hh:mm" and cell.font.strike
+    assert cell.value == datetime.time(11, 11)
+
+
 def test_hyperlinks_follow_inserted_rows(tmp_path):
     d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
