@@ -244,12 +244,20 @@ def test_outputs_are_deterministic(tmp_path, monkeypatch):
     first = run(a)
     assert first == run(b)
     here = os.path.dirname(os.path.abspath(__file__))
-    code = ("import json, sys; sys.path[:0] = [%r, %r]; import test_outputs as t; "
-            "print(json.dumps([t._values(p) for p in t.every_output(%r)], default=str))"
-            % (here, os.path.dirname(here), c))
-    env = dict(os.environ, PYTHONHASHSEED="1", LOCALAPPDATA=os.path.join(c, "appdata"))
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=c, check=True)
-    assert json.loads(out.stdout.strip().splitlines()[-1]) == json.loads(json.dumps(first, default=str))
+
+    def fresh(folder, seed):
+        """every_output in a new process (nothing left by earlier tests) with this hash seed."""
+        code = ("import json, sys; sys.path[:0] = [%r, %r]; import test_outputs as t; "
+                "print(json.dumps([t._values(p) for p in t.every_output(%r)], default=str))"
+                % (here, os.path.dirname(here), folder))
+        env = dict(os.environ, PYTHONHASHSEED=seed, LOCALAPPDATA=os.path.join(folder, "appdata"))
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=folder,
+                             check=True)
+        return json.loads(out.stdout.strip().splitlines()[-1])
+    d = str(tmp_path / "d")
+    os.makedirs(os.path.join(d, "appdata"))
+    # both in fresh processes: settings earlier tests left in this one are not the app's
+    assert fresh(c, "1") == fresh(d, "2")
 
 
 def test_output_cell_types(tmp_path):
