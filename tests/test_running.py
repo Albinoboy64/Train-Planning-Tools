@@ -229,3 +229,42 @@ def test_a_page_with_yellow_bars_a_signal_box_and_a_curve_in_pieces_is_read_as_i
              {"kind": "running", "pts": [(150.0, 104.0), (200.0, 130.0)]}]        # stops short of the line it leaves
     _snap_ends(leave)
     assert leave[1]["pts"][0] == (150.0, 100.0)
+
+
+def test_the_follow_and_compare_decisions_need_no_window():
+    """IMP-30: what the track map window shows while following or comparing a train is decided in
+    rstools.trackmap.follow, without Tk: the trains shown, their timing points, the trains drawn on their way and
+    the words beside the map."""
+    import subprocess
+    probe = ("import sys; import rstools.trackmap.follow; "
+             "sys.exit(1 if [m for m in sys.modules if m.split('.')[0] in ('tkinter', '_tkinter')] else 0)")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert subprocess.run([sys.executable, "-c", probe], cwd=root).returncode == 0
+    from rstools.trackmap import follow as F
+    from rstools.trackmap.route import compare_trains, from_print
+    from rstools.trackmap.running import Places, TrackGraph, locate
+    cmp = compare_trains(_print("0600", "0610"), _print("0603", "0614", "2"), notes=["Time changed"])
+    assert F.route_only(cmp) and not F.route_only(None)
+    assert F.shown_routes(None, cmp) == [cmp.a, cmp.b]
+    names, keys = F.extra(F.shown_routes(None, cmp))
+    assert names == {"BRGHTN": "Brighton", "PRSTPRK": "Preston Park"} and keys == [("BRGHTN", "1"), ("BRGHTN", "2")]
+    page = _page()
+    places = Places(page, TrackGraph(page))
+    t = 6 * 3600 + 5 * 60
+    drawn = F.runs(cmp, None, True, False, True, False, lambda r, linger: locate(r, t, places, linger=linger),
+                   lambda _train: False, "#unit", "#picked")
+    assert [(style, lines) for _run, style, lines, _c in drawn] == [
+        ("ghost", ["Original", "1A23 to Preston Park"]), ("run", ["Updated", "1A23 to Preston Park"])]
+    rows = F.compare_rows(cmp, t, True, False)
+    assert rows[0] == ("Comparing 1A23\n", "head") and ("What changed\n", "head") in rows
+    assert ("In the Live View\n", "head") in rows and any("Time changed" in text for text, _tag in rows)
+    assert F.follow_text(cmp.b, cmp, t).startswith("Comparing 1A23: Updated drawn as usual")
+    follow = from_print(_print("0600", "0610"))
+    assert F.follow_text(follow, None, t).startswith(f"Following {follow.label()}: ")
+    assert F.lead(None, follow, "x.xml", t) == (follow, "x.xml")
+    alone = F.runs(None, follow, False, False, True, False, lambda r, linger: locate(r, t, places, linger=linger),
+                   lambda _train: False, "#unit", "#picked")
+    assert [(style, lines, colour) for _run, style, lines, colour in alone] == [
+        ("run", ["1A23", "to Preston Park"], "#picked")]
+    assert F.runs(None, follow, False, False, True, False, lambda r, linger: locate(r, t, places, linger=linger),
+                  lambda _train: True, "#unit", "#picked") == []          # drawn by its units at the place

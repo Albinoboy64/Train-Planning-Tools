@@ -1,0 +1,169 @@
+"""The track map window's follow and compare decisions, without a window (IMP-30): which trains are shown, the
+places their timing points add, where a train not on the page is, the trains drawn on their way, the original
+version compared drawn as a ghost, and the words beside the map. rstools.trackmap.window draws what these give."""
+from __future__ import annotations
+
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+from rstools.days import DAY_NAMES
+
+
+def shown_routes(follow, cmp) -> list:
+    """The trains followed or compared (route.Route), the compared ones' two versions first."""
+    if cmp is not None:
+        return [r for r in (cmp.a, cmp.b) if r is not None]
+    return [follow] if follow is not None else []
+
+
+def route_only(cmp) -> bool:
+    """Two versions of a train compared from the Live View's own files (prints, VPTs, timetables): no XML."""
+    return cmp is not None and not cmp.xml_a and not cmp.xml_b
+
+
+def extra(routes: Sequence) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
+    """The timing points of the trains followed or compared: TIPLOC -> name, and their (TIPLOC, platform)s (to be
+    found on the page as well as the units' own)."""
+    names: Dict[str, str] = {}
+    keys: List[Tuple[str, str]] = []
+    for r in routes:
+        for p in r.points:
+            names.setdefault(p.loc, p.name)
+            if p.plat:
+                keys.append((p.loc, p.plat))
+    return names, sorted(set(keys))
+
+
+def elsewhere(choices: Sequence, here: Optional[Tuple[str, int]], key: Tuple[str, str]) -> Optional[int]:
+    """The best other page (index in `choices`, engine's page choices) showing a platform or road not on the page
+    shown: the platform itself, or for its front or rear part ('7F', '7R') platform 7. Only F / R are folded here,
+    unlike scene._base_plat ('2A' is a platform of its own on the kept maps' lists)."""
+    bare = (key[0], key[1].rstrip("FR")) if key[1][-1:] in ("F", "R") and key[1][:-1].isdigit() else key
+    return next((j for j, c in enumerate(choices)
+                 if (c.map_name, c.page.index) != here and (key in c.found or bare in c.found)), None)
+
+
+def lead(cmp, follow, xml: str, t: int):
+    """The train to follow at t and its XML: while two versions are compared, the updated one while it runs, else
+    the original (route.Comparison.lead); otherwise the train followed."""
+    if cmp is not None:
+        r, lead_xml = cmp.lead(t)
+        if r is not None:
+            return r, lead_xml
+    return follow, xml
+
+
+def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
+         locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str) -> List[tuple]:
+    """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
+    colour)]; style 'ghost' for the original version compared, else 'run'. locate(route, linger): where a train is
+    on the page at the time shown (running.Running) or None; on_page(train): its units are drawn at the place."""
+    from .operators import colour, route_operator
+    out: List[tuple] = []
+    if cmp is not None:
+        for r, ghost, name in ((cmp.a, True, cmp.names[0]), (cmp.b, False, cmp.names[1])):
+            if r is None:
+                continue
+            if not only and ((ghost and ghosts_drawn) or (not ghost and on_page(r.train))):
+                continue                         # drawn by its units at the place shown
+            run = locate(r, 600 if only else 0)
+            if run is None or (run.moving and not moving):
+                continue
+            where = f"to {run.to}" if run.moving else f"at {run.frm}"
+            col = colour(route_operator(r.fleets, r.units, r.headcode), unit) if ops else unit
+            out.append((run, "ghost" if ghost else "run", [name, f"{r.headcode} {where}"], col))
+    elif follow is not None and moving:
+        r = follow
+        if not on_page(r.train):
+            run = locate(r, 0)
+            if run is not None:
+                where = f"to {run.to}" if run.moving else f"at {run.frm}"
+                out.append((run, "run", [r.headcode, where], picked))
+    return out
+
+
+def ghost_trains(cmp, ghost_view, view, scene, t: int, show: Dict[str, bool]) -> List[tuple]:
+    """The original version of the train compared, where it stands on this page at time t:
+    [(path, a, b, label lines, same)]; no lines where it stands just where the updated version does (one label).
+    show: the window's show flags."""
+    if cmp is None or cmp.a is None or ghost_view is None or view is None or scene is None:
+        return []
+    if (ghost_view.map_name, ghost_view.page.index) != (view.map_name, view.page.index):
+        return []
+    from .engine import clock
+    from .scene import train_text
+    gsc = ghost_view.at(t)
+    mine = [tr for tr in scene.trains if cmp.b is not None
+            and any(cmp.b.train in (st.leaves_as, st.arrived_as) for st in tr.stands)]
+    out = []
+    labelled = False                             # one label for the original, however many parts it is in
+    for tr in gsc.trains:
+        if not any(cmp.a.train in (st.leaves_as, st.arrived_as) for st in tr.stands):
+            continue
+        same = any(m.key == tr.key for m in mine)
+        flags = dict(show, diagrams=False, types=False, times=True, headcodes=True)
+        lines = [] if same or labelled else [cmp.names[0]] + train_text(tr, flags, clock, False)
+        labelled = labelled or bool(lines)
+        out.append((tr.path or [tr.a, tr.b], tr.a, tr.b, lines, same))
+    return out
+
+
+def follow_text(follow, cmp, t: int) -> str:
+    """The line under the map saying what is followed or compared."""
+    if follow is None:
+        return ""
+    if cmp is not None:
+        return (f"Comparing {cmp.headcode}: {cmp.names[1]} drawn as usual, {cmp.names[0]} as a pale ghost "
+                "(what changed is listed beside the map).")
+    return f"Following {follow.label()}: {follow.describe(t)}"
+
+
+def compare_rows(cmp, t: int, only: bool, ghost_missing: bool) -> List[Tuple[str, str]]:
+    """The comparison's lines beside the map: (text, tag). ghost_missing: the original version is read from
+    another XML and is not at this place on this page now."""
+    if cmp is None:
+        return []
+    rows: List[Tuple[str, str]] = [(f"Comparing {cmp.headcode}\n", "head"),
+                                   (f"{cmp.names[1]}: drawn as usual.  {cmp.names[0]}: pale ghost.\n", "note")]
+    if only:
+        rows[1] = (f"{cmp.names[1]}: drawn in colour.  {cmp.names[0]}: pale ghost.\n", "note")
+    for name, words in cmp.describe(t):
+        rows.append((f"{name}: {words}\n", "ghostline" if name == cmp.names[0] else ""))
+    if only:
+        rows.append(("From the Live View's own trains (no Attune XML): other trains are not shown.\n", "note"))
+    elif ghost_missing:
+        rows.append((f"{cmp.names[0]} is not at this place on this page now.\n", "note"))
+    rows.append(("What changed\n", "head"))
+    rows += [(f"• {c}\n", "") for c in cmp.changes[:15]]
+    if len(cmp.changes) > 15:
+        rows.append((f"... and {len(cmp.changes) - 15} more\n", "note"))
+    if cmp.notes:
+        rows.append(("In the Live View\n", "head"))
+        rows += [(f"• {n}\n", "") for n in cmp.notes[:8]]
+    rows.append(("\n", ""))
+    return rows
+
+
+def report_text(view, cmp, only: bool) -> str:
+    """The status line for the page shown: what stands there and how much of it the page shows."""
+    v = view
+    placed = len({(s.loc, s.plat) for s in v.stands if (s.loc, s.plat) in v.roads})
+    roads = len({(s.loc, s.plat) for s in v.stands})
+    if only and cmp is not None:
+        return (f"{DAY_NAMES[v.day]}: {cmp.headcode} at {v.place}, both versions from the Live View's own trains "
+                "(no Attune XML, so other trains are not shown).")
+    if v.night:
+        head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {len(v.stands)} units at {v.place}"
+    else:
+        head = f"{DAY_NAMES[v.day]}: {len(v.stands)} unit stands at {v.place}"
+    return (f"{head}; {placed} of {roads} platforms / roads on this page. "
+            + " ".join(w if w.endswith((".", ":")) else w + "." for w in v.warnings))
+
+
+def coverage_summary(rows: Sequence, path: str) -> Tuple[str, List[Tuple[str, str]]]:
+    """The coverage report's status line and its lines beside the map (busiest first)."""
+    full = sum(1 for r in rows if r.roads and r.placed == r.roads)
+    some = sum(1 for r in rows if 0 < r.placed < r.roads)
+    text = f"{full} of {len(rows)} places fully on the maps, {some} partly. Saved: {path}"
+    return text, ([("Coverage (busiest first)\n", "head")]
+                  + [(f"{r.place}: {r.placed} of {r.roads}"
+                      + (f" ({r.map_name}: {r.page})" if r.map_name else " (no page)") + "\n", "") for r in rows])

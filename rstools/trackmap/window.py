@@ -654,14 +654,11 @@ class TrackMapWindow(tk.Toplevel):
                                            "one (busiest first).")
         elif kind == "coverage":
             self.cover_btn.state(["!disabled"])
+            from .follow import coverage_summary
             path, rows = value
-            full = sum(1 for r in rows if r.roads and r.placed == r.roads)
-            some = sum(1 for r in rows if 0 < r.placed < r.roads)
-            self.status.configure(text=f"{full} of {len(rows)} places fully on the maps, {some} partly. Saved: {path}")
-            self._text([("Coverage (busiest first)\n", "head")]
-                       + [(f"{r.place}: {r.placed} of {r.roads}"
-                           + (f" ({r.map_name}: {r.page})" if r.map_name else " (no page)") + "\n", "")
-                          for r in rows])
+            text, lines = coverage_summary(rows, path)
+            self.status.configure(text=text)
+            self._text(lines)
         elif kind == "view":
             _req, view, pages, self._ghost = value
             if pages is not None:
@@ -692,22 +689,9 @@ class TrackMapWindow(tk.Toplevel):
                     self._toggle_play()
 
     def _report(self):
-        v = self.view
-        if v is None:
-            return
-        placed = len({(s.loc, s.plat) for s in v.stands if (s.loc, s.plat) in v.roads})
-        roads = len({(s.loc, s.plat) for s in v.stands})
-        if self._route_only() and self._compare is not None:
-            self.status.configure(text=f"{DAY_NAMES[v.day]}: {self._compare.headcode} at {v.place}, both versions "
-                                       "from the Live View's own trains (no Attune XML, so other trains are not "
-                                       "shown).")
-            return
-        if v.night:
-            head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {len(v.stands)} units at {v.place}"
-        else:
-            head = f"{DAY_NAMES[v.day]}: {len(v.stands)} unit stands at {v.place}"
-        self.status.configure(text=f"{head}; {placed} of {roads} platforms / roads on this page. "
-                                   + " ".join(w if w.endswith((".", ":")) else w + "." for w in v.warnings))
+        from .follow import report_text
+        if self.view is not None:
+            self.status.configure(text=report_text(self.view, self._compare, self._route_only()))
 
     # ------------------------------------------------------------------ view (pan and zoom)
     def _xy(self, p) -> Tuple[float, float]:
@@ -1056,11 +1040,9 @@ class TrackMapWindow(tk.Toplevel):
 
     def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
         """The best other page showing a platform or road not on the page shown (index in self._choices)."""
+        from .follow import elsewhere
         v = self.view
-        here = (v.map_name, v.page.index) if v is not None else None
-        bare = (key[0], key[1].rstrip("FR")) if key[1][-1:] in ("F", "R") and key[1][:-1].isdigit() else key
-        return next((j for j, c in enumerate(self._choices)
-                     if (c.map_name, c.page.index) != here and (key in c.found or bare in c.found)), None)
+        return elsewhere(self._choices, (v.map_name, v.page.index) if v is not None else None, key)
 
     def _text(self, rows: Sequence[Tuple[str, str]]):
         self._shown_rows = (tuple(rows), self._picked)
@@ -1345,13 +1327,11 @@ class TrackMapWindow(tk.Toplevel):
         r = self._follow
         if r is None or self.mode_var.get() == NIGHT_MODE:
             return
+        from .follow import lead
         from .route import RouteError, follow_target
         xml = "" if self._route_only() else self.xml_var.get().strip()
-        if self._compare is not None:
-            lead, lead_xml = self._compare.lead(self.t)
-            if lead is not None:
-                r, xml = lead, lead_xml
-                self._follow = lead
+        r, xml = lead(self._compare, r, xml, self.t)
+        self._follow = r
         try:
             place = follow_target(xml, r, self.t)[0]
         except RouteError:
@@ -1378,13 +1358,8 @@ class TrackMapWindow(tk.Toplevel):
             self._draw_units()
 
     def _follow_text(self) -> str:
-        r, cmp = self._follow, self._compare
-        if r is None:
-            return ""
-        if cmp is not None:
-            return (f"Comparing {cmp.headcode}: {cmp.names[1]} drawn as usual, {cmp.names[0]} as a pale ghost "
-                    "(what changed is listed beside the map).")
-        return f"Following {r.label()}: {r.describe(self.t)}"
+        from .follow import follow_text
+        return follow_text(self._follow, self._compare, self.t)
 
     # ------------------------------------------------------------------ operators' colours
     def _op_of(self, s) -> Optional[str]:
@@ -1401,26 +1376,18 @@ class TrackMapWindow(tk.Toplevel):
     # ------------------------------------------------------------------ trains between stations
     def _route_only(self) -> bool:
         """Two versions of a train compared from the Live View's own files (prints, VPTs, timetables): no XML."""
-        cmp = self._compare
-        return cmp is not None and not cmp.xml_a and not cmp.xml_b
+        from .follow import route_only
+        return route_only(self._compare)
 
     def _shown_routes(self) -> list:
-        cmp = self._compare
-        if cmp is not None:
-            return [r for r in (cmp.a, cmp.b) if r is not None]
-        return [self._follow] if self._follow is not None else []
+        from .follow import shown_routes
+        return shown_routes(self._follow, self._compare)
 
     def _extra(self) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
         """The timing points of the trains followed or compared: TIPLOC -> name, and their (TIPLOC, platform)s (to be
         found on the page as well as the units' own)."""
-        names: Dict[str, str] = {}
-        keys: List[Tuple[str, str]] = []
-        for r in self._shown_routes():
-            for p in r.points:
-                names.setdefault(p.loc, p.name)
-                if p.plat:
-                    keys.append((p.loc, p.plat))
-        return names, sorted(set(keys))
+        from .follow import extra
+        return extra(self._shown_routes())
 
     def _locate(self, r, linger: int = 0):
         """Where a followed or compared train is on the page shown at the time shown (running.Running), else None."""
@@ -1442,36 +1409,14 @@ class TrackMapWindow(tk.Toplevel):
 
     def _runs(self, ghosts_drawn: bool) -> List[tuple]:
         """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
-        colour)]; style 'ghost' for the original version compared, else 'run'."""
+        colour)]; style 'ghost' for the original version compared, else 'run' (follow.runs)."""
         v = self.view
         if v is None or v.night:
             return []
-        from .operators import colour, route_operator
-        moving = self.show_vars["moving"].get()
-        ops = self.show_vars["operators"].get()
-        out: List[tuple] = []
-        cmp = self._compare
-        if cmp is not None:
-            only = self._route_only()
-            for r, ghost, name in ((cmp.a, True, cmp.names[0]), (cmp.b, False, cmp.names[1])):
-                if r is None:
-                    continue
-                if not only and ((ghost and ghosts_drawn) or (not ghost and self._index_of(r.train) is not None)):
-                    continue                         # drawn by its units at the place shown
-                run = self._locate(r, 600 if only else 0)
-                if run is None or (run.moving and not moving):
-                    continue
-                where = f"to {run.to}" if run.moving else f"at {run.frm}"
-                col = colour(route_operator(r.fleets, r.units, r.headcode), UNIT[0]) if ops else UNIT[0]
-                out.append((run, "ghost" if ghost else "run", [name, f"{r.headcode} {where}"], col))
-        elif self._follow is not None and moving:
-            r = self._follow
-            if self._index_of(r.train) is None:
-                run = self._locate(r)
-                if run is not None:
-                    where = f"to {run.to}" if run.moving else f"at {run.frm}"
-                    out.append((run, "run", [r.headcode, where], PICKED))
-        return out
+        from .follow import runs
+        return runs(self._compare, self._follow, self._route_only(), ghosts_drawn, self.show_vars["moving"].get(),
+                    self.show_vars["operators"].get(), self._locate,
+                    lambda train: self._index_of(train) is not None, UNIT[0], PICKED)
 
     def _keep_in_sight(self, runs: List[tuple]) -> bool:
         """While following: the map moved so the train stays in sight as it runs along the page. True when moved."""
@@ -1514,28 +1459,11 @@ class TrackMapWindow(tk.Toplevel):
     # ------------------------------------------------------------------ two versions of a train compared
     def _ghost_trains(self) -> List[tuple]:
         """The original version of the train compared, where it stands on this page at the time shown:
-        [(path, a, b, label lines)]; no lines where it stands just where the updated version does (one label)."""
-        cmp, gv, v, sc = self._compare, self._ghost, self.view, self._scene
-        if cmp is None or cmp.a is None or gv is None or v is None or sc is None:
+        [(path, a, b, label lines, same)] (follow.ghost_trains)."""
+        from .follow import ghost_trains
+        if self._compare is None:
             return []
-        if (gv.map_name, gv.page.index) != (v.map_name, v.page.index):
-            return []
-        from .engine import clock
-        from .scene import train_text
-        gsc = gv.at(self.t)
-        mine = [tr for tr in sc.trains if cmp.b is not None
-                and any(cmp.b.train in (st.leaves_as, st.arrived_as) for st in tr.stands)]
-        out = []
-        labelled = False                             # one label for the original, however many parts it is in
-        for tr in gsc.trains:
-            if not any(cmp.a.train in (st.leaves_as, st.arrived_as) for st in tr.stands):
-                continue
-            same = any(m.key == tr.key for m in mine)
-            show = dict(self._show_flags(), diagrams=False, types=False, times=True, headcodes=True)
-            lines = [] if same or labelled else [cmp.names[0]] + train_text(tr, show, clock, False)
-            labelled = labelled or bool(lines)
-            out.append((tr.path or [tr.a, tr.b], tr.a, tr.b, lines, same))
-        return out
+        return ghost_trains(self._compare, self._ghost, self.view, self._scene, self.t, self._show_flags())
 
     def compare_train(self, xml_a: str, xml_b: str, train: str, day: Optional[int] = None,
                       near: Optional[int] = None, names: Tuple[str, str] = ("Original", "Updated"),
@@ -1593,28 +1521,12 @@ class TrackMapWindow(tk.Toplevel):
             self._show()
 
     def _compare_rows(self) -> List[Tuple[str, str]]:
+        from .follow import compare_rows
         cmp = self._compare
         if cmp is None:
             return []
-        rows: List[Tuple[str, str]] = [(f"Comparing {cmp.headcode}\n", "head"),
-                                       (f"{cmp.names[1]}: drawn as usual.  {cmp.names[0]}: pale ghost.\n", "note")]
-        if self._route_only():
-            rows[1] = (f"{cmp.names[1]}: drawn in colour.  {cmp.names[0]}: pale ghost.\n", "note")
-        for name, words in cmp.describe(self.t):
-            rows.append((f"{name}: {words}\n", "ghostline" if name == cmp.names[0] else ""))
-        if self._route_only():
-            rows.append(("From the Live View's own trains (no Attune XML): other trains are not shown.\n", "note"))
-        elif cmp.a is not None and self._ghost is None and cmp.xml_a != self.xml_var.get().strip():
-            rows.append((f"{cmp.names[0]} is not at this place on this page now.\n", "note"))
-        rows.append(("What changed\n", "head"))
-        rows += [(f"\u2022 {c}\n", "") for c in cmp.changes[:15]]
-        if len(cmp.changes) > 15:
-            rows.append((f"... and {len(cmp.changes) - 15} more\n", "note"))
-        if cmp.notes:
-            rows.append(("In the Live View\n", "head"))
-            rows += [(f"\u2022 {n}\n", "") for n in cmp.notes[:8]]
-        rows.append(("\n", ""))
-        return rows
+        missing = cmp.a is not None and self._ghost is None and cmp.xml_a != self.xml_var.get().strip()
+        return compare_rows(cmp, self.t, self._route_only(), missing)
 
     # ------------------------------------------------------------------ real time
     def _live_toggled(self):
