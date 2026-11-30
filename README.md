@@ -186,6 +186,16 @@ In the app: *Help > User guide > Live View*.
 
 In the app: *Help > User guide > Live View > Track map view*.
 
+## Known issues
+
+Still open after the code audit (finished in 3.42.36):
+
+* **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
+* **The command line from a Command Prompt**: `TrainPlanningTools.exe` is a windowed program, so a Command Prompt does not wait for it or show what it prints. Use `start /wait` and send its output to a file, as the *Command line* section shows. A console version of the exe would remove the need.
+* **Keyboard and screen readers**: caption labels cannot be reached with Tab; in the Live View detail rows the kind of change is shown by colour only; the track map does not say *(too long)* for a train longer than its platform, and Esc does not close it.
+* **High display scaling**: some paddings in the Stock Tools tab and the Stats Pack's text widths do not grow with Windows display scaling (125% to 200%), so the layout can be a little cramped there.
+* **For developers**, gaps in the tests: a CWN in the old `.xls` format is not tested end to end (no tool here writes one), formula-like text (`=`, `+`, `-`, `@`) is not yet fed into every reader and through every writer, and the track diagram reader's page limit and import folder have no test of their own. On Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
+
 ## Licence
 
 Train Planning Tools is free software under the [GNU General Public License v3.0](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/LICENSE): you may use, share and change it under the terms of that licence. It comes with no warranty; always check its results before relying on them.
@@ -197,6 +207,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**3.42.36** - One way of reading Attune XMLs; the audit finished
+* **One reader for Attune XMLs**: the station book, berthing charts and the Stats Pack now take an Attune XML's trains, legs and unit diagrams from one shared reader, so they cannot drift apart. What each tool makes from them is unchanged (checked on four real XMLs and 800 made-up ones).
+* **Berthing charts with other operators**: another operator's Attune XML is now read once instead of twice.
+* **Inside the app**: what the track map shows while following or comparing a train is decided outside the window code; every window is type-checked; and the parts of the app that read files, compare and write outputs never load the window code (a test keeps it so). Nothing you see changes.
+* **The code audit is finished**: its notes file has been removed. What it left open is listed under *Known issues* below.
 
 **3.42.35** - User guide in the app; faster and tidier inside
 * **User guide in the app**: *Help > User guide* (or **F1**) opens the guide at the tab you are on, with every section listed and a *Find* box. The README now keeps the setup, the command line and the version history.
@@ -243,15 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Dropping a folder** on the Timing Tools tab uses the files in it (not those in its subfolders); *Highlight PDFs* is remembered between sessions.
 * **Never stuck**: the two batch folders are paired, and a chart chosen as the berthing layout is read, without the window freezing; a finished-run notice no longer covers an earlier one; if something goes wrong behind the scenes the app says so (with where error.log is) instead of carrying on silently.
 * **Keyboard**: a control's help appears when you reach it with Tab, as it does for the mouse; the berthing *Choose locations* window keeps the focus until it is closed.
-
-**3.42.26** - Small fixes and clearer warnings
-* **Station Working Book**: an `&` in the title now prints in the page header (Excel read it as a header code), a damaged start date no longer gives a wrong month name or stops the book, and a platform range wider than 200 (such as `1-999999999`) is refused at once with a plain message.
-* **Which version of a train is used** (STP over draft over LTP) is now decided by one rule everywhere: a version with an unknown plan type no longer wins over an LTP one in the station book, and a train filed twice in another operator's file is counted once.
-* **Fleet data**: a fleet list with no *Class Name* column or no classes (or too large to read) now gives a warning and uses the built-in fleet data, instead of an empty fleet; columns you added to it are kept when the app adds new classes or columns.
-* **Other operators' CIF files**: where several schedules of one train run on the same days (a change part way through the timetable), the station book, Other trains and the Section 4 check now say how many were left out (the one valid for longest is used).
-* **Timing Tools**: train list CSVs saved as *Unicode Text* (UTF-16, tabs) or with semicolons are read; a damaged number in a VPT gives a plain message; a workbook that only has a *Notes* sheet is no longer taken for a Network Rail timetable; reports no longer carry the template's title and description in their file properties; text from a PDF with characters outside the basic set is read correctly; the built-in Section 4 rules now name the kind of night (week end, Sun/Mon, mid week) for five rows the PDF had run together.
-* **Updates**: a downloaded update that was never installed is removed after an hour; the backup way of swapping the files waits correctly; the "ready" message asks you to close other open copies first; the access token is only ever sent to GitHub's own release download address.
-* Errors from reordering, other trains and CIF reading are shown as written (not as unexpected errors); a failure while learning stabling locations or reading the corridor list is written to error.log; two help texts now match their controls; the rule set *Replace?* question uses the name the set is saved under; a comparison output whose saved trains cannot be read has its days read from the workbook itself.
 
 ## Command line (optional)
 

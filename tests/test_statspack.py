@@ -1349,7 +1349,7 @@ def test_377q_rows_are_electric_units():
 
 
 # --------------------------------------------------------------------------- #
-# audit Batch 2 (AUDIT.md): Stats Pack correctness
+# audit Batch 2: Stats Pack correctness
 # --------------------------------------------------------------------------- #
 def test_wash_gap_counts_stabled_days_before_a_wash_day():
     """TEST-15 (HIGH-05): Monday unwashed, stabled Tuesday to Thursday, washed Friday is 4 days without a wash."""

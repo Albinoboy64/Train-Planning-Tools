@@ -1,4 +1,4 @@
-"""Batch 13 of the audit (AUDIT.md Part D, TEST-48): the five owner-reported findings. Synthetic data only."""
+"""Batch 13 of the audit (TEST-48): the five owner-reported findings. Synthetic data only."""
 import os
 import sys
 import types

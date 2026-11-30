@@ -1,4 +1,4 @@
-"""Batch 9 of the audit (AUDIT.md Part D): small fixes and polish. Synthetic data only."""
+"""Batch 9 of the audit (finished in 3.42.36): small fixes and polish. Synthetic data only."""
 import os
 import sys
 import time
