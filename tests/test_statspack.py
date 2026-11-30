@@ -1508,3 +1508,20 @@ def test_the_377dq_row_is_not_diesel():
         with open(path, encoding="utf-8-sig") as fh:
             got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(fh)}
         assert got["4 377DQ"] == "EMU"
+
+
+def test_inferred_links_work_out_each_place_pair_once(monkeypatch):
+    """IMP-18: following units without next-day workings compares each stabling place with each start place once
+    (it was done again for every unit, day and tier)."""
+    from rstools.statspack import units as U
+    from rstools.statspack.trent import TrentData, TrentDiagram, TrentRow
+    calls = []
+    real = U._closeness
+    monkeypatch.setattr(U, "_closeness", lambda a, b, d: (calls.append((a, b)), real(a, b, d))[1])
+    diagrams = [TrentDiagram("BI", str(k), "SX", "LTP", "13/12/2026", "15/05/2027", "377/4",
+                             [TrentRow(loc, None, 300 + k, f"5A{k:02d}BI", "", [str(k)], 1.0),
+                              TrentRow(end, 900, None, "", "STABLD", [], None)], 1.0, 0.0, 1.0)
+                for k, (loc, end) in enumerate([("BRGHTN", "HORSHAM"), ("HORSHAM", "BRGHTN"), ("VICTRIC", "BRGHTN"),
+                                                ("BRGHTN", "VICTRIC")] * 3)]
+    U.follow_units(TrentData("t", diagrams, [], "VL29"), None, list(range(5)))
+    assert calls and len(calls) == len(set(calls))

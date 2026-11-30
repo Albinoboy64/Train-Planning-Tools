@@ -198,6 +198,61 @@ def _order_score(train: TTrain, rows: Sequence[Tuple[str, str]]) -> Tuple[int, i
     return agree, len(set(seq))
 
 
+class _Index:
+    """The other timetable's trains by (place, arr / dep, time) and by headcode, section by section, so each base
+    train is matched against the trains it shares a time with rather than every train (IMP-18). Gives exactly
+    what _evidence and _elsewhere give."""
+
+    def __init__(self, other: Timetable):
+        self.other = other
+        self.times: Dict[str, Dict[tuple, List[int]]] = {}
+        self.heads: Dict[str, Dict[str, List[int]]] = {}
+        for sec, candidates in other.sections.items():
+            by_time: Dict[tuple, List[int]] = defaultdict(list)
+            by_head: Dict[str, List[int]] = defaultdict(list)
+            for i, g in enumerate(candidates):
+                for e in g.events:
+                    by_time[(e.loc, e.role, e.time)].append(i)          # once for each time it shows
+                by_head[g.headcode].append(i)
+            self.times[sec], self.heads[sec] = by_time, by_head
+
+    def _same(self, train: TTrain, sec: str) -> Dict[int, int]:
+        """{train of `sec`: how many of its times `train` has too}, for those with any."""
+        found: Dict[int, int] = defaultdict(int)
+        by_time = self.times.get(sec, {})
+        for key in {(e.loc, e.role, e.time) for e in train.events}:
+            for i in by_time.get(key, ()):
+                found[i] += 1
+        return found
+
+    def evidence(self, train: TTrain, sec: str) -> Tuple[int, int]:
+        best = (0, 0)
+        if sec not in self.times:
+            return best
+        candidates = self.other.sections[sec]
+        for i, same in self._same(train, sec).items():
+            best = max(best, (same, int(bool(train.headcode) and candidates[i].headcode == train.headcode)))
+        if train.headcode and self.heads[sec].get(train.headcode):
+            best = max(best, (0, 1))
+        return best
+
+    def elsewhere(self, train: TTrain, natural: str) -> Optional[str]:
+        if not train.headcode:
+            return None
+        best, best_n = None, 1
+        for sec in self.other.sections:
+            if sec == natural:
+                continue
+            ids = self.heads[sec].get(train.headcode)
+            if not ids:
+                continue
+            same = self._same(train, sec)
+            for i in ids:                              # in the table's order: the first best wins, as before
+                if same.get(i, 0) > best_n:
+                    best, best_n = sec, same[i]
+        return best
+
+
 def _evidence(train: TTrain, candidates: Sequence[TTrain]) -> Tuple[int, int]:
     """How well the best train of one direction's table fits: (times in common, same headcode)."""
     mine = {(e.loc, e.role, e.time) for e in train.events}
@@ -244,6 +299,7 @@ def build_base(trains: List[TTrain], other: Timetable, path: str, identifier: st
                notes: Sequence[str] = ()) -> Timetable:
     """Place each base train in the sections it belongs to (days x direction) of the other timetable."""
     sections: Dict[str, List[TTrain]] = defaultdict(list)
+    index = _Index(other)
     warnings = list(notes)
     unplaced = []
     relocated = []
@@ -260,7 +316,7 @@ def build_base(trains: List[TTrain], other: Timetable, path: str, identifier: st
             scores = {d: _order_score(t, other.locations.get(f"{d} {day}", [])) for d in ("OUT", "RTN")}
             shown = [d for d in scores if scores[d][1]]
             if not shown:                                      # not at any station of this day's tables:
-                moved = _elsewhere(t, other, "")               # unless the timetable clearly has it elsewhere
+                moved = index.elsewhere(t, "")                 # unless the timetable clearly has it elsewhere
                 if moved and moved not in placed_in:
                     relocated.append(f"{t.raw_id or t.headcode} ({t.days}) compared in {moved}, where the "
                                      f"timetable shows it")
@@ -270,7 +326,7 @@ def build_base(trains: List[TTrain], other: Timetable, path: str, identifier: st
                     placed = True
                 continue
             if len(shown) == 2:
-                evidence = {d: _evidence(t, other.sections.get(f"{d} {day}", [])) for d in shown}
+                evidence = {d: index.evidence(t, f"{d} {day}") for d in shown}
                 if evidence["OUT"] != evidence["RTN"]:          # the timetable has this train one way
                     best = max(shown, key=lambda d: evidence[d])
                 elif scores["OUT"][0] != scores["RTN"][0]:      # else: the table that lists its stations in order
@@ -280,8 +336,8 @@ def build_base(trains: List[TTrain], other: Timetable, path: str, identifier: st
             else:
                 best = shown[0]
             sec = f"{best} {day}"
-            if _evidence(t, other.sections.get(sec, []))[0] == 0:
-                moved = _elsewhere(t, other, sec)                 # e.g. an after-midnight train shown on the
+            if index.evidence(t, sec)[0] == 0:
+                moved = index.elsewhere(t, sec)                   # e.g. an after-midnight train shown on the
                 if moved and moved not in placed_in:              # next day's sheet of the timetable
                     relocated.append(f"{t.raw_id or t.headcode} ({t.days}) compared in {moved}, where the "
                                      f"timetable shows it")

@@ -1517,3 +1517,25 @@ def test_batch1_follow_ups_dates_scope_windows_and_cells(tmp_path):
     ws = openpyxl.Workbook().active
     _summary_row(ws, 2, ["Bad\x07 text"] + [0] * 7)
     assert ws.cell(2, 2).value == "Bad text"
+
+
+def test_base_trains_are_matched_through_an_index():
+    """IMP-18: build_base finds each base train's evidence through an index of the other timetable's times and
+    headcodes; it gives exactly what the plain search of every train gives."""
+    import random
+    from rstools.timetable.base import _Index, _elsewhere, _evidence
+    from rstools.timetable.parse import Event, Timetable, TTrain
+    rnd = random.Random(11)
+
+    def train(i):
+        ev = [Event(f"s{rnd.randint(0, 9)}", "x", rnd.choice(("arr", "dep")), f"0{rnd.randint(500, 530)}", "")
+              for _ in range(rnd.randint(0, 5))]
+        return TTrain("", rnd.choice(["", "1A01", "1A02", "2B03"]), "", "", "SX", "", i, ev)
+    for _ in range(200):
+        sections = {s: [train(i) for i in range(rnd.randint(0, 6))] for s in ("OUT SX", "RTN SX", "OUT SO")}
+        other = Timetable("p", "x", sections, {}, [])
+        index = _Index(other)
+        t = train(0)
+        for sec in ("OUT SX", "RTN SX", "OUT SO", "RTN SuO"):
+            assert index.evidence(t, sec) == _evidence(t, sections.get(sec, []))
+            assert index.elsewhere(t, sec) == _elsewhere(t, other, sec)

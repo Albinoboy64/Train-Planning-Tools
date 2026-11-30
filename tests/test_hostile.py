@@ -633,3 +633,22 @@ def test_readers_use_the_guards():
     assert not xml_calls, f"XML parsed without rstools.safexml: {xml_calls}"
     assert not zip_calls, f"zip or workbook opened in a module without the archive guards: {zip_calls}"
     assert not sizes, f"a size limit written as a number, not in rstools/limits.py: {sizes}"
+
+
+def test_a_section4_pdf_is_judged_from_its_first_page_without_reading_it_all(tmp_path, monkeypatch):
+    """IMP-18: telling a dropped PDF is a Section 4 reads its first page from the file (pypdf, given a path, reads
+    the whole file into memory first)."""
+    import pypdf
+    from rstools.timetable import sniff
+    from reportlab.pdfgen import canvas
+    path = str(tmp_path / "s4.pdf")
+    c = canvas.Canvas(path)
+    c.drawString(50, 750, "Section 4 Engineering Access Statement")
+    c.showPage()
+    c.drawString(50, 750, "page 2")
+    c.save()
+    given = []
+    real = pypdf.PdfReader
+    monkeypatch.setattr(pypdf, "PdfReader", lambda src, *a, **k: (given.append(src), real(src, *a, **k))[1])
+    assert sniff.is_section4(path)
+    assert given and not isinstance(given[0], (str, bytes, os.PathLike))

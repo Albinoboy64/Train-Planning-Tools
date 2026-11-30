@@ -99,12 +99,12 @@ def rows_for(plans, tiplocs: Set[str], days: Set[int], names: Dict[str, str], da
              tab_day: Optional[int], sunday: str = "SuO") -> List[NewRow]:
     """The rows other operators' trains add to one tab: `tab_day` for a platform workings day tab, else every
     day in `days` (a CWN), with `day_text(days)` in the DAYS column."""
-    links = O.link(O.ends(plans, tiplocs))
-    formed: Dict[int, O.Link] = {lk.depart.n: lk for lk in links if lk.depart is not None}
-    # the ends are numbered as O.ends numbers them: find a train's own end at the station by (train, day, kind)
-    by_train: Dict[Tuple[int, int, str], int] = {}
-    for e in O.ends(plans, tiplocs):
+    ends = O.ends(plans, tiplocs)                      # worked out once (IMP-18)
+    by_train: Dict[Tuple[int, int, str], int] = {}     # a train's own end at the station by (train, day, kind)
+    for e in ends:
         by_train[(id(e.train), e.day, e.kind)] = e.n
+    links = O.link(ends)
+    formed: Dict[int, O.Link] = {lk.depart.n: lk for lk in links if lk.depart is not None}
     arrivals: Dict[int, O.Link] = {lk.arrive.n: lk for lk in links}
     rows: Dict[Tuple, NewRow] = {}
     day_list = [tab_day] if tab_day is not None else sorted(days)
@@ -199,6 +199,18 @@ def _target_row(sm: SheetModel, row: NewRow) -> int:
         if later:
             return later[0].start_row
     return max([b.end_row for b in sm.blocks] or [sm.header_row]) + 1
+
+
+def _groups(placed: List[Tuple[int, int, "NewRow"]]) -> List[Tuple[int, List["NewRow"]]]:
+    """The rows going above each sheet row (`placed`: bottom up, as _target_row sorts them), each place's rows in
+    the order they were found."""
+    out: List[Tuple[int, List[NewRow]]] = []
+    for at, _i, r in placed:
+        if out and out[-1][0] == at:
+            out[-1][1].insert(0, r)
+        else:
+            out.append((at, [r]))
+    return out
 
 
 def _insert(ws, at: int, n: int):
@@ -302,10 +314,11 @@ def add_to_workbook(wb, model, plans, cover: Set[int], log: Log = lambda _m: Non
         like = sm.blocks[0].start_row if sm.blocks else 0
         from .sheetrows import row_map
         moved[sm.title] = row_map([(at, 1) for at, _i, _r in placed], ws.max_row)
-        for at, _i, r in placed:
-            _insert(ws, at, 1)
-            _write_row(ws, at, sm, r, like + (1 if like >= at else 0))
-            like += 1 if like >= at else 0
+        for at, group in _groups(placed):          # the rows for one place inserted together (IMP-18)
+            _insert(ws, at, len(group))
+            like += len(group) if like >= at else 0
+            for k, r in enumerate(group):          # in the order they were found, as one at a time gave
+                _write_row(ws, at + k, sm, r, like)
         added += len(rows)
         log(f"{sm.title.strip()}: {plural(len(rows), 'train')} of other operators added")
     if moved:

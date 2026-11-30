@@ -428,6 +428,16 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
     # formed the unit is not followed further and is listed for checking.
     inferred = 0
     ambiguous: Dict[Tuple[int, str], dict] = {}
+    by_fleet: Dict[int, Dict[str, List[DayDiagram]]] = {}      # each day's diagrams by fleet, in order (IMP-18)
+    for d2 in days:
+        for y in per_day[d2]:
+            by_fleet.setdefault(d2, {}).setdefault(y.fleet, []).append(y)
+    near: Dict[Tuple[str, str], Optional[int]] = {}
+
+    def close(a: str, b: str) -> Optional[int]:                 # _closeness, worked out once for each pair
+        if (a, b) not in near:
+            near[(a, b)] = _closeness(a, b, depots)
+        return near[(a, b)]
     for i, d in enumerate(days[:-1]):
         later = days[i + 1:]
         open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not ends_cycle(x.end_loc, depots)
@@ -437,8 +447,8 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         def free(x: DayDiagram, d: int = d, later: List[int] = later) -> Tuple[int, List[Tuple[int, DayDiagram]]]:
             for tier in (0, 1, 2):                  # exact place first, then same depot, then same area
                 for d2 in later if ((d, x.key) in stabled or x.standing) else later[:1]:
-                    found = [(d2, y) for y in per_day[d2] if (d2, y.key) not in pred and y.fleet == x.fleet
-                             and _closeness(x.end_loc, y.start_loc, depots) == tier]
+                    found = [(d2, y) for y in by_fleet.get(d2, {}).get(x.fleet, ()) if (d2, y.key) not in pred
+                             and close(x.end_loc, y.start_loc) == tier]
                     if found:
                         return tier, found
             return 3, []

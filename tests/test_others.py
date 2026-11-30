@@ -338,3 +338,12 @@ def test_cif_blank_public_time_at_origin_or_destination_is_not_a_passenger_call(
              _rec("LT" + "VICTRIC ".ljust(8) + "0800 " + "0800" + "3  ")]
     calls = read_plan(make_cif(str(tmp_path / "b.cif"), [sched])).trains["2T51"][0].calls
     assert [c.passenger for c in calls] == [False, True]
+
+
+def test_rows_for_one_place_are_inserted_together():
+    """IMP-18: other operators' rows going above the same sheet row are inserted as one block, in the order they
+    were found (as inserting them one at a time from the bottom gave)."""
+    from cwn_compare.other_trains import _groups
+    placed = sorted([(20, 0, "a"), (12, 1, "b"), (20, 2, "c"), (20, 3, "d"), (5, 4, "e")],
+                    key=lambda x: (-x[0], -x[1]))
+    assert _groups(placed) == [(20, ["a", "c", "d"]), (12, ["b"]), (5, ["e"])]

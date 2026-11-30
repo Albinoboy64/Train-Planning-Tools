@@ -15,8 +15,9 @@ def is_section4(path: str) -> bool:
 
         from rstools import limits
         limits.check_pdf(path)
-        reader = PdfReader(path)
-        text = reader.pages[0].extract_text() if len(reader.pages) else ""
+        with open(path, "rb") as fh:        # read as needed: given a path, pypdf reads the whole file in (IMP-18)
+            reader = PdfReader(fh)
+            text = reader.pages[0].extract_text() if len(reader.pages) else ""
     except Exception:
         return False
     return "Engineering Access Statement" in text and "Section 4" in text
