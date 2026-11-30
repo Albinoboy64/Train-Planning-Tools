@@ -16,28 +16,30 @@ pytest.importorskip("reportlab")
 PLATS = {"1": 300, "2": 250, "4": 200, "7": 150}       # platform -> track height (from the top of the page)
 
 
-def make_map(path):
+def make_map(path, pages=1):
     """One page drawn as route track diagrams are: platform roads as thin blue bands ending at buffer stops on the
-    right, joined on the left by a crossover; 'Plat n' labels just above each; the page name and station name."""
+    right, joined on the left by a crossover; 'Plat n' labels just above each; the page name and station name.
+    pages: how many such pages (a book; page n is named 'Test 24+n')."""
     from reportlab.lib.colors import Color
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(path, pagesize=(842, 595))
-    blue, red = Color(66 / 255, 48 / 255, 146 / 255), Color(199 / 255, 46 / 255, 31 / 255)
-    for plat, top in PLATS.items():
-        y = 595 - top
-        c.setFillColor(blue)
-        c.rect(480, y, 290, 0.7, fill=1, stroke=0)               # the road, 480 -> 770
-        c.setStrokeColor(red)
-        c.setLineWidth(0.72)
-        c.line(440, y - 20, 480.3, y)                            # a crossover joins its left end
-        c.setFillColor(Color(0, 0, 0))
-        c.setFont("Helvetica", 5)
-        c.drawString(735, y + 4, f"Plat {plat}")
-    c.setFont("Helvetica", 14)
-    c.drawString(720, 560, "Test 25")
-    c.setFont("Helvetica", 12)
-    c.drawString(650, 520, "BRIGHTON")
-    c.showPage()
+    for n in range(1, pages + 1):
+        blue, red = Color(66 / 255, 48 / 255, 146 / 255), Color(199 / 255, 46 / 255, 31 / 255)
+        for plat, top in PLATS.items():
+            y = 595 - top
+            c.setFillColor(blue)
+            c.rect(480, y, 290, 0.7, fill=1, stroke=0)               # the road, 480 -> 770
+            c.setStrokeColor(red)
+            c.setLineWidth(0.72)
+            c.line(440, y - 20, 480.3, y)                            # a crossover joins its left end
+            c.setFillColor(Color(0, 0, 0))
+            c.setFont("Helvetica", 5)
+            c.drawString(735, y + 4, f"Plat {plat}")
+        c.setFont("Helvetica", 14)
+        c.drawString(720, 560, f"Test {24 + n}")
+        c.setFont("Helvetica", 12)
+        c.drawString(650, 520, "BRIGHTON")
+        c.showPage()
     c.save()
 
 
@@ -1529,3 +1531,88 @@ def test_a_track_map_pdf_is_opened_once_and_the_lengths_file_is_size_checked(wor
     finally:
         limits.reload()
         lengths._CACHE.clear()
+
+
+# TEST-43: the track diagram reader's page limit and the folder the maps are kept in ---------------------------------
+
+def _kept_files():
+    from rstools.trackmap.pdfmap import store_dir
+    try:
+        return sorted(os.listdir(store_dir()))
+    except FileNotFoundError:
+        return []
+
+
+def _set_page_limit(pages):
+    """PDF_MAX_PAGES in limits.json in the data folder: the helper process that reads the PDF reads it there."""
+    import json
+    from rstools import limits
+    from rstools.branding import settings_dir
+    os.makedirs(settings_dir(), exist_ok=True)
+    Path(settings_dir(), limits.FILE_NAME).write_text(json.dumps({"PDF_MAX_PAGES": pages}), encoding="utf-8")
+    limits.reload()
+
+
+def test_a_book_at_the_page_limit_is_read_and_one_over_it_is_refused_keeping_nothing(world, monkeypatch):
+    """A book with exactly PDF_MAX_PAGES pages is read whole; one page more is refused, naming the file, its page
+    count and the setting, before any page is read; nothing is kept and a map kept earlier is left as it was."""
+    from rstools import limits
+    from rstools.branding import settings_dir
+    from rstools.trackmap import engine, pdfmap
+    from rstools.trackmap.pdfmap import TrackMapError, import_map, load_map, store_dir
+    book = str(world / "Book.pdf")
+    make_map(book, pages=3)
+    try:
+        _set_page_limit(3)
+        name = import_map(book)
+        assert [p.title for p in load_map(name)] == ["Test 25", "Test 26", "Test 27"]
+        kept = Path(store_dir(), name + ".json.gz")
+        before, files = kept.read_bytes(), _kept_files()
+        _set_page_limit(2)
+        for add in (import_map, engine.add_pdf):                  # read in the helper process, as the app does
+            with pytest.raises(TrackMapError) as err:
+                add(book)
+            msg = str(err.value)
+            assert "Book.pdf" in msg and "3 pages" in msg and "PDF_MAX_PAGES" in msg, msg
+        assert _kept_files() == files and kept.read_bytes() == before      # nothing new, the earlier map unchanged
+        assert [p.title for p in load_map(name)] == ["Test 25", "Test 26", "Test 27"]
+        read = []                                                   # the reader itself, here: no page is read
+        monkeypatch.setattr(pdfmap, "read_page_layout", lambda *a: read.append(a[1]))
+        with pytest.raises(limits.TooLargeError):
+            pdfmap._read_all(book)
+        assert read == []
+    finally:
+        Path(settings_dir(), limits.FILE_NAME).unlink(missing_ok=True)
+        limits.reload()
+
+
+def test_maps_are_kept_in_the_data_folder_under_a_safe_name(world):
+    """A map is kept in the data folder's 'trackmaps' folder (never beside the PDF), under the PDF's name made safe
+    for a file name and cut to 80 characters, with no temporary file left behind. Reading the same PDF again
+    replaces the kept map, and the map shown is the new one."""
+    from rstools.branding import settings_dir
+    from rstools.trackmap.pdfmap import import_map, load_map, store_dir, stored_maps
+    assert os.path.dirname(store_dir()) == settings_dir() and os.path.basename(store_dir()) == "trackmaps"
+    long = "Wessex track diagrams " + "x" * 100
+    make_map(str(world / f"{long}.pdf"))
+    name = import_map(str(world / f"{long}.pdf"))
+    assert name == long[:80] and stored_maps() == [name]
+    assert _kept_files() == [name + ".info.json", name + ".json.gz"]       # no temporary file left
+    make_map(str(world / "Book.pdf"))
+    first = load_map(import_map(str(world / "Book.pdf")))
+    assert len(first) == 1
+    make_map(str(world / "Book.pdf"), pages=2)                              # a new issue of the same book
+    assert import_map(str(world / "Book.pdf")) == "Book" and len(load_map("Book")) == 2
+    assert sorted(os.listdir(world)) == ["Book.pdf", f"{long}.pdf", "appdata", "map.pdf", "plan.xml"]
+
+
+def test_a_data_folder_that_cannot_be_written_is_reported_and_nothing_is_kept(world):
+    """When the maps folder cannot be made (a file is in its place) the reader says the data folder could not be
+    written, and leaves that file alone."""
+    from rstools.trackmap.pdfmap import TrackMapError, import_map, store_dir
+    os.makedirs(os.path.dirname(store_dir()), exist_ok=True)
+    Path(store_dir()).write_bytes(b"not a folder")
+    with pytest.raises(TrackMapError, match="data folder could not be written"):
+        import_map(str(world / "map.pdf"))
+    assert Path(store_dir()).read_bytes() == b"not a folder"
+    assert sorted(os.listdir(world)) == ["appdata", "map.pdf", "plan.xml"]
