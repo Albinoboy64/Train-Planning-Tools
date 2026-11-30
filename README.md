@@ -198,6 +198,14 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.35** - User guide in the app; faster and tidier inside
+* **User guide in the app**: *Help > User guide* (or **F1**) opens the guide at the tab you are on, with every section listed and a *Find* box. The README now keeps the setup, the command line and the version history.
+* **Faster**: reading a track diagram book, checking a timetable with many base trains, adding other operators' trains and following units through the week without next-day workings all do less work. Resizing the track map redraws it once, and the list beside it no longer jumps back to the top while it plays. The map's clock shows *01:10 +1* once it runs past midnight.
+* **Batches**: comparing two folders of CWNs now moves the progress bar while each pair is compared, and **Stop** works straight away (the pairs already compared are kept).
+* **Fixes**: a cancelled train put back in a comparison keeps its times shown as times; data validations and conditional formats move with their rows when rows are added; a workbook with an unusual file extension can be opened; the Wessex track diagram book's pages are named (*Wessex 73*) instead of *Page 74*; a train whose public time is just before midnight (23:59) but works just after it is no longer put a day later in station books and timetable checks.
+* **Stats Pack**: the window and the command line make each report the same way. Ticking only days the TRENT print does not have, or choosing operators and fleets with no diagrams, now says so instead of giving an empty pack. TRENT layouts other than VehicleLayout29 are still refused by name (they were never used).
+* The app keeps less in memory when large XMLs have been read, and the code behind the Stock Tools tab and Live View is split into smaller parts (no change to what you see).
+
 **3.42.34** - Tidier code, a few small fixes
 * **The same rules everywhere**: day codes, times, settings lists and output names are now each read or made in one place, so the tools cannot drift apart. Nothing you see changes, apart from the fixes below.
 * **Track map colours from the fleet data**: *Settings > Fleet data* has a new *GTR Brand* column (Southern, Gatwick Express, Thameslink or Great Northern), filled in for every unit type already in the list. A new unit type's colour on the track map and route pane can now be set there, without a new version of the app.
@@ -244,12 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Timing Tools**: train list CSVs saved as *Unicode Text* (UTF-16, tabs) or with semicolons are read; a damaged number in a VPT gives a plain message; a workbook that only has a *Notes* sheet is no longer taken for a Network Rail timetable; reports no longer carry the template's title and description in their file properties; text from a PDF with characters outside the basic set is read correctly; the built-in Section 4 rules now name the kind of night (week end, Sun/Mon, mid week) for five rows the PDF had run together.
 * **Updates**: a downloaded update that was never installed is removed after an hour; the backup way of swapping the files waits correctly; the "ready" message asks you to close other open copies first; the access token is only ever sent to GitHub's own release download address.
 * Errors from reordering, other trains and CIF reading are shown as written (not as unexpected errors); a failure while learning stabling locations or reading the corridor list is written to error.log; two help texts now match their controls; the rule set *Replace?* question uses the name the set is saved under; a comparison output whose saved trains cannot be read has its days read from the workbook itself.
-
-**3.42.25** - Safer builds and updates
-* **Signed copies accept only signed updates**: once your copy of the app is digitally signed, Help > Check for updates refuses a download that is not, so a release made without the signing certificate cannot replace it. Unsigned copies update as before (the download is still checked against GitHub's checksum).
-* **Builds**: every package is installed from pinned versions with their SHA-256 hashes (`--require-hashes`), pip-audit's own dependencies included, and every GitHub Action is pinned to an exact commit. The tests also run with the oldest package versions `requirements.txt` allows; running from source now needs openpyxl 3.1.3 or later (3.1.2 left workbooks open, so Windows kept them locked). A build stops at the first failing command, so an exe can never be made without its version and publisher details, and the signing certificate is always removed from the build machine, even when signing fails. A pushed `v*` tag must match the version being built.
-* **Automatic merge into main**: branches that pass at the same time are now all merged in turn (one could be dropped before), and the token that pushes to `main` is kept away from the tests of the merged code.
-* The software bill of materials now also lists Tcl/Tk, tkdnd, PDFium and the PyInstaller bootloader; a publisher name with quotes in it no longer breaks the exe's version details; the release notes of the oldest version no longer include the line after it. **Help > Third-party software and licences** in the exe now gives each package's full licence text after the list.
 
 ## Command line (optional)
 

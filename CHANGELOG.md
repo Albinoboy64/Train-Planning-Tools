@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.25** - Safer builds and updates
+* **Signed copies accept only signed updates**: once your copy of the app is digitally signed, Help > Check for updates refuses a download that is not, so a release made without the signing certificate cannot replace it. Unsigned copies update as before (the download is still checked against GitHub's checksum).
+* **Builds**: every package is installed from pinned versions with their SHA-256 hashes (`--require-hashes`), pip-audit's own dependencies included, and every GitHub Action is pinned to an exact commit. The tests also run with the oldest package versions `requirements.txt` allows; running from source now needs openpyxl 3.1.3 or later (3.1.2 left workbooks open, so Windows kept them locked). A build stops at the first failing command, so an exe can never be made without its version and publisher details, and the signing certificate is always removed from the build machine, even when signing fails. A pushed `v*` tag must match the version being built.
+* **Automatic merge into main**: branches that pass at the same time are now all merged in turn (one could be dropped before), and the token that pushes to `main` is kept away from the tests of the merged code.
+* The software bill of materials now also lists Tcl/Tk, tkdnd, PDFium and the PyInstaller bootloader; a publisher name with quotes in it no longer breaks the exe's version details; the release notes of the oldest version no longer include the line after it. **Help > Third-party software and licences** in the exe now gives each package's full licence text after the list.
+
 **3.42.24** - A clearer command line
 * **Exit codes you can rely on**: a command given wrongly (options that do not go together, a missing input file or folder, a colour that is not a colour, an unknown day or corridor) now always exits with code 2 and an `error:` line, before any file is read; a run that fails exits with 1 and an `ERROR:` line. Some of these mistakes used to exit with 1. An error the app did not expect is now saved to `error.log`, and the `ERROR:` line says where.
 * **Running the exe from a script**: the *Command line* section now explains how to wait for the windowed exe and capture what it prints (`start /wait "" TrainPlanningTools.exe ... > run.txt 2>&1`).
