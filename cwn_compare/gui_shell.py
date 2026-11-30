@@ -326,7 +326,8 @@ class ShellMixin(AppBase):
         self._fill_saved_menu()
         bar.add("Load/Save", self.saved_menu)
         help_menu = tk.Menu(bar, tearoff=False)
-        help_menu.add_command(label="User guide (README on GitHub)", accelerator="F1",
+        help_menu.add_command(label="User guide", accelerator="F1", command=self.open_guide)
+        help_menu.add_command(label="User guide on GitHub (README)",
                               command=lambda: webbrowser.open(f"https://github.com/{updater.REPO}#readme"))
         help_menu.add_command(label="Shortcuts and drag and drop", command=self._shortcuts)
         help_menu.add_separator()

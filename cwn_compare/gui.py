@@ -8,7 +8,6 @@ import os
 import queue
 import threading
 import tkinter as tk
-import webbrowser
 from tkinter import messagebox, ttk
 
 from rstools import branding, errorlog, theme, updater, widgets
@@ -87,7 +86,7 @@ class App(StockToolsMixin):
                            (("<Control-minus>", "<Control-KP_Subtract>"), -1), (("<Control-Key-0>",), 0)):
             for key in keys:                                 # Ctrl + / - / 0: text size
                 self.bind(key, lambda _e, s=step: self.step_text_size(s) or "break")
-        self.bind("<F1>", lambda _e: webbrowser.open(f"https://github.com/{updater.REPO}#readme"))
+        self.bind("<F1>", lambda _e: self.open_guide() or "break")       # the guide of the tab shown (IMP-27)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.opts.theme = self.opts.theme if self.opts.theme in theme.MODES else "system"
         theme.recolour(self, self.palette)          # the styles were set before the widgets were built

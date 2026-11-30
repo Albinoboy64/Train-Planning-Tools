@@ -159,3 +159,22 @@ def test_the_live_stop_button_can_be_seen(app):
     assert live.stop_btn.winfo_ismapped() and live.prog.winfo_ismapped()
     sx, px = live.stop_btn.winfo_rootx(), live.prog.winfo_rootx()
     assert sx >= px + live.prog.winfo_width()                    # the bar ends before the button starts
+
+
+def test_f1_opens_the_guide_of_the_tab_shown(app):
+    """IMP-27: Help > User guide (F1) opens the guide in the app at the chapter of the tab shown; the Find box keeps
+    only the sections that mention a word."""
+    app.notebook.select(1)                                        # Stats Pack
+    app.update()
+    win = app.open_guide()
+    assert "Stats Pack" in win.shown().splitlines()[0] and len(win.shown()) > 200
+    assert app.open_guide() is win                                # one window, brought to the front
+    win.find.set("wash")
+    win.update()
+    from rstools import guide
+    text = {(c, s): (s + " " + " ".join(ps)).casefold() for c, ss in guide.GUIDE for s, ps in ss}
+    found = [win.items[i] for i in win.items if win.tree.parent(i)]
+    assert found and all("wash" in text[f] for f in found)
+    assert len(found) < len(text)                                 # (some sections left out)
+    assert win.found.cget("text").endswith(("section", "sections"))
+    win.destroy()

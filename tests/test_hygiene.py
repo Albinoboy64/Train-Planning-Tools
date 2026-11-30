@@ -145,3 +145,21 @@ def test_mypy_checks_every_function_body_outside_the_window_modules():
         path = Path(ROOT, *module.split(".")).with_suffix(".py")
         assert path.is_file(), module
         assert "tkinter" in path.read_text(encoding="utf-8"), f"{module} is not window code"
+
+
+def test_the_readme_points_to_the_guide_in_the_app():
+    """IMP-27: the README keeps the setup, the command line and the version history; each tab's walkthrough is in
+    the app (rstools.guide), and every pointer the README leaves names a chapter and section that are there."""
+    import re
+    from rstools import guide
+    readme = _read("README.md")
+    assert len(readme.encode("utf-8")) < 70_000
+    for heading in ("## Running it (no admin rights needed)", "## Version history", "## Command line (optional)"):
+        assert heading in readme
+    pointers = re.findall(r"In the app: \*Help > User guide > ([^*]+?)\*\.", readme)
+    assert len(pointers) >= 30
+    have = {(c, s) for c, sections in guide.GUIDE for s, _p in sections} | {(c,) for c in guide.chapter_titles()}
+    for p in pointers:
+        assert tuple(p.split(" > ", 1)) in have, p
+    assert set(guide.TAB_CHAPTERS.values()) <= set(guide.chapter_titles())
+    assert all(paras for _c, sections in guide.GUIDE for _s, paras in sections)

@@ -11,7 +11,7 @@ from rstools.branding import APP_NAME
 from rstools.update_dialog import UpdateDialog
 
 from . import __version__
-from .gui_shell import ASSETS, _open_path
+from .gui_shell import ASSETS, TAB_NAMES, _open_path
 from .gui_shell import ShellMixin
 
 
@@ -95,6 +95,16 @@ class DialogsMixin(ShellMixin):
         if text and messagebox.askyesno(f"{APP_NAME} - New timetable", text + "\n\nOpen Settings > Rules now?",
                                         parent=self):
             self.show_rules()
+
+    def open_guide(self):
+        """Help > User guide (F1): the guide in the app, at the chapter of the tab shown (IMP-27)."""
+        from rstools import guide
+        from rstools.guide_window import open_guide
+        try:
+            tab = TAB_NAMES[self.notebook.index("current")]
+        except (tk.TclError, IndexError):
+            tab = ""
+        return open_guide(self, guide.TAB_CHAPTERS.get(tab))
 
     def _about(self):
         messagebox.showinfo(f"About {APP_NAME}",
