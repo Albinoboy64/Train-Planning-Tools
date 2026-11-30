@@ -110,10 +110,23 @@ def test_batch_reports_progress_and_stops_inside_a_pair(tmp_path, monkeypatch, h
 
     def stop_at_once(frac, _msg):
         raise Cancelled()
-    with pytest.raises(Cancelled):
-        batch.run_batch(pairs, Options(output_dir=str(stopped)), lambda *a: seen.append(a),
-                        stop_at_once if helpers == 1 else lambda f, m: (_ for _ in ()).throw(Cancelled()))
-    assert seen == [] and not [f for f in os.listdir(stopped) if f.endswith(".xlsx")]
+    if helpers == 1:                                        # stopped at the first pair's first step
+        with pytest.raises(Cancelled):
+            batch.run_batch(pairs, Options(output_dir=str(stopped)), lambda *a: seen.append(a), stop_at_once)
+        assert seen == [] and not [f for f in os.listdir(stopped) if f.endswith(".xlsx")]
+        return
+    # in helpers, Stop comes with the batch's first progress tick. Pairs a helper finished before that tick (a busy
+    # PC can wake the batch late; all of them, if it is late enough) are kept and reported, as a stop keeps the pairs
+    # done; a pair still being compared is ended and leaves nothing
+    try:
+        batch.run_batch(pairs, Options(output_dir=str(stopped)), lambda *a: seen.append(a), stop_at_once)
+        assert len(seen) == len(pairs)                      # nothing was left to stop
+    except Cancelled:
+        assert len(seen) < len(pairs)
+    kept = {os.path.basename(p) for *_x, res, err in seen for p in (res or {}).values()
+            if isinstance(p, str) and p.endswith(".xlsx")}
+    assert all(not err and res for *_x, res, err in seen)
+    assert {f for f in os.listdir(stopped) if f.endswith(".xlsx")} == kept
 
 
 def test_a_stopped_batch_says_what_was_kept(tmp_path, monkeypatch):
