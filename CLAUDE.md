@@ -3,10 +3,18 @@
 ## Stack and verification
 
 - **Target runtime:** Python 3.14 on Windows (`pyproject.toml`, `.github/workflows/build-windows.yml`, `build_windows.bat`).
-- **Required checks before finishing any task:**
+- **Required checks before finishing any task that changes code:**
   1. `ruff check .`
   2. `mypy` (every function body is checked, window modules included; there is no exception list)
   3. `pytest -q tests` (stage new files with `git add` first: `tests/test_audit.py` checks tracked files)
+- **Run the full suite only when it is useful** (it takes about 6 minutes on Windows):
+  - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
+    needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
+    the version number or the set of tracked files changed.
+  - While working on a change, run the test files for the code you touched (`pytest -q tests/test_x.py`), not the
+    whole suite after every commit.
+  - Run the full suite once, before pushing a set of code changes. If the branch build will run it anyway and the
+    only change since a green local run is prose or a version bump, the targeted tests above are enough.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
