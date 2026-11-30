@@ -45,15 +45,39 @@ def check_workbook(path: str):
     return wb
 
 
-def test_every_output_is_valid_and_safe(tmp_path, monkeypatch):
+def _sheet_names(path: str) -> list:
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True)
+    try:
+        return wb.sheetnames
+    finally:
+        wb.close()
+
+
+def _values(path: str) -> dict:
+    """{sheet: rows of cell values}, with the date and time stamps and the folder the run was in taken out."""
+    import openpyxl
+    folder = os.path.dirname(path)
+    stamp = re.compile(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?|\d\d/\d\d/\d{4} \d\d:\d\d(:\d\d)?")
+    out = {}
+    for ws in openpyxl.load_workbook(path).worksheets:
+        rows = []
+        for row in ws.iter_rows(values_only=True):
+            rows.append([stamp.sub("<stamp>", str(v).replace(folder, "<folder>")) if v is not None else None
+                         for v in row])
+        out[ws.title] = rows
+    return out
+
+
+def every_output(d: str) -> list:
+    """Make every kind of output the app writes into folder `d` from the synthetic inputs (made there too, each
+    run): the paths of the outputs, in the same order each time."""
     import openpyxl
     import test_berthing as tb
     import test_compare as tc
     import test_stationbook as tsb
     import test_statspack as ts
     import test_timetable as tt
-    d = str(tmp_path)
-    monkeypatch.setenv("LOCALAPPDATA", os.path.join(d, "appdata"))
     outputs = []
 
     # CWN comparison, with formula-like and control-character text in the updated CWN
@@ -131,10 +155,19 @@ def test_every_output_is_valid_and_safe(tmp_path, monkeypatch):
     from rstools.live.adapters import compute
     from rstools.live.export import export
     live = compute("s4docs", {"a": [f["s4_old"]], "b": [f["s4_new"]]})
-    lx = os.path.join(d, "live.xlsx")
+    from rstools.live.export import export_path
+    lx = export_path(os.path.join(d, "live.xlsx"))           # as the window does: never over an earlier export
     export(lx, live, live.items, "All", "", {live.items[0].key})
     outputs.append(lx)
+    return outputs
 
+
+def test_every_output_is_valid_and_safe(tmp_path, monkeypatch):
+    import openpyxl
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", os.path.join(d, "appdata"))
+    outputs = every_output(d)
+    s4_out = next(p for p in outputs if "Clashes" in _sheet_names(p))
     assert len(outputs) == len(set(outputs)), "an output overwrote another"
     for path in outputs:
         assert path.endswith(".xlsx") and os.path.isfile(path), path
@@ -175,3 +208,84 @@ def test_saved_workbooks_carry_the_flag_and_still_open():
             xml = z.read("xl/worksheets/sheet1.xml").decode()
         assert xml.count("numberStoredAsText") == 1 and xml.index("<ignoredErrors") > xml.index("</sheetData>")
         assert openpyxl.load_workbook(p).active["A1"].value == "14"
+
+
+def test_every_writer_never_overwrites_an_existing_output(tmp_path):
+    """TEST-33: every output made a second time into the same folder gets a new name ('... (2)'), and the outputs
+    already there are left exactly as they were (the Live export included, LOW-50)."""
+    import hashlib
+    from pathlib import Path
+    d = str(tmp_path)
+    first = every_output(d)
+    sums = {p: hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in first}
+    second = every_output(d)
+    assert not set(first) & set(second), sorted(set(first) & set(second))
+    assert all(os.path.isfile(p) for p in second)
+    assert all(hashlib.sha256(Path(p).read_bytes()).hexdigest() == s for p, s in sums.items())
+    assert sum(1 for p in second if " (2)" in os.path.basename(p)) >= len(second) - 2   # (named afresh by time)
+
+
+def test_outputs_are_deterministic(tmp_path, monkeypatch):
+    """TEST-34: the same inputs give the same cells (date stamps aside) run after run, and in another process
+    with another hash seed (nothing depends on set or dict order that changes between runs). Each run has a
+    fresh data folder, as a first run does (a stats pack's first run lists the stabling places it adds there)."""
+    import json
+    import subprocess
+    from rstools import branding, filecache
+    a, b, c = (str(tmp_path / x) for x in "abc")
+    for folder in (a, b, c):
+        os.makedirs(os.path.join(folder, "appdata"))
+
+    def run(folder):
+        monkeypatch.setenv("LOCALAPPDATA", os.path.join(folder, "appdata"))
+        branding._chosen.clear()
+        filecache.clear()
+        return [_values(p) for p in every_output(folder)]
+    first = run(a)
+    assert first == run(b)
+    here = os.path.dirname(os.path.abspath(__file__))
+    code = ("import json, sys; sys.path[:0] = [%r, %r]; import test_outputs as t; "
+            "print(json.dumps([t._values(p) for p in t.every_output(%r)], default=str))"
+            % (here, os.path.dirname(here), c))
+    env = dict(os.environ, PYTHONHASHSEED="1", LOCALAPPDATA=os.path.join(c, "appdata"))
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=c, check=True)
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == json.loads(json.dumps(first, default=str))
+
+
+def test_output_cell_types(tmp_path):
+    """TEST-35: headcodes, platforms and diagram numbers are text ('0510' keeps its leading zero), miles and counts
+    are numbers, and times keep a time format (LOW-02)."""
+    import datetime
+    import openpyxl
+    import test_compare as tc
+    from cwn_compare.engine import run
+    from cwn_compare.options import Options
+    d = str(tmp_path)
+    o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
+    btn = [list(r) for r in tc.BTN_ORIG]
+    btn[6][8] = "0510"                                     # a diagram number with a leading zero, as text
+    tc.make(o_p, btn, tc.VIC_ORIG)
+    wb = openpyxl.load_workbook(o_p)
+    row = next(r[0].row for r in wb["BTN"].iter_rows(min_row=3) if r[0].value == "2C08BT")   # cancelled below
+    wb["BTN"].cell(row, 3, datetime.time(7, 9)).number_format = "hh:mm"        # a time held as a time
+    wb.save(o_p)
+    upd = [list(r) for r in btn[:7]]
+    upd[0][2] = "05.25"
+    tc.make(u_p, upd, tc.VIC_ORIG)
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="types"))
+    ws = openpyxl.load_workbook(res["cwn"])["BTN"]
+    rows = {r[0].value: r for r in ws.iter_rows(min_row=3) if r[0].value}
+    assert all(isinstance(r[0].value, str) for r in rows.values())                    # headcodes
+    assert rows["1W07BT"][8].value == "0510" and rows["1W07BT"][3].value == "6"       # diagram, platform: text
+    assert rows["2C08BT"][2].is_date and rows["2C08BT"][2].value == datetime.time(7, 9)
+    import test_statspack as ts
+    from rstools.statspack.engine import build_pack, write_pack
+    plan = ts.setup_plan(d)
+    pack = write_pack(build_pack(plan, ts.opts(d, [0]), "t")[0], ts.opts(d, [0], output_name="types"), plan, "t")[0]
+    book = openpyxl.load_workbook(pack)
+    miles = book["Mileage by Unit"]                          # row 1 the title, row 2 the headings
+    numbers = [c.value for row in miles.iter_rows(min_row=3) for c in row[1:4] if c.value not in (None, "")]
+    assert numbers and all(isinstance(v, (int, float)) for v in numbers), numbers[:6]
+    service = [r for r in book["Service Miles"].iter_rows(min_row=3) if r[0].value and r[1].value]
+    assert service and all(isinstance(r[0].value, str) for r in service)              # headcodes
+    assert all(r[3].is_date and ":" in r[3].number_format for r in service)          # departures: a time format
