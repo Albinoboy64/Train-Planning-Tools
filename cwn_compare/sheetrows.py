@@ -1,9 +1,11 @@
 """Inserting rows into a worksheet with everything below moving with its rows. openpyxl's insert_rows moves
-cell values and styles only: merged cells, row heights / hidden / outline levels and each hyperlink's own cell
-reference stay behind, so they would land on the wrong rows."""
+cell values and styles only: merged cells, row heights / hidden / outline levels, each hyperlink's own cell
+reference, data validations and conditional formats stay behind, so they would land on the wrong rows."""
 from __future__ import annotations
 
-from typing import Dict, Iterable, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+
+from openpyxl.worksheet.cell_range import MultiCellRange
 
 
 def insert_rows(ws, at: int, n: int) -> None:
@@ -28,6 +30,45 @@ def insert_rows(ws, at: int, n: int) -> None:
     for cell in list(ws._cells.values()):
         if cell.row >= at + n and cell.hyperlink is not None:
             cell.hyperlink = cell.hyperlink          # the setter points the link at the cell's new address
+    move_ranges(ws, lambda r: r + n if r >= at else r)
+
+
+MAX_ROW = 1048576                                    # Excel's last row
+
+
+def _moved(sqref, new_row: Callable[[int], Optional[int]]) -> List[str]:
+    """The cell ranges of `sqref` on their rows' new places: each from its first to its last row still there (rows
+    put in between widen it, as in Excel); a range with none of its rows left is dropped."""
+    out = []
+    for rng in sqref.ranges:
+        first = next((new_row(r) for r in range(rng.min_row, rng.max_row + 1) if new_row(r) is not None), None)
+        last = next((new_row(r) for r in range(rng.max_row, rng.min_row - 1, -1) if new_row(r) is not None), None)
+        if first is None or last is None:
+            continue
+        rng = rng.__class__(min_col=rng.min_col, max_col=rng.max_col, min_row=min(first, MAX_ROW),
+                            max_row=min(max(first, last), MAX_ROW))
+        out.append(rng.coord)
+    return out
+
+
+def move_ranges(ws, new_row: Callable[[int], Optional[int]]) -> None:
+    """Data validations and conditional formats follow their rows (LOW-11). `new_row(old row)`: its new row, or
+    None if it is gone. (Formulas inside a rule are not rewritten.)"""
+    for dv in list(ws.data_validations.dataValidation):
+        ranges = _moved(dv.sqref, new_row)
+        if ranges:
+            dv.sqref = MultiCellRange(" ".join(ranges))
+        else:
+            ws.data_validations.dataValidation.remove(dv)
+    if not ws.conditional_formatting:
+        return
+    from openpyxl.formatting.formatting import ConditionalFormattingList
+    old = [(cf.sqref, list(cf.rules)) for cf in ws.conditional_formatting]
+    ws.conditional_formatting = ConditionalFormattingList()
+    for sqref, rules in old:
+        ranges = _moved(sqref, new_row)
+        for rule in rules if ranges else ():
+            ws.conditional_formatting.add(" ".join(ranges), rule)
 
 
 def row_map(inserts: Iterable[Tuple[int, int]], last_row: int) -> Dict[int, int]:

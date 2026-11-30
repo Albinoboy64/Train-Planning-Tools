@@ -271,6 +271,46 @@ def test_a_cancelled_trains_times_keep_their_format(tmp_path):
     assert cell.value == datetime.time(11, 11)
 
 
+def test_data_validations_and_conditional_formats_follow_their_rows(tmp_path):
+    """LOW-11: rows put in (a cancelled train put back, other operators' trains added) move the data validations and
+    conditional formats below them, as Excel would; a range spanning the new rows widens."""
+    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from cwn_compare.sheetrows import insert_rows
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    dv = DataValidation(type="list", formula1='"7,8"')
+    dv.add("D5:D10")
+    ws.add_data_validation(dv)
+    rule = CellIsRule(operator="equal", formula=['"X"'], fill=PatternFill("solid", fgColor="FFFF00"))
+    ws.conditional_formatting.add("A3:A4 A8:A9", rule)
+    insert_rows(ws, 6, 2)
+    assert str(dv.sqref) == "D5:D12"
+    assert [str(cf.sqref) for cf in ws.conditional_formatting] == ["A3:A4 A10:A11"]
+
+    d = str(tmp_path)
+    o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
+    make(o_p, BTN_ORIG, VIC_ORIG)
+    u = [list(r) for r in BTN_ORIG]
+    del u[3:5]                          # 1N04CT cancelled -> put back above 2U08BT
+    make(u_p, u, VIC_ORIG)
+    wb = openpyxl.load_workbook(u_p)
+    ws = wb["BTN"]
+    row = next(r[0].row for r in ws.iter_rows(min_row=3) if r[0].value == "1W07BT")
+    dv = DataValidation(type="list", formula1='"6,7"')
+    dv.add(f"D{row}")
+    ws.add_data_validation(dv)
+    ws.conditional_formatting.add(f"C{row}", CellIsRule(operator="equal", formula=['"07.09"'],
+                                                        fill=PatternFill("solid", fgColor="FFFF00")))
+    wb.save(u_p)
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="ranges"))
+    out = openpyxl.load_workbook(res["cwn"])["BTN"]
+    now = next(r[0].row for r in out.iter_rows(min_row=3) if r[0].value == "1W07BT")
+    assert now != row                                             # the train moved down
+    assert [str(v.sqref) for v in out.data_validations.dataValidation] == [f"D{now}"]
+    assert [str(cf.sqref) for cf in out.conditional_formatting] == [f"C{now}"]
+
+
 def test_hyperlinks_follow_inserted_rows(tmp_path):
     d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")

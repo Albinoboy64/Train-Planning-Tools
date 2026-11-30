@@ -402,6 +402,12 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
         m = re.match(r"^([A-Z]+\d+):([A-Z]+)\d+$", ws.auto_filter.ref)
         if m:
             ws.auto_filter.ref = f"{m.group(1)}:{m.group(2)}{max(t - 1, hr)}"
+    from .sheetrows import move_ranges
+    tail = t - 1 - max_row                     # rows below the data move by as many rows as were added or dropped
+
+    def new_row(r: int) -> Optional[int]:
+        return r if r <= hr else row_map[r] if r in row_map else r + tail
+    move_ranges(ws, new_row)                   # data validations and conditional formats follow (LOW-11)
     return row_map
 
 
