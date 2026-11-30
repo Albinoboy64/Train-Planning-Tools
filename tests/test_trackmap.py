@@ -1384,3 +1384,30 @@ def test_the_window_asks_before_reading_older_maps_again(world, monkeypatch):
         win._close()
     finally:
         root.destroy()
+
+
+def test_a_book_titles_its_pages_with_its_own_name():
+    """LOW-145: a page's title is its largest 'Name N' label of 10 pt or more; failing that, a 'Name N' label of any
+    size naming the book itself (the first word of its PDF's name): the Wessex book's titles are about 9 pt, the size
+    of its place names, so 'Ashford WS 1' or 'Panel 10' (9 pt in the Kent book) must not become a title."""
+    from rstools.trackmap.pdfmap import page_title
+    wessex = [("WATERLOO", 9.0), ("Wessex 73", 9.6), ("Up Siding 2", 4.1)]
+    assert page_title(wessex, r"C:\maps\Wessex Track Diagrams - November 2020.pdf") == "Wessex 73"
+    assert page_title(wessex, "Track book.pdf") == ""              # another name: the 10 pt rule only
+    kent = [("Kent 6 & 27", 12.0), ("Ashford WS 1", 9.0), ("Panel 10", 9.0)]
+    assert page_title(kent, "Kent Track Diagrams November 2024.pdf") == ""
+    assert page_title([("Kent 5", 12.0), ("Sussex 9", 14.0), ("Kent 7", 9.0)], "Kent.pdf") == "Sussex 9"
+
+
+def test_a_map_kept_before_titles_by_name_gets_them_when_read(tmp_path):
+    import gzip
+    import json
+    from rstools.trackmap.pdfmap import load_map, store_dir
+    os.makedirs(store_dir(), exist_ok=True)
+    page = {"index": 0, "width": 800, "height": 600, "title": "", "tracks": [], "codes": {},
+            "labels": [{"text": "Wessex 12", "x": 40, "y": 20, "size": 8.9},
+                       {"text": "Up Siding 3", "x": 300, "y": 200, "size": 8.9}]}
+    with open(os.path.join(store_dir(), "wessex.json.gz"), "wb") as fh:
+        fh.write(gzip.compress(json.dumps({"source": "Wessex Track Diagrams.pdf", "format": 3,
+                                           "pages": [page]}).encode()))
+    assert load_map("wessex")[0].title == "Wessex 12"

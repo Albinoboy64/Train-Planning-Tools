@@ -477,8 +477,7 @@ def read_page_layout(pdf_path: str, index: int) -> dict:
                     lb["text"] = "Plat " + lb["text"]
     finally:
         pdf.close()
-    title = next((lb["text"] for lb in sorted(labels, key=lambda lb: -lb["size"])      # 'Sussex 25'
-                  if re.fullmatch(r"[A-Za-z][A-Za-z ]*\s\d+[A-Za-z]?", lb["text"]) and lb["size"] >= 10), "")
+    title = page_title([(lb["text"], lb["size"]) for lb in labels], pdf_path)          # 'Sussex 25'
     codes: Dict[str, Point] = {}
     for lb in labels:                          # '54299 : MORGATEGN' (STANOX : TIPLOC) in the strip-diagram books
         for code in re.findall(r"\b\d{5}\s*:\s*([A-Z][A-Z0-9]{2,8})\b", lb["text"]):
@@ -932,6 +931,9 @@ def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
         limits.check_size(path, "PDF_MAX_BYTES", "track map")
         data = _read_capped(path)
         pages = [page_from_dict(p) for p in data.get("pages", [])]
+        for page in pages:                     # kept before the book's own titles were looked for (LOW-145)
+            if not page.title:
+                page.title = page_title([(lb.text, lb.size) for lb in page.labels], str(data.get("source") or ""))
         info = (int(data.get("format") or 1), str(data.get("path") or ""))
     except (OSError, ValueError, EOFError) as exc:
         raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")
@@ -984,6 +986,22 @@ def tidy_tracks(tracks: List[Track], join: float = 4.0) -> List[Track]:
                 continue
         out.append(t)
     return out
+
+
+_TITLE = re.compile(r"[A-Za-z][A-Za-z ]*\s\d+[A-Za-z]?")
+
+
+def page_title(labels: Sequence[Tuple[str, float]], source: str = "") -> str:
+    """A page's title ('Sussex 25'): its largest 'Name N' label of 10 pt or more; else (LOW-145) a label of any size
+    naming the book itself, the first word of its PDF's file name ('Wessex 73' in the Wessex book, whose titles are
+    about 9 pt, the size of its place names: a size alone cannot tell them apart)."""
+    ordered = sorted(labels, key=lambda lb: -lb[1])
+    found = next((text for text, size in ordered if _TITLE.fullmatch(text) and size >= 10), "")
+    words = re.findall(r"[A-Za-z]+", os.path.splitext(os.path.basename(source))[0])
+    if found or not words or len(words[0]) < 3:
+        return found
+    own = re.compile(re.escape(words[0]) + r"\s+\d+[A-Za-z]?", re.I)
+    return next((text for text, _size in ordered if own.fullmatch(text)), "")
 
 
 def page_from_dict(p: dict) -> MapPage:
