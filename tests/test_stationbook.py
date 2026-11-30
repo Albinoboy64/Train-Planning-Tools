@@ -268,8 +268,11 @@ def test_book_operator_chooses_trains_by_depot(tmp_path, monkeypatch):
     ids, header, title, warnings = heads("SNGX")
     assert ids == ["1A02XX"] and header.startswith("GTR(SNGX)") and "Southern and Gatwick Express" in header
     assert title == "Alpha (SNGX) MO" and any("left out of the SNGX book" in w and "1F06XX" in w for w in warnings)
-    ids, header, title, _w = heads("TLGN")
+    assert any("1 train at Alpha is worked by TLGN unit diagrams" in w and "1C04XX" in w for w in warnings)
+    ids, header, title, warnings = heads("TLGN")
     assert ids == ["1C04XX"] and header.startswith("GTR(TLGN)") and title == "Alpha (TLGN) MO"
+    assert any("worked by SNGX unit diagrams" in w and "1A02XX" in w and "Choose SNGX or All GTR" in w
+               for w in warnings)
     ids, header, _t, warnings = heads("GTR")
     assert set(ids) == {"1A02XX", "1C04XX", "2E05XX", "1F06XX"} and header.startswith("GTR ")
     assert not any("left out" in w for w in warnings)
@@ -357,3 +360,20 @@ def test_diagram_ids_that_name_their_depot_keep_the_coupled_formation(tmp_path):
     b = SB.Builder(SB.read_plan(x), {"AAA"}, "Alpha", cars={"377/4": 4, "377/3": 4, "171/8": 3})
     rows = {r.cells[1].split("\n")[0]: r.cells for r in b.build(0)}
     assert rows["1A02XX"][1] == "1A02XX\n(377/4)\n(377/4)"
+
+
+def test_a_book_for_the_other_gtr_operator_says_whose_trains_are_there(tmp_path, monkeypatch):
+    """A TLGN book made from an XML of SNGX's trains has no rows, and says the trains there are SNGX's and which
+    choice has them, instead of saying that no train departs."""
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", d)
+    x = os.path.join(d, "plan.xml")
+    write_xml(x)
+    text = Path(x).read_text(encoding="utf-8").replace('<depot id="XX"/><res', '<depot id="BI"/><res')
+    Path(x).write_text(text, encoding="utf-8")                   # every diagram at an SNGX depot
+    _p, warnings, summary = SB.make_book(x, "Alpha", d, day_types=["MO"], book_operator="TLGN")
+    assert summary.startswith("0 departure rows")
+    assert any("worked by SNGX unit diagrams, so they are left out of the TLGN book" in w for w in warnings), warnings
+    assert "No TLGN train departs Alpha in this XML." in warnings
+    _p, warnings, summary = SB.make_book(x, "Alpha", d, day_types=["MO"], book_operator="SNGX")
+    assert not summary.startswith("0 ") and not any("unit diagrams, so" in w for w in warnings)

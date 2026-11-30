@@ -745,8 +745,12 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         return group in ("", "GTR") or group in groups.get(t.id, ())
 
     builder.keep = keep
-    unknown = sorted({t.id for vs in plan.trains.values() for t in vs if not t.operator and t.id not in groups
-                      and any(c.loc in tips and c.stops for c in t.calls[:-1])}) if group in ("TLGN", "SNGX") else []
+    here = [t for vs in plan.trains.values() for t in vs                # the book's own trains leaving the station
+            if not t.operator and any(c.loc in tips and c.stops for c in t.calls[:-1])]
+    unknown = sorted({t.id for t in here if t.id not in groups}) if group in ("TLGN", "SNGX") else []
+    # the other GTR operator's trains there (an SNGX XML read for a TLGN book, say): said, not left out silently
+    other = {"TLGN": "SNGX", "SNGX": "TLGN"}.get(group, "")
+    theirs = sorted({t.id for t in here if groups.get(t.id) == {other}}) if other else []
     sheets, warnings, total = [], list(read_notes), 0
     missing_days: Set[int] = set()
     for n, (dt, days) in enumerate(day_groups):
@@ -772,9 +776,14 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         warnings.append("The XML has no unit diagrams for " + ", ".join(DAY_NAMES[d] for d in sorted(missing_days))
                         + ", so the stock and inward workings are missing on those days. Export the XML with the "
                           "unit diagrams for every day.")
+    if theirs:
+        warnings.append(f"{plural(len(theirs), 'train')} at {station.strip()} {agree(len(theirs), 'is', 'are')} "
+                        f"worked by {other} unit diagrams, so {agree(len(theirs), 'it is', 'they are')} left out of "
+                        f"the {group} book (e.g. " + ", ".join(theirs[:5]) + f"). Choose {other} or All GTR to "
+                        "include them.")
     if not total:
-        warnings.append(f"No train departs {station}" + (f" from platform(s) {platforms}" if plats else "")
-                        + " in this XML.")
+        warnings.append(f"No {group + ' ' if theirs else ''}train departs {station}"
+                        + (f" from platform(s) {platforms}" if plats else "") + " in this XML.")
     header = (f"{operator.strip() + ' ' if operator.strip() else ''}{timetable + ' ' if timetable else ''}"
               f"Station Working Book - {station.strip()}" + (f" ({services.strip()})" if services.strip() else ""))
     folder = output_folder(out_dir)
