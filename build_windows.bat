@@ -150,6 +150,26 @@ if not errorlevel 1 (
     echo The built exe accepted --acwn with --highlight-only.
     goto :failed
 )
+REM TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
+copy /y packaging\TrainPlanningTools-cli.cmd dist\ >nul || goto :failed
+call dist\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only > smoke\cli.txt 2>&1
+if not errorlevel 2 (
+    echo TrainPlanningTools-cli.cmd did not give exit code 2 for a wrong command.
+    goto :failed
+)
+findstr /c:"cannot be used together" smoke\cli.txt >nul || (
+    echo TrainPlanningTools-cli.cmd did not pass on the exe's error.
+    goto :failed
+)
+if exist smoke\berth_blank_cli.xlsx del smoke\berth_blank_cli.xlsx
+call dist\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli > smoke\cli.txt 2>&1 || (
+    echo TrainPlanningTools-cli.cmd could not make a blank chart.
+    goto :failed
+)
+findstr /c:"Saved:" smoke\cli.txt >nul || (
+    echo TrainPlanningTools-cli.cmd did not pass on what the exe printed.
+    goto :failed
+)
 for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml) do if not exist smoke\%%f.xlsx (
     echo The built exe did not produce smoke\%%f.xlsx.
     goto :failed

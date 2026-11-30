@@ -333,12 +333,21 @@ jobs:
           if ((Get-ChildItem smoke\books -Filter *.xlsx).Count -ne 4) { throw "exe did not make four station books at once" }
           $p = Run-Exe @('--original','smoke\a.xlsx','--updated','smoke\b.xlsx','--acwn','--highlight-only') -MayFail
           if ($p.ExitCode -eq 0) { throw "exe accepted --acwn with --highlight-only" }
+          # TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
+          Copy-Item packaging\TrainPlanningTools-cli.cmd dist\
+          $out = cmd /c "dist\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only 2>&1" | Out-String
+          if ($LASTEXITCODE -ne 2) { throw "TrainPlanningTools-cli.cmd gave exit code $LASTEXITCODE for a wrong command, not 2" }
+          if ($out -notmatch 'cannot be used together') { throw "TrainPlanningTools-cli.cmd did not pass on the exe's error: $out" }
+          $out = cmd /c "dist\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli 2>&1" | Out-String
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path smoke\berth_blank_cli.xlsx)) { throw "TrainPlanningTools-cli.cmd did not make a blank chart: $out" }
+          if ($out -notmatch 'Saved:') { throw "TrainPlanningTools-cli.cmd did not pass on what the exe printed: $out" }
 
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item dist\TrainPlanningTools.exe package\
+          Copy-Item packaging\TrainPlanningTools-cli.cmd package\
           Copy-Item README.md package\README.md
           Copy-Item LICENSE package\LICENSE.txt
           Compress-Archive -Path package\* -DestinationPath TrainPlanningTools-portable.zip -Force
@@ -432,7 +441,7 @@ jobs:
                    "against Network Rail timetables, train prints and Attune train lists, and the Section 4 "
                    "possession check) and a Live View to browse any comparison train by train. No installation or "
                    "admin rights needed.\n\nDownload **TrainPlanningTools.exe** (or the zip, which also "
-                   "contains the README) and double-click it. Already have 3.11.1 or later? Use Help > Check "
+                   "contains the README and TrainPlanningTools-cli.cmd for the command line) and double-click it. Already have 3.11.1 or later? Use Help > Check "
                    "for updates. Copies of 3.11.0 or earlier cannot update themselves to this repository: "
                    "download the exe once by hand and replace the old one (settings are kept).")
           import hashlib

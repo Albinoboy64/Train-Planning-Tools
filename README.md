@@ -191,7 +191,6 @@ In the app: *Help > User guide > Live View > Track map view*.
 Still open after the code audit (complete in 3.42.39):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
-* **The command line from a Command Prompt**: `TrainPlanningTools.exe` is a windowed program, so a Command Prompt does not wait for it or show what it prints. Use `start /wait` and send its output to a file, as the *Command line* section shows. A console version of the exe would remove the need.
 * **For developers**: on Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
 
 ## Licence
@@ -317,14 +316,14 @@ Option combinations that would be ignored are refused before any file is read (f
 
 **Exit codes:** `0` the run finished; `1` the run failed, with an `ERROR:` line saying why (an error the app did not expect is also saved to `error.log` in `TrainPlanningTools-data`, and the line says so); `2` the command was given wrongly (an unknown option, options that do not go together, a missing input file or folder, a `--colour` that is not a colour, an `--out` folder that does not exist or is on a network drive), with a usage line and `error:` on the error output, before any file is read.
 
-**Running the exe from a script or a command prompt:** `TrainPlanningTools.exe` is a windowed app with no console of its own, so what it prints is not shown in the command prompt, and a command typed at the prompt does not wait for it (`%ERRORLEVEL%` is not its exit code). Start it with `start /wait` and send what it prints to a file:
+**Running the exe from a Command Prompt or a script:** `TrainPlanningTools.exe` is a windowed app, so a command typed at a Command Prompt does not wait for it. Use **`TrainPlanningTools-cli.cmd`** (in the portable zip, beside the exe) in its place: it takes the same options, shows what the exe prints as it runs, waits for it and returns its exit code.
 
 ```
-start /wait "" TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --out C:\Planning > run.txt 2>&1
+TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --out C:\Planning
 echo %ERRORLEVEL%
 ```
 
-In PowerShell: `$p = Start-Process TrainPlanningTools.exe -ArgumentList 'statspack','--xml','PLAN.xml','--trent','VL29.docx' -Wait -PassThru -RedirectStandardOutput run.txt -RedirectStandardError err.txt; $p.ExitCode`. The summary, `WARNING:` and `ERROR:` lines are then in `run.txt` (usage errors and `--help` on the error output: `err.txt`, or `run.txt` with `2>&1`). Inside a `.bat` script, a windowed app is waited for even without `start /wait`.
+Using the exe on its own, without the zip? `TrainPlanningTools-cli.cmd` is three lines: `@echo off`, then `"%~dp0TrainPlanningTools.exe" %*`, then `exit /b %ERRORLEVEL%`; save them as a `.cmd` file beside the exe. Or start the exe with `start /wait "" TrainPlanningTools.exe ...`: what it prints shows in the Command Prompt, and `%ERRORLEVEL%` is its exit code. Inside a `.bat` script the exe is waited for without either. Output can still be sent to a file (`> run.txt 2>&1`). In PowerShell: `$p = Start-Process TrainPlanningTools.exe -ArgumentList 'statspack','--xml','PLAN.xml','--trent','VL29.docx' -Wait -NoNewWindow -PassThru; $p.ExitCode`. Usage errors and `--help` go to the error output.
 
 ## For developers
 

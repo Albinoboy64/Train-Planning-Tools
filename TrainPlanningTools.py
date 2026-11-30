@@ -45,7 +45,9 @@ import argparse
 import os
 import sys
 
-# A windowed (no console) build has no stdout/stderr - avoid crashes on print().
+# A windowed (no console) build has no stdout/stderr - avoid crashes on print(). A command shows them in the
+# console it was started from instead (main, rstools.console).
+_NO_STDOUT, _NO_STDERR = sys.stdout is None, sys.stderr is None
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
 if sys.stderr is None:
@@ -946,6 +948,8 @@ def main(argv):
     """Open the window (no arguments), run a subcommand, or compare two CWNs (arguments starting with --)."""
     if argv:
         close_splash()                 # a command: no picture while it runs (the window closes it when shown)
+        from rstools.console import attach
+        attach(_NO_STDOUT, _NO_STDERR)   # what it prints shows in the Command Prompt that started it
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
