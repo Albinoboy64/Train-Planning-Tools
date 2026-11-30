@@ -359,7 +359,7 @@ def plan_trains(trains: Sequence[AttuneTrain], path: str):
     from collections import Counter, defaultdict
     from rstools.days import days_of_code
     from rstools.fsutil import clean_cell
-    from rstools.stationbook import Call, Plan, Train, _unroll
+    from rstools.stationbook import Call, Plan, Train, _unroll_calls
 
     def _txt(text: str) -> str:
         return " ".join(str(clean_cell(text or "")).split())
@@ -398,7 +398,7 @@ def plan_trains(trains: Sequence[AttuneTrain], path: str):
                 locations.setdefault(_txt(r.tiploc), _txt(r.name))
         if not raw:
             continue
-        times = _unroll([x for rw in raw for x in rw[1:5]])
+        times = _unroll_calls([x for rw in raw for x in rw[1:5]])
         for i, rw in enumerate(raw):
             arr, arr_pub, dep, dep_pub = times[4 * i:4 * i + 4]
             if i == len(raw) - 1:

@@ -124,6 +124,13 @@ def _unroll(values: List[Optional[int]]) -> List[Optional[int]]:
     return unroll(values)
 
 
+def _unroll_calls(values: List[Optional[int]]) -> List[Optional[int]]:
+    """Calls' times in fours (arr, arr_pub, dep, dep_pub): only the working times move the day (rstools.clock
+    .unroll_calls; a public time before midnight for a train just after it no longer moved the rest a day on)."""
+    from rstools.clock import unroll_calls
+    return unroll_calls(values)
+
+
 def read_plan(path: str) -> Plan:
     """Trains, unit diagrams and location names from an Attune diagram XML (or the trains of a VPT export)."""
     if path.lower().endswith(".vpt"):
@@ -240,7 +247,7 @@ def _calls(legs: List[dict]) -> List[Call]:
     last = legs[-1]
     raw.append([last.get("dest", ""), _secs(last.get("arr")), _secs(last.get("arrPub")), None, None,
                 last.get("arrPlat") or "", last.get("arrStopType", "")])
-    times = _unroll([t for r in raw for t in r[1:5]])
+    times = _unroll_calls([t for r in raw for t in r[1:5]])
     out = []
     for i, r in enumerate(raw):
         arr, arr_pub, dep, dep_pub = times[4 * i:4 * i + 4]
@@ -538,14 +545,8 @@ class Builder:
 def day_diagrams(diagrams: List[Diagram], day: int) -> List[Diagram]:
     """The unit diagrams running on `day`; where the XML has the LTP and the STP version of a diagram for the
     day, the STP one only (as Attune works it)."""
-    best: Dict[str, Diagram] = {}
-    for d in diagrams:
-        if day not in d.days:
-            continue
-        old = best.get(d.key)
-        if old is None or plan_rank(d.plan) > plan_rank(old.plan):
-            best[d.key] = d
-    return list(best.values())
+    from rstools.statspack.model import on_day
+    return on_day(diagrams, day)[0]
 
 
 def _covers(m: Move, train: Train, call_index: int) -> bool:

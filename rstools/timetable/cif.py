@@ -85,7 +85,7 @@ def read_plan(path: str):
 
 
 def _read_records(path: str, head: str, lines):
-    from rstools.stationbook import Call, Plan, Train, _unroll
+    from rstools.stationbook import Call, Plan, Train, _unroll_calls
     name = os.path.basename(path)
     start, end = _hd_date(head[48:54]), _hd_date(head[54:60])
     locations: Dict[str, str] = {}
@@ -99,7 +99,7 @@ def _read_records(path: str, head: str, lines):
     def finish():
         nonlocal cur, collapsed
         if cur is not None and raw:
-            times = _unroll([t for r in raw for t in r[1:5]])
+            times = _unroll_calls([t for r in raw for t in r[1:5]])
             for i, r in enumerate(raw):
                 arr, arr_pub, dep, dep_pub = times[4 * i:4 * i + 4]
                 cur.calls.append(Call(r[0], arr, arr_pub, dep, dep_pub, r[5], r[6], r[7]))

@@ -24,6 +24,23 @@ def plan_rank(plan: str) -> int:
     return PLAN_PRIORITY.get((plan or "").strip().upper(), 0)
 
 
+def on_day(items, day: int):
+    """(the items running on `day`, the keys of those with more than one version that day): where the LTP and the
+    STP (or draft) version of a diagram both run, the stronger plan's only (plan_rank), the first of equals. Every
+    reader of unit diagrams picks them this way: the stats pack and the station book (IMP-04)."""
+    best: Dict[str, object] = {}
+    replaced = set()
+    for d in items:
+        if day not in d.days:
+            continue
+        old = best.get(d.key)
+        if old is not None:
+            replaced.add(d.key)
+        if old is None or plan_rank(d.plan) > plan_rank(old.plan):      # type: ignore[attr-defined]
+            best[d.key] = d
+    return list(best.values()), replaced
+
+
 def operator_of(depot: str, fleet_operator: str = "") -> str:
     """Operator by depot (SNGX: BI, SU, SL; TLGN: HE, TB); for any other depot, the operator of
     the stock in the fleet table, else 'Other'."""
@@ -158,16 +175,8 @@ class DayModel:
 def _pick_diagrams(trent: TrentData, day: int) -> Tuple[List[TrentDiagram], List[str]]:
     """Diagrams running on `day`; where LTP and STP/draft versions of the same diagram both
     run, the STP (or draft) version is used."""
-    best: Dict[str, TrentDiagram] = {}
-    replaced = set()
-    for d in trent.diagrams:
-        if day not in d.days:
-            continue
-        old = best.get(d.key)
-        if old is not None:
-            replaced.add(d.key)
-        if old is None or plan_rank(d.plan) > plan_rank(old.plan):
-            best[d.key] = d
+    picked, replaced = on_day(trent.diagrams, day)
+    best: Dict[str, TrentDiagram] = {d.key: d for d in picked}
     notes = [f"{plural(len(replaced), 'diagram')} {agree(len(replaced), 'has', 'have')} more than one version on "
              "this day; the STP (or draft) version "
              f"was used (e.g. {', '.join(sorted(replaced)[:8])})."] if replaced else []

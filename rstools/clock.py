@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 DAY_SECONDS = 86400
 HALF = "½"                                   # a half minute in HHMM text ('0634½')
@@ -127,19 +127,30 @@ def hhmm(minutes: Optional[int], sep: str = "") -> str:
     return "" if minutes is None else clock(int(minutes) * 60, sep)
 
 
-def unroll(values: List[Optional[int]]) -> List[Optional[int]]:
+def unroll(values: List[Optional[int]], public: Optional[Callable[[int], bool]] = None) -> List[Optional[int]]:
     """Seconds after midnight in running order, continued past 24:00 so they always increase (a time more than six
-    hours before the one before it is the next day's). Missing times stay None."""
+    hours before the one before it is the next day's). Missing times stay None. `public(i)`: value i is a public
+    time, put on the right day but never moving the day on itself (a public 23:59 for a train working at 00:00:30
+    leaves the rest of the train after midnight)."""
     out: List[Optional[int]] = []
     base, last = 0, None
-    for v in values:
+    for i, v in enumerate(values):
         if v is None:
             out.append(None)
             continue
         v += base
+        shown = public is not None and public(i)
         while last is not None and v < last - 6 * 3600:
             v += DAY_SECONDS
-            base += DAY_SECONDS
+            if not shown:
+                base += DAY_SECONDS
         out.append(v)
-        last = v
+        if not shown:
+            last = v
     return out
+
+
+def unroll_calls(values: List[Optional[int]]) -> List[Optional[int]]:
+    """unroll for times in fours, each call's or leg's working time, public time, working time, public time (arr,
+    arr_pub, dep, dep_pub, or dep, dep_pub, arr, arr_pub): only the working times move the day (IMP-04)."""
+    return unroll(values, lambda i: i % 2 == 1)
