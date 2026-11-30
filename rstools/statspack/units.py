@@ -180,8 +180,6 @@ class DayDiagram:
     cets: int
     fuels: int
     fuel_times: List[int] = field(default_factory=list)   # minutes after the day's midnight of each FUEL
-    next_key: str = ""          # TLGN print: 'Forms (Next Day)' diagram
-    prev_key: str = ""          # ...and 'Off (Previous Day)'
     standing: bool = False      # no train moves: the unit stands (berths) all day
     passenger: bool = False     # works at least one passenger train (class 1, 2 or 9)
     running_min: Optional[int] = None    # minutes the unit spends moving (None: not known, taken as running)
@@ -292,8 +290,6 @@ def day_diagrams(trent: TrentData, day: int) -> List[DayDiagram]:
         heads = [r.headcode for r in rows if r.headcode]
         out.append(DayDiagram(day, td.key, td.fleet, first.loc, first.dep or 0, rows[-1].loc, last_time,
                               acts.get("WASH", 0), acts.get("CET", 0), acts.get("FUEL", 0), fuel_times,
-                              f"{td.depot}{td.next_num}" if td.next_num else "",
-                              f"{td.depot}{td.prev_num}" if td.prev_num else "",
                               standing=not heads, passenger=any(h[:1] in ("1", "2", "9") for h in heads),
                               running_min=running, stops=stops, done=done))
     return sorted(out, key=lambda d: (d.fleet, d.key))
@@ -423,21 +419,6 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
                         f"{agree(len(unresolved), 'forms', 'form')} a diagram another unit already "
                         f"forms (e.g. {', '.join(unresolved[:6])}) - the unit from the nearer day was followed; "
                         "check the plan.")
-    # the TLGN print names the diagram the units form the next day ('Forms (Next Day) 316')
-    trent_links = 0
-    for d in days:
-        d2 = (d + 1) % 7
-        if d2 not in order or order[d2] <= order[d]:
-            continue
-        pairs = [(x.key, x.next_key) for x in per_day[d] if x.next_key]
-        pairs += [(y.prev_key, y.key) for y in per_day[d2] if y.prev_key]
-        for a, b in pairs:
-            source, target = (d, a), (d2, b)
-            if source in node and target in node and source not in succ and target not in pred:
-                succ[source] = (target, "TRENT")
-                pred.add(target)
-                covered.add(d)
-                trent_links += 1
     if missing:
         warnings.append(f"{plural(len(missing), 'next-day working')} in the XML "
                         f"{agree(len(missing), 'points', 'point')} to a diagram that is not in the TRENT "
@@ -513,12 +494,12 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
                         f"the same one as another unit (e.g. {eg}): they are not followed further - see the "
                         "Next-Day Checks tab.")
     lacking = [DAY_NAMES[d] for d in days[:-1] if d not in covered]
-    if lacking and not trent_links and not (attune is not None and attune.path):
+    if lacking and not (attune is not None and attune.path):
         warnings.append(f"{plural(inferred, 'link')} {agree(inferred, 'was', 'were')} inferred: without an XML, "
                         "units are followed by matching where "
                         "they stabled to where a diagram starts, where only one diagram can be formed (marked "
                         "'inferred'). Add the Attune XML for exact next-day workings.")
-    elif lacking and not trent_links:
+    elif lacking:
         warnings.append("The XML has no unit diagrams for " + ", ".join(lacking) + ", so units on those days were "
                         "followed by matching where they stabled to where a diagram starts, where only one diagram "
                         "can be formed (marked 'inferred'). Use an Attune export covering every day for exact "

@@ -641,16 +641,13 @@ def write_tlgn(folder):
     return a, b
 
 
-def test_tlgn_print_and_unit_reports():
+def test_tlgn_print_is_refused():
+    """A VehicleLayout23 / TLGN print is recognised, not read (IMP-20), and refused by name."""
     from rstools.statspack.trent import parse_vehicle_layout
     with tempfile.TemporaryDirectory() as d:
         a, b = write_tlgn(d)
         t = parse_vehicle_layout(a)
-        (dg,) = t.diagrams
-        assert dg.key == "HE303" and dg.next_num == "316" and dg.fleet == "379/0"
-        assert [r.headcode for r in dg.rows if r.headcode] == ["5T01", "1T02", "1T17"]
-        assert [r.miles for r in dg.rows if r.headcode] == [2.0, 10.0, 10.0]     # running miles -> per move
-        assert dg.rows[-1].loc == "HRNSYMD" and dg.rows[1].loc == "KNGX"          # names as TIPLOCs (name table)
+        assert t.layout == "VL23" and t.diagrams == [] and t.warnings == []
         try:                                     # the app takes VehicleLayout29 prints only
             load_plan(PlanInputs("", f"{a} ; {b}"), xml_optional=True)
             raise AssertionError("a VehicleLayout23 / TLGN print is refused")
@@ -659,12 +656,11 @@ def test_tlgn_print_and_unit_reports():
 
 
 def test_tlgn_headcodes_and_names_match_the_xml():
-    from rstools.statspack.model import _short_index, _tiplocs
+    from rstools.statspack.model import _tiplocs
     from rstools.statspack.attune import AttuneData
     x = AttuneData(path="x", plan="", start="", end="", locations={"KNGX": "London Kings Cross",
                    "HRNSYMD": "Hornsey E.M.U.D."}, trains={"1T02GR": [], "1T17GR": []}, diagram_days=set(),
                    warnings=[])
-    assert _short_index(x)["1T02"] == ["1T02GR"]
     assert _tiplocs(x, "London Kings Cross") == {"KNGX"} and _tiplocs(x, "Hornsey EMUD") == "Hornsey EMUD"
     assert _tiplocs(x, "hornsey e.m.u.d.") == {"HRNSYMD"} and _tiplocs(x, "KNGX") == "KNGX"
 
@@ -771,9 +767,9 @@ def test_withdrawn_313_455_removed_once():
         assert sorted(json.loads(Path(os.path.join(d, "fleet_withdrawn.json")).read_text())) == ["313", "455"]
 
 
-def test_vl11_vl05_and_merged_layouts():
-    """VehicleLayout11 / 05 (short names) are read like VL29, names become TIPLOCs, and a VL23 print's next-day
-    links fill in a VL29 print of the same diagrams."""
+def test_vl11_vl05_refused_and_vl29_prints_merged():
+    """VehicleLayout11 / 05 prints are recognised, not read (IMP-20), and refused by name; several VL29 prints go in
+    one box, a diagram in two of them read once."""
     from rstools.statspack.engine import _read_trents
     t = "\t" * 7
     vl11 = ["\t" * 7 + "DIAGRAM :\tBI1\tSO\tFleet\t387/3", "\t\t\tStart Date : 19/12/2026\tEnd Date : 15/05/2027",
@@ -796,48 +792,44 @@ def test_vl11_vl05_and_merged_layouts():
         write_docx(a, vl11)
         write_docx(b, vl05)
         x, y = parse_vehicle_layout(a), parse_vehicle_layout(b)
-        assert (x.layout, y.layout) == ("VL11", "VL05")
-        (dx,), (dy,) = x.diagrams, y.diagrams
-        assert (dx.key, dx.days_code, dx.start, dx.end, dx.total) == ("BI1", "SO", "19/12/2026", "15/05/2027", 60.59)
-        assert [r.loc for r in dx.rows] == ["BRHM", "HYWRDSH", "HYWRDSH", "VICTRIC"]     # short names as TIPLOCs
-        assert [r.miles for r in dx.rows if r.headcode] == [22.29, 38.30]                 # VL11: miles per move
-        assert dy.rows[2].positions == ["10", "1", "21"] and dy.rows[0].miles is None    # VL05: no miles
-        assert any("VehicleLayout05" in w for w in y.warnings)
+        assert (x.layout, y.layout) == ("VL11", "VL05") and x.diagrams == y.diagrams == []
         # several VL29 prints go in one box (a diagram in two of them is read once); other layouts are refused
         v29 = os.path.join(d, "v29.docx")
         write_docx(v29, plan_lines())
         p29 = parse_vehicle_layout(v29)
         both = _read_trents([v29, v29], lambda m: None)
         assert both.layout == "VL29" and len(both.diagrams) == len(p29.diagrams)
-        for other in (a, b):
+        for other, name in ((a, "VehicleLayout11"), (b, "VehicleLayout05")):
             try:
                 _read_trents([v29, other], lambda m: None)
                 raise AssertionError("only VehicleLayout29 prints are used")
             except TrentFormatError as exc:
-                assert "VehicleLayout29" in str(exc)
+                assert f"is a TRENT {name} print" in str(exc) and "VehicleLayout29" in str(exc)
 
 
 
 def test_stp_inferred_week_names_and_new_locations():
-    """VL23 / 11 / 05 print no LTP / STP: a diagram for a week or less is taken as STP, a print of only
-    such diagrams is named by its railway week, and the week 37 names are known."""
+    """A diagram printed with no LTP / STP: one for a week or less is taken as STP, a print of only such diagrams is
+    named by its railway week; the week 37 places have names when there is no XML."""
     from rstools.statspack.engine import timetable
-    t = "\t" * 7
-    lines = ["\t" * 6 + "Diagram  :\tBI\t1\tTO\t387/3", "\t\t\tRuns from:\t15/12/2026 until 15/12/2026",
-             t + "Ednbg\t\t04+20\xa0\t5H92\t\t1(1)",
-             t + "Pole\t06.09\xa0\t\t\tSTABLD\t",
-             t + "MILES  : (LD)\t0.00\t(ETY)\t22.29\t(TOT)\t22.29",
-             "\t" * 6 + "Diagram  :\tBI\t2\tSX\t387/3", "\t\t\tRuns from:\t14/12/2026 until 14/05/2027",
-             t + "NPoleTbSd\t\t04+20\xa0\t5H93\t\t2(1)",
-             t + "North PoB\t06.09\xa0\t\t\tSTABLD\t",
-             t + "MILES  : (LD)\t0.00\t(ETY)\t1.00\t(TOT)\t1.00"]
+    from rstools.statspack.trent import name_table
+    no_plan = "     {dep} {num:<4}{days:<7}FROM - {frm}   UNTIL - {until}" + " " * 32 + "FLEET   :387/3"
+    lines = ([no_plan.format(dep="BI", num=1, days="TO", frm="15/12/2026", until="15/12/2026"), "", "", COLS, "",
+              move("EDNB", "", "1", "", "04+20", "5H92BI", "1(1)", 22.29, 22.29),
+              act("POLGATE", "1", "06.09", "STABLD"),
+              "", "", "   Mileage:  (Loaded)  0.00   (Empty)   22.29   (Total)  22.29", "", ""]
+             + [no_plan.format(dep="BI", num=2, days="SX", frm="14/12/2026", until="14/05/2027"), "", "", COLS, "",
+                move("NPLETB", "", "1", "", "04+20", "5H93BI", "2(1)", 1.0, 1.0),
+                act("NPLE818", "1", "06.09", "STABLD"),
+                "", "", "   Mileage:  (Loaded)  0.00   (Empty)   1.00   (Total)  1.00", "", ""])
     with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, "vl05.docx")
+        p = os.path.join(d, "noplan.docx")
         write_docx(p, lines)
         data = parse_vehicle_layout(p)
     stp, ltp = data.diagrams
-    assert (stp.plan, ltp.plan) == ("STP", "LTP")
+    assert (stp.plan, ltp.plan) == ("STP", "LTP") and data.layout == "VL29"
     assert [r.loc for r in stp.rows + ltp.rows] == ["EDNB", "POLGATE", "NPLETB", "NPLE818"]
+    assert {"EDNB", "POLGATE", "NPLETB", "NPLE818"} <= set(name_table()["name"])
     assert timetable(data) == "DEC26"
     data.diagrams = [stp]
     assert timetable(data) == "STP wc 12 Dec 2026"

@@ -133,8 +133,7 @@ def load_plan(inputs: PlanInputs, log: Callable[[str], None] = lambda m: None,
     common = trent.days() & attune.days()
     heads = {r.headcode for d in trent.diagrams if d.days & common for r in d.rows if r.headcode}
     if heads:
-        short = {h[:4] for h in attune.trains}                 # TLGN prints give 4-character headcodes
-        found = sum(1 for h in heads if h in attune.trains or (len(h) == 4 and h in short))
+        found = sum(1 for h in heads if h in attune.trains)
         if found / len(heads) < 0.8:
             warnings.append(f"Only {found} of {len(heads)} headcodes in the TRENT print are in the XML - the XML "
                             "and the TRENT print may not be from the same plan.")

@@ -202,34 +202,6 @@ def _best_leg(legs, rng, loc_attr, time_attr, loc, minute):
     return best, best_gap
 
 
-def _new_train_here(attune, headcode: str, day: int, loc: str, arr_min: int, dep_min: int) -> bool:
-    """A 4-character print headcode (VehicleLayout23 / 11 / 05) that is two trains in the XML: one ending here
-    and another, with a different full ID, starting here (e.g. 5Y47GS reversing as 5Y47GT). VehicleLayout29
-    shows them as two moves, so they are kept apart."""
-    if attune is None or len(headcode) != 4 or not attune.trains:
-        return False
-    ends, starts = set(), set()
-    for hc in _short_index(attune).get(headcode, ()):
-        for t in attune.trains[hc]:
-            if not t.legs or not ({day, (day + arr_min // 1440) % 7} & t.days):
-                continue
-            if t.legs[-1].dest == loc and _gap(arr_min, t.legs[-1].arr) <= LOC_TOL:
-                ends.add(t.id)
-            if t.legs[0].origin == loc and _gap(dep_min, t.legs[0].dep) <= LOC_TOL:
-                starts.add(t.id)
-    return bool(ends and starts and not ends & starts)
-
-
-def _short_index(attune) -> Dict[str, List[str]]:
-    idx = getattr(attune, "_short", None)
-    if idx is None:
-        idx = defaultdict(list)
-        for hc in attune.trains:
-            idx[hc[:4]].append(hc)
-        attune._short = idx
-    return idx
-
-
 def _as_set(x):
     return x if isinstance(x, (set, frozenset)) else {x}
 
@@ -264,8 +236,6 @@ def _find_train(attune: Optional[AttuneData], headcode: str, day: int, origin: s
     best = None
     origin, dest = _tiplocs(attune, origin), _tiplocs(attune, dest)
     versions = attune.trains.get(headcode, ())
-    if not versions and len(headcode) == 4:            # TLGN print: '2L98' for the XML's '2L98GR'
-        versions = [t for hc in _short_index(attune).get(headcode, ()) for t in attune.trains[hc]]
     run_day = (day + dep_min // 1440) % 7              # after midnight the XML files the train under the next day
     for t in versions:
         if day not in t.days and run_day not in t.days:
@@ -393,9 +363,7 @@ def _build_moves(dg: Diagram, td: TrentDiagram, attune, day, names: Dict[str, st
                 end_loc = nxt.loc
                 end_arr = nxt.arr if nxt.arr is not None else nxt.dep
             if nxt.headcode:
-                if nxt.headcode != r.headcode or set(nxt.positions) != units or (
-                        nxt.arr is not None and nxt.dep is not None
-                        and _new_train_here(attune, r.headcode, day, nxt.loc, nxt.arr, nxt.dep)):
+                if nxt.headcode != r.headcode or set(nxt.positions) != units:
                     break
                 miles = None if (unknown or nxt.miles is None) else cast(float, miles) + nxt.miles
                 unknown = unknown or nxt.miles is None
@@ -406,8 +374,7 @@ def _build_moves(dg: Diagram, td: TrentDiagram, attune, day, names: Dict[str, st
                 k += 1
             again = rows[k] if k < len(rows) else None
             if (again is None or again.headcode != r.headcode or set(again.positions) != units
-                    or again.dep is None or end_arr is None or again.dep - end_arr > MAX_PAUSE
-                    or _new_train_here(attune, r.headcode, day, end_loc, end_arr, again.dep)):
+                    or again.dep is None or end_arr is None or again.dep - end_arr > MAX_PAUSE):
                 break
             j += 1
         if end_loc is None:
@@ -443,9 +410,7 @@ def _build_moves(dg: Diagram, td: TrentDiagram, attune, day, names: Dict[str, st
                 names.setdefault(legs[-1].dest, stop_loc)
                 stop_loc = legs[-1].dest
         formation = tuple(r.positions) or (dg.number,)    # diagram numbers; depots resolved later
-        headcode = r.headcode                             # a 4-character print headcode: the XML's full ID
-        if train is not None and len(headcode) == 4 and train.id[:4] == headcode:
-            headcode = train.id
+        headcode = r.headcode
         dg.moves.append(Move(headcode, start_loc, stop_loc, dep, arr, dep_pub, arr_pub,
                              None if unknown else round(cast(float, miles), 4), formation, legs,
                              found=train is not None))
