@@ -190,7 +190,7 @@ def _one(opts: Options, limits_in_force: Optional[Dict[str, int]] = None, index:
 
         def progress(frac: float, _msg: str) -> None:
             q.put((index, frac))
-    return run(opts, progress=progress)
+    return run(opts) if progress is None else run(opts, progress=progress)
 
 
 def run_batch(pairs: List[Tuple[str, str]], base: Options,
