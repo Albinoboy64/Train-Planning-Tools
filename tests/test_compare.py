@@ -1175,3 +1175,45 @@ def test_one_empty_stock_rule_for_cwns_and_other_operators():
         assert is_ecs(d + "Z01") == O.is_empty(SimpleNamespace(id=d + "Z01")) == (d in "035"), d
     import datetime as dt
     assert time_text(dt.time(5, 5), ecs=is_ecs("3Q01")) == "05+05"
+
+
+def test_an_xls_cwn_is_compared_end_to_end(tmp_path):
+    """TEST-05: a CWN in the old .xls format (tests/fixtures/synthetic_cwn_full.xls: BTN_ORIG and VIC_ORIG above,
+    made up, with 2C08BT's time kept as an Excel time shown 'hh.mm') compares exactly as the same CWN saved as
+    .xlsx, as the original and as the updated CWN: the same changes, the same output CWN and the same report.
+    The fixture was written once with xlwt 1.3.0 (no tool used here writes an .xls)."""
+    import datetime
+    import pytest
+    pytest.importorskip("xlrd")
+    xls = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "synthetic_cwn_full.xls")
+    d = str(tmp_path)
+    same = os.path.join(d, "same.xlsx")                    # the .xls's twin, as an .xlsx
+    make(same, BTN_ORIG, VIC_ORIG)
+    wb = openpyxl.load_workbook(same)
+    cell = next(r[2] for r in wb["BTN"].iter_rows(min_row=3) if r[0].value == "2C08BT")
+    cell.value, cell.number_format = datetime.time(7, 11), "hh.mm"
+    wb.save(same)
+    btn, vic = _upd_rows()
+    upd = os.path.join(d, "upd.xlsx")
+    make(upd, btn, vic)
+
+    def cells(path, sheets):
+        book = openpyxl.load_workbook(path)
+        return {s: [[c.value for c in row] for row in book[s].iter_rows()] for s in sheets}
+
+    def compare(orig, new, name):
+        res = run(Options(original=orig, updated=new, output_dir=d, output_name=name))
+        out = cells(res["cwn"], ("BTN", "VIC"))
+        report = cells(res["report"], ("All Changes", "Changes by Train", "New and Cancelled Trains"))
+        return res["changes"], out, report
+
+    for orig, new in ((xls, upd), (upd, xls)):
+        twin = (same, upd) if orig == xls else (upd, same)
+        got, want = compare(orig, new, "from-xls"), compare(*twin, "from-xlsx")
+        assert got[0] == want[0] and got[0] > 0
+        assert got[1] == want[1]                            # the output CWN, cell for cell
+        assert got[2] == want[2]                            # the change report
+    # the .xls's own time comes through as a time shown as it was
+    out = openpyxl.load_workbook(run(Options(original=upd, updated=xls, output_dir=d, output_name="x"))["cwn"])
+    row = next(r for r in out["BTN"].iter_rows(min_row=3) if r[0].value == "2C08BT")
+    assert row[2].value == datetime.time(7, 11) and "hh" in row[2].number_format

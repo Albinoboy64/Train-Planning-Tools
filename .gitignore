@@ -31,8 +31,9 @@ dist/
 !rstools/assets/THIRD_PARTY_NOTICES.txt
 # Explicitly keep the sample template used by the app.
 !rstools/timetable/template.xlsx
-# a tiny made-up workbook (no real data) for the .xls reader test
+# tiny made-up workbooks (no real data) for the .xls reader and the .xls CWN comparison tests
 !tests/fixtures/synthetic_cwn.xls
+!tests/fixtures/synthetic_cwn_full.xls
 # JSON and compressed files can hold real data (Live View progress, saved settings, a gzipped CIF): only the
 # app's own built-in ones are kept
 *.[jJ][sS][oO][nN]

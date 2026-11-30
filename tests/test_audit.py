@@ -218,7 +218,8 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
                  "list.tsv", "rstools/statspack/other.json", "rstools/timetable/real.json.gz"):
         assert ignored(path), path
     for path in ("rstools/statspack/fleet_default.csv", "rstools/timetable/template.xlsx",
-                 "tests/fixtures/synthetic_cwn.xls", "packaging/TrainPlanningTools.spec", "README.md",
+                 "tests/fixtures/synthetic_cwn.xls", "tests/fixtures/synthetic_cwn_full.xls",
+                 "packaging/TrainPlanningTools.spec", "README.md",
                  "requirements.txt", "packaging/build-requirements.txt", "rstools/assets/THIRD_PARTY_NOTICES.txt",
                  "rstools/timetable/tiplocs.csv", "rstools/berthing/berth_locations_default.csv",
                  "rstools/statspack/stabling_default.csv", "rstools/timetable/section4_builtin.json.gz",
