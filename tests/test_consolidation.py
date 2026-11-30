@@ -1,6 +1,8 @@
 """Batch 11 of the audit (AUDIT.md Part D): consolidation. Synthetic data only."""
 import os
+import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -60,3 +62,36 @@ def test_rstools_workbook_helpers_do_not_import_cwn_compare():
     from cwn_compare import model, reorder
     from rstools import cells
     assert model.cell_text is cells.cell_text and reorder.MARKER == model.MARKER == cells.MARKER == "▾"
+
+
+# ------------------------------------------------------------------ IMP-04: one Attune train / leg reader
+def test_the_three_attune_readers_read_the_file_through_one_reader(tmp_path, monkeypatch):
+    """The station book, the berthing chart and the Stats Pack take their trains, legs, locations and diagrams
+    from rstools.attune_xml.records, one walk of the file each, and build their own views from it."""
+    from test_stationbook import write_xml
+
+    from rstools import attune_xml as AX
+    from rstools.berthing import xmlread
+    from rstools.stationbook import plan_from_records, read_plan
+    from rstools.statspack import attune
+    xml = tmp_path / "plan.xml"
+    write_xml(xml)
+    xml.write_text(re.sub(r'<train id="(\w+)"', r'<train id="\1" trainKey="K\1"', xml.read_text(encoding="utf-8")),
+                   encoding="utf-8")
+    walks = []
+    real = AX.walk
+    monkeypatch.setattr(AX, "walk", lambda p: walks.append(p) or real(p))
+    plan, berth, stats = read_plan(str(xml)), xmlread.read_xml(str(xml)), attune.parse_attune_xml(str(xml))
+    assert len(walks) == 3
+    recs = list(AX.records(str(xml)))
+    assert plan_from_records(str(xml), recs) == plan
+    assert xmlread.from_records(str(xml), recs) == berth
+    assert attune.from_records(str(xml), recs) == stats
+    assert {k for k, _ in recs} == {"meta", "train", "location", "diagram"}
+    assert sorted(plan.trains) == sorted(stats.trains) == sorted({t.id for t in berth.trains.values()})
+    assert [d.key for d in plan.diagrams] == [d.key for d in berth.diagrams] == [d.key for d in stats.unit_diagrams]
+    for hc, versions in plan.trains.items():                # the same times past midnight in every view
+        assert [c.dep for c in versions[0].calls[:-1]] == [leg.dep for leg in stats.trains[hc][0].legs]
+    for name in ("stationbook.py", "berthing/xmlread.py", "statspack/attune.py"):
+        src = (Path(AX.__file__).parent / name).read_text(encoding="utf-8")
+        assert "walk(" not in src and "UnitDiagramParser" not in src, name

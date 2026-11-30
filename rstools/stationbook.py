@@ -22,8 +22,9 @@ import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, cast
 
+from rstools.attune_xml import Record as AttuneRecord
 from rstools.fsutil import output_folder
 from rstools.days import DAY_NAMES, days_of_mask
 from rstools.naming import agree, plural
@@ -117,13 +118,6 @@ class Plan:
         return set().union(*(d.days for d in self.diagrams)) if self.diagrams else set()
 
 
-def _unroll(values: List[Optional[int]]) -> List[Optional[int]]:
-    """Times after midnight continue past 24:00 so they always increase (rstools.clock.unroll, shared by every
-    reader of train times: station books, CIF, F3 prints, berthing)."""
-    from rstools.clock import unroll
-    return unroll(values)
-
-
 def _unroll_calls(values: List[Optional[int]]) -> List[Optional[int]]:
     """Calls' times in fours (arr, arr_pub, dep, dep_pub): only the working times move the day (rstools.clock
     .unroll_calls; a public time before midnight for a train just after it no longer moved the rest a day on)."""
@@ -153,54 +147,42 @@ def read_plan(path: str) -> Plan:
         except CifError as exc:
             raise StationBookError(str(exc))
     from rstools import attune_xml as AX
-    locations: Dict[str, str] = {}
-    trains: Dict[str, List[Train]] = defaultdict(list)
-    diagrams: List[Diagram] = []
-    meta: dict = {}
-    legs: List[dict] = []
-    cur_train: Optional[Train] = None
-    units = AX.UnitDiagramParser()          # the unit diagrams, read as every Attune reader reads them
     try:
-        for event, tag, el in AX.walk(path):
-            raw = units.feed(event, tag, el)
-            if raw is not None:
-                diag = Diagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), plan=raw.type)
-                diag.moves = [Move(m.train, m.origin, m.dest, m.dep, m.arr, m.coupled) for m in raw.moves
-                              if m.dep is not None and m.arr is not None]
-                times = _unroll([t for m in diag.moves for t in (m.dep, m.arr)])
-                for i, m in enumerate(diag.moves):     # every move has both times (see above)
-                    m.dep, m.arr = cast(int, times[2 * i]), cast(int, times[2 * i + 1])
-                diagrams.append(diag)
-                continue
-            if units.inside:
-                continue
-            if event == "start":
-                if tag == "diagramExchange":
-                    meta = dict(el.attrib)
-                elif tag == "train":
-                    cur_train, legs = Train(el.get("id", ""), days_of_mask(el.get("daysRun", "")),
-                                            AX.plan_type(el.attrib),
-                                            valid_from=el.get("validFrom", ""),
-                                            valid_until=el.get("validUntil", ""),
-                                            rar=runs_as_required(el.attrib)), []
-                continue
-            if tag == "leg" and cur_train is not None:
-                legs.append(dict(el.attrib))
-            elif tag == "train" and cur_train is not None:
-                if legs:
-                    cur_train.calls = _calls(legs)
-                    trains[cur_train.id].append(cur_train)
-                cur_train = None
-                el.clear()
-            elif tag == "location":
-                loc = AX.location(el)
-                if loc:
-                    locations[loc[0]] = loc[1]
-                el.clear()
+        return plan_from_records(path, AX.records(path))
     except ET.ParseError as exc:
         raise StationBookError(f"The XML could not be read ({exc}). Check it is a complete Attune export.")
     except OSError as exc:
         raise StationBookError(f"The XML could not be opened: {exc}")
+
+
+def plan_from_records(path: str, records: Iterable[AttuneRecord]) -> Plan:
+    """The station book's view of an Attune XML's records (rstools.attune_xml.records): every train with at least
+    one leg, by headcode, and every unit diagram with its timed moves."""
+    from rstools import attune_xml as AX
+    locations: Dict[str, str] = {}
+    trains: Dict[str, List[Train]] = defaultdict(list)
+    diagrams: List[Diagram] = []
+    meta: Dict[str, str] = {}
+    for kind, item in records:
+        if kind == "diagram":
+            raw = cast(AX.RawDiagram, item)
+            diagrams.append(Diagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), plan=raw.type,
+                                    moves=[Move(m.train, m.origin, m.dest, dep, arr, m.coupled)
+                                           for m, dep, arr in AX.timed_moves(raw)]))
+        elif kind == "train":
+            rt = cast(AX.RawTrain, item)
+            if rt.legs:
+                a = rt.attrib
+                trains[a.get("id", "")].append(Train(a.get("id", ""), days_of_mask(a.get("daysRun", "")),
+                                                     AX.plan_type(a), _calls(rt.legs),
+                                                     valid_from=a.get("validFrom", ""),
+                                                     valid_until=a.get("validUntil", ""),
+                                                     rar=runs_as_required(a)))
+        elif kind == "location":
+            tip, name = cast(Tuple[str, str], item)
+            locations[tip] = name
+        elif kind == "meta":
+            meta = cast(Dict[str, str], item)
     if not meta:
         raise StationBookError("This is not an Attune diagram XML.")
     if not trains:

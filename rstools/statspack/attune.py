@@ -10,7 +10,7 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 
 from rstools import attune_xml as AX
 from rstools.attune_xml import secs
@@ -86,64 +86,56 @@ class AttuneData:
 def parse_attune_xml(path: str) -> AttuneData:
     from rstools.fsutil import long_path
     path = long_path(path)              # files in very deep folders
-    warnings: List[str] = []
-    locations: Dict[str, str] = {}
-    trains: Dict[str, List[Train]] = defaultdict(list)
-    diagram_days: Set[int] = set()
-    meta = {}
-    cur_train: Optional[Train] = None
-    units: List[UnitDiagram] = []
-    reader = AX.UnitDiagramParser()         # the unit diagrams, read as every Attune reader reads them
     try:
-        for event, tag, el in AX.walk(path):
-            raw = reader.feed(event, tag, el)
-            if raw is not None:
-                days = days_of_mask(raw.days_mask)
-                diagram_days |= days
-                units.append(UnitDiagram(raw.depot, raw.number, days, list(raw.notes),
-                                         {a: n for a, n in raw.activities.items() if a in ("WASH", "CET", "FUEL")},
-                                         plan=raw.type))
-                continue
-            if reader.inside:
-                continue
-            if event == "start":
-                if tag == "diagramExchange":
-                    meta = dict(el.attrib)
-                elif tag == "train":
-                    a = el.attrib
-                    cur_train = Train(id=a.get("id", ""), days=days_of_mask(a.get("daysRun", "")),
-                                      plan=AX.plan_type(a))
-                continue
-            # end events
-            if tag == "leg" and cur_train is not None:
-                a = el.attrib
-                dep, arr = secs(a.get("dep")), secs(a.get("arr"))
-                if dep is None or arr is None:
-                    warnings.append(f"Train {cur_train.id}: a leg without times was ignored.")
-                else:
-                    ok, dk = a.get("depStopType", ""), a.get("arrStopType", "")
-                    cur_train.legs.append(Leg(
-                        origin=a.get("origin", ""), dep=dep, dest=a.get("dest", ""), arr=arr,
-                        dep_pub=secs(a.get("depPub")), arr_pub=secs(a.get("arrPub")),
-                        origin_stop=ok != "P", dest_stop=dk != "P", origin_pass_kind=ok, dest_pass_kind=dk))
-                el.clear()
-            elif tag == "train" and cur_train is not None:
-                if cur_train.legs:
-                    _unroll(cur_train)
-                    trains[cur_train.id].append(cur_train)
-                else:
-                    warnings.append(f"Train {cur_train.id} has no legs and was ignored.")
-                cur_train = None
-                el.clear()
-            elif tag == "location":
-                loc = AX.location(el)
-                if loc:
-                    locations[loc[0]] = loc[1]
-                el.clear()
+        return from_records(path, AX.records(path))
     except ET.ParseError as exc:
         raise AttuneError(f"The XML file could not be read ({exc}). Check it is a complete Attune export.")
     except OSError as exc:
         raise AttuneError(f"The XML file could not be opened: {exc}")
+
+
+def from_records(path: str, records: Iterable[AX.Record]) -> AttuneData:
+    """The Stats Pack's view of an Attune XML's records (rstools.attune_xml.records): every train with a timed
+    leg, by headcode (a leg without times and a train without legs are left out with a warning), and every unit
+    diagram's days, end-of-diagram notes and WASH / CET / FUEL activities."""
+    warnings: List[str] = []
+    locations: Dict[str, str] = {}
+    trains: Dict[str, List[Train]] = defaultdict(list)
+    diagram_days: Set[int] = set()
+    meta: Dict[str, str] = {}
+    units: List[UnitDiagram] = []
+    for kind, item in records:
+        if kind == "diagram":
+            raw = cast(AX.RawDiagram, item)
+            days = days_of_mask(raw.days_mask)
+            diagram_days |= days
+            units.append(UnitDiagram(raw.depot, raw.number, days, list(raw.notes),
+                                     {a: n for a, n in raw.activities.items() if a in ("WASH", "CET", "FUEL")},
+                                     plan=raw.type))
+        elif kind == "train":
+            rt = cast(AX.RawTrain, item)
+            a = rt.attrib
+            train = Train(id=a.get("id", ""), days=days_of_mask(a.get("daysRun", "")), plan=AX.plan_type(a))
+            for leg in rt.legs:
+                dep, arr = secs(leg.get("dep")), secs(leg.get("arr"))
+                if dep is None or arr is None:
+                    warnings.append(f"Train {train.id}: a leg without times was ignored.")
+                    continue
+                ok, dk = leg.get("depStopType", ""), leg.get("arrStopType", "")
+                train.legs.append(Leg(
+                    origin=leg.get("origin", ""), dep=dep, dest=leg.get("dest", ""), arr=arr,
+                    dep_pub=secs(leg.get("depPub")), arr_pub=secs(leg.get("arrPub")),
+                    origin_stop=ok != "P", dest_stop=dk != "P", origin_pass_kind=ok, dest_pass_kind=dk))
+            if train.legs:
+                _unroll(train)
+                trains[train.id].append(train)
+            else:
+                warnings.append(f"Train {train.id} has no legs and was ignored.")
+        elif kind == "location":
+            tip, name = cast(Tuple[str, str], item)
+            locations[tip] = name
+        elif kind == "meta":
+            meta = cast(Dict[str, str], item)
     if not meta:
         raise AttuneError("This is not an Attune diagram XML (no <diagramExchange> element found).")
     if not trains:

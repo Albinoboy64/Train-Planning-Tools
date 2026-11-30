@@ -3,12 +3,14 @@ platform at each call, and every unit diagram with its moves, coupled units and 
 next-day working, e.g. 'BI8 05+03TO (R)')."""
 from __future__ import annotations
 
+import os
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 
 from rstools.days import days_of_mask
-from rstools.stationbook import Call, _calls, _unroll
+from rstools.attune_xml import Record as AttuneRecord
+from rstools.stationbook import Call, _calls
 
 
 class BerthingError(Exception):
@@ -59,59 +61,46 @@ class BerthXML:
 
 def read_xml(path: str, source: int = 0) -> BerthXML:
     """Read one Attune XML. Raises BerthingError with a plain message for a file that cannot be used."""
-    import os
+    from rstools import attune_xml as AX
+    name = os.path.basename(path)
+    try:
+        return from_records(path, AX.records(path), source)
+    except ET.ParseError as exc:
+        raise BerthingError(f"'{name}' could not be read as XML ({exc}). Check it is a complete Attune export.")
+    except OSError as exc:
+        raise BerthingError(f"'{name}' could not be opened: {exc}")
 
+
+def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) -> BerthXML:
+    """The berthing chart's view of an Attune XML's records (rstools.attune_xml.records): every train version with
+    a leg and a trainKey, by trainKey, and every unit diagram with a name and days, with its timed moves."""
     from rstools import attune_xml as AX
     name = os.path.basename(path)
     locations: Dict[str, str] = {}
     trains: Dict[str, TrainVersion] = {}
     diagrams: List[UnitDiagram] = []
-    meta: dict = {}
-    cur_train: Optional[dict] = None
-    legs: List[dict] = []
-    units = AX.UnitDiagramParser()          # the unit diagrams, read as every Attune reader reads them
-    try:
-        for event, tag, el in AX.walk(path):
-            raw = units.feed(event, tag, el)
-            if raw is not None:
-                cur = UnitDiagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), raw.type, source,
-                                  notes=list(raw.static_notes), static_loc=raw.static_loc)
-                cur.moves = [Move(m.train, m.key, m.origin, m.dest, m.dep, m.arr, m.coupled) for m in raw.moves
-                             if m.dep is not None and m.arr is not None]
-                times = _unroll([t for m in cur.moves for t in (m.dep, m.arr)])
-                for i, m in enumerate(cur.moves):
-                    m.dep, m.arr = int(times[2 * i] or 0), int(times[2 * i + 1] or 0)
-                if cur.key and cur.days:
-                    diagrams.append(cur)
-                continue
-            if units.inside:
-                continue
-            if event == "start":
-                if tag == "diagramExchange":
-                    meta = dict(el.attrib)
-                elif tag == "train":
-                    cur_train = {"id": el.get("id", ""), "key": el.get("trainKey", ""), "plan": AX.plan_type(el.attrib),
-                                 "days": days_of_mask(el.get("daysRun", ""))}
-                    legs = []
-                continue
-            # end events
-            if tag == "leg" and cur_train is not None:
-                legs.append(dict(el.attrib))
-            elif tag == "train" and cur_train is not None:
-                if legs and cur_train["key"]:
-                    trains[cur_train["key"]] = TrainVersion(cur_train["id"], cur_train["key"], cur_train["plan"],
-                                                            cur_train["days"], _calls(legs))
-                cur_train = None
-                el.clear()
-            elif tag == "location":
-                loc = AX.location(el)
-                if loc:
-                    locations[loc[0]] = loc[1]
-                el.clear()
-    except ET.ParseError as exc:
-        raise BerthingError(f"'{name}' could not be read as XML ({exc}). Check it is a complete Attune export.")
-    except OSError as exc:
-        raise BerthingError(f"'{name}' could not be opened: {exc}")
+    meta: Dict[str, str] = {}
+    for kind, item in records:
+        if kind == "diagram":
+            raw = cast(AX.RawDiagram, item)
+            cur = UnitDiagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), raw.type, source,
+                              notes=list(raw.static_notes), static_loc=raw.static_loc)
+            cur.moves = [Move(m.train, m.key, m.origin, m.dest, dep, arr, m.coupled)
+                         for m, dep, arr in AX.timed_moves(raw)]
+            if cur.key and cur.days:
+                diagrams.append(cur)
+        elif kind == "train":
+            rt = cast(AX.RawTrain, item)
+            a = rt.attrib
+            if rt.legs and a.get("trainKey", ""):
+                trains[a.get("trainKey", "")] = TrainVersion(a.get("id", ""), a.get("trainKey", ""),
+                                                            AX.plan_type(a), days_of_mask(a.get("daysRun", "")),
+                                                            _calls(rt.legs))
+        elif kind == "location":
+            tip, desc = cast(Tuple[str, str], item)
+            locations[tip] = desc
+        elif kind == "meta":
+            meta = cast(Dict[str, str], item)
     if not meta:
         raise BerthingError(f"'{name}' is not an Attune diagram XML.")
     if not diagrams:

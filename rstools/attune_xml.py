@@ -158,3 +158,58 @@ class UnitDiagramParser:
             return cur
         return None
 
+
+
+def timed_moves(raw: RawDiagram) -> List[Tuple[RawMove, int, int]]:
+    """A diagram's moves that have both times, each with its departure and arrival continued past 24:00 after
+    midnight (rstools.clock.unroll), as the station book and the berthing chart read them."""
+    from rstools.clock import unroll
+    moves = [m for m in raw.moves if m.dep is not None and m.arr is not None]
+    times = unroll([t for m in moves for t in (m.dep, m.arr)])
+    return [(m, int(times[2 * i] or 0), int(times[2 * i + 1] or 0)) for i, m in enumerate(moves)]
+
+
+# --------------------------------------------------------------------------- the one reader (IMP-04)
+@dataclass
+class RawTrain:
+    """A <train> as written in the XML: its attributes and the attributes of its <leg>s, in order."""
+    attrib: Dict[str, str]
+    legs: List[Dict[str, str]]
+
+
+Record = Tuple[str, object]
+
+
+def records(path: str) -> Iterator[Record]:
+    """Everything an Attune reader takes from the XML, in file order, from one walk() of it:
+    ('meta', the <diagramExchange> attributes), ('train', RawTrain), ('location', (TIPLOC, name)) and
+    ('diagram', RawDiagram). Each tool (station book, berthing chart, Stats Pack) builds its own view from these
+    records, so the walk, the trains' legs and the diagrams are read one way for all of them. Raises ET.ParseError
+    or OSError as walk() does, while it is being read."""
+    units = UnitDiagramParser()
+    cur: Optional[RawTrain] = None
+    for event, tag, el in walk(path):
+        raw = units.feed(event, tag, el)
+        if raw is not None:
+            yield "diagram", raw
+            continue
+        if units.inside:
+            continue
+        if event == "start":
+            if tag == "diagramExchange":
+                yield "meta", dict(el.attrib)
+            elif tag == "train":
+                cur = RawTrain(dict(el.attrib), [])
+            continue
+        if tag == "leg" and cur is not None:
+            cur.legs.append(dict(el.attrib))
+            el.clear()
+        elif tag == "train" and cur is not None:
+            yield "train", cur
+            cur = None
+            el.clear()
+        elif tag == "location":
+            loc = location(el)
+            if loc:
+                yield "location", loc
+            el.clear()
