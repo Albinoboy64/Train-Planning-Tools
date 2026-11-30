@@ -409,7 +409,8 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         eg = ", ".join(f"{v['day']} {v['diagram']}" for v in list(ambiguous.values())[:6])
         warnings.append(f"{plural(len(ambiguous), 'unit')} {agree(len(ambiguous), 'has', 'have')} no next-day "
                         "number and could form more than one diagram, or "
-                        f"the same one as another unit (e.g. {eg}): they are not followed further - see the "
+                        f"the same one as another unit (e.g. {eg}): "
+                        f"{agree(len(ambiguous), 'it is', 'they are')} not followed further - see the "
                         "Next-Day Checks tab.")
     lacking = [DAY_NAMES[d] for d in days[:-1] if d not in covered]
     if lacking and not (attune is not None and attune.path):

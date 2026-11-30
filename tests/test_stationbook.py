@@ -268,7 +268,8 @@ def test_book_operator_chooses_trains_by_depot(tmp_path, monkeypatch):
     ids, header, title, warnings = heads("SNGX")
     assert ids == ["1A02XX"] and header.startswith("GTR(SNGX)") and "Southern and Gatwick Express" in header
     assert title == "Alpha (SNGX) MO" and any("left out of the SNGX book" in w and "1F06XX" in w for w in warnings)
-    assert any("1 train at Alpha is worked by TLGN unit diagrams" in w and "1C04XX" in w for w in warnings)
+    assert any("1 train at Alpha is worked by TLGN unit diagrams, so it is left out" in w and "1C04XX" in w
+               and w.endswith("include it.") for w in warnings)
     ids, header, title, warnings = heads("TLGN")
     assert ids == ["1C04XX"] and header.startswith("GTR(TLGN)") and title == "Alpha (TLGN) MO"
     assert any("worked by SNGX unit diagrams" in w and "1A02XX" in w and "Choose SNGX or All GTR" in w

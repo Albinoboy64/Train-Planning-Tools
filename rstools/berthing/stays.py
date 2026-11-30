@@ -169,9 +169,8 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
                         "unit already forms; the first was "
                         "kept and the other shows only its arrival. Check the plan.")
     if elsewhere:
-        warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts', 'start')} their next diagram away "
-                        "from where they berthed (a move the "
-                        "diagrams do not show).")
+        warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts its', 'start their')} next diagram "
+                        f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
     return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked)
 
 

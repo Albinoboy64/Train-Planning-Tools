@@ -769,9 +769,10 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     if unknown:
         warnings.append(f"{plural(len(unknown), 'train')} at {station.strip()} {agree(len(unknown), 'is', 'are')} "
                         "worked by no unit diagram from a TLGN "
-                        f"(HE, TB) or SNGX (BI, SU, SL) depot in the XML, so they are left out of the {group} book "
-                        "(e.g. "
-                        + ", ".join(unknown[:5]) + "). Choose All GTR to include them.")
+                        "(HE, TB) or SNGX (BI, SU, SL) depot in the XML, so "
+                        f"{agree(len(unknown), 'it is', 'they are')} left out of the {group} book (e.g. "
+                        + ", ".join(unknown[:5])
+                        + f"). Choose All GTR to include {agree(len(unknown), 'it', 'them')}.")
     if missing_days:
         warnings.append("The XML has no unit diagrams for " + ", ".join(DAY_NAMES[d] for d in sorted(missing_days))
                         + ", so the stock and inward workings are missing on those days. Export the XML with the "
@@ -780,7 +781,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         warnings.append(f"{plural(len(theirs), 'train')} at {station.strip()} {agree(len(theirs), 'is', 'are')} "
                         f"worked by {other} unit diagrams, so {agree(len(theirs), 'it is', 'they are')} left out of "
                         f"the {group} book (e.g. " + ", ".join(theirs[:5]) + f"). Choose {other} or All GTR to "
-                        "include them.")
+                        f"include {agree(len(theirs), 'it', 'them')}.")
     if not total:
         warnings.append(f"No {group + ' ' if theirs else ''}train departs {station}"
                         + (f" from platform(s) {platforms}" if plats else "") + " in this XML.")

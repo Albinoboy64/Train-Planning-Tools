@@ -204,7 +204,8 @@ def build(trent: TrentData, attune, operators, fleets, period: Period, info: dic
     if empty:
         warnings.append(f"{plural(len(empty), 'date')} in the period {agree(len(empty), 'has', 'have')} no diagrams "
                         "for the selected operators and fleets "
-                        f"(e.g. {', '.join(f'{d:%d/%m/%Y}' for d in empty[:6])}); they count as no miles.")
+                        f"(e.g. {', '.join(f'{d:%d/%m/%Y}' for d in empty[:6])}); "
+                        f"{agree(len(empty), 'it counts', 'they count')} as no miles.")
     return totals, Table("Mileage by Date", date_rows), warnings
 
 

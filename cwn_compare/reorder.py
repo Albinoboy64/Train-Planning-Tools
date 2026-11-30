@@ -538,8 +538,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
         log(f"{sm.title}: {plural(moved, 'train')} with variants put in order"
             + (f", {plural(gone, 'variant')} merged into another the same apart from its days" if gone else ""))
     if merge and apart_all:
-        log(f"{plural(len(apart_all), 'variant')} {agree(len(apart_all), 'differs', 'differ')} on their tab, so "
-            "they were kept apart:")
+        log(f"{plural(len(apart_all), 'variant')} {agree(len(apart_all), 'differs', 'differ')} on "
+            f"{agree(len(apart_all), 'its tab, so it was', 'their tab, so they were')} kept apart:")
         for a in apart_all[:APART_SHOWN]:
             log("  " + a)
         if len(apart_all) > APART_SHOWN:
