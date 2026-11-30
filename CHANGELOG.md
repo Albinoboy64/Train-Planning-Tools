@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.28** - Audit notes (no change to the app)
+* Five more findings recorded for a later release (berthing stays through a standing day, the cover of an LTP + STP chart, track map label sizes, Stats Pack packs saved by LibreOffice, a Section 4 window's first minute). The app is the same as 3.42.27.
+
 **3.42.27** - Fits a small laptop; washes over the week
 * **Washes: carry over the week** (Stats Pack unit reports, whole week; `statspack --wash-carry`): a new option takes the week as repeating, so the days without a wash at the end of the week run on into the start of the next. A unit washed only on Thursday then shows 6 days without a wash (Friday to Wednesday) rather than 3. Off unless ticked.
 * **A 1366 x 768 laptop**: the Stats Pack's *Seats* task and Live View now fit without a scroll bar (in the compact layout *Edit corridors...* sits beside the corridor's direction, the built-in groups note is the box's tooltip, and Live View's lists show four rows). The track map opens at a size that fits the screen, and a Live View pop-out saved on a bigger screen is made to fit the one it opens on.

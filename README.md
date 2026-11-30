@@ -192,7 +192,7 @@ Still open after the code audit (finished in 3.42.36):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
 * **The command line from a Command Prompt**: `TrainPlanningTools.exe` is a windowed program, so a Command Prompt does not wait for it or show what it prints. Use `start /wait` and send its output to a file, as the *Command line* section shows. A console version of the exe would remove the need.
-* **For developers**, gaps in the tests: a CWN in the old `.xls` format is not tested end to end (no tool here writes one), formula-like text (`=`, `+`, `-`, `@`) is not yet fed into every reader and through every writer, and the track diagram reader's page limit and import folder have no test of their own. On Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
+* **For developers**: on Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
 
 ## Licence
 
@@ -205,6 +205,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**3.42.38** - Clearer station book and berthing messages; more tests
+* **Station Working Book**: a TLGN book made from an XML of Southern trains (or an SNGX book from a Thameslink XML) no longer just says *No train departs Brighton*: it says how many trains there are worked by the other operator's unit diagrams and to choose that operator or *All GTR*. The command line's book is TLGN unless `--book-operator` says otherwise.
+* **Messages about one item** now read *1 berth has no XML location in the berth list, so it is left empty ... Add it*, not *they ... them* (berthing charts, Stats Pack, day variants in order and station books).
+* **For developers**: the last test gaps from the audit are closed: text that looks like a formula (`=`, `+`, `-`, `@`) is fed into every kind of input and checked in every output; an old `.xls` CWN is compared end to end, as the original and as the updated CWN; and the track diagram reader's page limit and the folder it keeps maps in have tests of their own. None of them found a fault in the app.
 
 **3.42.37** - Easier with the keyboard and at high display scaling
 * **Keyboard and screen readers**: the *Tips* captions can now be reached with **Tab** (highlighted when they are) and open their full text with **Enter** or **Space**, as a click does. Live View's detail rows now show what kind of difference each is with a mark as well as a colour (**~** changed, **+** added, **-** removed or missing, **?** issue), and the key below says so. On the track map a train longer than its platform or siding says *(too long)* beside it as well as having the red edge, and **Esc** closes the map (or cancels picking a track).
@@ -250,9 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Fleet data**: the fleet table in your data folder is no longer saved again every time the app starts when nothing in it has changed.
 * **Documentation**: the README's links (licence, third-party notices, earlier versions) work in the copy inside the portable zip; the version history keeps the last ten versions and points to the CHANGELOG for the rest; CONTRIBUTING describes the automatic merge into `main` as it works.
 * **Repository**: JSON, compressed, OpenDocument, RTF, PowerPoint, archive and mail files are git-ignored wherever they are (apart from the app's own built-in tables), so real planning data saved in one of them cannot be committed; the release build's synthetic test inputs are checked by the tests first.
-
-**3.42.28** - Audit notes (no change to the app)
-* Five more findings recorded for a later release (berthing stays through a standing day, the cover of an LTP + STP chart, track map label sizes, Stats Pack packs saved by LibreOffice, a Section 4 window's first minute). The app is the same as 3.42.27.
 
 ## Command line (optional)
 

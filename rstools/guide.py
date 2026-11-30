@@ -191,7 +191,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'names (e.g. GTR(SNGX) Dec26 Station Working Book - Brighton (Southern and Gatwick Express '
              "services only)). Each train's operator comes from the depot of the unit diagrams that work it "
              "(SNGX: BI, SU, SL; TLGN: HE, TB). Trains worked by neither operator's diagrams are only in an "
-             "All GTR book; the run's messages list any left out. Command line: --book-operator TLGN|SNGX|GTR "
+             "All GTR book; the run's messages list any left out, and say how many trains there are the other "
+             "operator's (an SNGX XML read for a TLGN book, say). Command line: --book-operator TLGN|SNGX|GTR "
              '(default TLGN).'),
             ('• Timetable for the page header and file name, e.g. Dec23 (filled in from the XML), and Services'
              " for the header (blank: the operator's, e.g. Thameslink and Great Northern services only)."),
