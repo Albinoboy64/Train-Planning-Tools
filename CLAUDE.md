@@ -5,8 +5,15 @@
 - **Target runtime:** Python 3.14 on Windows (`pyproject.toml`, `.github/workflows/build-windows.yml`, `build_windows.bat`).
 - **Required checks before finishing any task:**
   1. `ruff check .`
-  2. `mypy`
-  3. `pytest -q tests`
+  2. `mypy` (every function body is checked, window modules included; there is no exception list)
+  3. `pytest -q tests` (stage new files with `git add` first: `tests/test_audit.py` checks tracked files)
+- **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
+  then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
+  `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
+  bootloader. Add a new runtime dependency to `build-requirements.txt`, and any new native library to `make_sbom.py`
+  and the `NATIVE` list in `check_sbom.py`.
+- On Windows a GUI test can occasionally fail with a Tcl `TclError` reading Tcl's own files (TEST-49). The tests
+  retry it and list each retry at the end of the run. Do not turn a real window failure into a skip.
 
 ## Security and file-safety invariants
 
@@ -20,7 +27,33 @@
 
 ## Architecture and consistency rules
 
-- Keep parsing, matching, calculation, and export logic in `cwn_compare/` and `rstools/`, never in `gui.py` or `gui_tab.py` modules.
+- **Window code and backend are separate.** Parsing, matching, calculating and writing outputs live in backend
+  modules that never import `tkinter`, `tkinterdnd2` or a window module, not even inside a function
+  (`tests/test_hygiene.py::test_the_backend_never_loads_the_window_code`). Window modules are the `gui*.py`,
+  `gui_tab.py` / `tab_*.py`, `popout.py`, `routepane.py`, `stock_*.py`, `*_window.py` / `window.py` files, the
+  dialogs, and the shared widgets (`widgets`, `theme`, `icons`, `notify`, `help_text`, `autocomplete`). When a window
+  needs a decision (for example the track map's follow and compare logic in `rstools/trackmap/follow.py`, or table
+  rows in `rstools/table_rows.py`), put it in a backend module and call it from the window.
+- **One reader or rule per thing; do not add a second copy:**
+  - Attune XML trains, legs and unit diagrams: `rstools/attune_xml.py` (`records`, `UnitDiagramParser`), used by the
+    station book, berthing chart and Stats Pack.
+  - Times: `rstools/clock.py`, one reader per source (`xml_secs`, `cif_secs`, `print_secs`, `plain_secs`,
+    `cell_hhmm`, `typed_secs`). Times past midnight are continued only with `clock.unroll` / `unroll_calls`, where
+    only working times move the day and public times never do.
+  - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
+    `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
+  - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
+    equals is kept.
+  - The Stats Pack runs through one engine (`rstools/statspack/engine.py`) for both the window and the command line.
+- Run heavy or untrusted readers (PDFium, PDF parsing) in a helper process through `rstools.isolate`, with limits in
+  `rstools/limits.py`.
+- **Outputs are deterministic:** the same inputs give byte-identical files apart from stored timestamps
+  (`tests/test_outputs.py`). Writers keep data validations and conditional formats with their rows.
+- **User guide:** the walkthroughs live in `rstools/guide.py` (Help > User guide, F1 opens the current tab's
+  section). The README keeps only setup, the command line, *Known issues* and the version history. Document a new
+  feature in the guide; document a new flag in the README.
+- **Known issues:** items deliberately left open (signing, a console exe, accessibility and high-DPI gaps, the TEST-49
+  Tcl start-up flake in GUI tests) are listed in the README's *Known issues*. Update that list when you fix or add one.
 - **CLI subcommands (`TrainPlanningTools.py`):**
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.
   - Validate invalid flag combinations up front before reading large input files.
@@ -70,40 +103,16 @@ When asked for a cleanup, audit, or debloat pass:
 3. Verify `pyproject.toml`, `build_windows.bat`, `.github/workflows/build-windows.yml`, `packaging/TrainPlanningTools.spec`, and `README.md` agree on the Python version (checked by `tests/test_release.py`), bundled data files, and packaging steps.
 4. Preserve synthetic test coverage for parsing and output behaviour; real CWN, TRENT, or Attune data must not be committed.
 
-## Working alongside the audit (read this if you are the audit instance)
+## Edge-case conventions (settled during the audit, 3.38 to 3.42.36)
 
-An audit runs in a separate Claude session and keeps its findings in `AUDIT.md` in the repository root (kept in
-the repository by the owner's decision until every batch is done, then removed; only the audit session edits it). A feature session ("awesome-mendel", the track map and Live View work, versions 3.42.6 to 3.42.14) has been
-changing code at the same time. Before you start, pull the latest `main`, and before you push:
-
-1. Rebase or merge onto the latest `main` and take a `__version__` above `main`'s. Check `git log origin/main` first:
-   the feature session releases often, so the number moves.
-2. Keep `AUDIT.md` up to date when you audit (commit it with your audit work), and do not remove `tests/test_audit.py`, `packaging/audit-requirements.txt` or
-   the audit steps of the workflow. `test_audit` needs new files to be git-tracked: stage them before `pytest`
-   (`git add -A` is safe only because `.gitignore` covers planning data in every folder; run `git status --short`
-   first and stage by name anything that is not your own source, test or doc file).
-3. Check what the feature session changed against the rules above (it is its job to follow them; yours to confirm):
-   - `rstools/trackmap/pdfmap.py`: reads the track diagram PDFs (`pypdfium2`, in a helper process through
-     `rstools.isolate`). Look at the new `_join_pieces`, `_snap_ends`, `_drop_boxes`, the "pale" yellow-bar handling
-     and `FORMAT = 3` (older kept maps are read again from their PDF where it still exists). Check for unbounded
-     loops, size limits (`limits.py`) and that nothing is written to the PDF's folder.
-   - `rstools/trackmap/running.py` (new): the track network and where a train is between stations. Pure computation.
-   - `rstools/trackmap/route.py`, `window.py`, `engine.py`, `scene.py`, `mapnames.py`: routes, compare on the map,
-     follow a train, real time (`time.monotonic`), the built-in siding names (`map_names_default.csv`, copied to the
-     user's data folder by `ensure_user_names`, which upgrades an older copy without losing the user's own rows).
-   - `rstools/trackmap/operators.py` (new, operator colours), `occupancy.py` and `map_names_default.csv`.
-   - `rstools/live/model.py`, `adapters.py`, `gui_tab.py` and `routepane.py` (new, the route pane):
-     `LiveItem.versions` / `.names` carry the two trains of a comparison so the map compares them with no XML.
-     Logic stays out of the `gui_tab.py` files.
-   - `rstools/remembered.py`, `rstools/settings_dialog.py`, `cwn_compare/options.py`: the track map's remembered
-     XML and place.
-4. Run all three checks, with a display for the window tests (Xvfb): `ruff check .`, `mypy`, `pytest -q tests`. New
-   tests are `tests/test_running.py` (synthetic data only), `test_route.py` and `test_trackmap.py`. (All of
-   3.42.6 to 3.42.14 was re-audited in `AUDIT.md` §2.5.)
-5. Real data stays out of the repository. The feature session was given a real Sussex track diagram PDF, a real
-   Attune XML and real timetables to test with; none of them is in the repository and none must be added.
-6. If something the feature session did conflicts with a finding of yours, change your side only for a real defect and
-   say so in your commit message. Do not revert its work to make an audit item pass; fix the cause.
-
-The feature session, for its part, must keep `tests/test_audit.py` passing, run `git add -A` before the tests, bump
-the version for every release and not touch `AUDIT.md`.
+- A CIF public time of `0000` means "no public time"; a CIF deletion or cancellation (`C`) runs nothing; for each UID
+  and days run the schedule valid for longest is kept, and the rest are reported as a warning.
+- Typed times run 00:00 to 24:00 (24:30 is refused). Print-report times are 00 to 23 h; plain times (`plain_secs`) may run to
+  29:59 past midnight.
+- A reversible line counts as both directions in Section 4 blocking checks.
+- Track diagram PDFs: strong (not pastel) yellow strokes with nothing under them are running lines; pastel bars are
+  not. Results from real books were checked page by page; keep `tests/test_trackmap.py` synthetic.
+- An exe run from a network share keeps its data in the user's Downloads, never on the share.
+- Settings lists are read only through `rstools.csvfile` (size-limited; a file that is not a readable CSV raises
+  `OSError` with its name), and the user's copy of a built-in list is upgraded without losing their own rows.
+- A batch that is stopped keeps every pair it finished, including one that finished just before Stop arrived.
