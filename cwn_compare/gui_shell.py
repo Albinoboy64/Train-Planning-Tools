@@ -1,0 +1,607 @@
+"""The main window's frame: sizing and display scaling, theme and text size, the menu bar, the status bar,
+busy state and closing (a mixin of `gui.App`)."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+import traceback
+import webbrowser
+from tkinter import messagebox, ttk
+from typing import List
+
+from rstools import errorlog, theme, updater, widgets
+from rstools.branding import APP_NAME
+
+from .options import Options
+from .gui_base import AppBase
+
+TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Live View")
+ASSETS = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                      "rstools", "assets")
+OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
+
+
+
+
+
+def _open_path(path: str, parent=None):
+    """Open an output (or a folder) as if double-clicked. Only folders and document files: never a program
+    or script, whatever a path ends up holding. `parent`: the window any message belongs to."""
+    if not (os.path.isdir(path) or os.path.splitext(path)[1].lower() in OPENABLE):
+        messagebox.showerror(APP_NAME, "This kind of file is not opened from the app (only folders, workbooks, "
+                                       f"PDF, Word and text files):\n{path}", parent=parent)
+        return
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(path)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except Exception as exc:
+        messagebox.showerror(APP_NAME, f"Could not open {path}\n{exc}", parent=parent)
+
+
+class MenuBar(ttk.Frame):
+    """A menu bar of themed labels that open drop-down menus (Alt+S / Alt+L / Alt+H, or a click)."""
+
+    def __init__(self, master):
+        super().__init__(master, style="Bar.TFrame", padding=(2, 1))
+        self._items = []
+
+    def add(self, label: str, menu: tk.Menu):
+        item = ttk.Label(self, text=label, style="Bar.TLabel", underline=0, takefocus=False)
+        item.pack(side="left")
+        item.bind("<Button-1>", lambda _e: self.open(item, menu))
+        item.bind("<Enter>", lambda _e: item.configure(style="BarHot.TLabel"))
+        item.bind("<Leave>", lambda _e: item.configure(style="Bar.TLabel"))
+        self.winfo_toplevel().bind(f"<Alt-{label[0].lower()}>", lambda _e: self.open(item, menu) or "break")
+        self._items.append((item, menu))
+
+    @staticmethod
+    def open(item, menu: tk.Menu):
+        try:
+            menu.tk_popup(item.winfo_rootx(), item.winfo_rooty() + item.winfo_height())
+        finally:
+            menu.grab_release()
+
+
+
+
+class ShellMixin(AppBase):
+    def _needed_size(self):
+        """The window size that shows a whole tab without scrolling (after the layout is up to date)."""
+        bodies = [self.outer, self.stats_tab, self.tt_tab]
+        width = max(b.winfo_reqwidth() for b in bodies) + 40
+        chrome = self.winfo_reqheight() - self.notebook.winfo_reqheight() + 40     # header, tabs, status bar
+        height = max(b.winfo_reqheight() for b in bodies) + chrome
+        return width, height
+
+    def _fit_to_screen(self, grow_only: bool = False):
+        """Open big enough to show a whole tab without scrolling, but never larger than the screen. grow_only:
+        keep the window's size unless the content no longer fits."""
+        self.update_idletasks()
+        width, height = self._needed_size()
+        if grow_only:
+            if width <= self.winfo_width() and height <= self.winfo_height():
+                return
+            width, height = max(width, self.winfo_width()), max(height, self.winfo_height())
+        area = theme.work_area(self)
+        screen_w, screen_h = ((area[2] - area[0], area[3] - area[1]) if area else
+                              (self.winfo_screenwidth() - 40, self.winfo_screenheight() - 80))
+        width = min(max(width, theme.px(self, 1080)), screen_w)
+        height = min(max(height, theme.px(self, 720)), screen_h)
+        if not grow_only and self._restore_place(area, width, height):
+            return
+        self.geometry(f"{width}x{height}")
+
+    def _restore_place(self, area, need_w: int, need_h: int) -> bool:
+        """Open where the window was last time, if that is still fully on screen (a display may have gone)."""
+        import re
+        m = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.opts.window or "")
+        if not m or not area:
+            return False
+        w, h, x, y = map(int, m.groups())
+        found = theme.pick_display((x + w // 2, y + h // 2), theme.displays())   # the display it was on last
+        if found is not None:                                                     # time, if still there
+            area = found[0]
+        left, top, right, bottom = area
+        if w < 200 or h < 200 or x < left - 8 or y < top - 8 or x + w > right + 8 or y + h > bottom + 8:
+            return False
+        # at least the size the layout needs now (the text size or scaling may have grown since), kept on screen
+        w, h = max(w, min(need_w, right - left)), max(h, min(need_h, bottom - top))
+        x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h))
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        return True
+
+    def _set_minsize(self):
+        """The smallest window that keeps the layout usable, but never larger than the display it is on (a big
+        minimum on a small, high-scaling screen would push the window off it)."""
+        left, top, right, bottom = theme.screen_area(self)
+        self.minsize(min(theme.px(self, 1080), right - left - 20),
+                     min(theme.px(self, 560 if self.compact else 720), bottom - top - 60))
+
+    # ------------------------------------------------------------ moving between displays
+    def _moved(self, event):
+        """The window moved or resized: if it is now on a display with other scaling, rescale as soon as it
+        settles (a moment later). Moving within a display only reads its scaling - one quick system call."""
+        if event.widget is not self:
+            return
+        widgets.close_popups()                  # a suggestion list or tip would stay where the window was
+        if self._dpi_after:
+            self.after_cancel(self._dpi_after)
+            self._dpi_after = None
+        self._rescale_guard.mouse(theme.mouse_held())
+        if self._display_dpi() != self.dpi:
+            self._dpi_after = self.after(80, self._check_dpi)
+
+    def _display_dpi(self) -> int:
+        """The scaling of the display the centre of the window is on (so a window sticking out over two displays is
+        not taken for each of them in turn); the window's own scaling where the displays cannot be read."""
+        found = theme.display_of_window(self)
+        return found[1] if found else theme.window_dpi(self)
+
+    def _check_dpi(self):
+        self._dpi_after = None
+        dpi = self._display_dpi()
+        if dpi == self.dpi:
+            return
+        if theme.mouse_held():              # still being dragged: rescale once it is let go, in one step
+            self._rescale_guard.mouse(True)
+            self._dpi_after = self.after(60, self._check_dpi)
+            return
+        if not self._rescale_guard.allow():  # just rescaled: Windows still settling the window onto its display
+            if self._rescale_guard.refused == 1:
+                errorlog.write("The window kept changing display scaling while it was moved; it was left as it is.")
+            self._dpi_after = self.after(700, self._check_dpi)
+            return
+        self.dpi_changed(dpi)
+
+    def _prewarm_displays(self):
+        """Once the window is up and idle: draw icons and tick boxes for the other displays' scaling now, so a
+        move between displays only has to lay the window out again."""
+        try:
+            others = [d for d in theme.monitor_dpis() if d != self.dpi]
+            if others:
+                theme.prewarm(self, others)
+        except Exception:                   # a nicety only: never in the way of using the app
+            pass
+
+    def dpi_changed(self, dpi: int):
+        """Redraw for a display with other scaling: text, spacing and the logo sized for it, and the window kept
+        the same physical size and wholly on the display. Any failure is logged and the window left usable (never
+        half rescaled, never with painting held)."""
+        self._rescale_guard.done()
+        before = (self.dpi, self.dpi_scale)
+        ratio = dpi / self.dpi
+        try:
+            self.dpi, self.dpi_scale = dpi, dpi / theme.BASE_DPI
+            with theme.freeze_redraw(self):             # Windows: one repaint at the end, not piece by piece
+                self.tk.call("tk", "scaling", dpi / 72.0)
+                width, height = self.winfo_width(), self.winfo_height()
+                self.set_text_size(self.size_var.get(), fit=False, save=False, rescale_only=True)
+                self._set_minsize()
+                self.update_idletasks()                 # the content's new size, worked out while painting is held
+                if self.state() != "zoomed":
+                    # the same physical size, grown if the content needs more room, and wholly on the display the
+                    # window's centre is on
+                    found = theme.display_of_window(self)
+                    area = found[0] if found else theme.screen_area(self)
+                    w, h = theme.rescaled_size(width, height, ratio, area)
+                    frame = (max(0, 2 * (self.winfo_rootx() - self.winfo_x())),
+                             max(0, self.winfo_rooty() - self.winfo_y() + (self.winfo_rootx() - self.winfo_x())))
+                    need_w, need_h = self._needed_size()
+                    x, y, w, h = theme.place_window(self.winfo_x(), self.winfo_y(), w, h, need_w, need_h, area,
+                                                    frame)
+                    self.geometry(f"{w}x{h}+{x}+{y}")
+                    self.update_idletasks()             # lay the window out at its new size while painting is held
+            self.live_tab.display_changed()             # the Live View's text follows the scaling
+        except Exception:
+            errorlog.write(traceback.format_exc())
+            self.dpi, self.dpi_scale = before
+            try:
+                self.tk.call("tk", "scaling", before[0] / 72.0)
+            except tk.TclError:
+                pass
+        if self.state() != "zoomed":
+            self.after_idle(self._keep_on_screen)   # check again once painting is back on (Windows can delay
+                                                    # or adjust a move made while it was held)
+
+    def _keep_on_screen(self):
+        """Move the window back fully onto its display if any part of it is off the edge."""
+        try:
+            found = theme.display_of_window(self)
+            area = found[0] if found else theme.screen_area(self)
+            frame = (max(0, 2 * (self.winfo_rootx() - self.winfo_x())),
+                     max(0, self.winfo_rooty() - self.winfo_y() + (self.winfo_rootx() - self.winfo_x())))
+            w, h = self.winfo_width(), self.winfo_height()
+            x, y, w2, h2 = theme.place_window(self.winfo_x(), self.winfo_y(), w, h, 0, 0, area, frame)
+            if (w2, h2) != (w, h):
+                self.geometry(f"{w2}x{h2}+{x}+{y}")
+            elif (x, y) != (self.winfo_x(), self.winfo_y()):
+                self.geometry(f"+{x}+{y}")
+        except tk.TclError:
+            pass
+
+    # ------------------------------------------------------------ settings shared by both tabs
+    def apply_theme(self, mode: str):
+        self.opts.theme = mode if mode in theme.MODES else "system"
+        self.palette = theme.apply(self, self.opts.theme)
+        self.theme_var.set(self.opts.theme)
+        live = getattr(self, "live_tab", None)
+        if live is not None:
+            live.retheme(self.palette)
+
+    def set_text_size(self, size: str, fit: bool = True, save: bool = True, rescale_only: bool = False):
+        """Resize all text in the window (and table rows) to one of theme.TEXT_SIZES. Only sizes are re-applied
+        (the colours are the same). `rescale_only`: a move to a display with other scaling, which already holds
+        the window's painting."""
+        size = size if size in theme.TEXT_SIZES else "normal"
+        self.size_var.set(size)
+        self.opts.text_size = size
+        import contextlib  # (a display change already holds the painting)
+        with contextlib.nullcontext() if rescale_only else theme.freeze_redraw(self):   # one repaint at the end
+            scale = theme.setup_fonts(self, size)
+            self.ui_scale = scale * self.dpi_scale
+            theme.apply_sizes(self)         # the colours are unchanged: only tick boxes, arrows, icons and rows
+            self._show_logo()
+            self._size_columns(self.ui_scale)
+            live = getattr(self, "live_tab", None)
+            if live is not None and hasattr(live, "rescale"):
+                live.rescale()
+            if fit and self.state() != "zoomed":
+                self._fit_to_screen(grow_only=True)
+        if save:
+            self.save_app_settings()
+
+    def _size_columns(self, scale: float):
+        """Two-column tabs keep room for their text at the chosen text size."""
+        for frame, widths in ((self.outer, (510, 475)), (self.stats_tab, (510, 475)), (self.tt_tab, (510, 475))):
+            for col, width in enumerate(widths):
+                frame.columnconfigure(col, minsize=round(width * scale))
+        stack: List[tk.Misc] = [self]
+        while stack:                                         # wrapped text keeps the same number of words a line
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            if isinstance(w, ttk.Label):
+                base = getattr(w, "_base_wrap", None)
+                if base is None:
+                    try:
+                        base = int(str(w.cget("wraplength")) or 0)
+                    except (tk.TclError, ValueError):
+                        base = 0
+                    setattr(w, "_base_wrap", base)       # the label's own wrap at 100%, kept for rescaling
+                if base:
+                    w.configure(wraplength=round(base * scale))
+
+    def step_text_size(self, step: int):
+        sizes = list(theme.TEXT_SIZES)
+        i = sizes.index(self.size_var.get()) if self.size_var.get() in sizes else 1
+        self.set_text_size("normal" if step == 0 else sizes[max(0, min(len(sizes) - 1, i + step))])
+
+    def _theme_chosen(self):
+        self.apply_theme(self.theme_var.get())
+        self.save_app_settings()
+
+    # ------------------------------------------------------------ menu bar
+    def _build_menu(self):
+        """Settings / Load/Save / Help bar, drawn with themed widgets (a native Windows menu bar ignores the theme)."""
+        bar = MenuBar(self)
+        opt = tk.Menu(bar, tearoff=False)
+        opt.add_command(label="Settings...", accelerator="Ctrl+,", command=lambda: self.open_settings())
+        opt.add_separator()
+        themes = tk.Menu(opt, tearoff=False)
+        for key, label in theme.MODES.items():
+            themes.add_radiobutton(label=label, value=key, variable=self.theme_var, command=self._theme_chosen)
+        opt.add_cascade(label="Theme", menu=themes)
+        sizes = tk.Menu(opt, tearoff=False)
+        for key, (label, _scale) in theme.TEXT_SIZES.items():
+            sizes.add_radiobutton(label=label, value=key, variable=self.size_var,
+                                  command=lambda: self.set_text_size(self.size_var.get()))
+        sizes.add_separator()
+        sizes.add_command(label="Larger", accelerator="Ctrl++", command=lambda: self.step_text_size(1))
+        sizes.add_command(label="Smaller", accelerator="Ctrl+-", command=lambda: self.step_text_size(-1))
+        sizes.add_command(label="Back to normal", accelerator="Ctrl+0", command=lambda: self.step_text_size(0))
+        opt.add_cascade(label="Text size", menu=sizes)
+        opt.add_separator()
+        for label, page in (("Fleet data...", "Fleet data"), ("Depots...", "Depots"),
+                            ("Stabling locations...", "Stabling locations"), ("Corridors...", "Corridors"),
+                            ("Berthing locations...", "Berthing locations"), ("Berthing notes...", "Berthing notes"),
+                            ("Track map names...", "Track map names"), ("Rules...", "Rules")):
+            opt.add_command(label=label, command=lambda p=page: self.open_settings(p))
+        opt.add_separator()
+        opt.add_command(label="Open settings folder", command=lambda: _open_path(
+            os.path.dirname(Options.settings_path())))
+        opt.add_command(label="Clear remembered inputs...", command=self.clear_remembered)
+        self.notify_var = tk.BooleanVar(value=self.opts.notify_done)
+        self.full_path_var = tk.BooleanVar(value=self.opts.recent_full_path)
+        self.auto_update_var = tk.BooleanVar(value=self.opts.check_updates)
+        bar.add("Settings", opt)
+        self.bind("<Control-comma>", lambda _e: self.open_settings() or "break")
+        self.saved_menu = tk.Menu(bar, tearoff=False, postcommand=self._fill_saved_menu)
+        self._fill_saved_menu()
+        bar.add("Load/Save", self.saved_menu)
+        help_menu = tk.Menu(bar, tearoff=False)
+        help_menu.add_command(label="User guide (README on GitHub)", accelerator="F1",
+                              command=lambda: webbrowser.open(f"https://github.com/{updater.REPO}#readme"))
+        help_menu.add_command(label="Shortcuts and drag and drop", command=self._shortcuts)
+        help_menu.add_separator()
+        help_menu.add_command(label="Check for updates...", command=self.check_for_updates)
+        help_menu.add_separator()
+        help_menu.add_command(label="Error log...", command=self._open_error_log)
+        help_menu.add_command(label="Third-party software and licences", command=self._licences)
+        help_menu.add_command(label=f"About {APP_NAME}", command=self._about)
+        bar.add("Help", help_menu)
+        bar.pack(fill="x", before=self._head)
+
+    def _next_tab(self, step: int):
+        self.notebook.select((self.notebook.index("current") + step) % len(self.notebook.tabs()))
+        return "break"
+
+    def notify_done(self, title: str, message: str, ok: bool = True):
+        """Flash the taskbar and show a corner notice when a run ends while the app is in the background."""
+        at = time.monotonic()
+        self.after_idle(lambda: self._status_done(title, message, ok, at))      # after its outputs are known
+        if self.opts.notify_done:
+            from rstools.notify import notify
+            notify(self, title, message, ok)
+
+    def _notify_changed(self):
+        self.opts.notify_done = self.notify_var.get()
+        self.save_app_settings()
+
+    def _full_path_changed(self):
+        self.opts.recent_full_path = bool(self.full_path_var.get())
+        self.save_app_settings()
+
+    # ------------------------------------------------------------ saved comparisons
+    def _tabs(self):
+        return (self, self.stats_tab, self.tt_tab, self.live_tab)
+
+    def _follow_windows_theme(self, again: bool = True):
+        if self.opts.theme == "system" and theme.resolve("system") != self.palette["name"]:
+            self.apply_theme("system")
+        if again:
+            self._theme_id = self.after(60000, self._follow_windows_theme)
+
+    def recent(self, kind: str, exts: tuple = ()) -> list:
+        """The recently used files of this kind (of these types, if given), as suggestions: by file name (or full path,
+        as chosen in Settings), with files no longer there marked. Whether a file exists is remembered for half a
+        minute, so typing in a box never waits on a slow or offline drive."""
+        from rstools.autocomplete import recent_choices
+        now = time.monotonic()
+        seen = self.__dict__.setdefault("_exists", {})
+        stale = [p for p in self.opts.recent.get(kind, []) if p not in seen or now - seen[p][1] > 30]
+        if stale:                       # looked up by a helper thread: an offline drive never holds up typing
+            def look(paths=tuple(stale)):
+                for p in paths:
+                    try:
+                        seen[p] = (os.path.exists(p), time.monotonic())
+                    except Exception:
+                        seen[p] = (True, time.monotonic())
+            threading.Thread(target=look, daemon=True).start()
+
+        def exists(p: str) -> bool:
+            hit = seen.get(p)
+            return True if hit is None else hit[0]     # not known yet: shown as there (marked once known)
+
+        paths = [p for p in self.opts.recent.get(kind, []) if not exts or p.lower().endswith(exts)]
+        return list(recent_choices(paths, bool(self.opts.recent_full_path), exists))
+
+    def add_recent(self, kind: str, *paths: str):
+        lst = [p for p in self.opts.recent.get(kind, []) if p not in paths]
+        self.opts.recent[kind] = ([os.path.normpath(p) for p in paths if p] + lst)[:8]
+
+    def save_app_settings(self):
+        self.opts.open_when_done = self.open_var.get()
+        try:
+            if self.state() == "normal" and self.winfo_ismapped():
+                self.opts.window = f"{self.winfo_width()}x{self.winfo_height()}+{self.winfo_x()}+{self.winfo_y()}"
+        except tk.TclError:
+            pass
+        try:
+            self.opts.last_tab = self.notebook.index("current")
+        except tk.TclError:
+            pass
+        self.opts.save()
+
+    def open_outputs(self, paths, force: bool = False):
+        """'Open when finished' (or an Open button, with force): open the output, or its folder for many files."""
+        if not force and paths:
+            self._outputs_at = (time.monotonic(), list(paths))       # a run just finished: for the status bar
+        if not (force or self.open_var.get()) or not paths:
+            return
+        for p in (paths if len(paths) <= 3 else [os.path.dirname(paths[0])]):
+            _open_path(p)
+
+    def file_box(self, master, var: tk.StringVar, kind: str, exts=None) -> ttk.Combobox:
+        """A file box that lists the recently used files of this kind (by name, or with their whole paths when
+        chosen in Settings) when its drop-down arrow is clicked, when it is clicked while empty, or as a path is
+        typed. `exts()`, if given, gives the file types the box takes now."""
+        from rstools.autocomplete import Suggest
+        box = ttk.Combobox(master, textvariable=var)
+        Suggest(box, lambda: self.recent(kind, tuple(exts()) if exts else ()), paths=True)
+        return box
+
+    # ------------------------------------------------------------ window
+    def _stop_current_tab(self, _event=None):
+        tab = self._tabs()[self.notebook.index("current")]
+        if getattr(tab, "running", False):
+            return tab.stop_run()
+        return None
+
+    def _run_current_tab(self, _event=None):
+        self._tabs()[self.notebook.index("current")].run()
+        return "break"
+
+    def set_busy(self, busy: bool):
+        """Busy cursor while either tab is working; each tab's Stop button is on only while that tab runs."""
+        for tab in self._tabs():
+            running = bool(getattr(tab, "running", False))
+            if running and not getattr(tab, "_was_running", False):
+                tab.q.reset()                          # a new run: an earlier Stop no longer applies
+            tab._was_running = running
+            btn = getattr(tab, "stop_btn", None)
+            if btn is not None:
+                try:
+                    btn.state(["!disabled"] if running and not tab.q.stopping else ["disabled"])
+                except tk.TclError:
+                    pass
+        busy = busy or self.running or self.stats_tab.running or self.tt_tab.running or self.live_tab.running
+        try:
+            self.configure(cursor="watch" if busy else "")
+            if busy:
+                self._set_status("Working...", "")
+            elif str(self.status_text.cget("text")) == "Working...":
+                self.after_idle(self._status_ready)
+        except tk.TclError:
+            pass
+
+    # ------------------------------------------------------------ status bar (the last result, whichever tab)
+    def _build_status_bar(self):
+        bar = self.status_bar = ttk.Frame(self, padding=(12, 3, 12, 4))
+        bar.pack(side="bottom", fill="x")
+        ttk.Separator(self, orient="horizontal").pack(side="bottom", fill="x")
+        bar.columnconfigure(0, weight=1)
+        self.status_text = ttk.Label(bar, text="Ready", style="Small.TLabel", anchor="w")
+        self.status_text.grid(row=0, column=0, sticky="ew")
+        self.status_open = ttk.Label(bar, text="Open output", style="Link.TLabel", cursor="hand2")
+        self.status_dir = ttk.Label(bar, text="Open folder", style="Link.TLabel", cursor="hand2")
+        self.status_open.bind("<Button-1>", lambda _e: self.open_outputs(self._status_paths, force=True))
+        self.status_dir.bind("<Button-1>", lambda _e: self.open_outputs(
+            [os.path.dirname(self._status_paths[0])], force=True))
+        self._status_paths: list = []
+        self._outputs_at = (0.0, [])
+
+    def _set_status(self, text: str, style: str = "", paths=()):
+        self.status_text.configure(text=text, style=style or "Small.TLabel")
+        self._status_paths = [p for p in paths if p]
+        for col, link in enumerate((self.status_open, self.status_dir), start=1):
+            if self._status_paths:
+                link.grid(row=0, column=col, padx=(12, 0))
+            else:
+                link.grid_remove()
+
+    def _status_ready(self):
+        if str(self.status_text.cget("text")) == "Working...":       # a run stopped without a result
+            self._set_status("Ready")
+
+    def _status_done(self, title: str, message: str, ok: bool, at: float):
+        when, paths = self._outputs_at
+        paths = paths if ok and abs(when - at) < 5 else []         # the outputs of this run, not an earlier one
+        line = f"{time.strftime('%H:%M')} {title}" + (f" - {message}" if message else "")
+        self._set_status(line, "" if ok else "Warn.TLabel", paths)
+
+    def _output_folders(self) -> list:
+        """Downloads and the output folders chosen on the tabs (to tidy at start-up)."""
+        from rstools.fsutil import downloads_dir
+        folders = [downloads_dir()]
+        for tab in (self, self.stats_tab, self.tt_tab):
+            var = getattr(tab, "out_dir", None)
+            if var is not None:
+                folders.append(var.get().strip().strip('"'))
+        return folders
+
+    @staticmethod
+    def _tidy_at_start(stamp: str, folders: list):
+        """Remove the temporary files of a save stopped by closing the app, and what an update left behind (and
+        refresh the icons after an update)."""
+        from rstools.fsutil import remove_stale_temps
+        try:
+            remove_stale_temps(*folders)
+        except Exception:
+            errorlog.write(traceback.format_exc())
+        updater.after_start(stamp)
+
+    def _on_close(self, ask: bool = True):
+        """Close the app: asks first about a run in progress and unsaved Settings tables (unless `ask` is False,
+        e.g. when an update is installed), stops every run and its helper processes, saves the settings."""
+        busy = self.running or self.stats_tab.running or self.tt_tab.running or self.live_tab.running
+        if ask and busy and not messagebox.askyesno(
+                APP_NAME, "A run is still in progress and its output will not be saved.\n\nClose anyway?", parent=self):
+            return
+        from rstools import settings_dialog
+        win = settings_dialog._OPEN.get("win")
+        if ask and win is not None:
+            try:
+                win.close()                     # asks to save edited tables; Cancel keeps the app open
+            except tk.TclError:
+                pass
+            if settings_dialog._OPEN.get("win") is not None:
+                return
+        for tab in (self, self.stats_tab, self.tt_tab, self.live_tab):     # stop every run at its next step
+            stop = getattr(getattr(tab, "q", None), "stop", None)
+            if stop:
+                stop()
+        from rstools.pools import stop_all
+        stop_all()                              # helper processes end now, not after their queued jobs
+        self.pump.wait(3.0)                     # a save being stopped removes its temporary file
+        for save in (self.live_window._save_place, self.save_app_settings):   # one failing never skips the other
+            try:
+                save()
+            except Exception:
+                errorlog.write(traceback.format_exc())
+        self.pump.stop()
+        self.live_tab.stop()                    # saves its confirmations
+        self._cancel_jobs()
+        self.destroy()
+
+    def _cancel_jobs(self):
+        """Cancel every `after` job still waiting (the start-up update check and tidy-up, the theme and display
+        checks, the tabs' and windows' own timers): Tcl's event loop outlives the window, so one left would run
+        against destroyed widgets later."""
+        try:
+            jobs = self.tk.splitlist(self.tk.call("after", "info"))
+        except tk.TclError:
+            return
+        for job in jobs:                        # (the job's command is deleted with the widget that made it)
+            try:
+                self.tk.call("after", "cancel", job)
+            except tk.TclError:
+                pass
+
+    def report_callback_exception(self, exc, val, tb):
+        messagebox.showerror(APP_NAME, errorlog.describe(val, "".join(traceback.format_exception(exc, val, tb))),
+                             parent=self)
+
+    def _set_icon(self):
+        """The window / taskbar / Alt+Tab icon. The .ico (several sizes) is used on Windows; the PNGs are
+        always set as well, so the logo still shows if the .ico cannot be loaded (never Tk's feather)."""
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        ico = os.path.join(base, "packaging", "TrainPlanningTools.ico")
+        try:
+            self._icons = [tk.PhotoImage(file=os.path.join(ASSETS, n))
+                           for n in ("logo.png", "logo_48.png", "logo_32.png", "logo_16.png")]
+            self.iconphoto(True, *self._icons)
+        except tk.TclError:
+            pass
+        if sys.platform.startswith("win") and os.path.exists(ico):
+            try:
+                self.iconbitmap(default=ico)
+            except tk.TclError:
+                pass
+
+    def _show_logo(self):
+        """The header logo, drawn at a size that suits the text size (never shrunk by dropping pixels)."""
+        want = 48 * getattr(self, "ui_scale", 1.0) * (0.7 if getattr(self, "compact", False) else 1.0)
+        size = min((32, 48, 64), key=lambda s: abs(s - want))     # the nearest drawn size (never enlarged)
+        name = {32: "logo_32.png", 48: "logo_48.png", 64: "logo.png"}[size]
+        try:
+            self._logo = tk.PhotoImage(file=os.path.join(ASSETS, name))
+            self._logo_label.configure(image=self._logo)
+        except tk.TclError:
+            pass
+
+    # ------------------------------------------------------- drag & drop
+    def _load_dnd(self) -> str:
+        """Load tkdnd (no admin rights needed); '' if drag and drop is unavailable."""
+        try:
+            from tkinterdnd2 import DND_FILES, TkinterDnD
+            TkinterDnD._require(self)
+            return DND_FILES
+        except Exception:   # drag and drop unavailable - the Browse buttons still work
+            return ""

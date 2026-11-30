@@ -132,7 +132,9 @@ def test_every_module_imports():
             if not have_tk and (name.endswith(("gui", "gui_tab", "theme", "widgets", "icons", "help_text", "notify",
                                                "update_dialog", "autocomplete", "rules_dialog",
                                                "locations_dialog", "notes_dialog", "settings_dialog",
-                                               "table_editor", "trackmap.window", "live.routepane"))):
+                                               "table_editor", "trackmap.window", "live.routepane", "gui_base",
+                                               "gui_shell", "gui_saved", "gui_dialogs", "stock_tab", "stock_berth",
+                                               "stock_book"))):
                 continue
             importlib.import_module(name)
 
@@ -577,7 +579,7 @@ def test_help_menu_opens_the_error_log(monkeypatch):
             pytest.skip("no display")
         shown, opened = [], []
         monkeypatch.setattr(g.messagebox, "showinfo", lambda *a, **k: shown.append(a[1]))
-        monkeypatch.setattr(g, "_open_path", lambda path: opened.append(path))
+        monkeypatch.setattr("cwn_compare.gui_dialogs._open_path", lambda path: opened.append(path))
         try:
             app._open_error_log()
             assert "No errors have been recorded" in shown[0] and not opened

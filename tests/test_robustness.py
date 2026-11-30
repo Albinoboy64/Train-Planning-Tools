@@ -181,9 +181,12 @@ def test_a_real_helper_process_gives_the_same_days(tmp_path, monkeypatch):
 def test_gui_uses_the_shared_day_reader():
     pytest.importorskip("tkinter")
     import inspect
+    from cwn_compare import stock_jobs
     from cwn_compare.gui import App
-    source = inspect.getsource(App._read_days)
-    assert "read_days_cached" in source and "ProcessPoolExecutor" not in source
+    source = inspect.getsource(App._read_days)             # the window starts the Stock Tools job that reads them
+    assert "stock_jobs.cwn_days" in source and "ProcessPoolExecutor" not in source
+    job = inspect.getsource(stock_jobs.cwn_days)
+    assert "read_days_cached" in job and "ProcessPoolExecutor" not in job
 
 
 # --------------------------------------------------------------------------- 4. the built-in rule set's summary file

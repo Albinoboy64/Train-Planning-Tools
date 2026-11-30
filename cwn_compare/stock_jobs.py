@@ -1,0 +1,254 @@
+"""The Stock Tools tab's work, run on a helper thread, and the wording of its results. No window code: each job takes
+the tab's queue `q` and puts its messages there, `(kind, ...)`, for the window to show (`stock_tab` reads them):
+'prog' (fraction, text), 'log' (text), 'error' (text), and a result kind for each job."""
+from __future__ import annotations
+
+import os
+from typing import Callable, List, Optional, Sequence
+
+from rstools import errorlog
+from rstools.naming import plural
+
+from .loader import LoadError
+from .options import Options, colour_name
+
+
+def _log(q) -> Callable[[str], None]:
+    return lambda m: q.put(("log", m))
+
+
+def _prog(q) -> Callable[[float, str], None]:
+    return lambda f, m: q.put(("prog", f, m))
+
+
+# ------------------------------------------------------------------ runs
+def compare(o: Options, q) -> None:
+    """Compare two CWNs, or add a round to a comparison: 'done' (the engine's result)."""
+    from .engine import RunError, run         # loaded on first use: the window opens faster
+    try:
+        res = run(o, progress=_prog(q), log=_log(q))
+        q.put(("done", res))
+    except (RunError, LoadError) as exc:
+        q.put(("error", str(exc)))
+    except Exception as exc:
+        q.put(("error", errorlog.describe(exc)))
+
+
+def reorder(o: Options, q) -> None:
+    """Put each train's day variants in order: 'reorder_done'."""
+    from .reorder import MergeRules, ReorderError, reorder_cwn
+    try:
+        res = reorder_cwn(o.original, o.output_dir, o.output_name, o.variant_order == "time",
+                          log=_log(q), merge=o.merge_variants,
+                          rules=MergeRules(o.merge_diagrams, o.merge_berths,
+                                           o.merge_berths and o.merge_berth_diagrams),
+                          progress=_prog(q))
+        q.put(("reorder_done", res))
+    except (ReorderError, LoadError) as exc:
+        q.put(("error", str(exc)))
+    except Exception as exc:
+        q.put(("error", errorlog.describe(exc)))
+
+
+def station_books(o: Options, entries: list, merge: List[str], others: Optional[List[str]], q) -> None:
+    """One station working book ('book_done') or several ('books_done'). With one entry, `o` takes its station."""
+    from rstools.stationbook import StationBookError, make_book, make_books
+    try:
+        if len(entries) > 1:
+            results = make_books(o.original, entries, o.output_dir, "", o.book_timetable,
+                                 o.book_services, o.book_days, log=_log(q),
+                                 progress=_prog(q), merge_xml=merge,
+                                 book_operator=o.book_group, other_operators=others)
+            q.put(("books_done", results))
+            return
+        if entries:
+            o.book_station, o.book_platforms = entries[0]
+        path, warnings, summary = make_book(
+            o.original, o.book_station, o.output_dir, o.output_name, "", o.book_timetable,
+            o.book_services, o.book_label, o.book_platforms, o.book_days,
+            log=_log(q), progress=_prog(q),
+            merge_xml=merge, book_operator=o.book_group, other_operators=others)
+        q.put(("book_done", path, warnings, summary))
+    except StationBookError as exc:
+        q.put(("error", str(exc)))
+    except Exception as exc:
+        q.put(("error", errorlog.describe(exc)))
+
+
+def _split(text: str) -> List[str]:
+    return [p.strip() for p in text.split(";") if p.strip()]
+
+
+def berthing(mode: str, files: List[str], o: Options, q) -> None:
+    """A berthing chart task (made, blank, a round added, two compared), berthing added to platform workings or
+    other operators' trains added: 'berth_done' (the engine's result). `files`: the task's boxes, in order."""
+    from rstools.berthing import engine
+    from rstools.berthing.xmlread import BerthingError
+
+    from .other_trains import OtherTrainsError
+    from .workings_berthing import WorkingsError
+    log, prog = _log(q), _prog(q)
+    try:
+        mine = (lambda i: _split(files[i]) if o.use_others and i < len(files) else [])
+        if mode == "work_berth":
+            from .workings_berthing import add_berthing
+            res = add_berthing(files[0], [p for p in files[1:2] if p], o.output_dir, o.output_name, log,
+                               others=mine(2))
+        elif mode == "add_others":
+            from .other_trains import add_other_trains
+            res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)
+        elif mode == "berth_make":
+            op = o.berth_operator
+            res = engine.generate([p for p in files[:2] if p], files[2] if op == "SNGX" else "",
+                                  o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
+                                  progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
+                                  add=o.berth_add.get(op, []), others=mine(3),
+                                  show_notes=o.berth_notes)
+        elif mode == "berth_blank":
+            op = o.berth_operator
+            res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
+                               o.output_dir, o.output_name, o.berth_issue, o.berth_timetable,
+                               leave_out=o.berth_leave_out.get(op, []), add=o.berth_add.get(op, []),
+                               log=log, progress=prog, show_notes=o.berth_notes)
+        elif mode == "berth_round":
+            res = engine.add_round(files[0], _split(files[1]), _split(files[2]), o.colour, o.output_dir,
+                                   o.output_name, o.berth_issue, log, counts=o.berth_counts,
+                                   progress=prog, others=mine(3), show_notes=o.berth_notes)
+        else:
+            res = engine.compare_charts(files[0], files[1], o.colour, o.output_dir, o.output_name, log,
+                                        counts=o.berth_counts, progress=prog)
+        q.put(("berth_done", res))
+    except (BerthingError, WorkingsError, OtherTrainsError) as exc:
+        q.put(("error", str(exc)))
+    except Exception as exc:
+        q.put(("error", errorlog.describe(exc)))
+
+
+def batch_pairs(o: Options, q) -> None:
+    """Pair the CWNs of the two folders before a batch run: 'batch_pairs' (o, found or None, problem)."""
+    from .batch import pair_files
+    try:
+        q.put(("batch_pairs", o, pair_files(o.original, o.updated), ""))
+    except OSError as exc:
+        q.put(("batch_pairs", o, None, errorlog.file_problem(exc)))
+
+
+def batch(pairs: list, o: Options, q) -> None:
+    """Compare each pair ('batch_one' as each ends, then 'batch_done'). Stop keeps the pairs already compared and
+    starts no more ('batch_stopped')."""
+    def one_done(n, total, a, b, res, err):
+        q.put(("batch_one", n, total, a, b, res, err))
+        if q.stopping and n < total:   # Stop: the pairs already compared are kept, the rest not started
+            q.put(("batch_stopped", n, total))
+            from rstools.cancel import Cancelled
+            raise Cancelled()
+
+    from .batch import run_batch
+    try:
+        results = run_batch(pairs, o, one_done)
+        q.put(("batch_done", results))
+    except Exception as exc:
+        q.put(("error", errorlog.describe(exc)))
+
+
+# ------------------------------------------------------------------ what the boxes hold (read as they are filled)
+def folder_pairs(a: str, b: str, token: int, q) -> None:
+    """The pairs two folders give (listed under them): 'pairs' (token, found or None)."""
+    from .batch import pair_files
+    try:
+        found = pair_files(a, b) if os.path.isdir(a) and os.path.isdir(b) else None
+    except OSError:
+        found = None
+    q.put(("pairs", token, found))
+
+
+def cwn_days(paths: List[str], cache: dict, token: int, q) -> None:
+    """Which days the CWNs cover: 'days' (token, {path: (mtime, days, assumed) or None})."""
+    from .days import read_days_cached
+    try:
+        found = read_days_cached(paths, cache)
+    except Exception:
+        found = {p: None for p in paths}
+    q.put(("days", token, found))
+
+
+def previous_rounds(path: str, token: int, q) -> None:
+    """An earlier comparison's rounds: 'previnfo' (token, text, colours used)."""
+    from .meta import read_meta_file
+    try:
+        meta = read_meta_file(path)
+        if not meta:
+            msg = ("This file was not made by this app's Stock Tools tab - choose a previous "
+                   "comparison output.")
+            cols = []
+        else:
+            rs = meta.get("rounds", [])
+            cols = [r["colour"] for r in rs]
+            msg = "Previous rounds: " + "; ".join(
+                f"Round {r['round']} ({colour_name(r['colour'])},{r.get('updated', '')})" for r in rs)
+        q.put(("previnfo", token, msg, cols))
+    except Exception as exc:
+        q.put(("previnfo", token, f"This file could not be read: {exc}", []))
+
+
+def chart_layout(op: str, xmls: List[str], layout: str, q) -> None:
+    """The sheets of a chart chosen as the layout (for Choose locations): 'berth_layout' (op, xmls, layout,
+    sheets or None, problem)."""
+    from rstools.berthing import engine
+    from rstools.berthing.xmlread import BerthingError
+    try:
+        q.put(("berth_layout", op, xmls, layout, engine.layout_sheets(layout, op), ""))
+    except BerthingError as exc:
+        q.put(("berth_layout", op, xmls, layout, None, str(exc)))
+    except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+        q.put(("berth_layout", op, xmls, layout, None, errorlog.describe(exc)))
+
+
+def book_operators(paths: List[str], token: int, q) -> None:
+    """The operators in other operators' files (for the station book): 'bookops' (token, operators)."""
+    try:
+        from rstools.stationbook import list_operators
+        q.put(("bookops", token, list_operators(paths)))
+    except Exception:
+        q.put(("bookops", token, []))
+
+
+def book_xml(path: str, token: int, q) -> None:
+    """An Attune XML's stations, timetable, days and start: 'bookxml' (token, stations, timetable, days, problem,
+    start)."""
+    try:
+        from rstools.stationbook import xml_summary
+        stations, timetable, days, start = xml_summary(path)
+        q.put(("bookxml", token, stations, timetable, days, "", start))
+    except Exception as exc:
+        q.put(("bookxml", token, [], "", [], str(exc), ""))
+
+
+# ------------------------------------------------------------------ the wording of results
+def comparison_message(r: dict, warn: str) -> str:
+    return (f"Comparison complete.\n\n{plural(r['changes'], 'change')} found"
+            + (f", {plural(r['carried'], 'earlier change', 'earlier changes')} carried forward"
+               if r.get('carried') else "")
+            + f".\n\nCWN: {r['cwn']}" + (f"\nReport: {r['report']}" if r.get("report") else "")
+            + (f"\n\n{warn}" if warn else ""))
+
+
+def chart_message(summary: str, chart: str, report: str, notes: Sequence[str]) -> str:
+    return (f"{summary}\n\nSaved: {chart}" + (f"\nReport: {report}" if report else "")
+            + "".join(f"\n\n{w}" for w in notes[:4])
+            + ("\n\n(More in the run log and on the chart's Notes sheet.)" if len(notes) > 4 else ""))
+
+
+def reorder_text(n: int, tabs: int, merged: int) -> str:
+    return (f"{plural(n, 'train')} on {plural(tabs, 'tab')} had their day variants put in order"
+            + (f"; {plural(merged, 'variant')} {'was' if merged == 1 else 'were'} merged into "
+               "another that differs only in its days."
+               if merged else ".") if n else
+            "Every train's day variants are already in order, so no copy was saved.")
+
+
+def batch_summary(made: list, failed: int, warn: str) -> str:
+    return (f"{plural(len(made), 'comparison')} made, "
+            f"{plural(sum(r['changes'] for r in made), 'change')} in all."
+            + (f" {failed} could not be compared - see the log." if failed else "")
+            + (f"\n\n{warn}" if warn else ""))

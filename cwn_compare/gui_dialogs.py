@@ -1,0 +1,199 @@
+"""The Help menu's windows and messages, Settings, update checks and the rules note (a mixin of `gui.App`)."""
+from __future__ import annotations
+
+import os
+import tkinter as tk
+import traceback
+from tkinter import filedialog, messagebox, ttk
+
+from rstools import errorlog, updater
+from rstools.branding import APP_NAME
+from rstools.update_dialog import UpdateDialog
+
+from . import __version__
+from .gui_shell import ASSETS, _open_path
+from .gui_shell import ShellMixin
+
+
+class DialogsMixin(ShellMixin):
+    def _shortcuts(self):
+        keys = (("F5 or Ctrl+Enter", "run the current tab"), ("Esc", "stop the run"),
+                ("Ctrl+1, 2, 3, 4", "Stock Tools, Stats Pack, Timing Tools, Live View"),
+                ("Ctrl+Tab, Ctrl+Shift+Tab", "next or previous tab"),
+                ("Ctrl+F", "Live View: find a train"), ("Space", "Live View: confirm or unconfirm the train"),
+                ("F3, Shift+F3", "Live View: next or previous difference"),
+                ("Ctrl+Shift+P", "Live View in its own window, and back"), ("F11", "Live View window: full screen"),
+                ("Ctrl++, Ctrl+-, Ctrl+0", "larger, smaller or normal text"),
+                ("Ctrl+,", "Settings"), ("Alt+S, Alt+L, Alt+H", "the Settings, Load/Save and Help menus"),
+                ("F1", "user guide"))
+        messagebox.showinfo(f"{APP_NAME} - Shortcuts and drag and drop",
+                            "\n".join(f"{k}:  {what}" for k, what in keys)
+                            + "\n\nDrag and drop: drop files anywhere on a tab and each goes to the box it belongs "
+                              "in (the older of two CWNs becomes the original); drop one on a box to replace what it "
+                              "holds. An Attune XML dropped on Stock Tools makes a station working book; a VPT adds "
+                              "another operator's trains.", parent=self)
+
+    def open_settings(self, page: str = "General", **kw):
+        """The Settings window, on `page`."""
+        from rstools.settings_dialog import open_settings
+        return open_settings(self, page, **kw)
+
+    def _auto_update_changed(self):
+        self.opts.check_updates = self.auto_update_var.get()
+        self.save_app_settings()
+
+    def _token(self) -> str:
+        return updater.unprotect(self.opts.github_token)
+
+    def check_for_updates(self, release=None):
+        """One update window at a time: asking again brings the open one to the front."""
+        win = getattr(self, "_update_win", None)
+        try:
+            if win is not None and win.winfo_exists():
+                win.deiconify()
+                win.lift()
+                win.focus_force()
+                return
+        except tk.TclError:
+            pass
+        self._update_win = UpdateDialog(self, __version__, self._token(), release)
+
+    def _startup_update_check(self):
+        if not self.opts.check_updates:
+            return
+
+        def work():
+            try:
+                rel = updater.latest_release(self._token())
+            except Exception:
+                return                              # offline / no access: stay quiet at start-up
+            if updater.is_newer(rel.version, __version__):
+                self.q.put(("update", rel))
+        self.pump.start(work)
+        self.pump.kick()
+
+    def refresh_rules_note(self):
+        """The header's line saying which TPRs and Section 4 rule set are in use (marked when one needs a look)."""
+        from rstools import rules
+        try:
+            text, stale = rules.in_use()
+        except Exception:                    # the rule list could not be read: say nothing rather than fail
+            text, stale = "", False
+        self.rules_note.configure(text=text, style="Warn.TLabel" if stale else "Small.TLabel")
+
+    def show_rules(self):
+        self.open_settings("Rules")
+
+    def rules_reminder(self, start: str):
+        """The first time a timetable (from Dec 27) is used: remind to check the latest rules are loaded."""
+        from rstools import rules
+        try:
+            text = rules.new_timetable_reminder(start)
+        except Exception:                  # only a reminder: never interrupt the run, but keep the details
+            errorlog.write(traceback.format_exc())
+            return
+        if text and messagebox.askyesno(f"{APP_NAME} - New timetable", text + "\n\nOpen Settings > Rules now?",
+                                        parent=self):
+            self.show_rules()
+
+    def _about(self):
+        messagebox.showinfo(f"About {APP_NAME}",
+                            f"{APP_NAME} v{__version__}\n\nStock Tools, Stats Pack, Timing Tools and Live View for GTR "
+                            f"Train Planning.\n\nhttps://github.com/{updater.REPO}", parent=self)
+
+    def _open_error_log(self):
+        """The log of unexpected errors, to send with a support request: previewed with file paths, user and
+        computer names and quoted file contents hidden (each can be shown), then copied or exported."""
+        path = errorlog.log_path()
+        raw = errorlog.read()
+        if not raw.strip():
+            messagebox.showinfo(APP_NAME, "No errors have been recorded.\n\nIf one happens, its details are "
+                                           f"saved to:\n{path}", parent=self)
+            return
+        win = tk.Toplevel(self, background=self.palette["bg"])     # no light strips in dark mode
+        win.title("Error log")
+        win.transient(self)
+        hide = {k: tk.BooleanVar(value=True) for k in ("paths", "user", "content")}
+        ticks = ttk.Frame(win, padding=(10, 8, 10, 0))
+        ticks.grid(row=0, column=0, columnspan=2, sticky="ew")
+        for i, (key, label) in enumerate((("paths", "Hide file paths"), ("user", "Hide user and computer names"),
+                                          ("content", "Hide text quoted from files"))):
+            ttk.Checkbutton(ticks, text=label, variable=hide[key], command=lambda: show()).grid(
+                row=0, column=i, sticky="w", padx=(0, 14))
+        ttk.Label(ticks, text="Only what is shown here is copied or exported. The log never holds the contents of "
+                              "your XML, workbook or PDF files.", style="Small.TLabel").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        box = tk.Text(win, wrap="none", width=110, height=30, relief="flat", padx=10, pady=8, font="TkFixedFont",
+                      background=self.palette["field"], foreground=self.palette["fg"])
+        sb = ttk.Scrollbar(win, orient="vertical", command=box.yview)
+        box.configure(yscrollcommand=sb.set)
+        box.grid(row=1, column=0, sticky="nsew", padx=(10, 0), pady=6)
+        sb.grid(row=1, column=1, sticky="ns", pady=6)
+
+        def shown() -> str:
+            return errorlog.redact(raw, **{k: v.get() for k, v in hide.items()})
+
+        def show():
+            box.configure(state="normal")
+            box.delete("1.0", "end")
+            box.insert("1.0", shown())
+            box.configure(state="disabled")
+            box.see("end")
+
+        def copy():
+            self.clipboard_clear()
+            self.clipboard_append(shown())
+
+        def export():
+            folder = filedialog.askdirectory(parent=win, title="Save the error log in",
+                                             initialdir=self.opts.output_dir or None) or ""
+            if not folder:
+                return
+            try:
+                saved = errorlog.export(shown(), folder)
+            except OSError as exc:
+                messagebox.showerror(APP_NAME, f"The error log could not be saved:\n{exc}", parent=win)
+                return
+            messagebox.showinfo(APP_NAME, f"Saved:\n{saved}", parent=win)
+
+        def clear():
+            if messagebox.askyesno(APP_NAME, "Delete every entry in the error log?", parent=win):
+                errorlog.clear()
+                win.destroy()
+
+        bar = ttk.Frame(win, padding=(10, 0, 10, 10))
+        bar.grid(row=2, column=0, columnspan=2, sticky="ew")
+        ttk.Button(bar, text="Export...", command=export).grid(row=0, column=0)
+        ttk.Button(bar, text="Copy", command=copy).grid(row=0, column=1, padx=6)
+        ttk.Button(bar, text="Open log folder", command=lambda: _open_path(os.path.dirname(path))).grid(row=0,
+                                                                                                     column=2)
+        ttk.Button(bar, text="Clear log", command=clear).grid(row=0, column=3, padx=6)
+        ttk.Button(bar, text="Close", command=win.destroy).grid(row=0, column=4)
+        win.columnconfigure(0, weight=1)
+        win.rowconfigure(1, weight=1)
+        win.bind("<Escape>", lambda _e: win.destroy())
+        show()
+        self._error_log_win = win
+
+    def _licences(self):
+        """The open-source software the app is built with, and its licences (shipped with the app)."""
+        try:
+            with open(os.path.join(ASSETS, "THIRD_PARTY_NOTICES.txt"), encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError:
+            text = "The licence notices could not be found. See the project page on GitHub."
+        win = tk.Toplevel(self, background=self.palette["bg"])     # no light strips in dark mode
+        win.title("Third-party software and licences")
+        win.transient(self)
+        box = tk.Text(win, wrap="word", width=100, height=34, relief="flat", padx=10, pady=8,
+                      background=self.palette["field"], foreground=self.palette["fg"])
+        sb = ttk.Scrollbar(win, orient="vertical", command=box.yview)
+        box.configure(yscrollcommand=sb.set)
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+        box.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        ttk.Button(win, text="Close", command=win.destroy).grid(row=1, column=0, columnspan=2, pady=6)
+        win.columnconfigure(0, weight=1)
+        win.rowconfigure(0, weight=1)
+        win.bind("<Escape>", lambda _e: win.destroy())

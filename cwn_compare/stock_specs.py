@@ -1,0 +1,68 @@
+"""The Stock Tools tab's tasks and their boxes (no window code: read by the window, Live View and tests)."""
+from .compare import CATEGORIES
+
+APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "check_updates", "github_token",
+            "notify_done", "saved",
+            "live_details_open", "live_passenger_only", "live_check_header", "live_check_timing",
+            "live_window", "live_window_on_top", "live_layout", "live_changed_only", "live_zoom", "live_list_hidden",
+            "live_mode", "live_folder")
+REPORT_FORMATS = {"xlsx": "Excel", "pdf": "PDF", "docx": "Word"}
+HAS_OLD = {k: has_old for k, _label, has_old, _desc in CATEGORIES}
+# berthing charts: mode -> (radio button, [(file box label, kind)], run button, intro)
+BOOK_GROUPS = (("TLGN", "TLGN"), ("SNGX", "SNGX"), ("GTR", "All GTR"))     # station book operator: (key, shown)
+BERTH_MODES = {
+    "berth_make": ("Create a berthing chart from an Attune XML",
+                   [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml"),
+                    ("Layout from chart (optional):", "xlsx"), ("Other operators (optional):", "other")],
+                   "Create berthing chart", "Creates a berthing chart from an Attune XML: SNGX in the app's built-in "
+                   "layout (or laid out like a chart you choose), TLGN with a sheet for every place its units berth. "
+                   "Choose locations to leave some out or add others. Attach the STP XML too for an STP chart."),
+    "berth_blank": ("Create a blank berthing chart",
+                    [("Attune XML for locations (optional):", "xml"), ("Layout from chart (optional):", "xlsx")],
+                    "Create blank chart", "Creates a blank berthing chart to fill in by hand: the sheets, berths, "
+                    "capacities and cover notes with no units. SNGX has the built-in locations (or those of a chart "
+                    "you choose); TLGN has a sheet for every place its units berth in the XML, or only the locations "
+                    "you add. Choose locations to leave some out or add any others."),
+    "berth_round": ("Add a round of changes to a berthing chart",
+                    [("Berthing chart:", "xlsx"), ("Original XML:", "xml"), ("Updated XML:", "xml"),
+                     ("Other operators (optional):", "other")],
+                    "Add changes to chart", "Remakes a berthing chart from an updated Attune XML and highlights "
+                    "what changed since the original XML."),
+    "work_berth": ("Add berthing arrangements to platform workings",
+                   [("Platform workings:", "xlsx"), ("Attune XML for siding roads (optional):", "xml"),
+                    ("Other operators (optional):", "other")],
+                   "Add berthing arrangements", "Saves a copy of platform workings (Victoria, London Bridge or "
+                   "Brighton) with each day's berthing arrangements made from the trains: what stands at each "
+                   "platform and siding at the end of the day, and the train it works next."),
+    "add_others": ("Add other operators' trains to a CWN or platform workings",
+                   [("CWN or platform workings:", "xlsx"), ("Other operators' files:", "other")],
+                   "Add other operators' trains", "Saves a copy of a CWN or platform workings with other operators' "
+                   "trains (from their Attune XML, a VPT or a Network Rail CIF) added in time order, in grey italics, "
+                   "with the operator code as the stock. The existing rows are not changed."),
+    "berth_compare": ("Compare two berthing charts", [("Original chart:", "xlsx"), ("Updated chart:", "xlsx")],
+                      "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
+                      "one."),
+}
+
+LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1}    # the 'Layout from chart' box of the tasks that take one (SNGX)
+
+# every task of the Stock Tools tab, grouped, each group in the order the work goes: (mode, wording)
+STOCK_GROUPS = [
+    ("CWNs and platform workings", [("compare", "Compare two CWNs or platform workings"),
+                                    ("batch", "Compare two folders of CWNs or workings (batch)"),
+                                    ("cumulative", "Add a new round to an earlier comparison"),
+                                    ("work_berth", BERTH_MODES["work_berth"][0]),
+                                    ("add_others", BERTH_MODES["add_others"][0]),
+                                    ("reorder", "Put each train's day variants in order (one CWN)")]),
+    ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_blank", "berth_round",
+                                                                     "berth_compare")]),
+    ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)")]),
+]
+CATEGORY_GROUPS = [["CANCELLED", "NEW"],                                  # whole trains
+                   ["DAYS", "LOCATION", "PLATFORM", "TIME"],             # timing and route
+                   ["BERTHING", "FORMATION", "STOCK"],                   # stock and workings
+                   ["NOTES"]]
+assert sorted(k for g in CATEGORY_GROUPS for k in g) == sorted(c[0] for c in CATEGORIES)
+STOCK_TASKS = [task for _group, tasks in STOCK_GROUPS for task in tasks]
+
+OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
