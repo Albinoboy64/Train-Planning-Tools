@@ -23,11 +23,12 @@ import re
 from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
+from rstools.clock import PRINT_TIME, print_secs
 from rstools.naming import plural
 
 _TRAIN = re.compile(r"^\s*Train:\s*(?P<cat>\S+?)\s*(?P<id>[0-9][A-Z][0-9]{2}[A-Z0-9]{0,2})(?:\((?P<biz>[^)]*)\))?\s+"
                     r"(?P<days>\S+)\s+(?:\[(?P<code>[^\]]*)\]\s*)?(?P<toc>.*)$")
-_TIME = re.compile(r"^(?P<h>[01]\d|2[0-3])(?P<mark>[./ap])(?P<m>[0-5]\d)(?P<half>½)?$")   # '29:00' is a dwell
+_TIME = PRINT_TIME                      # '05p46½' (rstools.clock); '29:00' is a dwell
 _DWELL = re.compile(r"^(\d{1,3}:\d{2}|/)$")
 _ROW = re.compile(r"^ {0,3}(?P<tiploc>[A-Z0-9]{2,7})\s{2,}(?P<rest>\S.*)$")
 _ROW_PLACED = re.compile(r"^(?P<tiploc>[A-Z0-9]{2,7})\s+(?P<rest>\S.*)$")      # PDFium: cells may be close
@@ -342,12 +343,7 @@ def skipped_note(trains: Sequence[AttuneTrain]) -> str:
 # --------------------------------------------------------------------------- #
 # a print as a station book plan (another operator's trains, or the running lines of a Section 4 check)
 # --------------------------------------------------------------------------- #
-def _secs(text: str) -> Optional[int]:
-    """'05p46½' / '05.46' / '05/41' -> seconds after midnight (None if blank)."""
-    m = _TIME.match(text or "")
-    if not m:
-        return None
-    return int(m.group("h")) * 3600 + int(m.group("m")) * 60 + (30 if m.group("half") else 0)
+_secs = print_secs                      # '05p46½' / '05.46' / '05/41' -> seconds (rstools.clock)
 
 
 def _iso(text: str) -> str:

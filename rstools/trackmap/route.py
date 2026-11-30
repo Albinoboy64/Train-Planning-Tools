@@ -609,13 +609,9 @@ def compare_for(xml_a: str, xml_b: str, headcode: str, day: Optional[int] = None
 
 # --------------------------------------------------------------------------- trains from the Live View's own files
 def _time_of(text) -> Optional[int]:
-    """'0552', '05a52½', '05:52' -> seconds (a half minute as 30); None for anything else."""
-    from rstools.timetable.prints import plain_time
-    t = plain_time(str(text or "").strip())
-    m = re.match(r"^(\d{1,2}):?(\d\d)(½|H)?$", t)
-    if not m or int(m.group(1)) > 29 or int(m.group(2)) > 59:
-        return None
-    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + (30 if m.group(3) else 0)
+    """'0552', '05a52½', '05:52' -> seconds (a half minute as 30); None for anything else (rstools.clock)."""
+    from rstools.clock import plain_secs
+    return plain_secs(text)
 
 
 def _codes_by_name() -> Dict[str, str]:

@@ -113,13 +113,10 @@ class PrintTrain:
         return " ".join(x for x in (self.ident or self.headcode, self.uid) if x) or "(no headcode)"
 
 
-_PLAIN = re.compile(r"^(\d\d)[./apAP ]?(\d\d)(½)?$")
-
-
 def plain_time(text: str) -> str:
-    """A time as HHMM (with its half): '05a52½' -> '0552½'; anything else as it is."""
-    m = _PLAIN.match((text or "").strip())
-    return f"{m.group(1)}{m.group(2)}{m.group(3) or ''}" if m else (text or "")
+    """A time as HHMM (with its half): '05a52½' -> '0552½'; anything else as it is (rstools.clock.plain_hhmm)."""
+    from rstools.clock import plain_hhmm
+    return plain_hhmm(text)
 
 
 # ----------------------------------------------------------------------- reading

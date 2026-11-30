@@ -8,6 +8,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, Iterator, List, Optional, Tuple
 
+from rstools.clock import xml_secs
+
 
 def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
     """(event, tag without namespace, element) for every start and end of the XML, after the size and
@@ -19,15 +21,8 @@ def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
 
 
 def secs(text: Optional[str]) -> Optional[int]:
-    """'05:34:30' / '05:34' as seconds after midnight; None if blank or not a time."""
-    if not text:
-        return None
-    try:
-        parts = [int(p) for p in text.split(":")]
-    except ValueError:
-        return None
-    parts += [0] * (3 - len(parts))
-    return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    """'05:34:30' / '05:34' as seconds after midnight; None if blank or not a time (rstools.clock.xml_secs)."""
+    return xml_secs(text)
 
 
 def plan_type(attrib: Dict[str, str]) -> str:

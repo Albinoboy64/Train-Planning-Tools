@@ -14,7 +14,6 @@ Each sheet is one section (OUT/RTN x SX/SO/SuO), taken from the sheet name or it
 """
 from __future__ import annotations
 
-import datetime as _dt
 import os
 import re
 import zipfile
@@ -23,6 +22,8 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
+
+from rstools.clock import HALF, cell_hhmm  # noqa: F401  (HALF: used by the timetable modules)
 
 SECTIONS = ("OUT SX", "RTN SX", "OUT SO", "RTN SO", "OUT SuO", "RTN SuO")
 DAY_CODES = {"SX", "SO", "SUO", "SU", "MO", "MX", "MSX", "TO", "WO", "THO", "FO", "FX", "FSX", "SM", "MFO", "TTHO",
@@ -89,36 +90,12 @@ def norm_loc(name: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-HALF = "½"
 
 
 def norm_time(value) -> Optional[str]:
-    """A timetable cell as HHMM (with '½' kept for a half minute: '0634½'), or None when it is not a
-    time. Footnote characters before, within or after the digits are ignored ('0634a', '06a34', 'a0634',
-    '05 10' -> 0634/0510); blanks, dots, dashes and footnote-only cells are not times. A half minute is
-    '½', 'H' after the minutes ('0634H'), or 30 seconds in an Excel time."""
-    if value is None:
-        return None
-    if isinstance(value, (_dt.time, _dt.datetime)):
-        return f"{value.hour:02d}{value.minute:02d}" + (HALF if value.second >= 30 else "")
-    if isinstance(value, float) and 0 <= value < 2 and (value < 1 or value != int(value) or value == 1):
-        # an Excel time stored as a fraction of a day; 1 to 2 is an [h]:mm time from 24:00 (after midnight)
-        halves = round(value * 2880)
-        minutes = halves // 2
-        return f"{minutes // 60 % 24:02d}{minutes % 60:02d}" + (HALF if halves % 2 else "")
-    if isinstance(value, (int, float)):
-        value = f"{int(value):04d}"
-    text = str(value)
-    hms = re.fullmatch(r"\s*(\d{1,2})[:.](\d{2})[:.](\d{2})\s*", text)      # typed with seconds: 06:34:30
-    if hms:
-        hh, mm, ss = (int(x) for x in hms.groups())
-        return f"{hh:02d}{mm:02d}" + (HALF if ss >= 30 else "") if hh <= 23 and mm <= 59 and ss <= 59 else None
-    half = HALF in text or bool(re.search(r"\d\s*[Hh]\s*$", text))
-    digits = re.sub(r"\D", "", text)
-    if len(digits) != 4:
-        return None
-    hh, mm = int(digits[:2]), int(digits[2:])
-    return digits + (HALF if half else "") if hh <= 23 and mm <= 59 else None
+    """A timetable cell as HHMM (with '½' kept for a half minute: '0634½'), or None when it is not a time
+    (rstools.clock.cell_hhmm)."""
+    return cell_hhmm(value)
 
 
 def has_halves(tt: "Timetable") -> bool:

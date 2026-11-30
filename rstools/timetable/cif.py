@@ -17,6 +17,8 @@ import os
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
+from rstools.clock import cif_secs
+
 
 class CifError(Exception):
     pass
@@ -32,13 +34,7 @@ def is_cif(path: str) -> bool:
     return head.startswith("HD") and len(head.split("\n")[0].rstrip("\r")) >= 40
 
 
-def _secs(text: str) -> Optional[int]:
-    """'0534' / '0534H' (half a minute) as seconds after midnight; None if blank."""
-    t = text.strip()
-    if len(t) < 4 or not t[:4].isdigit():
-        return None
-    s = int(t[:2]) * 3600 + int(t[2:4]) * 60
-    return s + 30 if t[4:5] == "H" else s
+_secs = cif_secs                        # '0534' / '0534H' as seconds after midnight (rstools.clock)
 
 
 def _pub(text: str) -> Optional[int]:

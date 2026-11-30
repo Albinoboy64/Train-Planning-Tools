@@ -1,10 +1,117 @@
-"""Clock times as text, shared by every report: seconds or minutes after midnight shown as '05 34', '05+34',
-'0534' or '05:34' (times past midnight wrap round to the next day's clock)."""
+"""Clock times, shared by every reader and report (IMP-07).
+
+Writing: seconds or minutes after midnight shown as '05 34', '05+34', '0534' or '05:34' (times past midnight wrap
+round to the next day's clock).
+
+Reading: one function per source, here together so their rules can be seen side by side; each gives seconds after
+midnight (a half minute as 30 s) or HHMM text, and None for what is not a time:
+  xml_secs    Attune XML '05:34:30' / '05:34' (any hour: the XML runs on past 24:00)
+  cif_secs    Network Rail CIF '0534' / '0534H'
+  print_secs  Attune Single Train Report print '05p46½', '05.46', '05/41', '05a41' (00 to 23 h)
+  plain_hhmm  a print time as HHMM: '05a52½' -> '0552½' (anything else as it is)
+  plain_secs  '0552', '05a52½', '05:52', '0552H' (00 to 29 h: a print runs on past midnight)
+  cell_hhmm   a timetable or train list cell (text with footnotes, a number, an Excel time) as HHMM['½']
+  typed_secs  a time the user typed, '07:00', '7.00', '0700' (00:00 to 24:00)"""
 from __future__ import annotations
 
+import datetime as _dt
+import re
 from typing import List, Optional
 
 DAY_SECONDS = 86400
+HALF = "½"                                   # a half minute in HHMM text ('0634½')
+
+
+def secs_of(hours: int, minutes: int, half: bool = False) -> int:
+    """Hours and minutes (and a half minute) as seconds after midnight."""
+    return int(hours) * 3600 + int(minutes) * 60 + (30 if half else 0)
+
+
+def xml_secs(text: Optional[str]) -> Optional[int]:
+    """'05:34:30' / '05:34' as seconds after midnight; None if blank or not a time."""
+    if not text:
+        return None
+    try:
+        parts = [int(p) for p in text.split(":")]
+    except ValueError:
+        return None
+    parts += [0] * (3 - len(parts))
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def cif_secs(text: str) -> Optional[int]:
+    """'0534' / '0534H' (half a minute) as seconds after midnight; None if blank."""
+    t = text.strip()
+    if len(t) < 4 or not t[:4].isdigit():
+        return None
+    return secs_of(int(t[:2]), int(t[2:4]), t[4:5] == "H")
+
+
+PRINT_TIME = re.compile(r"^(?P<h>[01]\d|2[0-3])(?P<mark>[./ap])(?P<m>[0-5]\d)(?P<half>½)?$")   # '29:00' is a dwell
+
+
+def print_secs(text: str) -> Optional[int]:
+    """'05p46½' / '05.46' / '05/41' -> seconds after midnight (None if blank)."""
+    m = PRINT_TIME.match(text or "")
+    if not m:
+        return None
+    return secs_of(int(m.group("h")), int(m.group("m")), bool(m.group("half")))
+
+
+_PLAIN = re.compile(r"^(\d\d)[./apAP ]?(\d\d)(½)?$")
+
+
+def plain_hhmm(text: str) -> str:
+    """A time as HHMM (with its half): '05a52½' -> '0552½'; anything else as it is."""
+    m = _PLAIN.match((text or "").strip())
+    return f"{m.group(1)}{m.group(2)}{m.group(3) or ''}" if m else (text or "")
+
+
+def plain_secs(text) -> Optional[int]:
+    """'0552', '05a52½', '05:52' -> seconds (a half minute as 30); None for anything else."""
+    t = plain_hhmm(str(text or "").strip())
+    m = re.match(r"^(\d{1,2}):?(\d\d)(½|H)?$", t)
+    if not m or int(m.group(1)) > 29 or int(m.group(2)) > 59:
+        return None
+    return secs_of(int(m.group(1)), int(m.group(2)), bool(m.group(3)))
+
+
+def cell_hhmm(value) -> Optional[str]:
+    """A timetable cell as HHMM (with '½' kept for a half minute: '0634½'), or None when it is not a
+    time. Footnote characters before, within or after the digits are ignored ('0634a', '06a34', 'a0634',
+    '05 10' -> 0634/0510); blanks, dots, dashes and footnote-only cells are not times. A half minute is
+    '½', 'H' after the minutes ('0634H'), or 30 seconds in an Excel time."""
+    if value is None:
+        return None
+    if isinstance(value, (_dt.time, _dt.datetime)):
+        return f"{value.hour:02d}{value.minute:02d}" + (HALF if value.second >= 30 else "")
+    if isinstance(value, float) and 0 <= value < 2 and (value < 1 or value != int(value) or value == 1):
+        # an Excel time stored as a fraction of a day; 1 to 2 is an [h]:mm time from 24:00 (after midnight)
+        halves = round(value * 2880)
+        minutes = halves // 2
+        return f"{minutes // 60 % 24:02d}{minutes % 60:02d}" + (HALF if halves % 2 else "")
+    if isinstance(value, (int, float)):
+        value = f"{int(value):04d}"
+    text = str(value)
+    hms = re.fullmatch(r"\s*(\d{1,2})[:.](\d{2})[:.](\d{2})\s*", text)      # typed with seconds: 06:34:30
+    if hms:
+        hh, mm, ss = (int(x) for x in hms.groups())
+        return f"{hh:02d}{mm:02d}" + (HALF if ss >= 30 else "") if hh <= 23 and mm <= 59 and ss <= 59 else None
+    half = HALF in text or bool(re.search(r"\d\s*[Hh]\s*$", text))
+    digits = re.sub(r"\D", "", text)
+    if len(digits) != 4:
+        return None
+    hh, mm = int(digits[:2]), int(digits[2:])
+    return digits + (HALF if half else "") if hh <= 23 and mm <= 59 else None
+
+
+def typed_secs(text: str) -> Optional[int]:
+    """A time the user typed ('07:00', '7.00', '0700') as seconds; None unless 00:00 to 24:00 (24:00 is the end of
+    the day; 24:30 is not a time)."""
+    m = re.fullmatch(r"\s*(\d{1,2})[:.]?(\d{2})\s*", text or "")
+    if not m or int(m.group(2)) > 59 or int(m.group(1)) * 60 + int(m.group(2)) > 24 * 60:
+        return None
+    return secs_of(int(m.group(1)), int(m.group(2)))
 
 
 def clock(sec: Optional[int], sep: str = ":") -> str:
