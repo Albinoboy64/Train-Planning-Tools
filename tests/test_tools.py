@@ -1057,19 +1057,24 @@ def test_display_watcher_only_watches_the_main_window(monkeypatch):
             shown = {"dpi": app.dpi}
             monkeypatch.setattr(g.theme, "window_dpi", lambda root: shown["dpi"])
             monkeypatch.setattr(g.theme, "displays", lambda: [])        # (Windows: the real displays are not used)
+            # the real mouse buttons: a click anywhere on the PC while the tests run would hold the rescale back
+            # (as a drag of the window does) for as long as the button is down
+            monkeypatch.setattr(g.theme, "mouse_held", lambda: False)
             real_moved = app._moved
             app.bind_class("TPTMain", "<Configure>", lambda e: (seen.append(e.widget), real_moved(e)))
             monkeypatch.setattr(app, "dpi_changed", lambda dpi: rescaled.append(dpi))
-            app.geometry("1300x850")
-            app.update()
-            assert seen and all(w is app for w in seen)          # only the main window's own events
+            width, height = app.winfo_width() + 40, app.winfo_height()   # a size it has not got: a resize event
+            app.geometry(f"{width}x{height}")
+            assert wait_until(app, lambda: seen, 2)
+            assert all(w is app for w in seen)                   # only the main window's own events
             assert app._dpi_after is None and not rescaled       # same display: nothing to do
             shown["dpi"] = app.dpi * 2
-            app.geometry("1310x850")
-            app.update()
-            # scheduled, or already done: on Windows the update after a resize can take longer than the 80 ms wait
+            seen.clear()
+            app.geometry(f"{width + 10}x{height}")
+            # the event can arrive after the first update on Windows; the rescale is scheduled, or already done
+            assert wait_until(app, lambda: seen, 2)
             assert app._dpi_after is not None or rescaled
-            wait_until(app, lambda: rescaled, 2)
+            assert wait_until(app, lambda: rescaled, 2)
             assert rescaled == [shown["dpi"]]
         finally:
             app._on_close()

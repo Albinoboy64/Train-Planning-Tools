@@ -30,8 +30,11 @@ TK_RETRIES: list = []                        # (test, error) for each window tha
 # library files ('couldn't read file .../init.tcl: no such file or directory', or 'No error', or 'invalid command
 # name "tcl_findLibrary"') although the file was there: at that moment Python read the same file, a Tcl
 # interpreter without Tk started, and a second window made straight after started (seen in pytest runs only; 600
-# windows made in a loop outside pytest, with or without PDFium or helper processes, never failed). The cause
-# inside Tcl was not found. Such a start is tried again (and listed at the end of the run), and a window that
+# windows made in a loop outside pytest, with or without PDFium or helper processes, never failed). 3.42.39 ruled
+# out two more causes: when it failed (any library file, init.tcl, tk.tcl or tk8.6/msgs/en.msg, read part way
+# through starting) only the main thread was running, and 800 windows made outside pytest with HOME,
+# USERPROFILE, LOCALAPPDATA and APPDATA changed before each (as the fixtures below do), or 600 kept alive with
+# widgets, never failed. The cause inside Tcl was not found. Such a start is tried again (and listed at the end of the run), and a window that
 # still cannot start where there is a display fails its test instead of skipping it as 'no display', so lost
 # coverage is never hidden.
 _TCL_LIBRARY = ("Can't find a usable", "tcl_findLibrary", "couldn't read file")
