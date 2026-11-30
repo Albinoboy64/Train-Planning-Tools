@@ -1,6 +1,6 @@
 # AUDIT — Train Planning Tools
 
-Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15, Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, Batch 3 (Stock Tools and berthing correctness) in 3.42.17, Batch 4 (Live View data safety and parity, with LOW-15 and LOW-57) in 3.42.18, Batch 4b (track map and route pane) in 3.42.19, Batch 0 (the test harness, no change to the app) in 3.42.20, Batch 5 (stopping, closing and temporary files, with LOW-05) in 3.42.21, Batch 6 (file safety and hostile inputs) in 3.42.22, Batches 7 to 9 in 3.42.24 to 3.42.27, Batch 10 (docs and repository hygiene) in 3.42.29, Batch 13 (the owner-reported findings) in 3.42.30, and the first part of Batch 11 (11a) in 3.42.31; their items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
+Read-only audit of the whole repository. The original full audit ran at commit `d584941` (3.42.5). §2.5 adds a re-audit of everything another session shipped since (3.42.6–3.42.14, up to `f2ebc26`), so this file covers `main` at 3.42.14. **Remediation:** Batch 1 (Timing Tools correctness) was fixed in 3.42.15, Batch 2 (Stats Pack correctness, with the Batch 1 follow-ups) in 3.42.16, Batch 3 (Stock Tools and berthing correctness) in 3.42.17, Batch 4 (Live View data safety and parity, with LOW-15 and LOW-57) in 3.42.18, Batch 4b (track map and route pane) in 3.42.19, Batch 0 (the test harness, no change to the app) in 3.42.20, Batch 5 (stopping, closing and temporary files, with LOW-05) in 3.42.21, Batch 6 (file safety and hostile inputs) in 3.42.22, Batches 7 to 9 in 3.42.24 to 3.42.27, Batch 10 (docs and repository hygiene) in 3.42.29, Batch 13 (the owner-reported findings) in 3.42.30, and the first part of Batch 11 (11a) in 3.42.31, and 3.42.32 adds the first run on Windows (§0, two test timing fixes; §2.5.1 brought up to date); their items are marked `[DONE]`, and their line numbers are from before the fix. The coverage manifest and line counts are for the current tree. This file is the only change the audit makes; no other repository file was modified, created or deleted.
 
 ## 0. Scope, method & baseline
 
@@ -46,6 +46,15 @@ Read-only audit of the whole repository. The original full audit ran at commit `
 - the `selftest` subcommand of the frozen exe
 - code signing
 - the updater's self-replacement
+
+**Windows run (3.42.32, on the owner's Windows 11 PC, Python 3.14.6, one 2560 × 1440 display at 100 %):**
+
+| Check | Result | Notes |
+|---|---|---|
+| `build_windows.bat` end to end | **Pass** | `pip check`, ruff, mypy (127 files), pytest with coverage (82.7 %), PyInstaller, every exe smoke test, `selftest`, SBOM made and checked (14 components) |
+| `pytest -q tests` | **789 passed, 2 skipped** | The skips are the two `test_supply_chain.py` tests whose stub commands are shell scripts. The 1366 × 768 layout test passes with Windows fonts. Some runs skip one more test in `test_trackmap.py` (TEST-49) |
+| Found and fixed (tests only) | 2 tests assumed Linux timing | `test_display_watcher_only_watches_the_main_window`: on Windows the update after a resize can take longer than the 80 ms rescale wait, so the rescale may already have run; it now accepts "scheduled or done" and still needs exactly one rescale. `test_isolate_run_reports_crash_and_hang`: starting a spawn helper takes ~0.45 s here, over the 0.5 s timeout once coverage is on; the hang is still caught at 0.5 s, the "a new helper still works" check gets a normal timeout |
+| Still to check by hand | Open | The exe run from a network share (IMP-28), and the real-file checks (LOW-113, LOW-140, LOW-141, LOW-142) |
 
 The clone is shallow (159 commits), so the history scan for secrets covers only the visible history. It found no tokens, keys or real local paths; the only user-like paths are synthetic strings in `tests/test_tools.py`.
 
@@ -741,31 +750,31 @@ Another session shipped 10 commits after the original audit: a track map with ro
 
 | ID | Status at 3.42.14 | Evidence |
 |---|---|---|
-| HIGH-07 | **Still open** (code untouched) | `rstools/live/gui_tab.py:1325-1345` (`load_progress`; autosave armed at 1342 before `run()` at 1344), `rstools/live/gui_tab.py:1284-1303`, `rstools/live/gui_tab.py:926-930` |
-| MED-08 | **Still open, wider reach** | Opening the track map now re-reads every outdated kept map in an `rstools/isolate.py` helper: `rstools/trackmap/window.py:122,299-309`, `rstools/trackmap/engine.py:452-494`, `rstools/trackmap/pdfmap.py:642` |
-| MED-12 | **Still open, extended** | A new "Track map names" CSV page has "Open in Excel" (`rstools/settings_dialog.py:257-267`); see LOW-121 |
-| MED-15 / MED-16 | Still open | `rstools/live/adapters.py:483,678,712`; matching copy at `rstools/live/adapters.py:415-455` |
-| MED-17 | **Still open, more exposed** | `rstools/live/gui_tab.py:1465-1478`; the new right-click "Next/Previous difference" (`rstools/live/gui_tab.py:776-777`) calls it too |
-| MED-18 | Still open | `rstools/live/popout.py:216-218` |
-| MED-19 | Still open | `rstools/live/gui_tab.py:514-556,1108-1110,1298` |
-| MED-25 / MED-28 | **Still open, more exposed** | Two new `g.App()` tests with no network guard, closed with `destroy()`: `tests/test_route.py:176,236`, `tests/test_running.py:190,210` |
-| MED-27 | Still open | `tests/test_trackmap.py:63-64` |
-| MED-31 | Still open | No page check in `rstools/trackmap/pdfmap.py:608-619`; `is_tpr` still runs before the size check (`rstools/trackmap/engine.py:488`); the size is checked only after the read (`rstools/trackmap/pdfmap.py:636-639`) |
+| HIGH-07 | [DONE] 3.42.18 (Batch 4); was: still open (code untouched) | `rstools/live/gui_tab.py:1325-1345` (`load_progress`; autosave armed at 1342 before `run()` at 1344), `rstools/live/gui_tab.py:1284-1303`, `rstools/live/gui_tab.py:926-930` |
+| MED-08 | [DONE] 3.42.21 (Batch 5); was: still open, wider reach | Opening the track map now re-reads every outdated kept map in an `rstools/isolate.py` helper: `rstools/trackmap/window.py:122,299-309`, `rstools/trackmap/engine.py:452-494`, `rstools/trackmap/pdfmap.py:642` |
+| MED-12 | [DONE] 3.42.22 (Batch 6); was: still open, extended | A new "Track map names" CSV page has "Open in Excel" (`rstools/settings_dialog.py:257-267`); see LOW-121 |
+| MED-15 / MED-16 | [DONE] 3.42.18 (Batch 4); was: still open | `rstools/live/adapters.py:483,678,712`; matching copy at `rstools/live/adapters.py:415-455` |
+| MED-17 | [DONE] 3.42.18 (Batch 4); was: still open, more exposed | `rstools/live/gui_tab.py:1465-1478`; the new right-click "Next/Previous difference" (`rstools/live/gui_tab.py:776-777`) calls it too |
+| MED-18 | [DONE] 3.42.18 (Batch 4); was: still open | `rstools/live/popout.py:216-218` |
+| MED-19 | [DONE] 3.42.18 (Batch 4); was: still open | `rstools/live/gui_tab.py:514-556,1108-1110,1298` |
+| MED-25 / MED-28 | [DONE] 3.42.20 (Batch 0; MED-28's product side 3.42.21, Batch 5); was: still open, more exposed | Two new `g.App()` tests with no network guard, closed with `destroy()`: `tests/test_route.py:176,236`, `tests/test_running.py:190,210` |
+| MED-27 | [DONE] 3.42.20 (Batch 0); was: still open | `tests/test_trackmap.py:63-64` |
+| MED-31 | [DONE] 3.42.22 (Batch 6); was: still open | No page check in `rstools/trackmap/pdfmap.py:608-619`; `is_tpr` still runs before the size check (`rstools/trackmap/engine.py:488`); the size is checked only after the read (`rstools/trackmap/pdfmap.py:636-639`) |
 | LOW-39 … LOW-44, LOW-50, LOW-53 | [DONE] 3.42.18 (Batch 4); was: still open | The cited Live code is unchanged; new lines: LOW-40 `rstools/live/gui_tab.py:945,1004-1005`, LOW-41 `rstools/live/gui_tab.py:403-408`, LOW-42 `rstools/live/gui_tab.py:1460-1463`, LOW-43 `rstools/live/gui_tab.py:1300-1301`, LOW-50 `rstools/live/gui_tab.py:1063-1090`, LOW-53 `rstools/live/gui_tab.py:1014,1150` |
-| LOW-45 | Still open | `rstools/trackmap/window.py:507` |
+| LOW-45 | [DONE] 3.42.19 (Batch 4b); was: still open | `rstools/trackmap/window.py:507` |
 | **LOW-46** | **Fixed** (3.42.6+) | The picked train is held by `_pick_key` (`rstools/trackmap/window.py:84,756-758,1017-1025`) |
-| LOW-47 | Still open | `rstools/trackmap/window.py:265-267`; new check boxes at 190 and 221 are affected; combined with LOW-117 it doubles the play speed |
-| LOW-48 | Still open | `rstools/trackmap/window.py:393-420,532,564-576,1216,1224` |
-| LOW-49 | Mitigated, not cancelled | Ticks now check `winfo_exists`; `_xml_job`, `after_idle(_draw)`, the play tick, `_hint` and `_check_outdated` are still not cancelled (`rstools/trackmap/window.py:120-122,385,789,1626,1628-1638`) |
-| LOW-52 / IMP-16 | Still open | `rstools/trackmap/window.py:71-72,166,168,196,214,764,800,912` |
-| **LOW-57** | **Partly fixed** (3.42.9) | The 377Q rows are now EMU (`rstools/statspack/fleet_default.csv`) and user copies are upgraded (`rstools/statspack/fleet.py:153-154`). The engine still matches by prefix (`rstools/statspack/engine.py:385`), and `4 377DQ` stays `D` (domain check needed) |
+| LOW-47 | [DONE] 3.42.19 (Batch 4b); was: still open | `rstools/trackmap/window.py:265-267`; new check boxes at 190 and 221 are affected; combined with LOW-117 it doubles the play speed |
+| LOW-48 | [DONE] 3.42.19 (Batch 4b); was: still open | `rstools/trackmap/window.py:393-420,532,564-576,1216,1224` |
+| LOW-49 | [DONE] 3.42.19 (Batch 4b, the track map window's jobs); was: mitigated, not cancelled | Ticks now check `winfo_exists`; `_xml_job`, `after_idle(_draw)`, the play tick, `_hint` and `_check_outdated` are still not cancelled (`rstools/trackmap/window.py:120-122,385,789,1626,1628-1638`) |
+| LOW-52 / IMP-16 | [DONE] 3.42.27 (Batch 9b; IMP-16 in part, the rest open); was: still open | `rstools/trackmap/window.py:71-72,166,168,196,214,764,800,912` |
+| **LOW-57** | [DONE] 3.42.18 (owner decision: `4 377DQ` is not diesel); was: partly fixed (3.42.9) | The 377Q rows are now EMU (`rstools/statspack/fleet_default.csv`) and user copies are upgraded (`rstools/statspack/fleet.py:153-154`). The engine still matches by prefix (`rstools/statspack/engine.py:385`), and `4 377DQ` stays `D` (domain check needed) |
 | LOW-60 | [DONE] 3.42.26 (Batch 9a); was: still open, hits every user | `rstools/statspack/fleet.py:232-238`; triggered on every first load by LOW-130 |
 | **LOW-83** | **Fixed** | The README lists exactly ten versions |
 | LOW-84 / LOW-85 | [DONE] 3.42.29 (Batch 10); was: still open | `README.md:504`; `CHANGELOG.md:186,227,239` |
 | LOW-88 | Changed (resolved in the README) | The README's "Earlier versions" line was removed; the line now sits wrongly in the CHANGELOG (LOW-128) |
 | LOW-96 | [DONE] 3.42.29 (Batch 10); was: still open, more important | The new CLAUDE.md step "`git add -A` before `pytest`" can stage `*.json`/`*.gz` real data (LOW-129) |
 | LOW-109 / LOW-111 | [DONE] 3.42.20 (see the rows above); was: still open, slightly extended | `tests/test_statspack.py:1363`; polling sleeps at `tests/test_route.py:97-103`, `tests/test_running.py:93-99` |
-| IMP-17 | Still open, partly worse | See MED-33 and LOW-116; `<Configure>` still not debounced (`rstools/trackmap/window.py:248`); no "+1" past midnight (`rstools/trackmap/engine.py:346-349`, `rstools/trackmap/route.py:158-160`) |
+| IMP-17 | Still open (Batch 12), partly worse | See MED-33 and LOW-116; `<Configure>` still not debounced (`rstools/trackmap/window.py:248`); no "+1" past midnight (`rstools/trackmap/engine.py:346-349`, `rstools/trackmap/route.py:158-160`) |
 | HIGH-08, LOW-79 … LOW-82, LOW-86 … LOW-98 | Not touched | No change to `TrainPlanningTools.py`, the workflows, `build_windows.bat` or `packaging/`; no new CLI flag |
 
 **Rule checks that passed for the new code:**
@@ -959,6 +968,7 @@ Every fixture is synthetic and built inside `tmp_path`; nothing real is committe
 | TEST-46 | [DONE] 3.42.19: `tests/test_route.py::test_route_pane_edge_cases`. `test_route_pane_edge_cases` | A route with no units or fleets draws without error; Real time resumes after untick/retick; quick selections cause one XML read; the pane works popped out and stops cleanly on close (MED-32, LOW-126, LOW-127) |
 | TEST-47 | [DONE] 3.42.19 (`test_clear_options_clears_trackmap_xml`) and 3.42.29 (the other two, in `tests/test_hygiene.py`). `test_fleet_csv_not_rewritten_and_keeps_columns`; `test_clear_options_clears_trackmap_xml`; `test_changelog_has_no_pointer_line` | An unchanged default copy isn't rewritten and extra columns survive an upgrade; `trackmap_xml` is cleared; the README history count matches its claim (LOW-60, LOW-130, LOW-135, LOW-128, LOW-83) |
 | TEST-48 | [DONE] 3.42.30, `tests/test_owner_findings.py` (every test fails on 3.42.29). Synthetic cases for LOW-139 … LOW-143 | A standing-hop stay whose next diagram is missing keeps its nights; an LTP + STP chart gives the same cover and notes timetable with the STP file given first or last; a rotated page and a side-by-side label keep the right sizes; a sheet of `t="n"` cells reads numbers; a zero-length transit at `w.start` is a clash and at `w.end` is not |
+| TEST-49 | Open (found on Windows at 3.42.32). In about one run of `tests/test_trackmap.py` in two, one test (a different one each time) is skipped as "no display": `tk.Tk()` raises `TclError` because Tcl cannot read its own library files (`init.tcl`, `ttk/clamTheme.tcl`, `ttk/sizegrip.tcl`: "no such file or directory" or "No error"; once `invalid command name "tcl_findLibrary"`), although the files are there. Only the main thread is alive at the time, and 300 roots made in a loop outside the suite never fail; seen only in `test_trackmap.py` (perhaps the PDF helper processes, or Defender scanning). | Find the cause; a GUI test should fail, not skip, when a display exists but Tk cannot start (a skip hides the lost coverage) |
 
 ## 5. Part D — Phased Remediation Plan
 

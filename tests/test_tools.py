@@ -933,7 +933,8 @@ def test_display_watcher_only_watches_the_main_window(monkeypatch):
             shown["dpi"] = app.dpi * 2
             app.geometry("1310x850")
             app.update()
-            assert app._dpi_after is not None
+            # scheduled, or already done: on Windows the update after a resize can take longer than the 80 ms wait
+            assert app._dpi_after is not None or rescaled
             wait_until(app, lambda: rescaled, 2)
             assert rescaled == [shown["dpi"]]
         finally:

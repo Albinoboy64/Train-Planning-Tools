@@ -43,6 +43,8 @@ def test_isolate_run_reports_crash_and_hang(monkeypatch):
     monkeypatch.setattr(isolate, "TIMEOUT", 0.5)
     with pytest.raises(isolate.ReaderCrashed, match="too long"):
         isolate.run(_sleep, 30)
+    # a new helper still works after one was stopped (time to start it: spawning one on Windows takes ~0.5 s)
+    monkeypatch.setattr(isolate, "TIMEOUT", 30)
     assert isolate.run(_sleep, 0) == 0
     assert not _helpers_alive()
 

@@ -2,6 +2,15 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.22** - Safer with damaged and hostile files
+* **Every part of an Excel or Word file is checked**: a CWN, timetable, train list, berthing chart or stats pack with a document type declaration (`<!DOCTYPE` / `<!ENTITY`) in any of its parts is now refused before it is opened, like the Stats Pack, TRENT and train print readers already did. An Office file over 1 GB, one of over 50,000 parts or a password-protected one is refused with a message saying why.
+* **Settings lists**: a stray comma or a short row in a fleet, depot, stabling, units or berth list no longer stops the Settings page opening or every berthing chart run failing. Text that Excel would run as a formula (starting `=`, `+`, `-` or `@`, for example a location name taken from an XML) is saved with a leading apostrophe, so *Open in Excel* shows it as text; the app reads it back as it was, and numbers such as -5 are left alone. Station names learnt from a print are no longer added again on every run after the list was saved from Excel.
+* **Track diagram and TPR PDFs** are checked against the size and page limits before they are opened.
+* **Clearer messages**: a CWN open in Excel is no longer taken for "not a comparison CWN"; a file with an unknown extension that is locked or too large says so; damaged comparison data in a comparison CWN or a damaged Section 4 rule set gives a plain message instead of *Unexpected error*; an output too big for an Excel or Word file says so.
+* **Exports**: a stray character copied from another program (a lone surrogate) no longer stops a Word or PDF export, and a very long cell no longer stops a PDF export (it is cut short there, with a note; the Word and Excel outputs keep it whole).
+* **Settings > File limits** refuses values such as `inf` or a value smaller than one byte instead of quietly keeping the default. A sheet is never named *History* (Excel keeps that name and would repair the file). A network drive written as `\\?\Z:\...`, or a folder that links to a share, is recognised as a network drive, and the Downloads fallback is never on the network.
+* **Temporary files**: a file already at a temporary name is never removed or written over, and the error log is written by one thread at a time.
+
 **3.42.21** - Stopping and closing cleanly
 * **Stop and errors no longer wait for the other file**: when a CWN comparison is stopped, or the updated CWN cannot be read, the message now comes at once instead of after the original CWN has finished loading in the background. The background read of a CWN's days and the PDF readers (Section 4, TPRs, track maps) are also ended when the window closes, so closing the app never waits for a long read to finish.
 * **Closing the window mid-save**: the app now waits up to three seconds for a run it has stopped, so its temporary file is removed. Temporary files of this app (`~tpt....tmp`) more than a day old, left by a save that was cut short, are removed from Downloads and the chosen output folders when the app starts; no other file is touched.

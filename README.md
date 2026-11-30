@@ -512,6 +512,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.32** - Checked on Windows (no change to the app)
+* **Built and tested on a Windows PC**: the whole build (`build_windows.bat`) and every test now also pass on a Windows 11 PC, not only in the cloud. Two tests that expected Linux timing were corrected: one about rescaling the window when it moves to a display with other scaling, the other about the PDF reader's helper process, which takes about half a second to start on Windows.
+* **Updated test and build tools**: pytest-randomly 5.1.0 (it runs the tests in a random order) and the step that signs where each release was built (attest-build-provenance 4.2.2).
+
 **3.42.31** - Batch comparisons and day-variant notes
 * **Comparing two folders of CWNs**: the window and the command line check the two folders the same way and say the same thing when one is missing or both are the same folder. The comparisons running side by side now use the file size limits set in *Settings > File limits*, as a single comparison does.
 * **Putting day variants in order**: a stray control character copied from a CWN into a cell that varies by day, or into its pop-up list of each day's value, no longer stops the tidier copy from being saved.
@@ -562,15 +566,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.23** - A PDF read stopped when the window closes
 * Closing the window just as a track diagram or Section 4 PDF starts to be read now ends that read at once. On Windows the reader could carry on in the background until the read timed out.
-
-**3.42.22** - Safer with damaged and hostile files
-* **Every part of an Excel or Word file is checked**: a CWN, timetable, train list, berthing chart or stats pack with a document type declaration (`<!DOCTYPE` / `<!ENTITY`) in any of its parts is now refused before it is opened, like the Stats Pack, TRENT and train print readers already did. An Office file over 1 GB, one of over 50,000 parts or a password-protected one is refused with a message saying why.
-* **Settings lists**: a stray comma or a short row in a fleet, depot, stabling, units or berth list no longer stops the Settings page opening or every berthing chart run failing. Text that Excel would run as a formula (starting `=`, `+`, `-` or `@`, for example a location name taken from an XML) is saved with a leading apostrophe, so *Open in Excel* shows it as text; the app reads it back as it was, and numbers such as -5 are left alone. Station names learnt from a print are no longer added again on every run after the list was saved from Excel.
-* **Track diagram and TPR PDFs** are checked against the size and page limits before they are opened.
-* **Clearer messages**: a CWN open in Excel is no longer taken for "not a comparison CWN"; a file with an unknown extension that is locked or too large says so; damaged comparison data in a comparison CWN or a damaged Section 4 rule set gives a plain message instead of *Unexpected error*; an output too big for an Excel or Word file says so.
-* **Exports**: a stray character copied from another program (a lone surrogate) no longer stops a Word or PDF export, and a very long cell no longer stops a PDF export (it is cut short there, with a note; the Word and Excel outputs keep it whole).
-* **Settings > File limits** refuses values such as `inf` or a value smaller than one byte instead of quietly keeping the default. A sheet is never named *History* (Excel keeps that name and would repair the file). A network drive written as `\\?\Z:\...`, or a folder that links to a share, is recognised as a network drive, and the Downloads fallback is never on the network.
-* **Temporary files**: a file already at a temporary name is never removed or written over, and the error log is written by one thread at a time.
 
 ## Command line (optional)
 
