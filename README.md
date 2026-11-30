@@ -191,7 +191,7 @@ In the app: *Help > User guide > Live View > Track map view*.
 Still open after the code audit (complete in 3.42.39):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
-* **For developers**: on Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
+* **For developers**: on Windows, about one full test run in two has a Tk window that cannot start because Tcl cannot read its own library files (the cause is not known: it happens with no other thread running, and not when the environment the tests set up is copied outside them); the tests start such a window again, list it at the end of the run, and fail rather than skip when it still cannot start.
 
 ## Licence
 
@@ -205,10 +205,16 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.40** - The command line from a Command Prompt; empty station book sheets explained
+* **Command line from a Command Prompt**: what a command prints now shows in the Command Prompt it was started from (before, it went nowhere unless sent to a file). The portable zip has **TrainPlanningTools-cli.cmd** beside the exe: use it in place of the exe at a Command Prompt and it waits for the run to finish and gives its exit code (`%ERRORLEVEL%`). `start /wait` and `.bat` scripts work as before, and now show the output too. No second exe was needed, so the download is no bigger.
+* **Station Working Book**: a sheet with no trains now says why, for example *The SO sheet is empty: no train departs Brighton on Saturday in this XML, and it has no unit diagrams for Saturday either. Check that it was exported for that day.* (Found on a real XML exported without its Saturday unit diagrams.)
+* **For developers**: a test of the window's display-scaling watcher no longer fails when a mouse button is pressed anywhere on the PC while the tests run, or when Windows delivers a resize a moment late. The cause of the Tcl start-up flake (TEST-49) is still not known; two more causes were ruled out (see *Known issues*).
+
 **3.42.39** - A safer track map place-name check; the audit complete
 * **Track map**: the check that works out which place a siding, depot or yard belongs to (*Selhurst T&R.S.M.D* is at *Selhurst*) no longer slows down on a long, unusual name. Before, a name of many numbered or depot-like words could make it take minutes; now it is read at once, with the same results as before for every name. This closes the one open finding from GitHub's code scanning.
 * **Stopping a batch**: a pair that had just been saved as you pressed **Stop** is now listed as kept with the others, and a pair still being compared leaves nothing behind (before, either could leave a CWN in the folder without it being mentioned). If every pair finishes in that moment, the batch simply says it is done.
 * **The code audit is complete**: every approved batch and the follow-up improvements are released. What is still open is listed under *Known issues*.
+
 **3.42.38** - Clearer station book and berthing messages; more tests
 * **Station Working Book**: a TLGN book made from an XML of Southern trains (or an SNGX book from a Thameslink XML) no longer just says *No train departs Brighton*: it says how many trains there are worked by the other operator's unit diagrams and to choose that operator or *All GTR*. The command line's book is TLGN unless `--book-operator` says otherwise.
 * **Messages about one item** now read *1 berth has no XML location in the berth list, so it is left empty ... Add it*, not *they ... them* (berthing charts, Stats Pack, day variants in order and station books).
@@ -246,12 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.31** - Batch comparisons and day-variant notes
 * **Comparing two folders of CWNs**: the window and the command line check the two folders the same way and say the same thing when one is missing or both are the same folder. The comparisons running side by side now use the file size limits set in *Settings > File limits*, as a single comparison does.
 * **Putting day variants in order**: a stray control character copied from a CWN into a cell that varies by day, or into its pop-up list of each day's value, no longer stops the tidier copy from being saved.
-
-**3.42.30** - Five small corrections
-* **Berthing charts**: a unit that stands all day in a diagram and is then not followed (its next diagram is missing from the XML, or none is named) now keeps its berth for those days instead of only the first night. An LTP + STP chart takes its timetable name and location notes from the LTP export and its dates from both, whichever order the files are given in (before, the last file decided).
-* **Stats Pack**: comparing a stats pack saved again in LibreOffice (or another program that marks numbers as numbers) compares its figures as numbers, not text.
-* **Section 4 check**: a train passing the possession's section within a single minute is reported when that minute is the one the possession starts in.
-* **Track map view**: label sizes are measured the right way on every page, so the map's title is picked correctly where two labels sit side by side.
 
 ## Command line (optional)
 

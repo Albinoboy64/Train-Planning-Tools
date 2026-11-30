@@ -34,9 +34,9 @@ TK_RETRIES: list = []                        # (test, error) for each window tha
 # out two more causes: when it failed (any library file, init.tcl, tk.tcl or tk8.6/msgs/en.msg, read part way
 # through starting) only the main thread was running, and 800 windows made outside pytest with HOME,
 # USERPROFILE, LOCALAPPDATA and APPDATA changed before each (as the fixtures below do), or 600 kept alive with
-# widgets, never failed. The cause inside Tcl was not found. Such a start is tried again (and listed at the end of the run), and a window that
-# still cannot start where there is a display fails its test instead of skipping it as 'no display', so lost
-# coverage is never hidden.
+# widgets, never failed. The cause inside Tcl was not found. Such a start is tried again (and listed at the end
+# of the run), and a window that still cannot start where there is a display fails its test instead of skipping
+# it as 'no display', so lost coverage is never hidden.
 _TCL_LIBRARY = ("Can't find a usable", "tcl_findLibrary", "couldn't read file")
 
 

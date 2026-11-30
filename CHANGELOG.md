@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.30** - Five small corrections
+* **Berthing charts**: a unit that stands all day in a diagram and is then not followed (its next diagram is missing from the XML, or none is named) now keeps its berth for those days instead of only the first night. An LTP + STP chart takes its timetable name and location notes from the LTP export and its dates from both, whichever order the files are given in (before, the last file decided).
+* **Stats Pack**: comparing a stats pack saved again in LibreOffice (or another program that marks numbers as numbers) compares its figures as numbers, not text.
+* **Section 4 check**: a train passing the possession's section within a single minute is reported when that minute is the one the possession starts in.
+* **Track map view**: label sizes are measured the right way on every page, so the map's title is picked correctly where two labels sit side by side.
+
 **3.42.29** - Data kept off network drives; tidier documentation
 * **Run from a network drive**: the app's data folder (settings, rule sets, fleet data and the error log, which holds file paths) is now kept in your **Downloads** folder on this PC instead of beside the exe on the share. Settings already saved on this PC are copied into it the first time.
 * **Fleet data**: the fleet table in your data folder is no longer saved again every time the app starts when nothing in it has changed.
