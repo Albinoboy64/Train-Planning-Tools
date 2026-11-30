@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.24** - A clearer command line
+* **Exit codes you can rely on**: a command given wrongly (options that do not go together, a missing input file or folder, a colour that is not a colour, an unknown day or corridor) now always exits with code 2 and an `error:` line, before any file is read; a run that fails exits with 1 and an `ERROR:` line. Some of these mistakes used to exit with 1. An error the app did not expect is now saved to `error.log`, and the `ERROR:` line says where.
+* **Running the exe from a script**: the *Command line* section now explains how to wait for the windowed exe and capture what it prints (`start /wait "" TrainPlanningTools.exe ... > run.txt 2>&1`).
+* `statspack --old-xml` without `--old-trent` (and the other way round) is refused at once, not after the new plan has been read. `timetable --s4-check` now checks its files as `section4` does (a `--s4` that is not a PDF is refused), and a `.docm` F3 print is accepted by both.
+* Options must be spelt in full (an abbreviation such as `--acw` for `--acwn` is refused, as it could come to mean another option). New other names, the old ones still work: `stationbook --title-operator` (for `--operator`) and `--others` (for `--merge`), `berthing --chart-operator` (for `--operator`), and `--others` for `section4` / `timetable --other-vpt`.
+* `--help` and option mistakes answer straight away, without loading the comparison engines. The `--trent` help no longer says VehicleLayout23, 11 and 05 prints are read (only VehicleLayout29 is used).
+
 **3.42.23** - A PDF read stopped when the window closes
 * Closing the window just as a track diagram or Section 4 PDF starts to be read now ends that read at once. On Windows the reader could carry on in the background until the read timed out.
 

@@ -512,6 +512,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.34** - Tidier code, a few small fixes
+* **The same rules everywhere**: day codes, times, settings lists and output names are now each read or made in one place, so the tools cannot drift apart. Nothing you see changes, apart from the fixes below.
+* **Track map colours from the fleet data**: *Settings > Fleet data* has a new *GTR Brand* column (Southern, Gatwick Express, Thameslink or Great Northern), filled in for every unit type already in the list. A new unit type's colour on the track map and route pane can now be set there, without a new version of the app.
+* **Small fixes**: the suggested name for a berthing chart made from an LTP and an STP XML now ends in *STP*, as the saved chart does. In the Section 4 check, a blocked *reversible* line now counts as blocking both directions in the line check too, and possession numbers such as 12A and 12B are listed in order. The corridor list keeps a name starting with '-' or '=' as written, and a corridor list that cannot be read falls back to the built-in one instead of stopping the run. A timetable day code written *TuO* or *SaO* is now read.
+
 **3.42.33** - Moorgate lines back on the track map
 * **Track map**: a line of track drawn in a strong yellow with no other track under it is read as a running line again. Since 3.42.19 every strong-yellow line was taken for a *No TCODS* bar laid over a track, which dropped the Moorgate branch (drawn in yellow in the LNE book): its pages now have their lines and a crossover at the platforms, so trains can be shown and followed there. Yellow bars over a line, a second drawing of a yellow line, and yellow outlines along two lines are still left out. Checked on seven real track diagram books: only the LNE pages with yellow lines and a few short pieces in the Anglia and Wessex books change.
 
@@ -559,13 +564,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Builds**: every package is installed from pinned versions with their SHA-256 hashes (`--require-hashes`), pip-audit's own dependencies included, and every GitHub Action is pinned to an exact commit. The tests also run with the oldest package versions `requirements.txt` allows; running from source now needs openpyxl 3.1.3 or later (3.1.2 left workbooks open, so Windows kept them locked). A build stops at the first failing command, so an exe can never be made without its version and publisher details, and the signing certificate is always removed from the build machine, even when signing fails. A pushed `v*` tag must match the version being built.
 * **Automatic merge into main**: branches that pass at the same time are now all merged in turn (one could be dropped before), and the token that pushes to `main` is kept away from the tests of the merged code.
 * The software bill of materials now also lists Tcl/Tk, tkdnd, PDFium and the PyInstaller bootloader; a publisher name with quotes in it no longer breaks the exe's version details; the release notes of the oldest version no longer include the line after it. **Help > Third-party software and licences** in the exe now gives each package's full licence text after the list.
-
-**3.42.24** - A clearer command line
-* **Exit codes you can rely on**: a command given wrongly (options that do not go together, a missing input file or folder, a colour that is not a colour, an unknown day or corridor) now always exits with code 2 and an `error:` line, before any file is read; a run that fails exits with 1 and an `ERROR:` line. Some of these mistakes used to exit with 1. An error the app did not expect is now saved to `error.log`, and the `ERROR:` line says where.
-* **Running the exe from a script**: the *Command line* section now explains how to wait for the windowed exe and capture what it prints (`start /wait "" TrainPlanningTools.exe ... > run.txt 2>&1`).
-* `statspack --old-xml` without `--old-trent` (and the other way round) is refused at once, not after the new plan has been read. `timetable --s4-check` now checks its files as `section4` does (a `--s4` that is not a PDF is refused), and a `.docm` F3 print is accepted by both.
-* Options must be spelt in full (an abbreviation such as `--acw` for `--acwn` is refused, as it could come to mean another option). New other names, the old ones still work: `stationbook --title-operator` (for `--operator`) and `--others` (for `--merge`), `berthing --chart-operator` (for `--operator`), and `--others` for `section4` / `timetable --other-vpt`.
-* `--help` and option mistakes answer straight away, without loading the comparison engines. The `--trent` help no longer says VehicleLayout23, 11 and 05 prints are read (only VehicleLayout29 is used).
 
 ## Command line (optional)
 
