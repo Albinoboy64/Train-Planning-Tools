@@ -187,16 +187,6 @@ def link(found: Sequence[End]) -> List[Link]:
 
 
 def day_code(days: Set[int], cover: Set[int]) -> str:
-    """The CWN days code for the days a train runs within the days a CWN covers: '' for all of them, 'MO', 'SuO',
-    'MX', 'SX' (Monday to Friday in a CWN without Sunday) or the day letters ('MWO', 'MTWThFO')."""
-    from rstools.days import DAY_LETTERS
-    days = set(days) & set(cover)
-    if not days or days == set(cover):
-        return ""
-    names = ["MO", "TO", "WO", "ThO", "FO", "SO", "SuO"]
-    if len(days) == 1:
-        return names[next(iter(days))]
-    missing = set(cover) - days
-    if len(missing) == 1:
-        return names[next(iter(missing))][:-1] + "X"
-    return "".join(DAY_LETTERS[d] for d in sorted(days)) + "O"
+    """The CWN days code for the days a train runs within the days a CWN covers (rstools.days.code_in_cover)."""
+    from rstools.days import code_in_cover
+    return code_in_cover(days, cover)

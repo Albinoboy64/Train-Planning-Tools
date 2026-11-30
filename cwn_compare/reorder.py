@@ -23,7 +23,7 @@ from copy import copy
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from rstools.days import DAY_LETTERS as _DAY_TOKENS
+from rstools.days import code_within, only_code as _only_code, split_code
 
 from .days import coverage, code_days
 from rstools.cells import MARKER
@@ -95,17 +95,8 @@ def _trains(blocks: List[Block], base) -> List[List[Block]]:
 
 
 def days_code(days: Set[int], base: Set[int], sx_style: bool = False) -> str:
-    """The DAYS code for `days` within the CWN's days `base`: '' for every day of the CWN, else the shorter
-    of the 'only' form (MFO, ThFO) and the 'excepted' form (FX - or FSX in a weekday CWN written that way)."""
-    days, base = set(days), set(base)
-    if not days or days >= base:
-        return ""
-    only = "".join(_DAY_TOKENS[d] for d in sorted(days)) + "O"
-    rest = base - days
-    if len(days) <= len(rest):
-        return only
-    sat = sx_style and 5 not in base
-    return "".join(_DAY_TOKENS[d] for d in sorted(rest | ({5} if sat else set()))) + "X"
+    """The DAYS code for `days` within the CWN's days `base` (rstools.days.code_within)."""
+    return code_within(days, base, sx_style)
 
 
 @dataclass(frozen=True)
@@ -128,12 +119,11 @@ _VARY_TITLE = {"diag": "Diagram varies by day", "am": "AM berth varies by day", 
 def _nw(text: str) -> Optional[dict]:
     """A berth / next-day working line split up: 'Berth HE317 05.17TO (2)' -> pre 'Berth ', diag 'HE317',
     time '05.17', days 'TO', rest ' (2)'. None if it is not one (or its day code is not a day code)."""
-    from .model import _day_tokens
     m = _NW_PARTS.match(text or "")
     if not m:
         return None
     d = {k: v or "" for k, v in m.groupdict().items()}
-    if d["days"] and _day_tokens(d["days"]) is None:
+    if d["days"] and split_code(d["days"]) is None:
         return None
     return d
 
@@ -182,10 +172,6 @@ def why_not_merged(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) 
             if _norm(ta, c, cols, rules) != _norm(tb, c, cols, rules):
                 return f"{names.get(c, 'column ' + str(c))}: {ta or 'blank'} vs {tb or 'blank'}"
     return "highlighting or change notes"
-
-
-def _only_code(days: Set[int]) -> str:
-    return "".join(_DAY_TOKENS[d] for d in sorted(days)) + "O" if days else ""
 
 
 @dataclass

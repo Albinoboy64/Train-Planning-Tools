@@ -14,7 +14,6 @@ Rules (from the agreed comparison method):
 """
 from __future__ import annotations
 
-import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
@@ -43,28 +42,19 @@ _DAYSETS = {
 # runs Tuesday to Saturday like 'ThX' runs Monday to Wednesday, Friday and Saturday.
 
 
-_DAY_LETTERS = (("TH", 3), ("SU", 6), ("M", 0), ("T", 1), ("W", 2), ("F", 4), ("S", 5))
-
-
 def parse_days(code: str) -> Optional[Set[int]]:
-    """Days a day code runs (0 = Monday): 'SX', 'MSX', 'FO', 'TThO', 'WFO', 'MWFX'...; None if not a day code."""
+    """Days a day code runs (0 = Monday): 'SX', 'MSX', 'FO', 'TThO', 'WFO', 'MWFX', 'MTWThF'...; None if not a
+    day code. 'X' excepts days from Monday to Saturday (rstools.days)."""
+    from rstools.days import MON_SAT, days_of_tokens, split_code
     code = (code or "").upper().replace(" ", "")
     if code in _DAYSETS:
         return set(_DAYSETS[code])
-    m = re.fullmatch(r"([A-Z]+?)([OX])", code)
-    if not m:                           # a list of days with no O / X ('MTWThF', 'TTh'): the days it names
-        from rstools.days import days_of_code
-        return days_of_code(code) or None
-    days, rest = set(), m.group(1)
-    while rest:
-        for letters, num in _DAY_LETTERS:
-            if rest.startswith(letters):
-                days.add(num)
-                rest = rest[len(letters):]
-                break
-        else:
-            return None
-    return days if m.group(2) == "O" else set(range(6)) - days     # 'X': Monday-Saturday except those
+    parsed = split_code(code)
+    if parsed is None:
+        return None
+    tokens, suffix = parsed
+    days = days_of_tokens(tokens)
+    return set(MON_SAT) - days if suffix == "X" else days
 
 
 def day_set(code: str, section: str) -> Set[int]:

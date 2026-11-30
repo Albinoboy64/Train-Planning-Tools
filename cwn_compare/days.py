@@ -13,10 +13,11 @@ import os
 import re
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from rstools.days import DAY_CODES, DAY_LABELS, TOKEN_DAY as _TOKEN_DAY  # noqa: F401  (DAY_* used by others)
+from rstools.days import DAY_CODES, DAY_LABELS  # noqa: F401  (used by others)
+from rstools.days import days_of_tokens, split_code
 
 from .loader import LoadError
-from .model import CWNModel, SheetModel, _day_tokens
+from .model import CWNModel, SheetModel
 
 WEEKDAYS = frozenset(range(5))
 ALL = frozenset(range(7))
@@ -41,12 +42,12 @@ def code_days(code: str, base: Iterable[int]) -> Optional[Set[int]]:
         return set(base)
     out: Set[int] = set()
     for part in parts:
-        parsed = _day_tokens(part)
+        parsed = split_code(part)
         if parsed is None:
             return None
         tokens, suffix = parsed
-        listed = {_TOKEN_DAY[t.lower()] for t in tokens}
-        out |= (base - listed) if suffix == "X" else listed
+        listed = days_of_tokens(tokens)
+        out |= (base - listed) if suffix == "X" else listed     # 'X' within the CWN's own days
     return out
 
 
@@ -89,11 +90,11 @@ def coverage(model: CWNModel, path: str = "") -> Tuple[Set[int], bool]:
     codes = _codes(model)
     for code in codes:
         for part in re.split(r"[\s,/&+;]+", code):
-            parsed = _day_tokens(part) if part else None
+            parsed = split_code(part) if part else None
             if parsed is None:
                 continue
             tokens, suffix = parsed
-            listed = {_TOKEN_DAY[t.lower()] for t in tokens}
+            listed = days_of_tokens(tokens)
             found |= (WEEKDAYS - listed) if suffix == "X" else listed   # 'MX' in a CWN: Tuesday to Friday
     hinted = any(p.search(text) for p, _d in _HINTS) or bool(name_codes)
     if not found:

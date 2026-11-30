@@ -493,7 +493,9 @@ def test_window_rescales_when_moved_to_a_display_with_other_scaling(monkeypatch)
             assert font.nametofont("TkDefaultFont", app).metrics("linespace") >= line * 1.7
             assert abs(int(str(app.book_note.cget("wraplength"))) - wrap * 2) <= 1
             assert int(app.outer.columnconfigure(0)["minsize"]) == col * 2
-            assert app.winfo_width() >= 2000 or app.winfo_width() >= app.winfo_screenwidth() - 50
+            # (on Windows the window manager may apply the larger size a moment after the update)
+            assert wait_until(app, lambda: app.winfo_width() >= 2000
+                              or app.winfo_width() >= app.winfo_screenwidth() - 50, 2)
             shown["dpi"] = base_dpi
             app.dpi_changed(base_dpi)
             app.update()

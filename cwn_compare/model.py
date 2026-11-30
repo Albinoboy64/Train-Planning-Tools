@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from rstools.cells import MARKER, cell_text  # noqa: F401  (MARKER: re-exported)
+from rstools.days import canon_code, split_code as _day_tokens
 
 # Logical field -> accepted header captions (upper-case, stripped)
 HEADER_SYNONYMS = {
@@ -70,9 +71,6 @@ _HHMM_RE = re.compile(r"^(\d{2})(\d{2})$")
 _NW_RE = re.compile(r"^(berth\b|[a-z]{1,4}\d{1,4}\s+\d{1,2}[.+:]\d{2})", re.I)
 _TIME_DAYS_RE = re.compile(r"(\d{1,2}[.+:]\d{2})\s?([A-Za-z]{1,8})\b")
 _POSITION_RE = re.compile(r"\s*\(\d+\)\s*$")
-_DAY_TOKENS = re.compile(r"Su|Sa|Th|Tu|M|T|W|F|S", re.I)
-_DAY_ORDER = {"M": 0, "T": 1, "W": 2, "Th": 3, "F": 4, "S": 5, "Su": 6}
-_DAY_CANON = {"m": "M", "t": "T", "tu": "T", "w": "W", "th": "Th", "f": "F", "s": "S", "sa": "S", "su": "Su"}
 
 
 # --------------------------------------------------------------------------- #
@@ -109,25 +107,9 @@ def time_text(v, ecs: bool = False) -> str:
     return t
 
 
-def _day_tokens(code: str):
-    """(day tokens, suffix) if `code` is a days code such as 'MO', 'FSX', 'ThFO', 'Su', else None."""
-    suffix, body = "", code
-    if len(code) > 1 and code[-1] in "OXox":        # Only / eXcepted
-        suffix, body = code[-1].upper(), code[:-1]
-    tokens = _DAY_TOKENS.findall(body)
-    if not tokens or "".join(tokens).lower() != body.lower():
-        return None
-    return tokens, suffix
-
-
 def canon_day_code(code: str) -> str:
-    """'ThFO' == 'FThO', 'SU' == 'Su': day letters put in week order, case normalised."""
-    parsed = _day_tokens(code)
-    if parsed is None:
-        return code
-    tokens, suffix = parsed
-    days = sorted({_DAY_CANON[t.lower()] for t in tokens}, key=lambda d: _DAY_ORDER[d])
-    return "".join(days) + suffix
+    """'ThFO' == 'FThO', 'SU' == 'Su': day letters put in week order, case normalised (rstools.days.canon_code)."""
+    return canon_code(code)
 
 
 def canon_days(text: str) -> str:

@@ -1,8 +1,14 @@
-"""Days of the week, shared by every reader and report: names, codes and the day each code means (0 = Monday)."""
+"""Days of the week, shared by every reader and report: names, codes and the day each code means (0 = Monday).
+
+The one place day codes are read and written (IMP-06). A code is day letters (M T W Th F S Su; Tu and Sa read
+too) with 'O' (only those days) or 'X' (except those days). 'X' has two meanings, each with its own function:
+  * reading a timetable or diagram code, 'X' excepts days from Monday to Saturday (days_of_code: 'MX' runs Tuesday
+    to Saturday; the Sunday timetable is separate);
+  * writing a CWN's DAYS cell, 'X' excepts days from the CWN's own days (code_within, code_in_cover)."""
 from __future__ import annotations
 
 import re
-from typing import Set
+from typing import List, Optional, Set, Tuple
 
 DAYS = ["MO", "TO", "WO", "ThO", "FO", "SO", "Su"]          # display codes, Monday first
 DAY_CODES = ("MO", "TO", "WO", "ThO", "FO", "SO", "SuO")    # the CWN / platform workings codes
@@ -11,7 +17,24 @@ DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 DAY_LETTERS = ("M", "T", "W", "Th", "F", "S", "Su")
 _TOKENS = re.compile(r"Su|Sa|Th|Tu|M|T|W|F|S", re.I)
 TOKEN_DAY = {"m": 0, "t": 1, "tu": 1, "w": 2, "th": 3, "f": 4, "s": 5, "sa": 5, "su": 6}     # one letter group
-_INDEX = TOKEN_DAY
+MON_SAT = frozenset(range(6))
+
+
+def split_code(code: str) -> Optional[Tuple[List[str], str]]:
+    """(day letter groups, suffix 'O' / 'X' / '') if `code` is a days code such as 'MO', 'FSX', 'ThFO', 'Su',
+    'MTWThF', else None. The one tokenizer of day codes."""
+    suffix, body = "", code
+    if len(code) > 1 and code[-1] in "OXox":        # Only / eXcepted
+        suffix, body = code[-1].upper(), code[:-1]
+    tokens = _TOKENS.findall(body)
+    if not tokens or "".join(tokens).lower() != body.lower():
+        return None
+    return tokens, suffix
+
+
+def days_of_tokens(tokens: List[str]) -> Set[int]:
+    """The days (0 = Monday) day letter groups name."""
+    return {TOKEN_DAY[t.lower()] for t in tokens}
 
 
 def days_of_code(code: str) -> Set[int]:
@@ -23,16 +46,57 @@ def days_of_code(code: str) -> Set[int]:
         return set()
     if code.lower() in ("su", "suo"):
         return {6}
-    suffix, body = "", code
-    if len(code) > 1 and code[-1] in "OXox":
-        suffix, body = code[-1].upper(), code[:-1]
-    tokens = _TOKENS.findall(body)
-    if not tokens or "".join(tokens).lower() != body.lower():
+    parsed = split_code(code)
+    if parsed is None:
         return set()
-    days = {_INDEX[t.lower()] for t in tokens}
+    tokens, suffix = parsed
+    days = days_of_tokens(tokens)
     if suffix == "X":
-        return set(range(6)) - days
+        return set(MON_SAT) - days
     return days
+
+
+def canon_code(code: str) -> str:
+    """'ThFO' == 'FThO', 'SU' == 'Su': day letters put in week order, case normalised ('' codes left as they are)."""
+    parsed = split_code(code)
+    if parsed is None:
+        return code
+    tokens, suffix = parsed
+    return "".join(DAY_LETTERS[d] for d in sorted(days_of_tokens(tokens))) + suffix
+
+
+def only_code(days: Set[int]) -> str:
+    """'MFO', 'ThO', 'SuO' for the days given ('' for none)."""
+    return "".join(DAY_LETTERS[d] for d in sorted(days)) + "O" if days else ""
+
+
+def code_within(days: Set[int], base: Set[int], sx_style: bool = False) -> str:
+    """A CWN's DAYS code for `days` within the CWN's days `base` ('X' relative to `base`): '' for every day of the
+    CWN, else the shorter of the 'only' form (MFO, ThFO) and the 'excepted' form (FX - or FSX in a weekday CWN
+    written that way, `sx_style`). Used when day variants are put in order."""
+    days, base = set(days), set(base)
+    if not days or days >= base:
+        return ""
+    rest = base - days
+    if len(days) <= len(rest):
+        return only_code(days)
+    sat = sx_style and 5 not in base
+    return "".join(DAY_LETTERS[d] for d in sorted(rest | ({5} if sat else set()))) + "X"
+
+
+def code_in_cover(days: Set[int], cover: Set[int]) -> str:
+    """The CWN days code for the days another operator's train runs within the days a CWN covers ('X' relative to
+    `cover`, for one missing day only): '' for all of them, 'MO', 'SuO', 'MX', 'SX' (Monday to Friday in a CWN
+    without Sunday) or the day letters ('MWO', 'MTWThFO')."""
+    days = set(days) & set(cover)
+    if not days or days == set(cover):
+        return ""
+    if len(days) == 1:
+        return DAY_CODES[next(iter(days))]
+    missing = set(cover) - days
+    if len(missing) == 1:
+        return DAY_CODES[next(iter(missing))][:-1] + "X"
+    return only_code(days)
 
 
 def days_of_mask(mask: str) -> Set[int]:
