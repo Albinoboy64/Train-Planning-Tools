@@ -1,4 +1,4 @@
-<img src="packaging/logo.png" alt="Train Planning Tools logo" width="96" align="right">
+<img src="https://raw.githubusercontent.com/Albinoboy64/Train-Planning-Tools/main/packaging/logo.png" alt="Train Planning Tools logo" width="96" align="right">
 
 # Train Planning Tools
 
@@ -32,7 +32,7 @@ Ways to stop the warning, from quickest to most complete:
    `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx")) | Set-Clipboard`.
    A certificate from an internal GTR certificate authority is trusted on GTR-managed PCs. A public one is trusted everywhere. A brand-new public certificate can still show a SmartScreen notice until it builds up reputation.
 
-Your option choices, theme, recent files, rule sets, fleet data and the error log are kept in a **TrainPlanningTools-data** folder beside the exe, so the app is portable: move or copy the exe and that folder together. If the exe's folder cannot be written to, they are kept in `%LOCALAPPDATA%\TrainPlanningTools` instead (nothing is written to the registry). The first time the data folder is made, settings already saved in `%LOCALAPPDATA%` are copied into it. *Settings > Open settings folder* shows where they are. Recent-file lists show each file's name (with its folder where two share a name); *Settings > General > Show full paths in recent files* shows the whole path instead. A file that has been moved, renamed or deleted is listed in red with that note, and hovering over a file shows its full path beside the list. Help tips never open over a drop-down list. Press **F5** or **Ctrl+Enter** to run the current tab. *Settings > Theme* switches between *Follow Windows*, *Light*, *Dark* and *High contrast*.
+Your option choices, theme, recent files, rule sets, fleet data and the error log are kept in a **TrainPlanningTools-data** folder beside the exe, so the app is portable: move or copy the exe and that folder together. An exe run from a network drive keeps that folder in your **Downloads** folder on this PC instead, so your settings and error log never go on the share. If the exe's folder cannot be written to, they are kept in `%LOCALAPPDATA%\TrainPlanningTools` instead (nothing is written to the registry). The first time the data folder is made, settings already saved in `%LOCALAPPDATA%` are copied into it. *Settings > Open settings folder* shows where they are. Recent-file lists show each file's name (with its folder where two share a name); *Settings > General > Show full paths in recent files* shows the whole path instead. A file that has been moved, renamed or deleted is listed in red with that note, and hovering over a file shows its full path beside the list. Help tips never open over a drop-down list. Press **F5** or **Ctrl+Enter** to run the current tab. *Settings > Theme* switches between *Follow Windows*, *Light*, *Dark* and *High contrast*.
 
 **Menus and keyboard.** *Settings* opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each page; *Load/Save* keeps each tab's files and options to load or run again; *Help* has the user guide, shortcuts and drag and drop, updates and the error log.
 
@@ -502,13 +502,21 @@ The map's own text is drawn at its size on the page as zoomed, so names do not r
 
 ## Licence
 
-Train Planning Tools is free software under the [GNU General Public License v3.0](LICENSE): you may use, share and change it under the terms of that licence. It comes with no warranty; always check its results before relying on them.
+Train Planning Tools is free software under the [GNU General Public License v3.0](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/LICENSE): you may use, share and change it under the terms of that licence. It comes with no warranty; always check its results before relying on them.
 
 ## Third-party software
 
-Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](rstools/assets/THIRD_PARTY_NOTICES.txt).
+Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
+
+The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**3.42.29** - Data kept off network drives; tidier documentation
+* **Run from a network drive**: the app's data folder (settings, rule sets, fleet data and the error log, which holds file paths) is now kept in your **Downloads** folder on this PC instead of beside the exe on the share. Settings already saved on this PC are copied into it the first time.
+* **Fleet data**: the fleet table in your data folder is no longer saved again every time the app starts when nothing in it has changed.
+* **Documentation**: the README's links (licence, third-party notices, earlier versions) work in the copy inside the portable zip; the version history keeps the last ten versions and points to the CHANGELOG for the rest; CONTRIBUTING describes the automatic merge into `main` as it works.
+* **Repository**: JSON, compressed, OpenDocument, RTF, PowerPoint, archive and mail files are git-ignored wherever they are (apart from the app's own built-in tables), so real planning data saved in one of them cannot be committed; the release build's synthetic test inputs are checked by the tests first.
 
 **3.42.28** - Audit notes (no change to the app)
 * Five more findings recorded for a later release (berthing stays through a standing day, the cover of an LTP + STP chart, track map label sizes, Stats Pack packs saved by LibreOffice, a Section 4 window's first minute). The app is the same as 3.42.27.
@@ -565,94 +573,6 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 * **Every test runs on its own**: each test gets its own data folder, home, Downloads and temporary files folder, so no test sees what another left, and the suite no longer leaves about 90 folders in the PC's temporary folder. The network is blocked, so the window tests no longer ask GitHub for updates. Display scaling and the compact layout no longer carry over from one window test to the next, which made one Live View test fail when run after another. The tests now run in a random order in the build (`pytest-randomly`), so a test that only passes in one order is found.
 * **Tests that could not fail now can**: window tests that ended early with "passed" when there was no display are now reported as skipped; the 1366 x 768 small-screen layout test runs everywhere, not only on that screen; several checks of the file-safety guards, command-line refusals, wording and message boxes are stricter, and the release checks also compare the README's Python version and `requirements.txt` with the build pins.
 * **Two gaps found** by the stricter tests: an Excel file whose workbook part has a document type declaration (DOCTYPE) is still opened by the CWN, timetable, train list and berthing chart readers; the Stats Pack, TRENT and train print readers already refuse it. To be fixed with the other file-safety work; the test is marked as known to fail until then. Also found: on Windows, Stats Pack's *Seats* mode and the Live View tab are slightly too tall for a 1366 x 768 screen and need a scrollbar; to be fixed with the other layout polish.
-
-**3.42.19** - Track map and route pane fixes
-* **Big track diagram books are read far faster**: joining the short pieces a curved line is drawn in took minutes on a page drawn in a thousand pieces and now takes well under a second, with the same result. A siding drawn just beside a running line is no longer pulled on to it, a loop of sidings is no longer taken for a signal box, and strong yellow *No TCODS* bars are not read as track.
-* **Track maps read by an older version**: the window now asks before reading them again from their PDFs (it can take a few minutes) instead of starting at once. A PDF that fails is not tried again until it changes, and the others are still read. Opening the window no longer reads every kept map just to check its version, and only the six maps opened most recently stay in memory. A kept map that unpacks to more than 2 GB is refused (`TRACKMAP_MAX_BYTES`).
-* **Following a train just after midnight** shows the night before (Monday at 24:30), not the next night's train.
-* **Track map window**: Pause then Play no longer doubles the play speed; *Pick its track* is cancelled when the page changes, so a pick is never saved to the wrong page; Space and the arrow keys on a focused button, tick box or slider are no longer also used by the map; the coverage workbook is saved to the folder chosen in *Save to folder*; an answer for an XML or day changed since is dropped; nothing is left running when the window closes; a damaged map or a track running far off the page no longer stalls the window.
-* **Track map names**: a built-in row you delete, or give the label `-`, now stays off; a comma typed in the Notes without quotes is kept; a damaged *trackmap_matches.json* no longer breaks every map view.
-* **Live route pane**: a train whose operator cannot be told (no unit diagram, other operators' stock) no longer stops the pane with an error. Trains picked quickly one after another read the XML once. *Real time* carries on after *Train route* is unticked and ticked again, and is remembered at once. The pane follows the display scaling and A− / A+, and works from the keyboard: Return goes to a row's time, Shift+F10 or the menu key opens its menu, and Left / Right on the strip move to the previous or next timing point.
-* **Clear remembered inputs** also forgets the track map view's XML and place.
-
-**3.42.18** - Live View keeps your ticks safe and matches the Stats Pack reports
-* **Checking progress can no longer be lost or mixed up**: progress loaded from a file is saved only for its own comparison, never into the autosave of the comparison still on screen; *Load progress* waits until a run has finished; a tick made just before the task is changed is saved for the comparison it was made on; saves are written in order, so an older one never wins. A damaged progress file is refused with a plain message.
-* **Stats Pack tasks in Live View use the Stats Pack tab's choices**: its diagram days, operators, fleets, unit reports and *Flag mileage increases over*, so Live View marks the same differences as the report; flagged mileage rises are shown as issues. With one day ticked there are no week totals, as in the report.
-* **Next, Previous and F3** go through every train when differences are not being checked (checking by eye) or the list shows trains without differences (*Unchanged*, *Confirmed*...). F3 also works in the popped-out window when the main window shows another tab.
-* **The popped-out Live View has its own status line, progress bar and Stop**, and Esc there stops a run.
-* Unticked header and timing differences are greyed in timetable checks too; the detail columns follow A- / A+; the status no longer stays on *Comparing...* after the task is changed during a run.
-* **Export...** always saves an Excel, PDF or Word file (another ending typed becomes Excel) and never over an existing file; a paired train is listed as *Paired (check by eye)*.
-* **Fleet data**: `4 377DQ` is an electric unit (EMU), not diesel, so it is no longer in the Fuel Check (a copy still holding the shipped `D` is corrected). **Empty stock** is classes 0, 3 and 5 in every tool, so a class 3 train added from another operator's file is not listed twice.
-
-**3.42.17** - Stock Tools and berthing corrections
-* **A new round on platform workings** whose day tabs are named with the next week's dates (`MO 14-12-26` to `MO 21-12-26`) keeps every earlier round's highlights and report lines; they were all dropped. An earlier change whose tab is no longer in the updated file is now named in the log.
-* **A day-filtered comparison** followed by a round on other days no longer reports the other days' unchanged trains as *New train*: the comparison CWN keeps all the updated CWN's trains for the next round (its output, Live View and day picker still show the chosen days).
-* **Add berthing arrangements** no longer stops with *Unexpected error* when a train leaves a berth with a blank or `Sdg` platform: it is left out and named as a *CHECK* line.
-* **Attune exports whose diagram ids already name their depot** (`BI7`): berthing next-day links and station book coupled formations are found as with plain numbers (the diagrams were read as `BIBI7`, so every stay was unlinked and coupled units showed `(?)`).
-* **Berthing charts with *Show location notes* off** keep the `TIPLOC` line of each sheet made from the XML, so a later round of changes still fills those sheets.
-* **CWN times**: an `.xls` time keeps its own format (`hh.mm`) in the output CWN, not `h:mm:ss`; a time read from an `.xls` or `.xlsx` rounds to the nearest minute either way; a time written with no separator (`2359`) is the same time as `23.59`, not a time change.
-
-**3.42.16** - Stats Pack figures corrected
-* **Washes by Unit**: days a unit stands in a siding before a wash day now count, so a unit unwashed on Monday, stabled Tuesday to Thursday and washed on Friday shows 4 days without a wash (it showed 1, and units overdue a wash could show *OK*).
-* **Comparing two stats packs** now compares every Thursday tab: *ThO Vehicle Mileage by Service Code* and *ThO Vehicle Counts at Stops by Peak* were skipped without a word. A unit or capacity report only in the original pack is now listed, with its rows *only in the original*.
-* **Calling Pattern** tabs count a headcode each time it runs in a day, so their totals agree with *Service Miles*.
-* **Wheel Turning Time by Formation** now counts the part of a move outside the XML, as the Unit and Vehicle tabs do.
-* **Averages round halves up** (1/8 is 0.13, not 0.12), the same in the workbook, PDF and Word.
-* **Capacity**: with standing room only, a train's largest (or, station to station, smallest) formation is chosen by standing room, not by seats.
-* The CET note says *more than* 3 days, the rule it applies. Only a diesel Power Type (D, DMU, DEMU) puts a fleet in the Fuel Check.
-* **Timing Tools**: a blank public time at a CIF train's origin or destination is a working-only call; a single-day train is exempt from a remark's yearless *Not* date in any year; another operator's timetable is checked against that operator's trains; a Section 4 window of more than four days within one week is kept and named in the warnings.
-
-**3.42.15** - Timing Tools report more of the real differences
-* **Section 4 and TPR comparisons** now report half-minute changes (`2` to `2½`), signed margins (`+1`), changed clock-time ranges (`23.30-06.00` to `23.45-06.00`, `2030-0600` to `2045-0600`) and numbers that run together or apart (`Platform 1, 2` to `Platform 12`). Real dates and year spans (`2026/27`) are still ignored. Expect more items marked *changed*.
-* **Section 4 remark dates without a year** are tried in every year the train runs, so a January-only possession is no longer marked *Exempt* for a train that starts in December. A time in a remark (`Not before 23.30`) is no longer read as a date.
-* **Section 4 possessions longer than 48 hours** (`0100 Sat to 0500 Mon`) are checked; one that would run most of a week is listed in the warnings instead of being dropped without a word.
-* **Other operators' CIF files**: a public time of `0000` means "no public time", so working-only calls are no longer counted as passenger stops and later times no longer jump by a day.
-* **Timetable checks**: Great Northern (GN) trains are compared with the other GTR operators', and a check where every reference train is another operator's says so. Every *X* day code now means "Monday to Saturday except" (`MX` runs Tuesday to Saturday), and *Daily* is read. A control character in a warning no longer stops the report being saved.
-
-**3.42.14** - Bognor Regis and the other Sussex pages read correctly
-* The yellow *No TCODS* bars of the Sussex diagrams are no longer read as lines of track (they were drawn as extra running lines and trains were placed on them).
-* A signal box drawn as four sidings is no longer read as sidings.
-* Curves drawn in short pieces (the Up line curving onto Platform 2, the Down line onto Platform 4, the crossovers) are now joined to the lines they leave, and the ends of crossovers are drawn on to the line they meet, so a train can follow a route through the station throat. Kept maps are read again from their PDF.
-
-**3.42.13** - Track map places in alphabetical order
-* The *Place* drop-down on the track map lists every place in alphabetical order (it was cut to the first 80 in the order found).
-
-**3.42.12** - Trains moving between stations; compare without XMLs
-* **Trains between stations** (a *Show* choice, on by default): a train followed or compared on the track map is drawn moving along the line between stations, on the drawn tracks and placed by its times, and the map stays on the page (moving to keep it in sight) until the train leaves it, instead of jumping from station to station.
-* **Compare its two versions on the track map** no longer asks for XMLs for train prints, VPTs and timetables: the two trains the Live View compared are drawn from those files, both moving along the line.
-
-**3.42.11** - Real time plays at real speed
-* **Real time** in the track map view and the Live View's route pane now plays the plan at real speed (a second of the day each second) from the time shown, instead of following the computer's clock. The slider (and **<<** / **>>**, the strip, the route's rows) still choose the time of day, and it carries on from there.
-
-**3.42.10** - Track map view: GTR sidings by the maps' own labels
-* The built-in **Track map names** list now gives the Sussex and Kent maps' labels for GTR's sidings: Streatham Hill Shed is the **UP SIDINGS** (*NO. 1* to *NO. 8*), the Down Siding the **DOWN SIDINGS**, Up Siding W the **UP SIDING WEST**; Littlehampton's *Shed Road*s, *No. 3/4 UP SIDING* and *UP SIDING NO. 1/2*; Selhurst's *FIELD SIDINGS*, *YARD ROAD*s and *GULLET*; Eastbourne's *NO. 1* to *NO. 6 ROAD*; Bognor's *NO. 1* to *NO. 3 SIDING*; and the sidings at Three Bridges, Horsham, Tonbridge, Hastings, Haywards Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead and Brighton.
-* A **#** in a map label stands for the road's number. Road numbers written as *NO. 1 Shed Road (12 CARS)* or *NO. 4 12 CARS* are read; a label in a standage table is passed over for the one beside the sidings.
-* Sidings drawn as one line take all their roads. Your own list keeps your rows and gets the new built-in ones; the wrong *CARRIAGE SIDINGS* row from 3.42.9 is dropped.
-
-**3.42.9** - Track map view: sidings the map names differently
-* **Streatham Hill Shed** (the XML's name) is drawn on the map's **CARRIAGE SIDINGS**, each road on the road the map numbers. A *shed*, *depot* or *C.S.* the map does not name is taken as its carriage sidings, and names the XML cut short (*Selhurst Depot Field Sidin*) are matched in full.
-* **Settings > Track map names**: give the map's label for any XML siding named differently.
-* **Pick a road's track by hand** on the map (for a road not drawn, or drawn on the wrong track); kept for that page.
-* **377Q** rows in the fleet data are now EMU (they were D), in your own copy too unless you changed them.
-
-**3.42.8** - Compare a train's two versions on the track map, operator colours, complete routes
-* **Compare on the track map** (right-click a train in the Live View): the updated version drawn as usual and the original as a labelled pale ghost on the same map, followed from place to place and played at the speed you choose, with what changed listed beside the map.
-* **GTR operator colours** on the track map (Southern, Gatwick Express, Thameslink, Great Northern), with a key, and in the Live View's route pane.
-* **Whole routes even where the XML leaves things out**: legs that do not meet keep both places, missing times are estimated (shown ~), and unnamed locations are named from the TIPLOC list.
-
-**3.42.7** - Live View: right-click a train, its whole route, and follow it on the track map
-* **Right-click a train** in the Live View for its planned route, to show it on the track map or follow it there, to confirm it, or to copy its name or differences.
-* **Train route** (tick it above the results): the selected train's whole planned journey from the Attune XML - every timing point with its times, platform, line and path, the junctions it takes, its units - and where the train is by the plan at any time, on a slider or in **real time**.
-* **Follow a train on the track map**: pick a train (or right-click one on the map) and the map moves with it from place to place through its journey, as the time plays or in real time. The track map view has a **Real time** setting too.
-
-**3.42.6** - Track map view: trains on the right siding road, all day
-* **Numbered sidings drawn on the right road**: a road of a siding that the map names only as a whole (*Streatham Hill Sidings* road 3 under *CARRIAGE SIDINGS*) is now drawn on that road - found by the road numbers the map writes beside its roads, else counted across the sidings from the running line (road 1 nearest it) - instead of on whichever road was nearest the label. Each road keeps its track whichever other roads are in use, on every day and in the overnight view, and a road the map does not draw is listed beside the map, never drawn on another road. Where the map writes no road numbers, a small *Rd 3* tag shows the counted number at the road and the status line says so, so it can be checked against the map.
-* **Units stay on the road they came in on**: a unit is drawn on the platform or road it arrived on until it leaves (as the berthing charts show it), the morning picture puts units where they were berthed the night before, and a unit whose next train leaves from another road says so (*leaves from 5*). Before, a unit was drawn on its departure road from the moment it arrived, and a unit with no departure platform could take a platform from the station it last stood at.
-* **Easier to follow**: a train clicked stays picked (and its details stay listed) as the time moves, instead of the highlight passing to another train; the list beside the map names each road in full (*CARRIAGE SIDINGS road 3*, *Plat 7 (7F)*) instead of another road at the same place; the details say *road 3* for a siding and *platform 3* for a station; the list is in the app's font; tracks are drawn a little bolder when zoomed in; stepping and Play draw each picture once instead of twice.
-
-**3.42.5** - Tidier download: smaller README, unused code removed
-* **The README in the download is half the size**: its *Version history* keeps the last ten versions; earlier ones are in *CHANGELOG.md* in the repository.
-* Unused code left behind by earlier track map and workbook changes is removed. Nothing the app does changes.
 
 ## Command line (optional)
 

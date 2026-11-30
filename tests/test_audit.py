@@ -212,14 +212,18 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
                  "j.vpt", "k.CIF", "trains.csv", "nested/list.CSV", "TrainPlanningTools-data/settings.json",
                  "x/TrainPlanningTools-data/error.log", "cif_saved_as.txt", "deep/x/CIF.TXT",
                  "rstools/statspack/real_trains.csv", "rstools/timetable/deep/list.csv", "old/cwn.xls",
-                 "deep/pack.XLSB", "print.doc", "x/y/PRINT.DOC", "a/b/c/plan.Xml", "list.xlsx.csv"):
+                 "deep/pack.XLSB", "print.doc", "x/y/PRINT.DOC", "a/b/c/plan.Xml", "list.xlsx.csv",
+                 "x.cif.gz", "deep/progress.json", "a.xls", "b.XLSB", "c.doc", "live/ticks.JSON", "plan.ods",
+                 "notes.odt", "print.rtf", "brief.pptx", "old.ppt", "data.7z", "data.rar", "mail.msg", "mail.eml",
+                 "list.tsv", "rstools/statspack/other.json", "rstools/timetable/real.json.gz"):
         assert ignored(path), path
     for path in ("rstools/statspack/fleet_default.csv", "rstools/timetable/template.xlsx",
                  "tests/fixtures/synthetic_cwn.xls", "packaging/TrainPlanningTools.spec", "README.md",
                  "requirements.txt", "packaging/build-requirements.txt", "rstools/assets/THIRD_PARTY_NOTICES.txt",
                  "rstools/timetable/tiplocs.csv", "rstools/berthing/berth_locations_default.csv",
                  "rstools/statspack/stabling_default.csv", "rstools/timetable/section4_builtin.json.gz",
-                 "rstools/timetable/section4_builtin.info.json", "rstools/trackmap/map_names_default.csv"):
+                 "rstools/timetable/section4_builtin.info.json", "rstools/trackmap/map_names_default.csv",
+                 "rstools/statspack/layout.json", "rstools/berthing/default_layout.json.gz"):
         assert not ignored(path), path
 
 

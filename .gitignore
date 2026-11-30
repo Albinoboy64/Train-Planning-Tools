@@ -33,6 +33,23 @@ dist/
 !rstools/timetable/template.xlsx
 # a tiny made-up workbook (no real data) for the .xls reader test
 !tests/fixtures/synthetic_cwn.xls
+# JSON and compressed files can hold real data (Live View progress, saved settings, a gzipped CIF): only the
+# app's own built-in ones are kept
+*.[jJ][sS][oO][nN]
+*.[gG][zZ]
+!rstools/berthing/default_layout.json.gz
+!rstools/statspack/layout.json
+!rstools/timetable/section4_builtin.info.json
+!rstools/timetable/section4_builtin.json.gz
+# other office, archive and mail formats a timetable or train list can come in
+*.[oO][dD][sStTpP]
+*.[rR][tT][fF]
+*.[pP][pP][tT]*
+*.7[zZ]
+*.[rR][aA][rR]
+*.[mM][sS][gG]
+*.[eE][mM][lL]
+*.[tT][sS][vV]
 # Never commit local app data or generated smoke-test inputs/outputs.
 TrainPlanningTools-data/
 smoke/

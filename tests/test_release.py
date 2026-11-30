@@ -189,3 +189,31 @@ def test_smoke_lists_match():
             "--corridor-direction", "reverse", "--between", "06:00-09:00", "--at", "East Croydon",
             "--direction", "both") in workflow
     assert sorted(workflow - bat) == [] and sorted(bat - workflow) == []
+
+
+def _fixture_commands(text: str) -> list:
+    """The `python -c "..."` lines that make the smoke tests' synthetic inputs from the test modules' helpers."""
+    return re.findall(r'python -c "(import sys[^"]*sys\.path\.insert\(0, ?\'tests\'\)[^"]*)"', text)
+
+
+def test_every_smoke_fixture_command_runs(tmp_path):
+    """IMP-29: the release build and build_windows.bat make their smoke-test inputs with helpers from the test
+    modules. Each of those commands is run here, so renaming or changing a helper fails the tests (with the
+    command named) instead of the exe build after it."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cmds = dict.fromkeys(_fixture_commands(_read(".github", "workflows", "build-windows.yml"))
+                         + _fixture_commands(_read("build_windows.bat")))
+    assert len(cmds) >= 20
+    tests = f"sys.path.insert(0, {os.path.join(root, 'tests')!r})"          # no symlink: the Windows runner
+    (tmp_path / "smoke").mkdir()
+    env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
+    for cmd in cmds:
+        code = re.sub(r"sys\.path\.insert\(0, ?'tests'\)", lambda _m: tests, cmd)
+        done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True,
+                              timeout=300)
+        assert done.returncode == 0, f"{cmd}\n{done.stderr[-2000:]}"
+    made = {p.name for p in (tmp_path / "smoke").rglob("*") if p.is_file()}
+    for name in ("a.xlsx", "b.xlsx", "sp.xml", "sp.docx", "swb.xml", "attune.pdf", "v1.vpt", "s4plan.xml",
+                 "late.xml", "multi.xlsx", "berth.xml", "berth_layout.xlsx", "tlgn.xml", "se.cif"):
+        assert name in made, name

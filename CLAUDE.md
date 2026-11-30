@@ -79,7 +79,9 @@ changing code at the same time. Before you start, pull the latest `main`, and be
 1. Rebase or merge onto the latest `main` and take a `__version__` above `main`'s. Check `git log origin/main` first:
    the feature session releases often, so the number moves.
 2. Keep `AUDIT.md` up to date when you audit (commit it with your audit work), and do not remove `tests/test_audit.py`, `packaging/audit-requirements.txt` or
-   the audit steps of the workflow. `test_audit` needs new files to be git-tracked: run `git add -A` before `pytest`.
+   the audit steps of the workflow. `test_audit` needs new files to be git-tracked: stage them before `pytest`
+   (`git add -A` is safe only because `.gitignore` covers planning data in every folder; run `git status --short`
+   first and stage by name anything that is not your own source, test or doc file).
 3. Check what the feature session changed against the rules above (it is its job to follow them; yours to confirm):
    - `rstools/trackmap/pdfmap.py`: reads the track diagram PDFs (`pypdfium2`, in a helper process through
      `rstools.isolate`). Look at the new `_join_pieces`, `_snap_ends`, `_drop_boxes`, the "pale" yellow-bar handling
@@ -89,12 +91,15 @@ changing code at the same time. Before you start, pull the latest `main`, and be
    - `rstools/trackmap/route.py`, `window.py`, `engine.py`, `scene.py`, `mapnames.py`: routes, compare on the map,
      follow a train, real time (`time.monotonic`), the built-in siding names (`map_names_default.csv`, copied to the
      user's data folder by `ensure_user_names`, which upgrades an older copy without losing the user's own rows).
-   - `rstools/live/model.py`, `adapters.py`, `gui_tab.py`: `LiveItem.versions` / `.names` carry the two trains of a
-     comparison so the map compares them with no XML. Logic stays out of the `gui_tab.py` files.
-   - `rstools/autocomplete.py`, `rstools/widgets.py`, the three tab `gui_tab.py` files: the drop-down and tooltip
-     closing, and the alphabetical place list (3.42.13).
+   - `rstools/trackmap/operators.py` (new, operator colours), `occupancy.py` and `map_names_default.csv`.
+   - `rstools/live/model.py`, `adapters.py`, `gui_tab.py` and `routepane.py` (new, the route pane):
+     `LiveItem.versions` / `.names` carry the two trains of a comparison so the map compares them with no XML.
+     Logic stays out of the `gui_tab.py` files.
+   - `rstools/remembered.py`, `rstools/settings_dialog.py`, `cwn_compare/options.py`: the track map's remembered
+     XML and place.
 4. Run all three checks, with a display for the window tests (Xvfb): `ruff check .`, `mypy`, `pytest -q tests`. New
-   tests are `tests/test_running.py` (synthetic data only), `test_route.py`, `test_trackmap.py` and `test_wording.py`.
+   tests are `tests/test_running.py` (synthetic data only), `test_route.py` and `test_trackmap.py`. (All of
+   3.42.6 to 3.42.14 was re-audited in `AUDIT.md` §2.5.)
 5. Real data stays out of the repository. The feature session was given a real Sussex track diagram PDF, a real
    Attune XML and real timetables to test with; none of them is in the repository and none must be added.
 6. If something the feature session did conflicts with a finding of yours, change your side only for a real defect and

@@ -2,7 +2,9 @@
 or registry needed).
 
 The exe keeps its data in a 'TrainPlanningTools-data' folder beside itself, so it is portable: copy the exe
-and that folder together and everything comes too. If the exe's folder cannot be written to (e.g. a shared
+and that folder together and everything comes too. An exe run from a network share keeps that folder in the
+user's Downloads on this PC instead (the error log holds file paths, and settings hold a token), or in
+%LOCALAPPDATA% when Downloads is on a share too. If the exe's folder cannot be written to (e.g. a shared
 or read-only folder), the per-user %LOCALAPPDATA%\\TrainPlanningTools folder is used instead; if that cannot
 be written either, the app runs with its defaults. Running from source uses %LOCALAPPDATA%."""
 from __future__ import annotations
@@ -15,7 +17,7 @@ from typing import Dict
 
 APP_NAME = "Train Planning Tools"
 FOLDER = "TrainPlanningTools"
-PORTABLE_FOLDER = FOLDER + "-data"            # beside the exe
+PORTABLE_FOLDER = FOLDER + "-data"            # beside the exe (in Downloads for an exe on a share)
 
 _chosen: Dict[str, str] = {}                  # portable folder -> the folder in use (checked once per run)
 
@@ -25,10 +27,17 @@ def _base() -> str:
 
 
 def _portable_dir() -> str:
-    """The data folder beside the exe ('' when running from source)."""
+    """The data folder beside the exe ('' when running from source). An exe on a network share keeps it in the
+    local Downloads folder (never on the share); '' (so %LOCALAPPDATA%) when Downloads is on a share as well."""
     if not getattr(sys, "frozen", False):
         return ""
-    return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), PORTABLE_FOLDER)
+    from rstools.fsutil import downloads_dir, is_network_path
+    here = os.path.dirname(os.path.abspath(sys.executable))
+    if is_network_path(here):
+        here = downloads_dir()
+        if not here or is_network_path(here):
+            return ""
+    return os.path.join(here, PORTABLE_FOLDER)
 
 
 def _writable(path: str) -> bool:

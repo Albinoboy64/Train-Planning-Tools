@@ -216,7 +216,8 @@ def _upgrade(path: str):
                 u[col] = d[col]
                 changed = True
         for col in COLUMNS:
-            if d.get(col) and u.get(col, "") in ("", "Unknown"):
+            # (a default that is itself "Unknown" fills nothing, so an unchanged copy is not rewritten)
+            if d.get(col) and u.get(col, "") in ("", "Unknown") and u.get(col, "") != d[col]:
                 u[col] = d[col]
                 changed = True
     if changed:
