@@ -3,7 +3,7 @@ confirming trains, with their progress saved (a mixin of `gui_tab.LiveTab`)."""
 from __future__ import annotations
 
 import time
-from typing import Dict, List
+from typing import Any, Dict, List
 from tkinter import filedialog, messagebox
 
 from rstools.naming import plural
@@ -46,6 +46,7 @@ class ReviewMixin(MapMixin):
         keep = self.listv.selection()
         self._fill_gen = getattr(self, "_fill_gen", 0) + 1
         self.listv.delete(*self.listv.get_children())
+        rows: List[Any]
         rows, total = [], 0
         for it in self._visible():
             total += 1

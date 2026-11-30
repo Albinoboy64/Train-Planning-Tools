@@ -6,6 +6,7 @@ import os
 import queue
 import time
 import tkinter as tk
+from typing import Any, Dict
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme, icons
@@ -74,7 +75,7 @@ class TimetableTab(ttk.Frame):
         super().__init__(master, padding=(12, 8, 12, 10))
         self.app = app
         from rstools.cancel import StopQueue
-        self.q: "queue.Queue" = StopQueue()
+        self.q: StopQueue = StopQueue()
         self.running = False
         self.outputs = []
         self._started = 0.0
@@ -117,13 +118,13 @@ class TimetableTab(ttk.Frame):
             box = self.app.file_box(mf, self.vars[key], f"tt_{key}",          # this task's file types only
                                     exts=lambda side=side: EXTS[self._cmp_mode()][side])
             box.bind("<FocusIn>", lambda _e: self._pick_section("compare"), add="+")
-            btn = ttk.Button(mf, text="Browse...", command=lambda k=key: self._browse(k))
+            btn = ttk.Button(mf, text="Browse...", command=lambda k=key: self._browse(k))  # type: ignore[misc]
             pad = 2
             lab.grid(row=r, column=0, sticky="w", pady=pad)
             box.grid(row=r, column=1, sticky="ew", padx=4, pady=pad)
             btn.grid(row=r, column=2, pady=pad)
             self.rows[key] = (lab, box, btn)
-            clear = ttk.Button(mf, text="Clear", width=6, command=lambda k=key: self.vars[k].set(""))
+            clear = ttk.Button(mf, text="Clear", width=6, command=lambda k=key: self.vars[k].set(""))  # type: ignore[misc]
             clear.grid(row=r, column=3, padx=(4, 0), pady=pad)
             self.clear_btns[key] = clear
             self.vars[key].trace_add("write", lambda *_a: self._update_name_hint())
@@ -152,16 +153,16 @@ class TimetableTab(ttk.Frame):
         rows = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDF(s):", "Add..."),
                 ("vpt", "GTR VPT (optional):", "Browse..."),
                 ("others", "Other operators (optional):", "Add..."))
-        for r, (key, text, btn) in enumerate(rows, start=1):
+        for r, (key, text, btn_text) in enumerate(rows, start=1):
             pad = 2
             ttk.Label(uf, text=text).grid(row=r, column=0, sticky="w", pady=pad)
             box = self.app.file_box(uf, self.s4_vars[key], f"s4_{key}")
             box.grid(row=r, column=1, sticky="ew", padx=4, pady=pad)
             box.bind("<FocusIn>", lambda _e: self._pick_section("util"), add="+")
             self.s4_boxes[key] = box
-            ttk.Button(uf, text=btn, command=lambda k=key: self._browse_s4(k)).grid(row=r, column=2, pady=pad)
+            ttk.Button(uf, text=btn_text, command=lambda k=key: self._browse_s4(k)).grid(row=r, column=2, pady=pad)  # type: ignore[misc]
             if key in ("pdf", "others", "vpt"):
-                ttk.Button(uf, text="Clear", width=6, command=lambda k=key: self.s4_vars[k].set("")).grid(
+                ttk.Button(uf, text="Clear", width=6, command=lambda k=key: self.s4_vars[k].set("")).grid(  # type: ignore[misc]
                     row=r, column=3, padx=(4, 0), pady=2)
             self.s4_vars[key].trace_add("write", lambda *_a: self._update_name_hint())
         self.s4_set = theme.collapse_empty(ttk.Label(uf, text="", style="Small.TLabel", wraplength=480,
@@ -453,8 +454,9 @@ class TimetableTab(ttk.Frame):
         start = os.path.dirname(split_paths(self.vars[key].get())[0]) if self.vars[key].get().strip() else \
             self._last_dir
         side = 0 if key == "a" else 1
-        kw = dict(parent=self, title="Choose the " + file_label(SIDES[mode][side]), filetypes=_FT[EXTS[mode][side]],
-                  initialdir=start or None)
+        chosen: Any
+        kw: Dict[str, Any] = dict(parent=self, title="Choose the " + file_label(SIDES[mode][side]),
+                                  filetypes=_FT[EXTS[mode][side]], initialdir=start or None)
         if MULTI.get(mode, (False, False))[side]:          # added to the prints already in the box
             chosen = filedialog.askopenfilenames(**kw)
             if chosen:
@@ -467,6 +469,7 @@ class TimetableTab(ttk.Frame):
                 self._last_dir = os.path.dirname(chosen)
 
     def _browse_s4(self, key):
+        chosen: Any
         start = self._last_dir or None
         if key == "xml":
             chosen = filedialog.askopenfilename(parent=self, title="Choose the Attune XML", initialdir=start,

@@ -14,7 +14,7 @@ import threading
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
-from typing import Dict, List, Optional, Sequence, Tuple, cast
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
 from rstools.widgets import debounce
@@ -147,7 +147,7 @@ class TrackMapWindow(tk.Toplevel):
     # ------------------------------------------------------------------ jobs (cancelled when the window closes)
     def after(self, ms, func=None, *args):          # type: ignore[override]
         if func is None:
-            return super().after(ms)
+            return super().after(ms)  # type: ignore[call-arg]
         box: List[str] = []
 
         def run(*a):
@@ -299,10 +299,10 @@ class TrackMapWindow(tk.Toplevel):
         self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind("<Button-3>", self._menu)
         for key, step in (("<Left>", -1), ("<Right>", 1)):
-            self.bind(key, lambda e, s=step: None if self._typing(e) else self._step(s))
+            self.bind(key, lambda e, s=step: None if self._typing(e) else self._step(s))  # type: ignore[misc]
         self.bind("<space>", lambda e: None if self._typing(e) else self._toggle_play())
         for key, factor in (("<plus>", 1.25), ("<equal>", 1.25), ("<minus>", 0.8)):
-            self.bind(key, lambda e, f=factor: None if self._typing(e) else self._zoom_at(
+            self.bind(key, lambda e, f=factor: None if self._typing(e) else self._zoom_at(  # type: ignore[misc]
                 self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2, f))
         self.bind("<Home>", lambda e: None if self._typing(e) else self._fit())
         self.xml_var.trace_add("write", lambda *_a: self._xml_changed())
@@ -950,11 +950,11 @@ class TrackMapWindow(tk.Toplevel):
                 continue
             tags = ("unit", "ghost") if ghost else ("unit", f"train{i}")
             if far:
-                c.create_line((ax + bx) / 2, (ay + by) / 2, cx, cy, fill="#9AA5B8", dash=(3, 2) if ghost else None,
+                c.create_line((ax + bx) / 2, (ay + by) / 2, cx, cy, fill="#9AA5B8", dash=(3, 2) if ghost else None,  # type: ignore[arg-type]
                               tags=tags)
             outline = GHOST_LINE if ghost else PICKED if i == self._picked else "#C8CFDA"
             c.create_rectangle(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill="#F2F4F8" if ghost else "white",
-                               outline=outline, dash=(3, 2) if ghost else None, tags=tags)
+                               outline=outline, dash=(3, 2) if ghost else None, tags=tags)  # type: ignore[arg-type]
             head = 1 if cmp is not None and not ghost and lines and lines[0].startswith(cmp.names[1]) else 0
             for j, text in enumerate(lines):
                 if ghost:
@@ -989,7 +989,7 @@ class TrackMapWindow(tk.Toplevel):
         from .engine import clock, clock_day
         from .pdfmap import map_text
         from .scene import _base_plat, road_order, train_text
-        v = self.view
+        v: Any = self.view
         names = v.locations
         self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock_day(self.t)}")
         show = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
@@ -1054,19 +1054,19 @@ class TrackMapWindow(tk.Toplevel):
             if tag.startswith("train"):
                 i = int(tag[5:])
                 t.insert("end", text, (tag, "picked") if i == self._picked else (tag,))
-                t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self._pick(n))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self._pick(n))  # type: ignore[misc]
             elif tag.startswith("follow"):
                 train = tag[6:]
                 t.insert("end", text, (tag, "link"))
-                t.tag_bind(tag, "<Button-1>", lambda _e, n=train: self.follow_train(n))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=train: self.follow_train(n))  # type: ignore[misc]
             elif tag.startswith("hand"):
                 j = int(tag[4:])
                 t.insert("end", text, (tag, "link"))
-                t.tag_bind(tag, "<Button-1>", lambda _e, n=j: self.pick_track(*self._hand_keys[n]))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=j: self.pick_track(*self._hand_keys[n]))  # type: ignore[misc]
             elif tag.startswith("goto"):
                 j = int(tag[4:])
                 t.insert("end", text, (tag, "link"))
-                t.tag_bind(tag, "<Button-1>", lambda _e, n=j: self._goto(n))
+                t.tag_bind(tag, "<Button-1>", lambda _e, n=j: self._goto(n))  # type: ignore[misc]
             else:
                 t.insert("end", text, (tag,) if tag else ())
         t.configure(state="disabled")
@@ -1135,7 +1135,7 @@ class TrackMapWindow(tk.Toplevel):
         if i is not None:
             for train in self._trains_at(i):
                 menu.add_command(label=f"Follow {train[:4]} through its journey",
-                                 command=lambda n=train: self.follow_train(n))
+                                 command=lambda n=train: self.follow_train(n))  # type: ignore[misc]
             sc, v = self._scene, self.view
             if sc is not None and v is not None and 0 <= i < len(sc.trains):
                 key = sc.trains[i].key
@@ -1399,7 +1399,7 @@ class TrackMapWindow(tk.Toplevel):
             self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}))
         places = self._run_places[1]
         for loc, place in places_of(r.points).items():
-            places.places.setdefault(loc, place)
+            cast(Dict[str, Any], places.places).setdefault(loc, place)
         try:
             return locate(r, self.t, places, linger=linger)
         except (ValueError, IndexError) as exc:      # an odd page: the train is just not drawn between stations

@@ -78,14 +78,14 @@ class App(StockToolsMixin):
         for key in ("<Control-Shift-P>", "<Control-Shift-p>"):    # Live View in its own window / back
             self.bind(key, lambda _e: self.live_window.toggle() or "break")
         for i in range(4):                                   # Ctrl+1 / 2 / 3 / 4: switch tab
-            self.bind(f"<Control-Key-{i + 1}>", lambda _e, i=i: self.notebook.select(i) or "break")
+            self.bind(f"<Control-Key-{i + 1}>", lambda _e, i=i: self.notebook.select(i) or "break")  # type: ignore[misc]
         self.bind("<Control-Tab>", lambda _e: self._next_tab(1))       # anywhere in the window, not only on the tabs
         for key in ("<Control-Shift-Tab>", "<Control-ISO_Left_Tab>"):
             self.bind(key, lambda _e: self._next_tab(-1))
         for keys, step in ((("<Control-plus>", "<Control-equal>", "<Control-KP_Add>"), 1),
                            (("<Control-minus>", "<Control-KP_Subtract>"), -1), (("<Control-Key-0>",), 0)):
             for key in keys:                                 # Ctrl + / - / 0: text size
-                self.bind(key, lambda _e, s=step: self.step_text_size(s) or "break")
+                self.bind(key, lambda _e, s=step: self.step_text_size(s) or "break")  # type: ignore[misc]
         self.bind("<F1>", lambda _e: self.open_guide() or "break")       # the guide of the tab shown (IMP-27)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.opts.theme = self.opts.theme if self.opts.theme in theme.MODES else "system"

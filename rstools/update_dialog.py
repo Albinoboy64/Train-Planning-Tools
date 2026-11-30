@@ -6,6 +6,7 @@ import queue
 import threading
 import tkinter as tk
 import webbrowser
+from typing import Any, Callable, Dict, cast
 from tkinter import messagebox, ttk
 
 from . import theme, updater
@@ -80,11 +81,12 @@ class UpdateDialog(tk.Toplevel):
         self.prog.configure(mode="determinate", value=0)
         self.sub.configure(text="Downloading...")
         self._downloading = True
-        target = updater.download_target(self.release)
+        target = updater.download_target(cast(updater.Release, self.release))
 
         def work():
             try:
-                path = updater.download(self.release, target, self.token, lambda f: self.q.put(("progress", f)))
+                path = updater.download(cast(updater.Release, self.release), target, self.token,
+                                        lambda f: self.q.put(("progress", f)))
                 self.q.put(("downloaded", path))
             except updater.UpdateError as exc:
                 self.q.put(("error", str(exc)))
@@ -167,8 +169,9 @@ class UpdateDialog(tk.Toplevel):
         try:
             while True:
                 kind, value = self.q.get_nowait()
-                {"found": self._found, "error": self._error, "downloaded": self._downloaded,
-                 "progress": lambda f: self.prog.configure(value=f)}[kind](value)
+                cast(Dict[str, Callable[[Any], Any]], {
+                    "found": self._found, "error": self._error, "downloaded": self._downloaded,
+                    "progress": lambda f: self.prog.configure(value=f)})[kind](value)
         except queue.Empty:
             pass
         except Exception:                           # a handler failed: log it and keep the dialog working

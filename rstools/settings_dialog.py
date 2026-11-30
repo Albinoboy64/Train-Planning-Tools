@@ -7,7 +7,7 @@ import os
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from rstools.branding import APP_NAME
 from rstools.theme import px
@@ -149,7 +149,7 @@ class SettingsWindow(tk.Toplevel):
             if ans:
                 for name in unsaved:
                     frame = self.pages[name]
-                    ed = getattr(frame, "editor", frame)
+                    ed: Any = getattr(frame, "editor", frame)
                     if not ed.save():
                         self.show(name)
                         return

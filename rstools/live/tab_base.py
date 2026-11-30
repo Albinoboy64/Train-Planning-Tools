@@ -4,7 +4,7 @@ declared once so each mixin can be type-checked on its own. The values are set w
 from __future__ import annotations
 
 from tkinter import ttk
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 
 class LiveBase(ttk.Frame):
@@ -105,6 +105,40 @@ class LiveBase(ttk.Frame):
     _watch_id: Any
     window: Any
     zoom: Any
+
+    if TYPE_CHECKING:           # defined by one mixin or the tab itself, called from another mixin
+        _browse: Callable[..., Any]
+        _checks_changed: Callable[..., Any]
+        _clear: Callable[..., Any]
+        _confirm_label: Callable[..., Any]
+        _days_changed: Callable[..., Any]
+        _detail_click: Callable[..., Any]
+        _f3: Callable[..., Any]
+        _files_changed: Callable[..., Any]
+        _fill_list: Callable[..., Any]
+        _find_key: Callable[..., Any]
+        _keep_watching: Callable[..., Any]
+        _list_click: Callable[..., Any]
+        _list_menu: Callable[..., Any]
+        _pax_changed: Callable[..., Any]
+        _pick_days: Callable[..., Any]
+        _route_toggled: Callable[..., Any]
+        _row_picked: Callable[..., Any]
+        _search_soon: Callable[..., Any]
+        _show_selected: Callable[..., Any]
+        _task_picked: Callable[..., Any]
+        _toggle_details: Callable[..., Any]
+        _track_map: Callable[..., Any]
+        _view_changed: Callable[..., Any]
+        export: Callable[..., Any]
+        load_progress: Callable[..., Any]
+        run: Callable[..., Any]
+        save_progress: Callable[..., Any]
+        set_state: Callable[..., Any]
+        step: Callable[..., Any]
+        stop_run: Callable[..., Any]
+        toggle_confirmed: Callable[..., Any]
+        toggle_window: Callable[..., Any]
 
     if TYPE_CHECKING:           # defined by the tab itself (`gui_tab.LiveTab`), used by its mixins
         def mode(self) -> str: ...

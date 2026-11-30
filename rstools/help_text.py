@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
-from typing import Optional
+from typing import Any, Optional, cast
 
 from .widgets import TaskBox, Tooltip
 
@@ -260,13 +260,13 @@ def attach(root):
         if getattr(w, "_has_tip", False):
             continue
         if isinstance(w, TaskBox):
-            w._has_tip = True
+            cast(Any, w)._has_tip = True
             _TextTip(w, w)
         elif isinstance(w, _LABELLED):
-            w._has_tip = True
+            cast(Any, w)._has_tip = True
             _TextTip(w, w)
         elif isinstance(w, _INPUTS):                # the label is found when shown (rows move with the mode)
-            w._has_tip = True
+            cast(Any, w)._has_tip = True
             _TextTip(w, None)
         if isinstance(w, ttk.Combobox):             # no tip over its own drop-down list
             from rstools.widgets import guard_popdown

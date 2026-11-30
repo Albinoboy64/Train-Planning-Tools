@@ -300,10 +300,10 @@ class StockToolsMixin(BerthingMixin):
                                                  "notes (e.g. what a train used to form). Untick for highlight only."),
                  ("Include in\nreport", "Untick to leave this type of change out of the change report.")]
         for i, (h, help_text) in enumerate(heads):
-            lab = ttk.Label(cf, text=h, font="AppBold", justify="center")
-            lab.grid(row=0, column=i, padx=4, sticky="w" if i == 0 else "")
+            head = ttk.Label(cf, text=h, font="AppBold", justify="center")
+            head.grid(row=0, column=i, padx=4, sticky="w" if i == 0 else "")
             if help_text:
-                Tooltip(lab, help_text)
+                Tooltip(head, help_text)
         self.cat_vars = {}
         self.show_old_cbs = []                          # greyed out when the output is 'highlighted only'
         by_key = {c[0]: c for c in CATEGORIES}
@@ -315,9 +315,9 @@ class StockToolsMixin(BerthingMixin):
             for key in keys:
                 _key, label, has_old, desc = by_key[key]
                 r += 1
-                lab = ttk.Label(cf, text=label)
-                lab.grid(row=r, column=0, sticky="w", padx=4)
-                Tooltip(lab, desc)
+                name = ttk.Label(cf, text=label)
+                name.grid(row=r, column=0, sticky="w", padx=4)
+                Tooltip(name, desc)
                 vs = {}
                 for ci, what in enumerate(("cwn", "show_old", "report"), start=1):
                     v = tk.BooleanVar(value=True)

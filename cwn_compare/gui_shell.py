@@ -312,7 +312,7 @@ class ShellMixin(AppBase):
                             ("Stabling locations...", "Stabling locations"), ("Corridors...", "Corridors"),
                             ("Berthing locations...", "Berthing locations"), ("Berthing notes...", "Berthing notes"),
                             ("Track map names...", "Track map names"), ("Rules...", "Rules")):
-            opt.add_command(label=label, command=lambda p=page: self.open_settings(p))
+            opt.add_command(label=label, command=lambda p=page: self.open_settings(p))  # type: ignore[misc]
         opt.add_separator()
         opt.add_command(label="Open settings folder", command=lambda: _open_path(
             os.path.dirname(Options.settings_path())))

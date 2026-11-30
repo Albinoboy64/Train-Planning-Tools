@@ -12,7 +12,7 @@ import os
 import queue
 import time
 import tkinter as tk
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, icons
@@ -35,7 +35,7 @@ class LiveTab(ReviewMixin):
         super().__init__(master, padding=(12, 8, 12, 10))
         self.app = app
         from rstools.cancel import StopQueue
-        self.q: "queue.Queue" = StopQueue()
+        self.q: StopQueue = StopQueue()
         self.running = False
         self.result = None
         self.raw = None                 # the comparison as computed; self.result is it as shown (toggles)
@@ -135,7 +135,8 @@ class LiveTab(ReviewMixin):
         else:
             kinds = " or ".join(dict.fromkeys(_TYPE_NAMES.get(e, e) for e in exts))
             types = [(kinds + " files", " ".join("*" + e for e in exts)), ("All files", "*.*")]
-        kw = dict(parent=self, title="Choose the " + file_label(label), filetypes=types)
+        chosen: Any
+        kw: Dict[str, Any] = dict(parent=self, title="Choose the " + file_label(label), filetypes=types)
         start = os.path.dirname(self.vars[key].get().split(";")[0].strip().strip('"')) or self._last_folder()
         if start and os.path.isdir(start):
             kw["initialdir"] = start
@@ -198,7 +199,7 @@ class LiveTab(ReviewMixin):
             return
         from rstools.dropping import Slot, route_drop
         mode = self.mode()
-        slots = [Slot(self.vars[k], lambda p, e=DROP_EXTS.get((mode, k), exts): p.lower().endswith(e),  # noqa: B008
+        slots = [Slot(self.vars[k], lambda p, e=DROP_EXTS.get((mode, k), exts): p.lower().endswith(e),  # type: ignore[misc]  # noqa: B008
                       multi=many) for k, _l, exts, many in spec]
         _placed, left = route_drop(paths, slots, join=lambda fs: _join("", fs))
         if left:

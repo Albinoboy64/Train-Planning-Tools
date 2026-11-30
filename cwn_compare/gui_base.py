@@ -4,7 +4,7 @@ set when the window is built (`gui.App.__init__` and the `_build...` methods).""
 from __future__ import annotations
 
 import tkinter as tk
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from .options import Options
 
@@ -164,6 +164,19 @@ class AppBase(tk.Tk):
     util_frame: Any
     util_lbl: Any
     variant_order: Any
+
+    if TYPE_CHECKING:           # defined by one mixin or the window itself, called from another mixin
+        _about: Callable[..., Any]
+        _fill_saved_menu: Callable[..., Any]
+        _licences: Callable[..., Any]
+        _open_error_log: Callable[..., Any]
+        _pick_section: Callable[..., Any]
+        _shortcuts: Callable[..., Any]
+        _update_name_hint: Callable[..., Any]
+        check_for_updates: Callable[..., Any]
+        clear_remembered: Callable[..., Any]
+        open_guide: Callable[..., Any]
+        open_settings: Callable[..., Any]
 
     if TYPE_CHECKING:           # defined by the Stock Tools mixin (`stock_tab`), used by the ones below it
         def _start(self) -> None: ...

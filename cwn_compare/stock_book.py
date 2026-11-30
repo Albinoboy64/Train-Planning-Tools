@@ -6,7 +6,7 @@ import os
 import tkinter as tk
 from functools import partial
 from tkinter import filedialog, messagebox, ttk
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from rstools import theme
 from rstools.autocomplete import Suggest
@@ -36,6 +36,7 @@ class StationBookMixin(SavedMixin):
                 ("group", "Operator:"), ("timetable", "Timetable:"), ("services", "Services (blank: the operator's):"),
                 ("label", "Sheet name:"), ("merge", "Other operators (optional):"),
                 ("ops", "Other operators shown:"))
+        w: Any
         for r, (key, text) in enumerate(rows):
             ttk.Label(sb, text=text).grid(row=r, column=0, sticky="w", pady=1)
             if key == "station":

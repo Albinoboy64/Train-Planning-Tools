@@ -3,6 +3,7 @@ by-side or stacked panes and colours (a mixin of `gui_tab.LiveTab`)."""
 from __future__ import annotations
 
 import tkinter as tk
+from typing import Any, cast
 from tkinter import ttk
 
 from rstools.widgets import Progress, TaskBox, Tooltip, day_buttons
@@ -59,10 +60,10 @@ class LayoutMixin(LiveBase):
             lab = ttk.Label(self.files_frame, text="")
             box = self.app.file_box(self.files_frame, var, f"live_{key}",       # this task's file types only
                                     exts=lambda k=key: next((sp[2] for sp in FILES[self.mode()] if sp[0] == k), ()))
-            btn = ttk.Button(self.files_frame, text="Browse...", command=lambda k=key: self._browse(k))
+            btn = ttk.Button(self.files_frame, text="Browse...", command=lambda k=key: self._browse(k))  # type: ignore[misc]
             self.rows[key] = (lab, box, btn)
             self.clear_btns[key] = ttk.Button(self.files_frame, text="Clear", width=6,
-                                              command=lambda v=var: v.set(""))
+                                              command=lambda v=var: v.set(""))  # type: ignore[misc]
         for var in self.vars.values():               # new files: days and watched files start afresh
             var.trace_add("write", lambda *_a: self._files_changed())
         self.days_frame = ttk.Frame(top)
@@ -71,8 +72,8 @@ class LayoutMixin(LiveBase):
         from cwn_compare.days import DAY_LABELS
         self.day_vars = [tk.BooleanVar(value=True) for _d in DAY_LABELS]
         self.day_cbs = []
-        for i, lab in enumerate(DAY_LABELS):
-            cb = ttk.Checkbutton(self.days_frame, text=lab, variable=self.day_vars[i], state="disabled",
+        for i, day_label in enumerate(DAY_LABELS):
+            cb = ttk.Checkbutton(self.days_frame, text=day_label, variable=self.day_vars[i], state="disabled",
                                  command=self._days_changed)
             cb.grid(row=0, column=i + 1, padx=(0, 4))
             self.day_cbs.append(cb)
@@ -289,13 +290,13 @@ class LayoutMixin(LiveBase):
         keys = ttk.Frame(self.legend)                         # the swatches on their own line, close together
         keys.grid(row=0, column=0, sticky="w")
         self._swatches = {}
-        col = 0
+        at = 0
         for state, text in ((CHANGED, "changed"), (ADDED, "added"), (REMOVED, "removed or missing"),
                             (ISSUE, "issue")):
             sw = self._swatches[state] = tk.Label(keys, text="", width=2, borderwidth=1, relief="solid")
-            sw.grid(row=0, column=col, padx=(0 if col == 0 else 10, 3))
-            ttk.Label(keys, text=text, style="Small.TLabel").grid(row=0, column=col + 1)
-            col += 2
+            sw.grid(row=0, column=at, padx=(0 if at == 0 else 10, 3))
+            ttk.Label(keys, text=text, style="Small.TLabel").grid(row=0, column=at + 1)
+            at += 2
         ttk.Label(self.legend, text="Grey: not compared.   * or bold: updated by the last refresh.   "
                                     "!: changed since confirmed.",
                   style="Small.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 0))
@@ -389,7 +390,7 @@ class LayoutMixin(LiveBase):
         for pane in list(old.panes()):
             old.forget(pane)
         old.destroy()
-        self.pane = ttk.Panedwindow(self.out_holder, orient=_orient(self.layout_var.get()))
+        self.pane = ttk.Panedwindow(self.out_holder, orient=cast(Any, _orient(self.layout_var.get())))
         self.pane.pack(fill="both", expand=True)
         if not self.list_hidden.get():
             self.pane.add(self.left, weight=2)

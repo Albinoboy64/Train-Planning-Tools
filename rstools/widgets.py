@@ -122,6 +122,7 @@ class Tooltip:
     """Help text shown when the mouse rests on a widget (after a short delay, kept on screen). No tip is shown
     while a drop-down list is open, so it never covers the list."""
     DELAY_MS = 450
+    tip: Optional[tk.Toplevel]
 
     def __init__(self, widget, text: str, delay: int = 0):
         self.widget, self.text, self.tip, self._after = widget, text, None, None
@@ -215,7 +216,7 @@ def local_folder_box(entry, var):
     from saved settings) is refused, and the box is left blank, which saves to Downloads."""
     from tkinter import messagebox
     from rstools.fsutil import NETWORK_REFUSED, is_network_path
-    busy = []
+    busy: List[int] = []
 
     def check(_e=None):
         if busy or not is_network_path(var.get()):

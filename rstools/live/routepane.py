@@ -9,7 +9,7 @@ import queue
 import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
-from typing import Optional
+from typing import Any, Optional
 
 from rstools.widgets import Tooltip
 
@@ -99,7 +99,7 @@ class RoutePane(ttk.Frame):
         self.strip.bind("<Configure>", lambda _e: self._draw_strip())
         self.strip.bind("<Button-1>", self._strip_click)
         for key, step in (("<Left>", -1), ("<Right>", 1)):       # the previous / next timing point
-            self.strip.bind(key, lambda _e, s=step: self._step(s))
+            self.strip.bind(key, lambda _e, s=step: self._step(s))  # type: ignore[misc]
         self.strip.bind("<Home>", lambda _e: self._at(self.route.start) if self.route is not None else None)
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
@@ -376,7 +376,7 @@ class RoutePane(ttk.Frame):
         self._draw_strip()
 
     def _x_of(self, t: float, x0: float, x1: float) -> float:
-        r = self.route
+        r: Any = self.route
         span = max(r.end - r.start, 1)
         return x0 + (x1 - x0) * (t - r.start) / span
 
@@ -423,7 +423,7 @@ class RoutePane(ttk.Frame):
             left = lx if anchor == "w" else lx - 2 * half if anchor == "e" else lx - half
             for s in (side, -side):                  # where it fits: above or below, else left out
                 if left > last_end[s] + 4 or end:
-                    c.create_text(lx, y + s * gap, text=text, font=font, anchor=anchor,
+                    c.create_text(lx, y + s * gap, text=text, font=font, anchor=anchor,  # type: ignore[call-overload]
                                   fill=JUNCTION if p.junction and not p.stops else fg)
                     last_end[s] = left + 2 * half
                     side = -s

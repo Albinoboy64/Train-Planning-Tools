@@ -7,7 +7,7 @@ import queue
 import time
 import tkinter as tk
 from functools import partial
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, cast
 from collections import Counter
 from tkinter import ttk, filedialog, messagebox
 
@@ -96,14 +96,14 @@ class StatsPackTab(ttk.Frame):
         super().__init__(master, padding=(12, 8, 12, 10))
         self.app = app
         from rstools.cancel import StopQueue
-        self.q: "queue.Queue" = StopQueue()
+        self.q: StopQueue = StopQueue()
         self.running = False
         self.outputs = []
         self.fleet_vars = {}
         self.fleet_info = {}            # fleet -> (operator, in the print?)
         self.print_days = None          # days in the TRENT print(s) / XML(s), once read
         self.xml_days = None
-        self._tokens = Counter()
+        self._tokens: Counter = Counter()
         self._started = 0.0
         self._dnd = ""                  # tkdnd file type, once drag and drop is available
         self._last_dir = ""
@@ -181,17 +181,17 @@ class StatsPackTab(ttk.Frame):
         ff.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         ff.columnconfigure(1, weight=1)
         self.vars = {k: tk.StringVar() for k in ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")}
-        self.file_rows = {}
+        self.file_rows: Dict[str, tuple] = {}
         for r, key in enumerate(self.vars):
             lab = ttk.Label(ff, text="")
             ent = self.app.file_box(ff, self.vars[key], _kind(key))
-            btn = ttk.Button(ff, text="Browse...", command=lambda k=key: self._browse(k))
+            btn = ttk.Button(ff, text="Browse...", command=lambda k=key: self._browse(k))  # type: ignore[misc]
             lab.grid(row=r, column=0, sticky="w", pady=2)
             ent.grid(row=r, column=1, sticky="ew", padx=4, pady=2)
             btn.grid(row=r, column=2, pady=2)
             self.file_rows[key] = (lab, ent, btn)
             if _kind(key) == "trent":                   # a box that can hold several prints can be emptied
-                clear = ttk.Button(ff, text="Clear", width=6, command=lambda v=self.vars[key]: v.set(""))
+                clear = ttk.Button(ff, text="Clear", width=6, command=lambda v=self.vars[key]: v.set(""))  # type: ignore[misc]
                 clear.grid(row=r, column=3, padx=(4, 0), pady=2)
                 self.file_rows[key] += (clear,)
             self.vars[key].trace_add("write", lambda *_a, k=key: self._file_changed(k))
@@ -361,7 +361,7 @@ class StatsPackTab(ttk.Frame):
             if kind == "trent" and (len(keys) == 1 or len(by_kind["xml"]) < 2) and len(files) > 1:
                 self.vars[keys[0]].set(" ; ".join(files))    # several prints read as one (TLGN SX/SO/SU)
                 continue
-            slots = [Slot(self.vars[k], lambda p, e=EXT[kind]: p.lower().endswith(e)) for k in keys]
+            slots = [Slot(self.vars[k], lambda p, e=EXT[kind]: p.lower().endswith(e)) for k in keys]  # type: ignore[misc]
             route_drop(files, slots)
         return event.action
 
@@ -388,7 +388,7 @@ class StatsPackTab(ttk.Frame):
         for ent in (ent_from, ent_to):
             Tooltip(ent, "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027.")
         for var, kind in ((self.mileage_month, "month"), (self.mileage_from, "custom"), (self.mileage_to, "custom")):
-            var.trace_add("write", lambda *_a, k=kind: (self.mileage_kind.set(k), self._update_name_hint()))
+            var.trace_add("write", lambda *_a, k=kind: (self.mileage_kind.set(k), self._update_name_hint()))  # type: ignore[func-returns-value]
         theme.tip(ttk.Label(mf, text="Each date counts the diagrams that run on it (from the TRENT print's dates), "
                                      "with STP and draft diagrams only on the dates they are valid for; the days "
                                      "ticked below are not used. The workbook has Mileage by Date and each mileage "
@@ -417,10 +417,10 @@ class StatsPackTab(ttk.Frame):
             box = ttk.Combobox(sf, textvariable=self.seat_group[kind], width=30,     # pick or type
                                style="Suggest.TCombobox")
             box.grid(row=2 * r, column=1, sticky="ew", padx=(4, 0), pady=1)
-            pick = (lambda _v=None, k=kind: (self.seat_kind.set(k), self._seat_kind_changed()))
-            box.bind("<<ComboboxSelected>>", lambda _e, f=pick: f())
-            box.bind("<Key>", lambda e, f=pick: f() if e.char and e.char.isprintable() else None, add="+")
-            Suggest(box, lambda b=box: b.cget("values"), pick)
+            pick = (lambda _v=None, k=kind: (self.seat_kind.set(k), self._seat_kind_changed()))  # type: ignore[func-returns-value]
+            box.bind("<<ComboboxSelected>>", lambda _e, f=pick: f())  # type: ignore[misc]
+            box.bind("<Key>", lambda e, f=pick: f() if e.char and e.char.isprintable() else None, add="+")  # type: ignore[call-overload]
+            Suggest(box, lambda b=box: b.cget("values"), pick)  # type: ignore[misc, arg-type]
             self.seat_boxes[kind] = box
         self.seat_group_note = theme.collapse_empty(ttk.Label(sf, text="", style="Small.TLabel", wraplength=440,
                                                               justify="left"))
@@ -434,7 +434,7 @@ class StatsPackTab(ttk.Frame):
         self.corridor_dir_radios = {}
         for i, k in enumerate(("forward", "reverse", "both")):
             rb = ttk.Radiobutton(cdf, text=k, variable=self.corridor_dir, value=k,
-                                 command=lambda: (self.seat_kind.set("Corridor"), self._seat_kind_changed()))
+                                 command=lambda: (self.seat_kind.set("Corridor"), self._seat_kind_changed()))  # type: ignore[func-returns-value]
             rb.grid(row=0, column=i, sticky="w", padx=(0, 8))
             self.corridor_dir_radios[k] = rb
         self.seat_group["Corridor"].trace_add("write", lambda *_a: self._fill_corridor_dirs())
@@ -449,10 +449,10 @@ class StatsPackTab(ttk.Frame):
         for c, var in ((0, self.journey_from), (2, self.journey_to)):
             box = ttk.Combobox(jf, textvariable=var, width=16, style="Suggest.TCombobox")
             box.grid(row=0, column=c, sticky="ew")
-            box.bind("<<ComboboxSelected>>", lambda _e: (self.seat_kind.set(JOURNEY), self._seat_kind_changed()))
-            journey = (lambda _v=None: (self.seat_kind.set(JOURNEY), self._seat_kind_changed()))
-            box.bind("<Key>", lambda e, f=journey: f() if e.char and e.char.isprintable() else None, add="+")
-            Suggest(box, self._station_names, journey)
+            box.bind("<<ComboboxSelected>>", lambda _e: (self.seat_kind.set(JOURNEY), self._seat_kind_changed()))  # type: ignore[func-returns-value]
+            journey = (lambda _v=None: (self.seat_kind.set(JOURNEY), self._seat_kind_changed()))  # type: ignore[func-returns-value]
+            box.bind("<Key>", lambda e, f=journey: f() if e.char and e.char.isprintable() else None, add="+")  # type: ignore[call-overload]
+            Suggest(box, self._station_names, journey)  # type: ignore[arg-type]
             self.journey_boxes.append(box)
         ttk.Label(jf, text="to").grid(row=0, column=1, padx=4)
         self.seat_week = tk.BooleanVar(value=True)
@@ -576,7 +576,7 @@ class StatsPackTab(ttk.Frame):
         (self.seat_at_note.grid if journey else self.seat_at_note.grid_remove)()
         self.seat_station_box.state(["!disabled"] if on else ["disabled"])
         for rb in self.seat_dir_box.winfo_children():
-            rb.state(["!disabled"] if on else ["disabled"])
+            cast(Any, rb).state(["!disabled"] if on else ["disabled"])
 
     def _seat_direction_key(self) -> str:
         from .seats import DIRECTIONS
@@ -787,6 +787,7 @@ class StatsPackTab(ttk.Frame):
             else:
                 from .attune import parse_attune_xml
                 from .seats import headcode_groups, network_stations
+                groups: Dict[Any, Any]
                 days, groups, stations, starts = None, {}, set(), []
                 for p in (box[0] for box in paths):
                     data = cached(parse_attune_xml, p)
@@ -806,7 +807,7 @@ class StatsPackTab(ttk.Frame):
             self._headcode_groups, self._stations = (result[1], result[2]) if result and not error else ([], [])
             self._load_groups()
             for start in (result[3] if result and not error and len(result) > 3 else []):
-                self.after(200, lambda st=start: self.app.rules_reminder(st))
+                self.after(200, lambda st=start: self.app.rules_reminder(st))  # type: ignore[misc]
             if error:
                 self._append(f"XML: {error}", "error")
         else:
@@ -1170,8 +1171,8 @@ class StatsPackTab(ttk.Frame):
         self.app.save_app_settings()
         self.running = True
         self.outputs = []
-        for b in (self.open_btn, self.dir_btn, self.run_btn):
-            b.state(["disabled"])
+        for button in (self.open_btn, self.dir_btn, self.run_btn):
+            button.state(["disabled"])
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")

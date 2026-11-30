@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 import webbrowser
+from typing import Any, Dict
 from datetime import date
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -29,7 +30,7 @@ class RulesPanel(ttk.Frame):
         self.app = app
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
-        pad = dict(padx=12, pady=(10, 0))
+        pad: Dict[str, Any] = dict(padx=12, pady=(10, 0))
         intro = ttk.Label(self, wraplength=px(self, 600), justify="left", text=(
             "The Network Rail rules the app uses. The Section 4 check uses the rule set in use whenever no PDFs are "
             "chosen: the built-in one, unless you add newer Section 4 PDFs as a rule set (or choose another)."))

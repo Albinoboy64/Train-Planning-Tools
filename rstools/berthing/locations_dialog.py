@@ -6,7 +6,7 @@ from __future__ import annotations
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
 from rstools.theme import px
@@ -132,7 +132,7 @@ class LocationsDialog(tk.Toplevel):
 
         def work():
             try:
-                out["found"] = self.find()
+                out["found"] = cast(Callable[[], Any], self.find)()
             except Exception as exc:          # a message in the window, not a traceback
                 out["error"] = str(exc)
 

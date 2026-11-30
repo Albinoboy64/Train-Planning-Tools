@@ -10,7 +10,7 @@ import ntpath
 import re
 import tkinter as tk
 import weakref
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, cast
 
 from rstools.naming import shorten_path
 
@@ -379,15 +379,15 @@ class Suggest:
         return self.box.get(i)
 
     def _enter(self, _e):
-        if self.shown and self.box.curselection():
-            self._take(self._pick(self.box.curselection()[0]))
+        if self.shown and cast(tk.Listbox, self.box).curselection():
+            self._take(self._pick(cast(tk.Listbox, self.box).curselection()[0]))
             return "break"
         self.hide()
         return None
 
     def _tab(self, _e):
-        if self.shown and self.box.curselection():
-            self._take(self._pick(self.box.curselection()[0]))
+        if self.shown and cast(tk.Listbox, self.box).curselection():
+            self._take(self._pick(cast(tk.Listbox, self.box).curselection()[0]))
         self.hide()
 
     def _escape(self, _e):
@@ -397,16 +397,16 @@ class Suggest:
         return None
 
     def _hover(self, event):
-        i = self.box.nearest(event.y)
-        self.box.selection_clear(0, "end")
-        self.box.selection_set(i)
+        i = cast(tk.Listbox, self.box).nearest(event.y)
+        cast(tk.Listbox, self.box).selection_clear(0, "end")
+        cast(tk.Listbox, self.box).selection_set(i)
         self._show_path(i)
 
     def _clicked(self, event):
         if self._hide_job is not None:
             self.entry.after_cancel(self._hide_job)
             self._hide_job = None
-        i = self.box.nearest(event.y)
+        i = cast(tk.Listbox, self.box).nearest(event.y)
         if i >= 0:
             name = self._pick(i)
             if name is None:

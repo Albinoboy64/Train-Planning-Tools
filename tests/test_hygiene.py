@@ -133,18 +133,15 @@ def test_contributing_and_comments_match_the_workflow():
     assert "3.27.7" not in _read(os.path.join(".github", "ISSUE_TEMPLATE", "bug_report.yml"))
 
 
-def test_mypy_checks_every_function_body_outside_the_window_modules():
-    """LOW-99: mypy's check_untyped_defs is on; the only modules let off are window modules (they use tkinter),
-    listed by name, so nothing else can be added to the list unnoticed."""
+def test_mypy_checks_every_function_body_window_modules_too():
+    """LOW-99: mypy's check_untyped_defs is on for the whole app, the window modules included: no module is let
+    off it, or off mypy's errors, in pyproject.toml."""
     import tomllib
     from pathlib import Path
     cfg = tomllib.loads(Path(ROOT, "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mypy"]
     assert cfg["check_untyped_defs"] is True
-    let_off = [m for o in cfg.get("overrides", []) if o.get("check_untyped_defs") is False for m in o["module"]]
-    for module in let_off:
-        path = Path(ROOT, *module.split(".")).with_suffix(".py")
-        assert path.is_file(), module
-        assert "tkinter" in path.read_text(encoding="utf-8"), f"{module} is not window code"
+    for o in cfg.get("overrides", []):
+        assert o.get("check_untyped_defs") is not False and not o.get("ignore_errors"), o.get("module")
 
 
 def test_the_readme_points_to_the_guide_in_the_app():

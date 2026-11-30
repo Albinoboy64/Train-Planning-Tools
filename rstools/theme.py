@@ -16,7 +16,7 @@ import time
 from contextlib import contextmanager
 from functools import lru_cache
 import tkinter as tk
-from typing import Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 from tkinter import ttk
 
 MODES = {"system": "Follow Windows", "light": "Light", "dark": "Dark", "contrast": "High contrast"}
@@ -119,7 +119,7 @@ def win():
         from ctypes import wintypes
         user32, shcore = ctypes.WinDLL("user32"), ctypes.WinDLL("shcore")
         dwm = ctypes.WinDLL("dwmapi")
-        protos = [
+        protos: List[Tuple[Any, Any, Any]] = [
             (user32.GetAncestor, [wintypes.HWND, wintypes.UINT], wintypes.HWND),
             (user32.GetParent, [wintypes.HWND], wintypes.HWND),
             (user32.GetDpiForWindow, [wintypes.HWND], wintypes.UINT),
