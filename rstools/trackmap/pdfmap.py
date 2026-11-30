@@ -1063,11 +1063,13 @@ def norm_place(name: str) -> str:
 
 
 # what a siding, depot or yard's name adds to the place it is at ('Selhurst T&R.S.M.D', 'Bognor Sidings',
-# 'Letchworth C.S.D'): the place is found on a map by what is left
-STABLING_TAIL = re.compile(r"(?:\s+(?:t\s*and\s*r\s*s\s*m\s*d|t\s*r\s*s\s*m\s*d|tmd|e\s*m\s*u\s*d|emud|"
+# 'Letchworth C.S.D'): the place is found on a map by what is left. Each word can be matched one way only (a word
+# with a digit splits at its first digit; 'emud' only through 'e\s*m\s*u\s*d'), so a long run of words that ends
+# in something else fails at once instead of trying every way (CodeQL py/redos)
+STABLING_TAIL = re.compile(r"(?:\s+(?:t\s*and\s*r\s*s\s*m\s*d|t\s*r\s*s\s*m\s*d|tmd|e\s*m\s*u\s*d|"
                             r"depot|traincare|"
                             r"c\s*s\s*d|c\s*h\s*s|c\s*s|carriage\s+sidings?|sidings?|sdgs?|yard|turnback|reception|"
-                            r"run\s+round|a/d\s+line|shed|\w*\d\w*))+$")
+                            r"run\s+round|a/d\s+line|shed|[^\W\d]*\d\w*))+$")
 _GENERIC = {"bridge", "road", "street", "junction", "park", "central", "station"}
 
 

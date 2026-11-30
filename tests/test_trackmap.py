@@ -193,6 +193,20 @@ def test_place_names_as_maps_write_them_and_the_locations_of_a_place():
                             "WATFYD": "Watford Junction Yard"}, "Watford Junction") == ["WATFDJ", "WATFYD"]
 
 
+def test_a_long_hostile_place_name_is_read_at_once():
+    """CodeQL py/redos: a place name of many depot-like or numbered words ending in something else (from an XML or
+    a typed name) is read straight away; before, each extra word doubled the time (40 words: minutes)."""
+    import time
+    from rstools.trackmap.pdfmap import STABLING_TAIL, place_variants
+    for name in (" " + "00 " * 40 + "!", "Brighton" + " emud" * 40 + " !", "X " + "a1b2 " * 60 + "?"):
+        start = time.perf_counter()
+        STABLING_TAIL.search(name.lower())
+        place_variants(name)
+        assert time.perf_counter() - start < 0.5, name[:30]
+    assert STABLING_TAIL.search("bognor sidings 2 emud").group().strip() == "sidings 2 emud"
+    assert STABLING_TAIL.search("lovers walk t and r s m d no2").group().strip() == "t and r s m d no2"
+
+
 def test_a_depot_shows_only_how_many_units_are_there():
     from rstools.trackmap.occupancy import Stand
     from rstools.trackmap.pdfmap import Label, MapPage, Track

@@ -188,7 +188,7 @@ In the app: *Help > User guide > Live View > Track map view*.
 
 ## Known issues
 
-Still open after the code audit (finished in 3.42.36):
+Still open after the code audit (complete in 3.42.39):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
 * **The command line from a Command Prompt**: `TrainPlanningTools.exe` is a windowed program, so a Command Prompt does not wait for it or show what it prints. Use `start /wait` and send its output to a file, as the *Command line* section shows. A console version of the exe would remove the need.
@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.39** - A safer track map place-name check; the audit complete
+* **Track map**: the check that works out which place a siding, depot or yard belongs to (*Selhurst T&R.S.M.D* is at *Selhurst*) no longer slows down on a long, unusual name. Before, a name of many numbered or depot-like words could make it take minutes; now it is read at once, with the same results as before for every name. This closes the one open finding from GitHub's code scanning.
+* **The code audit is complete**: every approved batch and the follow-up improvements are released. What is still open is listed under *Known issues*.
 **3.42.38** - Clearer station book and berthing messages; more tests
 * **Station Working Book**: a TLGN book made from an XML of Southern trains (or an SNGX book from a Thameslink XML) no longer just says *No train departs Brighton*: it says how many trains there are worked by the other operator's unit diagrams and to choose that operator or *All GTR*. The command line's book is TLGN unless `--book-operator` says otherwise.
 * **Messages about one item** now read *1 berth has no XML location in the berth list, so it is left empty ... Add it*, not *they ... them* (berthing charts, Stats Pack, day variants in order and station books).
@@ -249,12 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Stats Pack**: comparing a stats pack saved again in LibreOffice (or another program that marks numbers as numbers) compares its figures as numbers, not text.
 * **Section 4 check**: a train passing the possession's section within a single minute is reported when that minute is the one the possession starts in.
 * **Track map view**: label sizes are measured the right way on every page, so the map's title is picked correctly where two labels sit side by side.
-
-**3.42.29** - Data kept off network drives; tidier documentation
-* **Run from a network drive**: the app's data folder (settings, rule sets, fleet data and the error log, which holds file paths) is now kept in your **Downloads** folder on this PC instead of beside the exe on the share. Settings already saved on this PC are copied into it the first time.
-* **Fleet data**: the fleet table in your data folder is no longer saved again every time the app starts when nothing in it has changed.
-* **Documentation**: the README's links (licence, third-party notices, earlier versions) work in the copy inside the portable zip; the version history keeps the last ten versions and points to the CHANGELOG for the rest; CONTRIBUTING describes the automatic merge into `main` as it works.
-* **Repository**: JSON, compressed, OpenDocument, RTF, PowerPoint, archive and mail files are git-ignored wherever they are (apart from the app's own built-in tables), so real planning data saved in one of them cannot be committed; the release build's synthetic test inputs are checked by the tests first.
 
 ## Command line (optional)
 

@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.29** - Data kept off network drives; tidier documentation
+* **Run from a network drive**: the app's data folder (settings, rule sets, fleet data and the error log, which holds file paths) is now kept in your **Downloads** folder on this PC instead of beside the exe on the share. Settings already saved on this PC are copied into it the first time.
+* **Fleet data**: the fleet table in your data folder is no longer saved again every time the app starts when nothing in it has changed.
+* **Documentation**: the README's links (licence, third-party notices, earlier versions) work in the copy inside the portable zip; the version history keeps the last ten versions and points to the CHANGELOG for the rest; CONTRIBUTING describes the automatic merge into `main` as it works.
+* **Repository**: JSON, compressed, OpenDocument, RTF, PowerPoint, archive and mail files are git-ignored wherever they are (apart from the app's own built-in tables), so real planning data saved in one of them cannot be committed; the release build's synthetic test inputs are checked by the tests first.
+
 **3.42.28** - Audit notes (no change to the app)
 * Five more findings recorded for a later release (berthing stays through a standing day, the cover of an LTP + STP chart, track map label sizes, Stats Pack packs saved by LibreOffice, a Section 4 window's first minute). The app is the same as 3.42.27.
 
