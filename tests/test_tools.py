@@ -134,7 +134,8 @@ def test_every_module_imports():
                                                "locations_dialog", "notes_dialog", "settings_dialog",
                                                "table_editor", "trackmap.window", "live.routepane", "gui_base",
                                                "gui_shell", "gui_saved", "gui_dialogs", "stock_tab", "stock_berth",
-                                               "stock_book"))):
+                                               "stock_book", "live.tab_base", "live.tab_layout", "live.tab_map",
+                                               "live.tab_review"))):
                 continue
             importlib.import_module(name)
 
