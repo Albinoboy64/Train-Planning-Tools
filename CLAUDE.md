@@ -77,6 +77,12 @@
   after a green build of any branch other than `main`, merges it into `main`, builds `main` and publishes the release.
 - A release is made once per version, so each new set of changes bumps `__version__` in `cwn_compare/__init__.py`
   (patch number for fixes and small features) and adds its entry at the top of the README's *Version history*.
+- **Push once per request, not once per item** (the owner's choice: each push waits about 20-25 minutes for the
+  branch build, promote and the `main` build). For a request with several items, work through them locally with one
+  commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once,
+  bump the version once, write one *Version history* entry covering every item, and push at the end. Run
+  `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
+  Don't wait on GitHub between items.
 - After pushing, check the workflow run; if it fails, fix the cause and push again (never skip tests to get green).
 - This holds for a branch pushed from any account (another Claude user on a separate account included): start the
   branch from the latest `main` and bump `__version__` above `main`'s. When `main` has moved on, `promote` checks the
