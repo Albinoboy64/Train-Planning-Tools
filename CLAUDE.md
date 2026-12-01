@@ -135,6 +135,12 @@ When asked for a cleanup, audit, or debloat pass:
   every place each XML uses and every VPT leg with the last accepted result, and lists what moved. Every change it
   lists must be one the fix intends; then `python packaging/trackmap_check.py accept`. Its results are made from
   real data and stay outside the repository (it refuses a folder inside it).
+- **Track map book profiles:** each book is read as one drawing family (`pdfmap.book_family`: track bands,
+  line bands, thin lines or strip), using only that family's style rules (`pdfmap.FAMILY_RULES`, less any
+  rule a book's name leaves out in `BOOK_RULES_LEFT_OUT`). A new way of reading a drawing is a new named rule
+  in `STYLE_RULES`, recorded where it changes a page (`rules[...] += 1`), allowed only in the families whose
+  books draw that way, and checked with `trackmap_check.py` (its report shows the rules used on each page
+  that changed).
 - An exe run from a network share keeps its data in the user's Downloads, never on the share.
 - Settings lists are read only through `rstools.csvfile` (size-limited; a file that is not a readable CSV raises
   `OSError` with its name), and the user's copy of a built-in list is upgraded without losing their own rows.

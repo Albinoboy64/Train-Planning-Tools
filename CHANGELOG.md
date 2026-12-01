@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.45** - Track map: more sidings found by their other names
+* **Track map view - siding names**: from a table of verified siding names, the ones the maps write are now found: Horsham Thameslink Sidings are the map's HORSHAM FIELD SIDINGS, Letchworth A/D Line roads 1 and 2 are the Letchworth Arrival / Departure Road, Reigate's road DPL (Down Passenger Loop) is platform 2, and Gillingham platform 3 is found (the map's *Gillingham (Carriage Servicing Depot)* had been taken for the station). In *Settings > Track map names*, a row can now name one road of a location (*REIGATE DPL*), and given a platform (*Plat 2*) that road is drawn on it. On the real files: 209 of 225 roads for the May 27 SNGX XML, 345 of 381 for the Week 37 XML.
+
 **3.42.44** - Track map: the track joined up, so trains follow the lines
 * **Track map view - trains follow the drawn track more often**: crossovers drawn in two curved halves, or ending just beside the lines they join, and tunnels drawn as dashes between their portals are now read as joining the lines, so trains between stations run along the track there instead of straight across. A signalling panel's name written on another station's page (*Three Bridges "T" Panel 6*, *Dorking "CBK"*) is no longer taken for that station, which had put trains on the wrong page. Kept maps are offered for reading again (or use *Regenerate maps...*).
 * **Track map view - VPT running lines**: where a line is drawn twice over (a coloured band with the line on it), the line's name is now found, so a train from a VPT keeps to the line its line code books it on. Checked with a real VPT on the Sussex and Kent maps: 358 of 3,322 train legs now take the booked line, and the distance run on a line named otherwise fell by 21%.
