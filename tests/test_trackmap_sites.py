@@ -602,6 +602,7 @@ def test_a_short_band_piece_in_the_wessex_books_colours_is_part_of_a_curve():
                                                              {(286.0, 536.0), (290.0, 535.0)})
     assert _band_piece((118, 118, 118), piece) is not None
     assert _band_piece((0, 0, 255), piece) is not None          # (Ewell East's curve, Wessex 78)
+    assert _band_piece((153, 153, 153), piece) is not None      # (Fareham's Up Portsmouth, Wessex 53)
     assert _band_piece((255, 0, 0), piece) is None                                       # not a band colour
     assert _band_piece((0, 120, 190), [(0.0, 0.0), (40.0, 0.0), (40.0, 1.0), (0.0, 1.0)]) is None    # a band
     assert _band_piece((0, 120, 190), [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)]) is None      # a block
