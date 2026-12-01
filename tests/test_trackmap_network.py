@@ -588,3 +588,16 @@ def test_a_depots_name_with_dotted_initials_is_found_written_without_them():
     from rstools.trackmap.pdfmap import place_variants
     assert "selhurst t and rsmd" in place_variants("Selhurst T&R.S.M.D")
     assert place_variants("St. Albans") == ["st albans"]
+
+
+def test_a_line_starting_just_beside_one_that_turns_off_carries_it_on():
+    """Keymer Jn (Sussex 22): the Down Main runs in, then bends away towards Lewes; the main line on to Burgess Hill
+    is drawn starting 4 pt below it, not touching. A train runs on along the main line; one coming back along it
+    does not turn back onto the Down Main through the join."""
+    from rstools.trackmap.running import TrackGraph
+    main = Track("running", [(65.7, 362.6), (439.6, 361.2), (443.3, 360.8), (446.0, 360.1), (449.9, 357.9),
+                             (455.6, 353.1), (458.0, 350.7), (779.0, 29.7)])
+    on = Track("running", [(446.9, 364.1), (449.9, 363.2), (452.9, 362.6), (457.0, 361.2), (779.5, 361.2)])
+    g = TrackGraph(MapPage(28, 842, 595, "Sussex 22", [main, on], []))
+    assert g._run((100.0, 361.9), (600.0, 361.2), 2000.0)
+    assert not g._run((600.0, 361.2), (600.0, 191.0), 2000.0)

@@ -161,6 +161,8 @@ class TrackGraph:
                 self._edge(na, nb, -1)               # ... or a main line broken where several others cross it
         for na, nb in _close_ends(self.nodes, self.adj):
             self._edge(na, nb, -1)                   # ... or any line broken for a few points (a symbol on it)
+        for tip, meet, k in _offset_starts(self.nodes, self.adj, self.edges, self.edge_line, self.kinds):
+            self._edge(tip, self._split(k, meet), -1)   # ... or carried on by a line starting just beside it
         self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
         self._pair: Dict[Tuple[int, int], int] = {}
         for k, (i, j) in enumerate(self.edges):     # a line drawn twice over (a band and the line on it): the
@@ -616,6 +618,63 @@ def _broken_mains(lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> Lis
 CLOSE_GAP = 12.0                     # two loose line ends facing each other this near (each by its last stretch)
 CLOSE_SIDE = 2.5                     # ... and this far off one line at most are one line broken by a symbol
 CLOSE_BENT = 8.0                     # ... or, this near, meeting at up to 45 degrees (a curve and a straight)
+
+
+OFFSET_SIDE = (JOIN, 5.0)           # a loose end this far beside a running line, running the same way,
+OFFSET_AHEAD = 20.0                 # ... where that line turns off (or stops) within this far on, carries it on
+OFFSET_TURNED = 6.0                 # ... (as far off as this there),
+OFFSET_BACK = 8.0                   # ... joined this far back along it (a shallow join no train turns back through)
+
+
+def _offset_starts(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]],
+                   edges: Sequence[Tuple[int, int]], edge_line: Sequence[int],
+                   kinds: Sequence[str]) -> List[Tuple[int, Point, int]]:
+    """A line drawn starting a few points beside another where that one turns off or stops: the straight main line
+    past Keymer Jn (Sussex 22) begins 4 pt below the line it carries on, which bends away to Lewes; LNW's lines begin
+    3 pt off at each section break. (the end, where it joins the other line, that line's edge) for each."""
+    grid: Dict[Tuple[int, int], List[int]] = {}
+    for k, (i, j) in enumerate(edges):
+        if edge_line[k] >= 0 and kinds[edge_line[k]] == "running":
+            for c in _cells(nodes[i], nodes[j], OFFSET_SIDE[1]):
+                grid.setdefault(c, []).append(k)
+    out: List[Tuple[int, Point, int]] = []
+    for e, a in enumerate(adj):
+        if len(a) != 1:
+            continue
+        prev, cur, walked = e, a[0][0], math.dist(nodes[e], nodes[a[0][0]])
+        while walked < OFFSET_BACK:                   # its way, from a little further in than a short first stroke
+            on = [v for v, _w in adj[cur] if v != prev]
+            if len(on) != 1:
+                break
+            walked += math.dist(nodes[cur], nodes[on[0]])
+            prev, cur = cur, on[0]
+        p, q = nodes[e], nodes[cur]
+        size = math.dist(p, q)
+        if size < 3.0:
+            continue
+        h = ((p[0] - q[0]) / size, (p[1] - q[1]) / size)          # outward, from its line into the gap
+        best: Optional[Tuple[float, int]] = None
+        for k in grid.get((int(p[0] // CELL), int(p[1] // CELL)), ()):
+            i, j = edges[k]
+            if e in (i, j):
+                continue
+            A, B = nodes[i], nodes[j]
+            d, u, _m = _proj(A, B, p)
+            L = math.dist(A, B) or 1.0
+            along = abs((B[0] - A[0]) * h[0] + (B[1] - A[1]) * h[1]) >= 0.9 * L
+            if not OFFSET_SIDE[0] < d <= OFFSET_SIDE[1] or not 0.0 < u < 1.0 or not along:
+                continue
+            ahead = (p[0] - OFFSET_AHEAD * h[0], p[1] - OFFSET_AHEAD * h[1])     # on, the way its line runs
+            near = min((_proj(nodes[x], nodes[y], ahead)[0] for kk, (x, y) in enumerate(edges)
+                        if edge_line[kk] == edge_line[k]), default=math.inf)
+            if near >= OFFSET_TURNED and (best is None or d < best[0]):
+                best = (d, k)
+        if best is not None:
+            i, j = edges[best[1]]
+            _d, _u, meet = _proj(nodes[i], nodes[j], (p[0] + OFFSET_BACK * h[0], p[1] + OFFSET_BACK * h[1]))
+            if math.dist(meet, p) > 1.0:
+                out.append((e, meet, best[1]))
+    return out
 
 
 def _close_ends(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]]) -> List[Tuple[int, int]]:
