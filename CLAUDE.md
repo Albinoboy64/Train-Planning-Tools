@@ -129,6 +129,12 @@ When asked for a cleanup, audit, or debloat pass:
 - A reversible line counts as both directions in Section 4 blocking checks.
 - Track diagram PDFs: strong (not pastel) yellow strokes with nothing under them are running lines; pastel bars are
   not. Results from real books were checked page by page; keep `tests/test_trackmap.py` synthetic.
+- **A change to the track map reader or matching** (`rstools/trackmap/`) is checked against the real books before
+  it is pushed: `python packaging/trackmap_check.py check` (about 3 minutes; the folder of real books and
+  timetables is remembered, `--data` names it the first time). It re-reads every book and compares every page,
+  every place each XML uses and every VPT leg with the last accepted result, and lists what moved. Every change it
+  lists must be one the fix intends; then `python packaging/trackmap_check.py accept`. Its results are made from
+  real data and stay outside the repository (it refuses a folder inside it).
 - An exe run from a network share keeps its data in the user's Downloads, never on the share.
 - Settings lists are read only through `rstools.csvfile` (size-limited; a file that is not a readable CSV raises
   `OSError` with its name), and the user's copy of a built-in list is upgraded without losing their own rows.
