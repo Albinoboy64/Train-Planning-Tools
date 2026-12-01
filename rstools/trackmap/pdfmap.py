@@ -1616,7 +1616,7 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     """Read a track diagram PDF and keep its layout in the data folder; returns the name it is kept under. The PDF
     itself is not copied. progress(fraction of the pages read), when given: the book is read a few pages at a time."""
     from rstools import limits
-    from rstools.fsutil import atomic_path, safe_stem
+    from rstools.fsutil import safe_stem
     from rstools.isolate import run
     if not os.path.isfile(pdf_path):
         raise TrackMapError(f"This file could not be found: {pdf_path}")
@@ -1642,6 +1642,17 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
         os.makedirs(store_dir(), exist_ok=True)
     except OSError as exc:
         raise TrackMapError(f"The data folder could not be written ({exc}).")
+    keep = kept_pages(name)                  # trimmed to the pages a timetable uses (trim_map): still trimmed
+    if keep is not None:
+        pages = [p for p in pages if p.get("index") in keep]
+    _write_map(name, pdf_path, pages)
+    log(f"Track layout of {plural_pages(len(pages))} kept as '{name}'"
+        + (" (trimmed to the pages in use)." if keep is not None else "."))
+    return name
+
+
+def _write_map(name: str, pdf_path: str, pages: List[dict]) -> None:
+    from rstools.fsutil import atomic_path
     path = os.path.join(store_dir(), name + ".json.gz")
     try:
         with atomic_path(path) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
@@ -1652,8 +1663,63 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     with _LOAD_LOCK:
         _LOADED.pop(path, None)
     _write_info(path, (FORMAT, os.path.abspath(pdf_path)))
-    log(f"Track layout of {plural_pages(len(pages))} kept as '{name}'.")
-    return name
+
+
+# --------------------------------------------------------------------------- maps trimmed to the pages in use
+def _trim_path(name: str) -> str:
+    return os.path.join(store_dir(), name + TRIM_NOTE)
+
+
+TRIM_NOTE = ".trim.json"                 # beside a trimmed map: the page indexes kept (read again: still trimmed)
+
+
+def kept_pages(name: str) -> Optional[set]:
+    """The page indexes a trimmed map keeps (None: not trimmed, every page kept)."""
+    try:
+        with open(_trim_path(name), encoding="utf-8") as fh:
+            got = json.load(fh)
+        keep = got.get("keep") if isinstance(got, dict) else None
+        return {int(i) for i in keep} if isinstance(keep, list) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def trim_map(name: str, keep: set) -> Tuple[int, int]:
+    """Keep only the pages `keep` (indexes) of a kept map - in the data folder, and whenever it is read again from
+    its PDF; (pages kept, pages dropped). Every page comes back with untrim_map."""
+    from rstools.fsutil import write_json
+    path = os.path.join(store_dir(), name + ".json.gz")
+    try:
+        data = _read_capped(path)
+    except (OSError, ValueError, EOFError) as exc:
+        raise TrackMapError(f"The track map '{name}' could not be read ({exc}).")
+    pages = [p for p in data.get("pages", []) if isinstance(p, dict)]
+    kept = [p for p in pages if p.get("index") in keep]
+    if not kept:
+        raise TrackMapError(f"No page of the track map '{name}' would be kept: it was left as it is.")
+    try:
+        write_json(_trim_path(name), {"keep": sorted(keep)})
+    except OSError as exc:
+        raise TrackMapError(f"The data folder could not be written ({exc}).")
+    if len(kept) < len(pages):
+        _write_map(name, str(data.get("path") or data.get("source") or name), kept)
+    return len(kept), len(pages) - len(kept)
+
+
+def untrim_map(name: str) -> str:
+    """Bring back every page of a trimmed map, by reading its PDF again (the map's name; TrackMapError when the PDF
+    is no longer where it was)."""
+    path = map_source(name)[1]
+    if not path or not os.path.isfile(path):
+        raise TrackMapError(f"The PDF of the track map '{name}' is no longer at {path or 'its old place'}: add it "
+                            "again to bring back all its pages.")
+    try:
+        os.remove(_trim_path(name))
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise TrackMapError(f"The data folder could not be written ({exc}).")
+    return import_map(path)
 
 
 def plural_pages(n: int) -> str:

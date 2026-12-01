@@ -226,6 +226,17 @@ def _read_hand() -> List[dict]:
     return rows
 
 
+def hand_pages() -> List[Tuple[str, int]]:
+    """(map, page) of every track picked by hand (kept when the maps are trimmed)."""
+    out = []
+    for r in _read_hand():
+        try:
+            out.append((str(r.get("map", "")), int(r.get("page", -1))))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 def hand_matches(map_name: str, page: int) -> Dict[Tuple[str, str], Tuple[float, float]]:
     """{(TIPLOC, road): the point on the page picked for it} on one page of one map."""
     out: Dict[Tuple[str, str], Tuple[float, float]] = {}

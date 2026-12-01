@@ -226,6 +226,12 @@ class TrackMapWindow(tk.Toplevel):
         from rstools.widgets import Progress, Tooltip as _Tip
         _Tip(self.regen_btn, "Read every kept track map again from its PDF (after an update of the app, or when a "
                              "map looks wrong), with the XMLs read afresh too. It can take a few minutes.")
+        self.trim_btn = ttk.Button(btns, text="Trim maps...", command=self._trim_menu)
+        self.trim_btn.pack(side="left", padx=(6, 0))
+        _Tip(self.trim_btn, "Keep only the track map pages the XML's trains (and the VPT's) use - the places they "
+                            "call at, the pages each place is found on, and the next page each way - and one copy "
+                            "of pages two books draw the same. Saves space and time; Include all pages brings "
+                            "every page back from the PDFs.")
         self.regen_bar = ttk.Progressbar(btns, mode="determinate", maximum=1.0, length=160)
         self.regen = Progress(self.regen_bar)          # (its text goes in the status line, made below)
         self.others_btn = ttk.Button(btns, text="Other operators' files...", command=self._others_menu)
@@ -435,8 +441,66 @@ class TrackMapWindow(tk.Toplevel):
         self._regen_start("Reading the track maps again...")
         threading.Thread(target=work, daemon=True).start()
 
+    def _trim_menu(self):
+        """Trim the kept maps to the pages this XML's trains use, or bring every page back."""
+        from .trim import trimmed_maps
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="Trim to the pages this XML's trains use...", command=self._ask_trim)
+        if trimmed_maps():
+            menu.add_command(label="Include all pages again", command=self._untrim)
+        x, y = self.trim_btn.winfo_rootx(), self.trim_btn.winfo_rooty() + self.trim_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _ask_trim(self):
+        xml = self.xml_var.get().strip()
+        if not os.path.isfile(xml):
+            messagebox.showinfo(TITLE, "Choose the Attune XML first: the maps are trimmed to the pages its trains "
+                                       "use.", parent=self)
+            return
+        vpt = [self._vpt_path] if self._vpt_path else []
+
+        def work():
+            from .trim import plan_trim
+            try:
+                self.q.put(("trim_plan", plan_trim(xml, vpt, self._regen_progress), ""))
+            except Exception as exc:                 # shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("trim_plan", None, errorlog.describe(exc)))
+        self._regen_start("Finding the pages the trains use...")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _trim(self, plan):
+        def work():
+            from .trim import apply_trim
+            try:
+                self.q.put(("trimmed", apply_trim(plan), ""))
+            except Exception as exc:                 # shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("trimmed", None, errorlog.describe(exc)))
+        self._regen_start("Trimming the track maps...")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _untrim(self):
+        if not messagebox.askyesno(TITLE, "Bring back every page of the trimmed track maps, reading their PDFs "
+                                          "again? It can take a few minutes.", parent=self):
+            return
+
+        def work():
+            from .trim import untrim_all
+            try:
+                self.q.put(("untrimmed", untrim_all(self._regen_progress), ""))
+            except Exception as exc:                 # shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("untrimmed", None, errorlog.describe(exc)))
+        self._regen_start("Reading the trimmed track maps again...")
+        threading.Thread(target=work, daemon=True).start()
+
     def _regen_start(self, msg: str):
         self.regen_btn.state(["disabled"])
+        self.trim_btn.state(["disabled"])
         self.regen_bar.pack(side="left", padx=6, before=self.lib)
         self.regen.begin(msg)
 
@@ -448,6 +512,7 @@ class TrackMapWindow(tk.Toplevel):
         self.regen.finish()
         self.regen_bar.pack_forget()
         self.regen_btn.state(["!disabled"])
+        self.trim_btn.state(["!disabled"])
 
     def _enable_drops(self):
         """Files dropped anywhere on the window: PDFs are added (track maps, or TPRs for lengths), an XML is used."""
@@ -699,7 +764,9 @@ class TrackMapWindow(tk.Toplevel):
                 self.view = self._ghost = None
                 self._draw_empty(first)
                 self._text([])
-            if kind in ("coverage", "places", "train"):
+            if kind in ("trim_plan", "trimmed", "untrimmed"):
+                self._regen_end()
+            if kind in ("coverage", "places", "train", "trim_plan", "trimmed", "untrimmed"):
                 messagebox.showwarning(TITLE, error, parent=self)
             return
         if kind == "others":
@@ -723,6 +790,41 @@ class TrackMapWindow(tk.Toplevel):
             return
         if kind == "regen_progress":
             self.regen.set(*value)
+            return
+        if kind == "trim_plan":
+            self._regen_end()
+            if error:
+                return                               # (shown above)
+            plan = value
+            drop = plan.pages - plan.kept
+            if drop <= 0:
+                self.status.configure(text="Every page of the track maps is in use: nothing to trim.")
+                return
+            from rstools.naming import plural
+            if messagebox.askyesno(
+                    TITLE, f"Keep {plural(plan.kept, 'page')} of {plan.pages} - those the XML's trains use, and "
+                           f"the next page each way - and drop {drop} from the kept track maps"
+                           + (f" (including {plural(plan.copies, 'copy', 'copies')} of pages another book also "
+                              "draws)" if plan.copies else "")
+                           + "?\n\nA place another timetable uses may then not be found: Trim maps > Include all "
+                             "pages again brings every page back from the PDFs.", parent=self):
+                self._trim(plan)
+            return
+        if kind in ("trimmed", "untrimmed"):
+            self._regen_end()
+            if error:
+                return                               # (shown above)
+            if kind == "trimmed":
+                self.status.configure(text=("Trimmed: " + "; ".join(value)) if value else "Nothing was trimmed.")
+            else:
+                done, problems = value
+                from rstools.naming import plural
+                self.status.configure(text=f"{plural(len(done), 'track map')} read again with all their pages.")
+                if problems:
+                    messagebox.showwarning(TITLE, "\n\n".join(problems), parent=self)
+            self._fill_maps()
+            if self.view is not None:
+                self._show()
             return
         if kind == "regenerated":
             self._regen_end()

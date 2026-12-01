@@ -1,0 +1,75 @@
+"""Trimming the kept track maps to the pages a timetable's trains use (rstools.trackmap.trim), and bringing every page
+back. Synthetic books only."""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+pytest.importorskip("reportlab")
+pytest.importorskip("pypdfium2")
+
+
+def make_book(path, pages):
+    """A book of pages, each (heading, shift): eight level roads joined by crossovers, shifted down by `shift` (two
+    pages with the same shift are drawn the same), with 'Plat n' labels and the heading."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    blue, red = Color(66 / 255, 48 / 255, 146 / 255), Color(199 / 255, 46 / 255, 31 / 255)
+    for heading, shift in pages:
+        for k in range(8):
+            y = 595 - (120 + 40 * k + shift)
+            c.setFillColor(blue)
+            c.rect(300, y, 400, 0.7, fill=1, stroke=0)
+            c.setStrokeColor(red)
+            c.setLineWidth(0.72)
+            c.line(260, y - 20, 300.3, y)
+            c.setFillColor(Color(0, 0, 0))
+            c.setFont("Helvetica", 5)
+            c.drawString(660, y + 4, f"Plat {k + 1}")
+        c.setFont("Helvetica", 12)
+        c.drawString(600, 560, heading)
+        c.showPage()
+    c.save()
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    import test_berthing as tb
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    trains, diagrams = tb.base_plan()
+    (tmp_path / "plan.xml").write_text(tb.xml(trains, diagrams))
+    return tmp_path
+
+
+def test_a_trimmed_map_keeps_its_pages_when_read_again_and_all_come_back(world):
+    from rstools.trackmap.pdfmap import import_map, kept_pages, load_map, trim_map, untrim_map
+    make_book(str(world / "book.pdf"), [("BRIGHTON", 0), ("ELSEWHERE", 7), ("FARAWAY", 13)])
+    name = import_map(str(world / "book.pdf"))
+    assert [p.index for p in load_map(name)] == [0, 1, 2]
+    assert trim_map(name, {0, 1}) == (2, 1)
+    assert kept_pages(name) == {0, 1} and [p.index for p in load_map(name)] == [0, 1]
+    import_map(str(world / "book.pdf"))                       # read again (a newer app): still trimmed
+    assert [p.index for p in load_map(name)] == [0, 1]
+    untrim_map(name)
+    assert kept_pages(name) is None and [p.index for p in load_map(name)] == [0, 1, 2]
+
+
+def test_the_trim_keeps_the_pages_the_trains_use_their_neighbours_and_one_copy(world):
+    """BRIGHTON (where the XML's trains call) is drawn on pages 1 and 2 the same: one copy is kept. Page 3 is kept
+    as the next page (trains run off the edge there); page 4 names nowhere the trains go and is dropped."""
+    from rstools.trackmap.pdfmap import import_map, load_map
+    from rstools.trackmap.trim import apply_trim, plan_trim, trimmed_maps, untrim_all
+    make_book(str(world / "book.pdf"), [("BRIGHTON", 0), ("BRIGHTON", 0), ("ELSEWHERE", 7), ("FARAWAY", 13)])
+    name = import_map(str(world / "book.pdf"))
+    plan = plan_trim(str(world / "plan.xml"))
+    keep = plan.keep[name]
+    assert plan.copies == 1 and len(keep & {0, 1}) == 1 and 2 in keep and 3 not in keep
+    assert apply_trim(plan) and trimmed_maps() == [name]
+    assert len(load_map(name)) == len(keep)
+    done, problems = untrim_all()
+    assert done == [name] and not problems and len(load_map(name)) == 4
