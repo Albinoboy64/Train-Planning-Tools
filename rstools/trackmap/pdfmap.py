@@ -34,14 +34,15 @@ KINDS: Dict[Tuple[int, int, int], str] = {
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 7                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 8                           # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
                                      # 6: crossovers in two halves or ending beside their lines, tunnels joined;
                                      # 7: words the PDF broke off rejoined, a thin-line book's pages with few
                                      # lines read as its others, roads drawn in pale red, platform boxes kept
-                                     # closed, a platform named on two lines)
+                                     # closed, a platform named on two lines; 8: route bands over thin lines
+                                     # left out, bands carrying on a drawn line kept (Havant))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -216,6 +217,29 @@ def _yellow_lines(tracks: List[dict], yellow: List[List[Point]]) -> None:
         on = sum(1 for q in probe if any(_gap_to(q, d) <= YELLOW_OVER for d in drawn))
         if not probe or on < 0.5 * len(probe):
             tracks.append({"kind": "running", "pts": pts})
+
+
+ROUTE_BAND = 5.0                         # on a page drawn in thin lines, a coloured stroke this wide marks a route
+
+
+def _thin_lines(objects) -> int:
+    """How many of a page's path objects are lines in KINDS' colours drawn thin (or filled): 20 or more, and the page
+    is drawn in thin lines (the Sussex and Kent books), as read_page_layout counts them."""
+    import ctypes
+
+    import pypdfium2.raw as R
+    n = 0
+    for obj in objects:
+        raw = obj.raw
+        mode, stroked = ctypes.c_int(), ctypes.c_int()
+        R.FPDFPath_GetDrawMode(raw, ctypes.byref(mode), ctypes.byref(stroked))
+        fill = _colour(R.FPDFPageObj_GetFillColor, raw) if mode.value else None
+        stroke = _colour(R.FPDFPageObj_GetStrokeColor, raw) if stroked.value else None
+        if (KINDS.get(stroke) if stroke else None) or (KINDS.get(fill) if fill else None):
+            lw = ctypes.c_float()
+            R.FPDFPageObj_GetStrokeWidth(raw, ctypes.byref(lw))
+            n += lw.value < 1.8 or not stroke
+    return n
 
 
 def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Optional[str]:
@@ -395,9 +419,9 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
         dashes: List[List[Point]] = []         # short strokes in a line's colour: a tunnel drawn dashed
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
-        for obj in page.get_objects(max_depth=8):
-            if obj.type != R.FPDF_PAGEOBJ_PATH:
-                continue
+        objects = [obj for obj in page.get_objects(max_depth=8) if obj.type == R.FPDF_PAGEOBJ_PATH]
+        thin_page = thin_book or _thin_lines(objects) >= 20      # (as `sussex` below, known before the lines)
+        for obj in objects:
             raw = obj.raw
             mode, stroked = ctypes.c_int(), ctypes.c_int()
             R.FPDFPath_GetDrawMode(raw, ctypes.byref(mode), ctypes.byref(stroked))
@@ -468,6 +492,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     blacks.append(pts)         # thick black: decided once the page's style is known
                     continue
                 kind = _thick_kind(stroke, lw.value, length, dashed)
+                if kind == "running" and thin_page and lw.value >= ROUTE_BAND:
+                    continue                   # a wide translucent band marking a route over the thin lines
                 if kind == "pale":
                     (yellow if _strong_yellow(stroke) else pale).append(pts)   # drawn over the real lines: kept
                     continue                   # only on a page where nothing else is (a yellow line alone: below)
@@ -561,6 +587,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     t["kind"] = "running"
         else:
             _red_roads(tracks, width)
+            _band_links(tracks, lined, width)
         _join_pieces(tracks, pieces)
         _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
@@ -603,6 +630,30 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
 
 
 RED_FRAME = 0.8                          # a red line over this share of the page's width is a frame, not a road
+BAND_END = 3.0                           # a band's end this near a drawn line's end carries that line on
+BAND_EDGE = 40.0                         # ... or this near the page's side, where the line leaves the page
+
+
+def _band_links(tracks: List[dict], bands: List[dict], width: float) -> None:
+    """On a page whose bands are not read as its lines (its stroked lines outweigh them), a thin filled band that
+    carries on a drawn line is a line all the same: one with each end at a drawn line's end, or one end so and the
+    other at the side of the page (Havant, Wessex 49: its Up Main through platform 1 drawn as grey bands between
+    stroked grey curves)."""
+    ends = [t["pts"][e] for t in tracks if t["kind"] in ("running", "siding") for e in (0, -1)]
+    same = _SameLines(tracks)
+
+    def at_end(p: Point) -> bool:
+        return any(math.dist(p, q) <= BAND_END for q in ends)
+
+    def at_side(p: Point) -> bool:
+        return p[0] <= BAND_EDGE or p[0] >= width - BAND_EDGE
+    for b in sorted(bands, key=lambda b: -_length(b["pts"])):
+        p, q = b["pts"][0], b["pts"][-1]
+        if at_side(p) and at_side(q):
+            continue                                 # (along the page's own side: a frame)
+        if (at_end(p) and (at_end(q) or at_side(q))) or (at_end(q) and at_side(p)):
+            if not same.has("running", b["pts"]):
+                tracks.append({"kind": "running", "pts": b["pts"]})
 
 
 def _red_roads(tracks: List[dict], width: float) -> None:

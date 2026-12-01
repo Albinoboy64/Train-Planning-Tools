@@ -226,17 +226,28 @@ def anchor_of(page: MapPage, place: str, tiplocs: Sequence[str] = ()) -> Optiona
     for tip in list(tiplocs) + name_codes(place):
         if tip in page.codes:
             return page.codes[tip]
-    variants = place_variants(place)
     best = None
+    for rank, lb in _naming(page, place):
+        if best is None or rank > best[0]:
+            best = (rank, lb)                       # the most particular name ('LONDON BRIDGE CTL'), then the largest
+    return (best[1].x, best[1].y) if best is not None else None
+
+
+def named_at(page: MapPage, place: str) -> List[Point]:
+    """Every label naming the place, as anchor_of reads them (Sussex 6 writes 'Streatham North Jn (Slows)' and
+    'Streatham North Jn (Fast)': one junction, a label for each pair of lines)."""
+    return [(lb.x, lb.y) for _rank, lb in _naming(page, place)]
+
+
+def _naming(page: MapPage, place: str):
+    """(rank, label) of each label reading as the place, not a signalling panel's name nor where a line goes."""
+    variants = place_variants(place)
     for lb, text, panel in zip(page.labels, page.texts, page.panels):
         if text in variants or any(text in (v + " station", v + " stn") for v in variants) or \
                 STABLING_TAIL.sub("", text).strip(" -") in variants:       # 'BATTERSEA PIER SIDINGS'
             if panel or _pointer(page, lb):
                 continue                            # a signalling panel's name, or where a line goes
-            rank = (-next((i for i, v in enumerate(variants) if text.startswith(v)), len(variants)), lb.size)
-            if best is None or rank > best[0]:
-                best = (rank, lb)                   # the most particular name ('LONDON BRIDGE CTL'), then the largest
-    return (best[1].x, best[1].y) if best is not None else None
+            yield (-next((i for i, v in enumerate(variants) if text.startswith(v)), len(variants)), lb.size), lb
 
 
 _SEE = re.compile(r"^\s*(?:to|see\s+\d+[a-z]?|see\s+page\s+\d+)\s*$", re.I)

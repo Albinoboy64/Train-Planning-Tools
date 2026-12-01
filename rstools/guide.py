@@ -1168,6 +1168,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '
              "beside the lines they join, are read as joining them, and a signalling panel's name written on "
              "another station's page (Three Bridges \"T\" Panel 6) is not taken for that station. "
+             'A page drawn in strips is followed from one strip to the next by the letters written where one '
+             'leaves off and the next starts (A, B); lines drawn broken where they cross others (Peckham Rye) '
+             'are run across; and the wide coloured bands marking routes over the lines are not taken for '
+             'lines. A timing point with no platform given (half of a VPT\'s) is the platform of that station '
+             'the train can run to and on from - not just the line nearest the station\'s name. '
              'The lines are named from the names the map writes beside them (UP FAST, DOWN '
              'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
              "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
