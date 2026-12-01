@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 16                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 17                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -54,7 +54,8 @@ FORMAT = 16                          # how kept maps are read: older ones are re
                                      # written a word a line made one label; 14: the Wessex book's curves
                                      # drawn in short band pieces joined on to their lines; 15: a long
                                      # level band carrying on a line (West Croydon's Up Wallington); 16:
-                                     # tunnels between band-drawn lines (Clayton, Dover))
+                                     # tunnels between band-drawn lines (Clayton, Dover); 17: curves in
+                                     # the Wessex book's blue (0, 0, 255) pieces)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -372,7 +373,7 @@ def _band(fill, pts: List[Point]):
     return ("running", line)                                                  # Wessex book's grey lines
 
 
-BAND_PIECES = {(0, 120, 190), (118, 118, 118)}          # the Wessex book's band colours for a curve in pieces
+BAND_PIECES = {(0, 120, 190), (0, 0, 255), (118, 118, 118)}   # the Wessex book's band colours (curves in pieces)
 
 
 def _band_piece(fill, pts: List[Point]) -> Optional[List[Point]]:
