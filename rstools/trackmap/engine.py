@@ -328,13 +328,24 @@ def _head(p: MapPage, where: Optional[Tuple[float, float]], place: str = "") -> 
     return next((map_text(h) for h in p.headings if useful_label(h, p.title)), "")
 
 
+OVERVIEW_LABELS = 280                   # a page with more labels than this, and over 50 to each drawn line, is an
+                                        # overview map or index of the book (every station named, no track)
+
+
+def overview(p: MapPage) -> bool:
+    """The book's overview map or index page (Kent's page 3, Sussex's page 3): many names and next to no track, so
+    never the page of a place."""
+    lines = sum(1 for t in p.tracks if t.kind in ("running", "siding") and t.length >= 20)
+    return len(p.labels) > OVERVIEW_LABELS and len(p.labels) > 50 * max(lines, 1)
+
+
 def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str]) -> List[Tuple[float, str, MapPage]]:
     """The pages naming the place (by a label or its TIPLOC code), and the pages next to the place's own pages (its
     sidings are often over the page: 'Go to Cambridge Sidings'), surest first."""
     from .pdfmap import page_rank
     ranked: List[Tuple[float, str, MapPage]] = []
     for n, pages in maps.items():
-        ranks = [page_rank(p, place, locs) for p in pages]
+        ranks = [9 if overview(p) else page_rank(p, place, locs) for p in pages]
         for i, (p, r) in enumerate(zip(pages, ranks)):
             if r < 9:
                 ranked.append((r, n, p))
@@ -457,7 +468,8 @@ class Cover:
     placed: int                         # of those, found on the best page
     map_name: str = ""
     page: str = ""                      # that page's title
-    missing: List[str] = field(default_factory=list)
+    missing: List[str] = field(default_factory=list)       # not on that page ('Cambridge Carriage Sidings (on
+    elsewhere: int = 0                  # Page 47)' when another page shows it); of those, how many another page shows
 
 
 def _places(locations: Dict[str, str], used: Sequence[str]) -> Dict[str, List[str]]:
@@ -504,9 +516,19 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
                              used=roads_used(xml, tips))
         best = picks[0] if picks and picks[0].found else None
         got = best.found if best else frozenset()
+        missing, other = [], 0
+        for k in keys:
+            if k in got:
+                continue
+            text = f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}"
+            there = next((c for c in picks if k in c.found), None)
+            if there is not None:                   # listed beside the map with that page, a click away
+                text += f" (on {there.name}" + (f", {there.book}" if best is None or there.book != best.book else "")
+                text += ")"
+                other += 1
+            missing.append(text)
         rows.append(Cover(place, len(mine), len(keys), len(got), best.book if best else "",
-                          (best.page.title or f"Page {best.page.index + 1}") if best else "",
-                          [f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in keys if k not in got]))
+                          (best.page.title or f"Page {best.page.index + 1}") if best else "", missing, other))
     rows.sort(key=lambda c: (-c.stands, c.place))
     return rows
 
@@ -522,14 +544,15 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     wb = Workbook()
     ws = wb.active
     ws.title = "Coverage"
-    head = ["Place", "Unit stands", "Platforms / roads", "On the map", "Track map", "Page", "Not found"]
+    head = ["Place", "Unit stands", "Platforms / roads", "On the map", "Track map", "Page", "On other pages",
+            "Not on this page"]
     ws.append(head)
     for c in ws[1]:
         c.font = Font(bold=True)
     for r in rows:
-        ws.append([clean_cell(v) for v in (r.place, r.stands, r.roads, r.placed, r.map_name, r.page,
+        ws.append([clean_cell(v) for v in (r.place, r.stands, r.roads, r.placed, r.map_name, r.page, r.elsewhere,
                                            ", ".join(r.missing))])
-    for col, width in zip("ABCDEFG", (30, 12, 16, 12, 34, 22, 80)):
+    for col, width in zip("ABCDEFGH", (30, 12, 16, 12, 34, 22, 14, 80)):
         ws.column_dimensions[col].width = width
     ws.freeze_panes = "A2"
     save_output(lambda: save_workbook(wb, path), path, TrackMapError)

@@ -188,7 +188,9 @@ def coverage_summary(rows: Sequence, path: str) -> Tuple[str, List[Tuple[str, st
     """The coverage report's status line and its lines beside the map (busiest first)."""
     full = sum(1 for r in rows if r.roads and r.placed == r.roads)
     some = sum(1 for r in rows if 0 < r.placed < r.roads)
-    text = f"{full} of {len(rows)} places fully on the maps, {some} partly. Saved: {path}"
+    other = sum(getattr(r, "elsewhere", 0) for r in rows)
+    text = (f"{full} of {len(rows)} places fully on the maps, {some} partly"
+            + (f" ({other} more platforms / roads on another page)" if other else "") + f". Saved: {path}")
     return text, ([("Coverage (busiest first)\n", "head")]
                   + [(f"{r.place}: {r.placed} of {r.roads}"
                       + (f" ({r.map_name}: {r.page})" if r.map_name else " (no page)") + "\n", "") for r in rows])

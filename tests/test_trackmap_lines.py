@@ -205,3 +205,28 @@ def test_a_signal_written_by_its_number_alone_is_found_and_drawn_as_a_signal():
 def test_the_wash_road_row_found_wrong_is_dropped_from_a_users_list():
     from rstools.trackmap.mapnames import _stale
     assert _stale("LTLHWSR", "CARRIAGE WASHING MACHINE") and not _stale("LTLHWSR", "WASHING")
+
+
+def test_an_overview_page_is_never_the_page_of_a_place():
+    from rstools.trackmap.engine import _candidates, overview
+    names = [Label(f"STATION {i}", 10 + i, 10 + i, 5) for i in range(300)] + [Label("ORPINGTON", 400, 300, 9)]
+    lines = [Track("running", [(0.0, 200.0 + 20 * i), (800.0, 200.0 + 20 * i)]) for i in range(5)]
+    index = MapPage(2, 842, 595, "", lines, names)            # (a few lines of a key: not a drawing)
+    real = MapPage(30, 842, 595, "Kent 28", lines, [Label("ORPINGTON", 400, 100, 12)] + names[:20])
+    assert overview(index) and not overview(real)
+    assert [p.title for _r, _n, p in _candidates({"Kent": [index, real]}, "Orpington", ["ORPNGTN"])] == ["Kent 28"]
+
+
+def test_the_coverage_report_names_the_page_a_road_is_on_when_not_the_best_one(tmp_path, monkeypatch):
+    from rstools.trackmap import engine
+    from rstools.trackmap.follow import coverage_summary
+    rows = [engine.Cover("Cambridge", 10, 3, 2, "Anglia", "Page 46", ["Cambridge Reception Sdgs (on Page 47)"], 1)]
+    text, _lines = coverage_summary(rows, "x.xlsx")
+    assert "(1 more platforms / roads on another page)" in text
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    path = engine.save_coverage(rows, str(tmp_path), 0)
+    import openpyxl
+    ws = openpyxl.load_workbook(path).active
+    assert [c.value for c in ws[1]][-2:] == ["On other pages", "Not on this page"]
+    assert ws["G2"].value == 1 and "on Page 47" in ws["H2"].value
