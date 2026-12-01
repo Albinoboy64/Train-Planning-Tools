@@ -1018,44 +1018,69 @@ class Places:
             self._joins[key] = bool(self.graph._run(a, b, 4 * math.dist(a, b) + 150, line))
         return self._joins[key]
 
-    def _score(self, c: Point, before: Optional[Tuple[Point, Line]],
-               after: Optional[Tuple[List[Point], Line]]) -> int:
-        """How well c suits a train's timing point: 2 for each neighbour (the point before, any option of the point
-        after) a train runs to from c, then 1 when c is on a line the page names as the one it is booked on (or -1
-        as another)."""
-        s = 0
-        if before is not None and self._joined(before[0], c, before[1]):
-            s += 2
-        if after is not None and any(self._joined(c, d, after[1]) for d in after[0]):
-            s += 2
+    def _line_score(self, c: Point, booked: Sequence[Line]) -> int:
+        """1 when c is on a line the page names as the one the train is booked on, -1 as another, else 0."""
         have = self.graph.line_at(c)
-        booked = [x[1] for x in (before, after) if x is not None and (x[1][0] or x[1][1])]
-        if have != ("", "") and booked:
-            s += -1 if all(other_line(b, have) for b in booked) else 1
-        return s
+        booked = [b for b in booked if b[0] or b[1]]
+        if have == ("", "") or not booked:
+            return 0
+        return -1 if all(other_line(b, have) for b in booked) else 1
 
     def route_points(self, route) -> List[Optional[Point]]:
         """Where each of a route's timing points is on the page (None: not on it). A point with several options
-        (a station's point with no platform given) is the one a train can run to from the point before and on to
-        the point after along the drawn tracks, both if one does, else either; where() when none does."""
+        (a station's point with no platform given) is chosen with its neighbours as one chain: the choice that lets
+        the train run along the drawn tracks from each point to the next the most times (2 for each such leg, then 1
+        for a point on a line the page names as the one it is booked on, -1 as another), the first of equals (where())
+        otherwise. So Leigh and Penshurst (no platforms) are put on the Up when Edenbridge's platform 1 is on the Up
+        and no crossover between them leads there (Sussex 62)."""
         got = self._routes.get(id(route))
         if got is not None and got[0] is route:
             return got[1]
         pts = route.points
         opts = [self.options(p.loc, p.name, p.plat) for p in pts]
         out: List[Optional[Point]] = [o[0] if o else None for o in opts]
-        for i, o in enumerate(opts):
-            if len(o) < 2:
-                continue
-            prev = next((j for j in range(i - 1, max(-1, i - 13), -1) if out[j] is not None), None)
-            nxt = next((j for j in range(i + 1, min(len(pts), i + 13)) if opts[j]), None)
-            before = (cast_point(out[prev]), _booked(pts, prev, i)) if prev is not None else None
-            after = (opts[nxt], _booked(pts, i, nxt)) if nxt is not None else None
-            out[i] = max(o, key=lambda c: self._score(c, before, after))   # (the first of equals: where())
+        here = [i for i, o in enumerate(opts) if o]
+        start = 0
+        while start < len(here):                      # each run of points no more than 12 apart is one chain
+            end = start + 1
+            while end < len(here) and here[end] - here[end - 1] <= 12:
+                end += 1
+            chain = here[start:end]
+            if any(len(opts[i]) > 1 for i in chain):
+                for i, pick in zip(chain, self._chain(pts, opts, chain)):
+                    out[i] = opts[i][pick]
+            start = end
         if len(self._routes) >= ROUTES_KEPT:
             self._routes.clear()
         self._routes[id(route)] = (route, out)
         return out
+
+    def _chain(self, pts, opts: List[List[Point]], chain: List[int]) -> List[int]:
+        """The option chosen at each point of a chain (see route_points): the best total, the earliest options of
+        equals."""
+        def own(k: int, c: int) -> int:
+            if len(opts[chain[k]]) < 2:
+                return 0
+            legs = []
+            if k > 0:
+                legs.append(_booked(pts, chain[k - 1], chain[k]))
+            if k + 1 < len(chain):
+                legs.append(_booked(pts, chain[k], chain[k + 1]))
+            return self._line_score(opts[chain[k]][c], legs)
+        # best[c] = (score, -sum of option numbers so far, options so far)
+        best: List[Tuple[int, int, List[int]]] = [(own(0, c), -c, [c]) for c in range(len(opts[chain[0]]))]
+        for k in range(1, len(chain)):
+            a, b = chain[k - 1], chain[k]
+            fixed = len(opts[a]) == 1 and len(opts[b]) == 1          # no choice either side: no need to look
+            line = _booked(pts, a, b)
+            nxt: List[Tuple[int, int, List[int]]] = []
+            for c, pc in enumerate(opts[b]):
+                cand = max(((sc + (0 if fixed else 2 * self._joined(opts[a][p], pc, line)), tie, path)
+                            for p, (sc, tie, path) in enumerate(best)), key=lambda t: (t[0], t[1]))
+                nxt.append((cand[0] + own(k, c), cand[1] - c, cand[2] + [c]))
+            best = nxt
+        return max(best, key=lambda t: (t[0], t[1]))[2]
+
 
 
 def _elsewhere(labels: Sequence, here: Point, lb) -> bool:

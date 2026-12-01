@@ -476,3 +476,20 @@ def test_another_stations_platform_labels_are_not_a_trains_options():
     assert _elsewhere(labels, (240, 436.7), labels[1])
     assert not _elsewhere(labels, (240, 436.7), labels[3])
     assert not _elsewhere(labels, (343, 220), labels[1])
+
+
+def test_stops_with_no_platform_are_chosen_with_the_next_booked_platform_as_one_chain():
+    """Sussex 62: Leigh and Penshurst give no platform and Edenbridge gives platform 1, on the Up, with no crossover
+    between the lines. Each was put on the Down (nearer its name): Penshurst ran on from Leigh either way, so the
+    tie went to its name. Chosen as one chain, the train runs Up through all three."""
+    from rstools.trackmap.running import Places, TrackGraph
+    down, up = Track("running", [(0.0, 200.0), (800.0, 200.0)]), Track("running", [(0.0, 240.0), (800.0, 240.0)])
+    labels = [Label("LEIGH", 700, 150, 9), Label("P1", 700, 195, 5), Label("P2", 700, 245, 5),
+              Label("PENSHURST", 400, 150, 9), Label("P1", 400, 195, 5), Label("P2", 400, 245, 5),
+              Label("EDENBRIDGE", 100, 150, 9), Label("P1", 100, 245, 5)]
+    page = MapPage(61, 842, 595, "Sussex 62", [down, up], labels)
+    places = Places(page, TrackGraph(page))
+    assert places.where("PNSHRST", "Penshurst")[1] == 200.0
+    route = SimpleNamespace(points=[_point("LEIGHK", "Leigh"), _point("PNSHRST", "Penshurst"),
+                                    _point("EDNB", "Edenbridge", "1")])
+    assert [round(p[1]) for p in places.route_points(route)] == [240, 240, 240]
