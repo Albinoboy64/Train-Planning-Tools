@@ -347,3 +347,33 @@ def test_only_a_stations_own_platforms_are_chosen_by_direction():
     assert chosen_by_direction(page, "Beta", "BETA", "Beta")
     assert not chosen_by_direction(page, "Beta", "BETACS", "Beta Carriage Sidings")    # a siding of it
     assert not chosen_by_direction(page, "Beta Jn", "BETAJN", "Beta Jn")                # a junction
+
+
+def test_a_place_no_map_draws_is_marked_beside_the_places_its_trains_run_between():
+    """Stewarts Lane Jn: no page draws it. Its trains call at Battersea Pier Jn and Stewarts Lane depot either side
+    (neighbours); a page drawing two of them marks it halfway along the way between; a page drawing one, at the
+    track by a pointer writing its own words ('To Stewarts Lane Depot'); a page drawing none, not at all."""
+    from types import SimpleNamespace as NS
+
+    from rstools.trackmap.offmap import mark, markers, neighbours
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    calls = [NS(loc=x) for x in ("BATRSPJ", "STWTJN", "STWTTMD")]
+    xml = NS(trains={"a": NS(calls=calls), "b": NS(calls=list(reversed(calls)))},
+             locations={"BATRSPJ": "Battersea Pier Jn", "STWTJN": "Stewarts Lane Jn",
+                        "STWTTMD": "Stewarts Lane T&RSMD"})
+    near = neighbours(xml, ["STWTJN"])
+    assert {n for n, _nm in near["STWTJN"]} == {"BATRSPJ", "STWTTMD"}
+    line = [Track("running", [(50.0, 300.0), (750.0, 300.0)])]
+    both = MapPage(1, 842, 595, "", line, [Label("Battersea Pier Jn", 150, 292, 6),
+                                           Label("Stewarts Lane T&RSMD", 650, 292, 6)])
+    got = mark(both, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"])
+    assert got is not None and got[0] == 2 and abs(got[1][0] - 400) < 2 and abs(got[1][1] - 300) < 1
+    road = markers(both, "", [("STWTJN", "")], {"STWTJN": "Stewarts Lane Jn"}, near)[("STWTJN", "")]
+    assert road.depot and road.label == "Stewarts Lane Jn (off the map)"
+    one = MapPage(2, 842, 595, "", line + [Track("running", [(600.0, 60.0), (700.0, 60.0)])],
+                  [Label("Battersea Pier Jn", 150, 292, 6), Label("To", 655, 30, 6),
+                   Label("Stewarts Lane Depot", 655, 40, 6), Label("See 79", 655, 50, 6)])
+    got = mark(one, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"])
+    assert got is not None and got[0] == 1 and abs(got[1][1] - 60) < 1
+    none = MapPage(3, 842, 595, "", line, [Label("Elsewhere", 150, 292, 6)])
+    assert mark(none, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"]) is None

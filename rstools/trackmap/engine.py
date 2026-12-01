@@ -14,6 +14,7 @@ from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, 
 from rstools.days import DAY_NAMES
 
 from .direction import by_direction, chosen_by_direction
+from .offmap import neighbours
 from .occupancy import END, Stand, place_locations, stands
 from .pdfmap import MapPage, TrackMapError, load_map
 from .scene import Road, Scene, anchor_of, match_roads, scene
@@ -245,6 +246,9 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     depots = depot_locations(names)
     roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots,
                         used=roads_used(xml, locs) if xml is not None else None, map_name=map_name)
+    if xml is not None and keys and not roads:  # none of the place on this page: marked beside a neighbour drawn
+        from .offmap import markers             # here, where the page marks it (a place no page draws)
+        roads = markers(page, map_name, keys, names, neighbours(xml, locs))
     table = stored()
     for r in roads.values():
         if not r.depot:
@@ -386,7 +390,8 @@ def _labelled(maps: Dict[str, List[MapPage]], labels, have, place: str = "") -> 
 
 def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
                  locs: Sequence[str], depots: Dict[str, str], limit: int = 40,
-                 used: Optional[Mapping[str, Sequence[str]]] = None) -> List[PageChoice]:
+                 used: Optional[Mapping[str, Sequence[str]]] = None,
+                 near: Optional[Mapping[str, Sequence[Tuple[str, str]]]] = None) -> List[PageChoice]:
     """The pages that may show a place, best first: most of its platforms and roads found, then a page naming the
     place itself, then the surest mention. Pages showing none of them are left out when some page shows any."""
     from .mapnames import map_label
@@ -413,8 +418,35 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     out.sort(key=lambda x: x[:4], reverse=True)
     choices = [c for *_k, c in out]
     shown = [c for c in choices if c.found]
+    if not shown and near and not any(c.named for c in choices):
+        shown = _beside(maps, place, keys, names, locs, near)    # drawn on no page: marked beside a neighbour
     joined = _joined_choice(shown, place, keys, names, locs, depots, used)
     return ([joined] if joined is not None else []) + (shown or choices[:8])
+
+
+def _beside(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
+            locs: Sequence[str], near: Mapping[str, Sequence[Tuple[str, str]]]) -> List[PageChoice]:
+    """For a place no page draws or names: the pages of the places its trains call at either side that mark it
+    (offmap.mark) - the surest marks first (between two neighbours drawn, then at the line leaving the page towards
+    it), then the page found for most of its neighbours, the commonest neighbour's first."""
+    from .offmap import mark, markers
+    found: Dict[Tuple[str, int], list] = {}         # page -> [how sure, neighbours finding it, first neighbour, order]
+    for loc in locs:
+        for k, (n, nm) in enumerate(list(near.get(loc, ()))[:3]):
+            for _r, mn, p in _candidates(maps, nm, [n])[:10]:
+                key = (mn, p.index)
+                if key in found:
+                    found[key][1] += 1
+                    continue
+                got = mark(p, mn, loc, names.get(loc, loc), near.get(loc, ()))
+                if got is not None:
+                    found[key] = [got[0], 1, k, len(found), mn, p, nm]
+    out = []
+    for _sure, _votes, _k, _i, mn, p, nm in sorted(found.values(), key=lambda f: (-f[0], -f[1], f[2], f[3]))[:4]:
+        roads = markers(p, mn, keys, names, near)
+        if roads:
+            out.append(PageChoice(mn, p, frozenset(roads), len(keys), False, _head(p, None, nm)))
+    return out
 
 
 JOIN_MOST = 3                           # pages joined into one view at most
@@ -468,7 +500,8 @@ def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool =
     keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
     lnames = {t: (xml.locations if xml is not None else dict(extra or {})).get(t, t) for t in locs}
     return choose_pages({n: load_map(n) for n in names}, place, keys, lnames, locs, depot_locations(lnames),
-                        used=roads_used(xml, locs) if xml is not None else None)
+                        used=roads_used(xml, locs) if xml is not None else None,
+                        near=neighbours(xml, locs) if xml is not None else None)
 
 
 def clock(t: int) -> str:
@@ -545,6 +578,7 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
     used = sorted({s.loc for s in found})
     places = _places(xml.locations, used)
     depots = depot_locations({t: xml.locations.get(t, t) for t in used})
+    near = neighbours(xml, used)
     rows: List[Cover] = []
     for i, (place, tips) in enumerate(sorted(places.items())):
         if progress:
@@ -553,7 +587,7 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
         keys = sorted({(s.loc, s.plat) for s in mine})
         names = {t: xml.locations.get(t, t) for t in tips}
         picks = choose_pages(maps, place, keys, names, tips, {t: g for t, g in depots.items() if t in tips},
-                             used=roads_used(xml, tips))
+                             used=roads_used(xml, tips), near=near)
         best = picks[0] if picks and picks[0].found else None
         got = best.found if best else frozenset()
         named = best or next((c for c in picks[:1] if c.named), None)

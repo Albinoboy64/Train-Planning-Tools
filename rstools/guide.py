@@ -1324,6 +1324,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the edge of the page towards them), the shortest way of equals, so a train stays on its own line. '
              'Empty stock in from a siding goes by the train it leaves as. Where neither tells, it is not '
              'guessed. A junction (Highbury Vale Jn) is drawn by its name, on the nearest line.'),
+            ('A place no map draws (a junction trains reverse at, such as Stewarts Lane Jn) is shown on a page of '
+             "the places its trains call at either side: a marker, counted like a depot's units, halfway "
+             'between the two where the page draws both, else on the track by the pointer to it (To Stewarts '
+             'Lane Depot) or at the line leaving the page towards it.'),
             ('Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a '
              'badge on the depot shows how many units are there at the time shown.'),
             ('Coverage report lists every place units stand at between trains on the day, with the page that '
