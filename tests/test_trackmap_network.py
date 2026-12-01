@@ -377,3 +377,20 @@ def test_a_place_no_map_draws_is_marked_beside_the_places_its_trains_run_between
     assert got is not None and got[0] == 1 and abs(got[1][1] - 60) < 1
     none = MapPage(3, 842, 595, "", line, [Label("Elsewhere", 150, 292, 6)])
     assert mark(none, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"]) is None
+
+
+def test_a_main_line_broken_where_several_lines_cross_it_carries_on():
+    """Streatham's Up Brighton Slow (Sussex 6) is drawn broken for 115 pt where the spurs and the Portsmouth lines
+    cross it, with a crossing's green symbols touching both ends: joined across. Not across a gap only one line
+    crosses, nor between lines that do not face each other on one straight line."""
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    slow = [Track("running", [(66.0, 291.0), (249.0, 291.0)]), Track("running", [(364.0, 291.0), (779.0, 291.0)])]
+    crossing = [Track("running", [(250.0 + 30 * i, 150.0), (300.0 + 30 * i, 450.0)]) for i in range(3)]
+    g = TrackGraph(MapPage(12, 842, 595, "", slow + crossing, []))
+    assert g._search((100.0, 291.0), (700.0, 291.0), 2000) and g._run((100.0, 291.0), (700.0, 291.0), 2000)
+    g = TrackGraph(MapPage(12, 842, 595, "", slow + crossing[:1], []))
+    assert not g._run((100.0, 291.0), (700.0, 291.0), 2000)
+    offset = [slow[0], Track("running", [(364.0, 300.0), (779.0, 300.0)])]
+    g = TrackGraph(MapPage(12, 842, 595, "", offset + crossing, []))
+    assert not g._run((100.0, 291.0), (700.0, 300.0), 2000)

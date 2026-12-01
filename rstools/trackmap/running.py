@@ -134,6 +134,11 @@ class TrackGraph:
             self._edge(tip, self._split(k, meet), -1)   # a line broken where it crosses others, joined across them
         for i, j in _facing(self.nodes, self.adj, self.edges, set(_line_ends(page, self)), page.labels):
             self._edge(i, j, -1)                     # ... or broken straight across them, or through a tunnel
+        for p, q in _broken_mains(lines, self.kinds):
+            na = self._ids.get((round(p[0] * 2), round(p[1] * 2)))
+            nb = self._ids.get((round(q[0] * 2), round(q[1] * 2)))
+            if na is not None and nb is not None and all(n != nb for n, _w in self.adj[na]):
+                self._edge(na, nb, -1)               # ... or a main line broken where several others cross it
         self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
         self._pair: Dict[Tuple[int, int], int] = {}
         for k, (i, j) in enumerate(self.edges):     # a line drawn twice over (a band and the line on it): the
@@ -511,6 +516,49 @@ def _facing(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], 
         if a not in used and b not in used:
             used |= {a, b}
             out.append((a, b))
+    return out
+
+
+MAIN_LINE = 100.0                    # a straight running line this long, broken where lines cross it, carries on
+MAIN_GAP = 130.0                     # ... across at most this gap
+MAIN_SIDE = 1.5                      # ... to the next on one straight line (this far off it at most)
+MAIN_CROSSED = 3                     # ... with this many drawn lines crossing the gap
+
+
+def _broken_mains(lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> List[Tuple[Point, Point]]:
+    """Two long straight running lines facing each other on one straight line across a gap of at most MAIN_GAP
+    that three or more drawn lines cross: one main line drawn broken where others pass over it (Streatham's Up
+    Brighton Slow under the spurs and the Portsmouth lines, Sussex 6; the Fratton lines, Wessex 51; lines drawn
+    dashed through a tunnel, LNW). Joined whether or not something touches the ends (Sussex 6: the green symbols
+    of a crossing drawn on them). Each end once, to the nearest."""
+    mains = []
+    for li, pts in enumerate(lines):
+        if kinds[li] != "running" or len(pts) < 2:
+            continue
+        size = _length(pts)
+        span = math.dist(pts[0], pts[-1])
+        if size >= MAIN_LINE and size - span <= max(1.0, 0.005 * size):
+            for e, other in ((pts[0], pts[-1]), (pts[-1], pts[0])):
+                mains.append((e, ((e[0] - other[0]) / span, (e[1] - other[1]) / span), li))
+    found: List[Tuple[float, Point, Point]] = []
+    for n, (p, hp, la) in enumerate(mains):
+        for q, hq, lb in mains[n + 1:]:
+            gap = math.dist(p, q)
+            if la == lb or not 3.0 < gap <= MAIN_GAP or hp[0] * hq[0] + hp[1] * hq[1] > -0.999:
+                continue
+            ahead = (q[0] - p[0]) * hp[0] + (q[1] - p[1]) * hp[1]
+            if abs((q[0] - p[0]) * hp[1] - (q[1] - p[1]) * hp[0]) > MAIN_SIDE or ahead <= 0:
+                continue                             # not ahead of it on one straight line
+            crossed = sum(1 for li, pts in enumerate(lines) if li not in (la, lb)
+                          and any(_meet(p, q, c, d) is not None for c, d in zip(pts, pts[1:])))
+            if crossed >= MAIN_CROSSED:
+                found.append((gap, p, q))
+    out: List[Tuple[Point, Point]] = []
+    used: set = set()
+    for _gap, p, q in sorted(found):
+        if p not in used and q not in used:
+            used |= {p, q}
+            out.append((p, q))
     return out
 
 
