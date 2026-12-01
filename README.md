@@ -205,6 +205,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.53** - Track map: almost every train leg follows the drawn track
+* **Track map view - more of the track joined**: a page's connector letters pair the lines that end in arrowheads beside them, and frames drawn in a line's colour are no longer taken for track (Rye to Appledore, Kent 72; Kensington Olympia's page, Sussex 84); a train calling at a station on its own running line uses that station's platform there (Kensington Olympia, Shepherd's Bush); and a depot or sidings a page does not draw (Selhurst depot, Eastbourne carriage sidings, Battersea Pier) is reached from any of its station's platforms. Legs with no way along the drawn track: 164 -> 24; legs joined only by turning back: 60 -> 4. Kept maps are read again.
+
 **3.42.52** - Track map: the last known gaps in the drawn track joined
 * **Track map view - more of the track joined**: the Wessex book's curves drawn in blue or grey pieces (pages 51, 53 and 78) are read as running lines; a name written inside another name's brackets no longer places that station (Sussex 44); a train's options are no longer another station's platforms (Sussex 34); and a train's stops that have no platform in the XML are chosen together, so it keeps to one line through them (Penshurst, Sussex 62). Legs with no way along the drawn track: 430 -> 164; legs joined only by turning back: 76 -> 60. Kept maps are read again.
 
@@ -243,11 +246,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.44** - Track map: the track joined up, so trains follow the lines
 * **Track map view - trains follow the drawn track more often**: crossovers drawn in two curved halves, or ending just beside the lines they join, and tunnels drawn as dashes between their portals are now read as joining the lines, so trains between stations run along the track there instead of straight across. A signalling panel's name written on another station's page (*Three Bridges "T" Panel 6*, *Dorking "CBK"*) is no longer taken for that station, which had put trains on the wrong page. Kept maps are offered for reading again (or use *Regenerate maps...*).
 * **Track map view - VPT running lines**: where a line is drawn twice over (a coloured band with the line on it), the line's name is now found, so a train from a VPT keeps to the line its line code books it on. Checked with a real VPT on the Sussex and Kent maps: 358 of 3,322 train legs now take the booked line, and the distance run on a line named otherwise fell by 21%.
-
-**3.42.43** - Track map: the Wessex book, more places found, a fuller coverage report
-* **Track map view - the Wessex book**: its running lines (drawn as thin filled bands in blue and grey) and its bays (long red lines) are now read, so Portsmouth & Southsea and Portsmouth Harbour are shown with every platform. Kept Wessex maps are offered for reading again (or use *Regenerate maps...*); the other books read as before.
-* **Track map view - more places found**: Lewes platform 5 and Clapham Junction's islands (a book writing *P3 P4* or *Plat 4 Plat 5* as one label: the first platform is the track above), Crystal Palace's signal VC167 (written *167* on the map), Littlehampton Wash Road (*Carriage / washing* over two lines) and Orpington Down Sidings (*SIDING 1* to *SIDING 4*). A book's overview map or index page is never taken for the page of a place.
-* **Coverage report**: checks every page the map view does (Three Bridges was reported as 5 of 8; its own page shows all of them), and names the other page that shows a road the best page does not (*Cambridge Carriage Sidings (on Page 47 - CAMBRIDGE SIDINGS)*), with a count of those in the status line and the saved workbook. With all seven real books kept: 208 of 225 roads used by the May 27 SNGX XML are on the best page (was 197), and 338 of 381 for the Week 37 XML (was 325).
 
 ## Command line (optional)
 
