@@ -341,9 +341,15 @@ OVERVIEW_LABELS = 280                   # a page with more labels than this, and
 
 def overview(p: MapPage) -> bool:
     """The book's overview map or index page (Kent's page 3, Sussex's page 3): many names and next to no track, so
-    never the page of a place."""
+    never the page of a place. Or a map of the book's pages to click on (the EM book's page 4: its roads and rivers
+    read as lines)."""
+    if any(_CLICK_MAP.match(lb.text) for lb in p.labels):
+        return True
     lines = sum(1 for t in p.tracks if t.kind in ("running", "siding") and t.length >= 20)
     return len(p.labels) > OVERVIEW_LABELS and len(p.labels) > 50 * max(lines, 1)
+
+
+_CLICK_MAP = re.compile(r"(?i)^\s*click on (?:a )?location\b")
 
 
 def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str]) -> List[Tuple[float, str, MapPage]]:

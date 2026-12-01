@@ -1374,11 +1374,12 @@ class Places:
 
 
 def _big_names(labels: Sequence, named) -> List:
-    """The station names written as large as `named` (uppercase, a word of 4 letters or more, no digits: not the
+    """The station names written as large as `named` (uppercase, 5 letters or more, a word of 4, no digits: not the
     signals 'TVS1068 TVS1066' or the line codes 'HHH : FTL' beside Blackfriars' platforms on EM page 61), apart
     from it."""
     return [o for o in labels if o is not named and o.size >= 0.9 * named.size and o.text.isupper()
-            and not any(c.isdigit() for c in o.text) and any(len(w) >= 4 and w.isalpha() for w in o.text.split())]
+            and not any(c.isdigit() for c in o.text) and any(len(w) >= 4 and w.isalpha() for w in o.text.split())
+            and sum(c.isalpha() for c in o.text) >= 5]                 # (not a line's code: Luton's 'UDPL', EM 24)
 
 
 def _not_claimed(labels: Sequence, here: Point, lb, key: Tuple[str, str]):
