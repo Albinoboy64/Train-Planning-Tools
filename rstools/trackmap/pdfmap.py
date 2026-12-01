@@ -123,7 +123,7 @@ class MapPage:
         """For each label, whether it names a signalling panel or workstation, or a depot, not the station drawn
         there ('Three Bridges' over '"T"' and 'Panel 6'; 'Dorking' over '"CBK"'; 'Gillingham' over '(Carriage
         Servicing Depot)'): such a name is written in large text on other stations' pages."""
-        under = [lb for lb in self.labels if _PANEL_NEXT.match(lb.text)]      # (few: looked for once a page)
+        under = [lb for lb in self.labels if _PANEL_NEXT.match(lb.text) or _PANEL_ABOVE.match(lb.text)]
         return [bool(under) and panel_name(under, lb) for lb in self.labels]
 
     @cached_property
@@ -1919,10 +1919,14 @@ _PANEL_NEXT = re.compile(r"^\s*(?:[\"'“”]\s*[A-Z]{1,4}\s*[\"'“”]|(?:pane
 def panel_name(labels: Sequence[Label], lb: Label) -> bool:
     """A label naming a signalling panel or workstation, or a depot after its town: the line just under it is a
     quoted code ('"T"', '"CBK"'), 'Panel 6' / 'Workstation 2', or a depot in brackets ('(Carriage Servicing
-    Depot)')."""
+    Depot)'); or the line just above it names a control centre ('TBROC' over 'SUTTON', Sussex 6)."""
     reach = 3 * max(lb.size, 4.0)
-    return any(o is not lb and abs(o.x - lb.x) < 50 and 0 < o.y - lb.y < reach and _PANEL_NEXT.match(o.text)
-               for o in labels)
+    return any(o is not lb and abs(o.x - lb.x) < 50 and (
+        (0 < o.y - lb.y < reach and _PANEL_NEXT.match(o.text)) or
+        (0 < lb.y - o.y < reach and _PANEL_ABOVE.match(o.text))) for o in labels)
+
+
+_PANEL_ABOVE = re.compile(r"^\s*(?:t?b?roc|asc|iecc|scc)\s*$", re.I)      # a control centre, over its workstation
 
 
 def page_from_dict(p: dict) -> MapPage:

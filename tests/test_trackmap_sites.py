@@ -604,3 +604,15 @@ def test_a_short_band_piece_in_the_wessex_books_colours_is_part_of_a_curve():
     assert _band_piece((255, 0, 0), piece) is None                                       # not a band colour
     assert _band_piece((0, 120, 190), [(0.0, 0.0), (40.0, 0.0), (40.0, 1.0), (0.0, 1.0)]) is None    # a band
     assert _band_piece((0, 120, 190), [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)]) is None      # a block
+
+
+def test_a_name_written_under_a_control_centre_is_a_workstation_not_the_station():
+    """Sussex 6 writes 'TBROC' over 'SUTTON' (the Three Bridges ROC's Sutton workstation area): not Sutton station,
+    so Sutton is never placed on Streatham Common's platforms there. A station name with nothing so above it is."""
+    from rstools.trackmap.scene import anchor_of
+    labels = [Label("TBROC", 656, 495, 9), Label("SUTTON", 656, 507, 9), Label("Plat 1", 600, 300)]
+    page = MapPage(12, 842, 595, "", [Track("running", [(40.0, 300.0), (800.0, 300.0)])], labels)
+    assert anchor_of(page, "Sutton (Surrey)", ["SUTTON"]) is None
+    page = MapPage(40, 842, 595, "", [Track("running", [(40.0, 300.0), (800.0, 300.0)])],
+                   [Label("SUTTON", 656, 507, 9)])
+    assert anchor_of(page, "Sutton (Surrey)", ["SUTTON"]) == (656, 507)
