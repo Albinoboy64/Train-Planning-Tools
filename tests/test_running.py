@@ -113,6 +113,8 @@ def test_two_print_trains_are_compared_on_the_map_moving_along_the_line(tmp_path
         monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: None)
         win = TrackMapWindow(root)
         win.compare_versions(_print("0600", "0610"), _print("0603", "0614"), 0, notes=["Time changed"])
+        assert win._play_when_shown                          # it plays once shown - not here, where a busy PC
+        win._play_when_shown = False                         # (the tests in parallel) let it reach Preston Park
         assert _wait(root, lambda: win.view is not None), win.status.cget("text")       # no XML asked for
         assert win.place_var.get() == "Brighton" and win._compare is not None
         assert "no Attune XML" in win.status.cget("text")
