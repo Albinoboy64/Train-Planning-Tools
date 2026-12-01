@@ -314,3 +314,293 @@ def test_st_albans_centre_sidings_and_letchworths_emu_sidings_have_rows(tmp_path
     from rstools.trackmap.mapnames import map_label
     assert map_label("STALBCS", "St. Albans Centre Sidings") == "Centre Siding"
     assert map_label("LTCEMUS", "Letchworth C.S.D") == "EMU Sidings"
+
+
+def _fine_dots_page(path):
+    """A strip-book page (LNE) with two thick running lines and, above them, sidings drawn as fine 0.5 pt red lines
+    of round dots 5 pt apart (Letchworth EMU Sidings) and a short dotted tick."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setStrokeColor(Color(1, 0.85, 0))
+    c.setLineWidth(2.5)
+    for y in (300, 330):
+        c.line(60, 595 - y, 780, 595 - y)
+    red = Color(238 / 255, 29 / 255, 35 / 255)
+    c.setStrokeColor(red)
+    c.setLineWidth(0.5)
+    c.setDash([0.5, 0.5])
+    for i in range(4):                                  # four roads, one dotted line each (shorter than a long
+        c.line(300, 595 - (200 + 5 * i), 380, 595 - (200 + 5 * i))         # red road, _red_roads)
+    c.line(600, 595 - 160, 600, 595 - 177)              # a 17 pt tick by a point machine: not a siding
+    c.showPage()
+    c.save()
+
+
+def test_fine_red_dotted_lines_are_sidings_one_road_each(tmp_path):
+    """Letchworth EMU Sidings (LNE book): each road a 0.5 pt red line of round dots (dash = gap = width), 5 pt from
+    the next. Each is its own siding (not the other rail of one); a short dotted tick is not."""
+    import pytest
+    pytest.importorskip("reportlab")
+    pytest.importorskip("pypdfium2")
+    from rstools.trackmap.pdfmap import read_page_layout
+    path = str(tmp_path / "dots.pdf")
+    _fine_dots_page(path)
+    page = read_page_layout(path, 0)
+    sidings = sorted(round(t["pts"][0][1]) for t in page["tracks"] if t["kind"] == "siding")
+    assert sidings == [200, 205, 210, 215]
+    assert any(t["kind"] == "points" and round(t["pts"][0][0]) == 600 for t in page["tracks"])     # (the tick)
+
+
+def test_a_short_red_line_with_a_roads_name_along_it_is_a_road():
+    """Stewarts Lane's BERTHING SIDING No. 1 and No. 2 (Kent 3) are pale red lines of about 75 pt, each with its
+    name written just above it: sidings, though shorter than RED_ROAD. A short red line with no such name, or
+    another kind of name ('732A', a signal), stays points."""
+    from rstools.trackmap.pdfmap import _red_roads
+    tracks = [{"kind": "running", "pts": [(50.0, 300.0), (790.0, 300.0)]},
+              {"kind": "points", "pts": [(309.0, 132.0), (386.0, 134.0)]},                 # No. 1
+              {"kind": "points", "pts": [(315.0, 121.0), (385.0, 121.0)]},                 # No. 2
+              {"kind": "points", "pts": [(500.0, 121.0), (575.0, 121.0)]},                 # named by a signal only
+              {"kind": "points", "pts": [(600.0, 160.0), (675.0, 160.0)]},                 # no name
+              {"kind": "points", "pts": [(700.0, 121.0), (730.0, 121.0)]}]                 # named, but 30 pt
+    labels = [{"text": "BERTHING SIDING No. 1", "x": 363.0, "y": 131.1, "size": 4.5},
+              {"text": "BERTHING SIDING No. 2", "x": 362.8, "y": 117.3, "size": 4.5},
+              {"text": "732A", "x": 530.0, "y": 118.0, "size": 4.5},
+              {"text": "UP SIDING", "x": 715.0, "y": 118.0, "size": 4.5}]
+    _red_roads(tracks, 842.0, labels)
+    assert [t["kind"] for t in tracks] == ["running", "siding", "siding", "points", "points", "points"]
+
+
+def test_a_place_no_page_names_is_found_by_the_label_its_names_row_gives(tmp_path, monkeypatch):
+    """Stewarts Lane Berthing Sid (STWTBS): no page names the place (Kent 3 names Stewarts Lane only in its lines'
+    names), so the page writing its Map names label exactly (BERTHING SIDING No. 1 / No. 2) is its page."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.engine import choose_pages
+    from rstools.trackmap.mapnames import map_label
+    assert map_label("STWTBS", "Stewarts Lane Berthing Sid", "S2") == "BERTHING SIDING No. 2"
+    lines = [Track("running", [(40.0, 200.0 + 30 * i), (800.0, 200.0 + 30 * i)]) for i in range(4)]
+    sidings = [Track("siding", [(309.0, 132.0), (386.0, 134.0)]), Track("siding", [(315.0, 121.0), (385.0, 121.0)])]
+    other = MapPage(8, 842, 595, "", lines, [Label("Battersea Park", 400, 21, 5.6)])
+    kent3 = MapPage(9, 842, 595, "", lines + sidings,
+                    [Label("DOWN STEWARTS LANE", 317, 152, 4.5), Label("BERTHING SIDING No. 2", 362.8, 117.3, 4.5),
+                     Label("BERTHING SIDING No. 1", 363, 131.1, 4.5)])
+    keys = [("STWTBS", "S1"), ("STWTBS", "S2")]
+    names = {"STWTBS": "Stewarts Lane Berthing Sid"}
+    picks = choose_pages({"Kent": [other, kent3]}, "Stewarts Lane Berthing Sid", keys, names, ["STWTBS"], {})
+    assert picks and picks[0].page.index == 9 and picks[0].found == frozenset(keys)
+
+
+def test_two_locations_roads_along_one_drawn_line_each_take_their_own_stretch(tmp_path, monkeypatch):
+    """Streatham Hill (Sussex 85): Up Siding West's NO. 2 SIDING is the head shunt of the line the map numbers NO.1
+    of the Up Sidings (Streatham Hill Shed) past the fan's ladder, and the XML uses both at once. Shed S1 is that
+    line (its number written on it, though Up Siding West's label is nearer), Up Siding W S1 and S2 are NO. 1 and
+    NO. 2 SIDING, and S2 and Shed S1 each take their own side of the point halfway between their labels."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("running", [(40.0, 250.0), (800.0, 250.0)]),
+              Track("siding", [(235.0, 277.0), (596.0, 276.0)]),               # NO. 1 SIDING
+              Track("siding", [(279.0, 295.0), (549.0, 295.0)])]               # NO. 2 SIDING / Up Sidings NO.1
+    tracks += [Track("siding", [(330.0 + 20 * i, 295.0 + 22 * i), (549.0, 295.0 + 22 * i)]) for i in range(1, 4)]
+    labels = [Label("Streatham Hill", 396, 240, 6), Label("NO. 1 SIDING", 262, 272, 4.5),
+              Label("NO. 2 SIDING", 262, 299, 4.5), Label("NO.1 12 CARS", 450, 292, 4.5)]
+    labels += [Label(f"NO.{i + 1} 12 CARS", 450, 292 + 22 * i, 4.5) for i in range(1, 4)]
+    labels.append(Label("Up Sidings", 401, 380, 6))
+    page = MapPage(91, 842, 595, "", tracks, labels)
+    keys = [("STRHSH", f"S{i}") for i in range(1, 5)] + [("STRHUSW", "S1"), ("STRHUSW", "S2")]
+    names = {"STRHSH": "Streatham Hill Shed", "STRHUSW": "Streatham Hill Up Siding W"}
+    used = {"STRHSH": ["S1", "S2", "S3", "S4"], "STRHUSW": ["S1", "S2"]}
+    roads = match_roads(page, keys, names, "Streatham Hill", tiplocs=["STRHILL", "STRHSH", "STRHUSW"], used=used)
+    assert set(roads) == set(keys)
+    assert roads[("STRHUSW", "S1")].track is tracks[1]
+    shed1, west2 = roads[("STRHSH", "S1")], roads[("STRHUSW", "S2")]
+    assert shed1.track is tracks[2] and west2.track is tracks[2]
+    assert [roads[("STRHSH", f"S{i}")].track for i in (2, 3, 4)] == tracks[3:6]
+
+    def xs(r):
+        lo, hi = r.extent
+        from rstools.trackmap.scene import _along
+        return sorted((_along(r.pts, lo)[0], _along(r.pts, hi)[0]))
+    w_lo, w_hi = xs(west2)
+    s_lo, s_hi = xs(shed1)
+    assert w_lo < w_hi <= s_lo + 0.5 < s_hi and w_lo == 279.0 and s_hi == 549.0
+
+
+def test_one_siding_given_with_no_road_and_as_sdg_is_one_road():
+    """Epsom Down Siding is in the XML with no road and as 'SDG': both the DOWN SIDING, not one of them pushed onto
+    the Up Siding's line; the Up Siding is then found on its own line."""
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("running", [(25.0, 215.0), (800.0, 215.0)]),
+              Track("siding", [(186.0, 185.0), (287.0, 185.0)]),
+              Track("siding", [(192.0, 246.0), (332.0, 246.0)])]
+    page = MapPage(41, 842, 595, "", tracks, [Label("EPSOM", 400, 100, 8), Label("UP SIDING", 196, 173, 4.5),
+                                              Label("DOWN SIDING (16 CARS)", 273, 252, 5.7)])
+    keys = [("EPSMDS", ""), ("EPSMDS", "SDG"), ("EPSMUS", "SDG")]
+    names = {"EPSMDS": "Epsom Down Siding", "EPSMUS": "Epsom Up Siding"}
+    roads = match_roads(page, keys, names, "Epsom", tiplocs=["EPSM", "EPSMDS", "EPSMUS"])
+    assert roads[("EPSMDS", "")].track is tracks[2] and roads[("EPSMDS", "SDG")].track is tracks[2]
+    assert roads[("EPSMUS", "SDG")].track is tracks[1]
+
+
+def test_an_islands_platforms_run_together_or_staggered_are_two_labels_at_their_own_heights():
+    """'P 1P 2' (Beckenham Junction, Kent 5): an island's two platforms written with no space between, the second
+    3.6 pt higher - two labels, each at its own height (P 2 the track above). Parts written level together keep the
+    old rule (the first the track above); parts written along a slant or up the page (Sussex 66, 91) too."""
+    from rstools.trackmap.pdfmap import _ISLAND, _part_heights
+    two = _ISLAND.match("P 1P 2")
+    assert two and (two.group(1), two.group(2)) == ("P 1", "P 2")
+    assert _ISLAND.match("Plat 2Plat 3") and _ISLAND.match("P11P12") and not _ISLAND.match("P 1")
+    # PDF boxes (x0, y0, x1, y1), y up the page, for the characters other than spaces
+    raised = [(358.5, 284.0, 361.8, 288.3), (364.2, 284.0, 365.8, 288.4),
+              (368.2, 287.6, 371.5, 291.9), (373.5, 287.6, 376.3, 291.9)]
+    low, high = _part_heights(two, raised)
+    assert high > low + 3                                       # P 2 higher up the page
+    level = [(x, 284.0, x + 3, 288.3) for x in (358.5, 364.2, 368.2, 373.5)]
+    assert _part_heights(two, level) is None
+    slant = [(358.5 + 4 * i, 284.0 + 4 * i, 361.5 + 4 * i, 288.3 + 4 * i) for i in range(4)]
+    assert _part_heights(two, slant) is None
+    assert _part_heights(two, raised[:3]) is None               # characters not told apart
+
+
+def test_a_names_row_may_put_a_location_with_no_platform_on_one(tmp_path, monkeypatch):
+    """Beckenham Junction (C) has no platform in the XML: Southern's trains from Crystal Palace terminate in the
+    platform 1 bay (the Up Bay), which its built-in row 'Plat 1' says; it is drawn there."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import road_platform
+    from rstools.trackmap.scene import match_roads
+    assert road_platform("BCKNMJC", "Beckenham Junction (C)", "") == "1"
+    assert road_platform("BCKNMJC", "Beckenham Junction (C)", "3") == ""
+    tracks = [Track("running", [(40.0, 270.0), (800.0, 270.0)]), Track("running", [(40.0, 282.0), (800.0, 282.0)]),
+              Track("running", [(100.0, 306.0), (731.0, 306.0)])]                 # the Up Bay
+    page = MapPage(93, 842, 595, "", tracks, [Label("BECKENHAM JUNCTION", 698, 171, 8), Label("Plat 2", 726, 293),
+                                              Label("Plat 1", 724, 300), Label("UP BAY", 699, 312)])
+    roads = match_roads(page, [("BCKNMJC", "")], {"BCKNMJC": "Beckenham Junction (C)"}, "Beckenham Junction (C)",
+                        tiplocs=["BCKNMJC"])
+    assert roads[("BCKNMJC", "")].track is tracks[2] and roads[("BCKNMJC", "")].platform
+
+
+def test_a_row_of_at_station_alone_puts_a_location_on_that_stations_own_platforms(tmp_path, monkeypatch):
+    """'Ashford International ASHF' (ASHFKY): the CRS code after the name kept the station from being found. Its
+    built-in row '@ Ashford International' (no label of its own) makes it that station, on its own platforms."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label, map_place
+    from rstools.trackmap.scene import match_roads
+    assert map_place("ASHFKY", "Ashford International ASHF") == "Ashford International"
+    assert map_label("ASHFKY", "Ashford International ASHF", "1") == ""
+    assert map_place("SOTOUGL", "Southampton Up Goods Loop") == "Southampton Central"     # (as before)
+    assert map_label("SOTOUGL", "Southampton Up Goods Loop") == "Up Goods Loop"
+    tracks = [Track("running", [(40.0, 387.0), (800.0, 387.0)]), Track("running", [(660.0, 404.0), (778.0, 404.0)])]
+    page = MapPage(39, 842, 595, "", tracks, [Label("ASHFORD INTERNATIONAL", 712, 438, 9), Label("Plat 2", 759, 393),
+                                              Label("Plat 1", 742, 397)])
+    roads = match_roads(page, [("ASHFKY", "1")], {"ASHFKY": "Ashford International ASHF"}, "Ashford International",
+                        tiplocs=["ASHFKY"])
+    assert roads[("ASHFKY", "1")].label == "Plat 1" and roads[("ASHFKY", "1")].track is tracks[1]
+
+
+def test_newhaven_marine_and_st_leonards_railway_engineering_have_rows(tmp_path, monkeypatch):
+    """Newhaven Marine (Old Stn): the siding through the old Marine platform ('Marine Plat OOU', Sussex 73) where ECS
+    from Newhaven Harbour reverse; St. Leonards Rly Eng Ltd: the Railway Engineering inspection shed (Kent 48)."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    assert map_label("NEWHVNM", "Newhaven Marine (Old Stn)") == "Marine Plat OOU"
+    assert map_label("STLNDEM", "St. Leonards Rly Eng Ltd") == "Railway Engineering"
+
+
+def test_of_several_pages_writing_a_rows_label_the_one_naming_the_place_is_its_page(tmp_path, monkeypatch):
+    """Coldham Lane Down Goods Lo (CLDHDGL): its row's label DOWN GOODS LOOP is written on many pages; the page that
+    also writes Coldham Lane ('Coldhams Lane', the Cambridge Sidings page) is its page, whichever comes first."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.engine import choose_pages
+    lines = [Track("running", [(40.0, 130.0), (800.0, 130.0)]), Track("running", [(40.0, 176.0), (800.0, 176.0)]),
+             Track("running", [(90.0, 85.0), (480.0, 85.0)]), Track("running", [(40.0, 300.0), (800.0, 300.0)])]
+    elsewhere = MapPage(28, 842, 595, "", lines, [Label("DOWN GOODS LOOP", 327, 94, 4.4), Label("Ely", 400, 30, 8)])
+    cambridge = MapPage(47, 842, 595, "", lines, [Label("DOWN GOODS LOOP", 327, 94, 4.4),
+                                                  Label("Coldhams Lane Jn", 528, 198, 4.4)])
+    picks = choose_pages({"Anglia": [elsewhere, cambridge]}, "Coldham Lane Down Goods Lo", [("CLDHDGL", "")],
+                         {"CLDHDGL": "Coldham Lane Down Goods Lo"}, ["CLDHDGL"], {})
+    assert picks[0].page.index == 47 and picks[0].found == frozenset({("CLDHDGL", "")})
+    assert all(c.page.index != 28 for c in picks)
+
+
+def test_a_junction_with_no_platform_is_at_its_name_not_a_nearby_stations_platforms():
+    """Highbury Vale Jn (Kent 73): trains reverse there from Finsbury Park. A junction has no platforms; the
+    platforms near its name are another station's (Plat 2, 7, 8), so it is placed by its name on the nearest line."""
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("running", [(391.0, 158.0), (424.0, 158.0)]), Track("running", [(60.0, 201.0), (800.0, 201.0)]),
+              Track("running", [(60.0, 245.0), (800.0, 245.0)]), Track("running", [(60.0, 254.0), (800.0, 254.0)])]
+    labels = [Label("Highbury Vale Jn", 425, 140, 6), Label("Plat 8", 365, 198), Label("Plat 7", 365, 248),
+              Label("Plat 2", 365, 257)]
+    page = MapPage(79, 842, 595, "", tracks, labels)
+    roads = match_roads(page, [("HGHIBVJ", "")], {"HGHIBVJ": "Highbury Vale Jn"}, "Highbury Vale Jn",
+                        tiplocs=["HGHIBVJ"])
+    assert roads[("HGHIBVJ", "")].track is tracks[0]
+
+
+def test_a_dotted_line_drawn_as_one_shape_of_small_dots_is_a_siding():
+    """The WCML book draws sidings (Bedford's Jowett Sidings, Willesden's carriage sidings) as one filled shape made
+    of small square dots in a row: the line through them. Longer bars (its dashed crossovers and goods lines),
+    letters, or dots turning sharply are not."""
+    from rstools.trackmap.pdfmap import _dash_bars
+
+    def dot(x, y, d=1.5):
+        return [(x, y), (x + d, y), (x + d, y + d), (x, y + d), (x, y)]
+    row = [dot(100 + 2.7 * i, 200) for i in range(10)]
+    line = _dash_bars(row + [[(130.0, 200.0)]])                  # (an empty sub-path between dots is passed over)
+    assert line is not None and len(line) == 10
+    assert abs(min(x for x, _y in line) - 100.75) < 0.3 and abs(max(x for x, _y in line) - 125.05) < 0.3
+    assert _dash_bars([dot(100 + 9 * i, 200, 6) for i in range(5)]) is None            # dashes, not dots
+    assert _dash_bars(row[:2]) is None                                                    # too few
+    bent = [dot(100 + 2.7 * i, 200) for i in range(5)] + [dot(110.8 - 2.7 * i, 202.5) for i in range(5)]
+    assert _dash_bars(bent) is None                                                       # doubling back
+
+
+def test_a_roads_name_written_a_word_a_line_is_one_label():
+    """'Run' / 'Round' / 'Siding' (Bedford St Johns, LNW book), 'Cripple' / 'Siding', 'Wandsworth' / 'Road': one
+    label. Words side by side, or another size, are left as they are."""
+    from rstools.trackmap.pdfmap import _stacked_roads
+    labels = [{"text": "Run", "x": 764.7, "y": 149.6, "size": 3.8}, {"text": "Round", "x": 764.7, "y": 156.7,
+                                                                      "size": 4.1},
+              {"text": "Siding", "x": 764.7, "y": 164.4, "size": 4.1}, {"text": "Up", "x": 600, "y": 150, "size": 4},
+              {"text": "Road", "x": 640, "y": 150, "size": 4}, {"text": "HEADING", "x": 300, "y": 90, "size": 9},
+              {"text": "Loop", "x": 300, "y": 99, "size": 4}]
+    got = sorted(lb["text"] for lb in _stacked_roads(labels))
+    assert got == ["HEADING", "Loop", "Road", "Run Round Siding", "Up"]
+
+
+def test_a_location_whose_rows_label_has_no_track_beside_it_is_marked_at_the_label(tmp_path, monkeypatch):
+    """Bedford Jowett Run Round: its row's label 'Run Round Siding' is on the LNW book's Bedford page, but the line
+    it names is drawn in a way the page's reading leaves out: a marker at the label (counted like a depot's
+    units), rather than nothing. A label with no row, or a platform, is not marked."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    from rstools.trackmap.scene import match_roads
+    assert map_label("BEDFJRR", "Bedford Jowett Run Round") == "Run Round Siding"
+    assert map_label("BEDFDJS", "Bedford Jowett Sdgs") == "Jowett Sidings"
+    page = MapPage(72, 842, 595, "", [Track("running", [(40.0, 400.0), (800.0, 400.0)])],
+                   [Label("Bedford St. Johns", 700, 50, 8), Label("Run Round Siding", 764.7, 156.9, 4.1),
+                    Label("Other Siding", 300, 150, 4.1)])
+    roads = match_roads(page, [("BEDFJRR", ""), ("OTHRSDG", "")],
+                        {"BEDFJRR": "Bedford Jowett Run Round", "OTHRSDG": "Bedford Other Siding"}, "Bedford",
+                        tiplocs=["BEDFJRR", "OTHRSDG"])
+    assert set(roads) == {("BEDFJRR", "")}
+    assert roads[("BEDFJRR", "")].depot and roads[("BEDFJRR", "")].pts == [(764.7, 156.9)]
+
+
+def test_a_short_band_piece_in_the_wessex_books_colours_is_part_of_a_curve():
+    """Portsmouth Harbour's platform 5 curves on to its main line in short blue filled pieces (Wessex 52): each a
+    piece of the line, as its two farthest points. Longer bands, thick shapes, or other colours are not."""
+    from rstools.trackmap.pdfmap import _band_piece
+    piece = [(286.0, 535.0), (290.0, 535.0), (290.0, 536.0), (286.0, 536.0)]
+    got = _band_piece((0, 120, 190), piece)
+    assert got is not None and {tuple(p) for p in got} in ({(286.0, 535.0), (290.0, 536.0)},
+                                                             {(286.0, 536.0), (290.0, 535.0)})
+    assert _band_piece((118, 118, 118), piece) is not None
+    assert _band_piece((255, 0, 0), piece) is None                                       # not a band colour
+    assert _band_piece((0, 120, 190), [(0.0, 0.0), (40.0, 0.0), (40.0, 1.0), (0.0, 1.0)]) is None    # a band
+    assert _band_piece((0, 120, 190), [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)]) is None      # a block

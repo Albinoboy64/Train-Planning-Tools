@@ -1,7 +1,7 @@
 XML location,Map label,Notes
 STRHSH,UP SIDINGS,Streatham Hill Shed: roads S1-S8 are the Up Sidings NO. 1 to NO. 8 (Sussex 85)
 STRHDS,DOWN SIDINGS,Streatham Hill Down Siding: the Down Sidings NO. 1 to NO. 5 (Sussex 85)
-STRHUSW,UP SIDING WEST,Streatham Hill Up Siding W: NO. 1 SIDING and NO. 2 SIDING (Sussex 85)
+STRHUSW,NO. # SIDING,"Streatham Hill Up Siding W: NO. 1 SIDING and NO. 2 SIDING, each by its own label (Sussex 85)"
 STRHUSE,UP SIDING EAST,Streatham Hill Up Siding E (Sussex 85)
 LTLHSHD,NO. # SHED ROAD,Littlehampton Shed: the CARRIAGE SHED roads (Sussex 80)
 LTLHOSH,NO. # UP SIDING,Littlehampton Outside Shed: No. 3 and No. 4 UP SIDING below the shed (Sussex 80)
@@ -46,3 +46,11 @@ VICTCS,NO.# SIDING @ London Victoria,"Victoria C.H.S.: the London Victoria carri
 BEDFDNS,EMU Stabling Siding,"Bedford North Sidings: the one 8-car siding off the north end of platform 1 (points 931A/931B), the EMU Stabling Siding beside Bromham Road (EM book)"
 STALBCS,Centre Siding,"St. Albans Centre Sidings: the Centre Siding the St Albans page draws north of the station, by Sandridge Road (EM book)"
 LTCEMUS,EMU Sidings,"Letchworth C.S.D: the Letchworth EMU Sidings, reached from the Reception Road (LNE book)"
+STWTBS,BERTHING SIDING No. #,"Stewarts Lane Berthing Sidings S1 and S2: BERTHING SIDING No. 1 and No. 2, beside the Down Stewarts Lane line by Stewarts Lane depot (Kent 3)"
+BCKNMJC,Plat 1,"Beckenham Junction (C), no platform in the XML: Southern's trains from Crystal Palace terminate in the platform 1 bay (Up Bay) (Sussex 87, Kent 5)"
+ASHFKY,@ Ashford International,"Ashford International ASHF: Ashford International's platforms (the CRS code ASHF after the name kept it from being found) (Kent 33)"
+NEWHVNM,Marine Plat OOU,"Newhaven Marine (Old Stn): the Newhaven Marine Siding through the old Marine platform (out of use), where ECS from Newhaven Harbour reverse (Sussex 73)"
+STLNDEM,Railway Engineering,"St. Leonards Rly Eng Ltd: the St Leonards Railway Engineering Inspection Shed beside West Marina Carriage Depot (Kent 48)"
+CLDHDGL,DOWN GOODS LOOP,"Coldham Lane Down Goods Loop: the Down Goods Loop on the down side just short of Coldhams Lane Jn, Cambridge (Anglia book, Cambridge Sidings page)"
+BEDFDJS,Jowett Sidings,"Bedford Jowett Sidings: the dotted Jowett Sidings off the Up & Down Bletchley south of Bedford Midland (LNW (WCML) book, Bedford page)"
+BEDFJRR,Run Round Siding,"Bedford Jowett Run Round: the Run Round Siding at Bedford St Johns on the Bletchley line the Jowett Sidings are reached by (LNW (WCML) book, Bedford page)"

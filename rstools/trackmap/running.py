@@ -44,6 +44,7 @@ PATHS_KEPT = 5000                   # ways along the tracks remembered per page
 MAX_TURN = 110.0                    # degrees: a train never turns more than this at a node (no reversing at points)
 LINE_REACH = 12.0                   # a line's name ('UP FAST') is written at most this far from its track
 OTHER_LINE = 4.0                    # the cost of running on a line named otherwise than the one the train is booked on
+CONNECT_SIZE = 5.5                  # ... or, where that pairs none, this many times a larger letter's height
 CONNECT = 40.0                      # a strip's line ends this near a connector letter ('A') carry on at its pair
 CROSS_GAP = 40.0                    # a line drawn broken where it crosses others: carried on at most this far
 CROSS_STEP = 8.0                    # ... stopping at most this short of each line it crosses, and of the line it meets
@@ -134,6 +135,13 @@ class TrackGraph:
             self._edge(tip, self._split(k, meet), -1)   # a line broken where it crosses others, joined across them
         for i, j in _facing(self.nodes, self.adj, self.edges, set(_line_ends(page, self)), page.labels):
             self._edge(i, j, -1)                     # ... or broken straight across them, or through a tunnel
+        for p, q in _broken_mains(lines, self.kinds):
+            na = self._ids.get((round(p[0] * 2), round(p[1] * 2)))
+            nb = self._ids.get((round(q[0] * 2), round(q[1] * 2)))
+            if na is not None and nb is not None and all(n != nb for n, _w in self.adj[na]):
+                self._edge(na, nb, -1)               # ... or a main line broken where several others cross it
+        for na, nb in _close_ends(self.nodes, self.adj):
+            self._edge(na, nb, -1)                   # ... or any line broken for a few points (a symbol on it)
         self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
         self._pair: Dict[Tuple[int, int], int] = {}
         for k, (i, j) in enumerate(self.edges):     # a line drawn twice over (a band and the line on it): the
@@ -514,6 +522,103 @@ def _facing(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], 
     return out
 
 
+MAIN_LINE = 100.0                    # a straight running line this long, broken where lines cross it, carries on
+MAIN_GAP = 130.0                     # ... across at most this gap
+MAIN_SIDE = 1.5                      # ... to the next on one straight line (this far off it at most)
+MAIN_CROSSED = 3                     # ... with this many drawn lines crossing the gap
+SHORT_LINE = 40.0                    # two straight running lines this long facing across a short gap carry on
+SHORT_GAP = 20.0                     # ... across at most this, with nothing crossing (a line drawn broken under a
+SHORT_SIDE = 2.5                     # ... bridge, or by a signal or a label on it), this far off one line at most
+
+
+def _broken_mains(lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> List[Tuple[Point, Point]]:
+    """Two long straight running lines facing each other on one straight line across a gap of at most MAIN_GAP
+    that three or more drawn lines cross: one main line drawn broken where others pass over it (Streatham's Up
+    Brighton Slow under the spurs and the Portsmouth lines, Sussex 6; the Fratton lines, Wessex 51; lines drawn
+    dashed through a tunnel, LNW). Joined whether or not something touches the ends (Sussex 6: the green symbols
+    of a crossing drawn on them). Each end once, to the nearest."""
+    mains = []
+    for li, pts in enumerate(lines):
+        if kinds[li] != "running" or len(pts) < 2:
+            continue
+        size = _length(pts)
+        span = math.dist(pts[0], pts[-1])
+        if size >= SHORT_LINE and size - span <= max(1.0, 0.005 * size):
+            for e, other in ((pts[0], pts[-1]), (pts[-1], pts[0])):
+                mains.append((e, ((e[0] - other[0]) / span, (e[1] - other[1]) / span), li, size))
+    found: List[Tuple[float, Point, Point]] = []
+    for n, (p, hp, la, sa) in enumerate(mains):
+        for q, hq, lb, sb in mains[n + 1:]:
+            gap = math.dist(p, q)
+            if la == lb or not 3.0 < gap <= MAIN_GAP or hp[0] * hq[0] + hp[1] * hq[1] > -0.999:
+                continue
+            short = gap <= SHORT_GAP
+            if not short and min(sa, sb) < MAIN_LINE:
+                continue
+            ahead = (q[0] - p[0]) * hp[0] + (q[1] - p[1]) * hp[1]
+            side = abs((q[0] - p[0]) * hp[1] - (q[1] - p[1]) * hp[0])
+            if side > (SHORT_SIDE if short else MAIN_SIDE) or ahead <= 0:
+                continue                             # not ahead of it on one straight line
+            if short:
+                found.append((gap, p, q))
+                continue
+            crossed = sum(1 for li, pts in enumerate(lines) if li not in (la, lb)
+                          and any(_meet(p, q, c, d) is not None for c, d in zip(pts, pts[1:])))
+            if crossed >= MAIN_CROSSED:
+                found.append((gap, p, q))
+    out: List[Tuple[Point, Point]] = []
+    used: set = set()
+    for _gap, p, q in sorted(found):
+        if p not in used and q not in used:
+            used |= {p, q}
+            out.append((p, q))
+    return out
+
+
+CLOSE_GAP = 12.0                     # two loose line ends facing each other this near (each by its last stretch)
+CLOSE_SIDE = 2.5                     # ... and this far off one line at most are one line broken by a symbol
+CLOSE_BENT = 8.0                     # ... or, this near, meeting at up to 45 degrees (a curve and a straight)
+
+
+def _close_ends(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]]) -> List[Tuple[int, int]]:
+    """Two loose ends of the drawn tracks facing each other on one line across at most CLOSE_GAP: a line broken by
+    an arrowhead, a signal, a boundary or the points drawn on it, curved or straight (the Down Epsom line on Wessex
+    78). Each end once, to the nearest."""
+    loose = [i for i, a in enumerate(adj) if len(a) == 1]
+    heads: Dict[int, Tuple[float, float]] = {}
+    for i in loose:
+        (px, py), (qx, qy) = nodes[i], nodes[adj[i][0][0]]
+        size = math.hypot(px - qx, py - qy) or 1.0
+        heads[i] = ((px - qx) / size, (py - qy) / size)
+    cells: Dict[Tuple[int, int], List[int]] = {}
+    for i in loose:
+        cells.setdefault((int(nodes[i][0] // CLOSE_GAP), int(nodes[i][1] // CLOSE_GAP)), []).append(i)
+    found: List[Tuple[float, int, int]] = []
+    for a in loose:
+        cx, cy = int(nodes[a][0] // CLOSE_GAP), int(nodes[a][1] // CLOSE_GAP)
+        for b in (b for dx in (-1, 0, 1) for dy in (-1, 0, 1) for b in cells.get((cx + dx, cy + dy), ())):
+            if b <= a:
+                continue
+            pa, pb = nodes[a], nodes[b]
+            gap = math.dist(pa, pb)
+            ha, hb = heads[a], heads[b]
+            if not 1.0 < gap <= CLOSE_GAP or (pb[0] - pa[0]) * ha[0] + (pb[1] - pa[1]) * ha[1] <= 0:
+                continue
+            facing = -(ha[0] * hb[0] + ha[1] * hb[1])
+            side = abs((pb[0] - pa[0]) * ha[1] - (pb[1] - pa[1]) * ha[0])
+            straight = facing >= 0.985 and side <= CLOSE_SIDE
+            bent = gap <= CLOSE_BENT and facing >= 0.7 and side <= 0.6 * gap      # (a curve meeting a straight)
+            if straight or bent:
+                found.append((gap, a, b))
+    out: List[Tuple[int, int]] = []
+    used: set = set()
+    for _gap, a, b in sorted(found):
+        if a not in used and b not in used:
+            used |= {a, b}
+            out.append((a, b))
+    return out
+
+
 def _meet(p: Point, q: Point, c: Point, d: Point) -> Optional[Tuple[float, Point]]:
     """Where segment p-q crosses c-d: (the fraction along p-q, the point), None when they do not cross."""
     rx, ry, sx, sy = q[0] - p[0], q[1] - p[1], d[0] - c[0], d[1] - c[1]
@@ -534,21 +639,27 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
     the two, as many at both, paired in their order across the lines (counted the same way round for the way the
     lines run on)."""
     letters: Dict[str, List[Point]] = {}
+    reach: Dict[Point, float] = {}
     for lb in page.labels:
         text = lb.text.strip()
         if len(text) == 1 and text.isalpha() and text.isupper() and lb.size >= 7:
             letters.setdefault(text, []).append((lb.x, lb.y))
+            reach[(lb.x, lb.y)] = max(CONNECT, CONNECT_SIZE * lb.size)    # (a large circled letter: further)
     loose = [i for i, a in enumerate(adj) if len(a) == 1]
     out: List[Tuple[int, int]] = []
+    used: set = set()                               # (an end goes with one letter only)
     for spots in letters.values():
         if len(spots) != 2:
             continue
-        sides = []
-        for spot in spots:
-            ends = [i for i in loose if math.dist(nodes[i], spot) <= CONNECT]
-            sides.append(ends)
-        if not sides[0] or len(sides[0]) != len(sides[1]):
+        sides: List[List[int]] = []
+        for far in (False, True):                   # within CONNECT of each; for a larger letter, further when
+            got = [[i for i in loose if i not in used and         # that pairs more of the lines
+                    math.dist(nodes[i], spot) <= (reach[spot] if far else CONNECT)] for spot in spots]
+            if got[0] and len(got[0]) == len(got[1]) and len(got[0]) > len(sides[0] if sides else []):
+                sides = got
+        if not sides:
             continue
+        used.update(sides[0] + sides[1])
 
         def across(i: int, inward: bool) -> float:
             """Where end i is across the lines, measured to the left of the way a train runs on through it."""

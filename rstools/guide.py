@@ -1127,8 +1127,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'siding lengths, and the Attune XML. The app tells a TPR from a track diagram by itself. Books '
              'read: the colour-coded books such as Sussex and Kent, the Wessex book (its lines drawn as thin '
              'filled bands, its bays in red), the strip-diagram books such as East '
-             'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed), and the WCML '
-             '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks). Only what is needed'
+             'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed, or as fine red '
+             "dotted lines, one road each, as Letchworth's EMU Sidings), and the WCML "
+             '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks, sidings dotted). A '
+             'name written a word a line (Run / Round / Siding) is read as one. Only what is needed'
              ' is kept in the data folder: the track layout of each map (a few hundred KB) and the platform '
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
@@ -1294,21 +1296,41 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "road numbers; a # in the label stands for the road's number (NO. # ROAD is NO. 3 ROAD for road "
              'S3). A row for one road of a location - the TIPLOC and the road, REIGATE DPL - names just that '
              "road; given a platform (Plat 2) it is drawn on that platform (Reigate's Down Passenger Loop is "
-             'platform 2). A label followed by @ and a station (Up Goods Loop @ Southampton Central) also '
+             'platform 2); a location the XML gives no platform at may be given one the same way (Beckenham '
+             "Junction (C): Southern's trains from Crystal Palace use the platform 1 bay). A label followed by @ "
+             'and a station (Up Goods Loop @ Southampton Central) also '
              'puts the location at that station, for a town with several stations where its name cannot say '
-             'which. A siding the map draws without a name may be named by the signal standing on it (Dorking '
+             'which; @ and the station alone makes it that station, on its own platforms (Ashford '
+             'International ASHF). A siding the map draws without a name may be named by the signal '
+             'standing on it (Dorking '
              "Down Siding is the siding under signal CBK27). The app has its own list of GTR sidings checked "
              'against the maps (Streatham Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, '
              "Horsham (its Thameslink Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards "
              'Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, '
              'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
-             'Pugshole)); a row of your '
+             'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2), Beckenham Junction, Ashford '
+             'International, Newhaven Marine, St Leonards (Railway Engineering), Coldham Lane (its Down Goods '
+             "Loop), Bedford (Jowett Sidings and its Run Round, on the WCML book's Bedford page)). Where a "
+             "row's label is on the page but no track the page reads is beside it, the location is marked "
+             "there, counted like a depot's units; a row of your "
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
-             "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads."),
+             "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads. Two "
+             "places' roads drawn as one line, named at its two ends, each take their own end of it (Streatham "
+             "Hill's Up Siding West NO. 2 SIDING and the Up Sidings' NO.1)."),
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
              'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
              'then click the track (Esc cancels). It is kept for that page of that map, in the data folder; '
              'right-click a train on it to Forget the track picked.'),
+            ('Where the XML gives no platform at a station the map draws two or more platforms for (West '
+             'Worthing, Polegate, Newhaven Harbour), the unit is drawn on the platform of the line its train runs '
+             "in on - the one the drawn track joins to the train's station before it and on to the next (or to "
+             'the edge of the page towards them), the shortest way of equals, so a train stays on its own line. '
+             'Empty stock in from a siding goes by the train it leaves as. Where neither tells, it is not '
+             'guessed. A junction (Highbury Vale Jn) is drawn by its name, on the nearest line.'),
+            ('A place no map draws (a junction trains reverse at, such as Stewarts Lane Jn) is shown on a page of '
+             "the places its trains call at either side: a marker, counted like a depot's units, halfway "
+             'between the two where the page draws both, else on the track by the pointer to it (To Stewarts '
+             'Lane Depot) or at the line leaving the page towards it.'),
             ('Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a '
              'badge on the depot shows how many units are there at the time shown.'),
             ('Coverage report lists every place units stand at between trains on the day, with the page that '
@@ -1317,7 +1339,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "beside the map. It is saved as a workbook in the output folder. A book's overview map or index "
              "page is never taken for the page of a place, and another station's page is named for a siding "
              "only by a label with its whole name (never by Down or Siding alone, nor another place's "
-             'Distribution Centre).'),
+             'Distribution Centre). A place no page names at all is found on the page that writes the label '
+             'its Map names row gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and No. 2) - of '
+             'several such pages, the one also naming the place (Coldham Lane Down Goods Loop).'),
         ]),
     ]),
 ]

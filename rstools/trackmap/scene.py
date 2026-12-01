@@ -360,6 +360,9 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
     if own and not plat:                            # the station with no platform given (Uckfield): only where that
         if anchor is None:                          # is clear - its one platform, or its name where none is drawn
             return None
+        from .route import is_junction
+        if is_junction(loc_name):                   # a junction has no platforms (those near are a station's):
+            return next((lb for lb in labels if (lb.x, lb.y) == anchor), None)     # its name (Highbury Vale Jn)
         mine = own_platforms(labels, anchor)
         if len(mine) == 1:
             return next(iter(mine.values()))
@@ -557,13 +560,34 @@ def sidings_of(page: MapPage, lb: Label, tracks: Sequence[Track], loc_name: str 
     others = [o for o in page.labels if o is not lb and _ROAD_NAME.search(o.text) and set(_words(o.text)) - mine
               and not _PLAT.match(o.text.strip()) and not _ROAD_NO.match(o.text.strip())
               and label_line(o.text) == ("", "")]      # ('DOWN LOOP' names a running line, not these roads)
-    keep = []
+    keep, left = [], []
     for t in group:
         d_own = _nearest(t.pts, here)[0]
         if not any(_nearest(t.pts, (o.x, o.y))[0] < min(NEAR, d_own) for o in others):
             keep.append(t)
+        else:
+            left.append(t)
     if not keep:
         return Sidings([], {})
+    roads, numbers = _across(page, keep)
+    if numbers and left:                            # a road left out as another siding's that the map numbers as
+        extra = _numbered_next(page, roads, numbers, left, others)     # this one's missing next road: this one's
+        if extra:                                   # too (Streatham Hill's Up Sidings NO.1 is also the line of
+            roads, numbers = _across(page, keep + extra)               # Up Siding West's NO. 2 SIDING)
+    if not numbers and len(roads) > 1:              # road 1 nearest the running line (else the label)
+        running = [t for t in tracks if t.kind == "running"]
+
+        def gap(t: Track) -> float:
+            c = _centre(t)
+            return min((_nearest(r.pts, c)[0] for r in running), default=_nearest(t.pts, here)[0])
+        if gap(roads[-1]) < gap(roads[0]) or (gap(roads[-1]) == gap(roads[0]) and
+                                              _nearest(roads[-1].pts, here)[0] < _nearest(roads[0].pts, here)[0]):
+            roads.reverse()
+    return Sidings(roads, numbers)
+
+
+def _across(page: MapPage, keep: Sequence[Track]) -> Tuple[List[Track], Dict[int, int]]:
+    """Sidings' roads in order across (one road drawn in pieces: its longest piece), and the map's numbers on them."""
     dx, dy = _direction(max(keep, key=lambda t: t.length))
     nx, ny = -dy, dx
     across = sorted(keep, key=lambda t: _centre(t)[0] * nx + _centre(t)[1] * ny)
@@ -575,17 +599,29 @@ def sidings_of(page: MapPage, lb: Label, tracks: Sequence[Track], loc_name: str 
                 roads[-1] = t
             continue
         roads.append(t)
-    numbers = _map_numbers(page, roads)
-    if not numbers and len(roads) > 1:              # road 1 nearest the running line (else the label)
-        running = [t for t in tracks if t.kind == "running"]
+    return roads, _map_numbers(page, roads)
 
-        def gap(t: Track) -> float:
-            c = _centre(t)
-            return min((_nearest(r.pts, c)[0] for r in running), default=_nearest(t.pts, here)[0])
-        if gap(roads[-1]) < gap(roads[0]) or (gap(roads[-1]) == gap(roads[0]) and
-                                              _nearest(roads[-1].pts, here)[0] < _nearest(roads[0].pts, here)[0]):
-            roads.reverse()
-    return Sidings(roads, numbers)
+
+def _numbered_next(page: MapPage, roads: Sequence[Track], numbers: Dict[int, int], left: Sequence[Track],
+                   others: Sequence[Label]) -> List[Track]:
+    """Of the tracks `left` out as another siding's, those the map writes a road number on ('NO.1 12 CARS', not a
+    siding's own name) that the numbered roads lack, next to one of them in number: their roads too."""
+    out: List[Track] = []
+    for lb in page.labels:
+        m = _ROAD_NO.match(lb.text.strip())
+        if not m or lb in others:
+            continue
+        n = int(m.group(1) or m.group(2))
+        if n in numbers or (n - 1 not in numbers and n + 1 not in numbers):
+            continue
+        here = (lb.x, lb.y)
+        gaps = sorted((_nearest(t.pts, here)[0], i) for i, t in enumerate(list(roads) + list(left)))
+        if not gaps or gaps[0][0] > 10 or (len(gaps) > 1 and gaps[1][0] < 1.6 * gaps[0][0] + 1):
+            continue
+        i = gaps[0][1] - len(roads)
+        if i >= 0 and left[i] not in out:
+            out.append(left[i])
+    return out
 
 
 def _map_numbers(page: MapPage, roads: Sequence[Track]) -> Dict[int, int]:
@@ -624,13 +660,14 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     """The drawn track of each (location, platform) key that the page names. A depot (`depots`: TIPLOC -> the depot
     it is part of) is one spot - its label, else the place's name - where only the number of units is shown. Each
     track is one road: two roads or sidings, or two platforms along the same stretch of it, never share one (the
-    platforms first, then the label nearest its track; the other takes its next nearest). A numbered road of
+    platforms first, then the label nearest its track; the other takes its next nearest) - but two locations' roads
+    labelled far apart along one line each take their own stretch of it (Streatham Hill). A numbered road of
     sidings the map names without their numbers ('Streatham Hill Sidings' road 3, 'CARRIAGE SIDINGS') is that road
     of them - by the map's road numbers, else counted across from the running line - whatever other roads are in
     use, so it is always drawn on the same track (`used`: every platform or road the XML gives at each location).
     A road whose track was picked by hand on this page of `map_name` is on that track, and a location the Map names
     list names is found by the map's label given there (rstools.trackmap.mapnames)."""
-    from .mapnames import hand_matches, map_label, road_platform
+    from .mapnames import hand_matches, map_label, map_place, road_platform
     hand = hand_matches(map_name, page.index) if map_name else {}
     depots = depots or {}
     used = used or {}
@@ -656,8 +693,10 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
                 out[key] = Road(key, group, [where], depot=True)
             continue
         on = road_platform(key[0], name, key[1])       # a road the list puts on a platform ('REIGATE DPL': 2)
-        lb = label_for((key[0], on) if on else key, name, place, page.labels, anchor,
-                       alias="" if on else map_label(key[0], name, key[1]), tracks=tracks)
+        alias = "" if on else map_label(key[0], name, key[1])
+        station = "" if alias else map_place(key[0], name)     # a row of '@ station' alone: that station's own
+        lb = label_for((key[0], on) if on else key, station or name, place, page.labels, anchor,   # platforms
+                       alias=alias, tracks=tracks)                                  # ('Ashford International ASHF')
         if lb is None:
             continue
         number = road_number(key[1]) if lb not in plat_labels else None
@@ -677,7 +716,9 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             lined = [n for n in near if n[0] <= ON_LINE and n[2].kind == "running"]   # named on its own line
             near = lined + fan + [n for n in near if n not in fan and n not in lined]   # (Depot Exit Road) first
         if not near:
-            continue
+            if alias and not is_plat and set(_words(alias)) <= set(_words(lb.text)):
+                out[key] = Road(key, lb.text, [(lb.x, lb.y)], depot=True)   # its row's label, with no track the
+            continue                                # page reads beside it: a marker there (Bedford's Run Round)
         partner = next((o for o in plat_labels if o is not lb and abs(o.x - lb.x) < 35 and abs(o.y - lb.y) < 8),
                        None) if is_plat else None
         if partner is not None:                     # two platforms named in one island: the upper label is the
@@ -745,6 +786,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
                     and not any(o.track is n[2] for o in taken)]
             road.spares = [_orient(t, lines, (lb.x, lb.y))[0] for t in free]
     _share([r for r in out.values() if r.platform])
+    _share_sidings(list(out.values()))
     _ends_of_sidings(list(out.values()))
     _find_buffers([r for r in out.values() if r.platform], lines)
     return out
@@ -811,6 +853,25 @@ def _share(plats: Sequence[Road]) -> None:
 
 
 _LINE = re.compile(r"\b(?:loop|line|main|fast|slow|branch)\b", re.I)
+SHARE_GAP = 60.0                    # two locations' roads labelled this far apart along one drawn line share it
+
+
+def _share_sidings(roads: Sequence[Road]) -> None:
+    """Two locations' roads on one drawn line, labelled far apart along it (Streatham Hill's Up Siding W S2 is the
+    NO. 2 SIDING head shunt, Up Sidings NO.1 the same line on past the fan's ladder; both are used at once): each
+    its own side of the point halfway between their labels."""
+    for i, a in enumerate(roads):
+        for b in roads[i + 1:]:
+            if a.track is not b.track or a.platform or b.platform or a.key[0] == b.key[0] or a.track is None:
+                continue
+            b_at = _measured(a, b, b.label_at)
+            if abs(a.label_at - b_at) < SHARE_GAP:
+                continue
+            mid = (a.label_at + b_at) / 2
+            for r, r_at, o_at, cut in ((a, a.label_at, b_at, mid),
+                                       (b, b.label_at, _measured(b, a, a.label_at), _measured(b, a, mid))):
+                lo, hi = r.extent if r.extent != (0.0, 0.0) else (0.0, _length(r.pts))
+                r.extent = (lo, min(hi, cut)) if r_at < o_at else (max(lo, cut), hi)
 
 
 def _clash(a: Road, b: Road) -> bool:
@@ -820,6 +881,10 @@ def _clash(a: Road, b: Road) -> bool:
         road = b if a.platform else a               # never a siding's ('Nene C.S', 'Reception')
         return not _LINE.search(road.label)
     if not a.platform:
+        if a.key[0] != b.key[0] and abs(a.label_at - _measured(a, b, b.label_at)) >= SHARE_GAP:
+            return False                            # two locations' roads along one line (Streatham Hill)
+        if a.key[0] == b.key[0] and not re.search(r"\d", a.key[1] + b.key[1]):
+            return False                            # one siding given with no road and as 'SDG' (Epsom Down Siding)
         return not (a.key[0] == b.key[0] and _half(a.key[1]) and _half(b.key[1]) and _half(a.key[1]) != _half(b.key[1])
                     and a.key[1][:-1] == b.key[1][:-1])       # the two ends of one siding (1N, 1S)
     if a.key[0] == b.key[0] and _base_plat(a.key[1]) == _base_plat(b.key[1]):

@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 9                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 14                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -46,7 +46,13 @@ FORMAT = 9                           # how kept maps are read: older ones are re
                                      # left out, bands carrying on a drawn line kept (Havant), a line's last
                                      # short stroke carrying it on (Victoria); 9: a straight band drawn as
                                      # two triangles read as its line (Streatham), the EM book's black dash-dot
-                                     # lines read as running lines)
+                                     # lines read as running lines; 10: fine red dotted sidings, one road
+                                     # each (Letchworth EMU Sidings); 11: shorter red roads with a road's
+                                     # name along them (Stewarts Lane's berthing sidings); 12: an island's
+                                     # platform labels run together or staggered ('P 1P 2') split, each at
+                                     # its own height; 13: the WCML book's dotted sidings, a road's name
+                                     # written a word a line made one label; 14: the Wessex book's curves
+                                     # drawn in short band pieces joined on to their lines)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -253,6 +259,64 @@ def _thin_lines(objects) -> int:
     return n
 
 
+DASH_BARS = 3                            # a dotted line drawn as one shape: at least this many dots
+DASH_BAR = (0.4, 2.4)                    # ... each this big across (longer bars are the book's dashed crossovers and
+DASH_THICK = 1.3                         # ... goods lines, read as before), at most this thick
+DASH_STEP = 4.5                          # ... each at most this far from the next
+DASH_LINE = 20.0                         # ... and all of them this long or more
+
+
+def _dash_bars(parts: List[List[Point]]) -> Optional[List[Point]]:
+    """A dotted line drawn as one filled shape made of small dots (each a sub-path) in a row (the WCML book's
+    sidings: Bedford's Jowett Sidings): the line through the dots' centres, in order; None when the parts are not
+    such dots (letters, symbols, a hatched box, the dashed crossovers and goods lines)."""
+    dots: List[Point] = []
+    for part in parts:
+        if len(part) < 3:
+            continue                           # (an empty sub-path between dots)
+        size = max(math.dist(p, q) for p in part for q in part)
+        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(part, part[1:] + part[:1]))) / 2
+        if not DASH_BAR[0] <= size <= DASH_BAR[1] or area / size > DASH_THICK:
+            return None
+        dots.append((sum(p[0] for p in part) / len(part), sum(p[1] for p in part) / len(part)))
+    if len(dots) < DASH_BARS:
+        return None
+    first = max(dots, key=lambda p: math.dist(p, dots[0]))      # one end: the dot farthest from any
+    first = max(dots, key=lambda p: math.dist(p, first))
+    line, rest = [first], [p for p in dots if p is not first]
+    while rest:                                # each the nearest dot on
+        k = min(range(len(rest)), key=lambda i: math.dist(line[-1], rest[i]))
+        if math.dist(line[-1], rest[k]) > DASH_STEP:
+            return None
+        line.append(rest.pop(k))
+    if _length(line) < DASH_LINE:
+        return None
+    steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:]) if math.dist(a, b) > 0.3]
+    for (ux, uy), (vx, vy) in zip(steps, steps[1:]):
+        if ux * vx + uy * vy < 0.5 * math.hypot(ux, uy) * math.hypot(vx, vy):
+            return None                        # turning sharply: not one line
+    return [(round(x, 2), round(y, 2)) for x, y in line]
+
+
+DOT_WIDTH = 0.45      # the finest red dotted sidings (the LNE book's Letchworth EMU Sidings are 0.5 pt)
+FINE_SIDING = 40.0    # and their shortest (a short dotted tick by a point machine is not a siding: Anglia)
+
+
+def _round_dots(raw, width: float) -> bool:
+    """A stroke dashed as round dots: every dash and gap as long as the line is wide (a fine dotted siding; red
+    points and crossovers are drawn solid or in longer dashes)."""
+    import ctypes
+
+    import pypdfium2.raw as R
+    n = R.FPDFPageObj_GetDashCount(raw)
+    if n <= 0 or n % 2:
+        return False
+    arr = (ctypes.c_float * n)()
+    if not R.FPDFPageObj_GetDashArray(raw, arr, n):
+        return False
+    return all(abs(v - width) <= 0.1 * width + 0.02 for v in arr)
+
+
 def _thick_kind(stroke, width: float, length: float, dashed: bool = False, dash_dot: bool = False) -> Optional[str]:
     """Track in the strip-diagram books (East Midlands, LNE, Anglia): thick strokes, coloured by track circuit or
     direction. Thick black lines are crossovers when short, the frames of the strips when long - but dashed, sidings
@@ -304,6 +368,26 @@ def _band(fill, pts: List[Point]):
     if max(r, g, bl) - min(r, g, bl) < 40:
         return ("grey", line) if 90 <= r <= 165 and thick <= 1.6 else None   # grey: grid, tunnels - or the
     return ("running", line)                                                  # Wessex book's grey lines
+
+
+BAND_PIECES = {(0, 120, 190), (118, 118, 118)}          # the Wessex book's band colours for a curve in pieces
+
+
+def _band_piece(fill, pts: List[Point]) -> Optional[List[Point]]:
+    """A short thin filled piece (1 to MIN_TRACK long, at most 2.5 thick) in a running line's band colour - the
+    Wessex book's blue (0, 120, 190) or mid grey: one piece of a curve drawn in pieces, as its two farthest points
+    (joined on to a line's end by _join_pieces); None for anything else."""
+    if len(pts) < 3 or len(pts) > 12:
+        return None
+    r, g, b = fill
+    if (r, g, b) not in BAND_PIECES:
+        return None
+    a, z = max(((p, q) for p in pts for q in pts), key=lambda pq: math.dist(*pq))
+    size = math.dist(a, z)
+    area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1]))) / 2
+    if not 1.0 <= size < MIN_TRACK or area / size > 2.5:
+        return None
+    return [a, z]
 
 
 RED_ROAD = 100.0                         # a red line at least this long and level is a road, not a set of points
@@ -424,10 +508,13 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         thin_blacks: List[List[Point]] = []    # black lines 1 to 1.8 pt wide (track on the Sussex and Kent books)
         greys: List[Tuple[float, float, float, float]] = []                   # light grey boxes (platforms?)
         dots: List[List[Point]] = []           # thin dotted black or red lines
+        bars: List[List[Point]] = []           # dotted lines drawn as one filled shape of small black dots
+        fine_dots: List[List[Point]] = []      # fine red lines of round dots: one road each, 5 pt apart (Letchworth)
         thin = 0                               # tracks drawn as thin lines in KINDS' colours
         pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
         yellow: List[List[Point]] = []         # strong-yellow strokes: bars over lines, or lines (LOW-144)
         pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
+        band_bits: List[dict] = []             # ... in the Wessex book's band colours (used on band pages)
         grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
         dashes: List[List[Point]] = []         # short strokes in a line's colour: a tunnel drawn dashed
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
@@ -450,6 +537,9 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             boxed = bool(fill) and bool(stroke) and not kind and lw.value < 1.0      # (a platform block, outlined)
             dotted = (not kind and stroke is not None and 0.8 <= lw.value < 1.8 and R.FPDFPageObj_GetDashCount(raw) > 0
                       and (max(stroke) < 70 or hue_kind(stroke) == "points"))       # the strip books' sidings
+            fine = hued and kind == "points" and DOT_WIDTH <= lw.value < 0.8 and _round_dots(raw, lw.value)
+            if fine:                           # a fine red line of round dots: a siding (Letchworth EMU Sidings)
+                kind, hued, dotted = None, False, True
             ruled = (not kind and stroke is not None and max(stroke) < 70 and 1.0 <= lw.value < 1.8 and not fill
                      and R.FPDFPageObj_GetDashCount(raw) <= 0)     # black, a little thinner (London Bridge)
             if not kind and not (stroke and lw.value >= 1.8) and not plain and not boxed and not dotted and not ruled:
@@ -457,12 +547,15 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             m = obj.get_matrix()
             pts: List[Point] = []
             curve: List[Point] = []            # a Bezier segment's two control points, then its end
+            starts: List[int] = []             # where each of its parts (sub-paths) starts in pts
             for i in range(R.FPDFPath_CountSegments(raw)):
                 seg = R.FPDFPath_GetPathSegment(raw, i)
                 x, y = ctypes.c_float(), ctypes.c_float()
                 R.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
                 px, py = m.on_point(x.value, y.value)
                 sx, sy = shown(px - left, py - bottom)
+                if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_MOVETO:
+                    starts.append(len(pts))
                 if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_BEZIERTO and pts:
                     curve.append((sx, sy))
                     if len(curve) == 3:        # drawn along the curve, not through its control points
@@ -472,8 +565,12 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 curve = []
                 pts.append((round(sx, 2), round(sy, 2)))
             length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+            if fine and length < FINE_SIDING:
+                kind, hued, dotted = "points", True, False      # a short dotted tick: red as before
             if dotted:
-                if length >= MIN_TRACK:
+                if fine:
+                    fine_dots.append(pts)
+                elif length >= MIN_TRACK:
                     dots.append(pts)
                 continue
             if ruled:
@@ -485,8 +582,17 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                     greys.append((min(xs), min(ys), max(xs), max(ys)))
                 continue
+            if plain and fill is not None and max(fill) < 70 and len(starts) >= DASH_BARS:
+                line = _dash_bars([pts[a:b] for a, b in zip(starts, starts[1:] + [len(pts)])])
+                if line is not None:           # a dotted siding drawn as one shape of small black dots (the
+                    bars.append(line)          # WCML book: Bedford's Jowett Sidings)
+                    continue
             if plain:
                 band = _band(fill, pts)
+                bit = _band_piece(fill, pts) if band is None else None    # (on a page of lines drawn as
+                if bit is not None:            # bands: a short piece of a curved band - Portsmouth Harbour's
+                    band_bits.append({"kind": "running", "pts": bit})   # platform 5 curving on to its main line)
+                    continue
                 if band is None and _grey_box(fill, pts):
                     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                     greys.append((min(xs), min(ys), max(xs), max(ys)))
@@ -567,6 +673,14 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue                   # the other rail of the same siding
                 kept.append(pts)
                 tracks.append({"kind": "siding", "pts": pts})
+            for pts in bars:                   # (a dotted siding of black dots: unless the centre of a drawn line)
+                mid = pts[len(pts) // 2]
+                if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
+                    tracks.append({"kind": "siding", "pts": pts})
+            for pts in fine_dots:              # (drawn as one line each: no other rail)
+                mid = pts[len(pts) // 2]
+                if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
+                    tracks.append({"kind": "siding", "pts": pts})
         if not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
             # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
             tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
@@ -577,6 +691,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         own_lines = sum(_length(t["pts"]) for t in tracks if t["kind"] == "running")
         band_lines = sum(_length(b["pts"]) for b in lined)
         if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines < band_lines:
+            pieces += band_bits                # its curves' pieces too (elsewhere such bits are symbols: Kent 43's
+            #                                    Kingsferry Bridge)
             same = _SameLines(tracks)          # the Wessex book: its running lines drawn as thin filled bands, blue
             edges = [t["pts"] for t in tracks if t["kind"] == "platform"]
             drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
@@ -598,7 +714,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if t["kind"] == "points" and L >= RED_ROAD and _level_share(t["pts"]) >= 0.5 and open_line:
                     t["kind"] = "running"
         else:
-            _red_roads(tracks, width)
+            _red_roads(tracks, width, labels)
             _band_links(tracks, lined, width)
         _join_pieces(tracks, pieces)
         _carry_strokes(tracks, dashes)         # a line's last short stroke (a crossover's end at Victoria)
@@ -642,6 +758,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             SHADED: left_out}
 
 
+NAMED_ROAD = 40.0                        # a shorter level red line with a road's name along it is a road too
+_ROAD_NAME = re.compile(r"\b(?:SIDINGS?|ROAD|LOOP)\b", re.I)
 RED_FRAME = 0.8                          # a red line over this share of the page's width is a frame, not a road
 BAND_END = 3.0                           # a band's end this near a drawn line's end carries that line on
 BAND_EDGE = 40.0                         # ... or this near the page's side, where the line leaves the page
@@ -669,18 +787,32 @@ def _band_links(tracks: List[dict], bands: List[dict], width: float) -> None:
                 tracks.append({"kind": "running", "pts": b["pts"]})
 
 
-def _red_roads(tracks: List[dict], width: float) -> None:
+def _named_road(pts: List[Point], labels: Sequence[dict]) -> bool:
+    """A level line with a road's name written just above it, along it: 'BERTHING SIDING No. 1' (Kent 3)."""
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    if abs(y1 - y0) > 3:
+        return False
+    lo, hi, y = min(x0, x1), max(x0, x1), (y0 + y1) / 2
+    return any(_ROAD_NAME.search(lb["text"]) and lo <= lb["x"] <= hi and -1 <= y - lb["y"] <= lb["size"] + 3
+               for lb in labels)
+
+
+def _red_roads(tracks: List[dict], width: float, labels: Sequence[dict] = ()) -> None:
     """Long level red lines away from the drawn running lines are roads drawn in pale red, not points: depot roads
     (Ramsgate's carriage shed roads and reception roads, Kent 15) and goods loops (Southampton's Up Goods Loop and
-    Down Loop, Wessex 30). Read as sidings. Left as they are: a red line along a running line (a second drawing of
-    it, Wimbledon), a red box, one across most of the page (a frame), a slanting one (a crossover)."""
+    Down Loop, Wessex 30). Read as sidings. Shorter ones too (NAMED_ROAD) where a road's name is written along
+    them (Stewarts Lane's BERTHING SIDING No. 1 and No. 2, Kent 3 / Sussex 82). Left as they are: a red line along a
+    running line (a second drawing of it, Wimbledon), a red box, one across most of the page (a frame), a slanting
+    one (a crossover)."""
     drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
     for t in tracks:
         if t["kind"] != "points":
             continue
         pts = t["pts"]
         L = _length(pts)
-        if L < RED_ROAD or L > RED_FRAME * width or _level_share(pts) < 0.5 or math.dist(pts[0], pts[-1]) < 0.5 * L:
+        if L > RED_FRAME * width or _level_share(pts) < 0.5 or math.dist(pts[0], pts[-1]) < 0.5 * L:
+            continue
+        if L < RED_ROAD and not (L >= NAMED_ROAD and _named_road(pts, labels)):
             continue
         steps = _along(pts)
         mid = steps[len(steps) // 2]
@@ -1218,12 +1350,15 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
         size = max((bx[2] - bx[0]) if turned else (bx[3] - bx[1]) for bx in bxs)   # a character's height
         two = _ISLAND.match(text)
         if two:                                # an island's two platforms in one label ('P3 P4'): two labels,
-            for k, (part, dy) in enumerate(((two.group(1), -0.5), (two.group(2), 0.5))):     # the first named on
-                px, py = shown(l + (r - l) * (0.25 + 0.5 * k) - left, (b_ + t) / 2 - bottom)  # the track above
-                out.append({"text": part, "x": round(px, 1), "y": round(py + dy, 1), "size": round(size, 1)})
+            heights = _part_heights(two, bxs)  # the first named on the track above - unless the two are written
+            for k, (part, dy) in enumerate(((two.group(1), -0.5), (two.group(2), 0.5))):     # at two heights
+                mid = heights[k] if heights else (b_ + t) / 2              # ('P 1P 2', Beckenham Junction on
+                px, py = shown(l + (r - l) * (0.25 + 0.5 * k) - left, mid - bottom)          # Kent 5: P 2 higher)
+                out.append({"text": part, "x": round(px, 1), "y": round(py + (0 if heights else dy), 1),
+                            "size": round(size, 1)})
             continue
         out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
-    return _stacked_platforms(out)
+    return _stacked_roads(_stacked_platforms(out))
 
 
 _PLAT_WORD = re.compile(r"(?i)^(?:platform|plat)\.?$")
@@ -1252,8 +1387,57 @@ def _stacked_platforms(labels: List[dict]) -> List[dict]:
     return [joined.get(k, lb) for k, lb in enumerate(labels) if k in joined or k not in used]
 
 
-_ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s+((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)$",
-                     re.I)
+_ROAD_WORD = re.compile(r"(?i)^(?:sidings?|road|loop|shed|neck|headshunt)$")
+_ONE_WORD = re.compile(r"^[A-Za-z][A-Za-z.&'-]*$")
+
+
+def _stacked_roads(labels: List[dict]) -> List[dict]:
+    """A road's name written one word a line ('Run' / 'Round' / 'Siding' at Bedford St Johns, the WCML book) made
+    one label 'Run Round Siding': a road word (Siding, Road, Loop...) with one or two single words directly above it,
+    each centred on it, about the same size, within two lines of the next."""
+    used: set = set()
+    joined: Dict[int, dict] = {}
+    for i, lb in enumerate(labels):
+        if i in used or not _ROAD_WORD.match(lb["text"].strip()):
+            continue
+        stack, top = [i], lb
+        while len(stack) < 3:
+            size = max(top["size"], 1.0)
+            above = [(top["y"] - o["y"], j) for j, o in enumerate(labels) if j not in used and j not in stack
+                     and _ONE_WORD.match(o["text"].strip()) and abs(o["x"] - lb["x"]) < 2.0
+                     and abs(o["size"] - lb["size"]) < 0.5 and 0 < top["y"] - o["y"] < 2.0 * size]
+            if not above:
+                break
+            j = min(above)[1]
+            stack.append(j)
+            top = labels[j]
+        if len(stack) < 2:
+            continue
+        parts = [labels[k] for k in reversed(stack)]
+        used |= set(stack)
+        joined[i] = {"text": " ".join(p["text"].strip() for p in parts), "x": lb["x"],
+                     "y": round(sum(p["y"] for p in parts) / len(parts), 1), "size": lb["size"]}
+    return [joined.get(k, lb) for k, lb in enumerate(labels) if k in joined or k not in used]
+
+
+_ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s*((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)$",
+                     re.I)                     # ('P 1P 2': written with no space between, Kent 5)
+STAGGER = 1.0                                  # an island label's two parts this far apart up the page: own heights
+
+
+def _part_heights(two, bxs) -> Optional[Tuple[float, float]]:
+    """The heights (PDF y) of an island label's two parts, each from its own characters, when each is written level
+    and the two clearly apart up the page; None when level together, or written along a slant or up the page
+    (Sussex 66, 91: the parts' heights then say nothing of the tracks), or the characters cannot be told apart."""
+    n1 = len(two.group(1).replace(" ", ""))
+    if len(bxs) != n1 + len(two.group(2).replace(" ", "")):
+        return None
+    parts = (bxs[:n1], bxs[n1:])
+    mids = [[(b[1] + b[3]) / 2 for b in part] for part in parts]
+    if any(max(m) - min(m) >= STAGGER for m in mids):
+        return None
+    ys = [sum(m) / len(m) for m in mids]
+    return (ys[0], ys[1]) if abs(ys[0] - ys[1]) >= STAGGER else None
 
 
 def _level(bxs: Sequence[tuple]) -> bool:

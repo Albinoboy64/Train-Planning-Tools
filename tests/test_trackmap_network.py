@@ -307,3 +307,134 @@ def test_a_junction_is_its_own_place_and_has_no_platforms():
     got = {round(p[1]) for p in places.options("STRENJN", "Streatham North Jn")}
     assert got == {100, 125, 150, 175}                       # each line within reach of its name
     assert all(round(p[0]) == 500 for p in places.options("STRENJN", "Streatham North Jn"))
+
+
+def _two_line_page():
+    """Two running lines, Alpha's platforms on the left and Beta's on the right, no crossover between them."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    tracks = [Track("running", [(50.0, 100.0), (750.0, 100.0)]), Track("running", [(50.0, 140.0), (750.0, 140.0)])]
+    labels = [Label("ALPHA", 120, 60, 9), Label("Plat 1", 120, 94), Label("Plat 2", 120, 146),
+              Label("BETA", 560, 40, 9), Label("Plat 1", 560, 94), Label("Plat 2", 560, 146)]
+    return MapPage(5, 842, 595, "", tracks, labels)
+
+
+def _stop_route(points):
+    from rstools.trackmap.route import Point, Route
+    return Route("2T58XX", "k", "p", {0}, [Point(loc, name, t, t, plat) for loc, name, t, plat in points])
+
+
+def test_a_stop_with_no_platform_is_on_the_platform_of_the_line_its_train_runs_in_on():
+    """West Worthing, Polegate, Newhaven Harbour: the XML gives no platform. The train stays on the running line of
+    its direction: the platform it can run to from its timing point before (and on to its point after); with no
+    way to tell (no point either side drawn), none is guessed."""
+    from rstools.trackmap.direction import _best_platform
+    from rstools.trackmap.running import Places, TrackGraph
+    page = _two_line_page()
+    graph = TrackGraph(page)
+    places = Places(page, graph, {}, {}, [])
+    beta = [(graph.snap((560.0, 94.0))[2], "1"), (graph.snap((560.0, 146.0))[2], "2")]
+    down = _stop_route([("ALPHA", "Alpha", 100, "2"), ("BETA", "Beta", 400, "")])
+    assert _best_platform(places, down, 1, beta) == "2"
+    up = _stop_route([("ALPHA", "Alpha", 100, "1"), ("BETA", "Beta", 400, "")])
+    assert _best_platform(places, up, 1, beta) == "1"
+    alone = _stop_route([("GAMMA", "Gamma", 100, ""), ("BETA", "Beta", 400, "")])
+    assert _best_platform(places, alone, 1, beta) == ""
+
+
+def test_only_a_stations_own_platforms_are_chosen_by_direction():
+    from rstools.trackmap.direction import chosen_by_direction
+    page = _two_line_page()
+    assert chosen_by_direction(page, "Beta", "BETA", "Beta")
+    assert not chosen_by_direction(page, "Beta", "BETACS", "Beta Carriage Sidings")    # a siding of it
+    assert not chosen_by_direction(page, "Beta Jn", "BETAJN", "Beta Jn")                # a junction
+
+
+def test_a_place_no_map_draws_is_marked_beside_the_places_its_trains_run_between():
+    """Stewarts Lane Jn: no page draws it. Its trains call at Battersea Pier Jn and Stewarts Lane depot either side
+    (neighbours); a page drawing two of them marks it halfway along the way between; a page drawing one, at the
+    track by a pointer writing its own words ('To Stewarts Lane Depot'); a page drawing none, not at all."""
+    from types import SimpleNamespace as NS
+
+    from rstools.trackmap.offmap import mark, markers, neighbours
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    calls = [NS(loc=x) for x in ("BATRSPJ", "STWTJN", "STWTTMD")]
+    xml = NS(trains={"a": NS(calls=calls), "b": NS(calls=list(reversed(calls)))},
+             locations={"BATRSPJ": "Battersea Pier Jn", "STWTJN": "Stewarts Lane Jn",
+                        "STWTTMD": "Stewarts Lane T&RSMD"})
+    near = neighbours(xml, ["STWTJN"])
+    assert {n for n, _nm in near["STWTJN"]} == {"BATRSPJ", "STWTTMD"}
+    line = [Track("running", [(50.0, 300.0), (750.0, 300.0)])]
+    both = MapPage(1, 842, 595, "", line, [Label("Battersea Pier Jn", 150, 292, 6),
+                                           Label("Stewarts Lane T&RSMD", 650, 292, 6)])
+    got = mark(both, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"])
+    assert got is not None and got[0] == 2 and abs(got[1][0] - 400) < 2 and abs(got[1][1] - 300) < 1
+    road = markers(both, "", [("STWTJN", "")], {"STWTJN": "Stewarts Lane Jn"}, near)[("STWTJN", "")]
+    assert road.depot and road.label == "Stewarts Lane Jn (off the map)"
+    one = MapPage(2, 842, 595, "", line + [Track("running", [(600.0, 60.0), (700.0, 60.0)])],
+                  [Label("Battersea Pier Jn", 150, 292, 6), Label("To", 655, 30, 6),
+                   Label("Stewarts Lane Depot", 655, 40, 6), Label("See 79", 655, 50, 6)])
+    got = mark(one, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"])
+    assert got is not None and got[0] == 1 and abs(got[1][1] - 60) < 1
+    none = MapPage(3, 842, 595, "", line, [Label("Elsewhere", 150, 292, 6)])
+    assert mark(none, "", "STWTJN", "Stewarts Lane Jn", near["STWTJN"]) is None
+
+
+def test_a_main_line_broken_where_several_lines_cross_it_carries_on():
+    """Streatham's Up Brighton Slow (Sussex 6) is drawn broken for 115 pt where the spurs and the Portsmouth lines
+    cross it, with a crossing's green symbols touching both ends: joined across. Not across a gap only one line
+    crosses, nor between lines that do not face each other on one straight line."""
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    slow = [Track("running", [(66.0, 291.0), (249.0, 291.0)]), Track("running", [(364.0, 291.0), (779.0, 291.0)])]
+    crossing = [Track("running", [(250.0 + 30 * i, 150.0), (300.0 + 30 * i, 450.0)]) for i in range(3)]
+    g = TrackGraph(MapPage(12, 842, 595, "", slow + crossing, []))
+    assert g._search((100.0, 291.0), (700.0, 291.0), 2000) and g._run((100.0, 291.0), (700.0, 291.0), 2000)
+    g = TrackGraph(MapPage(12, 842, 595, "", slow + crossing[:1], []))
+    assert not g._run((100.0, 291.0), (700.0, 291.0), 2000)
+    offset = [slow[0], Track("running", [(364.0, 300.0), (779.0, 300.0)])]
+    g = TrackGraph(MapPage(12, 842, 595, "", offset + crossing, []))
+    assert not g._run((100.0, 291.0), (700.0, 300.0), 2000)
+
+
+def test_a_line_drawn_broken_for_a_short_way_carries_on():
+    """Sussex 90's lines under the Tramlink bridge (17 pt, nothing crossing), lines broken by a signal or a label
+    drawn on them: joined, up to 2.5 pt off one line. Not across a longer bare gap, nor between short stubs."""
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    up = [Track("running", [(250.0, 388.0), (620.0, 388.0)]), Track("running", [(637.0, 390.0), (714.0, 390.0)])]
+    g = TrackGraph(MapPage(96, 842, 595, "", up, []))
+    assert g._run((300.0, 388.0), (700.0, 390.0), 2000)
+    far = [up[0], Track("running", [(660.0, 388.0), (760.0, 388.0)])]
+    assert not TrackGraph(MapPage(96, 842, 595, "", far, []))._run((300.0, 388.0), (700.0, 388.0), 2000)
+    stubs = [Track("running", [(250.0, 388.0), (280.0, 388.0)]), Track("running", [(295.0, 388.0), (325.0, 388.0)])]
+    assert not TrackGraph(MapPage(96, 842, 595, "", stubs, []))._run((260.0, 388.0), (320.0, 388.0), 2000)
+
+
+def test_a_large_connector_letter_joins_both_lines_of_a_strip():
+    """Sussex 90's circled 'A' (10 pt): of the two lines at each end, one is within CONNECT (40 pt) of the letter,
+    the other further. Where the larger reach (by the letter's size) pairs more of the lines, both are joined."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    top = [Track("running", [(62.0, 147.0), (400.0, 147.0)]), Track("running", [(63.0, 168.0), (400.0, 168.0)])]
+    low = [Track("running", [(400.0, 388.0), (714.0, 388.0)]), Track("running", [(400.0, 409.0), (709.0, 409.0)])]
+    page = MapPage(96, 842, 595, "", top + low, [Label("A", 47.7, 117.8, 10.4), Label("A", 751.9, 396.0, 9.8)])
+    g = TrackGraph(page)
+    assert len(g.jumps) == 4                       # two ends each side, each joined to its pair
+
+
+def test_line_ends_a_few_points_apart_facing_each_other_are_one_line():
+    """A line broken by a symbol drawn on it (an arrowhead, a signal, points): two loose ends facing each other
+    within 12 pt join; a curve meeting a straight piece (the Down Epsom line on Wessex 78: 7 pt, 40 degrees) within
+    8 pt. Ends side by side, or pointing away, do not."""
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+
+    def joined(tracks, a, b):
+        return bool(TrackGraph(MapPage(1, 842, 595, "", tracks, []))._run(a, b, 2000))
+    straight = [Track("running", [(100.0, 200.0), (300.0, 200.0)]), Track("running", [(310.0, 200.0), (500.0, 200.0)])]
+    assert joined(straight, (150.0, 200.0), (450.0, 200.0))
+    bent = [Track("running", [(325.0, 188.0), (453.0, 186.3)]),
+            Track("running", [(460.4, 186.7), (467.0, 192.0), (553.0, 295.0)])]
+    assert joined(bent, (350.0, 187.7), (540.0, 279.4))
+    apart = [Track("running", [(100.0, 200.0), (300.0, 200.0)]), Track("running", [(300.0, 220.0), (500.0, 220.0)])]
+    assert not joined(apart, (150.0, 200.0), (450.0, 220.0))
