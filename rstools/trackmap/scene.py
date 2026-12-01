@@ -342,6 +342,15 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
             return None                             # a page not naming the place: its platforms are another station's
         mine = own_platforms(labels, anchor)
         return mine.get((m.group(1), m.group(2))) or mine.get((m.group(1), ""))
+    if own and not plat:                            # the station with no platform given (Uckfield): only where that
+        if anchor is None:                          # is clear - its one platform, or its name where none is drawn
+            return None
+        mine = own_platforms(labels, anchor)
+        if len(mine) == 1:
+            return next(iter(mine.values()))
+        if not mine:
+            return next((lb for lb in labels if (lb.x, lb.y) == anchor), None)
+        return None
     base = set(_words(min(place_variants(place) or [""], key=len)))     # 'Bognor Sidings' is at 'bognor'
     name = re.sub(r"\b(\d+|[a-z])\s*(?:-|&|and|to)\s*(\d+|[a-z])\b", " ", norm_place(loc_name))  # 'Sidings 3-6'
     want = [w for w in _words(name) if w not in base]
@@ -597,6 +606,8 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         near: List[Tuple[float, Point, Track]] = [(d, q, t) for (d, q), t in found if d <= NEAR]
         fan: List[Tuple[float, Point, Track]] = []
         is_plat = lb in plat_labels
+        if not near and anchor is not None and (lb.x, lb.y) == anchor:   # the station's name (no platform given):
+            near = [(d, q, t) for (d, q), t in found if d <= 2 * FAN and t.kind == "running"][:1]   # nearest line
         if not is_plat:                             # a siding or road by name: its own (green) tracks first, each
             fan = [(d, q, t) for (d, q), t in found if d <= FAN and t.kind == "siding"]       # road of it on the
             fan.sort(key=lambda n: (_diagonal(n[2]), n[0]))                # next one; never the ladder joining them

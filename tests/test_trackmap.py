@@ -1702,3 +1702,18 @@ def test_the_window_regenerates_the_maps_with_a_progress_bar(world, monkeypatch)
         win._close()
     finally:
         root.destroy()
+
+
+def test_a_station_with_no_platform_given_is_placed_only_where_that_is_clear():
+    """A unit at 'Uckfield' with no platform: on its one platform, or beside its name where the page draws no
+    platform there; never guessed among several platforms."""
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.scene import label_for
+    name = Label("UCKFIELD", 750, 185, 9)
+    key = ("UCKFILD", "")
+    assert label_for(key, "Uckfield", "Uckfield", [name], (750, 185)) is name
+    one = Label("Plat 1", 760, 200, 7)
+    assert label_for(key, "Uckfield", "Uckfield", [name, one], (750, 185)) is one
+    two = [name, one, Label("Plat 2", 760, 170, 7)]
+    assert label_for(key, "Uckfield", "Uckfield", two, (750, 185)) is None
+    assert label_for(key, "Uckfield", "Uckfield", [name], None) is None        # a page not naming it
