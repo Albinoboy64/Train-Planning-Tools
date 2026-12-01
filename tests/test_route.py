@@ -141,21 +141,34 @@ def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monk
         monkeypatch.setattr(_time, "monotonic", lambda: clock[0])
         win._set(8 * 3600)
         day = win.day_var.get()
-        win.live_var.set(True)                                      # real time: played a second each second
-        win._live_toggled()
+        assert w.SPEED_CHOICES[0] == w.REAL_TIME and not hasattr(win, "live_var")     # a speed, not a tick-box
+        win.speed_var.set(w.REAL_TIME)                              # real time: played a second each second
+        win._toggle_play()
+        assert win.playing and win._live_job is not None and win._tick_job is None
+        assert win.play_btn.cget("text") == "Pause"
         assert win.day_var.get() == day and win.t == 8 * 3600       # from the time shown, not the computer's clock
         clock[0] += 3.4
         win._live_tick()
-        assert win.t == 8 * 3600 + 3 and win.live_var.get()
+        assert win.t == 8 * 3600 + 3 and win.playing
         win.slider.set(9 * 3600)                                    # the slider still chooses the time of day
-        assert win.t == 9 * 3600 and win.live_var.get()
+        assert win.t == 9 * 3600 and win._live_job is not None
         clock[0] += 0.7                                             # (the part second carried over)
         win._live_tick()
         assert win.t == 9 * 3600 + 1
         win._step(1)                                                # stepping too: real time carries on
-        assert win.live_var.get() and win._live_job is not None
-        win._toggle_play()                                          # Play at the speed chosen leaves real time
-        assert not win.live_var.get() and win.playing
+        assert win.playing and win._live_job is not None
+        here = win.t
+        win.speed_var.set("15 min / s")                             # another speed while playing: played fast
+        win._speed_changed()
+        assert win.playing and win._live_job is None and win.t == here + 90
+        win._toggle_play()                                          # Pause stops it
+        assert not win.playing and win._live_job is None and win._tick_job is None
+        win.speed_var.set(w.REAL_TIME)
+        win._toggle_play()
+        win._toggle_play()                                          # Pause in real time stops that too
+        assert not win.playing and win._live_job is None
+        win.play_real_time()                                        # the route pane's Real time carried over
+        assert win.playing and win.speed_var.get() == w.REAL_TIME and win._live_job is not None
         win._toggle_play()
         win._close()
     finally:

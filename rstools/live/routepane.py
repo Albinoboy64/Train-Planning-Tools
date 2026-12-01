@@ -526,9 +526,8 @@ class RoutePane(ttk.Frame):
             return
         from rstools.trackmap.window import open_view
         win = open_view(self.tab.app)
-        if follow and self.live_var.get():
-            win.live_var.set(True)
-            win._live_toggled()
+        if follow and self.live_var.get():          # Real time here: the map plays in Real time too
+            win.play_real_time()
         day = self.day if self.day is not None and r.runs(self.day) else (min(r.days) if r.days else None)
         win.show_train(self.xml, r.train, day, self.t if t is None else t, follow=follow, near=r.start)
 

@@ -29,6 +29,8 @@ TEXT = "#14213D"
 MAP_TEXT = "#8A8A8A"
 TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
 SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
+REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
+SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
@@ -116,8 +118,7 @@ class TrackMapWindow(tk.Toplevel):
         self._follow_place = ""                     # ... and the place last shown for it
         self._want: Optional[str] = None            # once the next picture is in: the train to pick there
         self._routes: list = []                     # the day's trains, for the follow box (route.Route)
-        self._live_job = None
-        self.live_var = tk.BooleanVar(value=False)  # Real time: the time shown moves on a second each second
+        self._live_job = None                       # Real time playing: the next second's move
         self._live_last = 0.0
         self._compare = None                        # two versions of a train compared (route.Comparison) ...
         self._ghost = None                          # ... the original plan's view of the same page and place
@@ -226,17 +227,18 @@ class TrackMapWindow(tk.Toplevel):
         fwd.grid(row=0, column=3)
         self.step_btns = [back, fwd, self.play_btn]
         self.speed_var = tk.StringVar(value="5 min / s")
-        ttk.Combobox(self.bar, textvariable=self.speed_var, values=list(SPEEDS), state="readonly", width=10).grid(
-            row=0, column=4, padx=6)
+        speed = ttk.Combobox(self.bar, textvariable=self.speed_var, values=SPEED_CHOICES, state="readonly",
+                             width=10)
+        speed.grid(row=0, column=4, padx=6)
+        speed.bind("<<ComboboxSelected>>", lambda _e: self._speed_changed())
+        from rstools.widgets import Tooltip
+        Tooltip(speed, "How fast Play moves the time. Real time plays at real speed (a second of the day each "
+                       "second) from the time shown; the slider, << and >> still choose the time of day, and it "
+                       "carries on from there.")
         self.slider = ttk.Scale(self.bar, from_=0, to=30 * 3600, orient="horizontal", command=self._slid)
         self.slider.grid(row=0, column=5, sticky="we", padx=6)
         self.slider.set(self.t)
         self.bar.columnconfigure(5, weight=1)
-        live = ttk.Checkbutton(self.bar, text="Real time", variable=self.live_var, command=self._live_toggled)
-        live.grid(row=0, column=6, padx=(6, 0))
-        from rstools.widgets import Tooltip
-        Tooltip(live, "Play the map at real speed (a second of the day each second) from the time shown. Move the "
-                      "slider or use << and >> to choose the time of day; it carries on from there.")
 
         fol = ttk.Frame(self, padding=(10, 0, 10, 4))
         fol.pack(fill="x")
@@ -1508,9 +1510,10 @@ class TrackMapWindow(tk.Toplevel):
 
     def start_compare(self, cmp, day: Optional[int] = None):
         """Show a comparison (route.Comparison) from just before the first version starts, and play it."""
-        self._live_off()
         if self.playing:
             self._toggle_play()
+        if self._real_time():                        # a comparison is played through quickly, not in real time
+            self.speed_var.set("5 min / s")
         lead_route = cmp.b or cmp.a
         if day is not None and day in lead_route.days and self.day_var.get() != DAY_NAMES[day]:
             self.day_var.set(DAY_NAMES[day])
@@ -1536,26 +1539,46 @@ class TrackMapWindow(tk.Toplevel):
         return compare_rows(cmp, self.t, self._route_only(), missing)
 
     # ------------------------------------------------------------------ real time
-    def _live_toggled(self):
-        """Real time: the map plays at real speed - one second of the day each second - from the time shown. The
-        slider, << and >> still move it, and it carries on from there; Play (at the speed chosen) leaves it."""
-        if self.live_var.get():
-            if self.playing:
-                self.playing = False
-                self.play_btn.configure(text="Play")
-            if self.mode_var.get() == NIGHT_MODE:
-                self.mode_var.set(DAY_MODE)
-                self._mode_changed()
+    def _real_time(self) -> bool:
+        """Real time chosen as the speed: Play moves the map a second of the day each second."""
+        return self.speed_var.get() == REAL_TIME
+
+    def play_real_time(self):
+        """Play in Real time from the time shown (the route pane's Real time carried over to the map). It plays
+        even before a place is shown: the time moves on, and the map is drawn once it is."""
+        self.speed_var.set(REAL_TIME)
+        if self.mode_var.get() == NIGHT_MODE:
+            self.mode_var.set(DAY_MODE)
+            self._mode_changed()
+        self.playing = True
+        self.play_btn.configure(text="Pause")
+        self._restart_play()
+
+    def _speed_changed(self):
+        """Another speed while playing: it goes on playing at that speed, from the time shown."""
+        if self.playing:
+            self._restart_play()
+
+    def _restart_play(self):
+        """Stop whichever play loop runs and start the one the speed asks for."""
+        self._stop_tick()
+        self._live_off()
+        if self._real_time():
             import time
             self._live_last = time.monotonic()
-            if self._live_job is None:
-                self._live_job = self.after(LIVE_STEP_MS, self._live_tick)
+            self._live_job = self.after(LIVE_STEP_MS, self._live_tick)
         else:
-            self._live_off()
+            self._tick()
+
+    def _stop_tick(self):
+        if self._tick_job is not None:               # (Pause then Play quickly: never two play loops)
+            try:
+                self.after_cancel(self._tick_job)
+            except tk.TclError:
+                pass
+            self._tick_job = None
 
     def _live_off(self):
-        if self.live_var.get():
-            self.live_var.set(False)
         if self._live_job is not None:
             try:
                 self.after_cancel(self._live_job)
@@ -1564,9 +1587,10 @@ class TrackMapWindow(tk.Toplevel):
             self._live_job = None
 
     def _live_tick(self):
+        """Real time: the time moved on by the whole seconds gone since the last move (the rest carried over)."""
         self._live_job = None
         try:
-            if not self.live_var.get() or not self.winfo_exists():
+            if not (self.playing and self._real_time()) or not self.winfo_exists():
                 return
         except tk.TclError:
             return
@@ -1576,7 +1600,7 @@ class TrackMapWindow(tk.Toplevel):
         if gone > 0:
             self._live_last += gone
             if self.t + gone > 30 * 3600:
-                self._live_off()
+                self._toggle_play()                 # the end of the day: stopped, as Play stops
                 return
             if self.view is not None and not self.view.night:
                 self._set(self.t + gone)
@@ -1612,17 +1636,13 @@ class TrackMapWindow(tk.Toplevel):
     def _toggle_play(self):
         if not self.playing and (self.view is None or self.view.night):
             return
-        self._live_off()
         self.playing = not self.playing
         self.play_btn.configure(text="Pause" if self.playing else "Play")
-        if self._tick_job is not None:               # (Pause then Play quickly: never two play loops)
-            try:
-                self.after_cancel(self._tick_job)
-            except tk.TclError:
-                pass
-            self._tick_job = None
         if self.playing:
-            self._tick()
+            self._restart_play()                     # at the speed chosen: Real time or minutes a second
+        else:
+            self._stop_tick()
+            self._live_off()
 
     def _tick(self):
         self._tick_job = None

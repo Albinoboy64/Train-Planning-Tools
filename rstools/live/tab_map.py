@@ -105,8 +105,7 @@ class MapMixin(LayoutMixin):
         win = open_view(self.app)
         day = min(days) if days else None
         if follow and pane.live_var.get():          # Real time in the route pane: the map plays at real speed too
-            win.live_var.set(True)
-            win._live_toggled()
+            win.play_real_time()
         win.show_train(xml, code, day, None, follow=follow, near=near)
 
     def task_xml_files(self) -> Dict[str, str]:

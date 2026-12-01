@@ -1140,7 +1140,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the page they are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
             '• Choose the day (or leave (busiest)) and the view:',
             ('• Through the day: drag the time slider, step from one arrival or departure to the next (<< / '
-             '>>, or the arrow keys), or press Play (Space) at 1, 5 or 15 minutes a second.'),
+             '>>, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real time (a second '
+             'of the day each second, from the time shown) or 1, 5 or 15 minutes a second. Choosing another '
+             'speed while it plays carries on at that speed.'),
             ("• Overnight berthing: the units berthed after the day's last trains, each train labelled with "
              "the train it came in on and its next day's working - the headcode, the time it leaves and the "
              "diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the "
@@ -1222,11 +1224,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'train. The map shows the place the train is at; between stations the train is drawn moving along'
              ' the line on the page (with Trains between stations under Show), and the map moves on to the '
              'next place it stops at once the train leaves the page, as the time moves - by the slider, >>, '
-             'Play or Real time - with the train picked and the line beside Stop following saying where it is '
+             'or Play - with the train picked and the line beside Stop following saying where it is '
              '(Between Brighton (dep 05:22) and ...; next stop ...). Picking another place by hand stops '
-             'following. Real time (beside the time slider) plays the map at real speed - a second of the day '
-             'each second - from the time shown. The slider, << and >> still choose the time of day, and it '
-             'carries on from there; Play plays at the speed chosen instead.'),
+             'following. Choose Real time as the speed (beside Play) to play the map at real speed - a second '
+             'of the day each second - from the time shown. The slider, << and >> still choose the time of '
+             'day, and it carries on from there. Following from the Live View with its Real time ticked starts '
+             'the map playing in Real time.'),
             ("Sidings the map names differently. The XML and Network Rail's maps do not always use the same "
              'name (Streatham Hill Shed in the XML is the UP SIDINGS on Sussex 85). The app writes out the '
              "XML's short forms (Dn Sdg Nth, C.S.), completes names the XML cut short (Selhurst Depot Field "
