@@ -117,3 +117,24 @@ def test_dorkings_down_siding_is_the_siding_under_its_exit_signal(tmp_path, monk
     roads = match_roads(page, [("DORKDSG", "")], {"DORKDSG": "Dorking Down Siding"}, "Dorking", tiplocs=["DORKING"])
     road = roads[("DORKDSG", "")]
     assert {p[1] for p in road.pts} == {320.0} and not road.signal
+
+
+def test_a_platform_named_on_two_lines_is_one_label_and_found_below_a_strips_heading():
+    """Bowes Park (LNE book): 'Platform' over '2' and '1' over 'Platform' inside the island, the station named at the
+    top of its strip 380 pt above: platforms 2 and 1, each on its own line; another station's platforms off to the
+    side are not Bowes Park's."""
+    from rstools.trackmap.pdfmap import _stacked_platforms
+    from rstools.trackmap.scene import own_platforms
+
+    def lab(text, x, y):
+        return {"text": text, "x": x, "y": y, "size": 4.4}
+    got = _stacked_platforms([lab("Bowes Park", 615, 21), lab("Platform", 627.1, 417.1), lab("2", 627.0, 423.8),
+                              lab("1", 627.3, 455.1), lab("Platform", 628.4, 461.8), lab("2", 200, 300)])
+    assert [g["text"] for g in got] == ["Bowes Park", "Platform 2", "Platform 1", "2"]
+    assert [g["y"] for g in got[1:3]] == [420.5, 458.5]
+    assert [g["text"] for g in _stacked_platforms([lab("Platform", 100, 100), lab("2", 100, 120)])] == ["Platform", "2"]
+    labels = [Label(g["text"], g["x"], g["y"], 4.4) for g in got] + [Label("Platform 3", 190, 240, 4.4)]
+    mine = own_platforms(labels, (614.9, 40.1))
+    assert set(mine) == {("2", ""), ("1", "")} and mine[("2", "")].y == 420.5
+    near = own_platforms(labels + [Label("Platform 1", 600, 120, 4.4)], (614.9, 40.1))
+    assert set(near) == {("1", "")} and near[("1", "")].y == 120          # one in reach: as before

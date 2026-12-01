@@ -1085,7 +1085,32 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
                 out.append({"text": part, "x": round(px, 1), "y": round(py + dy, 1), "size": round(size, 1)})
             continue
         out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
-    return out
+    return _stacked_platforms(out)
+
+
+_PLAT_WORD = re.compile(r"(?i)^(?:platform|plat)\.?$")
+_PLAT_NO = re.compile(r"^\d{1,2}[A-Za-z]?$")
+
+
+def _stacked_platforms(labels: List[dict]) -> List[dict]:
+    """A platform's name written on two lines ('Platform' over '2', or '1' over 'Platform', inside Bowes Park's
+    island in the LNE book) made one label 'Platform 2', half way between the two: the number directly above or
+    below the word, as wide as it is centred, within a line and a half of it."""
+    used: set = set()
+    joined: Dict[int, dict] = {}
+    for i, lb in enumerate(labels):
+        if i in used or not _PLAT_WORD.match(lb["text"]):
+            continue
+        near = [(abs(o["y"] - lb["y"]), j) for j, o in enumerate(labels) if j not in used and j != i
+                and _PLAT_NO.match(o["text"]) and abs(o["x"] - lb["x"]) < 4
+                and 0 < abs(o["y"] - lb["y"]) < 1.6 * max(lb["size"], 1.0) and abs(o["size"] - lb["size"]) < 1.0]
+        if near:
+            j = min(near)[1]
+            used |= {i, j}
+            no = labels[j]
+            joined[i] = {"text": f"{lb['text']} {no['text']}", "x": lb["x"], "y": round((lb["y"] + no["y"]) / 2, 1),
+                         "size": lb["size"]}
+    return [joined.get(k, lb) for k, lb in enumerate(labels) if k in joined or k not in used]
 
 
 _ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s+((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)$",

@@ -268,6 +268,10 @@ def own_platforms(labels: Sequence[Label], anchor: Optional[Point]) -> Dict[Tupl
     for d, k, lb in plats:
         if d <= AREA:
             own.setdefault(k, lb)
+    if not own:                     # none so near: a strip-diagram page naming the station at the top of its strip
+        for _d, k, lb in plats:     # (Bowes Park, LNE 66: 380 pt above its platforms) - those straight below or above
+            if abs(lb.x - anchor[0]) <= AREA / 3 and abs(lb.y - anchor[1]) <= 1.5 * AREA:
+                own.setdefault(k, lb)
     grow = bool(own)
     while grow:
         grow = False
