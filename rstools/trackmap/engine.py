@@ -357,10 +357,12 @@ def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str])
     return ranked
 
 
-def _labelled(maps: Dict[str, List[MapPage]], labels, have) -> List[Tuple[float, str, MapPage]]:
+def _labelled(maps: Dict[str, List[MapPage]], labels, have, place: str = "") -> List[Tuple[float, str, MapPage]]:
     """The pages (not in `have`) writing one of a place's Map names labels exactly, as words (`labels`), for a place
     no page names: Stewarts Lane's BERTHING SIDING No. 1 and No. 2 (Kent 3), on a page naming Stewarts Lane only in
-    its lines' names. Ranked after every page that mentions the place."""
+    its lines' names. Ranked after every page that mentions the place. Where several pages write it (DOWN GOODS LOOP),
+    those also writing the place's other words, or words starting with them (Coldham Lane Down Goods Loop: Anglia's
+    Cambridge Sidings page, 'Coldhams Lane'), when any do."""
     from .scene import _words
     want = {tuple(w) for w in labels}
     out: List[Tuple[float, str, MapPage]] = []
@@ -370,6 +372,12 @@ def _labelled(maps: Dict[str, List[MapPage]], labels, have) -> List[Tuple[float,
                 continue
             if any(tuple(_words(lb.text)) in want for lb in p.labels):
                 out.append((3.0, n, p))
+    rest = [w for w in _words(place) if len(w) >= 3 and not any(w in t for t in want)]
+    if len(out) > 1 and rest:
+        def names_it(p: MapPage) -> bool:
+            words = {w for lb in p.labels for w in _words(lb.text)}
+            return all(any(v.startswith(w) for v in words) for w in rest)
+        out = [c for c in out if names_it(c[2])] or out
     return out
 
 
@@ -385,7 +393,7 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     out = []
     cands = _candidates(maps, place, locs)[:limit]
     if own and not any(r < 2 for r, _n, _p in cands):
-        cands += _labelled(maps, own.values(), {(n, p.index) for _r, n, p in cands})
+        cands += _labelled(maps, own.values(), {(n, p.index) for _r, n, p in cands}, place)
     for i, (r, n, p) in enumerate(cands):
         where = anchor_of(p, place, locs)
         named = where is not None

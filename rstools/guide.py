@@ -1308,7 +1308,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, '
              'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
              'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2), Beckenham Junction, Ashford '
-             'International, Newhaven Marine, St Leonards (Railway Engineering)); a row of your '
+             'International, Newhaven Marine, St Leonards (Railway Engineering), Coldham Lane (its Down Goods '
+             'Loop)); a row of your '
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
              "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads. Two "
              "places' roads drawn as one line, named at its two ends, each take their own end of it (Streatham "
@@ -1326,7 +1327,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "page is never taken for the page of a place, and another station's page is named for a siding "
              "only by a label with its whole name (never by Down or Siding alone, nor another place's "
              'Distribution Centre). A place no page names at all is found on the page that writes the label '
-             'its Map names row gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and No. 2).'),
+             'its Map names row gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and No. 2) - of '
+             'several such pages, the one also naming the place (Coldham Lane Down Goods Loop).'),
         ]),
     ]),
 ]

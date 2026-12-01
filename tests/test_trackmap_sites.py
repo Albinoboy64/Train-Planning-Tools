@@ -508,3 +508,20 @@ def test_newhaven_marine_and_st_leonards_railway_engineering_have_rows(tmp_path,
     from rstools.trackmap.mapnames import map_label
     assert map_label("NEWHVNM", "Newhaven Marine (Old Stn)") == "Marine Plat OOU"
     assert map_label("STLNDEM", "St. Leonards Rly Eng Ltd") == "Railway Engineering"
+
+
+def test_of_several_pages_writing_a_rows_label_the_one_naming_the_place_is_its_page(tmp_path, monkeypatch):
+    """Coldham Lane Down Goods Lo (CLDHDGL): its row's label DOWN GOODS LOOP is written on many pages; the page that
+    also writes Coldham Lane ('Coldhams Lane', the Cambridge Sidings page) is its page, whichever comes first."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.engine import choose_pages
+    lines = [Track("running", [(40.0, 130.0), (800.0, 130.0)]), Track("running", [(40.0, 176.0), (800.0, 176.0)]),
+             Track("running", [(90.0, 85.0), (480.0, 85.0)]), Track("running", [(40.0, 300.0), (800.0, 300.0)])]
+    elsewhere = MapPage(28, 842, 595, "", lines, [Label("DOWN GOODS LOOP", 327, 94, 4.4), Label("Ely", 400, 30, 8)])
+    cambridge = MapPage(47, 842, 595, "", lines, [Label("DOWN GOODS LOOP", 327, 94, 4.4),
+                                                  Label("Coldhams Lane Jn", 528, 198, 4.4)])
+    picks = choose_pages({"Anglia": [elsewhere, cambridge]}, "Coldham Lane Down Goods Lo", [("CLDHDGL", "")],
+                         {"CLDHDGL": "Coldham Lane Down Goods Lo"}, ["CLDHDGL"], {})
+    assert picks[0].page.index == 47 and picks[0].found == frozenset({("CLDHDGL", "")})
+    assert all(c.page.index != 28 for c in picks)
