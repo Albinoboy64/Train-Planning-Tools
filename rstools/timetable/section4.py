@@ -654,6 +654,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     used_keys = {(p.name, p.start) for p in used}
     # each train version: the times it reaches each place, by day
     versions = []
+    rivals: Dict[int, List[Any]] = {}                      # each version: the other versions of the same train
     maint = maint_trains(plan)
     skipped: Dict[str, str] = {}
     for vs in plan.trains.values():
@@ -663,6 +664,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                 skipped[t.id] = why
                 continue
             versions.append((t, _times_of(t)))
+            rivals[id(t)] = vs
     for other in others:                                   # other operators: nothing says RAR or MAINT, all checked
         op = other.operator or os.path.splitext(os.path.basename(other.path))[0][:12]
         for vs in other.trains.values():
@@ -696,7 +698,10 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
             hit_b = [x for tip in ends[-1] for x in times.get(tip, [])] if len(ends) > 1 else hit_a
             if not hit_a or not hit_b:
                 continue
-            (ia, ta), (ib, tb) = min(hit_a), min(hit_b)
+            # the visits to the two ends next to each other in its journey (a train calling at an end twice, or
+            # coming back round, is judged on the run between them, not from its first call at each)
+            (ia, ta), (ib, tb) = min(((a, b) for a in hit_a for b in hit_b),
+                                     key=lambda ab: (abs(ab[0][0] - ab[1][0]), ab[0][0]))
             direction = "" if len(ends) == 1 or ia == ib else ("Down" if ia < ib else "Up")
             if want and direction and direction != want:
                 continue
@@ -707,7 +712,8 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                     if not any(_in_window(s, e, w.start + k, w.end + k) for k in (-WEEK, 0, WEEK)):
                         continue
                     for per in pers:
-                        if not _valid_in(t, per, start, end):
+                        if not _valid_in(t, per, start, end) or _superseded(t, day, per, rivals.get(id(t), ()),
+                                                                           start, end):
                             continue
                         c = Clash(p, per, w, t.id, day, _when(day, ta), _when(day, tb), direction, operator=t.operator)
                         if not p.every_line:
@@ -817,6 +823,23 @@ def _valid_in(t, per: Period, start, end) -> bool:
     if b and per.start > b:
         return False
     return True
+
+
+def _superseded(t, day: int, per: Period, rivals, start, end) -> bool:
+    """A stronger version of the same train (STP or draft over LTP: plan_rank, the one rule) runs on `day` for the
+    whole of the time this version runs in the period, so this one does not run then."""
+    from rstools.statspack.model import plan_rank
+    mine = plan_rank(getattr(t, "plan", ""))
+    a = max(filter(None, (_date(getattr(t, "valid_from", "")) or start, per.start)))
+    b = min(filter(None, (_date(getattr(t, "valid_until", "")) or end, per.end)))
+    for o in rivals:
+        if o is t or day not in o.days or plan_rank(getattr(o, "plan", "")) <= mine:
+            continue
+        oa = _date(getattr(o, "valid_from", "")) or start
+        ob = _date(getattr(o, "valid_until", "")) or end
+        if oa and ob and oa <= a and ob >= b:
+            return True
+    return False
 
 
 def _hhmm(minutes: int) -> str:

@@ -1539,3 +1539,42 @@ def test_base_trains_are_matched_through_an_index():
         for sec in ("OUT SX", "RTN SX", "OUT SO", "RTN SuO"):
             assert index.evidence(t, sec) == _evidence(t, sections.get(sec, []))
             assert index.elsewhere(t, sec) == _elsewhere(t, other, sec)
+
+
+def test_section4_judges_the_run_between_the_ends_and_lets_stp_replace_ltp(tmp_path):
+    """Two false positives gone: a train that calls at one end, goes elsewhere and comes back is judged on its run
+    between the ends (not from its first call at each), and an LTP train replaced by its STP version on the days
+    and dates of the period is not reported (STP over draft over LTP: plan_rank). A short STP leaves the LTP
+    running in the rest of the period."""
+    from datetime import date
+    from rstools import stationbook as SB
+    from rstools.timetable import section4 as S4
+
+    def leg(a, t1, b, t2):
+        return f'<leg origin="{a}" dep="{t1}" dest="{b}" arr="{t2}" depPlat="1" arrPlat="1"/>'
+
+    def tr(tid, legs, plan="L", start="2026-12-13", until="2027-05-15"):
+        return (f'<train id="{tid}" daysRun="NNNYYYYNN" planType="{plan}" validFrom="{start}" '
+                f'validUntil="{until}">' + "".join(legs) + "</train>")
+    x = tmp_path / "plan.xml"
+    x.write_text('<diagramExchange xmlns="http://www.tracsis.com/TTVP_Interface" version="1.0" plantype="L" '
+                 'startdate="2026-12-13" enddate="2027-05-15"><trainList>'
+                 # out to Gamma at 01:00 and back over Alpha - Beta at 04:00: not in the 02:00-03:00 window
+                 + tr("2B01XX", [leg("AAA", "01:00:00", "CCC", "01:30:00"), leg("CCC", "03:30:00", "AAA", "04:00:00"),
+                                 leg("AAA", "04:01:00", "BBB", "04:10:00")])
+                 # LTP in the window, its STP for the whole period at 05:00: the STP runs instead
+                 + tr("1C01XX", [leg("AAA", "02:20:00", "BBB", "02:30:00")])
+                 + tr("1C01XX", [leg("AAA", "05:00:00", "BBB", "05:10:00")], plan="S")
+                 # LTP in the window, an STP for one week only: the LTP still runs in the rest of the period
+                 + tr("1D01XX", [leg("AAA", "02:40:00", "BBB", "02:50:00")])
+                 + tr("1D01XX", [leg("AAA", "05:00:00", "BBB", "05:10:00")], plan="S", start="2027-01-04",
+                      until="2027-01-10")
+                 + '</trainList><locationList><location tiploc="AAA" longDesc="Alpha"/>'
+                 '<location tiploc="BBB" longDesc="Beta Jn"/><location tiploc="CCC" longDesc="Gamma"/>'
+                 '</locationList></diagramExchange>', encoding="utf-8")
+    plan = SB.read_plan(str(x))
+    per = S4.Period("Periods A and B", date(2026, 12, 13), date(2027, 2, 14))
+    p = S4.Possession("XX100 TEST", "Alpha and Beta Junction", "100.1", ("Alpha", "Beta Junction"), "MID WEEK",
+                      [per], S4.parse_windows("0200 T-F to 0300 T-F"), "Down and Up BLOCKED", "", "t")
+    trains = {c.train for c in S4.check(plan, S4.Statement([p])).clashes}
+    assert trains == {"1D01XX"}
