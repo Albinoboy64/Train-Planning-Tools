@@ -106,7 +106,7 @@ def test_the_oldest_allowed_versions_are_tested():
     jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
     script = _run_block(_step("lowest", "Install the oldest versions"))
     assert "-replace '>=', '=='" in script and "requirements.txt" in script
-    assert "python -m pytest -q tests" in jobs["lowest"]
+    assert "python packaging/run_tests.py --visible -q tests" in jobs["lowest"]
     assert re.search(r"needs: \[[^\]]*\blowest\b", jobs["build"])
     for line in _read("requirements.txt").splitlines():
         assert not line.strip() or re.fullmatch(r"[A-Za-z0-9_.-]+>=[\d.]+", line.strip()), line   # only minimums

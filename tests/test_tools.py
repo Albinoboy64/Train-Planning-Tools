@@ -532,6 +532,7 @@ def test_station_suggestions_open_above_a_box_at_the_bottom_of_the_screen():
         root.destroy()
 
 
+@pytest.mark.focus
 def test_station_suggestions_as_you_type():
     """Typing in a station box lists matching names below it (starts-with first); Down + Enter takes one,
     and anything can still be typed over the box."""
@@ -1662,6 +1663,7 @@ def test_long_recent_file_paths_keep_the_drive_last_folders_and_file_name():
     assert shorten_path("/home/a/b/c.xlsx", lambda t: len(t) <= 14) == "/...\\b/c.xlsx".replace("\\", "/")
 
 
+@pytest.mark.focus
 def test_file_box_arrow_lists_whole_recent_paths():
     """The drop-down arrow of a file box opens the recent files, wide enough for their whole paths; a second
     click closes it, and taking a row puts the whole path in the box."""

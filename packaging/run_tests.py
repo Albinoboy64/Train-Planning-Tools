@@ -21,12 +21,38 @@ from typing import List, Optional, Sequence
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
-def pytest_command(args: Sequence[str], serial: bool = False) -> List[str]:
-    """python -m pytest with the arguments given (or `-q tests`), in parallel unless -n is given or serial."""
+def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]]:
+    """The python -m pytest runs for the arguments given (or `-q tests`): in parallel unless -n is given or serial,
+    and then the tests marked `focus` (they send key presses, which another process's new window could take) on
+    their own, adding to the same coverage data. With -m given, or serial, one run exactly as asked."""
     rest = list(args) or ["-q", "tests"]
-    if not serial and not any(a == "-n" or a.startswith(("-n", "--numprocesses")) for a in rest):
-        rest += ["-n", "auto"]
-    return [sys.executable, "-m", "pytest", *rest]
+    base = [sys.executable, "-m", "pytest"]
+    if serial or "-m" in rest:
+        return [base + rest]
+    alone: List[str] = []                   # the same arguments without a number of processes
+    skip = False
+    for a in rest:
+        if skip:
+            skip = False
+        elif a in ("-n", "--numprocesses"):
+            skip = True
+        elif not a.startswith(("-n", "--numprocesses=")):
+            alone.append(a)
+    parallel = rest if alone != rest else rest + ["-n", "auto"]
+    if any(a == "--cov" or a.startswith("--cov=") for a in rest):
+        alone.append("--cov-append")
+    return [base + parallel + ["-m", "not focus"], base + alone + ["-m", "focus"]]
+
+
+NO_TESTS = 5                                # pytest's exit code when the selection has no tests
+
+
+def combined(codes: Sequence[int]) -> int:
+    """One exit code for the runs: the first failure, else 0 when any run had tests, else NO_TESTS."""
+    bad = [c for c in codes if c not in (0, NO_TESTS)]
+    if bad:
+        return bad[0]
+    return 0 if 0 in codes else NO_TESTS
 
 
 def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
@@ -118,10 +144,15 @@ def main(argv: Sequence[str]) -> int:
     visible = "--visible" in args
     serial = "--serial" in args
     args = [a for a in args if a not in ("--visible", "--serial")]
-    command = pytest_command(args, serial)
-    if sys.platform == "win32" and not visible:
-        return run_hidden(command, ROOT)
-    return subprocess.call(command, cwd=ROOT)
+    codes = []
+    for command in pytest_commands(args, serial):
+        if sys.platform == "win32" and not visible:
+            codes.append(run_hidden(command, ROOT))
+        else:
+            codes.append(subprocess.call(command, cwd=ROOT))
+        if codes[-1] not in (0, NO_TESTS):
+            break                           # (the parallel run failed: its report is the one to read)
+    return combined(codes)
 
 
 if __name__ == "__main__":

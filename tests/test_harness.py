@@ -87,3 +87,24 @@ def test_a_retry_in_a_worker_process_reaches_the_summary():
     conftest.pytest_runtest_logreport(report)          # (in the main process)
     assert conftest._RETRIES_SEEN[before:] == [("tests/test_x.py::test_y (call)", "Can't find a usable tk.tcl")]
     del conftest._RETRIES_SEEN[before:]
+
+
+def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
+    """packaging/run_tests.py: the parallel run leaves out the tests that send key presses, which then run on their
+    own (adding to the coverage data); -m or --serial give one run as asked; one exit code covers both runs."""
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location(
+        "run_tests", os.path.join(os.path.dirname(__file__), "..", "packaging", "run_tests.py"))
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    py = [sys.executable, "-m", "pytest"]
+    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", "auto", "-m", "not focus"],
+                                      py + ["-q", "tests", "-m", "focus"]]
+    cov = rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"])
+    assert cov[0] == py + ["-q", "tests", "--cov", "-n", "4", "-m", "not focus"]
+    assert cov[1] == py + ["-q", "tests", "--cov", "--cov-append", "-m", "focus"]        # one process
+    assert rt.pytest_commands(["tests/test_x.py"], serial=True) == [py + ["tests/test_x.py"]]
+    assert rt.pytest_commands(["-m", "slow"]) == [py + ["-m", "slow"]]
+    assert rt.combined([0, 0]) == 0 and rt.combined([0, 5]) == 0 and rt.combined([5, 0]) == 0
+    assert rt.combined([5, 5]) == 5 and rt.combined([1]) == 1 and rt.combined([0, 2]) == 2

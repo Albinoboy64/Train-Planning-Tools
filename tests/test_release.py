@@ -122,7 +122,7 @@ def test_promote_checks_the_merge_and_skips_dependabot():
     cond = job[job.index("if: >-"):job.index("runs-on:")]
     assert "refs/heads/main" in cond and "dependabot[bot]" in cond
     assert "claude/" not in cond                            # every branch, from any account, not only claude/**
-    assert "ruff check . && mypy && python -m pytest -q tests" in job
+    assert "ruff check . && mypy && python packaging/run_tests.py --visible -q tests" in job
     assert job.index("check_merge") < job.index('remote push --force-with-lease')
     assert "back to" in job and "for attempt in 1 2 3 4 5" in job
 

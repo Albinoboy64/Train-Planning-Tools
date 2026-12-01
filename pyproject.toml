@@ -38,6 +38,11 @@ skip_empty = true
 show_missing = false
 
 [tool.pytest.ini_options]
+markers = [
+    # sends key presses, which go to the window with the keyboard focus: packaging/run_tests.py runs these on
+    # their own after the parallel tests (a window another process opens at that moment would take the focus)
+    "focus: needs the keyboard focus, so runs after the parallel tests, one at a time",
+]
 # an unclosed file, socket or HTTP reply fails the test that left it (not only a warning)
 filterwarnings = [
     "error::ResourceWarning",
