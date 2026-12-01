@@ -1276,9 +1276,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Settings > Track map names: the XML location (its name or TIPLOC) and the label the map writes'
              " for it. A numbered road (S3) is then that road of the sidings the label names, by the map's "
              "road numbers; a # in the label stands for the road's number (NO. # ROAD is NO. 3 ROAD for road "
-             'S3). The app has its own list of GTR sidings checked against the Sussex and Kent maps (Streatham'
-             ' Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, Horsham, Tonbridge, Hastings,'
-             ' Haywards Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton); a row of your '
+             'S3). A row for one road of a location - the TIPLOC and the road, REIGATE DPL - names just that '
+             "road; given a platform (Plat 2) it is drawn on that platform (Reigate's Down Passenger Loop is "
+             'platform 2). The app has its own list of GTR sidings checked against the maps (Streatham'
+             ' Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, Horsham (its Thameslink '
+             "Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards Heath, West Worthing, Ore, "
+             'Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, Reigate); a row of your '
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
              "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads."),
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '

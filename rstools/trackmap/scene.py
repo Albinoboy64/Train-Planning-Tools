@@ -608,7 +608,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     use, so it is always drawn on the same track (`used`: every platform or road the XML gives at each location).
     A road whose track was picked by hand on this page of `map_name` is on that track, and a location the Map names
     list names is found by the map's label given there (rstools.trackmap.mapnames)."""
-    from .mapnames import hand_matches, map_label
+    from .mapnames import hand_matches, map_label, road_platform
     hand = hand_matches(map_name, page.index) if map_name else {}
     depots = depots or {}
     used = used or {}
@@ -631,7 +631,9 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             if where is not None:
                 out[key] = Road(key, group, [where], depot=True)
             continue
-        lb = label_for(key, name, place, page.labels, anchor, alias=map_label(key[0], name, key[1]), tracks=tracks)
+        on = road_platform(key[0], name, key[1])       # a road the list puts on a platform ('REIGATE DPL': 2)
+        lb = label_for((key[0], on) if on else key, name, place, page.labels, anchor,
+                       alias="" if on else map_label(key[0], name, key[1]), tracks=tracks)
         if lb is None:
             continue
         number = road_number(key[1]) if lb not in plat_labels else None
@@ -697,6 +699,10 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         nums = [n for n in (road_number(p) for p in used.get(key[0], ())) if n is not None]
         got = sid.track(number, nums or [n for n in (road_number(k[1]) for k in keys if k[0] == key[0])
                                            if n is not None])
+        if got is None and not sid.roads:           # no sidings by the label: the line it names, a running line
+            line = min(((_nearest(t.pts, (lb.x, lb.y))[0], i) for i, t in enumerate(tracks)), default=None)
+            if line is not None and line[0] <= NEAR:           # ('Letchworth Arrival / Departure Road'), roads
+                got = (tracks[line[1]], True)                  # 1 and 2 of it on it
         if got is None:
             continue                                # no such road drawn: listed as not on this page
         cand = make(key, lb, got[0])

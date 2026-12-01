@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -150,12 +151,27 @@ def _row(r: dict) -> Dict[str, str]:
     return out
 
 
-def map_label(tiploc: str, name: str, road: str = "") -> str:
-    """The map's label for a location (by its TIPLOC first, then its name), '' when the list has none. A '#' in it
-    is the road's number ('NO. # ROAD' for road S3: 'NO. 3 ROAD'; left out for a road with no number)."""
-    import re
+_ROAD_PLATFORM = re.compile(r"^(?:p|plat|platform)\.?\s*(\d{1,2}[a-z]?|[a-z])$", re.I)
+
+
+def road_platform(tiploc: str, name: str, road: str) -> str:
+    """The platform a road of a station is on the map, where the list gives one for that road alone ('REIGATE DPL'
+    -> 'Plat 2': Reigate's Down Passenger Loop is platform 2): '2'; else ''."""
+    if not road:
+        return ""
     table = names()
-    label = table.get(_key(tiploc)) or table.get(_key(name)) or ""
+    label = table.get(_key(f"{tiploc} {road}")) or table.get(_key(f"{name} {road}")) or ""
+    m = _ROAD_PLATFORM.match(label.strip())
+    return m.group(1).upper() if m else ""
+
+
+def map_label(tiploc: str, name: str, road: str = "") -> str:
+    """The map's label for a location (by its TIPLOC first, then its name), '' when the list has none; a row for one
+    road of it ('REIGATE DPL') first. A '#' in it is the road's number ('NO. # ROAD' for road S3: 'NO. 3 ROAD';
+    left out for a road with no number)."""
+    table = names()
+    label = ((table.get(_key(f"{tiploc} {road}")) or table.get(_key(f"{name} {road}")) if road else "")
+             or table.get(_key(tiploc)) or table.get(_key(name)) or "")
     if "#" in label:
         m = re.search(r"\d+", road or "")
         label = " ".join(label.replace("#", str(int(m.group())) if m else " ").split())

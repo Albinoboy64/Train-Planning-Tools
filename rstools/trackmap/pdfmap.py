@@ -102,9 +102,9 @@ class MapPage:
 
     @cached_property
     def panels(self) -> List[bool]:
-        """For each label, whether it names a signalling panel or workstation, not a place drawn there ('Three
-        Bridges' over '"T"' and 'Panel 6'; 'Dorking' over '"CBK"'): such a name is written in large text on
-        other stations' pages."""
+        """For each label, whether it names a signalling panel or workstation, or a depot, not the station drawn
+        there ('Three Bridges' over '"T"' and 'Panel 6'; 'Dorking' over '"CBK"'; 'Gillingham' over '(Carriage
+        Servicing Depot)'): such a name is written in large text on other stations' pages."""
         under = [lb for lb in self.labels if _PANEL_NEXT.match(lb.text)]      # (few: looked for once a page)
         return [bool(under) and panel_name(under, lb) for lb in self.labels]
 
@@ -1399,12 +1399,15 @@ def page_title(labels: Sequence[Tuple[str, float]], source: str = "") -> str:
 
 
 _PANEL_NEXT = re.compile(r"^\s*(?:[\"'“”]\s*[A-Z]{1,4}\s*[\"'“”]|(?:panel|workstation|work\s*station)\b.*"
-                         r"|ws\s*\d+|.*\bpanel\s*\d+)\s*$", re.I)
+                         r"|ws\s*\d+|.*\bpanel\s*\d+"
+                         r"|(?=.*[()]).*\b(?:depot|sidings?|yard|works|servicing|maintenance|t\s*&\s*r\s*s\s*m\s*d|emud?)\b.*)\s*$",
+                         re.I)                    # (the last: 'Gillingham' over '(Carriage Servicing Depot)')
 
 
 def panel_name(labels: Sequence[Label], lb: Label) -> bool:
-    """A label naming a signalling panel or workstation: the line just under it is a quoted code ('"T"', '"CBK"')
-    or 'Panel 6' / 'Workstation 2'."""
+    """A label naming a signalling panel or workstation, or a depot after its town: the line just under it is a
+    quoted code ('"T"', '"CBK"'), 'Panel 6' / 'Workstation 2', or a depot in brackets ('(Carriage Servicing
+    Depot)')."""
     reach = 3 * max(lb.size, 4.0)
     return any(o is not lb and abs(o.x - lb.x) < 50 and 0 < o.y - lb.y < reach and _PANEL_NEXT.match(o.text)
                for o in labels)

@@ -292,3 +292,42 @@ def test_a_line_drawn_twice_is_known_by_the_copy_the_page_names():
     g = TrackGraph(page)
     i, j = g._ids[(0, 200)], g._ids[(1200, 200)]
     assert g.line_of(i, j) == ("Down", "Slow")
+
+
+def test_a_depot_named_after_its_town_is_not_the_station():
+    """Kent 10: 'Gillingham' over '(Carriage Servicing Depot)' is the depot; the station is GILLINGHAM by its
+    platforms."""
+    from rstools.trackmap.scene import anchor_of, own_platforms
+    lines = [Track("running", [(0.0, 150.0 + 20 * i), (800.0, 150.0 + 20 * i)]) for i in range(5)]
+    labels = [Label("GILLINGHAM", 245, 97, 9), Label("Plat 3", 267, 140, 5), Label("Plat 1", 261, 184, 5),
+              Label("Gillingham", 419, 533, 11), Label("Servicing Depot)", 448, 547, 11)]
+    page = MapPage(16, 842, 595, "Kent 10", lines, labels)
+    assert anchor_of(page, "Gillingham (Kent)") == (245, 97)
+    assert ("3", "") in own_platforms(page.labels, (245, 97))
+
+
+def test_a_names_row_may_put_one_road_of_a_station_on_a_platform(tmp_path, monkeypatch):
+    """Reigate's road DPL (Down Passenger Loop) is platform 2: the built-in row 'REIGATE DPL' -> 'Plat 2'."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label, road_platform
+    from rstools.trackmap.scene import match_roads
+    assert road_platform("REIGATE", "Reigate", "DPL") == "2" and road_platform("REIGATE", "Reigate", "1") == ""
+    assert map_label("REIGATE", "Reigate", "DPL") == "Plat 2" and map_label("REIGATE", "Reigate", "1") == ""
+    assert map_label("HORSTLS", "Horsham Thameslink Sidings") == "FIELD"
+    lines = [Track("running", [(0.0, 200.0), (800.0, 200.0)]), Track("running", [(0.0, 240.0), (800.0, 240.0)])]
+    page = MapPage(0, 842, 595, "Sussex 63", lines, [Label("REIGATE", 300, 120, 12), Label("Plat 1", 300, 194, 5),
+                                                     Label("Plat 2", 300, 246, 5)])
+    roads = match_roads(page, [("REIGATE", "DPL")], {"REIGATE": "Reigate"}, "Reigate", tiplocs=["REIGATE"])
+    assert roads[("REIGATE", "DPL")].pts[0][1] == 240.0
+
+
+def test_numbered_roads_of_a_line_named_alone_are_on_that_line():
+    """'Letchworth Arrival / Departure Road', drawn as one running line, is roads 1 and 2 of Letchworth A/D Line."""
+    from rstools.trackmap.scene import match_roads
+    lines = [Track("running", [(100.0, 125.0), (700.0, 125.0)]), Track("running", [(100.0, 300.0), (700.0, 300.0)])]
+    page = MapPage(77, 842, 595, "", lines, [Label("LETCHWORTH", 400, 30, 12),
+                                             Label("3800 < Letchworth Arrival / Departure Road >", 538, 118, 5)])
+    keys = [("LTCEADL", "1"), ("LTCEADL", "2")]
+    roads = match_roads(page, keys, {"LTCEADL": "Letchworth A/D Line"}, "Letchworth", tiplocs=["LTCEADL"])
+    assert set(roads) <= set(keys) and roads and all(r.pts[0][1] == 125.0 for r in roads.values())
