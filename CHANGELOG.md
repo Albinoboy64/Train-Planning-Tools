@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.38** - Clearer station book and berthing messages; more tests
+* **Station Working Book**: a TLGN book made from an XML of Southern trains (or an SNGX book from a Thameslink XML) no longer just says *No train departs Brighton*: it says how many trains there are worked by the other operator's unit diagrams and to choose that operator or *All GTR*. The command line's book is TLGN unless `--book-operator` says otherwise.
+* **Messages about one item** now read *1 berth has no XML location in the berth list, so it is left empty ... Add it*, not *they ... them* (berthing charts, Stats Pack, day variants in order and station books).
+* **For developers**: the last test gaps from the audit are closed: text that looks like a formula (`=`, `+`, `-`, `@`) is fed into every kind of input and checked in every output; an old `.xls` CWN is compared end to end, as the original and as the updated CWN; and the track diagram reader's page limit and the folder it keeps maps in have tests of their own. None of them found a fault in the app.
+
 **3.42.37** - Easier with the keyboard and at high display scaling
 * **Keyboard and screen readers**: the *Tips* captions can now be reached with **Tab** (highlighted when they are) and open their full text with **Enter** or **Space**, as a click does. Live View's detail rows now show what kind of difference each is with a mark as well as a colour (**~** changed, **+** added, **-** removed or missing, **?** issue), and the key below says so. On the track map a train longer than its platform or siding says *(too long)* beside it as well as having the red edge, and **Esc** closes the map (or cancels picking a track).
 * **High display scaling**: the gaps and margins around controls now grow with Windows display scaling and the text size, as the text and columns already did, so the tabs are not cramped at 125% to 200%.
