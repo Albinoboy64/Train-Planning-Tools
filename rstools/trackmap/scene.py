@@ -445,6 +445,7 @@ _SIGNAL = re.compile(r"^[A-Z]{1,3}\d{1,4}[A-Z]?$")
 _ROAD_NO = re.compile(r"^(?:no\.?\s*)?(\d{1,2})(?:\s*(?:(?:shed|yard|up|down)\s+)?(?:road|rd|siding|sdg))?"
                       r"(?:\s*\(?\d{1,2}\s*cars?\)?)?(?:\s+\d{2,4}\s*(?:yds|yards|m)\.?(?:\s+elec\.?)?)?$"
                       r"|^(?:road|rd)\s*(\d{1,2})$", re.I)
+_ROAD_IN = re.compile(r"\bno\.?\s*(\d{1,2})\s+(?:(?:shed|yard|up|down)\s+)?(?:road|rd|siding|sdg)\b", re.I)
 _ROAD_NAME = re.compile(r"\b(?:sid(?:ing)?s?|sdgs?|road|rd|shed|loop|headshunt|neck|yard|dock|bay|chs|c\.?s\.?d?)\b",
                         re.I)
 ROAD_GAP = 28.0                     # the roads of one siding are drawn within this of each other
@@ -596,9 +597,10 @@ def _map_numbers(page: MapPage, roads: Sequence[Track]) -> Dict[int, int]:
     clash = set()
     for lb in page.labels:
         m = _ROAD_NO.match(lb.text.strip())
-        if not m:
-            continue
-        n = int(m.group(1) or m.group(2))
+        inside = _ROAD_IN.findall(lb.text) if not m else []
+        if not m and len(inside) != 1:
+            continue                                # (one written inside a longer label: '220yds (Electrified)
+        n = int(m.group(1) or m.group(2)) if m else int(inside[0])      # NO.1 SIDING 8 CARS', Victoria)
         gaps = sorted((_nearest(t.pts, (lb.x, lb.y))[0], i) for i, t in enumerate(roads))
         if gaps[0][0] > 10 or (len(gaps) > 1 and gaps[1][0] < 1.6 * gaps[0][0] + 1):
             continue

@@ -362,12 +362,20 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
                  used: Optional[Mapping[str, Sequence[str]]] = None) -> List[PageChoice]:
     """The pages that may show a place, best first: most of its platforms and roads found, then a page naming the
     place itself, then the surest mention. Pages showing none of them are left out when some page shows any."""
+    from .mapnames import map_label
+    from .scene import GENERIC, _words
+    alias = {k: map_label(k[0], names.get(k[0], k[0]), k[1]) for k in keys}
+    own = {k: _words(a) for k, a in alias.items() if a and any(w not in GENERIC and not w.isdigit() for w in _words(a))}
     out = []
     for i, (r, n, p) in enumerate(_candidates(maps, place, locs)[:limit]):
         where = anchor_of(p, place, locs)
         named = where is not None
-        if r >= 2 and not named:
-            got = {}                    # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's page
+        if r >= 2 and not named:        # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's
+            written = {tuple(_words(lb.text)) for lb in p.labels}       # page - but for a location whose Map names
+            mine = [k for k, w in own.items() if tuple(w) in written]   # label (one with a word of its own) it writes
+            got = {k: v for k, v in match_roads(p, mine, names, place, tiplocs=locs, depots=depots, used=used,
+                                                map_name=n).items() if k in mine} if mine else {}
+            #                             as such: Bedford's EMU Stabling Siding, the next page on
         else:
             got = match_roads(p, keys, names, place, tiplocs=locs, depots=depots, used=used, map_name=n)
         choice = PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where, place))

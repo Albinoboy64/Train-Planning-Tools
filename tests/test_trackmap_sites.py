@@ -244,3 +244,50 @@ def test_victorias_carriage_holding_sidings_are_shown_with_victoria(tmp_path, mo
     assert map_place("VICTCS", "Victoria C.H.S.") == "London Victoria"
     assert map_label("VICTCS", "Victoria C.H.S.", "S2") == "NO.2 SIDING"
     assert place_locations(locs, "London Victoria") == ["VICTCS", "VICTRIC", "VICTRIE"]
+
+
+def test_the_em_books_dash_dot_lines_are_running_lines_and_dashed_ones_sidings():
+    """The EM book draws some slow lines in black dash-dot (Bedford North); the Anglia book draws sidings in black
+    dashes (Cambridge). Dash-dot (four or more parts to the dashes) is a running line, plain dashes a siding."""
+    from rstools.trackmap.pdfmap import _thick_kind
+    assert _thick_kind((0, 0, 2), 2.0, 400.0, dashed=True, dash_dot=True) == "running"
+    assert _thick_kind((0, 0, 2), 2.0, 400.0, dashed=True) == "siding"
+
+
+def test_a_platform_label_with_its_number_written_larger_is_one_label():
+    """Lewisham (Kent 23): 'PLATFORM' (2.6 pt) over a larger '4' (3.8 pt) inside the platform box."""
+    from rstools.trackmap.pdfmap import _stacked_platforms
+    got = _stacked_platforms([{"text": "PLATFORM", "x": 636.4, "y": 91.3, "size": 2.6},
+                              {"text": "4", "x": 635.1, "y": 95.7, "size": 3.8}])
+    assert [g["text"] for g in got] == ["PLATFORM 4"]
+
+
+def test_a_road_number_inside_a_longer_label_is_read():
+    """'220yds (Electrified) NO.1 SIDING 8 CARS' (one label, as the PDF writes it): road 1 of the sidings."""
+    from rstools.trackmap.scene import _map_numbers
+    roads = [Track("siding", [(494.0, 397.0), (738.0, 397.0)]), Track("siding", [(494.0, 414.0), (738.0, 414.0)])]
+    page = MapPage(7, 842, 595, "Kent 1", roads, [Label("220yds (Electrified) NO.1 SIDING 8 CARS", 600, 393, 4.4),
+                                                  Label("220yds (Electrified) NO.2 SIDING 8 CARS", 600, 410, 4.4)])
+    assert _map_numbers(page, roads) == {1: 0, 2: 1}
+
+
+def test_bedford_north_sidings_are_found_on_the_next_page_by_their_own_label(tmp_path, monkeypatch):
+    """Bedford North Sidings is the EMU Stabling Siding off platform 1's north end, on the EM book's next page,
+    which names Bedford only in 'Bedford North Junction': a page not naming the place counts for a location whose
+    Map names label (with a word of its own) it writes as such - only for that location."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.engine import choose_pages
+    from rstools.trackmap.mapnames import map_label
+    assert map_label("BEDFDNS", "Bedford North Sidings") == "EMU Stabling Siding"
+    lines = [Track("running", [(40.0, 200.0 + 30 * i), (800.0, 200.0 + 30 * i)]) for i in range(4)]
+    station = MapPage(31, 842, 595, "", lines, [Label("Bedford (Midland) Station", 692, 21, 5.6),
+                                                Label("Platform 1", 708, 294, 4.4)])
+    station.codes["BEDFDM"] = (692.0, 33.0)
+    north = MapPage(32, 842, 595, "", [Track("running", [(53.0, 242.0), (110.0, 244.0)])] + lines[1:],
+                    [Label("Bedford North Junction", 294, 21, 4.4), Label("EMU Stabling Siding", 85, 256, 4.4)])
+    keys = [("BEDFDM", "1"), ("BEDFDNS", "")]
+    names = {"BEDFDM": "Bedford", "BEDFDNS": "Bedford North Sidings"}
+    picks = choose_pages({"EM": [station, north]}, "Bedford", keys, names, ["BEDFDM", "BEDFDNS"], {})
+    found = {c.page.index: c.found for c in picks}
+    assert found.get(32) == frozenset({("BEDFDNS", "")})

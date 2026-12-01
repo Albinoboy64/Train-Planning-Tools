@@ -45,7 +45,8 @@ FORMAT = 9                           # how kept maps are read: older ones are re
                                      # closed, a platform named on two lines; 8: route bands over thin lines
                                      # left out, bands carrying on a drawn line kept (Havant), a line's last
                                      # short stroke carrying it on (Victoria); 9: a straight band drawn as
-                                     # two triangles read as its line (Streatham))
+                                     # two triangles read as its line (Streatham), the EM book's black dash-dot
+                                     # lines read as running lines)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -252,10 +253,11 @@ def _thin_lines(objects) -> int:
     return n
 
 
-def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Optional[str]:
+def _thick_kind(stroke, width: float, length: float, dashed: bool = False, dash_dot: bool = False) -> Optional[str]:
     """Track in the strip-diagram books (East Midlands, LNE, Anglia): thick strokes, coloured by track circuit or
     direction. Thick black lines are crossovers when short, the frames of the strips when long - but dashed, sidings
-    (Cambridge's)."""
+    (Cambridge's), or dash-dot (`dash_dot`: four or more parts to its dashes), running lines (the EM book's slows at
+    Bedford North)."""
     if stroke is None or width < 1.8 or length < MIN_TRACK:
         return None
     r, g, b = stroke
@@ -266,7 +268,7 @@ def _thick_kind(stroke, width: float, length: float, dashed: bool = False) -> Op
     if _strong_yellow(stroke):
         return "pale"                          # the same bars in a strong yellow (255, 242, 0)
     if dashed and max(r, g, b) < 70:
-        return "siding"
+        return "running" if dash_dot else "siding"   # (the EM book's slow lines are drawn dash-dot in black)
     if max(r, g, b) < 70:
         return "points" if length < 120 else None
     if abs(r - g) < 12 and abs(g - b) < 12:
@@ -501,7 +503,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if stroke and max(stroke) < 70 and lw.value >= 1.8 and not dashed and length >= MIN_TRACK:
                     blacks.append(pts)         # thick black: decided once the page's style is known
                     continue
-                kind = _thick_kind(stroke, lw.value, length, dashed)
+                kind = _thick_kind(stroke, lw.value, length, dashed, R.FPDFPageObj_GetDashCount(raw) >= 4)
                 if kind == "running" and thin_page and lw.value >= ROUTE_BAND:
                     continue                   # a wide translucent band marking a route over the thin lines
                 if kind == "pale":
@@ -1239,7 +1241,8 @@ def _stacked_platforms(labels: List[dict]) -> List[dict]:
             continue
         near = [(abs(o["y"] - lb["y"]), j) for j, o in enumerate(labels) if j not in used and j != i
                 and _PLAT_NO.match(o["text"]) and abs(o["x"] - lb["x"]) < 4
-                and 0 < abs(o["y"] - lb["y"]) < 1.6 * max(lb["size"], 1.0) and abs(o["size"] - lb["size"]) < 1.0]
+                and 0 < abs(o["y"] - lb["y"]) < 1.6 * max(lb["size"], o["size"], 1.0)
+                and -1.0 < o["size"] - lb["size"] <= 1.5]     # (the number may be written larger: Lewisham's '4')
         if near:
             j = min(near)[1]
             used |= {i, j}
