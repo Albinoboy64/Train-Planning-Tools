@@ -335,12 +335,14 @@ jobs:
           if ($p.ExitCode -eq 0) { throw "exe accepted --acwn with --highlight-only" }
           # TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
           Copy-Item packaging\TrainPlanningTools-cli.cmd dist\
+          $PSNativeCommandUseErrorActionPreference = $false        # exit code 2 is expected here: checked below
           $out = cmd /c "dist\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only 2>&1" | Out-String
           if ($LASTEXITCODE -ne 2) { throw "TrainPlanningTools-cli.cmd gave exit code $LASTEXITCODE for a wrong command, not 2" }
           if ($out -notmatch 'cannot be used together') { throw "TrainPlanningTools-cli.cmd did not pass on the exe's error: $out" }
           $out = cmd /c "dist\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli 2>&1" | Out-String
           if ($LASTEXITCODE -ne 0 -or !(Test-Path smoke\berth_blank_cli.xlsx)) { throw "TrainPlanningTools-cli.cmd did not make a blank chart: $out" }
           if ($out -notmatch 'Saved:') { throw "TrainPlanningTools-cli.cmd did not pass on what the exe printed: $out" }
+          $PSNativeCommandUseErrorActionPreference = $true
 
       - name: Package
         shell: pwsh
