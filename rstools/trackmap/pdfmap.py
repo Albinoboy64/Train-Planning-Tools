@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 15                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 16                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -53,7 +53,8 @@ FORMAT = 15                          # how kept maps are read: older ones are re
                                      # its own height; 13: the WCML book's dotted sidings, a road's name
                                      # written a word a line made one label; 14: the Wessex book's curves
                                      # drawn in short band pieces joined on to their lines; 15: a long
-                                     # level band carrying on a line (West Croydon's Up Wallington))
+                                     # level band carrying on a line (West Croydon's Up Wallington); 16:
+                                     # tunnels between band-drawn lines (Clayton, Dover))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -1063,6 +1064,8 @@ def _carry_on(t: dict, end: int, lines: List[dict]) -> None:
             t["pts"].append(hit)
 
 
+TUNNEL_HEADING = 5.0                     # its lines' ends' way, over at least this (a band's outline leaves
+#                                          a 1.3 pt stub across its first point: Clayton Tunnel, Sussex 23)
 TUNNEL_GAP = 120.0                       # a tunnel drawn dashed between two lines: at most this long
 
 
@@ -1123,7 +1126,7 @@ def _join_tunnels(tracks: List[dict], dashes: List[List[Point]]) -> None:
     for t in tracks:
         if t["kind"] == "running" and len(t["pts"]) >= 2:
             for end in (0, -1):
-                h = _heading_at(t["pts"], end)
+                h = _heading_at(t["pts"], end, TUNNEL_HEADING)   # (past a band's end stub)
                 if h is not None:
                     ends.append((t["pts"][end], h, id(t)))
     pairs = []
@@ -1153,11 +1156,11 @@ def _join_tunnels(tracks: List[dict], dashes: List[List[Point]]) -> None:
 SPLIT_GAP = 14.0                         # a crossover's two halves this far apart, pointing at each other, are one
 
 
-def _heading_at(pts: List[Point], end: int) -> Optional[Point]:
-    """The way a line runs out at its end `end` (0 or -1), over its last stretch of 1 point or more."""
+def _heading_at(pts: List[Point], end: int, over: float = 1.0) -> Optional[Point]:
+    """The way a line runs out at its end `end` (0 or -1), over its last stretch of `over` points or more."""
     walk = pts if end == -1 else pts[::-1]
     e = walk[-1]
-    q = next((q for q in reversed(walk[:-1]) if math.dist(q, e) >= 1.0), None)
+    q = next((q for q in reversed(walk[:-1]) if math.dist(q, e) >= over), None)
     if q is None:
         return None
     n = math.dist(q, e)

@@ -331,3 +331,14 @@ def test_numbered_roads_of_a_line_named_alone_are_on_that_line():
     keys = [("LTCEADL", "1"), ("LTCEADL", "2")]
     roads = match_roads(page, keys, {"LTCEADL": "Letchworth A/D Line"}, "Letchworth", tiplocs=["LTCEADL"])
     assert set(roads) <= set(keys) and roads and all(r.pts[0][1] == 125.0 for r in roads.values())
+
+
+def test_a_tunnel_between_lines_drawn_as_bands_joins_them():
+    """Clayton Tunnel (Sussex 23): the lines either side are bands, whose outline leaves a 1.3 pt stub across each
+    line's first point; the tunnel's dashes between them join the two all the same."""
+    from rstools.trackmap.pdfmap import _join_tunnels
+    tracks = [{"kind": "running", "pts": [(65.7, 310.5), (65.7, 311.8), (358.4, 310.6)]},
+              {"kind": "running", "pts": [(446.1, 310.5), (446.1, 311.8), (587.3, 310.5)]}]
+    dashes = [[(366.7, 311.0), (372.2, 311.0)], [(377.7, 311.0), (383.9, 311.0)], [(390.5, 311.0), (397.4, 311.0)]]
+    _join_tunnels(tracks, dashes)
+    assert len(tracks) == 3 and {tracks[2]["pts"][0][0], tracks[2]["pts"][-1][0]} == {358.4, 446.1}
