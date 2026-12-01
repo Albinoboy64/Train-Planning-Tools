@@ -1127,7 +1127,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'siding lengths, and the Attune XML. The app tells a TPR from a track diagram by itself. Books '
              'read: the colour-coded books such as Sussex and Kent, the Wessex book (its lines drawn as thin '
              'filled bands, its bays in red), the strip-diagram books such as East '
-             'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed), and the WCML '
+             'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed, or as fine red '
+             "dotted lines, one road each, as Letchworth's EMU Sidings), and the WCML "
              '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks). Only what is needed'
              ' is kept in the data folder: the track layout of each map (a few hundred KB) and the platform '
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'

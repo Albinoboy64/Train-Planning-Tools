@@ -314,3 +314,39 @@ def test_st_albans_centre_sidings_and_letchworths_emu_sidings_have_rows(tmp_path
     from rstools.trackmap.mapnames import map_label
     assert map_label("STALBCS", "St. Albans Centre Sidings") == "Centre Siding"
     assert map_label("LTCEMUS", "Letchworth C.S.D") == "EMU Sidings"
+
+
+def _fine_dots_page(path):
+    """A strip-book page (LNE) with two thick running lines and, above them, sidings drawn as fine 0.5 pt red lines
+    of round dots 5 pt apart (Letchworth EMU Sidings) and a short dotted tick."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setStrokeColor(Color(1, 0.85, 0))
+    c.setLineWidth(2.5)
+    for y in (300, 330):
+        c.line(60, 595 - y, 780, 595 - y)
+    red = Color(238 / 255, 29 / 255, 35 / 255)
+    c.setStrokeColor(red)
+    c.setLineWidth(0.5)
+    c.setDash([0.5, 0.5])
+    for i in range(4):                                  # four roads, one dotted line each (shorter than a long
+        c.line(300, 595 - (200 + 5 * i), 380, 595 - (200 + 5 * i))         # red road, _red_roads)
+    c.line(600, 595 - 160, 600, 595 - 177)              # a 17 pt tick by a point machine: not a siding
+    c.showPage()
+    c.save()
+
+
+def test_fine_red_dotted_lines_are_sidings_one_road_each(tmp_path):
+    """Letchworth EMU Sidings (LNE book): each road a 0.5 pt red line of round dots (dash = gap = width), 5 pt from
+    the next. Each is its own siding (not the other rail of one); a short dotted tick is not."""
+    import pytest
+    pytest.importorskip("reportlab")
+    pytest.importorskip("pypdfium2")
+    from rstools.trackmap.pdfmap import read_page_layout
+    path = str(tmp_path / "dots.pdf")
+    _fine_dots_page(path)
+    page = read_page_layout(path, 0)
+    sidings = sorted(round(t["pts"][0][1]) for t in page["tracks"] if t["kind"] == "siding")
+    assert sidings == [200, 205, 210, 215]
+    assert any(t["kind"] == "points" and round(t["pts"][0][0]) == 600 for t in page["tracks"])     # (the tick)

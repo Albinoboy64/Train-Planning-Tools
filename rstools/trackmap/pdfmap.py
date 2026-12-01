@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 9                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 10                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -46,7 +46,8 @@ FORMAT = 9                           # how kept maps are read: older ones are re
                                      # left out, bands carrying on a drawn line kept (Havant), a line's last
                                      # short stroke carrying it on (Victoria); 9: a straight band drawn as
                                      # two triangles read as its line (Streatham), the EM book's black dash-dot
-                                     # lines read as running lines)
+                                     # lines read as running lines; 10: fine red dotted sidings, one road
+                                     # each (Letchworth EMU Sidings))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -253,6 +254,25 @@ def _thin_lines(objects) -> int:
     return n
 
 
+DOT_WIDTH = 0.45      # the finest red dotted sidings (the LNE book's Letchworth EMU Sidings are 0.5 pt)
+FINE_SIDING = 40.0    # and their shortest (a short dotted tick by a point machine is not a siding: Anglia)
+
+
+def _round_dots(raw, width: float) -> bool:
+    """A stroke dashed as round dots: every dash and gap as long as the line is wide (a fine dotted siding; red
+    points and crossovers are drawn solid or in longer dashes)."""
+    import ctypes
+
+    import pypdfium2.raw as R
+    n = R.FPDFPageObj_GetDashCount(raw)
+    if n <= 0 or n % 2:
+        return False
+    arr = (ctypes.c_float * n)()
+    if not R.FPDFPageObj_GetDashArray(raw, arr, n):
+        return False
+    return all(abs(v - width) <= 0.1 * width + 0.02 for v in arr)
+
+
 def _thick_kind(stroke, width: float, length: float, dashed: bool = False, dash_dot: bool = False) -> Optional[str]:
     """Track in the strip-diagram books (East Midlands, LNE, Anglia): thick strokes, coloured by track circuit or
     direction. Thick black lines are crossovers when short, the frames of the strips when long - but dashed, sidings
@@ -424,6 +444,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         thin_blacks: List[List[Point]] = []    # black lines 1 to 1.8 pt wide (track on the Sussex and Kent books)
         greys: List[Tuple[float, float, float, float]] = []                   # light grey boxes (platforms?)
         dots: List[List[Point]] = []           # thin dotted black or red lines
+        fine_dots: List[List[Point]] = []      # fine red lines of round dots: one road each, 5 pt apart (Letchworth)
         thin = 0                               # tracks drawn as thin lines in KINDS' colours
         pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
         yellow: List[List[Point]] = []         # strong-yellow strokes: bars over lines, or lines (LOW-144)
@@ -450,6 +471,9 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             boxed = bool(fill) and bool(stroke) and not kind and lw.value < 1.0      # (a platform block, outlined)
             dotted = (not kind and stroke is not None and 0.8 <= lw.value < 1.8 and R.FPDFPageObj_GetDashCount(raw) > 0
                       and (max(stroke) < 70 or hue_kind(stroke) == "points"))       # the strip books' sidings
+            fine = hued and kind == "points" and DOT_WIDTH <= lw.value < 0.8 and _round_dots(raw, lw.value)
+            if fine:                           # a fine red line of round dots: a siding (Letchworth EMU Sidings)
+                kind, hued, dotted = None, False, True
             ruled = (not kind and stroke is not None and max(stroke) < 70 and 1.0 <= lw.value < 1.8 and not fill
                      and R.FPDFPageObj_GetDashCount(raw) <= 0)     # black, a little thinner (London Bridge)
             if not kind and not (stroke and lw.value >= 1.8) and not plain and not boxed and not dotted and not ruled:
@@ -472,8 +496,12 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 curve = []
                 pts.append((round(sx, 2), round(sy, 2)))
             length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+            if fine and length < FINE_SIDING:
+                kind, hued, dotted = "points", True, False      # a short dotted tick: red as before
             if dotted:
-                if length >= MIN_TRACK:
+                if fine:
+                    fine_dots.append(pts)
+                elif length >= MIN_TRACK:
                     dots.append(pts)
                 continue
             if ruled:
@@ -567,6 +595,10 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue                   # the other rail of the same siding
                 kept.append(pts)
                 tracks.append({"kind": "siding", "pts": pts})
+            for pts in fine_dots:              # (drawn as one line each: no other rail)
+                mid = pts[len(pts) // 2]
+                if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
+                    tracks.append({"kind": "siding", "pts": pts})
         if not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
             # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
             tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
