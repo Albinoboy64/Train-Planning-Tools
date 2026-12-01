@@ -416,12 +416,33 @@ def depot_label(labels: Sequence[Label], depot: str, place: str, anchor: Optiona
 
 _SIGNAL = re.compile(r"^[A-Z]{1,3}\d{1,4}[A-Z]?$")
 
-# '1', 'No. 2', 'NO. 1 Shed Road (12 CARS)', 'NO. 4 12 CARS', 'Road 3'
+# '1', 'No. 2', 'NO. 1 Shed Road (12 CARS)', 'NO. 4 12 CARS', 'NO.1 12 CARS 390yds elec.', 'Road 3'
 _ROAD_NO = re.compile(r"^(?:no\.?\s*)?(\d{1,2})(?:\s*(?:(?:shed|yard|up|down)\s+)?(?:road|rd|siding|sdg))?"
-                      r"(?:\s*\(?\d{1,2}\s*cars?\)?)?$|^(?:road|rd)\s*(\d{1,2})$", re.I)
+                      r"(?:\s*\(?\d{1,2}\s*cars?\)?)?(?:\s+\d{2,4}\s*(?:yds|yards|m)\.?(?:\s+elec\.?)?)?$"
+                      r"|^(?:road|rd)\s*(\d{1,2})$", re.I)
 _ROAD_NAME = re.compile(r"\b(?:sid(?:ing)?s?|sdgs?|road|rd|shed|loop|headshunt|neck|yard|dock|bay|chs|c\.?s\.?d?)\b",
                         re.I)
 ROAD_GAP = 28.0                     # the roads of one siding are drawn within this of each other
+
+Line = Tuple[str, str]              # (direction, kind): ('Up', 'Fast'); '' where not said
+_LINE_LABEL = re.compile(r"^(UP|DOWN|DN)\b(.*)$")
+_LINE_KINDS = (("FAST", "Fast"), ("SLOW", "Slow"), ("MAIN", "Main"), ("RELIEF", "Relief"), ("LOCAL", "Local"),
+               ("LOOP", "Loop"), ("SUBURBAN", "Suburban"))
+
+
+def label_line(text: str) -> Line:
+    """The line a label names: ('Up', 'Fast') for 'UP BRIGHTON FAST', ('Down', 'Main') for 'DN MAIN'; ('', '')
+    for anything else (a siding, 'UP SIDINGS', a station)."""
+    t = " ".join((text or "").upper().replace(".", " ").split())
+    m = _LINE_LABEL.match(t)
+    if not m or len(t) > 40 or re.search(r"\b(?:SIDINGS?|SDGS?|YARD|DEPOT|SHED|PLATFORM \d+)\b", t):
+        return "", ""
+    kind = next((k for w, k in _LINE_KINDS if re.search(rf"\b{w}\b", m.group(2))), "")
+    if not kind and not re.search(r"\bLINE\b", m.group(2)):
+        return "", ""
+    return ("Up" if m.group(1) == "UP" else "Down"), kind
+
+
 
 
 def road_number(plat: str) -> Optional[int]:
@@ -482,9 +503,18 @@ class Sidings:
 def sidings_of(page: MapPage, lb: Label, tracks: Sequence[Track], loc_name: str = "") -> Sidings:
     """The roads of the sidings a label names without their numbers: the siding tracks near it, and those beside
     them (each within ROAD_GAP of the next), but not a road another siding's label names (nearer to it; a label
-    with no word of its own - 'SIDINGS' under 'CARRIAGE' - is part of this name, not another siding's)."""
+    with no word of its own - 'SIDINGS' under 'CARRIAGE' - is part of this name, not another siding's, and a
+    running line's name - 'DOWN LOOP' - names no siding). Sidings all drawn at a slant keep the roads running
+    their own way (only what runs across them is a ladder)."""
     here = (lb.x, lb.y)
-    pool = [t for t in tracks if t.kind == "siding" and not _diagonal(t)]
+    sidings = [t for t in tracks if t.kind == "siding"]
+    close = [t for t in sidings if _nearest(t.pts, here)[0] <= FAN]
+    if close and all(_diagonal(t) for t in close):      # sidings drawn at a slant (Horsham's Down Branch Sidings):
+        main = max(close, key=lambda t: (sum(_parallel(t, o) for o in close), t.length))   # their own way: the
+                                                         # one most of them run along; a ladder runs across it
+        pool = [t for t in sidings if _parallel(t, main)]
+    else:
+        pool = [t for t in sidings if not _diagonal(t)]
     group = [t for t in pool if _nearest(t.pts, here)[0] <= FAN]
     grow = True
     while grow and len(group) < 16:
@@ -498,7 +528,8 @@ def sidings_of(page: MapPage, lb: Label, tracks: Sequence[Track], loc_name: str 
                 grow = True
     mine = set(_words(lb.text)) | set(_words(norm_place(loc_name)))
     others = [o for o in page.labels if o is not lb and _ROAD_NAME.search(o.text) and set(_words(o.text)) - mine
-              and not _PLAT.match(o.text.strip()) and not _ROAD_NO.match(o.text.strip())]
+              and not _PLAT.match(o.text.strip()) and not _ROAD_NO.match(o.text.strip())
+              and label_line(o.text) == ("", "")]      # ('DOWN LOOP' names a running line, not these roads)
     keep = []
     for t in group:
         d_own = _nearest(t.pts, here)[0]

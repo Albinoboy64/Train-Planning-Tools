@@ -1162,8 +1162,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'length only (one bar and 8 cars (2x387/2) instead of each unit). All map text brings back the '
              "drawing's own text. Trains between stations (on by default) draws every train running over the "
              'page on its way along the line between stations - on the drawn tracks, over the points and '
-             'crossovers, placed by the times between its timing points (the Attune XML gives no running '
-             'lines, so the line is the shortest drawn way between them). A followed train is drawn in the '
+             'crossovers, placed by the times between its timing points. A train runs over the drawn track as '
+             'a train can: through a junction or crossover the way it leads, never turning back through a set '
+             'of points. The lines are named from the names the map writes beside them (UP FAST, DOWN '
+             'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
+             "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
+             'map names that line. The Attune XML gives no running lines, so its trains take the shortest way a'
+             ' train can run between their timing points. A followed train is drawn in the '
              'picked colour, and the map stays on the page while '
              'the train is on it, moving along with it, and goes on to the next page only when the train '
              'leaves the page. Off, the map moves from one place the train stops at to the next. Operator '
@@ -1224,9 +1229,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'their whole name (Spital Sidings, not Spital Tamper Sidings; Up Siding W is UP SIDING WEST; road'
              ' 3 of Hove Yard Sidings 3-6 is No.3 Siding), never by a bare number or siding alone. A numbered '
              'road of sidings the map names only as a whole (Streatham Hill Sidings road 3, under CARRIAGE '
-             'SIDINGS) is that road of them: found by the numbers the map writes beside its roads (1, No. 2), '
-             'else counted across the sidings from the running line (road 1 nearest it, shown with a small Rd '
-             '3 tag and a note to check it against the map). A road always stays on its own track, whichever '
+             'SIDINGS) is that road of them: found by the numbers the map writes beside its roads (1, No. 2, '
+             'NO.1 12 CARS 390yds elec.), else counted across the sidings from the running line (road 1 '
+             'nearest it, shown with a small Rd 3 tag and a note to check it against the map). Sidings drawn '
+             "at a slant (Horsham's Down Branch Sidings) keep every road, and a running line's name written "
+             "near them (DOWN LOOP) does not take their roads. A road always stays on its own track, whichever "
              'other roads are in use, through the day and overnight; a road the map does not draw is listed '
              'beside the map, never put on another road. A unit stands on the platform or road it came in on '
              'until it leaves (as on the berthing charts), and in the morning where it was berthed the night '

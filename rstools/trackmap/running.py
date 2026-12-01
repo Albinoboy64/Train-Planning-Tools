@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .pdfmap import MapPage
-from .scene import Road, _along, _length, anchor_of, own_platforms
+from .scene import Line, Road, _along, _length, anchor_of, label_line, own_platforms
 
 Point = Tuple[float, float]
 JOIN = 2.5                          # two drawn tracks this close at an end are joined (points, crossings)
@@ -40,6 +40,19 @@ def _cells(a: Point, b: Point, pad: float):
 
 EDGE = 50.0                         # how far off the page a drawn track may run (anything further is cut back)
 PATHS_KEPT = 5000                   # ways along the tracks remembered per page
+MAX_TURN = 110.0                    # degrees: a train never turns more than this at a node (no reversing at points)
+LINE_REACH = 12.0                   # a line's name ('UP FAST') is written at most this far from its track
+OTHER_LINE = 4.0                    # the cost of running on a line named otherwise than the one the train is booked on
+
+def code_line(code: str) -> Line:
+    """The line a VPT's line code names (rstools.timetable.s4lines.parse_code): ('Down', 'Fast') for 'DBF'."""
+    from rstools.timetable.s4lines import parse_code
+    return parse_code(code)
+
+
+def other_line(want: Line, have: Line) -> bool:
+    """A track named `have` is not the line `want`: their directions or kinds differ where both say."""
+    return bool((want[0] and have[0] and want[0] != have[0]) or (want[1] and have[1] and want[1] != have[1]))
 
 
 def _on_page(pts: Sequence[Point], page: MapPage) -> List[Point]:
@@ -58,8 +71,10 @@ class TrackGraph:
     (a set of points or a junction), for the way along the tracks from one place to another."""
 
     def __init__(self, page: MapPage):
-        lines = [pts for pts in (_on_page(t.pts, page) for t in page.tracks if t.kind in _LINES)
-                 if len(pts) >= 2 and _length(pts) >= 3]
+        kept = [(t.kind, pts) for t, pts in ((t, _on_page(t.pts, page)) for t in page.tracks if t.kind in _LINES)
+                if len(pts) >= 2 and _length(pts) >= 3]
+        lines = [pts for _k, pts in kept]
+        self.kinds = [k for k, _p in kept]
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
         for li, pts in enumerate(lines):
             for si, (a, b) in enumerate(zip(pts, pts[1:])):
@@ -82,18 +97,24 @@ class TrackGraph:
         self._ids: Dict[Tuple[int, int], int] = {}
         self.adj: List[List[Tuple[int, float]]] = []
         self.edges: List[Tuple[int, int]] = []
+        self.edge_line: List[int] = []               # the drawn track each edge is part of (-1: a join)
         for li, pts in enumerate(lines):
             for si, (a, b) in enumerate(zip(pts, pts[1:])):
                 run = [a] + [q for _u, q in sorted(inserts.get((li, si), []))] + [b]
                 for p, q in zip(run, run[1:]):
-                    self._edge(self._node(p), self._node(q))
+                    self._edge(self._node(p), self._node(q), li)
         for p, q in joins:
-            self._edge(self._node(p), self._node(q))
+            self._edge(self._node(p), self._node(q), -1)
+        self._pair: Dict[Tuple[int, int], int] = {}
+        for k, (i, j) in enumerate(self.edges):
+            self._pair.setdefault((i, j), k)
+            self._pair.setdefault((j, i), k)
+        self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
         self._grid: Dict[Tuple[int, int], List[int]] = {}
         for k, (i, j) in enumerate(self.edges):
             for c in _cells(self.nodes[i], self.nodes[j], 0.0):
                 self._grid.setdefault(c, []).append(k)
-        self._paths: Dict[Tuple[Point, Point], List[Point]] = {}
+        self._paths: Dict[Tuple[Point, Point, Line], List[Point]] = {}
 
     def _node(self, p: Point) -> int:
         key = (round(p[0] * 2), round(p[1] * 2))
@@ -104,13 +125,19 @@ class TrackGraph:
             self.adj.append([])
         return i
 
-    def _edge(self, i: int, j: int) -> None:
+    def _edge(self, i: int, j: int, line: int = -1) -> None:
         if i == j:
             return
         d = math.dist(self.nodes[i], self.nodes[j])
         self.adj[i].append((j, d))
         self.adj[j].append((i, d))
         self.edges.append((i, j))
+        self.edge_line.append(line)
+
+    def line_of(self, i: int, j: int) -> Line:
+        """The name of the line the edge i-j is part of (('', '') where none is written)."""
+        k = self._pair.get((i, j))
+        return self.names.get(self.edge_line[k], ("", "")) if k is not None else ("", "")
 
     def snap(self, p: Point, reach: float = SNAP) -> Optional[Tuple[float, int, Point]]:
         """The nearest point of a drawn track to p within `reach`: (distance, edge, point)."""
@@ -130,13 +157,16 @@ class TrackGraph:
                         best = (d, k, q)
         return best
 
-    def path(self, p: Point, q: Point) -> List[Point]:
-        """The way along the drawn tracks from p to q (both on a track), shortest first; straight from one to the
+    def path(self, p: Point, q: Point, line: Line = ("", "")) -> List[Point]:
+        """The way along the drawn tracks from p to q (both on a track): the shortest a train can run - never
+        turning back at a set of points or a junction - and, given the line it is booked on (`line`, from a VPT's
+        line code), keeping to the tracks named that line where the page names them; straight from one to the
         other when the tracks do not join them (or the way round is far longer than the gap)."""
-        key = (p, q)
+        key = (p, q, line)
         if key in self._paths:
             return self._paths[key]
-        got = self._search(p, q, 4 * math.dist(p, q) + 150)
+        far = 4 * math.dist(p, q) + 150
+        got = self._run(p, q, far, line) or self._search(p, q, far)
         if not got:
             got = [p, q]
         if len(self._paths) >= PATHS_KEPT:
@@ -190,6 +220,141 @@ class TrackGraph:
         out.append(p)
         out.reverse()
         return out
+
+
+    def _ends(self, p: Point, q: Point):
+        """p and q joined to the ends of the tracks they are on: (start, goal, the extra steps, the track each is
+        on), or None when either is not on a track."""
+        sp, sq = self.snap(p, 3.0), self.snap(q, 3.0)
+        if sp is None or sq is None:
+            return None
+        extra: Dict[int, List[Tuple[int, float]]] = {-1: [], -2: []}
+        for node, (_d, k, at) in ((-1, sp), (-2, sq)):
+            for e in self.edges[k]:
+                d = math.dist(at, self.nodes[e])
+                extra[node].append((e, d))
+                extra.setdefault(e, []).append((node, d))
+        return sp, sq, extra
+
+    def _run(self, p: Point, q: Point, longest: float = math.inf, line: Line = ("", "")) -> List[Point]:
+        """The shortest way a train can run from p to q along the tracks: the search is over (node, the node it came
+        from), and a step is allowed only when it turns at most MAX_TURN degrees from the last stretch at least a
+        point long, so never back through a set of points or a junction. Given `line`, tracks the page names as
+        another line cost OTHER_LINE times their length. [] when there is no such way no longer than `longest`."""
+        got = self._ends(p, q)
+        if got is None:
+            return []
+        sp, sq, extra = got
+        if sp[1] == sq[1]:
+            return [p, q]
+        start, goal = -1, -2
+        on = {start: self.edge_line[sp[1]], goal: self.edge_line[sq[1]]}
+        wanted = bool(line[0] or line[1])
+
+        def xy(n: int) -> Point:
+            return p if n == start else q if n == goal else self.nodes[n]
+
+        def cost(n: int, m: int, w: float) -> float:
+            if not wanted:
+                return w
+            if n < 0 or m < 0:
+                li = on[min(n, m)]
+            else:
+                k = self._pair.get((n, m))
+                li = self.edge_line[k] if k is not None else -1
+            return w * OTHER_LINE if other_line(line, self.names.get(li, ("", ""))) else w
+        cos_max = math.cos(math.radians(MAX_TURN))
+        first = (start, start)
+        dist: Dict[Tuple[int, int], float] = {first: 0.0}
+        head: Dict[Tuple[int, int], Tuple[float, float]] = {first: (0.0, 0.0)}
+        back: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        heap = [(math.dist(p, q), first)]
+        end: Optional[Tuple[int, int]] = None
+        while heap:
+            f, st = heapq.heappop(heap)
+            if f > longest:
+                return []
+            n = st[0]
+            if n == goal:
+                end = st
+                break
+            d = dist[st]
+            if f > d + math.dist(xy(n), q) + 1e-9:
+                continue                             # (a shorter way here was found since)
+            hx, hy = head[st]
+            for m, w in (self.adj[n] if n >= 0 else []) + extra.get(n, []):
+                if m == st[1]:
+                    continue                         # straight back the way it came
+                a, b = xy(n), xy(m)
+                sx, sy = b[0] - a[0], b[1] - a[1]
+                seg = math.hypot(sx, sy)
+                if seg >= 1.0 and (hx or hy) and (hx * sx + hy * sy) / seg < cos_max:
+                    continue                         # back through a set of points: a train cannot
+                ns = (m, n)
+                nd = d + cost(n, m, w)
+                if nd < dist.get(ns, math.inf):
+                    dist[ns] = nd
+                    head[ns] = (sx / seg, sy / seg) if seg >= 1.0 else (hx, hy)
+                    back[ns] = st
+                    heapq.heappush(heap, (nd + (0.0 if m == goal else math.dist(b, q)), ns))
+        if end is None:
+            return []
+        out: List[Point] = [q]
+        st = back[end]
+        while st[0] != start:
+            out.append(self.nodes[st[0]])
+            st = back[st]
+        out.append(p)
+        out.reverse()
+        return out
+
+
+def _line_names(page: MapPage, lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> Dict[int, Line]:
+    """Which drawn tracks (index in `lines`) the page names as a line, by the labels written beside them ('UP FAST',
+    'DOWN BRIGHTON SLOW', 'DN MAIN'): the running line nearest each such label (within LINE_REACH), and the running
+    lines carrying straight on from it at either end, up to a line named otherwise."""
+    names: Dict[int, Line] = {}
+    for lb in page.labels:
+        got = label_line(lb.text)
+        if not (got[0] or got[1]):
+            continue
+        best: Optional[Tuple[float, int]] = None
+        for li, pts in enumerate(lines):
+            if kinds[li] != "running":
+                continue
+            for a, b in zip(pts, pts[1:]):
+                d = _proj(a, b, (lb.x, lb.y))[0]
+                if d <= LINE_REACH and (best is None or d < best[0]):
+                    best = (d, li)
+        if best is not None:
+            names.setdefault(best[1], got)
+    ends: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
+    for li, pts in enumerate(lines):
+        if kinds[li] == "running":
+            for end in (0, -1):
+                ends.setdefault((round(pts[end][0]), round(pts[end][1])), []).append((li, end))
+
+    def heading(li: int, end: int) -> Tuple[float, float]:
+        pts = lines[li]
+        a, b = (pts[1], pts[0]) if end == 0 else (pts[-2], pts[-1])
+        n = math.dist(a, b) or 1.0
+        return (b[0] - a[0]) / n, (b[1] - a[1]) / n
+    todo = list(names)
+    while todo:
+        li = todo.pop()
+        for end in (0, -1):
+            e = lines[li][end]
+            hx, hy = heading(li, end)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for lj, ej in ends.get((round(e[0]) + dx, round(e[1]) + dy), ()):
+                        if lj in names or math.dist(lines[lj][ej], e) > JOIN:
+                            continue
+                        jx, jy = heading(lj, ej)
+                        if -(hx * jx + hy * jy) > 0.97:      # it carries straight on (leaving the other way)
+                            names[lj] = names[li]
+                            todo.append(lj)
+    return names
 
 
 class Places:
@@ -285,7 +450,7 @@ def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0)
             return None
         prev = next((j for j in range(w.index - 1, max(-1, w.index - 6), -1) if xy(j) is not None), None)
         if prev is not None:
-            path = places.graph.path(cast_point(xy(prev)), here)
+            path = places.graph.path(cast_point(xy(prev)), here, _booked(pts, prev, w.index))
             return Running(here, _tail(path, _length(path), length), False, pts[w.index].name, pts[w.index].name)
         return Running(here, [here, here], False, pts[w.index].name, pts[w.index].name)
     i0 = next((j for j in range(w.index, -1, -1) if xy(j) is not None), None)
@@ -297,11 +462,23 @@ def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0)
         return None                                 # leaves the page and comes back far later: not between them
     frac = 0.0 if t1 <= t0 else max(0.0, min(1.0, (t - t0) / (t1 - t0)))
     a, b = cast_point(xy(i0)), cast_point(xy(i1))
-    path = places.graph.path(a, b)
+    path = places.graph.path(a, b, _booked(pts, i0, i1))
     upto = frac * _length(path)
     front = _along(path, upto) if len(path) > 1 else a
     return Running(front, _tail(path, upto, length) if len(path) > 1 else [a, a], True, pts[w.index].name,
                    pts[w.next].name)
+
+
+def _booked(pts: Sequence, i0: int, i1: int) -> Line:
+    """The line a train is booked on from timing point i0 to i1 (the VPT's line code of the legs between them, the
+    first that names one), ('', '') when none is given (an Attune XML gives none)."""
+    for p in pts[i0:i1]:
+        code = getattr(p, "line", "")
+        if code:
+            got = code_line(code)
+            if got[0] or got[1]:
+                return got
+    return "", ""
 
 
 def cast_point(p: Optional[Point]) -> Point:

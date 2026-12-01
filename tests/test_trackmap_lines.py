@@ -1,0 +1,126 @@
+"""More accurate track maps: lines named from the labels beside them (UP FAST, DOWN BRIGHTON SLOW), a train kept to
+the line its VPT books it on, never turning back through a set of points, crossovers that stop short of their line
+joined, text written in runs over each other read in order, and sidings drawn at a slant or next to a running
+line's name. Synthetic pages only."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+
+
+def test_line_names_are_read_from_labels_and_line_codes():
+    from rstools.trackmap.running import code_line, label_line, other_line
+    assert label_line("UP BRIGHTON FAST") == ("Up", "Fast")
+    assert label_line("DN MAIN") == ("Down", "Main") and label_line("Down Slow") == ("Down", "Slow")
+    assert label_line("UP SLOW TONBRIDGE LOOP") == ("Up", "Slow")
+    assert label_line("UP LINE") == ("Up", "")
+    for text in ("UP SIDINGS", "UP SIDING WEST", "BRIGHTON", "UP", "DOWN SIDINGS SOUTH", "Upper Warlingham"):
+        assert label_line(text) == ("", ""), text
+    assert code_line("DBF") == ("Down", "Fast") and code_line("UML") == ("Up", "Main")
+    assert code_line("SL") == ("", "Slow")
+    assert other_line(("Up", "Fast"), ("Up", "Slow")) and other_line(("Down", ""), ("Up", "Fast"))
+    assert not other_line(("", "Slow"), ("Up", "Slow")) and not other_line(("Up", "Fast"), ("", ""))
+
+
+def _fast_and_slow():
+    """One line in from the left splitting into the up fast (top) and up slow (bottom), joining again on the right;
+    the two are as long as each other, named by labels beside them (the slow's name beside its second piece)."""
+    tracks = [Track("running", [(0.0, 115.0), (100.0, 115.0)]),
+              Track("points", [(100.0, 115.0), (130.0, 100.0)]), Track("points", [(100.0, 115.0), (130.0, 130.0)]),
+              Track("running", [(130.0, 100.0), (470.0, 100.0)]),
+              Track("running", [(130.0, 130.0), (300.0, 130.0)]), Track("running", [(300.0, 130.0), (470.0, 130.0)]),
+              Track("points", [(470.0, 100.0), (500.0, 115.0)]), Track("points", [(470.0, 130.0), (500.0, 115.0)]),
+              Track("running", [(500.0, 115.0), (600.0, 115.0)])]
+    labels = [Label("UP FAST", 300, 94, 6), Label("UP SLOW", 400, 136, 6), Label("LEFTON", 50, 90, 8),
+              Label("RIGHTON", 550, 90, 8)]
+    return MapPage(0, 700, 300, "Lines 1", tracks, labels)
+
+
+def test_a_train_keeps_to_the_line_it_is_booked_on():
+    from rstools.trackmap.running import TrackGraph
+    g = TrackGraph(_fast_and_slow())
+    assert sorted(g.names.values()) == [("Up", "Fast"), ("Up", "Slow"), ("Up", "Slow")]   # carried along the slow
+    a, b = (20.0, 115.0), (580.0, 115.0)
+    assert all(y == 130.0 for x, y in g.path(a, b, ("Up", "Slow")) if 130 <= x <= 470)
+    assert all(y == 100.0 for x, y in g.path(a, b, ("", "Fast")) if 130 <= x <= 470)
+    assert g.path(a, b)[0] == a and g.path(a, b)[-1] == b                  # no line given: the shortest
+
+
+def test_a_vpt_line_code_puts_the_moving_train_on_its_line():
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph, locate
+    page = _fast_and_slow()
+    places = Places(page, TrackGraph(page))
+    for code, y in (("SL", 130.0), ("FL", 100.0)):
+        r = Route("1A01XX", "", "", {0}, [Point("LEFTON", "Lefton", None, 3600, line=code),
+                                          Point("RIGHTON", "Righton", 4200, None)])
+        run = locate(r, 3900, places)
+        assert run is not None and run.moving and run.front[1] == y, (code, run)
+
+
+def test_a_train_never_turns_back_through_a_set_of_points():
+    from rstools.trackmap.running import TrackGraph
+    page = MapPage(0, 700, 300, "V", [Track("running", [(0.0, 100.0), (600.0, 100.0)]),
+                                      Track("points", [(300.0, 100.0), (250.0, 70.0)]),
+                                      Track("siding", [(250.0, 70.0), (50.0, 70.0)])])
+    g = TrackGraph(page)
+    p, q = (100.0, 100.0), (100.0, 70.0)
+    assert g._run(p, q) == []                       # only by reversing at the points: no way a train runs ...
+    assert g.path(p, q) == [p, q]                   # ... and the way back round is far longer: straight across
+    ok = MapPage(0, 700, 300, "Y", [Track("running", [(0.0, 100.0), (600.0, 100.0)]),
+                                    Track("points", [(200.0, 100.0), (250.0, 70.0)]),
+                                    Track("siding", [(250.0, 70.0), (500.0, 70.0)])])
+    assert TrackGraph(ok)._run((100.0, 100.0), (400.0, 70.0)) == [(100.0, 100.0), (200.0, 100.0), (250.0, 70.0),
+                                                                    (400.0, 70.0)]
+
+
+def test_a_crossover_stopping_short_of_its_line_is_joined():
+    from rstools.trackmap.pdfmap import _join_crossovers
+    tracks = [{"kind": "running", "pts": [(0.0, 100.0), (400.0, 100.0)]},
+              {"kind": "running", "pts": [(0.0, 130.0), (400.0, 130.0)]},
+              {"kind": "points", "pts": [(150.0, 100.0), (194.0, 126.0)]},      # stops 4 short of the lower line
+              {"kind": "points", "pts": [(300.0, 100.0), (310.0, 106.0)]}]      # points at nothing near
+    _join_crossovers(tracks)
+    end = tracks[2]["pts"][-1]
+    assert abs(end[1] - 130.0) < 0.01 and 196 < end[0] < 202 and tracks[2]["pts"][0] == (150.0, 100.0)
+    assert tracks[3]["pts"] == [(300.0, 100.0), (310.0, 106.0)]
+
+
+def test_text_written_in_runs_over_each_other_is_read_in_order():
+    from rstools.trackmap.pdfmap import _interleaved
+
+    def run(text, x0, y=10.0, w=3.0, h=5.0):
+        chars = list(text)
+        boxes, x = [], x0
+        for c in chars:
+            if c != " ":
+                boxes.append((x, y, x + w, y + h))
+            x += w
+        return chars, boxes
+    runs = [run("NO      CARS", 0.0), run(".1 12", 6.0), run("390yds", 60.0)]
+    got = _interleaved(runs)
+    assert ["".join(c) for c, _b in got] == ["NO.1 12 CARS", "390yds"]
+    assert _interleaved([run("PLAT 1", 0.0), run("PLAT 2", 0.0, y=20.0)]) == []       # two lines: as read
+
+
+def test_road_numbers_written_with_cars_and_yards_are_read():
+    from rstools.trackmap.scene import _ROAD_NO
+    for text in ("NO.1 12 CARS 390yds elec.", "NO. 2 SIDING 410yds elec.", "NO.4 12 CARS", "No. 3", "Road 3"):
+        assert _ROAD_NO.match(text), text
+    assert not _ROAD_NO.match("390yds elec.")
+
+
+def test_sidings_drawn_at_a_slant_and_beside_a_running_lines_name_keep_their_roads():
+    from rstools.trackmap.scene import sidings_of
+    slant = [Track("siding", [(100.0 - 7 * i, 60.0 + 12 * i), (220.0 - 7 * i, 130.0 + 12 * i)]) for i in range(3)]
+    ladder = Track("siding", [(100.0, 60.0), (140.0, 84.0)])
+    page = MapPage(0, 600, 400, "S", slant + [ladder, Track("running", [(40.0, 120.0), (400.0, 330.0)])],
+                   [Label("DOWN BRANCH SIDINGS", 160, 40, 6)])
+    sid = sidings_of(page, page.labels[0], page.tracks, "Horsham Down Sidings")
+    assert len(sid.roads) == 3 and ladder not in sid.roads
+    roads = [Track("siding", [(300.0, 100.0 + 13 * i), (500.0, 100.0 + 13 * i)]) for i in range(2)]
+    page = MapPage(0, 600, 400, "C", roads + [Track("running", [(200.0, 150.0), (600.0, 150.0)])],
+                   [Label("CARRIAGE SIDINGS", 400, 80, 6), Label("DOWN LOOP", 400, 120, 6)])
+    assert len(sidings_of(page, page.labels[0], page.tracks, "Horsham Carriage Sidings").roads) == 2

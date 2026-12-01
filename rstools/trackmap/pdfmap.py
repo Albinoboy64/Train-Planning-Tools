@@ -32,8 +32,9 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (166, 70, 154): "platform",      # platform edges (purple)
 }
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
-FORMAT = 3                           # how kept maps are read: older ones are read again from their PDF when it is
-                                     # still where it was (2: lines told apart by colour family, not exact colour)
+FORMAT = 4                           # how kept maps are read: older ones are read again from their PDF when it is
+                                     # still where it was (2: lines told apart by colour family, not exact colour;
+                                     # 4: text written in runs over each other read in order, crossover ends joined)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -481,6 +482,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
         _join_pieces(tracks, pieces)
         _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
+        _join_crossovers(tracks)
         _drop_boxes(tracks)
         labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
         for x0, y0, x1, y1 in greys:           # a grey block with 'Platform 7' in it (the Anglia book)
@@ -690,6 +692,58 @@ def _snap_ends(tracks: List[dict], reach: float = 4.5) -> None:
             t["pts"][end] = q
 
 
+CROSSOVER_REACH = 8.0                    # a crossover's end drawn this far short of the line it points at is joined
+
+
+def _ray(e: Point, d: Point, a: Point, b: Point) -> Optional[float]:
+    """How far along the ray from e in direction d (a unit vector) it meets the stretch a-b; None if it does not."""
+    sx, sy = b[0] - a[0], b[1] - a[1]
+    den = d[0] * sy - d[1] * sx
+    if abs(den) < 1e-9:
+        return None
+    t = ((a[0] - e[0]) * sy - (a[1] - e[1]) * sx) / den
+    u = ((a[0] - e[0]) * d[1] - (a[1] - e[1]) * d[0]) / den
+    return t if t >= 0 and 0 <= u <= 1 else None
+
+
+def _join_crossovers(tracks: List[dict]) -> None:
+    """Carry on a crossover or set of points (a 'points' line joined to a line at one end) that stops short of the
+    running line or siding it points at - up to CROSSOVER_REACH further on its own way, meeting it at a slant as
+    points do - so the track network joins there: the junction is read as one, and a train can run over it. A
+    line joined at neither end (a symbol, a mileage tick) is left as it is."""
+    lines = [t for t in tracks if t["kind"] in ("running", "siding") and len(t["pts"]) >= 2]
+    near_any = [t for t in tracks if t["kind"] in ("running", "siding", "points") and len(t["pts"]) >= 2]
+    def on_line(t: dict, e: Point) -> bool:
+        return any(_seg_gap(e, a, b) <= 2.5 for o in near_any if o is not t for a, b in zip(o["pts"], o["pts"][1:]))
+    for t in tracks:
+        if t["kind"] != "points" or len(t["pts"]) < 2 or _length(t["pts"]) < MIN_TRACK:
+            continue
+        joined = [on_line(t, t["pts"][0]), on_line(t, t["pts"][-1])]
+        if joined[0] == joined[1]:
+            continue                                  # joined at both ends, or at neither (a symbol, a tick)
+        end = -1 if joined[0] else 0
+        e, q = t["pts"][end], t["pts"][1 if end == 0 else -2]
+        n = math.dist(e, q)
+        if n < 1.0:
+            continue
+        d = ((e[0] - q[0]) / n, (e[1] - q[1]) / n)
+        hits = []
+        for o in lines:
+            for a, b in zip(o["pts"], o["pts"][1:]):
+                h = _ray(e, d, a, b)
+                L = math.dist(a, b)
+                slant = L > 0 and abs(d[0] * (b[0] - a[0]) + d[1] * (b[1] - a[1])) / L > 0.5   # (not square on)
+                if h is not None and h <= CROSSOVER_REACH and slant:
+                    hits.append(h)
+        if hits:
+            h = min(hits)
+            hit = (e[0] + d[0] * h, e[1] + d[1] * h)
+            if end == 0:
+                t["pts"].insert(0, hit)
+            else:
+                t["pts"].append(hit)
+
+
 def _alongside(pts: List[Point], end: int, a: Point, b: Point) -> bool:
     """The line pts, near its end `end`, runs parallel to the stretch a-b (within about 10 degrees)."""
     e = pts[end]
@@ -747,19 +801,13 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
     siding's name drawn along it, are kept whole)."""
     tp = page.get_textpage()
     out: List[dict] = []
+    runs: List[Tuple[List[str], List[tuple]]] = []
     word: List[str] = []
     boxes: List[tuple] = []
 
     def flush():
-        text = " ".join("".join(word).split())
-        if text and boxes:
-            l = min(b[0] for b in boxes)
-            r = max(b[2] for b in boxes)
-            b_ = min(b[1] for b in boxes)
-            t = max(b[3] for b in boxes)
-            x, y = shown((l + r) / 2 - left, (b_ + t) / 2 - bottom)
-            size = max((bx[2] - bx[0]) if turned else (bx[3] - bx[1]) for bx in boxes)   # a character's height
-            out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
+        if "".join(word).strip() and boxes:
+            runs.append((list(word), list(boxes)))
         word.clear()
         boxes.clear()
     def centre(b):
@@ -793,7 +841,56 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
         word.append(ch)
         boxes.append(box)
     flush()
+    for chars, bxs in ([] if turned else _interleaved(runs)) or runs:
+        text = " ".join("".join(chars).split())
+        l, r = min(b[0] for b in bxs), max(b[2] for b in bxs)
+        b_, t = min(b[1] for b in bxs), max(b[3] for b in bxs)
+        x, y = shown((l + r) / 2 - left, (b_ + t) / 2 - bottom)
+        size = max((bx[2] - bx[0]) if turned else (bx[3] - bx[1]) for bx in bxs)   # a character's height
+        out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
     return out
+
+
+def _level(bxs: Sequence[tuple]) -> bool:
+    """The characters (their boxes) sit on one level line."""
+    return max(b[1] for b in bxs) - min(b[1] for b in bxs) < 0.8
+
+
+def _interleaved(runs: List[Tuple[List[str], List[tuple]]]) -> List[Tuple[List[str], List[tuple]]]:
+    """Runs of text written over each other on one line made one, their characters in order across: a book that
+    writes 'NO.1  12 CARS' as 'NO', 'CARS' then '.1 12' over the gap would otherwise give 'NO CARS' and '.1 12'.
+    Spaces go where the gap between two characters is wider than a third of their height. [] when no runs were
+    joined (the runs as read are kept)."""
+    joined = False
+    out: List[Tuple[List[str], List[tuple]]] = []
+    for chars, bxs in runs:
+        keep = [(c, b) for c, b in zip([c for c in chars if c != " "], bxs)]
+        mine = None
+        if _level(bxs):
+            h = max(b[3] - b[1] for b in bxs)
+            l, r = min(b[0] for b in bxs), max(b[2] for b in bxs)
+            for k, (_c2, b2) in enumerate(out):
+                if not _level(b2) or abs(b2[0][1] - bxs[0][1]) > 0.8 or abs(max(q[3] - q[1] for q in b2) - h) > 0.6:
+                    continue
+                l2, r2 = min(q[0] for q in b2), max(q[2] for q in b2)
+                if (l2 - 0.5 <= l and r <= r2 + 0.5) or (l - 0.5 <= l2 and r2 <= r + 0.5):  # one inside the other
+                    mine = k
+                    break
+        if mine is None:
+            out.append((list(chars), list(bxs)))
+            continue
+        joined = True
+        old_chars, old_boxes = out[mine]
+        pairs = [(c, b) for c, b in zip([c for c in old_chars if c != " "], old_boxes)] + keep
+        pairs.sort(key=lambda cb: cb[1][0])
+        h = max(b[3] - b[1] for _c, b in pairs)
+        text: List[str] = []
+        for i, (c, b) in enumerate(pairs):
+            if i and b[0] - pairs[i - 1][1][2] > h / 3:
+                text.append(" ")
+            text.append(c)
+        out[mine] = (text, [b for _c, b in pairs])
+    return out if joined else []
 
 
 def page_count(pdf_path: str) -> int:
