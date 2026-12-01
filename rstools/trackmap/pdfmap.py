@@ -32,10 +32,11 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (166, 70, 154): "platform",      # platform edges (purple)
 }
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
-FORMAT = 5                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 6                           # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
-                                     # 5: the Wessex book's lines drawn as filled bands, and its red bays)
+                                     # 5: the Wessex book's lines drawn as filled bands, and its red bays;
+                                     # 6: crossovers in two halves or ending beside their lines, tunnels joined)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -100,10 +101,18 @@ class MapPage:
         return "\n".join(" " + " ".join(re.split(r"[^a-z0-9]+", t)) + " " for t in self.texts)
 
     @cached_property
+    def panels(self) -> List[bool]:
+        """For each label, whether it names a signalling panel or workstation, not a place drawn there ('Three
+        Bridges' over '"T"' and 'Panel 6'; 'Dorking' over '"CBK"'): such a name is written in large text on
+        other stations' pages."""
+        under = [lb for lb in self.labels if _PANEL_NEXT.match(lb.text)]      # (few: looked for once a page)
+        return [bool(under) and panel_name(under, lb) for lb in self.labels]
+
+    @cached_property
     def headings(self) -> List[str]:
         """The largest station-style names on the page (e.g. 'BRIGHTON'), largest first."""
-        named = [lb for lb in self.labels if any(c.isalpha() for c in lb.text) and len(lb.text) > 3
-                 and lb.text != self.title]
+        named = [lb for lb, panel in zip(self.labels, self.panels) if any(c.isalpha() for c in lb.text)
+                 and len(lb.text) > 3 and lb.text != self.title and not panel]
         named.sort(key=lambda lb: -lb.size)
         return [lb.text for lb in named[:4]]
 
@@ -376,6 +385,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
         yellow: List[List[Point]] = []         # strong-yellow strokes: bars over lines, or lines (LOW-144)
         pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
         grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
+        dashes: List[List[Point]] = []         # short strokes in a line's colour: a tunnel drawn dashed
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         for obj in page.get_objects(max_depth=8):
             if obj.type != R.FPDF_PAGEOBJ_PATH:
@@ -464,6 +474,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
                 length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
             w, h = _bounds(pts) if pts else (0, 0)
             if len(pts) < 2 or length < MIN_TRACK:
+                if kind == "running" and len(pts) >= 2 and 2.0 <= length:
+                    dashes.append(pts)         # (one dash of a tunnel, or a symbol: used only between two lines)
                 if kind == "running" and fill and not stroke and length >= 1.0:
                     pieces.append({"kind": kind, "pts": pts})      # one piece of a curved line: joined on below
                 continue                       # signal heads, arrows, buffer stops
@@ -538,7 +550,10 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
         _join_pieces(tracks, pieces)
         _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
+        _join_tunnels(tracks, dashes)
+        _join_split_crossovers(tracks)
         _join_crossovers(tracks)
+        _join_curved_crossovers(tracks)
         _drop_boxes(tracks)
         for x0, y0, x1, y1 in greys:           # a grey block with 'Platform 7' in it (the Anglia book)
             if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1 and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"])
@@ -776,27 +791,174 @@ def _join_crossovers(tracks: List[dict]) -> None:
         joined = [on_line(t, t["pts"][0]), on_line(t, t["pts"][-1])]
         if joined[0] == joined[1]:
             continue                                  # joined at both ends, or at neither (a symbol, a tick)
-        end = -1 if joined[0] else 0
-        e, q = t["pts"][end], t["pts"][1 if end == 0 else -2]
-        n = math.dist(e, q)
-        if n < 1.0:
+        _carry_on(t, -1 if joined[0] else 0, lines)
+
+
+def _carry_on(t: dict, end: int, lines: List[dict]) -> None:
+    """Carry the line t on from its end `end`, up to CROSSOVER_REACH along its own way, to meet the line it points
+    at (at a slant, not square on), if one is there."""
+    e, q = t["pts"][end], t["pts"][1 if end == 0 else -2]
+    n = math.dist(e, q)
+    if n < 1.0:
+        return
+    d = ((e[0] - q[0]) / n, (e[1] - q[1]) / n)
+    hits = []
+    for o in lines:
+        if o is t:
             continue
-        d = ((e[0] - q[0]) / n, (e[1] - q[1]) / n)
-        hits = []
-        for o in lines:
-            for a, b in zip(o["pts"], o["pts"][1:]):
-                h = _ray(e, d, a, b)
-                L = math.dist(a, b)
-                slant = L > 0 and abs(d[0] * (b[0] - a[0]) + d[1] * (b[1] - a[1])) / L > 0.5   # (not square on)
-                if h is not None and h <= CROSSOVER_REACH and slant:
-                    hits.append(h)
-        if hits:
-            h = min(hits)
-            hit = (e[0] + d[0] * h, e[1] + d[1] * h)
+        for a, b in zip(o["pts"], o["pts"][1:]):
+            h = _ray(e, d, a, b)
+            L = math.dist(a, b)
+            slant = L > 0 and abs(d[0] * (b[0] - a[0]) + d[1] * (b[1] - a[1])) / L > 0.5
+            if h is not None and h <= CROSSOVER_REACH and slant:
+                hits.append(h)
+    if hits:
+        h = min(hits)
+        hit = (e[0] + d[0] * h, e[1] + d[1] * h)
+        if end == 0:
+            t["pts"].insert(0, hit)
+        else:
+            t["pts"].append(hit)
+
+
+TUNNEL_GAP = 120.0                       # a tunnel drawn dashed between two lines: at most this long
+
+
+def _join_tunnels(tracks: List[dict], dashes: List[List[Point]]) -> None:
+    """Join two running lines through a tunnel drawn as dashes between its portals (Sussex 56, Oxted): their ends
+    face each other along one straight line (within TUNNEL_GAP) and two or more dashes in a line's colour lie on
+    the way between, so the tunnel's line is added and a train runs through it."""
+    if len(dashes) < 2:
+        return
+    mids = [((d[0][0] + d[-1][0]) / 2, (d[0][1] + d[-1][1]) / 2) for d in dashes]
+    ends = []
+    for t in tracks:
+        if t["kind"] == "running" and len(t["pts"]) >= 2:
+            for end in (0, -1):
+                h = _heading_at(t["pts"], end)
+                if h is not None:
+                    ends.append((t["pts"][end], h, id(t)))
+    pairs = []
+    for i, (pa, ha, ta) in enumerate(ends):
+        for j in range(i + 1, len(ends)):
+            pb, hb, tb = ends[j]
+            if ta == tb:
+                continue
+            gap = math.dist(pa, pb)
+            if not 3.0 <= gap <= TUNNEL_GAP:
+                continue
+            ux, uy = (pb[0] - pa[0]) / gap, (pb[1] - pa[1]) / gap
+            if ha[0] * ux + ha[1] * uy < 0.995 or -(hb[0] * ux + hb[1] * uy) < 0.995:
+                continue                          # not facing each other along one line
+            on = sum(1 for m in mids if _seg_gap(m, pa, pb) <= 1.0 and
+                     0.0 < (m[0] - pa[0]) * ux + (m[1] - pa[1]) * uy < gap)
+            if on >= 2:
+                pairs.append((gap, i, j))
+    used: set = set()
+    for _gap, i, j in sorted(pairs):              # each end joined once, to the nearest end facing it
+        if i in used or j in used:
+            continue
+        used |= {i, j}
+        tracks.append({"kind": "running", "pts": [ends[i][0], ends[j][0]]})
+
+
+SPLIT_GAP = 14.0                         # a crossover's two halves this far apart, pointing at each other, are one
+
+
+def _heading_at(pts: List[Point], end: int) -> Optional[Point]:
+    """The way a line runs out at its end `end` (0 or -1), over its last stretch of 1 point or more."""
+    walk = pts if end == -1 else pts[::-1]
+    e = walk[-1]
+    q = next((q for q in reversed(walk[:-1]) if math.dist(q, e) >= 1.0), None)
+    if q is None:
+        return None
+    n = math.dist(q, e)
+    return (e[0] - q[0]) / n, (e[1] - q[1]) / n
+
+
+def _join_split_crossovers(tracks: List[dict]) -> None:
+    """Make one line of a crossover drawn as two curved halves, the short straight middle between them left out as
+    too short for track (Sussex 44's 1517A/B: two halves 10.6 points apart): two 'points' lines whose ends lie
+    within SPLIT_GAP, each running out straight at the other. The second is added on to the first."""
+    pts_of = [t for t in tracks if t["kind"] == "points" and len(t["pts"]) >= 2]
+    used: set = set()
+    for i, a in enumerate(pts_of):
+        if id(a) in used:
+            continue
+        for b in pts_of[i + 1:]:
+            if id(b) in used or b is a:
+                continue
+            done = False
+            for ea in (0, -1):
+                for eb in (0, -1):
+                    pa, pb = a["pts"][ea], b["pts"][eb]
+                    gap = math.dist(pa, pb)
+                    if not 1.0 <= gap <= SPLIT_GAP:
+                        continue
+                    ha, hb = _heading_at(a["pts"], ea), _heading_at(b["pts"], eb)
+                    if ha is None or hb is None:
+                        continue
+                    ux, uy = (pb[0] - pa[0]) / gap, (pb[1] - pa[1]) / gap
+                    if ha[0] * ux + ha[1] * uy > 0.9 and -(hb[0] * ux + hb[1] * uy) > 0.9:
+                        first = a["pts"] if ea == -1 else a["pts"][::-1]
+                        second = b["pts"] if eb == 0 else b["pts"][::-1]
+                        a["pts"] = first + second
+                        b["kind"] = ""
+                        used.add(id(b))
+                        done = True
+                        break
+                if done:
+                    break
+            if done:
+                break
+    tracks[:] = [t for t in tracks if t["kind"]]
+
+
+CURVE_REACH = 6.0                        # a crossover drawn as an S-curve ends this near alongside the line it joins
+
+
+def _join_curved_crossovers(tracks: List[dict]) -> None:
+    """Draw on to its line each end of a crossover drawn as an S-curve that finishes level, a little to the side of
+    the line it joins (Sussex 25's 1861 to 1863, Sussex 44's 1517A/B): an end running alongside a running line or
+    siding within CURVE_REACH, the crossover leaving that line (its other end well away from it), each end on a
+    line of its own. _snap_ends leaves an end alongside a line as it is, for a siding drawn beside a running line;
+    a crossover's end alongside its line is where it joins."""
+    lines = [t for t in tracks if t["kind"] in ("running", "siding") and len(t["pts"]) >= 2]
+    near_any = [t for t in tracks if t["kind"] in ("running", "siding", "points") and len(t["pts"]) >= 2]
+
+    def on_line(t: dict, e: Point) -> bool:
+        return any(_seg_gap(e, a, b) <= 2.5 for o in near_any if o is not t for a, b in zip(o["pts"], o["pts"][1:]))
+    for t in tracks:
+        pts = t["pts"]
+        if t["kind"] != "points" or len(pts) < 3 or _length(pts) < 15:
+            continue
+        moves: Dict[int, Tuple[Point, int]] = {}
+        for end in (0, -1):
+            e = pts[end]
+            if on_line(t, e):
+                continue
+            other = pts[-1 if end == 0 else 0]
+            best = None
+            for k, o in enumerate(lines):
+                for a, b in zip(o["pts"], o["pts"][1:]):
+                    d = _seg_gap(e, a, b)
+                    if d > CURVE_REACH or (best is not None and d >= best[0]):
+                        continue
+                    if not _alongside(pts, end, a, b) or _seg_gap(other, a, b) < 2 * CURVE_REACH:
+                        continue                      # (not level with it, or not leaving it: not its join)
+                    dx, dy = b[0] - a[0], b[1] - a[1]
+                    u = ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9)
+                    if 0.0 < u < 1.0:
+                        best = (d, (a[0] + u * dx, a[1] + u * dy), k)
+            if best is not None:
+                moves[end] = (best[1], best[2])
+        if len(moves) == 2 and moves[0][1] == moves[-1][1]:
+            continue                                  # both on the same line: it would vanish into it
+        for end, (q, _k) in moves.items():
             if end == 0:
-                t["pts"].insert(0, hit)
+                pts.insert(0, q)
             else:
-                t["pts"].append(hit)
+                pts.append(q)
 
 
 def _alongside(pts: List[Point], end: int, a: Point, b: Point) -> bool:
@@ -1236,6 +1398,18 @@ def page_title(labels: Sequence[Tuple[str, float]], source: str = "") -> str:
     return next((text for text, _size in ordered if own.fullmatch(text)), "")
 
 
+_PANEL_NEXT = re.compile(r"^\s*(?:[\"'“”]\s*[A-Z]{1,4}\s*[\"'“”]|(?:panel|workstation|work\s*station)\b.*"
+                         r"|ws\s*\d+|.*\bpanel\s*\d+)\s*$", re.I)
+
+
+def panel_name(labels: Sequence[Label], lb: Label) -> bool:
+    """A label naming a signalling panel or workstation: the line just under it is a quoted code ('"T"', '"CBK"')
+    or 'Panel 6' / 'Workstation 2'."""
+    reach = 3 * max(lb.size, 4.0)
+    return any(o is not lb and abs(o.x - lb.x) < 50 and 0 < o.y - lb.y < reach and _PANEL_NEXT.match(o.text)
+               for o in labels)
+
+
 def page_from_dict(p: dict) -> MapPage:
     return MapPage(int(p["index"]), float(p["width"]), float(p["height"]), str(p.get("title", "")),
                    tidy_tracks([Track(str(t["kind"]), [(float(x), float(y)) for x, y in t["pts"]])
@@ -1308,7 +1482,7 @@ def page_rank(p: MapPage, place: str, tiplocs: Sequence[str] = ()) -> int:
         return 0
     if any(norm_place(h) == v or norm_place(h).startswith(v + " ") for h in p.headings for v in variants):
         return 0
-    if any(t in variants for t in p.texts):
+    if any(t in variants and not panel for t, panel in zip(p.texts, p.panels)):
         return 1
     blob = p.blob
     return 2 if any(" " + " ".join(re.split(r"[^a-z0-9]+", v)) + " " in blob for v in variants) else 9

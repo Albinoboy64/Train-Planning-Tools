@@ -1165,7 +1165,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'page on its way along the line between stations - on the drawn tracks, over the points and '
              'crossovers, placed by the times between its timing points. A train runs over the drawn track as '
              'a train can: through a junction or crossover the way it leads, never turning back through a set '
-             'of points. The lines are named from the names the map writes beside them (UP FAST, DOWN '
+             'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '
+             "beside the lines they join, are read as joining them, and a signalling panel's name written on "
+             "another station's page (Three Bridges \"T\" Panel 6) is not taken for that station. "
+             'The lines are named from the names the map writes beside them (UP FAST, DOWN '
              'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
              "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
              'map names that line. The Attune XML gives no running lines, so its trains take the shortest way a'

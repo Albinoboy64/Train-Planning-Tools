@@ -105,11 +105,13 @@ class TrackGraph:
                     self._edge(self._node(p), self._node(q), li)
         for p, q in joins:
             self._edge(self._node(p), self._node(q), -1)
-        self._pair: Dict[Tuple[int, int], int] = {}
-        for k, (i, j) in enumerate(self.edges):
-            self._pair.setdefault((i, j), k)
-            self._pair.setdefault((j, i), k)
         self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
+        self._pair: Dict[Tuple[int, int], int] = {}
+        for k, (i, j) in enumerate(self.edges):     # a line drawn twice over (a band and the line on it): the
+            for key in ((i, j), (j, i)):             # stretch is known by the copy the page names, if one is named
+                got = self._pair.get(key)
+                if got is None or (self.edge_line[got] not in self.names and self.edge_line[k] in self.names):
+                    self._pair[key] = k
         self._grid: Dict[Tuple[int, int], List[int]] = {}
         for k, (i, j) in enumerate(self.edges):
             for c in _cells(self.nodes[i], self.nodes[j], 0.0):

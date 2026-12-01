@@ -230,3 +230,65 @@ def test_the_coverage_report_names_the_page_a_road_is_on_when_not_the_best_one(t
     ws = openpyxl.load_workbook(path).active
     assert [c.value for c in ws[1]][-2:] == ["On other pages", "Not on this page"]
     assert ws["G2"].value == 1 and "on Page 47" in ws["H2"].value
+
+
+def test_a_crossover_in_two_halves_is_one_line():
+    """Sussex 44's 1517A/B: two curved halves, the straight middle of the S left out as too short for track."""
+    from rstools.trackmap.pdfmap import _join_split_crossovers
+    first = {"kind": "points", "pts": [(369.2, 193.1), (372.6, 193.1), (382.1, 195.8), (385.0, 197.5)]}
+    second = {"kind": "points", "pts": [(392.4, 205.1), (395.2, 206.8), (404.5, 209.5), (407.9, 209.5)]}
+    apart = {"kind": "points", "pts": [(500.0, 300.0), (520.0, 300.0)]}         # runs another way: left alone
+    tracks = [first, second, apart]
+    _join_split_crossovers(tracks)
+    assert len(tracks) == 2 and tracks[0]["pts"][0] == (369.2, 193.1) and tracks[0]["pts"][-1] == (407.9, 209.5)
+
+
+def test_an_s_curve_crossover_ending_level_beside_its_lines_is_joined():
+    from rstools.trackmap.pdfmap import _join_curved_crossovers
+    up = {"kind": "running", "pts": [(0.0, 100.0), (400.0, 100.0)]}
+    down = {"kind": "running", "pts": [(0.0, 130.0), (400.0, 130.0)]}
+    s_curve = {"kind": "points", "pts": [(150.0, 103.0), (160.0, 103.5), (175.0, 115.0), (190.0, 126.5),
+                                         (200.0, 127.0)]}                    # 3 points short of each line
+    siding = {"kind": "points", "pts": [(250.0, 104.0), (300.0, 104.0), (310.0, 104.0)]}   # beside one line only
+    tracks = [up, down, s_curve, siding]
+    _join_curved_crossovers(tracks)
+    assert s_curve["pts"][0] == (150.0, 100.0) and s_curve["pts"][-1] == (200.0, 130.0)
+    assert len(siding["pts"]) == 3
+
+
+def test_a_tunnel_drawn_dashed_joins_its_two_lines():
+    from rstools.trackmap.pdfmap import _join_tunnels
+    west = {"kind": "running", "pts": [(0.0, 300.0), (100.0, 300.0)]}
+    east = {"kind": "running", "pts": [(160.0, 300.0), (300.0, 300.0)]}
+    other = {"kind": "running", "pts": [(400.0, 300.0), (500.0, 300.0)]}   # further on: not joined to west too
+    dashes = [[(110.0, 300.0), (120.0, 300.0)], [(130.0, 300.0), (140.0, 300.0)], [(145.0, 300.0), (152.0, 300.0)]]
+    tracks = [west, east, other]
+    _join_tunnels(tracks, dashes)
+    assert tracks[3:] == [{"kind": "running", "pts": [(100.0, 300.0), (160.0, 300.0)]}]
+    tracks = [west, east]
+    _join_tunnels(tracks, dashes[:1])                                      # one dash is not a tunnel
+    assert len(tracks) == 2
+
+
+def test_a_signalling_panels_name_is_not_the_place():
+    """'Three Bridges' over '"T"' and 'Panel 6' on another station's page names the panel, not Three Bridges."""
+    from rstools.trackmap.pdfmap import page_rank
+    from rstools.trackmap.scene import anchor_of
+    lines = [Track("running", [(0.0, 200.0 + 20 * i), (800.0, 200.0 + 20 * i)]) for i in range(5)]
+    panel = MapPage(7, 842, 595, "Sussex 7", lines, [Label("Three Bridges", 500, 400, 12), Label('"T"', 500, 414, 12),
+                                                      Label("Panel 6", 500, 428, 12), Label("SELHURST", 300, 100, 12)])
+    own = MapPage(19, 842, 595, "Sussex 19", lines, [Label("THREE BRIDGES", 340, 47, 12)])
+    assert panel.panels[0] and not panel.panels[3]
+    assert anchor_of(panel, "Three Bridges") is None and anchor_of(own, "Three Bridges") == (340, 47)
+    assert page_rank(panel, "Three Bridges") > 1 and page_rank(own, "Three Bridges") == 0
+    assert anchor_of(panel, "Selhurst") == (300, 100)
+
+
+def test_a_line_drawn_twice_is_known_by_the_copy_the_page_names():
+    from rstools.trackmap.running import TrackGraph
+    page = MapPage(0, 700, 300, "Twice", [Track("running", [(0.0, 100.0), (600.0, 100.0)]),     # the band
+                                          Track("running", [(0.0, 100.0), (600.0, 100.0)])],    # the line on it
+                   [Label("DOWN SLOW", 300, 94, 6)])
+    g = TrackGraph(page)
+    i, j = g._ids[(0, 200)], g._ids[(1200, 200)]
+    assert g.line_of(i, j) == ("Down", "Slow")

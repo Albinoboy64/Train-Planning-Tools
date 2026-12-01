@@ -228,11 +228,11 @@ def anchor_of(page: MapPage, place: str, tiplocs: Sequence[str] = ()) -> Optiona
             return page.codes[tip]
     variants = place_variants(place)
     best = None
-    for lb, text in zip(page.labels, page.texts):
+    for lb, text, panel in zip(page.labels, page.texts, page.panels):
         if text in variants or any(text in (v + " station", v + " stn") for v in variants) or \
                 STABLING_TAIL.sub("", text).strip(" -") in variants:       # 'BATTERSEA PIER SIDINGS'
-            if _pointer(page, lb):
-                continue
+            if panel or _pointer(page, lb):
+                continue                            # a signalling panel's name, or where a line goes
             rank = (-next((i for i, v in enumerate(variants) if text.startswith(v)), len(variants)), lb.size)
             if best is None or rank > best[0]:
                 best = (rank, lb)                   # the most particular name ('LONDON BRIDGE CTL'), then the largest
