@@ -373,6 +373,10 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
     tries.append(special)                           # 'Cambridge Reception Sdgs': 'Reception'
     if want and set(plain) <= _STABLING:            # 'Streatham Hill Shed', 'Eastbourne C.S.': the map's own
         tries += [w for w in _SAME_AS if w != plain]                # word for where units stable there
+    if anchor is None:                              # a page not naming the place (another station's): only a label
+        tries = [t for t in tries if set(plain) <= set(t) and any(w in special for w in t)]   # with its whole name,
+        # a word of its own among it (never 'Brighton Down Siding 1' by '1 DOWN', nor 'St. Albans Centre Sidings'
+        # by another place's 'Distribution Centre')
     for need in tries:
         if not need or all(w.isdigit() for w in need) or (len(need) == 1 and need[0] in GENERIC and need != want):
             continue                                # never just '2', nor just 'siding' unless that is its name
@@ -380,7 +384,7 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         if hits:                                    # (nearest first: min keeps the first of equals)
             exact = [lb for lb, words in hits if not _extra(words, need, base)]
             return (exact or [hits[0][0]])[0]
-    for w in want:                                  # a signal the map writes by its number only ('Crystal Palace
+    for w in want if anchor is not None else ():    # a signal the map writes by its number only ('Crystal Palace
         m = re.fullmatch(r"[a-z]{1,3}(\d{2,4})", w)   # Vc167' is '167' on the map): that number, written alone
         if m:
             got = next((lb for lb, _w in named if lb.text.strip() == m.group(1)), None)

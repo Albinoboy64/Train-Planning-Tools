@@ -86,6 +86,22 @@ def test_only_a_book_drawn_mostly_in_thin_lines_reads_its_other_pages_again():
     assert asked == [] and [p["tracks"] for p in got] == [[{"kind": "running"}]] * 3
 
 
+def test_another_stations_page_never_names_a_siding_by_generic_or_another_places_words():
+    """Brighton Down Siding 1 is not Sussex 27's '1 DOWN', St. Albans Centre Sidings not the LNW book's
+    'Princess Royal Distribution Centre', Letchworth C.S.D not 'Station Siding' - on pages not naming the place.
+    Where the page names the place, and for a label with the whole name, it is found as before."""
+    from rstools.trackmap.scene import label_for
+    labels = [Label("1 DOWN", 730, 128, 4.5), Label("([PRDC] Princess Royal Distribution Centre)", 462, 524, 5),
+              Label("ECM1 3902 Station Siding", 120, 238, 3)]
+    assert label_for(("BRGHTTY", "1N"), "Brighton Down Siding", "Brighton", labels) is None
+    assert label_for(("STALBCS", ""), "St. Albans Centre Sidings", "St. Albans", labels) is None
+    assert label_for(("LTCEMUS", ""), "Letchworth C.S.D", "Letchworth Garden City", labels) is None
+    whole = [Label("CENTRE SIDINGS", 300, 300, 5)]
+    assert label_for(("STALBCS", ""), "St. Albans Centre Sidings", "St. Albans", whole) is whole[0]
+    named = [Label("ST. ALBANS", 300, 200, 9), Label("Distribution Centre", 320, 260, 5)]
+    assert label_for(("STALBCS", ""), "St. Albans Centre Sidings", "St. Albans", named, (300, 200)) is named[1]
+
+
 def test_dorkings_down_siding_is_the_siding_under_its_exit_signal(tmp_path, monkeypatch):
     """Dorking Down Siding: the one siding at Dorking, unnamed on Sussex 37; the built-in row ties it to its exit
     signal CBK27, which stands on it (the platform line beside it is not the siding)."""

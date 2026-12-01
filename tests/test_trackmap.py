@@ -517,8 +517,9 @@ def test_a_road_is_found_by_its_number_among_alike_labels():
     from rstools.trackmap.pdfmap import Label
     from rstools.trackmap.scene import label_for
     labels = [Label("NO. 2 Shed Road (12 CARS)", 0, 0), Label("NO. 3 Shed Road (12 CARS)", 0, 20)]
-    assert label_for(("LTLPSH", "S3"), "Littlehampton Shed", "Littlehampton", labels).text.startswith("NO. 3")
-    assert label_for(("LTLPSH", "S2"), "Littlehampton Shed", "Littlehampton", labels).text.startswith("NO. 2")
+    here = (0, 10)                                  # where the page names Littlehampton
+    assert label_for(("LTLPSH", "S3"), "Littlehampton Shed", "Littlehampton", labels, here).text.startswith("NO. 3")
+    assert label_for(("LTLPSH", "S2"), "Littlehampton Shed", "Littlehampton", labels, here).text.startswith("NO. 2")
 
 
 def test_overnight_view_lists_each_units_next_working(world):
