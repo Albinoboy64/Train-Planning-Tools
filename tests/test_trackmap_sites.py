@@ -498,3 +498,13 @@ def test_a_row_of_at_station_alone_puts_a_location_on_that_stations_own_platform
     roads = match_roads(page, [("ASHFKY", "1")], {"ASHFKY": "Ashford International ASHF"}, "Ashford International",
                         tiplocs=["ASHFKY"])
     assert roads[("ASHFKY", "1")].label == "Plat 1" and roads[("ASHFKY", "1")].track is tracks[1]
+
+
+def test_newhaven_marine_and_st_leonards_railway_engineering_have_rows(tmp_path, monkeypatch):
+    """Newhaven Marine (Old Stn): the siding through the old Marine platform ('Marine Plat OOU', Sussex 73) where ECS
+    from Newhaven Harbour reverse; St. Leonards Rly Eng Ltd: the Railway Engineering inspection shed (Kent 48)."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    assert map_label("NEWHVNM", "Newhaven Marine (Old Stn)") == "Marine Plat OOU"
+    assert map_label("STLNDEM", "St. Leonards Rly Eng Ltd") == "Railway Engineering"

@@ -1307,7 +1307,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Horsham (its Thameslink Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards "
              'Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, '
              'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
-             'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2)); a row of your '
+             'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2), Beckenham Junction, Ashford '
+             'International, Newhaven Marine, St Leonards (Railway Engineering)); a row of your '
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
              "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads. Two "
              "places' roads drawn as one line, named at its two ends, each take their own end of it (Streatham "
