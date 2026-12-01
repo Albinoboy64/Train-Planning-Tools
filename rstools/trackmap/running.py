@@ -44,7 +44,7 @@ PATHS_KEPT = 5000                   # ways along the tracks remembered per page
 MAX_TURN = 110.0                    # degrees: a train never turns more than this at a node (no reversing at points)
 LINE_REACH = 12.0                   # a line's name ('UP FAST') is written at most this far from its track
 OTHER_LINE = 4.0                    # the cost of running on a line named otherwise than the one the train is booked on
-CONNECT_SIZE = 5.5                  # ... or, where that pairs none, this many times a larger letter's height
+CONNECT_STEPS = (0.0, 5.5, 6.0, 6.5, 7.0)   # ... or, where that pairs more lines, these many times its height
 CONNECT = 40.0                      # a strip's line ends this near a connector letter ('A') carry on at its pair
 CROSS_GAP = 40.0                    # a line drawn broken where it crosses others: carried on at most this far
 CROSS_STEP = 8.0                    # ... stopping at most this short of each line it crosses, and of the line it meets
@@ -644,7 +644,7 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
         text = lb.text.strip()
         if len(text) == 1 and text.isalpha() and text.isupper() and lb.size >= 7:
             letters.setdefault(text, []).append((lb.x, lb.y))
-            reach[(lb.x, lb.y)] = max(CONNECT, CONNECT_SIZE * lb.size)    # (a large circled letter: further)
+            reach[(lb.x, lb.y)] = lb.size                                     # (a large circled letter: further)
     loose = [i for i, a in enumerate(adj) if len(a) == 1]
     out: List[Tuple[int, int]] = []
     used: set = set()                               # (an end goes with one letter only)
@@ -652,9 +652,9 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
         if len(spots) != 2:
             continue
         sides: List[List[int]] = []
-        for far in (False, True):                   # within CONNECT of each; for a larger letter, further when
+        for step in CONNECT_STEPS:                  # within CONNECT of each; for a larger letter, further when
             got = [[i for i in loose if i not in used and         # that pairs more of the lines
-                    math.dist(nodes[i], spot) <= (reach[spot] if far else CONNECT)] for spot in spots]
+                    math.dist(nodes[i], spot) <= max(CONNECT, step * reach[spot])] for spot in spots]
             if got[0] and len(got[0]) == len(got[1]) and len(got[0]) > len(sides[0] if sides else []):
                 sides = got
         if not sides:

@@ -453,3 +453,14 @@ def test_a_long_level_band_carrying_on_a_line_is_that_line():
     tracks = [{"kind": "running", "pts": [(60.0, 147.0), (460.0, 147.0)]}]
     _band_links(tracks, [{"kind": "running", "pts": [(460.0, 147.0), (560.0, 147.0)]}], 842.0)
     assert len(tracks) == 1
+
+
+def test_connector_ends_a_little_further_from_a_large_letter_still_pair():
+    """Sussex 89's 8.7 pt 'A': the two lines end 24 and 44 pt from one, 31 and 51 pt from the other - paired at
+    six times the letter's height, the reach that pairs the most lines with as many ends at both."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    right = [Track("running", [(400.0, 171.0), (779.0, 171.0)]), Track("running", [(400.0, 151.0), (779.0, 151.0)])]
+    left = [Track("running", [(44.0, 371.0), (400.0, 371.0)]), Track("running", [(44.0, 392.0), (400.0, 392.0)])]
+    page = MapPage(95, 842, 595, "", right + left, [Label("A", 780, 195, 8.7), Label("A", 51, 341, 8.7)])
+    assert len(TrackGraph(page).jumps) == 4
