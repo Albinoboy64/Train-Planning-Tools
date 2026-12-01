@@ -1767,3 +1767,28 @@ def test_settings_window_opens_every_page(tmp_path, monkeypatch):
         win.close()
     finally:
         app._on_close(ask=False)
+
+
+def test_sliders_can_be_seen_and_a_click_jumps_there(tk_root):
+    """Sliders have an accent-coloured grip in every mode (it was the window colour, near invisible in dark mode),
+    and a click on the bar moves straight there (Tk's own click crept one step at a time: one second on the track
+    map's 30-hour slider)."""
+    from tkinter import ttk
+    from rstools import theme
+    from rstools.widgets import jump_on_click
+    for mode in ("light", "dark", "contrast"):
+        theme.apply(tk_root, mode)
+        style = ttk.Style(tk_root)
+        assert style.lookup("TScale", "background") == theme.PALETTES[mode]["accent"]
+        assert style.lookup("TScale", "troughcolor") == theme.PALETTES[mode]["trough"]
+    tk_root.deiconify()
+    scale = ttk.Scale(tk_root, from_=0, to=30 * 3600, orient="horizontal", length=300)
+    scale.pack()
+    moved = []
+    scale.configure(command=lambda v: moved.append(float(v)))
+    jump_on_click(scale)
+    tk_root.update()
+    scale.event_generate("<Button-1>", x=225, y=scale.winfo_height() // 2)
+    scale.event_generate("<ButtonRelease-1>", x=225, y=scale.winfo_height() // 2)
+    tk_root.update()
+    assert 0.65 < scale.get() / (30 * 3600) < 0.85 and moved            # about three quarters along, not 1 s

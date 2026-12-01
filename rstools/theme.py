@@ -551,6 +551,14 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.map("TNotebook.Tab", background=[("selected", p["select"] if hc else p["bg"])],
               foreground=[("selected", p["select_fg"] if hc else p["fg"])],
               expand=[("selected", (0, 2, 0, 0))])
+    # sliders (the track map's and the route pane's time): an accent grip on an edged trough, so it can be seen
+    # and grabbed in every mode (before, the grip was the window colour: #202020 on #2E2E2E in dark mode)
+    style.configure("TScale", background=p["accent"], lightcolor=p["accent"], darkcolor=p["accent"],
+                    bordercolor=p["border"], troughcolor=p["trough"], gripcount=0)
+    style.map("TScale", background=[("disabled", p["disabled"]), ("pressed", p["select"]),
+                                    ("active", p["fg"] if hc else p["accent"])],
+              lightcolor=[("disabled", p["disabled"])], darkcolor=[("disabled", p["disabled"])],
+              bordercolor=[("focus", p["accent"]), ("active", p["fg"])])
     style.configure("Horizontal.TProgressbar", background=p["accent"], troughcolor=p["trough"],
                     bordercolor=p["border"], lightcolor=p["accent"], darkcolor=p["accent"])
     style.configure("Vertical.TScrollbar", background=p["panel"], troughcolor=p["bg"], arrowcolor=p["fg"],
@@ -624,6 +632,7 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Vertical.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Horizontal.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
+    style.configure("TScale", arrowsize=round(18 * k), sliderlength=round(16 * k))     # a grip easy to take hold of
     from rstools import icons
     icons.refresh(root, p)
 

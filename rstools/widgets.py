@@ -102,6 +102,20 @@ def popup_open() -> bool:
     return bool(_OPEN_POPUPS)
 
 
+def jump_on_click(scale: ttk.Scale) -> None:
+    """A click on a slider's trough moves the grip straight there, and it can be dragged on from there. Tk's own
+    click only creeps one step at a time (one second on the track map's 30-hour slider); its jump is the middle
+    button, which few people know of."""
+    def press(event):
+        try:
+            scale.focus_set()
+            scale.tk.call("ttk::scale::Jump", scale, event.x, event.y)
+        except tk.TclError:
+            return None                              # (no such command in this Tk: its own click is used)
+        return "break"
+    scale.bind("<Button-1>", press)
+
+
 def guard_popdown(combo) -> None:
     """Tell the tooltips when a combobox's own drop-down list opens and closes (see popup_opened)."""
     if getattr(combo, "_popdown_guarded", False):

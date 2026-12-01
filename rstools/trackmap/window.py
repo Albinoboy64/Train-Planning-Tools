@@ -239,6 +239,8 @@ class TrackMapWindow(tk.Toplevel):
         self.slider = ttk.Scale(self.bar, from_=0, to=30 * 3600, orient="horizontal", command=self._slid)
         self.slider.grid(row=0, column=5, sticky="we", padx=6)
         self.slider.set(self.t)
+        from rstools.widgets import jump_on_click
+        jump_on_click(self.slider)                   # a click on the bar goes to that time of day
         self.bar.columnconfigure(5, weight=1)
 
         fol = ttk.Frame(self, padding=(10, 0, 10, 4))

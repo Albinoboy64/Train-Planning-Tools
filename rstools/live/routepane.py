@@ -81,6 +81,8 @@ class RoutePane(ttk.Frame):
         self.time_lbl.pack(side="left", padx=(10, 0))
         self.slider = ttk.Scale(bar, from_=0, to=1, orient="horizontal", command=self._slid)
         self.slider.pack(side="left", fill="x", expand=True, padx=6)
+        from rstools.widgets import jump_on_click
+        jump_on_click(self.slider)                   # a click on the bar goes to that point of the journey
         self.map_btn = ttk.Button(bar, text="Show on track map", command=lambda: self.to_map(False))
         self.map_btn.pack(side="left")
         self.follow_btn = ttk.Button(bar, text="Follow on track map", command=lambda: self.to_map(True))
