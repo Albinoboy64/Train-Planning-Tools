@@ -345,11 +345,13 @@ def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str])
     from .pdfmap import page_rank
     ranked: List[Tuple[float, str, MapPage]] = []
     for n, pages in maps.items():
-        ranks = [9 if overview(p) else page_rank(p, place, locs) for p in pages]
+        index = [overview(p) for p in pages]
+        ranks = [9 if index[i] else page_rank(p, place, locs) for i, p in enumerate(pages)]
         for i, (p, r) in enumerate(zip(pages, ranks)):
             if r < 9:
                 ranked.append((r, n, p))
-            elif any(0 <= j < len(pages) and ranks[j] <= 1 and len(p.tracks) >= 4 for j in (i - 1, i + 1)):
+            elif not index[i] and any(0 <= j < len(pages) and ranks[j] <= 1 and len(p.tracks) >= 4
+                                      for j in (i - 1, i + 1)):
                 ranked.append((1.5, n, p))
     ranked.sort(key=lambda x: (x[0], x[1], x[2].index))
     return ranked
