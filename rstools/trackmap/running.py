@@ -974,7 +974,7 @@ class Places:
             if m:
                 lb = own_platforms(self.page.labels, here)
                 got = lb.get((m.group(1), m.group(2))) or lb.get((m.group(1), ""))
-                if got is not None:
+                if got is not None and not _elsewhere(self.page.labels, here, got):
                     here = (got.x, got.y)
         if here is None:
             return None
@@ -997,7 +997,8 @@ class Places:
                     continue
                 from .route import is_junction
                 platforms = own_platforms(self.page.labels, here)
-                spots = [] if is_junction(name) else [(lb.x, lb.y) for lb in platforms.values()]
+                spots = [] if is_junction(name) else [(lb.x, lb.y) for lb in platforms.values()
+                                                      if not _elsewhere(self.page.labels, here, lb)]
                 for spot in spots:                               # its platforms (a junction has none)
                     hit = self.graph.snap(spot)
                     if hit is not None and all(math.dist(hit[2], o) > 1.0 for o in out):
@@ -1057,6 +1058,20 @@ class Places:
         return out
 
 
+def _elsewhere(labels: Sequence, here: Point, lb) -> bool:
+    """A platform label far from where the page names a station, and much nearer another station's name written as
+    large (Sutton's PLATFORM 1-4 for Banstead, 160 pt from BANSTEAD on Sussex 34): another station's platform, not a
+    platform a train calling at this one may run through."""
+    named = next((o for o in labels if (o.x, o.y) == here), None)
+    d = math.dist((lb.x, lb.y), here)
+    if named is None or d <= ELSEWHERE:
+        return False
+    return any(o is not named and o.size >= 0.9 * named.size and o.text.isupper()
+               and sum(c.isalpha() for c in o.text) >= 4 and math.dist((lb.x, lb.y), (o.x, o.y)) < 0.7 * d
+               for o in labels)
+
+
+ELSEWHERE = 100.0                   # a station's own platform label may be this far from its name, whatever is nearer
 ROUTES_KEPT = 20000                 # trains' timing points placed, remembered per page
 
 

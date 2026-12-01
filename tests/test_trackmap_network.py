@@ -464,3 +464,15 @@ def test_connector_ends_a_little_further_from_a_large_letter_still_pair():
     left = [Track("running", [(44.0, 371.0), (400.0, 371.0)]), Track("running", [(44.0, 392.0), (400.0, 392.0)])]
     page = MapPage(95, 842, 595, "", right + left, [Label("A", 780, 195, 8.7), Label("A", 51, 341, 8.7)])
     assert len(TrackGraph(page).jumps) == 4
+
+
+def test_another_stations_platform_labels_are_not_a_trains_options():
+    """Sussex 34: BANSTEAD and EPSOM DOWNS have no platform labels of their own; SUTTON's PLATFORM 1-4 (150 pt away,
+    much nearer SUTTON) are not theirs to run through. A station's own nearby platform label still is."""
+    from rstools.trackmap.pdfmap import Label
+    from rstools.trackmap.running import _elsewhere
+    labels = [Label("SUTTON", 343, 220, 9), Label("PLATFORM 4", 346, 321, 4), Label("BANSTEAD", 240, 436.7, 9),
+              Label("Plat 1", 250, 400, 4)]
+    assert _elsewhere(labels, (240, 436.7), labels[1])
+    assert not _elsewhere(labels, (240, 436.7), labels[3])
+    assert not _elsewhere(labels, (343, 220), labels[1])
