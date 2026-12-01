@@ -1195,11 +1195,11 @@ def test_refresh_outdated_carries_on_and_remembers_failures(world, monkeypatch):
     real = pdfmap.import_map
     tried = []
 
-    def flaky(path, log=lambda m: None):
+    def flaky(path, log=lambda m: None, progress=None):
         tried.append(os.path.basename(path))
         if path.endswith("map.pdf"):
             raise PermissionError("locked")
-        return real(path, log)
+        return real(path, log, progress)
     monkeypatch.setattr(pdfmap, "import_map", flaky)
     assert engine.refresh_outdated() == ([names[1]], [names[0]])
     assert sorted(tried) == ["map.pdf", "other.pdf"]
@@ -1648,3 +1648,57 @@ def test_the_day_shown_is_today_or_the_next_day_with_diagrams(tmp_path):
     assert day_to_show(xml, 5) == 0 and day_to_show(xml, 6) == 0    # Saturday, Sunday: on to Monday
     assert TrackMapWindow._day(xml, "Saturday") == 5        # picked by the user: kept
     assert TrackMapWindow._day(xml, "Saturday", chosen=False) == 0
+
+
+def test_a_book_read_a_few_pages_at_a_time_is_the_same_and_shows_progress(world):
+    """Reading a book in parts (for the progress bar) gives the same layout as reading it in one go."""
+    import gzip
+    import json
+    from rstools.trackmap import pdfmap
+    book = str(world / "book.pdf")
+    make_map(book, pages=pdfmap.PAGE_CHUNK * 2 + 1)             # three parts, the last of one page
+    name = pdfmap.import_map(book)
+    path = os.path.join(pdfmap.store_dir(), name + ".json.gz")
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        whole = json.load(fh)["pages"]
+    seen = []
+    assert pdfmap.import_map(book, progress=seen.append) == name
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        parts = json.load(fh)["pages"]
+    assert parts == whole and len(parts) == pdfmap.PAGE_CHUNK * 2 + 1
+    assert seen == sorted(seen) and len(seen) == 3 and seen[-1] == 1.0
+
+
+def test_regenerate_reads_every_map_again_and_names_a_moved_pdf(world):
+    from rstools.trackmap import engine, pdfmap
+    first = pdfmap.import_map(str(world / "map.pdf"))
+    make_map(str(world / "other.pdf"))
+    second = pdfmap.import_map(str(world / "other.pdf"))
+    os.replace(world / "other.pdf", world / "moved.pdf")           # its PDF is no longer where it was
+    seen = []
+    done, missing, failed = engine.regenerate_maps(lambda f, m: seen.append((f, m)))
+    assert done == [first] and missing == [second] and failed == []
+    assert seen[0][1].startswith(f"Reading {first} again (1 of 1)") and seen[-1] == (1.0, "Done")
+    assert [f for f, _m in seen] == sorted(f for f, _m in seen)
+
+
+def test_the_window_regenerates_the_maps_with_a_progress_bar(world, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import rstools.trackmap.window as w
+    from rstools.trackmap.pdfmap import import_map
+    import_map(str(world / "map.pdf"))
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        monkeypatch.setattr(w.messagebox, "askyesno", lambda *a, **k: True)
+        win = w.TrackMapWindow(root)
+        win._ask_regenerate()
+        assert win.regen_btn.instate(["disabled"]) and win.regen_bar.winfo_manager()
+        assert wait_until(root, lambda: "read again" in win.status.cget("text"), 60), win.status.cget("text")
+        assert win.status.cget("text").startswith("1 track map read again.")
+        assert win.regen_btn.instate(["!disabled"]) and not win.regen_bar.winfo_manager()
+        win._close()
+    finally:
+        root.destroy()

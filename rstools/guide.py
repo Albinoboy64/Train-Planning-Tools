@@ -1182,7 +1182,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' drawn. A siding the XML names without its road (Cambridge Carriage Sidings) has its trains '
              'spread over the roads of that siding.'),
             ('A map kept by an older version of the app may miss track on some pages: the window says which, '
-             'and is read again by itself where its PDF is still in the same place, else drop the PDF again.'),
+             'and is read again by itself where its PDF is still in the same place, else drop the PDF again. '
+             'Regenerate maps... reads every kept map again from its PDF whenever you want (after an update, '
+             'or if a map looks wrong), with a progress bar, and reads the XMLs afresh too; a map whose PDF '
+             'has moved is kept as it is and named, so you can drop it again.'),
             ('The map shows only what helps planning: station, platform, siding, depot and line names (not a '
              "signalling panel's name repeated round the page). Signal and points numbers, trap points, buffer"
              ' stops and level crossings are shown only beside a platform or road a train is standing on, so '

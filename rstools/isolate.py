@@ -4,7 +4,8 @@ runs there directly."""
 from __future__ import annotations
 
 import multiprocessing
-from typing import Callable
+from contextlib import contextmanager
+from typing import Callable, Iterator
 
 TIMEOUT = 900                       # seconds: a whole Section 4 book takes well under a minute
 
@@ -17,30 +18,45 @@ def run(fn: Callable, *args, name: str = "the file"):
     """fn(*args) in a helper process (fn must be a module-level function and its result picklable). The reader's
     own errors are raised here as they are; a crash or hang of the helper becomes ReaderCrashed. If no helper
     can be started at all, fn runs here."""
+    with helper(name) as call:
+        return call(fn, *args)
+
+
+@contextmanager
+def helper(name: str = "the file") -> Iterator[Callable]:
+    """One helper process for several calls in a row (a book read a few pages at a time, so its progress can be
+    shown, without starting a process for each part): `with helper(name) as call: call(fn, *args) ...`. Each call
+    is as run() describes; the helper ends with the block (killed if a call failed)."""
     if multiprocessing.parent_process() is not None:
-        return fn(*args)
+        yield lambda fn, *args: fn(*args)
+        return
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
     try:
         pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
     except Exception:
-        return fn(*args)
+        yield lambda fn, *args: fn(*args)
+        return
     from . import pools
+
+    def call(fn: Callable, *args):
+        try:
+            future = pool.submit(fn, *args)
+        except RuntimeError:                          # stopped (window closing) before the read was submitted
+            raise ReaderCrashed(f"The read of {name} was stopped.") from None
+        try:
+            return future.result(timeout=TIMEOUT)
+        except BrokenProcessPool:
+            raise ReaderCrashed(f"{name} made the PDF reader stop unexpectedly, so it could not be read. It may "
+                                "be damaged: try saving or printing it to a new PDF.") from None
+        except TimeoutError:
+            raise ReaderCrashed(f"{name} took too long to read, so it was stopped.") from None
+
     ok = False
     try:
         with pools.tracked(pool):                     # closing the window ends the helper (pools.stop_all)
-            try:
-                future = pool.submit(fn, *args)
-            except RuntimeError:                      # stopped (window closing) before the read was submitted
-                raise ReaderCrashed(f"The read of {name} was stopped.") from None
-            result = future.result(timeout=TIMEOUT)
+            yield call
         ok = True
-        return result
-    except BrokenProcessPool:
-        raise ReaderCrashed(f"{name} made the PDF reader stop unexpectedly, so it could not be read. It may be "
-                            "damaged: try saving or printing it to a new PDF.")
-    except TimeoutError:
-        raise ReaderCrashed(f"{name} took too long to read, so it was stopped.")
     finally:
         if not ok:
             for proc in list((getattr(pool, "_processes", None) or {}).values()):   # None once shut down

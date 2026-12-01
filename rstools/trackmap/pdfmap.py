@@ -818,15 +818,50 @@ def _read_all(pdf_path: str) -> List[dict]:
         pdf.close()
 
 
+PAGE_CHUNK = 6          # pages read per call to the helper process (so a book's progress can be shown)
+
+
+def _read_range(pdf_path: str, start: int, stop: int) -> Tuple[int, List[dict]]:
+    """(the book's page count, the layouts of pages start..stop-1); a PDF over PDF_MAX_PAGES is refused
+    (TooLargeError), as _read_all does."""
+    import pypdfium2 as pdfium
+    from rstools import limits
+    pdf = pdfium.PdfDocument(pdf_path)
+    try:
+        count = len(pdf)
+        limits.check_pages(count, pdf_path)
+        return count, [read_page_layout(pdf_path, i, pdf) for i in range(start, min(stop, count))]
+    finally:
+        pdf.close()
+
+
+def _read_book(pdf_path: str, progress: Callable[[float], None]) -> List[dict]:
+    """Every page's layout, read in one helper process a few pages at a time, with progress(fraction done)."""
+    from rstools.isolate import helper
+    pages: List[dict] = []
+    with helper(os.path.basename(pdf_path)) as call:
+        count, part = call(_read_range, pdf_path, 0, PAGE_CHUNK)
+        pages += part
+        progress(min(1.0, len(pages) / max(count, 1)))
+        while len(pages) < count:
+            _n, part = call(_read_range, pdf_path, len(pages), len(pages) + PAGE_CHUNK)
+            if not part:
+                break
+            pages += part
+            progress(len(pages) / count)
+    return pages
+
+
 # --------------------------------------------------------------------------- the map kept in the data folder
 def store_dir() -> str:
     from rstools.branding import settings_dir
     return os.path.join(settings_dir(), "trackmaps")
 
 
-def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> str:
+def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
+               progress: Optional[Callable[[float], None]] = None) -> str:
     """Read a track diagram PDF and keep its layout in the data folder; returns the name it is kept under. The PDF
-    itself is not copied."""
+    itself is not copied. progress(fraction of the pages read), when given: the book is read a few pages at a time."""
     from rstools import limits
     from rstools.fsutil import atomic_path, safe_stem
     from rstools.isolate import run
@@ -838,7 +873,8 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> st
         raise TrackMapError(str(exc))
     log(f"Reading the track layout from {os.path.basename(pdf_path)}...")
     try:
-        pages = run(_read_all, pdf_path, name=os.path.basename(pdf_path))
+        pages = (run(_read_all, pdf_path, name=os.path.basename(pdf_path)) if progress is None
+                 else _read_book(pdf_path, progress))
     except OSError as exc:
         raise TrackMapError(f"'{os.path.basename(pdf_path)}' could not be read as a track diagram PDF ({exc}).")
     except Exception as exc:                  # PDFium's own errors: not a PDF, password protected...

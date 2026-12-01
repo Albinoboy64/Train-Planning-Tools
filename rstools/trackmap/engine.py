@@ -9,7 +9,7 @@ import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
 
@@ -490,7 +490,45 @@ def can_refresh() -> List[Tuple[str, str]]:
     return out
 
 
-def refresh_outdated(names: Optional[Iterable[str]] = None) -> Tuple[List[str], List[str]]:
+def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None
+                    ) -> Tuple[List[str], List[str], List[str]]:
+    """Read every kept track map again from its PDF (after an update, or when a map looks wrong), with
+    progress(fraction, message) as it goes; the app's stored reads of XMLs are cleared too, so everything is read
+    afresh. Returns (the maps read again, those whose PDF is no longer where it was - drop it again, those whose
+    PDF could not be read; each in the error log)."""
+    from rstools import errorlog, filecache
+    from .pdfmap import import_map, map_source, stored_maps
+    todo: List[Tuple[str, str]] = []
+    missing: List[str] = []
+    for name in stored_maps():
+        try:
+            _fmt, src = map_source(name)
+        except TrackMapError:
+            src = ""
+        if src and os.path.isfile(src):
+            todo.append((name, src))
+        else:
+            missing.append(name)
+    done: List[str] = []
+    failed: List[str] = []
+    for i, (name, src) in enumerate(todo):
+        def part(f: float, i: int = i, name: str = name):
+            progress((i + f) / len(todo), f"Reading {name} again ({i + 1} of {len(todo)})...")
+        part(0.0)
+        with _ADD_LOCK:
+            try:
+                done.append(import_map(src, progress=part))     # (the PDF renamed since: kept under its new name)
+            except (TrackMapError, OSError) as exc:
+                errorlog.write(f"Track map '{name}' could not be read again from {src}: {exc}")
+                failed.append(name)
+    filecache.clear()
+    _CACHE.clear()
+    progress(1.0, "Done")
+    return done, missing, failed
+
+
+def refresh_outdated(names: Optional[Iterable[str]] = None,
+                     progress: Callable[[float, str], None] = lambda f, m: None) -> Tuple[List[str], List[str]]:
     """Read again the kept maps an older version read (it missed track on some pages), from their PDF where it still
     is: (the maps read again, those whose PDF must be dropped again). names: only these maps. A map whose PDF cannot
     be read is remembered and not tried again until its PDF changes; the others are still read."""
@@ -502,11 +540,16 @@ def refresh_outdated(names: Optional[Iterable[str]] = None) -> Tuple[List[str], 
     failed = _failed()
     before = dict(failed)
     done, left = [], []
+    todo = [(n, s) for n, s in outdated_maps() if (wanted is None or n in wanted) and n in retry]
     for name, src in outdated_maps():
         if (wanted is None or name in wanted) and name in retry:
+            i = next(k for k, (n, _s) in enumerate(todo) if n == name)
+
+            def part(f: float, i: int = i, name: str = name):
+                progress((i + f) / len(todo), f"Reading {name} again ({i + 1} of {len(todo)})...")
             with _ADD_LOCK:
                 try:
-                    if import_map(src) == name:
+                    if import_map(src, progress=part) == name:
                         done.append(name)
                         failed.pop(name, None)
                         continue

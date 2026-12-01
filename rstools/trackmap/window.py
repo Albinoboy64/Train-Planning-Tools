@@ -207,11 +207,19 @@ class TrackMapWindow(tk.Toplevel):
         ttk.Button(btns, text="Add PDFs...", command=self._add_pdfs).pack(side="left")
         self.cover_btn = ttk.Button(btns, text="Coverage report", command=self._coverage)
         self.cover_btn.pack(side="left", padx=6)
+        self.regen_btn = ttk.Button(btns, text="Regenerate maps...", command=self._ask_regenerate)
+        self.regen_btn.pack(side="left")
+        from rstools.widgets import Progress, Tooltip as _Tip
+        _Tip(self.regen_btn, "Read every kept track map again from its PDF (after an update of the app, or when a "
+                             "map looks wrong), with the XMLs read afresh too. It can take a few minutes.")
+        self.regen_bar = ttk.Progressbar(btns, mode="determinate", maximum=1.0, length=160)
+        self.regen = Progress(self.regen_bar)          # (its text goes in the status line, made below)
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
         self.lib.pack(side="left", padx=4)
         top.columnconfigure(3, weight=1)
         self.status = ttk.Label(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
         self.status.grid(row=2, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        self.regen.label = self.status
         self.old_note = ttk.Label(top, text="", foreground=OVER, wraplength=1200, justify="left")
         self.old_note.grid(row=3, column=0, columnspan=8, sticky="w", pady=(2, 0))
         self.old_note.grid_remove()
@@ -367,12 +375,53 @@ class TrackMapWindow(tk.Toplevel):
         def work():
             from .engine import refresh_outdated
             try:
-                self.q.put(("outdated", refresh_outdated(names), ""))
+                self.q.put(("outdated", refresh_outdated(names, progress=self._regen_progress), ""))
             except Exception as exc:                 # never stops the window; in the error log
                 from rstools import errorlog
                 errorlog.describe(exc)
-        self.status.configure(text="Reading the older track maps again from their PDFs...")
+                self.q.put(("outdated", ([], self._outdated), ""))
+        self._regen_start("Reading the older track maps again from their PDFs...")
         threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------------ regenerating the maps
+    def _ask_regenerate(self):
+        from .pdfmap import stored_maps
+        maps = stored_maps()
+        if not maps:
+            messagebox.showinfo(TITLE, "There are no track maps to read again yet: drop track diagram PDFs on the "
+                                       "window, or use Add PDFs...", parent=self)
+            return
+        from rstools.naming import plural
+        if messagebox.askyesno(TITLE, f"Read {plural(len(maps), 'track map')} again from their PDFs, and the XMLs "
+                                      "afresh? It can take a few minutes; the window can be used meanwhile.\n\n"
+                                      "A map whose PDF has moved is kept as it is (drop the PDF again to read it).",
+                               parent=self):
+            self._regenerate()
+
+    def _regenerate(self):
+        def work():
+            from .engine import regenerate_maps
+            try:
+                self.q.put(("regenerated", regenerate_maps(self._regen_progress), ""))
+            except Exception as exc:                 # shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("regenerated", None, errorlog.describe(exc)))
+        self._regen_start("Reading the track maps again...")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _regen_start(self, msg: str):
+        self.regen_btn.state(["disabled"])
+        self.regen_bar.pack(side="left", padx=6, before=self.lib)
+        self.regen.begin(msg)
+
+    def _regen_progress(self, fraction: float, msg: str):
+        """From the reading thread: passed to the window's thread through the queue."""
+        self.q.put(("regen_progress", (fraction, msg), ""))
+
+    def _regen_end(self):
+        self.regen.finish()
+        self.regen_bar.pack_forget()
+        self.regen_btn.state(["!disabled"])
 
     def _enable_drops(self):
         """Files dropped anywhere on the window: PDFs are added (track maps, or TPRs for lengths), an XML is used."""
@@ -638,7 +687,31 @@ class TrackMapWindow(tk.Toplevel):
                            "some track)? It can take a few minutes.\n\n" + "\n".join(again), parent=self):
                 self._refresh_outdated(again)
             return
+        if kind == "regen_progress":
+            self.regen.set(*value)
+            return
+        if kind == "regenerated":
+            self._regen_end()
+            if error:
+                return                               # (shown above)
+            done, missing, failed = value
+            from .pdfmap import outdated_maps
+            self._outdated = [n for n, _s in outdated_maps()]
+            self._fill_maps()
+            from rstools.naming import plural
+            self.status.configure(text=f"{plural(len(done), 'track map')} read again. " + self.regen.took() + ".")
+            if missing or failed:
+                messagebox.showwarning(
+                    TITLE, (("Kept as they were, as their PDF is no longer where it was (drop it again to read it): "
+                             + ", ".join(missing)) if missing else "")
+                    + ("\n\n" if missing and failed else "")
+                    + (("These could not be read again (see the error log): " + ", ".join(failed)) if failed else ""),
+                    parent=self)
+            if done and self.view is not None:     # a place shown: drawn again from the maps just read
+                self._show()
+            return
         if kind == "outdated":
+            self._regen_end()
             done, self._outdated = value
             self._fill_maps()
             if done:
