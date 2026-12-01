@@ -150,7 +150,12 @@ class TrackMapWindow(tk.Toplevel):
         self._others_note()
         vpt = getattr(opts, "trackmap_vpt", "") if opts else ""
         self._vpt_path = vpt if isinstance(vpt, str) and os.path.isfile(vpt) else ""
+        self._vpt_by_hand = bool(getattr(opts, "trackmap_vpt_by_hand", False)) if opts else False
         self._vpt_matched: Optional[int] = None
+        self._vpt_job: Optional[str] = None
+        self._vpt_typing = True
+        self._show_vpt_path(self._vpt_path)
+        self.vpt_var.trace_add("write", lambda *_a: self._vpt_typed())
         self._vpt_note()
         xml = getattr(opts, "trackmap_xml", "") if opts else ""
         if xml and os.path.isfile(xml):
@@ -203,21 +208,28 @@ class TrackMapWindow(tk.Toplevel):
             ttk.Radiobutton(modes, text=text, value=text, variable=self.mode_var,
                             command=self._mode_changed).pack(side="left", padx=(0, 8))
 
-        ttk.Label(top, text="Station or siding:").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(top, text="VPT (optional):").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.vpt_var = tk.StringVar()
+        ttk.Entry(top, textvariable=self.vpt_var, width=62).grid(row=1, column=1, columnspan=3, sticky="we", padx=4,
+                                                                 pady=(4, 0))
+        ttk.Button(top, text="Browse...", command=self._choose_vpt).grid(row=1, column=4, sticky="w", pady=(4, 0))
+        self.vpt_info = ttk.Label(top, text="", style="Small.TLabel")
+        self.vpt_info.grid(row=1, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(4, 0))
+        ttk.Label(top, text="Station or siding:").grid(row=2, column=0, sticky="w", pady=(6, 0))
         self.place_var = tk.StringVar()
         self.place_box = ttk.Combobox(top, textvariable=self.place_var, width=30)
-        self.place_box.grid(row=1, column=1, sticky="w", padx=4, pady=(6, 0))
+        self.place_box.grid(row=2, column=1, sticky="w", padx=4, pady=(6, 0))
         self.place_box.bind("<<ComboboxSelected>>", lambda _e: self._manual_show())
         self.place_box.bind("<Return>", lambda _e: self._manual_show(), add="+")
         from rstools.autocomplete import Suggest
         Suggest(self.place_box, lambda: self._places, on_pick=lambda _n: self._manual_show())
-        ttk.Label(top, text="Page:").grid(row=1, column=2, sticky="e", pady=(6, 0))
+        ttk.Label(top, text="Page:").grid(row=2, column=2, sticky="e", pady=(6, 0))
         self.page_var = tk.StringVar()
         self.page_box = ttk.Combobox(top, textvariable=self.page_var, state="readonly", width=44)
-        self.page_box.grid(row=1, column=3, columnspan=2, sticky="w", padx=4, pady=(6, 0))
+        self.page_box.grid(row=2, column=3, columnspan=2, sticky="w", padx=4, pady=(6, 0))
         self.page_box.bind("<<ComboboxSelected>>", lambda _e: self._show(page=self._page_index()))
         btns = ttk.Frame(top)
-        btns.grid(row=1, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(6, 0))
+        btns.grid(row=2, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(6, 0))
         ttk.Button(btns, text="Add PDFs...", command=self._add_pdfs).pack(side="left")
         self.cover_btn = ttk.Button(btns, text="Coverage report", command=self._coverage)
         self.cover_btn.pack(side="left", padx=6)
@@ -240,19 +252,14 @@ class TrackMapWindow(tk.Toplevel):
                               "CIF or Attune F3 print: shown while they run over the page and while they stand at "
                               "a stop (their files have no unit diagrams), in a colour each with Operator colours "
                               "ticked. Show > Other operators hides or shows them.")
-        self.vpt_btn = ttk.Button(btns, text="Running lines (VPT)...", command=self._vpt_menu)
-        self.vpt_btn.pack(side="left", padx=(6, 0))
-        _Tip(self.vpt_btn, "A VPT of the same timetable as the XML (a GTR VPT): the XML gives no running lines, so "
-                           "its trains take the shortest way between their timing points; with a VPT they keep to "
-                           "the lines its line codes book them on (FL, SL, DBF...) and pass its timing points.")
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
         self.lib.pack(side="left", padx=4)
         top.columnconfigure(3, weight=1)
         self.status = ttk.Label(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
-        self.status.grid(row=2, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        self.status.grid(row=3, column=0, columnspan=8, sticky="w", pady=(6, 0))
         self.regen.label = self.status
         self.old_note = ttk.Label(top, text="", foreground=OVER, wraplength=1200, justify="left")
-        self.old_note.grid(row=3, column=0, columnspan=8, sticky="w", pady=(2, 0))
+        self.old_note.grid(row=4, column=0, columnspan=8, sticky="w", pady=(2, 0))
         self.old_note.grid_remove()
 
         self.bar = ttk.Frame(self, padding=(10, 0, 10, 2))
@@ -583,6 +590,12 @@ class TrackMapWindow(tk.Toplevel):
             self.xml_var.set(os.path.normpath(path))
 
     def _xml_changed(self):
+        if not self._vpt_by_hand:                    # the VPT beside the XML (the same timetable), when one is
+            from .otherops import vpt_beside         # there and none was chosen by hand
+            xml = self.xml_var.get().strip()
+            found = vpt_beside(xml) if os.path.isfile(xml) else ""
+            if found != self._vpt_path:
+                self._set_vpt(found, by_hand=False, read=False)
         if self._xml_job is not None:
             try:
                 self.after_cancel(self._xml_job)
@@ -1611,40 +1624,61 @@ class TrackMapWindow(tk.Toplevel):
 
     # ------------------------------------------------------------------ running lines from a VPT
     def _vpt_note(self):
+        """What the VPT is for, and what it did: optional; moving trains keep to their booked running lines."""
         if not self._vpt_path:
-            text = "Running lines (VPT)..."
-        elif self._vpt_matched is None:
-            text = f"Running lines ({os.path.basename(self._vpt_path)})..."
+            text = ("Optional: keeps moving trains on their booked running lines (fast, slow...). A VPT beside the "
+                    "XML is used by itself.")
         else:
-            text = f"Running lines ({os.path.basename(self._vpt_path)}: {self._vpt_matched:,} trains)..."
-        self.vpt_btn.configure(text=text)
+            how = "chosen" if self._vpt_by_hand else "found beside the XML"
+            got = f", {self._vpt_matched:,} trains matched" if self._vpt_matched is not None else ""
+            text = f"Running lines from this VPT ({how}{got}). Clear the box to stop using it."
+        self.vpt_info.configure(text=text)
 
-    def _vpt_menu(self):
-        """Choose the VPT the XML's trains take their running lines from, or stop using it."""
-        menu = tk.Menu(self, tearoff=False)
-        menu.add_command(label="Choose a VPT...", command=self._choose_vpt)
-        if self._vpt_path:
-            menu.add_command(label=f"Stop using {os.path.basename(self._vpt_path)}", command=lambda: self._set_vpt(""))
-        x, y = self.vpt_btn.winfo_rootx(), self.vpt_btn.winfo_rooty() + self.vpt_btn.winfo_height()
+    def _show_vpt_path(self, path: str):
+        """Put the path in the VPT box without taking it as typed."""
+        self._vpt_typing = False
         try:
-            menu.tk_popup(x, y)
+            self.vpt_var.set(path)
         finally:
-            menu.grab_release()
+            self._vpt_typing = True
+
+    def _vpt_typed(self):
+        if not self._vpt_typing:
+            return
+        if self._vpt_job is not None:
+            try:
+                self.after_cancel(self._vpt_job)
+            except tk.TclError:
+                pass
+        self._vpt_job = self.after(600, self._vpt_typed_now)
+
+    def _vpt_typed_now(self):
+        self._vpt_job = None
+        path = self.vpt_var.get().strip().strip('"')
+        if not path:
+            self._set_vpt("", by_hand=True)          # cleared: none, until another XML is chosen
+        elif os.path.isfile(path) and os.path.normpath(path) != self._vpt_path:
+            self._set_vpt(os.path.normpath(path), by_hand=True)
 
     def _choose_vpt(self):
-        path = filedialog.askopenfilename(parent=self, title="Choose the VPT of the same timetable as the XML",
+        path = filedialog.askopenfilename(parent=self, title="Choose the VPT of the same timetable as the XML "
+                                                             "(optional)",
                                           filetypes=[("Attune VPT export", "*.vpt"), ("All files", "*.*")])
         if path:
-            self._set_vpt(os.path.normpath(path))
+            self._set_vpt(os.path.normpath(path), by_hand=True)
 
-    def _set_vpt(self, path: str):
+    def _set_vpt(self, path: str, by_hand: bool = True, read: bool = True):
         self._vpt_path = path
+        self._vpt_by_hand = by_hand and bool(path)
         self._vpt_matched = None
         opts = _opts(self.app)
         if opts is not None:
             opts.trackmap_vpt = path
+            opts.trackmap_vpt_by_hand = self._vpt_by_hand
+        if self.vpt_var.get().strip() != path:
+            self._show_vpt_path(path)
         self._vpt_note()
-        if os.path.isfile(self.xml_var.get().strip()):
+        if read and os.path.isfile(self.xml_var.get().strip()):
             self._read_places(then_show=True)
 
     # ------------------------------------------------------------------ other operators' trains

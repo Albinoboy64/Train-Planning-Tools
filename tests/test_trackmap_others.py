@@ -148,6 +148,8 @@ def test_a_vpt_of_the_same_timetable_gives_the_xmls_trains_their_running_lines()
 
 
 def test_the_window_takes_running_lines_from_the_vpt_chosen(home, monkeypatch):
+    """The optional VPT box: empty with a note on what it is for; a VPT chosen by hand is used and kept; one beside
+    the XML is found by itself when none was chosen by hand; clearing the box stops using it."""
     tk = pytest.importorskip("tkinter")
     import rstools.trackmap.window as w
     try:
@@ -156,20 +158,42 @@ def test_the_window_takes_running_lines_from_the_vpt_chosen(home, monkeypatch):
         pytest.skip("no display")
     try:
         app = NS(opts=NS(trackmap_xml="", trackmap_place="", trackmap_show={}, trackmap_others=[], trackmap_vpt="",
-                         save=lambda: None))
+                         trackmap_vpt_by_hand=False, save=lambda: None))
         monkeypatch.setattr(w, "_opts", lambda _app: app.opts)
         win = w.TrackMapWindow(root)
-        assert win.vpt_btn.cget("text") == "Running lines (VPT)..."
+        assert win.vpt_var.get() == "" and win.vpt_info.cget("text").startswith("Optional")
         path = str(home / "plan.vpt")
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write("not a vpt\n")
+            fh.write("not a vpt")
         win._set_vpt(path)
-        assert app.opts.trackmap_vpt == path and win.vpt_btn.cget("text") == "Running lines (plan.vpt)..."
+        assert app.opts.trackmap_vpt == path and app.opts.trackmap_vpt_by_hand and win.vpt_var.get() == path
+        assert "chosen" in win.vpt_info.cget("text")
         win._set_vpt("")
-        assert app.opts.trackmap_vpt == "" and win.vpt_btn.cget("text") == "Running lines (VPT)..."
+        assert app.opts.trackmap_vpt == "" and not app.opts.trackmap_vpt_by_hand and win.vpt_var.get() == ""
+        xml = home / "timetable.xml"
+        xml.write_text("<x/>", encoding="utf-8")
+        win.xml_var.set(str(xml))                   # a VPT beside the XML: found by itself
+        assert win._vpt_path == path and not app.opts.trackmap_vpt_by_hand
+        assert "found beside the XML" in win.vpt_info.cget("text")
         win._close()
     finally:
         root.destroy()
+
+
+def test_the_vpt_beside_an_xml_is_found():
+    """Its own name first, else the only VPT in the folder, else the newest; none when there is none."""
+    import tempfile
+    from rstools.trackmap.otherops import vpt_beside
+    with tempfile.TemporaryDirectory() as d:
+        xml = os.path.join(d, "May 27.xml")
+        assert vpt_beside(xml) == ""
+        open(os.path.join(d, "vpt 1.vpt"), "w").close()
+        assert vpt_beside(xml) == os.path.join(d, "vpt 1.vpt")
+        open(os.path.join(d, "older.vpt"), "w").close()
+        os.utime(os.path.join(d, "older.vpt"), (1_000_000, 1_000_000))
+        assert vpt_beside(xml) == os.path.join(d, "vpt 1.vpt")
+        open(os.path.join(d, "May 27.vpt"), "w").close()
+        assert vpt_beside(xml) == os.path.join(d, "May 27.vpt")
 
 
 def test_a_vpt_that_cannot_be_read_is_said_so(home):

@@ -17,7 +17,7 @@ OPTION_FIELDS: List[str] = [
     "book_hidden_ops", "book_days",
     "berth_files", "berth_issue", "berth_timetable", "berth_leave_out", "berth_add",
     "recent", "live_folder", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml", "trackmap_place",
-    "trackmap_others", "trackmap_vpt",
+    "trackmap_others", "trackmap_vpt", "trackmap_vpt_by_hand",
 ]
 
 CLEARED = ("the files chosen and the recent-file lists, the output folders and names, station and platform names, "

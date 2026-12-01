@@ -99,7 +99,8 @@ class Options:
     trackmap_place: str = ""         # ... the station or siding
     trackmap_show: Dict[str, bool] = field(default_factory=dict)     # ... what is written beside each train
     trackmap_others: List[str] = field(default_factory=list)         # ... other operators' files drawn on it
-    trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines
+    trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines (optional)
+    trackmap_vpt_by_hand: bool = False   # ... chosen by hand (else the VPT beside the XML, found by itself)
     check_updates: bool = True       # look for a newer release on GitHub when the app starts
     notify_done: bool = True         # flash the taskbar and show a notice when a run ends in the background
     saved: Dict[str, dict] = field(default_factory=dict)     # saved comparisons: name -> {tab, state}
@@ -154,6 +155,8 @@ class Options:
             o.trackmap_others = [p for p in o.trackmap_others if isinstance(p, str)]
             if not isinstance(o.trackmap_vpt, str):
                 o.trackmap_vpt = ""
+            if not isinstance(o.trackmap_vpt_by_hand, bool):
+                o.trackmap_vpt_by_hand = False
             o.trackmap_show = {k: v for k, v in o.trackmap_show.items() if isinstance(k, str) and isinstance(v, bool)}
             o.saved = {k: v for k, v in o.saved.items() if isinstance(k, str) and isinstance(v, dict)
                        and isinstance(v.get("tab"), int) and isinstance(v.get("state"), dict)}

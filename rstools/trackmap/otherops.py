@@ -42,3 +42,31 @@ def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tu
 def operators_in(routes: Sequence[Route]) -> List[str]:
     """The operator codes of the routes, in the order first met (for the legend)."""
     return list(dict.fromkeys(r.operator for r in routes if r.operator))
+
+
+def vpt_beside(xml_path: str) -> str:
+    """The VPT kept in the same folder as the XML (the same timetable's running lines): the one with the XML's own
+    name, else the only one there, else the newest; '' when there is none."""
+    import os
+    folder = os.path.dirname(os.path.abspath(xml_path or ""))
+    try:
+        found = [os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".vpt")]
+    except OSError:
+        return ""
+    found = [p for p in found if os.path.isfile(p)]
+    if not found:
+        return ""
+    stem = os.path.splitext(os.path.basename(xml_path))[0].casefold()
+    same = [p for p in found if os.path.splitext(os.path.basename(p))[0].casefold() == stem]
+    if same:
+        return same[0]
+    if len(found) == 1:
+        return found[0]
+
+    def mtime(p: str) -> float:
+        try:
+            return os.path.getmtime(p)
+        except OSError:
+            return 0.0
+    return max(sorted(found), key=mtime)
+

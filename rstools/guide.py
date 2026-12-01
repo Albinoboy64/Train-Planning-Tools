@@ -1184,12 +1184,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
              "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
              'map names that line. The Attune XML gives no running lines, so its trains take the shortest way a'
-             ' train can run between their timing points - unless you choose Running lines (VPT)... (beside '
-             "Other operators' files) and a VPT of the same timetable (a GTR VPT): each XML train then takes the "
-             "same VPT train's timing points (its passing points, platforms and line codes; a platform the XML "
-             'gives is kept), so it keeps to its booked line, and a timing point with no platform (a junction '
-             'named beside several lines) is put on the line it is booked on. The button says how many trains '
-             'it matched (by headcode, first timing point and start within 5 minutes). A followed train is drawn '
+             ' train can run between their timing points - unless there is a VPT of the same timetable (a GTR '
+             'VPT). It is optional: the VPT box under the Attune XML takes it (Browse..., or type its path), and '
+             "a VPT kept in the same folder as the XML is used by itself (the one with the XML's name, else the "
+             'only one there, else the newest) unless you chose one by hand; clear the box to stop using it. '
+             "Each XML train then takes the same VPT train's timing points (its passing points, platforms and "
+             'line codes; a platform the XML gives is kept), so it keeps to its booked line, and a timing point '
+             'with no platform (a junction named beside several lines) is put on the line it is booked on. The '
+             'note beside the box says how many trains it matched (by headcode, first timing point and start '
+             'within 5 minutes). A followed train is drawn '
              'in the '
              'picked colour, and the map stays on the page while '
              'the train is on it, moving along with it, and goes on to the next page only when the train '
