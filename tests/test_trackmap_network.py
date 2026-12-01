@@ -493,3 +493,45 @@ def test_stops_with_no_platform_are_chosen_with_the_next_booked_platform_as_one_
     route = SimpleNamespace(points=[_point("LEIGHK", "Leigh"), _point("PNSHRST", "Penshurst"),
                                     _point("EDNB", "Edenbridge", "1")])
     assert [round(p[1]) for p in places.route_points(route)] == [240, 240, 240]
+
+
+def _pairs(g):
+    return {tuple(sorted((tuple(round(v) for v in g.nodes[a]), tuple(round(v) for v in g.nodes[b]))))
+            for a, (b, _h) in g.jumps.items()}
+
+
+def test_lines_with_arrowheads_drawn_on_their_ends_pair_at_connector_letters():
+    """Sussex 84's B: the Down West London line ends in an arrowhead drawn as one stroke doubling over itself (so the
+    end is not a loose end of the network), and a motorway's line crosses it just inside. It is still paired at the
+    letter, along its own way in: Up with Up and Down with Down, not crossed."""
+    from rstools.trackmap.running import TrackGraph
+    left = [Track("running", [(62.0, 260.0), (400.0, 260.0)]), Track("running", [(62.0, 281.0), (400.0, 281.0)]),
+            Track("points", [(80.0, 277.0), (62.0, 281.0), (80.0, 285.0), (74.0, 281.0), (80.0, 277.0)]),
+            Track("running", [(70.0, 150.0), (85.0, 400.0)])]
+    right = [Track("running", [(400.0, 434.0), (803.0, 434.0)]), Track("running", [(400.0, 456.0), (803.0, 456.0)]),
+             Track("points", [(785.0, 452.0), (803.0, 456.0), (785.0, 460.0), (791.0, 456.0), (785.0, 452.0)])]
+    page = MapPage(90, 842, 595, "Sussex 84", left + right, [Label("B", 56, 239, 8.7), Label("B", 810, 415, 8.7)])
+    assert _pairs(TrackGraph(page)) == {((62, 260), (803, 434)), ((62, 281), (803, 456))}
+
+
+def test_a_line_further_from_one_connector_letter_than_the_paired_lines_is_left_out():
+    """Kent 3's A: the Up and Down Atlantic end 22 and 42 pt from it and the Chatham Reversible 61; at the other A
+    the two Chatham Main lines 40 and 60. The furthest end has no partner and is clearly further than the rest: the
+    two pairs are joined in order and it is left out (rather than one line joined to the wrong one)."""
+    from rstools.trackmap.running import TrackGraph
+    top = [Track("running", [(400.0, y), (779.0, y)]) for y in (128.0, 147.0, 168.0)]
+    low = [Track("running", [(33.0, y), (400.0, y)]) for y in (375.0, 395.0)]
+    page = MapPage(9, 842, 595, "Kent 3", top + low, [Label("A", 788, 188, 8.7), Label("A", 38, 335, 8.7)])
+    assert _pairs(TrackGraph(page)) == {((33, 375), (779, 147)), ((33, 395), (779, 168))}
+
+
+def test_a_box_drawn_round_a_crossing_in_a_lines_colour_is_not_track():
+    """Kent 72: Becketts AHB crossing's frame, drawn in the magenta of a running line beside connector letter B,
+    turns square twice the same way (it doubles back); no track does. A line turning square once does not."""
+    from rstools.trackmap.running import TrackGraph, _box
+    frame = [(52.0, 487.0), (252.0, 487.0), (252.0, 414.0), (95.0, 414.0)]
+    assert _box(frame)
+    assert not _box([(52.0, 487.0), (252.0, 487.0), (252.0, 414.0)])
+    assert not _box([(52.0, 487.0), (252.0, 487.0), (252.0, 414.0), (452.0, 414.0)])     # a step, not a U
+    page = MapPage(78, 842, 595, "Kent 72", [Track("running", frame)], [])
+    assert not TrackGraph(page).nodes

@@ -1273,12 +1273,14 @@ def test_track_network_skips_bad_points_and_keeps_its_page():
     other = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 300.0), (400.0, 300.0)])])
     cache = {id(other): (page, g)}                                            # another page that had the same id
     assert graph_of(other, cache) is not g and graph_of(other, cache) is graph_of(other, cache)
-    loop = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 0.0), (0.0, 500.0), (500.0, 500.0),
-                                                              (500.0, 0.0), (10.0, 0.0)])])
+    loop = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 0.0), (0.0, 450.0), (50.0, 500.0), (450.0, 500.0),
+                                                              (500.0, 450.0), (500.0, 50.0), (450.0, 0.0),
+                                                              (10.0, 0.0)])])   # (a loop: its corners drawn cut,
+    #                                                                             not square like a frame's)
     lg = TrackGraph(loop)
     assert lg._search((0.0, 0.0), (10.0, 0.0), longest=200.0) == []
     assert lg.path((0.0, 0.0), (10.0, 0.0)) == [(0.0, 0.0), (10.0, 0.0)]       # straight across instead
-    assert lg._search((0.0, 0.0), (500.0, 500.0))[-1] == (500.0, 500.0)
+    assert lg._search((0.0, 0.0), (450.0, 500.0))[-1] == (450.0, 500.0)
 
 
 def _window(root, monkeypatch):

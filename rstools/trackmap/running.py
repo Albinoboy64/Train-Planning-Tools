@@ -9,7 +9,7 @@ import math
 from collections import Counter
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .pdfmap import MapPage, place_variants
 from .scene import Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
@@ -89,13 +89,29 @@ def _on_page(pts: Sequence[Point], page: MapPage) -> List[Point]:
     return out
 
 
+BOX_SIDE = 30.0                     # a line turning square twice the same way, each side this long, doubles back
+
+
+def _box(pts: Sequence[Point]) -> bool:
+    """A line drawn turning square twice the same way, so it doubles back (Becketts AHB crossing's frame on Kent 72,
+    drawn in a running line's colour): a box or a boundary drawn round something, never a track."""
+    turns: List[float] = []
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        lu, lv = math.hypot(*u), math.hypot(*v)
+        if lu >= BOX_SIDE and lv >= BOX_SIDE and abs(u[0] * v[0] + u[1] * v[1]) < 0.1 * lu * lv:
+            turns.append(u[0] * v[1] - u[1] * v[0])
+    return any(p * q > 0 for p, q in zip(turns, turns[1:]))
+
+
 class TrackGraph:
     """The page's drawn tracks as a network: each track's line, joined where one track's end meets another track
     (a set of points or a junction), for the way along the tracks from one place to another."""
 
     def __init__(self, page: MapPage):
         kept = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
-                                            if t.kind in _LINES) if len(pts) >= 2 and _length(pts) >= 3]
+                                            if t.kind in _LINES) if len(pts) >= 2 and _length(pts) >= 3
+                and not (t.kind == "running" and _box(pts))]
         lines = [pts for _k, pts in kept]
         self.kinds = [k for k, _p in kept]
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
@@ -133,7 +149,9 @@ class TrackGraph:
         ends = {i for k, (i, j) in enumerate(self.edges) if self.edge_line[k] in bent for i in (i, j)}
         for tip, meet, k in _crossings(self.nodes, self.adj, self.edges, ends):
             self._edge(tip, self._split(k, meet), -1)   # a line broken where it crosses others, joined across them
-        for i, j in _facing(self.nodes, self.adj, self.edges, set(_line_ends(page, self)), page.labels):
+        ways: Dict[int, Point] = {}
+        line_ends = _line_ends(page, self, ways)
+        for i, j in _facing(self.nodes, self.adj, self.edges, set(line_ends), page.labels):
             self._edge(i, j, -1)                     # ... or broken straight across them, or through a tunnel
         for p, q in _broken_mains(lines, self.kinds):
             na = self._ids.get((round(p[0] * 2), round(p[1] * 2)))
@@ -155,9 +173,11 @@ class TrackGraph:
                 self._grid.setdefault(c, []).append(k)
         self._paths: Dict[Tuple[Point, Point, Line], List[Point]] = {}
         self.jumps: Dict[int, Tuple[int, Tuple[float, float]]] = {}   # node -> (its pair, the way in from there)
-        for end_a, end_b in _connectors(page, self.nodes, self.adj):
+        heads = {li for li, pts in enumerate(lines) if self.kinds[li] == "points" and _arrowhead(pts)}
+        arrows = {n for k, ij in enumerate(self.edges) if self.edge_line[k] in heads for n in ij}   # their nodes
+        for end_a, end_b in _connectors(page, self.nodes, self.adj, line_ends, arrows, ways):
             for here, there in ((end_a, end_b), (end_b, end_a)):
-                (px, py), (qx, qy) = self.nodes[there], self.nodes[self.adj[there][0][0]]
+                (px, py), (qx, qy) = self.nodes[there], _inward(self.nodes, self.adj, there, ways)
                 size = math.hypot(qx - px, qy - py) or 1.0
                 self.jumps[here] = (there, ((qx - px) / size, (qy - py) / size))
         self.far = 2 * ((page.width or 0.0) + (page.height or 0.0)) if self.jumps else 0.0
@@ -632,12 +652,64 @@ def _meet(p: Point, q: Point, c: Point, d: Point) -> Optional[Tuple[float, Point
     return None
 
 
-def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]]
-                ) -> List[Tuple[int, int]]:
+ARROW_REACH = 30.0                  # an arrowhead drawn on a line end: its strokes reach this far along the tracks,
+ARROW_SIZE = 30.0                   # ... drawn within this size, doubling over itself (this many times as long)
+ARROW_DOUBLED = 1.5
+SAME_END = 5.0                      # a loose end this near a line's end is that end (a stroke drawn on to its letter)
+
+
+def _arrowhead(pts: Sequence[Point]) -> bool:
+    """A stroke drawn as points that is an arrowhead (Kent 72: 23 pt across, 43 long, both heads of a double arrow
+    in one stroke), not a crossover carried across a strip's edge (Anglia: a curve, or a short straight stroke)."""
+    size = max(math.dist(a, b) for a in pts for b in pts)
+    return size <= ARROW_SIZE and _length(pts) >= ARROW_DOUBLED * size
+
+
+INWARD = 12.0                       # a line end's way in: from the first point of its line at least this far in
+
+
+def _way_in(pts: Sequence[Point], end: Point) -> Point:
+    """The point a line runs in to its end from: the first of its points at least INWARD from the end, so along the
+    line and not along an arrowhead's strokes or a line crossing it near the end (Sussex 84's West London lines)."""
+    seq = pts if pts[0] == end else list(reversed(pts))
+    return next((q for q in seq[1:] if math.dist(q, end) >= INWARD), seq[-1])
+
+
+def _inward(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], i: int,
+            ways: Optional[Mapping[int, Point]] = None) -> Point:
+    """The point a line end runs in from: along its line where the line is known (`ways`), else its longest
+    stretch."""
+    if ways and i in ways:
+        return ways[i]
+    return nodes[max(adj[i], key=lambda mw: mw[1])[0]]
+
+
+CONNECT_FURTHER = 1.3               # ... the extra ends at one letter left out when this many times as far as the rest
+
+
+def _as_many(nodes: Sequence[Point], got: List[List[int]], spots: Sequence[Point]) -> List[List[int]]:
+    """The ends at the two letters (each nearest first) as many at both: when one has more, its nearest as many as
+    the other has, if the rest are at least CONNECT_FURTHER times as far (Kent 3's A: the Down and Up Atlantic 23
+    and 43 pt from it, the Chatham Reversible 60); [] when that is not clear, or either has none."""
+    k = min(len(g) for g in got)
+    if not k:
+        return []
+    out = []
+    for g, spot in zip(got, spots):
+        if len(g) > k and math.dist(nodes[g[k]], spot) < CONNECT_FURTHER * math.dist(nodes[g[k - 1]], spot):
+            return []
+        out.append(g[:k])
+    return out
+
+
+def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]],
+                line_ends: Sequence[int] = (), arrows: Collection[int] = (),
+                ways: Optional[Mapping[int, Point]] = None) -> List[Tuple[int, int]]:
     """The line ends a page joins from one strip to the next by a connector letter written at both (a circled 'A'
-    where the top strip leaves off, and again where the next one starts): the loose ends within CONNECT of each of
-    the two, as many at both, paired in their order across the lines (counted the same way round for the way the
-    lines run on)."""
+    where the top strip leaves off, and again where the next one starts): the loose ends (and running lines' ends
+    with an arrowhead drawn on them, Kent 72's B; `arrows`: the nodes of the strokes drawn as arrowheads) within
+    CONNECT of each of the two, as many at both, paired in their order across the lines (counted the same way round
+    for the way the lines run on; `ways`: where each running line's end runs in from, along that line)."""
     letters: Dict[str, List[Point]] = {}
     reach: Dict[Point, float] = {}
     for lb in page.labels:
@@ -645,7 +717,27 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
         if len(text) == 1 and text.isalpha() and text.isupper() and lb.size >= 7:
             letters.setdefault(text, []).append((lb.x, lb.y))
             reach[(lb.x, lb.y)] = lb.size                                     # (a large circled letter: further)
-    loose = [i for i, a in enumerate(adj) if len(a) == 1]
+    ends: List[int] = []                            # running lines' ends: loose, or with an arrowhead drawn on
+    drawn_on: set = set()                           # the loose tips of an arrowhead drawn on one of those ends
+    for e in line_ends:
+        if not adj[e]:
+            continue
+        seen, todo = {e: 0.0}, [e]
+        while todo:
+            u = todo.pop()
+            for v, _w in adj[u]:
+                d = seen[u] + math.dist(nodes[u], nodes[v])
+                if d <= ARROW_REACH and d < seen.get(v, math.inf):
+                    seen[v] = d
+                    todo.append(v)
+        arrow = [v for v in seen if v != e and v in arrows]
+        if len(adj[e]) > 1 and not arrow:
+            continue                                # (joined to other tracks there)
+        ends.append(e)
+        drawn_on.update(v for v in arrow if len(adj[v]) == 1)
+        drawn_on.update(i for i, a in enumerate(adj) if len(a) == 1 and i != e
+                        and math.dist(nodes[i], nodes[e]) <= SAME_END)
+    loose = list(dict.fromkeys([i for i, a in enumerate(adj) if len(a) == 1 and i not in drawn_on] + ends))
     out: List[Tuple[int, int]] = []
     used: set = set()                               # (an end goes with one letter only)
     for spots in letters.values():
@@ -653,9 +745,12 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
             continue
         sides: List[List[int]] = []
         for step in CONNECT_STEPS:                  # within CONNECT of each; for a larger letter, further when
-            got = [[i for i in loose if i not in used and         # that pairs more of the lines
-                    math.dist(nodes[i], spot) <= max(CONNECT, step * reach[spot])] for spot in spots]
-            if got[0] and len(got[0]) == len(got[1]) and len(got[0]) > len(sides[0] if sides else []):
+            near: List[List[int]] = []              # that pairs more of the lines
+            for spot in spots:
+                within = [(math.dist(nodes[i], spot), i) for i in loose if i not in used]
+                near.append([i for d, i in sorted(within) if d <= max(CONNECT, step * reach[spot])])
+            got = _as_many(nodes, near, spots)
+            if got and len(got[0]) > len(sides[0] if sides else []):
                 sides = got
         if not sides:
             continue
@@ -663,7 +758,7 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
 
         def across(i: int, inward: bool) -> float:
             """Where end i is across the lines, measured to the left of the way a train runs on through it."""
-            (px, py), (qx, qy) = nodes[i], nodes[adj[i][0][0]]
+            (px, py), (qx, qy) = nodes[i], _inward(nodes, adj, i, ways)
             dx, dy = (qx - px, qy - py) if inward else (px - qx, py - qy)
             L = math.hypot(dx, dy) or 1.0
             return (px * dy - py * dx) / L
@@ -1229,12 +1324,13 @@ def graph_of(page: MapPage, cache: Dict[int, Tuple[MapPage, TrackGraph]]) -> Tra
 STUB = 20.0                         # a stroke this short at a line's end (an arrowhead) does not carry it on
 
 
-def _line_ends(page: MapPage, g: TrackGraph) -> List[int]:
+def _line_ends(page: MapPage, g: TrackGraph, ways: Optional[Dict[int, Point]] = None) -> List[int]:
     """The nodes where a running line ends with no other running line or siding carrying on from it (an arrowhead
     or a short stub drawn there aside, or a line crossing it square - a tunnel's portal - does not): where lines
     leave the page, or stop."""
     lines = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
-                                          if t.kind in ("running", "siding") and t.length >= STUB) if len(pts) >= 2]
+                                          if t.kind in ("running", "siding") and t.length >= STUB)
+             if len(pts) >= 2 and not (t.kind == "running" and _box(pts))]
     out: List[int] = []
     for kind, pts in lines:                         # (as the network has them: a band's stub across its end off)
         if kind != "running":
@@ -1245,6 +1341,8 @@ def _line_ends(page: MapPage, g: TrackGraph) -> List[int]:
             n = g._ids.get((round(e[0] * 2), round(e[1] * 2)))
             if n is not None:
                 out.append(n)
+                if ways is not None:
+                    ways.setdefault(n, _way_in(pts, e))     # (where it runs in from, along this line)
     return list(dict.fromkeys(out))
 
 
