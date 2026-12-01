@@ -249,3 +249,61 @@ def test_a_timing_point_with_no_platform_is_on_the_line_the_train_is_booked_on()
     assert [round(p[1]) for p in places.route_points(route)] == [230, 230, 230]
     run = locate(route, 60, places)
     assert run is not None and run.front[1] == 230.0
+
+
+def test_a_red_platform_box_with_an_arrowhead_after_it_is_a_platform_not_a_line():
+    """Epsom (Sussex 35): its platform box is drawn in red with an arrowhead drawn on after it closes; read as points
+    it joined the lines and Epsom's timing point sat on its edge. A box closing on itself with a small tail is a
+    platform (the tail left off); a red line that does not close is not."""
+    from rstools.trackmap.pdfmap import tidy_tracks
+    box = Track("points", [(445.3, 242.8), (445.3, 227.4), (393.7, 227.4), (393.7, 242.8), (445.3, 242.8),
+                           (448.3, 243.8), (456.0, 245.7), (448.3, 247.6)])
+    line = Track("running", [(300.0, 251.0), (600.0, 251.0)])
+    got = tidy_tracks([box, line])
+    plats = [t for t in got if t.kind == "platform"]
+    assert len(plats) == 1 and plats[0].pts[-1] == (445.3, 242.8) and not any(t.kind == "points" for t in got)
+
+
+def test_a_band_drawn_as_two_triangles_is_one_straight_line():
+    """Streatham (Sussex 6): a line drawn as a thin filled shape of two triangles (its outline not closing on its
+    first point) is the line between its two farthest points, not its outline there and back."""
+    from rstools.trackmap.pdfmap import _spine
+    shape = [(65.7, 290.3), (65.7, 291.6), (248.8, 290.3), (65.7, 290.3), (65.7, 291.6), (248.8, 291.6),
+             (248.8, 290.3), (65.7, 291.6)]
+    got = _spine(shape)
+    assert len(got) == 2 and {round(p[0], 1) for p in got} == {65.7, 248.8}
+    wide = [(0.0, 0.0), (50.0, 30.0), (100.0, 0.0), (0.0, 5.0)]
+    assert _spine(wide) == wide                                 # not thin: as it was
+
+
+def test_a_line_broken_straight_across_a_crossing_or_through_a_named_tunnel_is_joined():
+    """Two running-line ends facing each other on one straight line are joined when a drawn line crosses between
+    them (Streatham, Sussex 6) or a label names a tunnel there (Limpsfield Tunnel, Sussex 56, its letters read out
+    of order); not two ends merely facing each other across an empty gap, nor ends off line."""
+    from rstools.trackmap.running import TrackGraph
+    west, east = Track("running", [(60.0, 305.0), (379.0, 305.0)]), Track("running", [(415.0, 305.0), (780.0, 305.0)])
+    tunnel = TrackGraph(MapPage(0, 842, 595, "S", [west, east], [Label("Limpsfield unnel T", 393, 358, 4)]))
+    assert tunnel._run((100.0, 305.0), (700.0, 305.0))
+    crossing = Track("running", [(397.0, 200.0), (397.0, 400.0)])
+    assert TrackGraph(MapPage(0, 842, 595, "S", [west, east, crossing], []))._run((100.0, 305.0), (700.0, 305.0))
+    assert not TrackGraph(MapPage(0, 842, 595, "S", [west, east], []))._run((100.0, 305.0), (700.0, 305.0))
+    off = Track("running", [(415.0, 310.0), (780.0, 310.0)])
+    assert not TrackGraph(MapPage(0, 842, 595, "S", [west, off], [Label("Tunnel", 393, 340, 4)]))._run(
+        (100.0, 305.0), (700.0, 310.0))
+
+
+def test_a_junction_is_its_own_place_and_has_no_platforms():
+    """'Streatham North Jn' is not part of Streatham station: it is placed by its own labels, on any line near
+    them (a junction named beside several lines), never on the station's platforms."""
+    from rstools.trackmap.route import Point
+    from rstools.trackmap.running import Places, TrackGraph, places_of
+    pts = [Point("STRHAM", "Streatham", None, 0, "1"), Point("STRENJN", "Streatham North Jn", None, 60, "")]
+    assert places_of(pts) == {"STRHAM": "Streatham", "STRENJN": "Streatham North Jn"}
+    lines = [Track("running", [(0.0, 100.0 + 25 * i), (800.0, 100.0 + 25 * i)]) for i in range(4)]
+    page = MapPage(12, 842, 595, "Sussex 6", lines, [Label("STREATHAM", 230, 40, 9), Label("Plat 1", 200, 95, 4),
+                                                     Label("Streatham North Jn", 500, 90, 7),
+                                                     Label("(Slows)", 500, 80, 7)])
+    places = Places(page, TrackGraph(page), places=places_of(pts))
+    got = {round(p[1]) for p in places.options("STRENJN", "Streatham North Jn")}
+    assert got == {100, 125, 150, 175}                       # each line within reach of its name
+    assert all(round(p[0]) == 500 for p in places.options("STRENJN", "Streatham North Jn"))

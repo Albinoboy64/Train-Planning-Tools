@@ -31,10 +31,11 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (199, 46, 31): "points",         # crossovers and points (red)
     (166, 70, 154): "platform",      # platform edges (purple)
 }
+THIN_BAND = 2.5                      # a filled shape whose every point is this near one straight line is a band
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 8                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 9                           # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -43,7 +44,8 @@ FORMAT = 8                           # how kept maps are read: older ones are re
                                      # lines read as its others, roads drawn in pale red, platform boxes kept
                                      # closed, a platform named on two lines; 8: route bands over thin lines
                                      # left out, bands carrying on a drawn line kept (Havant), a line's last
-                                     # short stroke carrying it on (Victoria))
+                                     # short stroke carrying it on (Victoria); 9: a straight band drawn as
+                                     # two triangles read as its line (Streatham))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -125,11 +127,18 @@ class MapPage:
 
 
 def _spine(pts: List[Point]) -> List[Point]:
-    """A thin filled band (a line drawn as a narrow shape) as the line along one of its edges."""
-    if len(pts) < 4 or math.dist(pts[0], pts[-1]) > 1.0:
-        return pts
-    far = max(range(len(pts)), key=lambda i: math.dist(pts[0], pts[i]))
-    return pts[:far + 1]
+    """A thin filled band (a line drawn as a narrow shape) as the line along one of its edges. A straight band drawn
+    as two triangles in one shape, not closing on its first point (Streatham's Up Brighton Slow, Sussex 6), is the
+    line between its two farthest points (its outline would run there and back)."""
+    if len(pts) >= 4 and math.dist(pts[0], pts[-1]) <= 1.0:
+        far = max(range(len(pts)), key=lambda i: math.dist(pts[0], pts[i]))
+        return pts[:far + 1]
+    if len(pts) >= 4:
+        a = max(pts, key=lambda p: math.dist(pts[0], p))
+        b = max(pts, key=lambda p: math.dist(a, p))
+        if math.dist(a, b) > 0 and all(_seg_gap(p, a, b) <= THIN_BAND for p in pts):
+            return [a, b] if (a[0], a[1]) <= (b[0], b[1]) else [b, a]
+    return pts
 
 
 def _same_line(a: List[Point], b: List[Point]) -> bool:
@@ -1573,13 +1582,27 @@ def _gap_to(p: Point, pts: Sequence[Point]) -> float:
     return min((_seg_gap(p, a, b) for a, b in zip(pts, pts[1:])), default=math.inf)
 
 
+BOX_TAIL = 12.0                         # a red box drawn on past its corner within this square is still a box
+
+
+def _red_box(t: Track) -> Optional[Track]:
+    """A red platform box drawn as 'points' (the Sussex and Kent books): a shape that closes on its first point
+    (Horsham), maybe drawn on a little past it (Epsom: an arrowhead after it, within BOX_TAIL), more than 3 pt across
+    both ways. The box (the tail left off) as a platform; None for anything else."""
+    if t.kind != "points" or len(t.pts) < 4 or min(_bounds(t.pts)) <= 3:
+        return None
+    k = next((k for k in range(3, len(t.pts)) if math.dist(t.pts[k], t.pts[0]) < 1.0), None)
+    if k is None or max(_bounds(t.pts[k:])) > BOX_TAIL or min(_bounds(t.pts[:k + 1])) <= 3:
+        return None
+    return Track("platform", t.pts[:k + 1])
+
+
 def tidy_tracks(tracks: List[Track], join: float = 4.0) -> List[Track]:
     """The page's tracks without what only looks like track: symbols smaller than a track (signal heads drawn as
     circles), 'crossovers' joining no line (mileage posts, arrows) and short or upright loose lines touching nothing
     at either end (the stems of RRV and access arrows)."""
     sized = [t for t in tracks if t.kind == "platform" or max(_bounds(t.pts)) >= MIN_TRACK]
-    sized = [Track("platform", t.pts) if t.kind == "points" and len(t.pts) >= 4 and min(_bounds(t.pts)) > 3
-             and math.dist(t.pts[0], t.pts[-1]) < 1.0 else t for t in sized]     # a red platform box (Horsham)
+    sized = [_red_box(t) or t for t in sized]       # a red platform box (Horsham; Epsom's with a tail after it)
     sized = [t for t in sized if t.kind != "platform" or (
         max(_bounds(t.pts)) >= 25                                       # not a sign ('A', no entry)
         and not (len(t.pts) == 2 and abs(t.pts[0][0] - t.pts[1][0]) < 1.5))]    # nor a panel's boundary line

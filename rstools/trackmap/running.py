@@ -60,6 +60,23 @@ def other_line(want: Line, have: Line) -> bool:
     return bool((want[0] and have[0] and want[0] != have[0]) or (want[1] and have[1] and want[1] != have[1]))
 
 
+KINK = 2.0                          # a line's first or last stretch this short, turning sharply, is its drawn thickness
+
+
+def _unkinked(pts: List[Point]) -> List[Point]:
+    """A line without a stub across its end: a band drawn filled has its thickness (1.3 pt) as the first stretch of
+    its centre line (Streatham's Up Brighton Slow, Sussex 6), a kink no train could run through."""
+    def sharp(a: Point, b: Point, c: Point) -> bool:
+        u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        nu, nv = math.hypot(*u), math.hypot(*v)
+        return nu > 0 and nv > 0 and (u[0] * v[0] + u[1] * v[1]) / (nu * nv) < 0.5     # turning over 60 degrees
+    while len(pts) >= 3 and math.dist(pts[0], pts[1]) < KINK and sharp(pts[0], pts[1], pts[2]):
+        pts = pts[1:]
+    while len(pts) >= 3 and math.dist(pts[-1], pts[-2]) < KINK and sharp(pts[-3], pts[-2], pts[-1]):
+        pts = pts[:-1]
+    return pts
+
+
 def _on_page(pts: Sequence[Point], page: MapPage) -> List[Point]:
     """A track's points without any that are not numbers (inf, nan in a damaged map), cut back to the page: a line
     running far off it would make the network take seconds to build."""
@@ -76,8 +93,8 @@ class TrackGraph:
     (a set of points or a junction), for the way along the tracks from one place to another."""
 
     def __init__(self, page: MapPage):
-        kept = [(t.kind, pts) for t, pts in ((t, _on_page(t.pts, page)) for t in page.tracks if t.kind in _LINES)
-                if len(pts) >= 2 and _length(pts) >= 3]
+        kept = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
+                                            if t.kind in _LINES) if len(pts) >= 2 and _length(pts) >= 3]
         lines = [pts for _k, pts in kept]
         self.kinds = [k for k, _p in kept]
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
@@ -115,6 +132,8 @@ class TrackGraph:
         ends = {i for k, (i, j) in enumerate(self.edges) if self.edge_line[k] in bent for i in (i, j)}
         for tip, meet, k in _crossings(self.nodes, self.adj, self.edges, ends):
             self._edge(tip, self._split(k, meet), -1)   # a line broken where it crosses others, joined across them
+        for i, j in _facing(self.nodes, self.adj, self.edges, set(_line_ends(page, self)), page.labels):
+            self._edge(i, j, -1)                     # ... or broken straight across them, or through a tunnel
         self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
         self._pair: Dict[Tuple[int, int], int] = {}
         for k, (i, j) in enumerate(self.edges):     # a line drawn twice over (a band and the line on it): the
@@ -439,6 +458,62 @@ def _crossings(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]
     return [(a, at, k) for a, at, k, first in found if crossed[first] >= 2]
 
 
+FACE_GAP = 70.0                     # two running-line ends facing each other this far apart, with a line crossing
+FACE_SIDE = 1.5                     # ... between them (or a tunnel named by them), and this far off one straight line
+TUNNEL_NAMED = 80.0                 # ... a label naming a tunnel this near the gap
+
+
+def _facing(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], edges: Sequence[Tuple[int, int]],
+            running: set, labels: Sequence) -> List[Tuple[int, int]]:
+    # `running`: the running lines' ends (_line_ends)
+    """Two loose running-line ends facing each other on one straight line across a gap of at most FACE_GAP: a line
+    drawn broken where another crosses it (Streatham's Up Brighton Slow across the Portsmouth lines, Sussex 6), when
+    a drawn line passes between them, or through a tunnel the page names there (Limpsfield Tunnel, Sussex 56: its
+    dashes drawn in a pale colour). Each end once, to the nearest."""
+    loose = sorted(running)                         # (line ends, an arrowhead drawn on them aside)
+    tunnels = [(lb.x, lb.y) for lb in labels if re.search(r"(?i)unnel", lb.text)]     # ('Limpsfield unnel T':
+    #                                                                                   its letters read out of order)
+
+    def heading(i: int) -> Tuple[float, float]:     # along its longest stretch (not an arrowhead's)
+        m = max(adj[i], key=lambda mw: mw[1])[0]
+        (px, py), (qx, qy) = nodes[i], nodes[m]
+        size = math.hypot(px - qx, py - qy) or 1.0
+        return (px - qx) / size, (py - qy) / size
+    grid: Dict[Tuple[int, int], List[int]] = {}
+    for k, (i, j) in enumerate(edges):
+        for c in _cells(nodes[i], nodes[j], 0.0):
+            grid.setdefault(c, []).append(k)
+    found: List[Tuple[float, int, int]] = []
+    for n, a in enumerate(loose):
+        if not adj[a]:
+            continue
+        ha = heading(a)
+        for b in loose[n + 1:]:
+            p, q = nodes[a], nodes[b]
+            gap = math.dist(p, q)
+            if not 3.0 < gap <= FACE_GAP or not adj[b]:
+                continue
+            hb = heading(b)
+            if ha[0] * hb[0] + ha[1] * hb[1] > -0.995:
+                continue                             # not facing each other
+            side = abs((q[0] - p[0]) * ha[1] - (q[1] - p[1]) * ha[0])
+            if side > FACE_SIDE or (q[0] - p[0]) * ha[0] + (q[1] - p[1]) * ha[1] <= 0:
+                continue                             # not on one straight line, ahead of it
+            mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            crossed = any(a not in edges[k] and b not in edges[k]
+                          and _meet(p, q, nodes[edges[k][0]], nodes[edges[k][1]]) is not None
+                          for k in {k for c in _cells(p, q, 0.0) for k in grid.get(c, ())})
+            if crossed or any(math.dist(mid, t) <= TUNNEL_NAMED for t in tunnels):
+                found.append((gap, a, b))
+    out: List[Tuple[int, int]] = []
+    used: set = set()
+    for _gap, a, b in sorted(found):
+        if a not in used and b not in used:
+            used |= {a, b}
+            out.append((a, b))
+    return out
+
+
 def _meet(p: Point, q: Point, c: Point, d: Point) -> Optional[Tuple[float, Point]]:
     """Where segment p-q crosses c-d: (the fraction along p-q, the point), None when they do not cross."""
     rx, ry, sx, sy = q[0] - p[0], q[1] - p[1], d[0] - c[0], d[1] - c[1]
@@ -538,6 +613,7 @@ def _line_names(page: MapPage, lines: Sequence[Sequence[Point]], kinds: Sequence
 EXIT_REACH = 120.0                  # a line's loose end this near a pointer ('To / Battersea Park / See 2') leads there
 EDGE_SIDE = 60.0                    # a strip book's line ending this near the page's side runs on to the next page
 EDGE_TIME = 150                     # seconds: a train leaving the page is drawn on it at most this long (and arriving)
+NAMED_REACH = 100.0                 # a timing point named by a label (a junction's) may be on any line this near it
 EDGE_POINTS = 12                    # timing points looked along for where a train leaves (or came from)
 _CODE = re.compile(r"^[A-Z]{2,5}\d{0,3}$")      # a line's code ('VTB1', 'BTH1'), a signal or box code
 _SEE_PAGE = re.compile(r"(?i)^\s*see\s+(?:page\s+)?(\d+)")
@@ -808,13 +884,15 @@ class Places:
                 here = anchor_of(self.page, n, [loc])
                 if here is None:
                     continue
-                spots = [(lb.x, lb.y) for lb in own_platforms(self.page.labels, here).values()]
-                for spot in spots:                               # its platforms
+                from .route import is_junction
+                platforms = own_platforms(self.page.labels, here)
+                spots = [] if is_junction(name) else [(lb.x, lb.y) for lb in platforms.values()]
+                for spot in spots:                               # its platforms (a junction has none)
                     hit = self.graph.snap(spot)
                     if hit is not None and all(math.dist(hit[2], o) > 1.0 for o in out):
                         out.append(hit[2])
                 for spot in named_at(self.page, n):              # each label naming it (a junction named for each
-                    for q in self.graph.on_each_line(spot):     # pair of lines), on each line near it: a train
+                    for q in self.graph.on_each_line(spot, NAMED_REACH):   # pair of lines), on each line near it
                         if all(math.dist(q, o) > 1.0 for o in out):     # passes it on the line it is booked on
                             out.append(q)
                 break
@@ -1002,14 +1080,16 @@ STUB = 20.0                         # a stroke this short at a line's end (an ar
 
 def _line_ends(page: MapPage, g: TrackGraph) -> List[int]:
     """The nodes where a running line ends with no other running line or siding carrying on from it (an arrowhead
-    or a short stub drawn there aside): where lines leave the page, or stop."""
-    lines = [t for t in page.tracks if t.kind in ("running", "siding") and t.length >= STUB]
+    or a short stub drawn there aside, or a line crossing it square - a tunnel's portal - does not): where lines
+    leave the page, or stop."""
+    lines = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
+                                          if t.kind in ("running", "siding") and t.length >= STUB) if len(pts) >= 2]
     out: List[int] = []
-    for t in lines:
-        if t.kind != "running":
+    for kind, pts in lines:                         # (as the network has them: a band's stub across its end off)
+        if kind != "running":
             continue
-        for e in (t.pts[0], t.pts[-1]):
-            if any(o is not t and _near_line(e, o.pts) for o in lines):
+        for e, inner in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+            if any(o is not pts and _carries_on(e, inner, o) for _k, o in lines):
                 continue
             n = g._ids.get((round(e[0] * 2), round(e[1] * 2)))
             if n is not None:
@@ -1017,8 +1097,17 @@ def _line_ends(page: MapPage, g: TrackGraph) -> List[int]:
     return list(dict.fromkeys(out))
 
 
-def _near_line(p: Point, pts: Sequence[Point]) -> bool:
-    return any(_proj(a, b, p)[0] <= JOIN for a, b in zip(pts, pts[1:]))
+def _carries_on(e: Point, inner: Point, pts: Sequence[Point]) -> bool:
+    """A line (pts) passes within JOIN of a line's end e (the line running in from `inner`), not square across it."""
+    hx, hy = e[0] - inner[0], e[1] - inner[1]
+    h = math.hypot(hx, hy) or 1.0
+    for a, b in zip(pts, pts[1:]):
+        if _proj(a, b, e)[0] <= JOIN:
+            sx, sy = b[0] - a[0], b[1] - a[1]
+            s = math.hypot(sx, sy) or 1.0
+            if abs(hx * sx + hy * sy) / (h * s) >= 0.5:       # within 60 degrees of it, either way
+                return True
+    return False
 
 
 def book_of(map_name: str) -> List[MapPage]:
@@ -1033,7 +1122,9 @@ def book_of(map_name: str) -> List[MapPage]:
 
 
 def places_of(points: Sequence) -> Dict[str, str]:
-    """TIPLOC -> the station each of a route's timing points is part of (by the route's own names)."""
+    """TIPLOC -> the station each of a route's timing points is part of (by the route's own names). A junction is
+    its own ('Streatham North Jn' is not Streatham station)."""
     from .occupancy import parent_of
+    from .route import is_junction
     names = {p.loc: p.name for p in points}
-    return {loc: parent_of(names, name) for loc, name in names.items()}
+    return {loc: name if is_junction(name) else parent_of(names, name) for loc, name in names.items()}
