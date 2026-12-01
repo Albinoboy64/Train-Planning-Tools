@@ -479,3 +479,22 @@ def test_a_names_row_may_put_a_location_with_no_platform_on_one(tmp_path, monkey
     roads = match_roads(page, [("BCKNMJC", "")], {"BCKNMJC": "Beckenham Junction (C)"}, "Beckenham Junction (C)",
                         tiplocs=["BCKNMJC"])
     assert roads[("BCKNMJC", "")].track is tracks[2] and roads[("BCKNMJC", "")].platform
+
+
+def test_a_row_of_at_station_alone_puts_a_location_on_that_stations_own_platforms(tmp_path, monkeypatch):
+    """'Ashford International ASHF' (ASHFKY): the CRS code after the name kept the station from being found. Its
+    built-in row '@ Ashford International' (no label of its own) makes it that station, on its own platforms."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label, map_place
+    from rstools.trackmap.scene import match_roads
+    assert map_place("ASHFKY", "Ashford International ASHF") == "Ashford International"
+    assert map_label("ASHFKY", "Ashford International ASHF", "1") == ""
+    assert map_place("SOTOUGL", "Southampton Up Goods Loop") == "Southampton Central"     # (as before)
+    assert map_label("SOTOUGL", "Southampton Up Goods Loop") == "Up Goods Loop"
+    tracks = [Track("running", [(40.0, 387.0), (800.0, 387.0)]), Track("running", [(660.0, 404.0), (778.0, 404.0)])]
+    page = MapPage(39, 842, 595, "", tracks, [Label("ASHFORD INTERNATIONAL", 712, 438, 9), Label("Plat 2", 759, 393),
+                                              Label("Plat 1", 742, 397)])
+    roads = match_roads(page, [("ASHFKY", "1")], {"ASHFKY": "Ashford International ASHF"}, "Ashford International",
+                        tiplocs=["ASHFKY"])
+    assert roads[("ASHFKY", "1")].label == "Plat 1" and roads[("ASHFKY", "1")].track is tracks[1]

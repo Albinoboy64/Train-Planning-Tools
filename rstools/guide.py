@@ -1299,7 +1299,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Junction (C): Southern's trains from Crystal Palace use the platform 1 bay). A label followed by @ "
              'and a station (Up Goods Loop @ Southampton Central) also '
              'puts the location at that station, for a town with several stations where its name cannot say '
-             'which. A siding the map draws without a name may be named by the signal standing on it (Dorking '
+             'which; @ and the station alone makes it that station, on its own platforms (Ashford '
+             'International ASHF). A siding the map draws without a name may be named by the signal '
+             'standing on it (Dorking '
              "Down Siding is the siding under signal CBK27). The app has its own list of GTR sidings checked "
              'against the maps (Streatham Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, '
              "Horsham (its Thameslink Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards "

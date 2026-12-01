@@ -168,6 +168,13 @@ def road_platform(tiploc: str, name: str, road: str) -> str:
 
 
 AT = " @ "                                          # 'Up Goods Loop @ Southampton Central': the label, at that station
+_AT = re.compile(r"(?:^|\s)@\s")   # (or '@ Ashford International' alone: its own platforms)
+
+
+def _at_split(label: str) -> Tuple[str, str]:
+    """A row's label and the station after ' @ ' ('' when none)."""
+    parts = _AT.split(label, 1)
+    return (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (label, "")
 
 
 def map_place(tiploc: str, name: str) -> str:
@@ -175,12 +182,12 @@ def map_place(tiploc: str, name: str) -> str:
     Southampton Central: a town with several stations, so not known from its name); '' when not."""
     table = names()
     label = table.get(_key(tiploc)) or table.get(_key(name)) or ""
-    return label.split(AT, 1)[1].strip() if AT in label else ""
+    return _at_split(label)[1]
 
 
 def places_named() -> bool:
     """Any row says which station its location is at (so occupancy.parent_of need look)."""
-    return any(AT in v for v in names().values())
+    return any(_at_split(v)[1] for v in names().values())
 
 
 def map_label(tiploc: str, name: str, road: str = "") -> str:
@@ -190,7 +197,7 @@ def map_label(tiploc: str, name: str, road: str = "") -> str:
     table = names()
     label = ((table.get(_key(f"{tiploc} {road}")) or table.get(_key(f"{name} {road}")) if road else "")
              or table.get(_key(tiploc)) or table.get(_key(name)) or "")
-    label = label.split(AT, 1)[0].strip()
+    label = _at_split(label)[0]
     if "#" in label:
         m = re.search(r"\d+", road or "")
         label = " ".join(label.replace("#", str(int(m.group())) if m else " ").split())

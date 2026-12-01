@@ -664,7 +664,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
     use, so it is always drawn on the same track (`used`: every platform or road the XML gives at each location).
     A road whose track was picked by hand on this page of `map_name` is on that track, and a location the Map names
     list names is found by the map's label given there (rstools.trackmap.mapnames)."""
-    from .mapnames import hand_matches, map_label, road_platform
+    from .mapnames import hand_matches, map_label, map_place, road_platform
     hand = hand_matches(map_name, page.index) if map_name else {}
     depots = depots or {}
     used = used or {}
@@ -690,8 +690,10 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
                 out[key] = Road(key, group, [where], depot=True)
             continue
         on = road_platform(key[0], name, key[1])       # a road the list puts on a platform ('REIGATE DPL': 2)
-        lb = label_for((key[0], on) if on else key, name, place, page.labels, anchor,
-                       alias="" if on else map_label(key[0], name, key[1]), tracks=tracks)
+        alias = "" if on else map_label(key[0], name, key[1])
+        station = "" if alias else map_place(key[0], name)     # a row of '@ station' alone: that station's own
+        lb = label_for((key[0], on) if on else key, station or name, place, page.labels, anchor,   # platforms
+                       alias=alias, tracks=tracks)                                  # ('Ashford International ASHF')
         if lb is None:
             continue
         number = road_number(key[1]) if lb not in plat_labels else None
