@@ -380,6 +380,12 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         if hits:                                    # (nearest first: min keeps the first of equals)
             exact = [lb for lb, words in hits if not _extra(words, need, base)]
             return (exact or [hits[0][0]])[0]
+    for w in want:                                  # a signal the map writes by its number only ('Crystal Palace
+        m = re.fullmatch(r"[a-z]{1,3}(\d{2,4})", w)   # Vc167' is '167' on the map): that number, written alone
+        if m:
+            got = next((lb for lb, _w in named if lb.text.strip() == m.group(1)), None)
+            if got is not None:
+                return got
     return None
 
 
@@ -663,8 +669,9 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         drawn = span is not None
         if span is None and is_plat and (guessed or mid > LABEL_END):   # no platform drawn: the stretch beside its
             span = (max(0.0, mid - 60), min(_length(pts), mid + 60))      # label (a bay's label is at its end)
-        signal = not is_plat and bool(_SIGNAL.match(lb.text.strip())) and \
-            names.get(key[0], key[0]).upper().endswith(lb.text.strip().upper())
+        text, full = lb.text.strip().upper(), names.get(key[0], key[0]).upper()
+        signal = not is_plat and ((bool(_SIGNAL.match(text)) and full.endswith(text))
+                                  or (text.isdigit() and bool(re.search(rf"\b[A-Z]{{1,3}}{text}$", full))))
         return Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat, drawn=drawn,
                     label_at=mid, signal=signal, track=track)
 

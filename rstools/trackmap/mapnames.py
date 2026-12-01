@@ -34,7 +34,7 @@ def hand_path() -> str:
 
 
 # rows an earlier built-in list gave that were wrong (XML location, Map label), as compared: dropped from a user's copy
-_OLD_ROWS = {("streatham hill shed", "carriage sidings")}
+_OLD_ROWS = {("streatham hill shed", "carriage sidings"), ("ltlhwsr", "carriage washing machine")}
 
 
 def ensure_user_names() -> str:

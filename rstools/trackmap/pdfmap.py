@@ -902,8 +902,18 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
         b_, t = min(b[1] for b in bxs), max(b[3] for b in bxs)
         x, y = shown((l + r) / 2 - left, (b_ + t) / 2 - bottom)
         size = max((bx[2] - bx[0]) if turned else (bx[3] - bx[1]) for bx in bxs)   # a character's height
+        two = _ISLAND.match(text)
+        if two:                                # an island's two platforms in one label ('P3 P4'): two labels,
+            for k, (part, dy) in enumerate(((two.group(1), -0.5), (two.group(2), 0.5))):     # the first named on
+                px, py = shown(l + (r - l) * (0.25 + 0.5 * k) - left, (b_ + t) / 2 - bottom)  # the track above
+                out.append({"text": part, "x": round(px, 1), "y": round(py + dy, 1), "size": round(size, 1)})
+            continue
         out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
     return out
+
+
+_ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s+((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)$",
+                     re.I)
 
 
 def _level(bxs: Sequence[tuple]) -> bool:

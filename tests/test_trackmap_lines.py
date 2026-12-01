@@ -169,3 +169,39 @@ def test_a_book_drawing_its_lines_as_thin_filled_bands_is_read(tmp_path):
     assert not any(abs(t["pts"][0][1] - 104) < 3 for t in running)  # not the underline
     assert any(t["pts"][0][1] == pytest.approx(200, abs=1.5) or t["pts"][-1][1] == pytest.approx(200, abs=1.5)
                for t in running)                                    # the bay is a road
+
+
+def test_an_islands_two_platforms_in_one_label_are_two_labels(tmp_path):
+    """'P3 P4' (Clapham Junction) and 'Plat 4 Plat 5' (Lewes) name the two sides of an island: two labels, the first
+    a touch above the second, so the first takes the track above and the second the one below."""
+    import pytest
+    pytest.importorskip("reportlab")
+    pytest.importorskip("pypdfium2")
+    from reportlab.pdfgen import canvas
+    from rstools.trackmap.pdfmap import read_page_layout
+    path = str(tmp_path / "island.pdf")
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setFont("Helvetica", 6)
+    c.drawString(300, 300, "P3 P4")
+    c.drawString(500, 300, "Plat 12")
+    c.showPage()
+    c.save()
+    labels = {lb["text"]: lb for lb in read_page_layout(path, 0)["labels"]}
+    assert set(labels) == {"P3", "P4", "Plat 12"}
+    assert labels["P3"]["x"] < labels["P4"]["x"] and labels["P3"]["y"] < labels["P4"]["y"]
+
+
+def test_a_signal_written_by_its_number_alone_is_found_and_drawn_as_a_signal():
+    from rstools.trackmap.scene import label_for, match_roads
+    page = MapPage(0, 600, 400, "CP", [Track("running", [(100.0, 200.0), (500.0, 200.0)])],
+                   [Label("CRYSTAL PALACE", 300, 100, 9), Label("167", 250, 192, 5), Label("1678", 400, 192, 5)])
+    key = ("CRYS167", "")
+    got = label_for(key, "Crystal Palace Vc167", "Crystal Palace", page.labels, (300, 100))
+    assert got is not None and got.text == "167"
+    roads = match_roads(page, [key], {"CRYS167": "Crystal Palace Vc167"}, "Crystal Palace", tiplocs=["CRYS167"])
+    assert roads[key].signal
+
+
+def test_the_wash_road_row_found_wrong_is_dropped_from_a_users_list():
+    from rstools.trackmap.mapnames import _stale
+    assert _stale("LTLHWSR", "CARRIAGE WASHING MACHINE") and not _stale("LTLHWSR", "WASHING")
