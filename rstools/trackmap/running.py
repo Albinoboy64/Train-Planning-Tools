@@ -12,10 +12,11 @@ from dataclasses import dataclass
 from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .pdfmap import MapPage, place_variants
-from .scene import Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
+from .scene import AREA, _PLAT, Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
 
 Point = Tuple[float, float]
 JOIN = 2.5                          # two drawn tracks this close at an end are joined (points, crossings)
+RUNNING_FIRST = 3.0                 # a platform is put on a running line this little further than a siding
 SNAP = 60.0                         # a timing point is put on a drawn track at most this far from where it is named
 CELL = 30.0
 BODY = 28.0                         # the length a moving train is drawn (page points)
@@ -258,9 +259,19 @@ class TrackGraph:
         k = self._pair.get((i, j))
         return self.names.get(self.edge_line[k], ("", "")) if k is not None else ("", "")
 
-    def snap(self, p: Point, reach: float = SNAP) -> Optional[Tuple[float, int, Point]]:
-        """The nearest point of a drawn track to p within `reach`: (distance, edge, point)."""
+    def snap(self, p: Point, reach: float = SNAP, lines: bool = False) -> Optional[Tuple[float, int, Point]]:
+        """The nearest point of a drawn track to p within `reach`: (distance, edge, point). `lines`: of a running line
+        or siding where one is that near (a platform: never on a crossover's stroke, nor the hatching drawn as one
+        across Kensington Olympia's platforms on Sussex 84)."""
+        if lines:
+            got = self._snap(p, reach, True)
+            if got is not None:
+                return got
+        return self._snap(p, reach, False)
+
+    def _snap(self, p: Point, reach: float, lines: bool) -> Optional[Tuple[float, int, Point]]:
         best: Optional[Tuple[float, int, Point]] = None
+        main: Optional[Tuple[float, int, Point]] = None    # (lines: the nearest running line's)
         cx, cy = int(p[0] // CELL), int(p[1] // CELL)
         r = int(reach // CELL) + 1
         seen = set()
@@ -270,10 +281,17 @@ class TrackGraph:
                     if k in seen:
                         continue
                     seen.add(k)
+                    if lines and (self.edge_line[k] < 0 or self.kinds[self.edge_line[k]] == "points"):
+                        continue
                     a, b = self.nodes[self.edges[k][0]], self.nodes[self.edges[k][1]]
                     d, _u, q = _proj(a, b, p)
                     if d <= reach and (best is None or d < best[0]):
                         best = (d, k, q)
+                    if lines and d <= reach and self.kinds[self.edge_line[k]] == "running" and (
+                            main is None or d < main[0]):
+                        main = (d, k, q)
+        if best is not None and main is not None and main[0] <= best[0] + RUNNING_FIRST:
+            return main                             # (a platform is on the running line, not a siding crossing it)
         return best
 
     def path(self, p: Point, q: Point, line: Line = ("", "")) -> List[Point]:
@@ -1068,9 +1086,12 @@ class Places:
             m = re.match(r"^(\d+|[A-Z])([A-Z]?)$", (plat or "").upper())
             if m:
                 lb = own_platforms(self.page.labels, here)
-                got = lb.get((m.group(1), m.group(2))) or lb.get((m.group(1), ""))
+                key = (m.group(1), m.group(2)) if (m.group(1), m.group(2)) in lb else (m.group(1), "")
+                got = _not_claimed(self.page.labels, here, lb.get(key), key)
                 if got is not None and not _elsewhere(self.page.labels, here, got):
                     here = (got.x, got.y)
+                    hit = self.graph.snap(here, lines=True)
+                    return hit[2] if hit else None
         if here is None:
             return None
         hit = self.graph.snap(here)
@@ -1095,7 +1116,7 @@ class Places:
                 spots = [] if is_junction(name) else [(lb.x, lb.y) for lb in platforms.values()
                                                       if not _elsewhere(self.page.labels, here, lb)]
                 for spot in spots:                               # its platforms (a junction has none)
-                    hit = self.graph.snap(spot)
+                    hit = self.graph.snap(spot, lines=True)
                     if hit is not None and all(math.dist(hit[2], o) > 1.0 for o in out):
                         out.append(hit[2])
                 for spot in named_at(self.page, n):              # each label naming it (a junction named for each
@@ -1178,6 +1199,40 @@ class Places:
 
 
 
+def _big_names(labels: Sequence, named) -> List:
+    """The station names written as large as `named` (uppercase, 4 letters or more), apart from it."""
+    return [o for o in labels if o is not named and o.size >= 0.9 * named.size and o.text.isupper()
+            and sum(c.isalpha() for c in o.text) >= 4]
+
+
+def _not_claimed(labels: Sequence, here: Point, lb, key: Tuple[str, str]):
+    """The station's platform label `lb` (numbered `key`), or, when it is another station's own (the nearest label
+    so numbered to that station's name, within ELSEWHERE of it) and this station has another label so numbered
+    within AREA that is no other station's, that one (Sussex 84: Imperial Wharf's 'Plat 2', 83 pt from KENSINGTON
+    OLYMPIA and 86 from IMPERIAL WHARF, is Imperial Wharf's; Olympia's own 'Platform 2' is 113 pt from its name.
+    Imperial Wharf keeps its 'Plat 2': Olympia's is not its own)."""
+    named = next((o for o in labels if (o.x, o.y) == here), None)
+    if lb is None or named is None:
+        return lb
+    same = []
+    for o in labels:
+        m = _PLAT.match(o.text.strip())
+        if m and (m.group(1).upper(), m.group(2).upper()) == key:
+            same.append(o)
+
+    def claimed(p) -> bool:
+        for o in _big_names(labels, named):
+            d = math.dist((p.x, p.y), (o.x, o.y))
+            if d <= ELSEWHERE and min(math.dist((q.x, q.y), (o.x, o.y)) for q in same) >= d:
+                return True
+        return False
+    if not claimed(lb):
+        return lb
+    other = sorted((math.dist((o.x, o.y), here), id(o), o) for o in same
+                   if o is not lb and not claimed(o) and not _elsewhere(labels, here, o))
+    return other[0][2] if other and other[0][0] <= AREA else lb
+
+
 def _elsewhere(labels: Sequence, here: Point, lb) -> bool:
     """A platform label far from where the page names a station, and much nearer another station's name written as
     large (Sutton's PLATFORM 1-4 for Banstead, 160 pt from BANSTEAD on Sussex 34): another station's platform, not a
@@ -1186,9 +1241,7 @@ def _elsewhere(labels: Sequence, here: Point, lb) -> bool:
     d = math.dist((lb.x, lb.y), here)
     if named is None or d <= ELSEWHERE:
         return False
-    return any(o is not named and o.size >= 0.9 * named.size and o.text.isupper()
-               and sum(c.isalpha() for c in o.text) >= 4 and math.dist((lb.x, lb.y), (o.x, o.y)) < 0.7 * d
-               for o in labels)
+    return any(math.dist((lb.x, lb.y), (o.x, o.y)) < 0.7 * d for o in _big_names(labels, named))
 
 
 ELSEWHERE = 100.0                   # a station's own platform label may be this far from its name, whatever is nearer

@@ -535,3 +535,36 @@ def test_a_box_drawn_round_a_crossing_in_a_lines_colour_is_not_track():
     assert not _box([(52.0, 487.0), (252.0, 487.0), (252.0, 414.0), (452.0, 414.0)])     # a step, not a U
     page = MapPage(78, 842, 595, "Kent 72", [Track("running", frame)], [])
     assert not TrackGraph(page).nodes
+
+
+def _olympia_page():
+    """Sussex 84 in small: Imperial Wharf's 'Plat 2' is 83 pt from KENSINGTON OLYMPIA and 86 from IMPERIAL WHARF;
+    Olympia's own 'Platform 2' is 113 pt from its name, under its platform loop, its hatching drawn as points
+    strokes; Shepherd's Bush's 'Plat 2' is where a road bridge's side (read as a siding) crosses the Down line."""
+    tracks = [Track("running", [(400.0, 141.0), (800.0, 141.0)]),          # Down West London, top strip
+              Track("running", [(60.0, 281.0), (800.0, 281.0)]),           # Down West London, middle strip
+              Track("running", [(403.0, 284.0), (441.0, 300.0), (583.0, 300.0), (620.0, 283.0)]),   # the loop
+              Track("siding", [(94.0, 239.0), (322.0, 302.0)])]             # Uxbridge Road bridge's side
+    tracks += [Track("points", [(x, 300.0), (x + 30.0, 334.0)]) for x in (475.0, 479.0, 483.0)]
+    labels = [Label("IMPERIAL WHARF", 591, 66, 8.7), Label("Plat 1", 570, 109, 4.4), Label("Plat 2", 572, 151, 4.4),
+              Label("KENSINGTON OLYMPIA", 504, 199, 9), Label("Platform 2", 487, 311, 4.4),
+              Label("SHEPHERDS BUSH", 256, 210, 9), Label("Plat 1", 249, 251, 4.4), Label("Plat 2", 250, 288, 4.4)]
+    return MapPage(90, 842, 595, "Sussex 84", tracks, labels)
+
+
+def test_another_stations_own_platform_label_is_not_taken_when_the_station_has_its_own():
+    """Kensington Olympia's platform 2 was put on Imperial Wharf's 'Plat 2' (the nearest so numbered), so a train
+    stood at Imperial Wharf while at Olympia. That label is Imperial Wharf's own: Olympia's 'Platform 2' is used,
+    on the loop (not on its hatching), and Imperial Wharf keeps its own."""
+    from rstools.trackmap.running import Places, TrackGraph
+    page = _olympia_page()
+    places = Places(page, TrackGraph(page))
+    assert places.where("KENOLYM", "Kensington Olympia", "2") == (487.0, 300.0)
+    assert places.where("CSEAH", "Imperial Wharf", "2") == (572.0, 141.0)
+
+
+def test_a_platform_is_put_on_the_running_line_rather_than_a_siding_crossing_it():
+    from rstools.trackmap.running import Places, TrackGraph
+    page = _olympia_page()
+    spot = Places(page, TrackGraph(page)).where("SHPDSB", "Shepherds Bush", "2")
+    assert spot is not None and spot[1] == 281.0
