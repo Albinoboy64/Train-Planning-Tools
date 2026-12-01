@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.33** - Moorgate lines back on the track map
+* **Track map**: a line of track drawn in a strong yellow with no other track under it is read as a running line again. Since 3.42.19 every strong-yellow line was taken for a *No TCODS* bar laid over a track, which dropped the Moorgate branch (drawn in yellow in the LNE book): its pages now have their lines and a crossover at the platforms, so trains can be shown and followed there. Yellow bars over a line, a second drawing of a yellow line, and yellow outlines along two lines are still left out. Checked on seven real track diagram books: only the LNE pages with yellow lines and a few short pieces in the Anglia and Wessex books change.
+
 **3.42.32** - Checked on Windows (no change to the app)
 * **Built and tested on a Windows PC**: the whole build (`build_windows.bat`) and every test now also pass on a Windows 11 PC, not only in the cloud. Two tests that expected Linux timing were corrected: one about rescaling the window when it moves to a display with other scaling, the other about the PDF reader's helper process, which takes about half a second to start on Windows.
 * **Updated test and build tools**: pytest-randomly 5.1.0 (it runs the tests in a random order) and the step that signs where each release was built (attest-build-provenance 4.2.2).
