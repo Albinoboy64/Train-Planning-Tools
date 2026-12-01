@@ -568,3 +568,23 @@ def test_a_platform_is_put_on_the_running_line_rather_than_a_siding_crossing_it(
     page = _olympia_page()
     spot = Places(page, TrackGraph(page)).where("SHPDSB", "Shepherds Bush", "2")
     assert spot is not None and spot[1] == 281.0
+
+
+def test_a_depot_shown_only_by_its_station_may_be_at_any_of_its_platforms():
+    """Sussex 7 does not draw Selhurst depot: its exit's timing point (road 'DEP', line code 'DR', a road of the
+    depot's, not the Down Relief) is put where the page names Selhurst. It was kept on the Down by its line code, with
+    no way to platform 2 on the Up; now it is at whichever of Selhurst's platforms the train runs on to."""
+    from rstools.trackmap.running import Places, TrackGraph, places_of
+    down, up = Track("running", [(0.0, 200.0), (800.0, 200.0)]), Track("running", [(0.0, 240.0), (800.0, 240.0)])
+    page = MapPage(13, 842, 595, "Sussex 7", [down, up],
+                   [Label("DOWN SLOW", 100, 195, 4.5), Label("UP SLOW", 100, 245, 4.5),
+                    Label("SELHURST", 400, 160, 9), Label("P1", 400, 195, 5), Label("P2", 400, 245, 5)])
+    pts = [_point("SLHDSRX", "Selhurst Depot Selhurst Ex", "DEP", "DR"), _point("SELHRST", "Selhurst", "2", "SL")]
+    places = Places(page, TrackGraph(page), {}, places_of(pts))
+    assert [round(p[1]) for p in places.route_points(SimpleNamespace(points=pts))] == [240, 240]
+
+
+def test_a_depots_name_with_dotted_initials_is_found_written_without_them():
+    from rstools.trackmap.pdfmap import place_variants
+    assert "selhurst t and rsmd" in place_variants("Selhurst T&R.S.M.D")
+    assert place_variants("St. Albans") == ["st albans"]

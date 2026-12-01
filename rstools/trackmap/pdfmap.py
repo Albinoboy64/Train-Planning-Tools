@@ -1965,11 +1965,17 @@ STABLING_TAIL = re.compile(r"(?:\s+(?:t\s*and\s*r\s*s\s*m\s*d|t\s*r\s*s\s*m\s*d|
 _GENERIC = {"bridge", "road", "street", "junction", "park", "central", "station"}
 
 
+_INITIALS = re.compile(r"\b(?:[A-Za-z]\.)+[A-Za-z]\b\.?")    # 'R.S.M.D', 'C.S.' (each letter, a dot)
+
+
 def place_variants(name: str) -> List[str]:
     """The ways a map may name a place: 'London Victoria (C)' -> 'london victoria', 'victoria'; a depot or siding
     by the place it is at as well ('Selhurst T&R.S.M.D' -> 'selhurst')."""
     base = norm_place(name)
     out = [base]
+    initials = norm_place(_INITIALS.sub(lambda m: m.group(0).replace(".", ""), name or ""))
+    if initials != base:                                    # 'Selhurst T&R.S.M.D' as Sussex 7 writes it, 'T&RSMD'
+        out.append(initials)
     if re.search(r"\(\s*c\s*\)", name or "", re.I):       # 'London Bridge (C)': the Central side, 'LONDON BRIDGE
         out[:0] = [base + " ctl", base + " central"]         # CTL' on the map (named first: preferred)
     bare = norm_place(re.sub(r"\([^)]*\)", " ", name or ""))      # 'Sutton (Surrey)' is also 'Sutton'

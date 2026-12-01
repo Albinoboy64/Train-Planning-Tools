@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .pdfmap import MapPage, place_variants
+from .pdfmap import STABLING_TAIL, MapPage, norm_place, place_variants
 from .scene import AREA, _PLAT, Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
 
 Point = Tuple[float, float]
@@ -866,6 +866,7 @@ class Places:
         self.book = list(book)
         self._cache: Dict[Tuple[str, str, str], Optional[Point]] = {}
         self._options: Dict[Tuple[str, str, str], List[Point]] = {}
+        self._parented: Dict[Tuple[str, str], bool] = {}
         self._routes: Dict[int, Tuple[object, List[Optional[Point]]]] = {}
         self._joins: Dict[Tuple[Point, Point, Line], bool] = {}
         self._exits: Optional[List[Exit]] = None
@@ -1106,7 +1107,8 @@ class Places:
             return self._options[key]
         first = self.where(loc, name, plat)
         out = [first] if first is not None else []
-        if first is not None and not plat and (loc, plat) not in self.roads and loc not in self.page.codes:
+        if first is not None and (not plat or self._by_parent(loc, name)) and (loc, plat) not in self.roads and (
+                loc not in self.page.codes):
             for n in dict.fromkeys(x for x in (self.places.get(loc, ""), name) if x):
                 here = anchor_of(self.page, n, [loc])
                 if here is None:
@@ -1126,6 +1128,21 @@ class Places:
                 break
         self._options[key] = out
         return out
+
+    def _by_parent(self, loc: str, name: str) -> bool:
+        """A timing point the page shows only by the station it is part of (Selhurst depot's exit, its roads 'ARR'
+        and 'DEP', on Sussex 7 where the depot is not drawn): its road is not on the page, so any of the station's
+        platforms may be where the train is. So too one whose own name finds only the station ('Selhurst T&R.S.M.D'
+        read as 'Selhurst' where the depot's own label points off the page)."""
+        key = (loc, name)
+        if key not in self._parented:
+            parent = self.places.get(loc, "")
+            if not parent or parent == name:                       # (a depot is its own place: by its name alone)
+                parent = STABLING_TAIL.sub("", norm_place(name)).strip(" -")
+            own = anchor_of(self.page, name, [loc])
+            self._parented[key] = bool(parent) and norm_place(parent) != norm_place(name) and (
+                own is None or own == anchor_of(self.page, parent, []))
+        return self._parented[key]
 
     def _joined(self, a: Point, b: Point, line: Line) -> bool:
         """A train can run from a to b along the drawn tracks (on its booked line where the page names it)."""
@@ -1175,8 +1192,9 @@ class Places:
         """The option chosen at each point of a chain (see route_points): the best total, the earliest options of
         equals."""
         def own(k: int, c: int) -> int:
-            if len(opts[chain[k]]) < 2:
-                return 0
+            p = pts[chain[k]]
+            if len(opts[chain[k]]) < 2 or self._by_parent(p.loc, p.name) or _stabling(p.name):
+                return 0                            # (a depot's roads, 'AR', 'DR', 'DEE', are no line of the station's)
             legs = []
             if k > 0:
                 legs.append(_booked(pts, chain[k - 1], chain[k]))
@@ -1342,6 +1360,13 @@ def _pieces(path: List[Point], graph: TrackGraph) -> List[List[Point]]:
         else:
             out[-1].append(b)
     return [p if len(p) > 1 else p * 2 for p in out]
+
+
+def _stabling(name: str) -> bool:
+    """A depot, sidings or yard's timing point ('Selhurst T&R.S.M.D', 'Eastbourne C.S.'): its line codes name its
+    own roads, not a line the page names."""
+    base = norm_place(name)
+    return STABLING_TAIL.sub("", base).strip(" -") != base
 
 
 def _booked(pts: Sequence, i0: int, i1: int) -> Line:
