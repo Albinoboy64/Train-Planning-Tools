@@ -69,3 +69,21 @@ def test_a_window_that_cannot_start_where_there_is_a_display_fails_its_test():
         conftest.start_tk(no_screen, None, (), {}, pause=0, display=lambda: False)
     with pytest.raises(pytest.fail.Exception):                                  # a display, but no window
         conftest.start_tk(no_screen, None, (), {}, pause=0, display=lambda: True)
+
+
+def test_a_retry_in_a_worker_process_reaches_the_summary():
+    """With the tests run in parallel (pytest -n), a TEST-49 retry made in a worker rides on its test's report, and
+    the main process lists it at the end of the run."""
+    import types
+    import conftest
+    conftest.TK_RETRIES.append(("tests/test_x.py::test_y (call)", "Can't find a usable tk.tcl"))
+    report = types.SimpleNamespace(user_properties=[])
+    hook = conftest.pytest_runtest_makereport(None, None)
+    next(hook)
+    with pytest.raises(StopIteration):
+        hook.send(types.SimpleNamespace(get_result=lambda: report))
+    assert not conftest.TK_RETRIES                     # moved onto the report, so it is listed once
+    before = len(conftest._RETRIES_SEEN)
+    conftest.pytest_runtest_logreport(report)          # (in the main process)
+    assert conftest._RETRIES_SEEN[before:] == [("tests/test_x.py::test_y (call)", "Can't find a usable tk.tcl")]
+    del conftest._RETRIES_SEEN[before:]

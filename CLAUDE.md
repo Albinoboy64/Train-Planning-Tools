@@ -6,12 +6,15 @@
 - **Required checks before finishing any task that changes code:**
   1. `ruff check .`
   2. `mypy` (every function body is checked, window modules included; there is no exception list)
-  3. `pytest -q tests` (stage new files with `git add` first: `tests/test_audit.py` checks tracked files)
-- **Run the full suite only when it is useful** (it takes about 6 minutes on Windows):
+  3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
+     owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
+     checks tracked files.
+- **Run the full suite only when it is useful** (about 1.5 minutes with `run_tests.py`, 6 minutes one test at a time):
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
     needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
     the version number or the set of tracked files changed.
-  - While working on a change, run the test files for the code you touched (`pytest -q tests/test_x.py`), not the
+  - While working on a change, run the test files for the code you touched (`python packaging/run_tests.py
+    tests/test_x.py`, or `pytest -q tests/test_x.py` for one quick file with no windows), not the
     whole suite after every commit.
   - Run the full suite once, before pushing a set of code changes. If the branch build will run it anyway and the
     only change since a green local run is prose or a version bump, the targeted tests above are enough.

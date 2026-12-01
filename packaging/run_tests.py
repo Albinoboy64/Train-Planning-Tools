@@ -1,0 +1,131 @@
+"""Run the tests the quick way: spread over the PC's cores (pytest-xdist) and, on Windows, on a private desktop of
+their own, so the windows the tests open never show on the screen (or take the keyboard) while you work.
+
+    python packaging/run_tests.py                       every test (python -m pytest -q tests -n auto)
+    python packaging/run_tests.py tests/test_x.py       any pytest arguments; -n 4 sets the number of processes
+    python packaging/run_tests.py --visible ...         on your own desktop (to watch a window test)
+    python packaging/run_tests.py --serial ...          one process, as plain pytest
+
+A private desktop is a second desktop in the same Windows session (as the sign-in screen is): the test windows are
+made, shown, laid out, focused and closed exactly as on yours (checked: size, position, focus and key presses come
+out the same), but nothing is drawn where you can see it. The desktop is closed when the run ends, and the tests are
+stopped with this script (Ctrl+C included). Plain `python -m pytest` still runs on your own desktop, as before."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import uuid
+from typing import List, Optional, Sequence
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+def pytest_command(args: Sequence[str], serial: bool = False) -> List[str]:
+    """python -m pytest with the arguments given (or `-q tests`), in parallel unless -n is given or serial."""
+    rest = list(args) or ["-q", "tests"]
+    if not serial and not any(a == "-n" or a.startswith(("-n", "--numprocesses")) for a in rest):
+        rest += ["-n", "auto"]
+    return [sys.executable, "-m", "pytest", *rest]
+
+
+def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
+    """argv run on a new private desktop (Windows), its exit code returned; the desktop is closed afterwards and the
+    process (with any it started) is ended if this one stops first (a job object that kills on close)."""
+    import ctypes
+    from ctypes import wintypes as W
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_ = [("cb", W.DWORD), ("lpReserved", W.LPWSTR), ("lpDesktop", W.LPWSTR), ("lpTitle", W.LPWSTR),
+                    ("dwX", W.DWORD), ("dwY", W.DWORD), ("dwXSize", W.DWORD), ("dwYSize", W.DWORD),
+                    ("dwXCountChars", W.DWORD), ("dwYCountChars", W.DWORD), ("dwFillAttribute", W.DWORD),
+                    ("dwFlags", W.DWORD), ("wShowWindow", W.WORD), ("cbReserved2", W.WORD),
+                    ("lpReserved2", ctypes.c_void_p), ("hStdInput", W.HANDLE), ("hStdOutput", W.HANDLE),
+                    ("hStdError", W.HANDLE)]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [("hProcess", W.HANDLE), ("hThread", W.HANDLE), ("dwProcessId", W.DWORD),
+                    ("dwThreadId", W.DWORD)]
+
+    class LIMITS(ctypes.Structure):           # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, only LimitFlags is set
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", W.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", W.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", W.DWORD), ("SchedulingClass", W.DWORD),
+                    ("IoInfo", ctypes.c_uint64 * 6), ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    u32.CreateDesktopW.restype = W.HANDLE
+    u32.CreateDesktopW.argtypes = [W.LPCWSTR, W.LPCWSTR, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p]
+    u32.CloseDesktop.argtypes = [W.HANDLE]
+    k32.CreateJobObjectW.restype = W.HANDLE
+    k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, W.LPCWSTR]
+    k32.SetInformationJobObject.argtypes = [W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD]
+    k32.AssignProcessToJobObject.argtypes = [W.HANDLE, W.HANDLE]
+    k32.CreateProcessW.argtypes = [W.LPCWSTR, W.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, W.BOOL, W.DWORD,
+                                   ctypes.c_void_p, W.LPCWSTR, ctypes.POINTER(STARTUPINFOW),
+                                   ctypes.POINTER(PROCESS_INFORMATION)]
+    k32.ResumeThread.argtypes = [W.HANDLE]
+    k32.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
+    k32.GetExitCodeProcess.argtypes = [W.HANDLE, ctypes.POINTER(W.DWORD)]
+    k32.CloseHandle.argtypes = [W.HANDLE]
+
+    def fail() -> OSError:
+        return ctypes.WinError(ctypes.get_last_error())
+
+    name = f"tests-{uuid.uuid4().hex}"        # a new desktop for each run, never one another program made
+    desk = u32.CreateDesktopW(name, None, None, 0, 0x10000000, None)        # GENERIC_ALL
+    if not desk:
+        raise fail()
+    job = None
+    try:
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            raise fail()
+        limits = LIMITS(LimitFlags=0x2000)    # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not k32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+            raise fail()
+        si = STARTUPINFOW(cb=ctypes.sizeof(STARTUPINFOW), lpDesktop=name)
+        pi = PROCESS_INFORMATION()
+        line = ctypes.create_unicode_buffer(subprocess.list2cmdline(list(argv)))
+        if not k32.CreateProcessW(None, line, None, None, True, 0x4, None, cwd, ctypes.byref(si),   # suspended
+                                  ctypes.byref(pi)):
+            raise fail()
+        try:
+            if not k32.AssignProcessToJobObject(job, pi.hProcess):
+                raise fail()
+            k32.ResumeThread(pi.hThread)
+            while k32.WaitForSingleObject(pi.hProcess, 200) == 0x102:       # WAIT_TIMEOUT: Ctrl+C can arrive
+                pass
+            code = W.DWORD()
+            k32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
+            return int(code.value)
+        finally:
+            k32.CloseHandle(pi.hThread)
+            k32.CloseHandle(pi.hProcess)
+    finally:
+        if job:
+            k32.CloseHandle(job)              # ends the tests if they are still running (Ctrl+C here)
+        u32.CloseDesktop(desk)
+
+
+def main(argv: Sequence[str]) -> int:
+    args = list(argv)
+    visible = "--visible" in args
+    serial = "--serial" in args
+    args = [a for a in args if a not in ("--visible", "--serial")]
+    command = pytest_command(args, serial)
+    if sys.platform == "win32" and not visible:
+        return run_hidden(command, ROOT)
+    return subprocess.call(command, cwd=ROOT)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -36,7 +36,8 @@ TK_RETRIES: list = []                        # (test, error) for each window tha
 # USERPROFILE, LOCALAPPDATA and APPDATA changed before each (as the fixtures below do), or 600 kept alive with
 # widgets, never failed. The cause inside Tcl was not found. Such a start is tried again (and listed at the end
 # of the run), and a window that still cannot start where there is a display fails its test instead of skipping
-# it as 'no display', so lost coverage is never hidden.
+# it as 'no display', so lost coverage is never hidden. Run in parallel (pytest -n), about ten windows a run need a
+# second or third try, so five are allowed.
 _TCL_LIBRARY = ("Can't find a usable", "tcl_findLibrary", "couldn't read file")
 
 
@@ -47,7 +48,7 @@ def display_exists() -> bool:
     return sys.platform in ("win32", "darwin") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
-def start_tk(made, self, a, k, tries: int = 3, pause: float = 0.2, display=display_exists):
+def start_tk(made, self, a, k, tries: int = 5, pause: float = 0.2, display=display_exists):
     """made(self, *a, **k) (tkinter.Tk.__init__), tried again when Tcl could not read its own library; a window
     that cannot start although there is a display fails the test (pytest.fail), so it is not skipped as 'no
     display'."""
@@ -67,11 +68,28 @@ def start_tk(made, self, a, k, tries: int = 3, pause: float = 0.2, display=displ
             pytest.fail(f"A window could not start although there is a display: {exc}", pytrace=False)
 
 
-def pytest_terminal_summary(terminalreporter):
+_RETRIES_SEEN: list = []                     # every process's retries, as their test reports arrive
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A retry rides on the test's report, so with the tests run in parallel (pytest -n) the main process lists the
+    retries every worker made."""
+    outcome = yield
     if TK_RETRIES:
-        terminalreporter.write_line(f"TEST-49: {len(TK_RETRIES)} window(s) started on a later try "
+        outcome.get_result().user_properties.extend(("TEST-49", retry) for retry in TK_RETRIES)
+        TK_RETRIES.clear()
+
+
+def pytest_runtest_logreport(report):
+    _RETRIES_SEEN.extend(value for key, value in report.user_properties if key == "TEST-49")
+
+
+def pytest_terminal_summary(terminalreporter):
+    if _RETRIES_SEEN:
+        terminalreporter.write_line(f"TEST-49: {len(_RETRIES_SEEN)} window(s) started on a later try "
                                     "(Tcl could not read its own library at first):")
-        for test, error in TK_RETRIES:
+        for test, error in _RETRIES_SEEN:
             terminalreporter.write_line(f"  {test}: {error}")
 
 

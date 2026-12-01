@@ -17,7 +17,7 @@ pip install --require-hashes --no-deps -r packaging\build-requirements.txt || go
 pip check || goto :failed
 ruff check . || goto :failed
 mypy || goto :failed
-python -m pytest -q tests --cov --cov-report=term || goto :failed
+python -m pytest -q tests -n auto --cov --cov-report=term || goto :failed
 python packaging\make_version_file.py version_info.txt || goto :failed
 python packaging\make_notices.py build\notices\THIRD_PARTY_NOTICES.txt || goto :failed
 pyinstaller --noconfirm packaging\TrainPlanningTools.spec || goto :failed

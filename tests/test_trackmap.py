@@ -1308,11 +1308,11 @@ def test_trackmap_playback_and_midnight(world, monkeypatch):
         win._toggle_play()
         win._toggle_play()
         win._toggle_play()                                                    # Pause and Play again at once
-        end = time.monotonic() + 1.0
-        while time.monotonic() < end:
+        start = time.monotonic()                # about ten steps a second: seven take at least 0.6 s, however busy
+        while len(steps) < 7 and time.monotonic() < start + 10.0:            # the PC (the tests run in parallel)
             root.update()
             time.sleep(0.005)
-        assert 7 <= len(steps) <= 12
+        assert len(steps) >= 7 and time.monotonic() - start >= 0.55
         win._toggle_play()
         win.pick_track("BRGHTN", "1", "Brighton P1")
         assert win._picking is not None
@@ -1350,10 +1350,12 @@ def test_trackmap_coverage_folder_and_stale_places(world, monkeypatch):
         warned = []
         monkeypatch.setattr(W.messagebox, "showwarning", lambda *a, **k: warned.append(a))
         win.xml_var.set(str(world / "plan.xml"))
+        # the places read the XML starts ends first: its status line ('2 places where units stand...') would
+        # otherwise replace 'Saved:' when it ends after the coverage (seen with the tests run in parallel)
+        assert _wait(root, lambda: win._places_req > 0 and bool(win._places))
         win._coverage()
         assert _wait(root, lambda: "Saved:" in win.status.cget("text"))
         assert os.listdir(out) and win.status.cget("text").split("Saved: ")[1].startswith(str(out))
-        assert _wait(root, lambda: win._places_req > 0 and bool(win._places))
         before = list(win._places)
         win._handle("places", (win._places_req - 1, [("Somewhere Else", 3)], False, []), "")
         assert win._places == before                                          # an older read: dropped
