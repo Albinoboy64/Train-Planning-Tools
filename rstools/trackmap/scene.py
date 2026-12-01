@@ -247,6 +247,8 @@ def _naming(page: MapPage, place: str):
                 STABLING_TAIL.sub("", text).strip(" -") in variants:       # 'BATTERSEA PIER SIDINGS'
             if panel or _pointer(page, lb):
                 continue                            # a signalling panel's name, or where a line goes
+            if lb.text.count(")") > lb.text.count("("):
+                continue                            # inside another's brackets ('Norwood Jn (Dn' / 'Crystal Palace)')
             yield (-next((i for i, v in enumerate(variants) if text.startswith(v)), len(variants)), lb.size), lb
 
 

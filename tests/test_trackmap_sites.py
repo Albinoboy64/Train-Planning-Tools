@@ -618,3 +618,14 @@ def test_a_name_written_under_a_control_centre_is_a_workstation_not_the_station(
     page = MapPage(40, 842, 595, "", [Track("running", [(40.0, 300.0), (800.0, 300.0)])],
                    [Label("SUTTON", 656, 507, 9)])
     assert anchor_of(page, "Sutton (Surrey)", ["SUTTON"]) == (656, 507)
+
+
+def test_a_name_inside_another_names_brackets_is_not_that_place():
+    """Sussex 44 writes 'Norwood Jn' over '(Dn Crystal Palace)', read as '... (Dn' and 'Crystal Palace)': that is not
+    Crystal Palace station, so Crystal Palace is not put on Norwood Junction's platforms."""
+    from rstools.trackmap.scene import anchor_of
+    page = MapPage(50, 842, 595, "", [Track("running", [(40.0, 300.0), (800.0, 300.0)])],
+                   [Label("Norwood Jn", 202, 22, 9.5), Label("Crystal Palace)", 202.8, 33.5, 9.5)])
+    assert anchor_of(page, "Crystal Palace", ["CRYSTLP"]) is None
+    page = MapPage(50, 842, 595, "", page.tracks, page.labels + [Label("CRYSTAL PALACE", 400, 40, 9)])
+    assert anchor_of(page, "Crystal Palace", ["CRYSTLP"]) == (400, 40)
