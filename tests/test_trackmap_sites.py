@@ -590,3 +590,17 @@ def test_a_location_whose_rows_label_has_no_track_beside_it_is_marked_at_the_lab
                         tiplocs=["BEDFJRR", "OTHRSDG"])
     assert set(roads) == {("BEDFJRR", "")}
     assert roads[("BEDFJRR", "")].depot and roads[("BEDFJRR", "")].pts == [(764.7, 156.9)]
+
+
+def test_a_short_band_piece_in_the_wessex_books_colours_is_part_of_a_curve():
+    """Portsmouth Harbour's platform 5 curves on to its main line in short blue filled pieces (Wessex 52): each a
+    piece of the line, as its two farthest points. Longer bands, thick shapes, or other colours are not."""
+    from rstools.trackmap.pdfmap import _band_piece
+    piece = [(286.0, 535.0), (290.0, 535.0), (290.0, 536.0), (286.0, 536.0)]
+    got = _band_piece((0, 120, 190), piece)
+    assert got is not None and {tuple(p) for p in got} in ({(286.0, 535.0), (290.0, 536.0)},
+                                                             {(286.0, 536.0), (290.0, 535.0)})
+    assert _band_piece((118, 118, 118), piece) is not None
+    assert _band_piece((255, 0, 0), piece) is None                                       # not a band colour
+    assert _band_piece((0, 120, 190), [(0.0, 0.0), (40.0, 0.0), (40.0, 1.0), (0.0, 1.0)]) is None    # a band
+    assert _band_piece((0, 120, 190), [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)]) is None      # a block

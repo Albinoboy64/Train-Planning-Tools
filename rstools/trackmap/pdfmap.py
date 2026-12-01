@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 13                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 14                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -51,7 +51,8 @@ FORMAT = 13                          # how kept maps are read: older ones are re
                                      # name along them (Stewarts Lane's berthing sidings); 12: an island's
                                      # platform labels run together or staggered ('P 1P 2') split, each at
                                      # its own height; 13: the WCML book's dotted sidings, a road's name
-                                     # written a word a line made one label)
+                                     # written a word a line made one label; 14: the Wessex book's curves
+                                     # drawn in short band pieces joined on to their lines)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -369,6 +370,26 @@ def _band(fill, pts: List[Point]):
     return ("running", line)                                                  # Wessex book's grey lines
 
 
+BAND_PIECES = {(0, 120, 190), (118, 118, 118)}          # the Wessex book's band colours for a curve in pieces
+
+
+def _band_piece(fill, pts: List[Point]) -> Optional[List[Point]]:
+    """A short thin filled piece (1 to MIN_TRACK long, at most 2.5 thick) in a running line's band colour - the
+    Wessex book's blue (0, 120, 190) or mid grey: one piece of a curve drawn in pieces, as its two farthest points
+    (joined on to a line's end by _join_pieces); None for anything else."""
+    if len(pts) < 3 or len(pts) > 12:
+        return None
+    r, g, b = fill
+    if (r, g, b) not in BAND_PIECES:
+        return None
+    a, z = max(((p, q) for p in pts for q in pts), key=lambda pq: math.dist(*pq))
+    size = math.dist(a, z)
+    area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1]))) / 2
+    if not 1.0 <= size < MIN_TRACK or area / size > 2.5:
+        return None
+    return [a, z]
+
+
 RED_ROAD = 100.0                         # a red line at least this long and level is a road, not a set of points
 BAND_LINE = 30.0                         # a filled band at least this long may be a line (the Wessex book)
 
@@ -493,6 +514,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
         yellow: List[List[Point]] = []         # strong-yellow strokes: bars over lines, or lines (LOW-144)
         pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
+        band_bits: List[dict] = []             # ... in the Wessex book's band colours (used on band pages)
         grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
         dashes: List[List[Point]] = []         # short strokes in a line's colour: a tunnel drawn dashed
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
@@ -567,6 +589,10 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue
             if plain:
                 band = _band(fill, pts)
+                bit = _band_piece(fill, pts) if band is None else None    # (on a page of lines drawn as
+                if bit is not None:            # bands: a short piece of a curved band - Portsmouth Harbour's
+                    band_bits.append({"kind": "running", "pts": bit})   # platform 5 curving on to its main line)
+                    continue
                 if band is None and _grey_box(fill, pts):
                     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                     greys.append((min(xs), min(ys), max(xs), max(ys)))
@@ -665,6 +691,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         own_lines = sum(_length(t["pts"]) for t in tracks if t["kind"] == "running")
         band_lines = sum(_length(b["pts"]) for b in lined)
         if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines < band_lines:
+            pieces += band_bits                # its curves' pieces too (elsewhere such bits are symbols: Kent 43's
+            #                                    Kingsferry Bridge)
             same = _SameLines(tracks)          # the Wessex book: its running lines drawn as thin filled bands, blue
             edges = [t["pts"] for t in tracks if t["kind"] == "platform"]
             drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
