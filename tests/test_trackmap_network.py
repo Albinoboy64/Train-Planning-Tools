@@ -143,3 +143,19 @@ def test_a_band_carrying_on_a_drawn_line_is_a_line_on_a_page_of_stroked_lines():
     _band_links(tracks, bands, 842.0)
     added = [t["pts"] for t in tracks[len(curves):]]
     assert added == [bands[0]["pts"], bands[1]["pts"]]
+
+
+def test_a_lines_last_short_stroke_carries_it_on():
+    """Victoria (Kent 1): crossovers 224 and 222A are drawn as chains of strokes whose last (9.5 and 7.3 pt) is
+    shorter than a track, so they stopped short of the lines they join and platforms 16-19 had no way to the
+    carriage sidings. A short stroke starting at a line's end and keeping about its direction carries it on; one
+    turning away, or not touching the end, does not."""
+    from rstools.trackmap.pdfmap import _carry_strokes
+    tracks = [{"kind": "running", "pts": [(249.1, 434.2), (377.3, 363.2)]},
+              {"kind": "running", "pts": [(337.7, 387.6), (370.4, 377.2)]}]
+    dashes = [[(377.3, 363.2), (386.5, 360.8)], [(370.3, 377.2), (376.8, 373.9)],
+              [(249.1, 434.2), (249.1, 444.0)],                  # turning away (an arrow's stem)
+              [(390.0, 360.0), (398.0, 358.0)]]                  # not at an end
+    _carry_strokes(tracks, dashes)
+    assert tracks[0]["pts"][-1] == (386.5, 360.8) and tracks[1]["pts"][-1] == (376.8, 373.9)
+    assert tracks[0]["pts"][0] == (249.1, 434.2) and len(dashes) == 2

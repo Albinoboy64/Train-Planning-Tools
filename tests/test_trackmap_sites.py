@@ -230,3 +230,17 @@ def test_cricklewood_d_is_the_depot_exit_road_named_on_its_line(tmp_path, monkey
     roads = match_roads(page, [("CRKLWD", "D"), ("CRKLWD", "1")], {"CRKLWD": "Cricklewood"}, "Cricklewood",
                         tiplocs=["CRKLWD"])
     assert roads[("CRKLWD", "D")].track is tracks[0] and roads[("CRKLWD", "1")].track is tracks[2]
+
+
+def test_victorias_carriage_holding_sidings_are_shown_with_victoria(tmp_path, monkeypatch):
+    """Victoria C.H.S. (the London Victoria carriage holding sidings, Pugshole) is a place of its own by its name;
+    the built-in row 'NO.# SIDING @ London Victoria' puts it with Victoria, so empty trains between the platforms
+    and the sidings are drawn on Victoria's page (not from the station's name across the page)."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label, map_place
+    from rstools.trackmap.occupancy import place_locations
+    locs = {"VICTRIE": "London Victoria", "VICTRIC": "London Victoria (C)", "VICTCS": "Victoria C.H.S."}
+    assert map_place("VICTCS", "Victoria C.H.S.") == "London Victoria"
+    assert map_label("VICTCS", "Victoria C.H.S.", "S2") == "NO.2 SIDING"
+    assert place_locations(locs, "London Victoria") == ["VICTCS", "VICTRIC", "VICTRIE"]

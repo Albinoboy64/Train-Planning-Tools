@@ -42,7 +42,8 @@ FORMAT = 8                           # how kept maps are read: older ones are re
                                      # 7: words the PDF broke off rejoined, a thin-line book's pages with few
                                      # lines read as its others, roads drawn in pale red, platform boxes kept
                                      # closed, a platform named on two lines; 8: route bands over thin lines
-                                     # left out, bands carrying on a drawn line kept (Havant))
+                                     # left out, bands carrying on a drawn line kept (Havant), a line's last
+                                     # short stroke carrying it on (Victoria))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -589,6 +590,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             _red_roads(tracks, width)
             _band_links(tracks, lined, width)
         _join_pieces(tracks, pieces)
+        _carry_strokes(tracks, dashes)         # a line's last short stroke (a crossover's end at Victoria)
         _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
         _join_tunnels(tracks, dashes)
@@ -913,6 +915,52 @@ def _carry_on(t: dict, end: int, lines: List[dict]) -> None:
 
 
 TUNNEL_GAP = 120.0                       # a tunnel drawn dashed between two lines: at most this long
+
+
+CARRY_TOUCH = 0.6                        # a short stroke starting this near a running line's end carries it on
+CARRY_TURN = 45.0                        # ... turning at most this many degrees from it
+
+
+def _carry_strokes(tracks: List[dict], dashes: List[List[Point]]) -> None:
+    """A running line drawn as a chain of strokes whose last is shorter than MIN_TRACK (Victoria's crossovers 224
+    and 222A, Kent 1: 9.5 and 7.3 pt) carried on by it: a short stroke in a line's colour that starts at the line's
+    end and keeps about its direction. Each stroke carries on one line once (it may then be the end of another)."""
+    if not dashes:
+        return
+    cos_max = math.cos(math.radians(CARRY_TURN))
+    at: Dict[Tuple[int, int], List[int]] = {}           # each stroke by the squares its two ends are in
+    for k, d in enumerate(dashes):
+        for p in (d[0], d[-1]):
+            at.setdefault((int(p[0] // 2), int(p[1] // 2)), []).append(k)
+    used: set = set()
+
+    def follow(t: dict, end: int) -> bool:
+        h = _heading_at(t["pts"], end)
+        if h is None:
+            return False
+        e = t["pts"][end]
+        cx, cy = int(e[0] // 2), int(e[1] // 2)
+        for k in sorted({k for i in (-1, 0, 1) for j in (-1, 0, 1) for k in at.get((cx + i, cy + j), ())} - used):
+            d = dashes[k]
+            if math.dist(d[0], e) <= CARRY_TOUCH:
+                far = d[-1]
+            elif math.dist(d[-1], e) <= CARRY_TOUCH:
+                far = d[0]
+            else:
+                continue
+            size = math.dist(e, far)
+            if size < 1.0 or ((far[0] - e[0]) * h[0] + (far[1] - e[1]) * h[1]) / size < cos_max:
+                continue
+            t["pts"] = t["pts"] + [far] if end == -1 else [far] + t["pts"]
+            used.add(k)
+            return True
+        return False
+    for t in tracks:
+        if t["kind"] == "running" and len(t["pts"]) >= 2:
+            for end in (0, -1):
+                while follow(t, end):
+                    pass
+    dashes[:] = [d for k, d in enumerate(dashes) if k not in used]
 
 
 def _join_tunnels(tracks: List[dict], dashes: List[List[Point]]) -> None:

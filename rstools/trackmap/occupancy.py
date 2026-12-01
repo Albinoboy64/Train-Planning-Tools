@@ -230,9 +230,12 @@ def whole_place(xml_locations: Dict[str, str], name: str) -> str:
 
 
 def _own_locations(xml_locations: Dict[str, str], place: str) -> List[str]:
+    from .mapnames import map_place, places_named
     first = _norm(place).split(" ")[0]
-    return [tip for tip, name in xml_locations.items()
-            if name == place or (_norm(name).split(" ")[0] == first and parent_of(xml_locations, name) == place)]
+    named = places_named()                          # (the Map names list puts some at a station: 'Victoria C.H.S.'
+    return [tip for tip, name in xml_locations.items()                  # at London Victoria)
+            if name == place or (_norm(name).split(" ")[0] == first and parent_of(xml_locations, name) == place)
+            or (named and map_place(tip, name) == place)]
 
 
 def place_locations(xml_locations: Dict[str, str], place: str) -> List[str]:
