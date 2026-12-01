@@ -40,7 +40,8 @@ FORMAT = 7                           # how kept maps are read: older ones are re
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
                                      # 6: crossovers in two halves or ending beside their lines, tunnels joined;
                                      # 7: words the PDF broke off rejoined, a thin-line book's pages with few
-                                     # lines read as its others)
+                                     # lines read as its others, roads drawn in pale red, platform boxes kept
+                                     # closed, a platform named on two lines)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -558,6 +559,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 open_line = math.dist(t["pts"][0], t["pts"][-1]) >= 0.5 * L       # (not a red box)
                 if t["kind"] == "points" and L >= RED_ROAD and _level_share(t["pts"]) >= 0.5 and open_line:
                     t["kind"] = "running"
+        else:
+            _red_roads(tracks, width)
         _join_pieces(tracks, pieces)
         _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
@@ -597,6 +600,29 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
     return {"index": index, "width": round(width, 1), "height": round(height, 1), "title": title,
             "tracks": tracks, "labels": labels, "codes": codes, THIN: thin >= 20,
             SHADED: left_out}
+
+
+RED_FRAME = 0.8                          # a red line over this share of the page's width is a frame, not a road
+
+
+def _red_roads(tracks: List[dict], width: float) -> None:
+    """Long level red lines away from the drawn running lines are roads drawn in pale red, not points: depot roads
+    (Ramsgate's carriage shed roads and reception roads, Kent 15) and goods loops (Southampton's Up Goods Loop and
+    Down Loop, Wessex 30). Read as sidings. Left as they are: a red line along a running line (a second drawing of
+    it, Wimbledon), a red box, one across most of the page (a frame), a slanting one (a crossover)."""
+    drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
+    for t in tracks:
+        if t["kind"] != "points":
+            continue
+        pts = t["pts"]
+        L = _length(pts)
+        if L < RED_ROAD or L > RED_FRAME * width or _level_share(pts) < 0.5 or math.dist(pts[0], pts[-1]) < 0.5 * L:
+            continue
+        steps = _along(pts)
+        mid = steps[len(steps) // 2]
+        if any(all(_gap_to(q, d) < 3 for q in (pts[0], mid, pts[-1])) for d in drawn):
+            continue
+        t["kind"] = "siding"
 
 
 def _join_pieces(tracks: List[dict], pieces: List[dict]) -> None:
@@ -753,6 +779,8 @@ def _snap_ends(tracks: List[dict], reach: float = 4.5) -> None:
     for t in tracks:
         if t["kind"] not in ("running", "siding", "points") or len(t["pts"]) < 2:
             continue
+        if len(t["pts"]) >= 4 and math.dist(t["pts"][0], t["pts"][-1]) < 1.0:
+            continue                           # a closed shape (a red platform box beside a road): kept closed
         moves = {}
         for end in (0, -1):
             e = t["pts"][end]

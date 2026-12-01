@@ -138,3 +138,50 @@ def test_a_platform_named_on_two_lines_is_one_label_and_found_below_a_strips_hea
     assert set(mine) == {("2", ""), ("1", "")} and mine[("2", "")].y == 420.5
     near = own_platforms(labels + [Label("Platform 1", 600, 120, 4.4)], (614.9, 40.1))
     assert set(near) == {("1", "")} and near[("1", "")].y == 120          # one in reach: as before
+
+
+def test_long_level_red_lines_away_from_the_lines_are_roads():
+    """Roads drawn in pale red (Ramsgate's carriage shed roads, Southampton's Up Goods Loop): sidings. A red line
+    along a running line (its second drawing), across most of the page (a frame), slanting (a crossover) or closed
+    (a box) stays as it is; a red platform box beside a road is never pulled open by the ends joined."""
+    from rstools.trackmap.pdfmap import _red_roads, _snap_ends
+    tracks = [{"kind": "running", "pts": [(50.0, 300.0), (790.0, 300.0)]},
+              {"kind": "points", "pts": [(90.0, 224.0), (243.0, 224.0)]},                  # the loop
+              {"kind": "points", "pts": [(300.0, 300.5), (500.0, 300.5)]},                 # along the line
+              {"kind": "points", "pts": [(20.0, 500.0), (800.0, 500.0)]},                  # a frame
+              {"kind": "points", "pts": [(243.0, 224.0), (300.0, 300.0)]},                 # a crossover (short)
+              {"kind": "points", "pts": [(400.0, 100.0), (520.0, 160.0)]},                 # slanting
+              {"kind": "points", "pts": [(600.0, 200.0), (720.0, 200.0), (720.0, 210.0), (600.0, 210.0),
+                                         (600.0, 200.0)]}]                                 # a red box
+    _red_roads(tracks, 842.0)
+    assert [t["kind"] for t in tracks] == ["running", "siding", "points", "points", "points", "points", "points"]
+    box = [(300.0, 226.5), (360.0, 226.5), (360.0, 236.0), (300.0, 236.0), (300.0, 226.5)]
+    tracks = [{"kind": "siding", "pts": [(90.0, 224.0), (400.0, 224.0)]}, {"kind": "points", "pts": list(box)}]
+    _snap_ends(tracks)
+    assert tracks[1]["pts"] == box
+
+
+def test_a_names_row_may_put_a_location_at_a_station(tmp_path, monkeypatch):
+    """'Southampton Up Goods Loop' (a town with several stations): the built-in row 'Up Goods Loop @ Southampton
+    Central' puts it at Southampton Central, found there by the label Up Goods Loop."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label, map_place
+    from rstools.trackmap.occupancy import parent_of, place_locations
+    from rstools.trackmap.scene import match_roads
+    locs = {"SOTON": "Southampton Central", "SOTPKWY": "Southampton Airport Parkway",
+            "SOTOUGL": "Southampton Up Goods Loop", "SOTODGL": "Southampton Down Goods Lp"}
+    assert map_place("SOTOUGL", "Southampton Up Goods Loop") == "Southampton Central"
+    assert map_label("SOTOUGL", "Southampton Up Goods Loop") == "Up Goods Loop"
+    assert map_place("SOTON", "Southampton Central") == ""
+    assert parent_of(locs, "Southampton Up Goods Loop") == "Southampton Central"
+    assert parent_of(locs, "Southampton Airport Parkway") == "Southampton Airport Parkway"
+    assert place_locations(locs, "Southampton Central") == ["SOTODGL", "SOTON", "SOTOUGL"]
+    tracks = [Track("siding", [(90.0, 224.0), (243.0, 224.0)]), Track("running", [(50.0, 245.0), (800.0, 245.0)]),
+              Track("siding", [(48.0, 327.0), (244.0, 328.0)]), Track("running", [(50.0, 307.0), (800.0, 307.0)])]
+    page = MapPage(31, 842, 595, "Wessex 30", tracks, [Label("SOUTHAMPTON CENTRAL", 470, 201, 9),
+                                                       Label("Up Goods Loop", 173, 218, 4.5),
+                                                       Label("Down Loop", 171, 322, 4.4)])
+    keys = [("SOTOUGL", ""), ("SOTODGL", "")]
+    roads = match_roads(page, keys, locs, "Southampton Central", tiplocs=["SOTON", "SOTOUGL", "SOTODGL"])
+    assert roads[("SOTOUGL", "")].pts[0][1] == 224.0 and roads[("SOTODGL", "")].pts[0][1] in (327.0, 328.0)

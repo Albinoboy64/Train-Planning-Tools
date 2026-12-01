@@ -690,7 +690,7 @@ def test_sidings_named_in_short_or_cut_off_are_part_of_their_station():
             "BOGNMR": "Bognor Middle Road", "STRHAM": "Streatham", "STRHHL": "Streatham Hill",
             "STRHSH": "Streatham Hill Shed", "REDHILL": "Redhill", "REDHUGL": "Redhill Up Tonbridge Sidin",
             "SOTON": "Southampton Central", "SOTAP": "Southampton Airport Parkwa",
-            "SOTODGL": "Southampton Down Goods Lp",
+            "SOTOWDL": "Southampton Western Docks Lp",
             "CAMBDGE": "Cambridge", "CAMBNTH": "Cambridge North", "HARGY": "Harringay",
             "HRGYURV": "Harringay Up Rev Sdgs", "THBD200": "Three Bridges Signal T1200"}
     assert parent_of(locs, "3Bdgs Down Thameslink Sdgs") == "Three Bridges"
@@ -699,7 +699,8 @@ def test_sidings_named_in_short_or_cut_off_are_part_of_their_station():
     assert parent_of(locs, "Bognor Middle Road") == "Bognor Regis"           # the one station of that first word
     assert parent_of(locs, "Streatham Hill Shed") == "Streatham Hill"        # the most particular station
     assert parent_of(locs, "Redhill Up Tonbridge Sidin") == "Redhill"
-    assert parent_of(locs, "Southampton Down Goods Lp") == "Southampton Down Goods Lp"     # two stations: neither
+    assert parent_of(locs, "Southampton Western Docks Lp") == "Southampton Western Docks Lp"   # two stations:
+    # neither (Southampton's goods loops are put at Southampton Central by the built-in Map names list)
     assert parent_of(locs, "Cambridge North") == "Cambridge North"           # a station of its own
     assert place_locations(locs, "Three Bridges") == ["THBDGS", "THBDNCS", "THBDTGS"]       # never its signal
     assert place_locations(locs, "Streatham") == ["STRHAM"]

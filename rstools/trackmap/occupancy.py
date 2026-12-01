@@ -186,7 +186,13 @@ def _station_like(name: str) -> bool:
 def parent_of(xml_locations: Dict[str, str], name: str) -> str:
     """The place a location is part of: the station it is named after, the most particular one ('Streatham Hill'
     for 'Streatham Hill Shed', not 'Streatham'), else the one station sharing its first word ('Bognor Regis' for
-    'Bognor Middle Road'); the location itself when neither."""
+    'Bognor Middle Road'); the location itself when neither. A location the Map names list puts at a station
+    ('Up Goods Loop @ Southampton Central', rstools.trackmap.mapnames) is part of that station."""
+    from .mapnames import map_place, places_named
+    if places_named():
+        at = next((p for p in (map_place(t, name) for t, n in xml_locations.items() if n == name) if p), "")
+        if at:
+            return at
     first = _norm(name).split(" ")[0]
     names = sorted({p for p in xml_locations.values() if p != name and _norm(p).split(" ")[0] == first},
                    key=lambda p: (not _station_like(p), -len(p)))

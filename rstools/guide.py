@@ -1278,10 +1278,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "road numbers; a # in the label stands for the road's number (NO. # ROAD is NO. 3 ROAD for road "
              'S3). A row for one road of a location - the TIPLOC and the road, REIGATE DPL - names just that '
              "road; given a platform (Plat 2) it is drawn on that platform (Reigate's Down Passenger Loop is "
-             'platform 2). The app has its own list of GTR sidings checked against the maps (Streatham'
-             ' Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, Horsham (its Thameslink '
-             "Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards Heath, West Worthing, Ore, "
-             'Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, Reigate); a row of your '
+             'platform 2). A label followed by @ and a station (Up Goods Loop @ Southampton Central) also '
+             'puts the location at that station, for a town with several stations where its name cannot say '
+             'which. A siding the map draws without a name may be named by the signal standing on it (Dorking '
+             "Down Siding is the siding under signal CBK27). The app has its own list of GTR sidings checked "
+             'against the maps (Streatham Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, '
+             "Horsham (its Thameslink Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards "
+             'Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, '
+             'Reigate, Dorking, Southampton Central); a row of your '
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
              "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads."),
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
@@ -1294,7 +1298,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'shows it and any platforms or roads that page does not show - naming the other page where one '
              'shows them (Cambridge Carriage Sidings (on Page 47 - CAMBRIDGE SIDINGS)), as the map lists them '
              "beside the map. It is saved as a workbook in the output folder. A book's overview map or index "
-             'page is never taken for the page of a place.'),
+             "page is never taken for the page of a place, and another station's page is named for a siding "
+             "only by a label with its whole name (never by Down or Siding alone, nor another place's "
+             'Distribution Centre).'),
         ]),
     ]),
 ]
