@@ -34,7 +34,8 @@ SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
-        ("operators", "Operator colours", True), ("moving", "Trains between stations", True))
+        ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
+        ("otherops", "Other operators", True))
 GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)
 GHOST_LINE = "#5E6A80"
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
@@ -118,6 +119,11 @@ class TrackMapWindow(tk.Toplevel):
         self._follow_place = ""                     # ... and the place last shown for it
         self._want: Optional[str] = None            # once the next picture is in: the train to pick there
         self._routes: list = []                     # the day's trains, for the follow box (route.Route)
+        self._other_paths: List[str] = []           # other operators' files (XML, VPT, CIF, F3 print) ...
+        self._other_routes: list = []               # ... their trains on the day shown (route.Route, operator set)
+        self._other_colours: Dict[str, str] = {}    # ... and each operator's colour
+        self._others_req = 0
+        self._all_routes: list = []                 # the day's trains and the other operators' (a new list on change)
         self._page_routes: Optional[tuple] = None    # (view, the day's trains, those running over its page)
         self._run_seen: Dict[int, Any] = {}          # trains whose stations the page's places know
         self._live_job = None                       # Real time playing: the next second's move
@@ -140,6 +146,8 @@ class TrackMapWindow(tk.Toplevel):
         self.bind("<Escape>", self._escape)          # Esc: cancels a pick, else closes the map (IMP-15)
         self._enable_drops()
         opts = _opts(app)
+        self._other_paths = [p for p in (getattr(opts, "trackmap_others", []) if opts else []) if os.path.isfile(p)]
+        self._others_note()
         xml = getattr(opts, "trackmap_xml", "") if opts else ""
         if xml and os.path.isfile(xml):
             self.place_var.set(getattr(opts, "trackmap_place", ""))
@@ -216,6 +224,12 @@ class TrackMapWindow(tk.Toplevel):
                              "map looks wrong), with the XMLs read afresh too. It can take a few minutes.")
         self.regen_bar = ttk.Progressbar(btns, mode="determinate", maximum=1.0, length=160)
         self.regen = Progress(self.regen_bar)          # (its text goes in the status line, made below)
+        self.others_btn = ttk.Button(btns, text="Other operators' files...", command=self._others_menu)
+        self.others_btn.pack(side="left", padx=(6, 0))
+        _Tip(self.others_btn, "Draw other operators' trains on the map too, from their Attune XML, VPT, Network Rail "
+                              "CIF or Attune F3 print: shown while they run over the page and while they stand at "
+                              "a stop (their files have no unit diagrams), in a colour each with Operator colours "
+                              "ticked. Show > Other operators hides or shows them.")
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
         self.lib.pack(side="left", padx=4)
         top.columnconfigure(3, weight=1)
@@ -284,6 +298,7 @@ class TrackMapWindow(tk.Toplevel):
         for op in ORDER:
             tk.Frame(self.legend, background=COLOURS[op], width=12, height=12).pack(side="left", padx=(8, 2))
             ttk.Label(self.legend, text=op, style="Small.TLabel").pack(side="left")
+        self.other_legend = ttk.Frame(self.legend)  # the other operators loaded, while shown
         if self.show_vars["operators"].get():
             self.legend.pack(side="left", padx=(6, 0))
         ttk.Button(row, text="Whole page", command=lambda: self._fit(whole=True)).pack(side="right")
@@ -673,6 +688,9 @@ class TrackMapWindow(tk.Toplevel):
             if kind in ("coverage", "places", "train"):
                 messagebox.showwarning(TITLE, error, parent=self)
             return
+        if kind == "others":
+            self._others_in(value, error)
+            return
         if kind == "train":
             route, t, xml, keep, on = value
             self._end_compare()
@@ -732,6 +750,8 @@ class TrackMapWindow(tk.Toplevel):
             if self.day_var.get() != DAY_NAMES[day]:   # today has no diagrams in this XML: the next day that has
                 self.day_var.set(DAY_NAMES[day])
             self.follow_box.configure(values=[r.label() for r in self._routes])
+            self._all_routes = self._routes + self._other_routes
+            self._read_others()
             self._places = sorted((p for p, _n in places), key=lambda p: (p.casefold(), p))     # alphabetical
             self.place_box.configure(values=self._places)
             if then_show and self.place_var.get().strip():
@@ -1470,6 +1490,97 @@ class TrackMapWindow(tk.Toplevel):
         from .operators import shades
         return shades(self._op_of(s), UNIT)
 
+    # ------------------------------------------------------------------ other operators' trains
+    def _others_note(self):
+        n = len(self._other_paths)
+        self.others_btn.configure(text=f"Other operators' files ({n})..." if n else "Other operators' files...")
+
+    def _others_menu(self):
+        """Add other operators' files, or clear those chosen."""
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="Add files...", command=self._add_others)
+        if self._other_paths:
+            menu.add_separator()
+            for p in self._other_paths:
+                menu.add_command(label=f"Remove {os.path.basename(p)}",
+                                 command=lambda p=p: self._remove_other(p))  # type: ignore[misc]
+            menu.add_command(label="Remove all", command=lambda: self._set_others([]))
+        x, y = self.others_btn.winfo_rootx(), self.others_btn.winfo_rooty() + self.others_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _remove_other(self, path: str):
+        self._set_others([q for q in self._other_paths if q != path])
+
+    def _add_others(self):
+        paths = filedialog.askopenfilenames(
+            parent=self, title="Choose other operators' files",
+            filetypes=[("Attune XML, VPT, CIF or F3 print", "*.xml *.vpt *.cif *.mca *.txt *.pdf *.docx *.docm"),
+                       ("All files", "*.*")])
+        if paths:
+            self._set_others(list(dict.fromkeys(self._other_paths + [os.path.normpath(p) for p in paths])))
+
+    def _set_others(self, paths: List[str]):
+        self._other_paths = paths
+        opts = _opts(self.app)
+        if opts is not None:
+            opts.trackmap_others = list(paths)
+        self._others_note()
+        self._read_others()
+
+    def _read_others(self):
+        """The other operators' trains on the day shown, read off the window's thread (each file read once while it
+        is unchanged, rstools.filecache)."""
+        self._others_req += 1
+        req, paths = self._others_req, list(self._other_paths)
+        day = DAY_NAMES.index(self.day_var.get()) if self.day_var.get() in DAY_NAMES else 0
+        if not paths:
+            self._handle("others", (req, []), "")
+            return
+
+        def work():
+            from rstools.others import OthersError
+            from .otherops import routes_on
+            try:
+                self.q.put(("others", (req, routes_on(paths, day)), ""))
+            except OthersError as exc:
+                self.q.put(("others", (req, []), str(exc)))
+            except Exception as exc:                 # shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("others", (req, []), errorlog.describe(exc)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _others_in(self, value, error: str):
+        req, routes = value
+        if req != self._others_req:
+            return                                   # the files or the day since changed
+        from .operators import other_colours
+        from .otherops import operators_in
+        self._other_routes = routes
+        self._other_colours = other_colours(operators_in(routes))
+        self._all_routes = self._routes + self._other_routes
+        for w in self.other_legend.winfo_children():
+            w.destroy()
+        for op, col in self._other_colours.items():
+            tk.Frame(self.other_legend, background=col, width=12, height=12).pack(side="left", padx=(8, 2))
+            ttk.Label(self.other_legend, text=op, style="Small.TLabel").pack(side="left")
+        if self._other_colours:
+            self.other_legend.pack(side="left")
+        else:
+            self.other_legend.pack_forget()
+        if error:
+            first = (error.splitlines() or ["Failed"])[0]
+            self.status.configure(text="Other operators' files: " + first)
+            messagebox.showwarning(TITLE, error, parent=self)
+        elif routes and self.view is None:
+            from rstools.naming import plural
+            self.status.configure(text=f"{plural(len(routes), 'other operator train')} read for "
+                                       f"{self.day_var.get()}.")
+        if self.view is not None:
+            self._draw_units()
+
     # ------------------------------------------------------------------ trains between stations
     def _route_only(self) -> bool:
         """Two versions of a train compared from the Live View's own files (prints, VPTs, timetables): no XML."""
@@ -1523,34 +1634,43 @@ class TrackMapWindow(tk.Toplevel):
             return []
         from .follow import runs
         moving = self.show_vars["moving"].get()
+        theirs = self.show_vars["otherops"].get()
+        others = [r for r in self._page_trains() if (theirs if r.operator else moving)] if moving or theirs else []
         return runs(self._compare, self._follow, self._route_only(), ghosts_drawn, moving,
                     self.show_vars["operators"].get(), self._locate,
                     lambda train: self._index_of(train) is not None, UNIT[0], PICKED,
-                    others=self._page_trains() if moving else ())
+                    others=others, op_colours=self._other_colours)
 
     def _page_trains(self) -> list:
         """The day's trains running over the page shown at the time shown: those with two or more timing points
         the page shows (worked out once a page), then only those on their way at this time, so a picture moves
         only the few trains that can be on it."""
         v = self.view
-        if v is None or v.night or not self._routes:
+        if v is None or v.night or not self._all_routes:
             return []
-        if self._page_routes is None or self._page_routes[0] is not v or self._page_routes[1] is not self._routes:
+        if (self._page_routes is None or self._page_routes[0] is not v
+                or self._page_routes[1] is not self._all_routes):
             places = self._view_places()
             mine: list = []
             if places is not None:
                 here: Dict[str, bool] = {}
-                for r in self._routes:
-                    n = 0
+                for r in self._all_routes:
+                    n, need = 0, 1 if r.operator else 2  # (another operator's: standing at its one place too)
                     for p in r.points:
                         if p.loc not in here:
                             here[p.loc] = places.where(p.loc, p.name) is not None
                         n += here[p.loc]
-                        if n >= 2:
+                        if n >= need:
                             mine.append(r)
                             break
-            self._page_routes = (v, self._routes, mine)
-        return [r for r in self._page_routes[2] if r.start <= self.t <= r.end]
+            self._page_routes = (v, self._all_routes, mine)
+        from .follow import OTHER_LINGER
+        out = []
+        for r in self._page_routes[2]:
+            pad = OTHER_LINGER if r.operator else 0
+            if r.start - pad <= self.t <= r.end + pad:
+                out.append(r)
+        return out
 
     def _keep_in_sight(self, runs: List[tuple]) -> bool:
         """While following: the map moved so the train stays in sight as it runs along the page. True when moved."""

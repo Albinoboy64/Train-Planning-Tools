@@ -124,3 +124,30 @@ def shades(op: Optional[str], default: Tuple[str, str]) -> Tuple[str, str]:
     r, g, b = (int(base[i:i + 2], 16) for i in (1, 3, 5))
     light = tuple(round(v + (255 - v) * 0.35) for v in (r, g, b))
     return base, "#%02X%02X%02X" % light
+
+
+# other operators' trains (from their own files): a colour each, none of GTR's own, the same for a code every time
+OTHER_COLOURS = ("#E07B00", "#0B7A8A", "#7A4E2D", "#5A6E00", "#6A3FB5", "#B8860B", "#00897B", "#A0522D")
+OTHER_GREY = "#8A8A8A"                              # every other operator, while operator colours are not shown
+
+
+def other_colour(code: str) -> str:
+    """The colour of another operator's trains, by its code ('XC', 'SE', a file name): the same on every PC and in
+    every run (a sum of the letters, not Python's hash, which changes between runs)."""
+    key = (code or "").strip().upper()
+    return OTHER_COLOURS[sum((i + 1) * ord(ch) for i, ch in enumerate(key)) % len(OTHER_COLOURS)]
+
+
+def other_colours(codes: Iterable[str]) -> Dict[str, str]:
+    """A colour for each of the operators loaded: other_colour, but two codes that would share one get the next
+    free colour (in the order given), while there are colours left."""
+    out: Dict[str, str] = {}
+    for code in codes:
+        want = other_colour(code)
+        if want in out.values():
+            free = [c for c in OTHER_COLOURS if c not in out.values()]
+            if free:
+                start = OTHER_COLOURS.index(want)
+                want = min(free, key=lambda c: (OTHER_COLOURS.index(c) - start) % len(OTHER_COLOURS))
+        out[code] = want
+    return out

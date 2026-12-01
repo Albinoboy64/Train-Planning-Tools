@@ -59,6 +59,7 @@ class Route:
     units: List[str] = field(default_factory=list)     # the diagrams working it, front first
     fleets: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)      # what the XML left out and how it was filled in
+    operator: str = ""                  # another operator's train (its code), from its own file; '' for GTR's own
 
     @property
     def headcode(self) -> str:
@@ -727,6 +728,36 @@ def route_of_train(train) -> Optional[Route]:
         return None
     r = from_print(train) if hasattr(train, "calls") else from_timetable(train) if hasattr(train, "events") else None
     return r if r is not None and r.points else None
+
+
+def from_plan_train(t, names: Dict[str, str], operator: str = "") -> Route:
+    """Another operator's train as the station book reads it (rstools.stationbook.Train, from an Attune XML, VPT,
+    CIF or F3 print) as a Route: its calls and passes with their working times (already run on past midnight),
+    platforms, and the VPT's line codes (`Train.lines`: the leg into call i, so the line call i - 1 leaves on).
+    No units: other operators' files carry no unit diagrams the track map can draw."""
+    from rstools.fsutil import clean_cell
+    calls = [(k, c) for k, c in enumerate(t.calls) if c.arr is not None or c.dep is not None]
+    lines = getattr(t, "lines", {}) or {}
+    pts: List[Point] = []
+    for i, (k, c) in enumerate(calls):
+        name = clean_cell(names.get(c.loc, "")) or clean_cell(c.loc)
+        line = clean_cell(lines.get(k + 1, ""))
+        pts.append(Point(clean_cell(c.loc), name, c.arr, c.dep, clean_cell(c.plat or ""),
+                         bool(c.stops) or i in (0, len(calls) - 1), bool(c.passenger), line, "", is_junction(name)))
+    if pts:                                         # it leaves its first point and arrives at its last
+        if pts[0].dep is not None:
+            pts[0].arr = None
+        if pts[-1].arr is not None:
+            pts[-1].dep = None
+    floor: Optional[int] = None                     # never backwards (a time the file gives out of order)
+    for p in pts:
+        if floor is not None:
+            p.arr = None if p.arr is None else max(p.arr, floor)
+            p.dep = None if p.dep is None else max(p.dep, floor)
+        if p.arr is not None and p.dep is not None and p.dep < p.arr:
+            p.dep = p.arr
+        floor = p.dep if p.dep is not None else p.arr
+    return Route(clean_cell(t.id), "", t.plan, set(t.days), pts, operator=clean_cell(operator))
 
 
 def compare_trains(a, b, names: Tuple[str, str] = ("Original", "Updated"), notes: Sequence[str] = ()) -> Comparison:

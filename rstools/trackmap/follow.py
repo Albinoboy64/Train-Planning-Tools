@@ -7,6 +7,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
 
+OTHER_LINGER = 300                  # seconds another operator's train is shown standing at its first and last points
+
 
 def shown_routes(follow, cmp) -> list:
     """The trains followed or compared (route.Route), the compared ones' two versions first."""
@@ -53,13 +55,16 @@ def lead(cmp, follow, xml: str, t: int):
 
 
 def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
-         locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str, others=()) -> List[tuple]:
+         locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str, others=(),
+         op_colours: Optional[Dict[str, str]] = None) -> List[tuple]:
     """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
     colour)]; style 'ghost' for the original version compared, else 'run'; 'other' for the rest of the day's
-    trains (`others`: those running over this page at the time shown) moving between stations. locate(route,
-    linger): where a train is on the page at the time shown (running.Running) or None; on_page(train): its units
-    are drawn at the place."""
-    from .operators import colour, route_operator
+    trains (`others`: those running over this page at the time shown) moving between stations. Another operator's
+    train (route.Route.operator set; it has no units drawn at the place) is drawn moving and while it stands at a
+    stop (and OTHER_LINGER seconds at its first and last: what forms it is not known), in its operator's colour
+    (`op_colours`, else grey). locate(route, linger): where a train is on the page at the time shown
+    (running.Running) or None; on_page(train): its units are drawn at the place."""
+    from .operators import OTHER_GREY, colour, route_operator
     out: List[tuple] = []
     if cmp is not None:
         for r, ghost, name in ((cmp.a, True, cmp.names[0]), (cmp.b, False, cmp.names[1])):
@@ -80,10 +85,18 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
             if run is not None:
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
                 out.append((run, "run", [r.headcode, where], picked))
-    if moving and cmp is None:                   # every other train on its way between stations on this page
+    if cmp is None:                              # every other train on its way between stations on this page
         lead = follow.train if follow is not None else ""
         for r in others:
-            if r.train == lead or on_page(r.train):
+            if getattr(r, "operator", ""):       # another operator's train: moving, or standing at a stop
+                run = locate(r, OTHER_LINGER)
+                if run is None:
+                    continue
+                col = (op_colours or {}).get(r.operator, OTHER_GREY) if ops else OTHER_GREY
+                where = f"to {run.to}" if run.moving else f"at {run.frm}"
+                out.append((run, "other", [f"{r.operator} {r.headcode}", where], col))
+                continue
+            if not moving or r.train == lead or on_page(r.train):
                 continue
             run = locate(r, 0)
             if run is None or not run.moving:
