@@ -291,3 +291,26 @@ def test_bedford_north_sidings_are_found_on_the_next_page_by_their_own_label(tmp
     picks = choose_pages({"EM": [station, north]}, "Bedford", keys, names, ["BEDFDM", "BEDFDNS"], {})
     found = {c.page.index: c.found for c in picks}
     assert found.get(32) == frozenset({("BEDFDNS", "")})
+
+
+def test_a_depots_names_row_puts_its_badge_at_the_label_the_row_gives(tmp_path, monkeypatch):
+    """Three Bridges Tilgate Sidings is a depot-like place (units counted, not drawn road by road); its badge was
+    put by 'Three Bridges Depot' (another place) - now by the label its Map names row gives, TILGATE SIDINGS."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.scene import match_roads
+    lines = [Track("running", [(0.0, 200.0 + 20 * i), (800.0, 200.0 + 20 * i)]) for i in range(3)]
+    page = MapPage(25, 842, 595, "Sussex 19", lines, [Label("THREE BRIDGES", 300, 100, 9),
+                                                      Label("Three Bridges Depot", 632, 308, 6),
+                                                      Label("TILGATE SIDINGS", 648, 374, 4.5)])
+    roads = match_roads(page, [("THBDTGS", "S3")], {"THBDTGS": "Three BridgesTilgate Sdgs"}, "Three Bridges",
+                        tiplocs=["THBDGS"], depots={"THBDTGS": ""})    # (its own name, run together)
+    assert roads[("THBDTGS", "S3")].depot and roads[("THBDTGS", "S3")].pts[0] == (648, 374)
+
+
+def test_st_albans_centre_sidings_and_letchworths_emu_sidings_have_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    assert map_label("STALBCS", "St. Albans Centre Sidings") == "Centre Siding"
+    assert map_label("LTCEMUS", "Letchworth C.S.D") == "EMU Sidings"

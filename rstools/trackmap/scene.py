@@ -648,7 +648,9 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             continue                                # picked by hand: placed first, below
         if key[0] in depots:
             group = depots[key[0]] or name
-            spot = depot_label(page.labels, group, place, anchor)
+            alias = map_label(key[0], name, key[1])    # (the Map names list's label for it first: 'Letchworth C.S.D'
+            spot = (_alias_label(alias, page.labels, anchor) if alias else None) or \
+                depot_label(page.labels, group, place, anchor)                  # is the 'Letchworth EMU Sidings')
             where = (spot.x, spot.y) if spot is not None else page.codes.get(key[0]) or anchor
             if where is not None:
                 out[key] = Road(key, group, [where], depot=True)
