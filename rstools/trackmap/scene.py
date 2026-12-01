@@ -466,6 +466,7 @@ def label_line(text: str) -> Line:
     """The line a label names: ('Up', 'Fast') for 'UP BRIGHTON FAST', ('Down', 'Main') for 'DN MAIN'; ('', '')
     for anything else (a siding, 'UP SIDINGS', a station)."""
     t = " ".join((text or "").upper().replace(".", " ").split())
+    t = re.sub(r"^\d{1,4}[A-Z]? (?=[A-Z]{2})", "", t)   # a points number run into it ('835 UP CHATHAM SLOW', Kent 5)
     m = _LINE_LABEL.match(t)
     if not m or len(t) > 40 or re.search(r"\b(?:SIDINGS?|SDGS?|YARD|DEPOT|SHED|PLATFORM \d+)\b", t):
         return "", ""

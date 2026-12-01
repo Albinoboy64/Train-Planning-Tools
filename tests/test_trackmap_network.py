@@ -601,3 +601,60 @@ def test_a_line_starting_just_beside_one_that_turns_off_carries_it_on():
     g = TrackGraph(MapPage(28, 842, 595, "Sussex 22", [main, on], []))
     assert g._run((100.0, 361.9), (600.0, 361.2), 2000.0)
     assert not g._run((600.0, 361.2), (600.0, 191.0), 2000.0)
+
+
+def test_a_stroked_line_of_several_parts_is_not_joined_across_the_gap():
+    """EM page 13 draws the Up and Down Slow as one path of two parts: they were read as one line running back
+    across the strip from the end of one to the start of the next. Parts nearer than PART_GAP (a line drawn in
+    dashes, the Wessex book's sidings) stay one line."""
+    from rstools.trackmap.pdfmap import _parts
+    pts = [(42.0, 167.0), (800.0, 167.0), (42.0, 195.0), (800.0, 195.0)]
+    assert _parts(pts, [0, 2]) == [[(42.0, 167.0), (800.0, 167.0)], [(42.0, 195.0), (800.0, 195.0)]]
+    dashes = [(0.0, 0.0), (5.0, 0.0), (8.0, 0.0), (13.0, 0.0)]
+    assert _parts(dashes, [0, 2]) == [dashes]
+
+
+def _strip_page(extra=()):
+    """Two strips with mileage ticks ('01m' over '20ch'): the top one's last tick is the next one's first."""
+    labels = []
+    for y, ticks in ((33.0, ("0m", "1m", "1m")), (288.0, ("1m", "1m", "2m"))):
+        for x, (m, ch) in zip((41.0, 420.0, 799.0), zip(ticks, ("40ch", "0ch", "20ch") if y < 100
+                                                          else ("20ch", "60ch", "40ch"))):
+            labels += [Label(f"0{m}", x, y, 4.4), Label(ch, x + 1, y + 7, 4.4)]
+    tracks = [Track("running", [(42.0, y), (800.0, y)]) for y in (136.0, 164.0, 408.0, 436.0)]
+    tracks.append(Track("running", [(42.0, 268.0), (800.0, 268.0)]))       # the lower strip's axis, in blue
+    return MapPage(60, 842, 595, "", tracks + list(extra), labels)
+
+
+def test_strips_carry_on_where_one_strips_last_mileage_is_the_nexts_first():
+    """EM page 61: Blackfriars to Farringdon on the top strip carries on to St Pancras on the next with no
+    connector letter; both are marked 01m 20ch. The blue rule the lower strip's ticks hang from is no track."""
+    from rstools.trackmap.running import TrackGraph, _axes
+    page = _strip_page()
+    assert [(a[0][2], a[-1][2]) for a in _axes(page)] == [("0m 40ch", "1m 20ch"), ("1m 20ch", "2m 40ch")]
+    g = TrackGraph(page)
+    assert _pairs(g) == {((42, 408), (800, 136)), ((42, 436), (800, 164))}
+    assert not any(abs(n[1] - 268.0) < 1 for n in g.nodes)
+
+
+def test_a_short_piece_drawn_over_a_lines_end_does_not_carry_it_on():
+    """EM page 157 draws each track circuit as a short piece over the line: one over the line's last stretch left
+    the line with no end, so its strip was not carried on."""
+    from rstools.trackmap.running import TrackGraph
+    over = [Track("running", [(736.0, 136.0), (800.0, 136.0)]), Track("running", [(746.0, 164.0), (800.0, 164.0)])]
+    assert _pairs(TrackGraph(_strip_page(over))) == {((42, 408), (800, 136)), ((42, 436), (800, 164))}
+
+
+def test_signal_and_line_codes_are_not_station_names():
+    """Blackfriars' 'Platform 2' (EM page 61) was taken for another station's platform: the signal labels 'TVS1068
+    TVS1066' beside it counted as a station's name written as large."""
+    from rstools.trackmap.running import _elsewhere
+    labels = [Label("Blackfriars Station", 87, 20, 4.4), Label("Platform 2", 87, 130, 4.4),
+              Label("TVS1068 TVS1066", 86, 142, 4.4), Label("HHH : FTL", 193, 41, 4.4)]
+    assert not _elsewhere(labels, (87, 20), labels[1])
+
+
+def test_a_points_number_run_into_a_lines_name_is_read_past():
+    from rstools.trackmap.scene import label_line
+    assert label_line("835 UP CHATHAM SLOW") == ("Up", "Slow")
+    assert label_line("1 UP SIDINGS") == ("", "")

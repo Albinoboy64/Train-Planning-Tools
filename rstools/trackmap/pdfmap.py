@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 18                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 19                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -55,7 +55,8 @@ FORMAT = 18                          # how kept maps are read: older ones are re
                                      # drawn in short band pieces joined on to their lines; 15: a long
                                      # level band carrying on a line (West Croydon's Up Wallington); 16:
                                      # tunnels between band-drawn lines (Clayton, Dover); 17: curves in
-                                     # the Wessex book's blue (0, 0, 255) pieces; 18: and grey (153))
+                                     # the Wessex book's blue (0, 0, 255) pieces; 18: and grey (153);
+                                     # 19: a stroked path of several parts read as a line each)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -567,80 +568,87 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue
                 curve = []
                 pts.append((round(sx, 2), round(sy, 2)))
-            length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-            if fine and length < FINE_SIDING:
-                kind, hued, dotted = "points", True, False      # a short dotted tick: red as before
-            if dotted:
-                if fine:
-                    fine_dots.append(pts)
-                elif length >= MIN_TRACK:
-                    dots.append(pts)
-                continue
-            if ruled:
-                if length >= MIN_TRACK:
-                    thin_blacks.append(pts)
-                continue
-            if boxed:
-                if _grey_box(fill, pts):
-                    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-                    greys.append((min(xs), min(ys), max(xs), max(ys)))
-                continue
-            if plain and fill is not None and max(fill) < 70 and len(starts) >= DASH_BARS:
-                line = _dash_bars([pts[a:b] for a, b in zip(starts, starts[1:] + [len(pts)])])
-                if line is not None:           # a dotted siding drawn as one shape of small black dots (the
-                    bars.append(line)          # WCML book: Bedford's Jowett Sidings)
-                    continue
-            if plain:
-                band = _band(fill, pts)
-                bit = _band_piece(fill, pts) if band is None else None    # (on a page of lines drawn as
-                if bit is not None:            # bands: a short piece of a curved band - Portsmouth Harbour's
-                    band_bits.append({"kind": "running", "pts": bit})   # platform 5 curving on to its main line)
-                    continue
-                if band is None and _grey_box(fill, pts):
-                    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-                    greys.append((min(xs), min(ys), max(xs), max(ys)))
-                if band == "block":
-                    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-                    blocks.append((min(xs), min(ys), max(xs), max(ys)))
-                elif band and band[0] == "grey":
-                    grey_bands.append({"kind": "running", "pts": band[1]})
-                elif band:
-                    bands.append({"kind": band[0], "pts": band[1]})
-                continue
-            if not kind:
-                dashed = R.FPDFPageObj_GetDashCount(raw) > 0
-                if stroke and max(stroke) < 70 and lw.value >= 1.8 and not dashed and length >= MIN_TRACK:
-                    blacks.append(pts)         # thick black: decided once the page's style is known
-                    continue
-                kind = _thick_kind(stroke, lw.value, length, dashed, R.FPDFPageObj_GetDashCount(raw) >= 4)
-                if kind == "running" and thin_page and lw.value >= ROUTE_BAND:
-                    continue                   # a wide translucent band marking a route over the thin lines
-                if kind == "pale":
-                    (yellow if _strong_yellow(stroke) else pale).append(pts)   # drawn over the real lines: kept
-                    continue                   # only on a page where nothing else is (a yellow line alone: below)
-                if kind == "grey":
-                    kind = None if _upright(pts) or math.dist(pts[0], pts[-1]) < 0.5 else "siding"
-                if not kind:
-                    continue
-            elif not hued and (lw.value < 1.8 or not stroke):
-                thin += 1
-            if fill and not stroke:
-                pts = _spine(pts)              # a band drawn filled: its edge is the line
+            if starts and starts[0] != 0:
+                starts.insert(0, 0)
+            whole = pts
+            split = bool(stroke) and not fill and not dotted and len(starts) > 1 and kind not in ("platform", "points")
+            parts = _parts(whole, starts) if split else [whole]                  # a stroked line of several parts:
+            for part_no, pts in enumerate(parts):   # each its own line (EM page 13's Up and Down Slow drawn as
+                #                                    one path: not joined across from one's end to the next's start)
                 length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-            w, h = _bounds(pts) if pts else (0, 0)
-            if len(pts) < 2 or length < MIN_TRACK:
-                if kind == "running" and len(pts) >= 2 and 2.0 <= length:
-                    dashes.append(pts)         # (one dash of a tunnel, or a symbol: used only between two lines)
-                if kind == "running" and fill and not stroke and length >= 1.0:
-                    pieces.append({"kind": kind, "pts": pts})      # one piece of a curved line: joined on below
-                continue                       # signal heads, arrows, buffer stops
-            if kind in ("siding", "running") and min(w, h) > 6 and math.dist(pts[0], pts[-1]) < 0.5:
-                continue                       # a closed shape: a symbol or a box, not a road
-            if same.has(kind, pts):
-                continue                       # the same track drawn twice (its outline and its band)
-            if hued and kind == "platform" and thin_book and thin < 20 and min(w, h) > FRAME:
-                continue                       # a purple frame round a strip of the page (Kent 52), not a platform
-            (shaded if hued else tracks).append({"kind": kind, "pts": pts})
+                if fine and length < FINE_SIDING:
+                    kind, hued, dotted = "points", True, False      # a short dotted tick: red as before
+                if dotted:
+                    if fine:
+                        fine_dots.append(pts)
+                    elif length >= MIN_TRACK:
+                        dots.append(pts)
+                    continue
+                if ruled:
+                    if length >= MIN_TRACK:
+                        thin_blacks.append(pts)
+                    continue
+                if boxed:
+                    if _grey_box(fill, pts):
+                        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                        greys.append((min(xs), min(ys), max(xs), max(ys)))
+                    continue
+                if plain and fill is not None and max(fill) < 70 and len(starts) >= DASH_BARS:
+                    line = _dash_bars([pts[a:b] for a, b in zip(starts, starts[1:] + [len(pts)])])
+                    if line is not None:           # a dotted siding drawn as one shape of small black dots (the
+                        bars.append(line)          # WCML book: Bedford's Jowett Sidings)
+                        continue
+                if plain:
+                    band = _band(fill, pts)
+                    bit = _band_piece(fill, pts) if band is None else None    # (on a page of lines drawn as
+                    if bit is not None:            # bands: a short piece of a curved band - Portsmouth Harbour's
+                        band_bits.append({"kind": "running", "pts": bit})   # platform 5 curving on to its main line)
+                        continue
+                    if band is None and _grey_box(fill, pts):
+                        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                        greys.append((min(xs), min(ys), max(xs), max(ys)))
+                    if band == "block":
+                        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                        blocks.append((min(xs), min(ys), max(xs), max(ys)))
+                    elif band and band[0] == "grey":
+                        grey_bands.append({"kind": "running", "pts": band[1]})
+                    elif band:
+                        bands.append({"kind": band[0], "pts": band[1]})
+                    continue
+                if not kind:
+                    dashed = R.FPDFPageObj_GetDashCount(raw) > 0
+                    if stroke and max(stroke) < 70 and lw.value >= 1.8 and not dashed and length >= MIN_TRACK:
+                        blacks.append(pts)         # thick black: decided once the page's style is known
+                        continue
+                    kind = _thick_kind(stroke, lw.value, length, dashed, R.FPDFPageObj_GetDashCount(raw) >= 4)
+                    if kind == "running" and thin_page and lw.value >= ROUTE_BAND:
+                        continue                   # a wide translucent band marking a route over the thin lines
+                    if kind == "pale":
+                        (yellow if _strong_yellow(stroke) else pale).append(pts)   # drawn over the real lines: kept
+                        continue                   # only on a page where nothing else is (a yellow line alone: below)
+                    if kind == "grey":
+                        kind = None if _upright(pts) or math.dist(pts[0], pts[-1]) < 0.5 else "siding"
+                    if not kind:
+                        continue
+                elif not hued and (lw.value < 1.8 or not stroke) and part_no == 0:
+                    thin += 1               # (once a path)
+                if fill and not stroke:
+                    pts = _spine(pts)              # a band drawn filled: its edge is the line
+                    length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+                w, h = _bounds(pts) if pts else (0, 0)
+                if len(pts) < 2 or length < MIN_TRACK:
+                    if kind == "running" and len(pts) >= 2 and 2.0 <= length:
+                        dashes.append(pts)         # (one dash of a tunnel, or a symbol: used only between two lines)
+                    if kind == "running" and fill and not stroke and length >= 1.0:
+                        pieces.append({"kind": kind, "pts": pts})      # one piece of a curved line: joined on below
+                    continue                       # signal heads, arrows, buffer stops
+                if kind in ("siding", "running") and min(w, h) > 6 and math.dist(pts[0], pts[-1]) < 0.5:
+                    continue                       # a closed shape: a symbol or a box, not a road
+                if same.has(kind, pts):
+                    continue                       # the same track drawn twice (its outline and its band)
+                if hued and kind == "platform" and thin_book and thin < 20 and min(w, h) > FRAME:
+                    continue                       # a purple frame round a strip of the page (Kent 52), not a platform
+                (shaded if hued else tracks).append({"kind": kind, "pts": pts})
         # Pages drawn in thin lines of KINDS' colours (the Sussex and Kent books): other shades of track colour are
         # track, and thick black lines are running lines (short ones crossovers or mileage posts: tidy_tracks keeps
         # only those joining the track). In the strip-diagram books, long thick black lines frame the strips.
@@ -1966,6 +1974,25 @@ _GENERIC = {"bridge", "road", "street", "junction", "park", "central", "station"
 
 
 _INITIALS = re.compile(r"\b(?:[A-Za-z]\.)+[A-Za-z]\b\.?")    # 'R.S.M.D', 'C.S.' (each letter, a dot)
+
+
+PART_GAP = 12.0                     # a stroked line's parts this near each other are one line drawn in dashes
+
+
+def _parts(pts: List[Point], starts: Sequence[int]) -> List[List[Point]]:
+    """A stroked line's parts (sub-paths), each its own line where it starts more than PART_GAP from where the last
+    one ended: the PDF moves the pen between them, so nothing is drawn across (EM page 13's Up and Down Slow, one
+    path). Nearer, they are one line drawn in dashes (the Wessex book's sidings)."""
+    out: List[List[Point]] = []
+    for s, e in zip(starts, list(starts[1:]) + [len(pts)]):
+        part = pts[s:e]
+        if not part:
+            continue
+        if out and math.dist(out[-1][-1], part[0]) <= PART_GAP:
+            out[-1] = out[-1] + (part[1:] if out[-1][-1] == part[0] else part)
+        else:
+            out.append(part)
+    return out
 
 
 def place_variants(name: str) -> List[str]:

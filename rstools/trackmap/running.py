@@ -110,9 +110,10 @@ class TrackGraph:
     (a set of points or a junction), for the way along the tracks from one place to another."""
 
     def __init__(self, page: MapPage):
+        axes = _axis_heights(page)
         kept = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
                                             if t.kind in _LINES) if len(pts) >= 2 and _length(pts) >= 3
-                and not (t.kind == "running" and _box(pts))]
+                and not (t.kind == "running" and (_box(pts) or _axis(pts, axes)))]
         lines = [pts for _k, pts in kept]
         self.kinds = [k for k, _p in kept]
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
@@ -178,7 +179,18 @@ class TrackGraph:
         self.jumps: Dict[int, Tuple[int, Tuple[float, float]]] = {}   # node -> (its pair, the way in from there)
         heads = {li for li, pts in enumerate(lines) if self.kinds[li] == "points" and _arrowhead(pts)}
         arrows = {n for k, ij in enumerate(self.edges) if self.edge_line[k] in heads for n in ij}   # their nodes
-        for end_a, end_b in _connectors(page, self.nodes, self.adj, line_ends, arrows, ways):
+        named: Dict[int, Line] = {}                 # each line end's line, as the page names it
+        for tip, nbrs in enumerate(self.adj):
+            if len(nbrs) == 1 or tip in line_ends:
+                for nb, _w in nbrs:
+                    edge = self._pair.get((tip, nb))
+                    if edge is not None and self.edge_line[edge] in self.names:
+                        named[tip] = self.names[self.edge_line[edge]]
+                        break
+        pairs = _connectors(page, self.nodes, self.adj, line_ends, arrows, ways)
+        taken = {n for ab in pairs for n in ab}
+        pairs += _mileage_strips(page, self.nodes, self.adj, [i for i in line_ends if i not in taken], ways, named)
+        for end_a, end_b in pairs:
             for here, there in ((end_a, end_b), (end_b, end_a)):
                 (px, py), (qx, qy) = self.nodes[there], _inward(self.nodes, self.adj, there, ways)
                 size = math.hypot(qx - px, qy - py) or 1.0
@@ -761,6 +773,89 @@ def _inward(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], 
     return nodes[max(adj[i], key=lambda mw: mw[1])[0]]
 
 
+_MILES = re.compile(r"^(\d{1,3})m$")
+_CHAINS = re.compile(r"^(\d{1,2})ch$")
+TICK_UNDER = 10.0                   # a strip's mileage tick: 'NNm' with 'NNch' this little below it, about level
+AXIS_TICKS = 3                      # ... and a strip's axis has at least this many of them, level
+AXIS_ABOVE = 25.0                   # ... a level line this little above its ticks is the axis, not a track
+STRIP_EDGE = 15.0                   # a strip's line ends this near its first or last tick's side carry on
+
+
+def _ticks(page: MapPage) -> List[Tuple[float, float, str]]:
+    """The mileage ticks of a strip book's page ('01m' over '20ch'): (x, y of the 'NNm', its mileage)."""
+    chains = [(lb.x, lb.y, m.group(1)) for lb in page.labels for m in [_CHAINS.match(lb.text.strip())] if m]
+    out = []
+    for lb in page.labels:
+        m = _MILES.match(lb.text.strip())
+        if m:
+            under = [c for c in chains if abs(c[0] - lb.x) <= 4.0 and 0.0 < c[1] - lb.y <= TICK_UNDER]
+            if under:
+                out.append((lb.x, lb.y, f"{int(m.group(1))}m {int(under[0][2])}ch"))
+    return out
+
+
+def _axes(page: MapPage) -> List[List[Tuple[float, float, str]]]:
+    """The page's strips, top first, as the ticks of each strip's mileage axis (level, AXIS_TICKS or more)."""
+    rows: List[List[Tuple[float, float, str]]] = []
+    for t in sorted(_ticks(page), key=lambda t: t[1]):
+        if rows and abs(rows[-1][0][1] - t[1]) <= 3.0:
+            rows[-1].append(t)
+        else:
+            rows.append([t])
+    return [sorted(r) for r in rows if len(r) >= AXIS_TICKS]
+
+
+def _axis_heights(page: MapPage) -> List[Tuple[float, float, float]]:
+    """(y of the ticks, the first tick's x, the last's) for each strip's axis."""
+    return [(r[0][1], r[0][0], r[-1][0]) for r in _axes(page)]
+
+
+def _axis(pts: Sequence[Point], axes: Sequence[Tuple[float, float, float]]) -> bool:
+    """A level line drawn just above a strip's mileage ticks, from about its first tick to its last: the strip's
+    axis drawn in a track's colour (the EM book's blue and orange rules between strips), not a track."""
+    if not axes:
+        return False
+    ys = [p[1] for p in pts]
+    xs = [p[0] for p in pts]
+    if max(ys) - min(ys) > 1.0:
+        return False
+    return any(0.0 < y - ys[0] <= AXIS_ABOVE and min(xs) <= x0 + STRIP_EDGE and max(xs) >= x1 - STRIP_EDGE
+               for y, x0, x1 in axes)
+
+
+def _mileage_strips(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]],
+                    line_ends: Sequence[int], ways: Optional[Mapping[int, Point]] = None,
+                    named: Optional[Mapping[int, Line]] = None) -> List[Tuple[int, int]]:
+    """A strip book's page whose strips carry on with no connector letter (EM page 61: the top strip ends at 01m
+    20ch, the next starts there): where one strip's last mileage tick is the next one's first, the line ends at the
+    first's right side carry on, in order down the page, at the next's left side - when there are as many; else
+    each named line on to the line named the same (EM page 13: the Fasts and Slows carry on, the Hendon lines
+    start there)."""
+    axes = _axes(page)
+    loose = list(dict.fromkeys([i for i, a in enumerate(adj) if len(a) == 1] + [i for i in line_ends if adj[i]]))
+    out: List[Tuple[int, int]] = []
+    for k, (top, low) in enumerate(zip(axes, axes[1:])):
+        if top[-1][2] != low[0][2]:
+            continue
+        below = axes[k + 2][0][1] if k + 2 < len(axes) else math.inf
+        ends_a = sorted((nodes[i][1], i) for i in loose
+                        if top[0][1] < nodes[i][1] < low[0][1] and abs(nodes[i][0] - top[-1][0]) <= STRIP_EDGE
+                        and _inward(nodes, adj, i, ways)[0] < nodes[i][0])
+        ends_b = sorted((nodes[i][1], i) for i in loose
+                        if low[0][1] < nodes[i][1] < below and abs(nodes[i][0] - low[0][0]) <= STRIP_EDGE
+                        and _inward(nodes, adj, i, ways)[0] > nodes[i][0])
+        if ends_a and len(ends_a) == len(ends_b):
+            out += [(a, b) for (_ya, a), (_yb, b) in zip(ends_a, ends_b)]
+        elif named:
+            by_a = Counter(named[i] for _y, i in ends_a if i in named)
+            by_b = Counter(named[i] for _y, i in ends_b if i in named)
+            for line in by_a:
+                if by_a[line] == 1 and by_b.get(line) == 1:
+                    out.append((next(i for _y, i in ends_a if named.get(i) == line),
+                                next(i for _y, i in ends_b if named.get(i) == line)))
+    return out
+
+
 CONNECT_FURTHER = 1.3               # ... the extra ends at one letter left out when this many times as far as the rest
 
 
@@ -850,6 +945,7 @@ def _line_names(page: MapPage, lines: Sequence[Sequence[Point]], kinds: Sequence
     'DOWN BRIGHTON SLOW', 'DN MAIN'): the running line nearest each such label (within LINE_REACH), and the running
     lines carrying straight on from it at either end, up to a line named otherwise."""
     names: Dict[int, Line] = {}
+    nearest: Dict[int, float] = {}
     for lb in page.labels:
         got = label_line(lb.text)
         if not (got[0] or got[1]):
@@ -862,8 +958,9 @@ def _line_names(page: MapPage, lines: Sequence[Sequence[Point]], kinds: Sequence
                 d = _proj(a, b, (lb.x, lb.y))[0]
                 if d <= LINE_REACH and (best is None or d < best[0]):
                     best = (d, li)
-        if best is not None:
-            names.setdefault(best[1], got)
+        if best is not None and best[0] < nearest.get(best[1], math.inf):
+            names[best[1]] = got                    # (a line by the label nearest it: Kent 5's Down Chatham Slow,
+            nearest[best[1]] = best[0]              # not a Down Loop's label further off)
     ends: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
     for li, pts in enumerate(lines):
         if kinds[li] == "running":
@@ -1277,9 +1374,11 @@ class Places:
 
 
 def _big_names(labels: Sequence, named) -> List:
-    """The station names written as large as `named` (uppercase, 4 letters or more), apart from it."""
+    """The station names written as large as `named` (uppercase, a word of 4 letters or more, no digits: not the
+    signals 'TVS1068 TVS1066' or the line codes 'HHH : FTL' beside Blackfriars' platforms on EM page 61), apart
+    from it."""
     return [o for o in labels if o is not named and o.size >= 0.9 * named.size and o.text.isupper()
-            and sum(c.isalpha() for c in o.text) >= 4]
+            and not any(c.isdigit() for c in o.text) and any(len(w) >= 4 and w.isalpha() for w in o.text.split())]
 
 
 def _not_claimed(labels: Sequence, here: Point, lb, key: Tuple[str, str]):
@@ -1484,9 +1583,13 @@ def _line_ends(page: MapPage, g: TrackGraph, ways: Optional[Dict[int, Point]] = 
 
 
 def _carries_on(e: Point, inner: Point, pts: Sequence[Point]) -> bool:
-    """A line (pts) passes within JOIN of a line's end e (the line running in from `inner`), not square across it."""
+    """A line (pts) passes within JOIN of a line's end e (the line running in from `inner`), not square across it,
+    and reaches on past it (a short piece drawn over the line's last stretch, EM page 157's track circuits, ends
+    where it ends: it carries nothing on)."""
     hx, hy = e[0] - inner[0], e[1] - inner[1]
     h = math.hypot(hx, hy) or 1.0
+    if max((q[0] - e[0]) * hx + (q[1] - e[1]) * hy for q in pts) <= JOIN * h:
+        return False
     for a, b in zip(pts, pts[1:]):
         if _proj(a, b, e)[0] <= JOIN:
             sx, sy = b[0] - a[0], b[1] - a[1]
