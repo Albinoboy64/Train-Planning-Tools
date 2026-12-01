@@ -205,6 +205,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.45** - Track map: more sidings found by their other names
+* **Track map view - siding names**: from a table of verified siding names, the ones the maps write are now found: Horsham Thameslink Sidings are the map's HORSHAM FIELD SIDINGS, Letchworth A/D Line roads 1 and 2 are the Letchworth Arrival / Departure Road, Reigate's road DPL (Down Passenger Loop) is platform 2, and Gillingham platform 3 is found (the map's *Gillingham (Carriage Servicing Depot)* had been taken for the station). In *Settings > Track map names*, a row can now name one road of a location (*REIGATE DPL*), and given a platform (*Plat 2*) that road is drawn on it. On the real files: 209 of 225 roads for the May 27 SNGX XML, 345 of 381 for the Week 37 XML.
+
 **3.42.44** - Track map: the track joined up, so trains follow the lines
 * **Track map view - trains follow the drawn track more often**: crossovers drawn in two curved halves, or ending just beside the lines they join, and tunnels drawn as dashes between their portals are now read as joining the lines, so trains between stations run along the track there instead of straight across. A signalling panel's name written on another station's page (*Three Bridges "T" Panel 6*, *Dorking "CBK"*) is no longer taken for that station, which had put trains on the wrong page. Kept maps are offered for reading again (or use *Regenerate maps...*).
 * **Track map view - VPT running lines**: where a line is drawn twice over (a coloured band with the line on it), the line's name is now found, so a train from a VPT keeps to the line its line code books it on. Checked with a real VPT on the Sussex and Kent maps: 358 of 3,322 train legs now take the booked line, and the distance run on a line named otherwise fell by 21%.
@@ -251,14 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Berthing charts with other operators**: another operator's Attune XML is now read once instead of twice.
 * **Inside the app**: what the track map shows while following or comparing a train is decided outside the window code; every window is type-checked; and the parts of the app that read files, compare and write outputs never load the window code (a test keeps it so). Nothing you see changes.
 * **The code audit is finished**: its notes file has been removed. What it left open is listed under *Known issues* below.
-
-**3.42.35** - User guide in the app; faster and tidier inside
-* **User guide in the app**: *Help > User guide* (or **F1**) opens the guide at the tab you are on, with every section listed and a *Find* box. The README now keeps the setup, the command line and the version history.
-* **Faster**: reading a track diagram book, checking a timetable with many base trains, adding other operators' trains and following units through the week without next-day workings all do less work. Resizing the track map redraws it once, and the list beside it no longer jumps back to the top while it plays. The map's clock shows *01:10 +1* once it runs past midnight.
-* **Batches**: comparing two folders of CWNs now moves the progress bar while each pair is compared, and **Stop** works straight away (the pairs already compared are kept).
-* **Fixes**: a cancelled train put back in a comparison keeps its times shown as times; data validations and conditional formats move with their rows when rows are added; a workbook with an unusual file extension can be opened; the Wessex track diagram book's pages are named (*Wessex 73*) instead of *Page 74*; a train whose public time is just before midnight (23:59) but works just after it is no longer put a day later in station books and timetable checks.
-* **Stats Pack**: the window and the command line make each report the same way. Ticking only days the TRENT print does not have, or choosing operators and fleets with no diagrams, now says so instead of giving an empty pack. TRENT layouts other than VehicleLayout29 are still refused by name (they were never used).
-* The app keeps less in memory when large XMLs have been read, and the code behind the Stock Tools tab and Live View is split into smaller parts (no change to what you see).
 
 ## Command line (optional)
 

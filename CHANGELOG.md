@@ -2,6 +2,14 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.35** - User guide in the app; faster and tidier inside
+* **User guide in the app**: *Help > User guide* (or **F1**) opens the guide at the tab you are on, with every section listed and a *Find* box. The README now keeps the setup, the command line and the version history.
+* **Faster**: reading a track diagram book, checking a timetable with many base trains, adding other operators' trains and following units through the week without next-day workings all do less work. Resizing the track map redraws it once, and the list beside it no longer jumps back to the top while it plays. The map's clock shows *01:10 +1* once it runs past midnight.
+* **Batches**: comparing two folders of CWNs now moves the progress bar while each pair is compared, and **Stop** works straight away (the pairs already compared are kept).
+* **Fixes**: a cancelled train put back in a comparison keeps its times shown as times; data validations and conditional formats move with their rows when rows are added; a workbook with an unusual file extension can be opened; the Wessex track diagram book's pages are named (*Wessex 73*) instead of *Page 74*; a train whose public time is just before midnight (23:59) but works just after it is no longer put a day later in station books and timetable checks.
+* **Stats Pack**: the window and the command line make each report the same way. Ticking only days the TRENT print does not have, or choosing operators and fleets with no diagrams, now says so instead of giving an empty pack. TRENT layouts other than VehicleLayout29 are still refused by name (they were never used).
+* The app keeps less in memory when large XMLs have been read, and the code behind the Stock Tools tab and Live View is split into smaller parts (no change to what you see).
+
 **3.42.34** - Tidier code, a few small fixes
 * **The same rules everywhere**: day codes, times, settings lists and output names are now each read or made in one place, so the tools cannot drift apart. Nothing you see changes, apart from the fixes below.
 * **Track map colours from the fleet data**: *Settings > Fleet data* has a new *GTR Brand* column (Southern, Gatwick Express, Thameslink or Great Northern), filled in for every unit type already in the list. A new unit type's colour on the track map and route pane can now be set there, without a new version of the app.
