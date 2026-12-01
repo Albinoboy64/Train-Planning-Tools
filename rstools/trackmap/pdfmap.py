@@ -16,7 +16,7 @@ import threading
 from collections import Counter, OrderedDict
 from functools import cached_property
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 Point = Tuple[float, float]
 
@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 19                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 20                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -56,7 +56,9 @@ FORMAT = 19                          # how kept maps are read: older ones are re
                                      # level band carrying on a line (West Croydon's Up Wallington); 16:
                                      # tunnels between band-drawn lines (Clayton, Dover); 17: curves in
                                      # the Wessex book's blue (0, 0, 255) pieces; 18: and grey (153);
-                                     # 19: a stroked path of several parts read as a line each)
+                                     # 19: a stroked path of several parts read as a line each;
+                                     # 20: each book read as its drawing family, by that family's
+                                     # style rules only: FAMILY_RULES)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -486,11 +488,14 @@ def _page_point(rotation: int, w0: float, h0: float):
     return lambda x, y: (x, h0 - y)
 
 
-def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = False) -> dict:
+def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = False,
+                     allow: Optional[FrozenSet[str]] = None) -> dict:
     """One page's layout as plain data (runs in a helper process). `pdf`: the PDF already open (left open).
     `thin_book`: the book draws its pages in thin lines (the Sussex and Kent books, _thin_style), so a page with few
-    lines in KINDS' colours is read as its other pages are. The result carries THIN (the page itself is drawn so) and
-    SHADED (it has lines in other shades left out that thin_book would keep), which _thin_style takes off."""
+    lines in KINDS' colours is read as its other pages are. `allow`: the style rules (STYLE_RULES) its book's drawing
+    family uses (None: all of them). The result carries THIN (the page itself is drawn so) and SHADED (it has lines
+    in other shades left out that thin_book would keep), which _thin_style takes off, and RULES: how many times each
+    style rule changed what was read on the page (kept with the page: why a page reads as it does)."""
     import ctypes
     import re
 
@@ -524,6 +529,10 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         objects = [obj for obj in page.get_objects(max_depth=8) if obj.type == R.FPDF_PAGEOBJ_PATH]
         thin_page = thin_book or _thin_lines(objects) >= 20      # (as `sussex` below, known before the lines)
+        rules: Counter = Counter()             # style rules used on the page (STYLE_RULES)
+
+        def ok(rule: str) -> bool:
+            return allow is None or rule in allow
         for obj in objects:
             raw = obj.raw
             mode, stroked = ctypes.c_int(), ctypes.c_int()
@@ -541,7 +550,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             boxed = bool(fill) and bool(stroke) and not kind and lw.value < 1.0      # (a platform block, outlined)
             dotted = (not kind and stroke is not None and 0.8 <= lw.value < 1.8 and R.FPDFPageObj_GetDashCount(raw) > 0
                       and (max(stroke) < 70 or hue_kind(stroke) == "points"))       # the strip books' sidings
-            fine = hued and kind == "points" and DOT_WIDTH <= lw.value < 0.8 and _round_dots(raw, lw.value)
+            fine = (ok("fine_dots") and hued and kind == "points" and DOT_WIDTH <= lw.value < 0.8
+                    and _round_dots(raw, lw.value))
             if fine:                           # a fine red line of round dots: a siding (Letchworth EMU Sidings)
                 kind, hued, dotted = None, False, True
             ruled = (not kind and stroke is not None and max(stroke) < 70 and 1.0 <= lw.value < 1.8 and not fill
@@ -581,6 +591,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if dotted:
                     if fine:
                         fine_dots.append(pts)
+                        rules["fine_dots"] += 1
                     elif length >= MIN_TRACK:
                         dots.append(pts)
                     continue
@@ -593,10 +604,11 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                         greys.append((min(xs), min(ys), max(xs), max(ys)))
                     continue
-                if plain and fill is not None and max(fill) < 70 and len(starts) >= DASH_BARS:
+                if plain and fill is not None and max(fill) < 70 and len(starts) >= DASH_BARS and ok("dot_bars"):
                     line = _dash_bars([pts[a:b] for a, b in zip(starts, starts[1:] + [len(pts)])])
                     if line is not None:           # a dotted siding drawn as one shape of small black dots (the
                         bars.append(line)          # WCML book: Bedford's Jowett Sidings)
+                        rules["dot_bars"] += 1
                         continue
                 if plain:
                     band = _band(fill, pts)
@@ -620,7 +632,12 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     if stroke and max(stroke) < 70 and lw.value >= 1.8 and not dashed and length >= MIN_TRACK:
                         blacks.append(pts)         # thick black: decided once the page's style is known
                         continue
-                    kind = _thick_kind(stroke, lw.value, length, dashed, R.FPDFPageObj_GetDashCount(raw) >= 4)
+                    kind = _thick_kind(stroke, lw.value, length, dashed)
+                    if R.FPDFPageObj_GetDashCount(raw) >= 4 and ok("dash_dot"):
+                        dd = _thick_kind(stroke, lw.value, length, dashed, True)
+                        if dd != kind:             # (the EM book's slow lines, drawn dash-dot in black)
+                            kind = dd
+                            rules["dash_dot"] += 1
                     if kind == "running" and thin_page and lw.value >= ROUTE_BAND:
                         continue                   # a wide translucent band marking a route over the thin lines
                     if kind == "pale":
@@ -668,15 +685,16 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 tracks.append({"kind": "running" if length >= 60 else "points", "pts": pts})
             elif _upright(pts) or _ruler(pts, blacks) or _edge(pts, width, height):
                 continue                       # a strip's frame or mileage ruler, or a mileage tick
-            else:                              # track drawn black (the Anglia book): short slants are crossovers
+            elif ok("strip_black"):            # track drawn black (the Anglia book): short slants are crossovers
                 w, h = _bounds(pts)
                 kind = "points" if length < 120 and h > 0.35 * w and w > 0.35 * h else "running"
                 if not same.has(kind, pts):
                     tracks.append({"kind": kind, "pts": pts})
+                    rules["strip_black"] += 1
         if not sussex:                         # dotted sidings (the LNE book), unless the centre of a drawn line
             drawn = [t["pts"] for t in tracks]
             kept: List[List[Point]] = []
-            for pts in sorted(dots, key=lambda q: -len(q)):
+            for pts in sorted(dots, key=lambda q: -len(q)) if ok("dotted_sidings") else ():
                 mid = pts[len(pts) // 2]
                 if any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
                     continue
@@ -684,6 +702,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue                   # the other rail of the same siding
                 kept.append(pts)
                 tracks.append({"kind": "siding", "pts": pts})
+                rules["dotted_sidings"] += 1
             for pts in bars:                   # (a dotted siding of black dots: unless the centre of a drawn line)
                 mid = pts[len(pts) // 2]
                 if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
@@ -692,16 +711,18 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 mid = pts[len(pts) // 2]
                 if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
                     tracks.append({"kind": "siding", "pts": pts})
-        if not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
+        if ok("bars_as_lines") and not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
             # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
             tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
+            rules["bars_as_lines"] += len(pale) + len(yellow)
             yellow = []
         labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
         coloured = [b for b in bands if b["kind"] == "running" and _length(b["pts"]) >= BAND_LINE]
         lined = coloured + [b for b in grey_bands if _length(b["pts"]) >= BAND_LINE]
         own_lines = sum(_length(t["pts"]) for t in tracks if t["kind"] == "running")
         band_lines = sum(_length(b["pts"]) for b in lined)
-        if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines < band_lines:
+        if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines < band_lines and ok("line_bands"):
+            rules["line_bands"] += 1
             pieces += band_bits                # its curves' pieces too (elsewhere such bits are symbols: Kent 43's
             #                                    Kingsferry Bridge)
             same = _SameLines(tracks)          # the Wessex book: its running lines drawn as thin filled bands, blue
@@ -725,22 +746,33 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if t["kind"] == "points" and L >= RED_ROAD and _level_share(t["pts"]) >= 0.5 and open_line:
                     t["kind"] = "running"
         else:
-            _red_roads(tracks, width, labels)
-            _band_links(tracks, lined, width)
+            if ok("red_roads"):
+                kinds = [t["kind"] for t in tracks]
+                _red_roads(tracks, width, labels)
+                rules["red_roads"] += sum(1 for k, t in zip(kinds, tracks) if k != t["kind"])
+            if ok("band_links"):
+                before = len(tracks)
+                _band_links(tracks, lined, width)
+                rules["band_links"] += len(tracks) - before
         _join_pieces(tracks, pieces)
         _carry_strokes(tracks, dashes)         # a line's last short stroke (a crossover's end at Victoria)
-        _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
+        if ok("yellow_lines"):
+            before = len(tracks)
+            _yellow_lines(tracks, yellow)      # a yellow line with no track under it is a running line (LOW-144)
+            rules["yellow_lines"] += len(tracks) - before
         _snap_ends(tracks)
         _join_tunnels(tracks, dashes)
         _join_split_crossovers(tracks)
         _join_crossovers(tracks)
         _join_curved_crossovers(tracks)
         _drop_boxes(tracks)
-        for x0, y0, x1, y1 in greys:           # a grey block with 'Platform 7' in it (the Anglia book)
+        for x0, y0, x1, y1 in greys if ok("grey_platforms") else ():   # a grey block with 'Platform 7' in it
             if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1 and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"])
-                   for lb in labels):
+                   for lb in labels):                                  # (the Anglia book)
                 tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
-        if len(bands) > 2 * len(tracks):       # the WCML book: tracks drawn as filled bands, platforms as red blocks
+                rules["grey_platforms"] += 1
+        if len(bands) > 2 * len(tracks) and ok("track_bands"):   # the WCML book: tracks drawn as filled bands,
+            rules["track_bands"] += 1                            # platforms as red blocks
             upright = Counter(round(abs(b["pts"][-1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
                               if abs(b["pts"][0][0] - b["pts"][-1][0]) < 1)                       # four or more
             same = _SameLines(tracks)          # (the lines have been joined and tidied since)
@@ -766,7 +798,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             codes.setdefault(code, (lb["x"], lb["y"]))
     return {"index": index, "width": round(width, 1), "height": round(height, 1), "title": title,
             "tracks": tracks, "labels": labels, "codes": codes, THIN: thin >= 20,
-            SHADED: left_out}
+            SHADED: left_out, RULES: {k: v for k, v in sorted(rules.items()) if v}}
 
 
 NAMED_ROAD = 40.0                        # a shorter level red line with a road's name along it is a road too
@@ -1548,12 +1580,107 @@ def _read_all(pdf_path: str) -> List[dict]:
         count = len(pdf)
         limits.check_pages(count, pdf_path)
         pages = [read_page_layout(pdf_path, i, pdf) for i in range(count)]
-        return _thin_style(pages, lambda again: [read_page_layout(pdf_path, i, pdf, True) for i in again])
+        pages, family = _book_rules(pages, lambda again, rules: [read_page_layout(pdf_path, i, pdf, False, rules)
+                                                                 for i in again], pdf_path)
+        allow = book_rules(family, pdf_path)
+        return _family(_thin_style(pages, lambda again: [read_page_layout(pdf_path, i, pdf, True, allow)
+                                                         for i in again]), family)
     finally:
         pdf.close()
 
 
 THIN, SHADED = "thin_style", "shaded_left_out"
+RULES = "rules"                     # (kept with each page: the style rules used on it, and how many times)
+FAMILY = "family"                   # (kept with each page: its book's drawing family, book_family)
+
+# The style rules: ways a book draws its track that the reader knows, each used only on pages drawn that way.
+STYLE_RULES = (
+    "dash_dot",            # black dash-dot lines are running lines (the EM book's slows)
+    "fine_dots",           # fine red lines of round dots are sidings (the LNE book's Letchworth EMU Sidings)
+    "dot_bars",            # a row of small black dots drawn as one shape is a siding (the WCML book's Jowett)
+    "strip_black",         # thick black lines that are not frames or rulers are track (the Anglia book)
+    "dotted_sidings",      # thin dotted black or red lines are sidings (the strip books)
+    "bars_as_lines",       # a page with no lines found: the yellow bars drawn over them are its lines
+    "line_bands",          # running lines drawn as thin filled bands, blue or grey (the Wessex book)
+    "red_roads",           # long level red lines away from the running lines are roads (Kent, Sussex, Wessex)
+    "band_links",          # a thin band carrying a drawn line on is that line (Havant, Wessex 49; Sussex 90)
+    "yellow_lines",        # a strong yellow line with no track under it is a running line (the LNE book)
+    "grey_platforms",      # a grey block with 'Platform 7' in it is a platform (the Anglia book)
+    "track_bands",         # tracks drawn as filled bands and platforms as red blocks (the WCML book)
+)
+
+# The drawing families (book_family) and the style rules each uses. A rule is left out of a family where it was
+# found to misread that family's pages, each checked against the real books (packaging/trackmap_check.py) and by
+# eye. A new rule goes into the families whose books draw that way; the check shows every page it moves.
+FAMILY_RULES: Dict[str, FrozenSet[str]] = {
+    # the WCML book. Not band_links: the bands it would join are read as lines anyway
+    "track bands": frozenset({"track_bands", "dot_bars", "yellow_lines", "bars_as_lines"}),
+    # the Wessex book: track_bands for its provisional resignalling pages (Wessex 11's copy, 85, 86, 104...: their
+    # running lines drawn as red bands). Not strip_black: it read outlines as track (Wessex 10, 83)
+    "line bands": frozenset({"line_bands", "track_bands", "red_roads", "band_links", "bars_as_lines",
+                             "yellow_lines", "dotted_sidings"}),
+    # the Sussex and Kent books. Not strip_black (Slade Green Depot's shed outlines, Kent 82) or dotted_sidings
+    # (dotted lines on the overview maps)
+    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines"}),
+    # the strip books: track_bands for the LNE book's Moorgate branch, drawn as bands (LNE pages 122-123)
+    "strip": frozenset({"dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings", "bars_as_lines",
+                        "yellow_lines", "grey_platforms", "track_bands"}),
+}
+
+# A book with a rule of its family it does not use, found by a word in the PDF's name (a book under another name
+# is read by its family's rules alone).
+BOOK_RULES_LEFT_OUT: Dict[str, FrozenSet[str]] = {
+    "anglia": frozenset({"track_bands"}),       # its level crossings' striped bars are not tracks (Anglia 26-165)
+}
+
+
+def book_rules(family: str, pdf_path: str = "") -> FrozenSet[str]:
+    """The style rules a book of this family uses (FAMILY_RULES), less those its own name leaves out
+    (BOOK_RULES_LEFT_OUT)."""
+    name = os.path.basename(pdf_path).lower()
+    left_out = frozenset().union(*(rules for word, rules in BOOK_RULES_LEFT_OUT.items() if word in name))
+    return FAMILY_RULES[family] - left_out
+
+
+def book_family(pages: Sequence[dict]) -> str:
+    """How a book draws its track, from its pages as first read: 'track bands' (the WCML book: half its pages or
+    more are drawn as filled bands), 'line bands' (the Wessex book: a quarter or more of its pages have running
+    lines drawn as thin filled bands), 'thin lines' (the Sussex and Kent books: most pages drawn in thin lines of
+    KINDS' colours) or 'strip' (the strip-diagram books: East Midlands, LNE, Anglia). A new book, or a new edition,
+    is placed the same way."""
+    drawn = [p for p in pages if p.get("tracks")]
+    if not drawn:
+        return "strip"
+
+    def share(rule: str) -> float:
+        return sum(1 for p in drawn if (p.get(RULES) or {}).get(rule)) / len(drawn)
+    if share("track_bands") >= 0.5:
+        return "track bands"
+    if share("line_bands") >= 0.25:
+        return "line bands"
+    if 2 * sum(1 for p in drawn if p.get(THIN)) > len(drawn):
+        return "thin lines"
+    return "strip"
+
+
+def _book_rules(pages: List[dict], read_again: Callable[[List[int], FrozenSet[str]], List[dict]],
+                pdf_path: str = "") -> Tuple[List[dict], str]:
+    """The book's pages that used a style rule its family does not (book_family, FAMILY_RULES) read again without
+    it: (the pages, the book's family). read_again(page indexes, rules allowed) -> those pages, read so."""
+    family = book_family(pages)
+    allow = book_rules(family, pdf_path)
+    again = [int(p["index"]) for p in pages if set(p.get(RULES) or {}) - allow]
+    if again:
+        fresh = {int(p["index"]): p for p in read_again(again, allow)}
+        pages = [fresh.get(int(p["index"]), p) for p in pages]
+    return pages, family
+
+
+def _family(pages: List[dict], family: str) -> List[dict]:
+    """The book's pages, each noting the family the book was read as (FAMILY)."""
+    for p in pages:
+        p[FAMILY] = family
+    return pages
 
 
 def _thin_style(pages: List[dict], read_again: Callable[[List[int]], List[dict]]) -> List[dict]:
@@ -1573,12 +1700,14 @@ def _thin_style(pages: List[dict], read_again: Callable[[List[int]], List[dict]]
     return pages
 
 
-def _read_pages(pdf_path: str, indexes: List[int]) -> List[dict]:
-    """Pages of a thin-line book read again as such (_thin_style), in the helper process."""
+def _read_pages(pdf_path: str, indexes: List[int], thin_book: bool = True,
+                allow: Optional[FrozenSet[str]] = None) -> List[dict]:
+    """Pages read again (in the helper process): as a thin-line book's (_thin_style), or with only the style rules
+    its family uses (_book_rules)."""
     import pypdfium2 as pdfium
     pdf = pdfium.PdfDocument(pdf_path)
     try:
-        return [read_page_layout(pdf_path, i, pdf, True) for i in indexes]
+        return [read_page_layout(pdf_path, i, pdf, thin_book, allow) for i in indexes]
     finally:
         pdf.close()
 
@@ -1614,7 +1743,10 @@ def _read_book(pdf_path: str, progress: Callable[[float], None]) -> List[dict]:
                 break
             pages += part
             progress(len(pages) / count)
-        return _thin_style(pages, lambda again: call(_read_pages, pdf_path, again))
+        pages, family = _book_rules(pages, lambda again, rules: call(_read_pages, pdf_path, again, False, rules),
+                                    pdf_path)
+        allow = book_rules(family, pdf_path)
+        return _family(_thin_style(pages, lambda again: call(_read_pages, pdf_path, again, True, allow)), family)
 
 
 # --------------------------------------------------------------------------- the map kept in the data folder

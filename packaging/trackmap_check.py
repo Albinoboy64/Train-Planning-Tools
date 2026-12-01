@@ -133,18 +133,24 @@ def measure(inputs: Dict[str, List[str]], log=print) -> dict:
 
 
 def _pages(names: Sequence[str]) -> Dict[str, Dict[str, Any]]:
-    from rstools.trackmap.pdfmap import load_map
+    """Each page's tracks (count and length of each kind), labels, and the style rules the reader used on it, with
+    the drawing family its book was read as (both kept with the page by the reader)."""
+    from rstools.trackmap import pdfmap
     out: Dict[str, Dict[str, Any]] = {}
     for name in names:
-        for p in load_map(name):
+        raw = {int(p["index"]): p for p in pdfmap._read_capped(
+            os.path.join(pdfmap.store_dir(), name + ".json.gz")).get("pages", [])}
+        for p in pdfmap.load_map(name):
             kinds: Dict[str, List[float]] = {}
             for t in p.tracks:
                 k = kinds.setdefault(t.kind or "", [0, 0.0])
                 k[0] += 1
                 k[1] += t.length
+            kept = raw.get(p.index, {})
             out.setdefault(name, {})[str(p.index)] = {
                 "title": p.title, "tracks": {k: [v[0], round(v[1])] for k, v in sorted(kinds.items())},
-                "labels": sorted(lb.text for lb in p.labels)}
+                "labels": sorted(lb.text for lb in p.labels), "rules": kept.get("rules", {}),
+                "family": kept.get("family", "")}
     return out
 
 
@@ -216,7 +222,11 @@ def compare(old: dict, new: dict) -> List[str]:
         if a is None or b is None:
             out.append(f"Book {'added' if a is None else 'gone'}: {book}")
             continue
-        changed = [i for i in sorted(set(a) | set(b), key=int) if a.get(i) != b.get(i)]
+        fa = {p.get("family", "") for p in a.values()}
+        fb = {p.get("family", "") for p in b.values()}
+        if fa != fb and fa != {""}:
+            out.append(f"{book}: read as {'/'.join(sorted(fa))} -> {'/'.join(sorted(fb))}")
+        changed = [i for i in sorted(set(a) | set(b), key=int) if _seen(a.get(i)) != _seen(b.get(i))]
         if changed:
             out.append(f"{book}: {len(changed)} of {len(b)} pages changed")
             for i in changed[:SHOW]:
@@ -231,6 +241,8 @@ def compare(old: dict, new: dict) -> List[str]:
                 added = collections.Counter(pb["labels"]) - collections.Counter(pa["labels"])
                 if gone or added:
                     line += f" labels -{list(gone.elements())[:6]} +{list(added.elements())[:6]}"
+                if "rules" in pa and pa.get("rules") != pb.get("rules"):
+                    line += f" rules {pa.get('rules')} -> {pb.get('rules')}"
                 out.append(line)
             if len(changed) > SHOW:
                 out.append(f"   ... and {len(changed) - SHOW} more")
@@ -258,6 +270,14 @@ def compare(old: dict, new: dict) -> List[str]:
         if len(diff) > SHOW:
             out.append(f"   ... and {len(diff) - SHOW} more")
     return out
+
+
+def _seen(page: Optional[dict]) -> Optional[tuple]:
+    """What decides whether a page changed: its title, tracks and labels (the rules used on it only explain a
+    change, and a result made before the reader kept them has none)."""
+    if page is None:
+        return None
+    return (page.get("title"), json.dumps(page.get("tracks"), sort_keys=True), tuple(page.get("labels", ())))
 
 
 def _kinds(tracks: Dict[str, List[float]]) -> str:
