@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 12                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 13                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -50,7 +50,8 @@ FORMAT = 12                          # how kept maps are read: older ones are re
                                      # each (Letchworth EMU Sidings); 11: shorter red roads with a road's
                                      # name along them (Stewarts Lane's berthing sidings); 12: an island's
                                      # platform labels run together or staggered ('P 1P 2') split, each at
-                                     # its own height)
+                                     # its own height; 13: the WCML book's dotted sidings, a road's name
+                                     # written a word a line made one label)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -257,6 +258,45 @@ def _thin_lines(objects) -> int:
     return n
 
 
+DASH_BARS = 3                            # a dotted line drawn as one shape: at least this many dots
+DASH_BAR = (0.4, 2.4)                    # ... each this big across (longer bars are the book's dashed crossovers and
+DASH_THICK = 1.3                         # ... goods lines, read as before), at most this thick
+DASH_STEP = 4.5                          # ... each at most this far from the next
+DASH_LINE = 20.0                         # ... and all of them this long or more
+
+
+def _dash_bars(parts: List[List[Point]]) -> Optional[List[Point]]:
+    """A dotted line drawn as one filled shape made of small dots (each a sub-path) in a row (the WCML book's
+    sidings: Bedford's Jowett Sidings): the line through the dots' centres, in order; None when the parts are not
+    such dots (letters, symbols, a hatched box, the dashed crossovers and goods lines)."""
+    dots: List[Point] = []
+    for part in parts:
+        if len(part) < 3:
+            continue                           # (an empty sub-path between dots)
+        size = max(math.dist(p, q) for p in part for q in part)
+        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(part, part[1:] + part[:1]))) / 2
+        if not DASH_BAR[0] <= size <= DASH_BAR[1] or area / size > DASH_THICK:
+            return None
+        dots.append((sum(p[0] for p in part) / len(part), sum(p[1] for p in part) / len(part)))
+    if len(dots) < DASH_BARS:
+        return None
+    first = max(dots, key=lambda p: math.dist(p, dots[0]))      # one end: the dot farthest from any
+    first = max(dots, key=lambda p: math.dist(p, first))
+    line, rest = [first], [p for p in dots if p is not first]
+    while rest:                                # each the nearest dot on
+        k = min(range(len(rest)), key=lambda i: math.dist(line[-1], rest[i]))
+        if math.dist(line[-1], rest[k]) > DASH_STEP:
+            return None
+        line.append(rest.pop(k))
+    if _length(line) < DASH_LINE:
+        return None
+    steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:]) if math.dist(a, b) > 0.3]
+    for (ux, uy), (vx, vy) in zip(steps, steps[1:]):
+        if ux * vx + uy * vy < 0.5 * math.hypot(ux, uy) * math.hypot(vx, vy):
+            return None                        # turning sharply: not one line
+    return [(round(x, 2), round(y, 2)) for x, y in line]
+
+
 DOT_WIDTH = 0.45      # the finest red dotted sidings (the LNE book's Letchworth EMU Sidings are 0.5 pt)
 FINE_SIDING = 40.0    # and their shortest (a short dotted tick by a point machine is not a siding: Anglia)
 
@@ -447,6 +487,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         thin_blacks: List[List[Point]] = []    # black lines 1 to 1.8 pt wide (track on the Sussex and Kent books)
         greys: List[Tuple[float, float, float, float]] = []                   # light grey boxes (platforms?)
         dots: List[List[Point]] = []           # thin dotted black or red lines
+        bars: List[List[Point]] = []           # dotted lines drawn as one filled shape of small black dots
         fine_dots: List[List[Point]] = []      # fine red lines of round dots: one road each, 5 pt apart (Letchworth)
         thin = 0                               # tracks drawn as thin lines in KINDS' colours
         pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
@@ -484,12 +525,15 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             m = obj.get_matrix()
             pts: List[Point] = []
             curve: List[Point] = []            # a Bezier segment's two control points, then its end
+            starts: List[int] = []             # where each of its parts (sub-paths) starts in pts
             for i in range(R.FPDFPath_CountSegments(raw)):
                 seg = R.FPDFPath_GetPathSegment(raw, i)
                 x, y = ctypes.c_float(), ctypes.c_float()
                 R.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
                 px, py = m.on_point(x.value, y.value)
                 sx, sy = shown(px - left, py - bottom)
+                if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_MOVETO:
+                    starts.append(len(pts))
                 if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_BEZIERTO and pts:
                     curve.append((sx, sy))
                     if len(curve) == 3:        # drawn along the curve, not through its control points
@@ -516,6 +560,11 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                     greys.append((min(xs), min(ys), max(xs), max(ys)))
                 continue
+            if plain and fill is not None and max(fill) < 70 and len(starts) >= DASH_BARS:
+                line = _dash_bars([pts[a:b] for a, b in zip(starts, starts[1:] + [len(pts)])])
+                if line is not None:           # a dotted siding drawn as one shape of small black dots (the
+                    bars.append(line)          # WCML book: Bedford's Jowett Sidings)
+                    continue
             if plain:
                 band = _band(fill, pts)
                 if band is None and _grey_box(fill, pts):
@@ -598,6 +647,10 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue                   # the other rail of the same siding
                 kept.append(pts)
                 tracks.append({"kind": "siding", "pts": pts})
+            for pts in bars:                   # (a dotted siding of black dots: unless the centre of a drawn line)
+                mid = pts[len(pts) // 2]
+                if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
+                    tracks.append({"kind": "siding", "pts": pts})
             for pts in fine_dots:              # (drawn as one line each: no other rail)
                 mid = pts[len(pts) // 2]
                 if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
@@ -1277,7 +1330,7 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
                             "size": round(size, 1)})
             continue
         out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
-    return _stacked_platforms(out)
+    return _stacked_roads(_stacked_platforms(out))
 
 
 _PLAT_WORD = re.compile(r"(?i)^(?:platform|plat)\.?$")
@@ -1303,6 +1356,39 @@ def _stacked_platforms(labels: List[dict]) -> List[dict]:
             no = labels[j]
             joined[i] = {"text": f"{lb['text']} {no['text']}", "x": lb["x"], "y": round((lb["y"] + no["y"]) / 2, 1),
                          "size": lb["size"]}
+    return [joined.get(k, lb) for k, lb in enumerate(labels) if k in joined or k not in used]
+
+
+_ROAD_WORD = re.compile(r"(?i)^(?:sidings?|road|loop|shed|neck|headshunt)$")
+_ONE_WORD = re.compile(r"^[A-Za-z][A-Za-z.&'-]*$")
+
+
+def _stacked_roads(labels: List[dict]) -> List[dict]:
+    """A road's name written one word a line ('Run' / 'Round' / 'Siding' at Bedford St Johns, the WCML book) made
+    one label 'Run Round Siding': a road word (Siding, Road, Loop...) with one or two single words directly above it,
+    each centred on it, about the same size, within two lines of the next."""
+    used: set = set()
+    joined: Dict[int, dict] = {}
+    for i, lb in enumerate(labels):
+        if i in used or not _ROAD_WORD.match(lb["text"].strip()):
+            continue
+        stack, top = [i], lb
+        while len(stack) < 3:
+            size = max(top["size"], 1.0)
+            above = [(top["y"] - o["y"], j) for j, o in enumerate(labels) if j not in used and j not in stack
+                     and _ONE_WORD.match(o["text"].strip()) and abs(o["x"] - lb["x"]) < 2.0
+                     and abs(o["size"] - lb["size"]) < 0.5 and 0 < top["y"] - o["y"] < 2.0 * size]
+            if not above:
+                break
+            j = min(above)[1]
+            stack.append(j)
+            top = labels[j]
+        if len(stack) < 2:
+            continue
+        parts = [labels[k] for k in reversed(stack)]
+        used |= set(stack)
+        joined[i] = {"text": " ".join(p["text"].strip() for p in parts), "x": lb["x"],
+                     "y": round(sum(p["y"] for p in parts) / len(parts), 1), "size": lb["size"]}
     return [joined.get(k, lb) for k, lb in enumerate(labels) if k in joined or k not in used]
 
 

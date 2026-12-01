@@ -539,3 +539,54 @@ def test_a_junction_with_no_platform_is_at_its_name_not_a_nearby_stations_platfo
     roads = match_roads(page, [("HGHIBVJ", "")], {"HGHIBVJ": "Highbury Vale Jn"}, "Highbury Vale Jn",
                         tiplocs=["HGHIBVJ"])
     assert roads[("HGHIBVJ", "")].track is tracks[0]
+
+
+def test_a_dotted_line_drawn_as_one_shape_of_small_dots_is_a_siding():
+    """The WCML book draws sidings (Bedford's Jowett Sidings, Willesden's carriage sidings) as one filled shape made
+    of small square dots in a row: the line through them. Longer bars (its dashed crossovers and goods lines),
+    letters, or dots turning sharply are not."""
+    from rstools.trackmap.pdfmap import _dash_bars
+
+    def dot(x, y, d=1.5):
+        return [(x, y), (x + d, y), (x + d, y + d), (x, y + d), (x, y)]
+    row = [dot(100 + 2.7 * i, 200) for i in range(10)]
+    line = _dash_bars(row + [[(130.0, 200.0)]])                  # (an empty sub-path between dots is passed over)
+    assert line is not None and len(line) == 10
+    assert abs(min(x for x, _y in line) - 100.75) < 0.3 and abs(max(x for x, _y in line) - 125.05) < 0.3
+    assert _dash_bars([dot(100 + 9 * i, 200, 6) for i in range(5)]) is None            # dashes, not dots
+    assert _dash_bars(row[:2]) is None                                                    # too few
+    bent = [dot(100 + 2.7 * i, 200) for i in range(5)] + [dot(110.8 - 2.7 * i, 202.5) for i in range(5)]
+    assert _dash_bars(bent) is None                                                       # doubling back
+
+
+def test_a_roads_name_written_a_word_a_line_is_one_label():
+    """'Run' / 'Round' / 'Siding' (Bedford St Johns, LNW book), 'Cripple' / 'Siding', 'Wandsworth' / 'Road': one
+    label. Words side by side, or another size, are left as they are."""
+    from rstools.trackmap.pdfmap import _stacked_roads
+    labels = [{"text": "Run", "x": 764.7, "y": 149.6, "size": 3.8}, {"text": "Round", "x": 764.7, "y": 156.7,
+                                                                      "size": 4.1},
+              {"text": "Siding", "x": 764.7, "y": 164.4, "size": 4.1}, {"text": "Up", "x": 600, "y": 150, "size": 4},
+              {"text": "Road", "x": 640, "y": 150, "size": 4}, {"text": "HEADING", "x": 300, "y": 90, "size": 9},
+              {"text": "Loop", "x": 300, "y": 99, "size": 4}]
+    got = sorted(lb["text"] for lb in _stacked_roads(labels))
+    assert got == ["HEADING", "Loop", "Road", "Run Round Siding", "Up"]
+
+
+def test_a_location_whose_rows_label_has_no_track_beside_it_is_marked_at_the_label(tmp_path, monkeypatch):
+    """Bedford Jowett Run Round: its row's label 'Run Round Siding' is on the LNW book's Bedford page, but the line
+    it names is drawn in a way the page's reading leaves out: a marker at the label (counted like a depot's
+    units), rather than nothing. A label with no row, or a platform, is not marked."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    from rstools.trackmap.scene import match_roads
+    assert map_label("BEDFJRR", "Bedford Jowett Run Round") == "Run Round Siding"
+    assert map_label("BEDFDJS", "Bedford Jowett Sdgs") == "Jowett Sidings"
+    page = MapPage(72, 842, 595, "", [Track("running", [(40.0, 400.0), (800.0, 400.0)])],
+                   [Label("Bedford St. Johns", 700, 50, 8), Label("Run Round Siding", 764.7, 156.9, 4.1),
+                    Label("Other Siding", 300, 150, 4.1)])
+    roads = match_roads(page, [("BEDFJRR", ""), ("OTHRSDG", "")],
+                        {"BEDFJRR": "Bedford Jowett Run Round", "OTHRSDG": "Bedford Other Siding"}, "Bedford",
+                        tiplocs=["BEDFJRR", "OTHRSDG"])
+    assert set(roads) == {("BEDFJRR", "")}
+    assert roads[("BEDFJRR", "")].depot and roads[("BEDFJRR", "")].pts == [(764.7, 156.9)]

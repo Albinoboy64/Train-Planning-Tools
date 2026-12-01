@@ -716,7 +716,9 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             lined = [n for n in near if n[0] <= ON_LINE and n[2].kind == "running"]   # named on its own line
             near = lined + fan + [n for n in near if n not in fan and n not in lined]   # (Depot Exit Road) first
         if not near:
-            continue
+            if alias and not is_plat and set(_words(alias)) <= set(_words(lb.text)):
+                out[key] = Road(key, lb.text, [(lb.x, lb.y)], depot=True)   # its row's label, with no track the
+            continue                                # page reads beside it: a marker there (Bedford's Run Round)
         partner = next((o for o in plat_labels if o is not lb and abs(o.x - lb.x) < 35 and abs(o.y - lb.y) < 8),
                        None) if is_plat else None
         if partner is not None:                     # two platforms named in one island: the upper label is the

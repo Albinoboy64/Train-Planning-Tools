@@ -1129,7 +1129,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'filled bands, its bays in red), the strip-diagram books such as East '
              'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed, or as fine red '
              "dotted lines, one road each, as Letchworth's EMU Sidings), and the WCML "
-             '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks). Only what is needed'
+             '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks, sidings dotted). A '
+             'name written a word a line (Run / Round / Siding) is read as one. Only what is needed'
              ' is kept in the data folder: the track layout of each map (a few hundred KB) and the platform '
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
@@ -1309,7 +1310,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
              'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2), Beckenham Junction, Ashford '
              'International, Newhaven Marine, St Leonards (Railway Engineering), Coldham Lane (its Down Goods '
-             'Loop)); a row of your '
+             "Loop), Bedford (Jowett Sidings and its Run Round, on the WCML book's Bedford page)). Where a "
+             "row's label is on the page but no track the page reads is beside it, the location is marked "
+             "there, counted like a depot's units; a row of your "
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
              "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads. Two "
              "places' roads drawn as one line, named at its two ends, each take their own end of it (Streatham "
