@@ -205,6 +205,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.49** - Faster checks and releases
+* **For developers - quicker test runs, with no windows on the screen**: `python packaging/run_tests.py` runs the tests spread over the PC's cores and, on Windows, on a private desktop of their own, so the windows the tests open never appear or take the keyboard while you work (`--visible` shows them, `--serial` runs one at a time). The whole suite takes about 1.5 minutes instead of 6. Two track map window tests that counted on an idle PC now wait for what they check.
+* **For developers - quicker releases**: when a branch build has already checked, built and smoke-tested a commit and `main` is moved on to that same commit, `main`'s run publishes that exe (after checking it against the build's checksums) instead of checking and building it all again. The test jobs run in parallel and package downloads are cached (still checked against their pinned hashes). A release came out about 21 minutes after a push; the second half of that is now about a minute.
+
 **3.42.48** - Track map: trains run on and off the page; running lines from a VPT
 * **Track map view - trains run to and from the page's edges**: with *Trains between stations* ticked, a train whose next stop is on another page is now drawn running from its platform along its line to the edge it leaves by (the page's *To Battersea Park, See 2*, or in the strip books the side its next page lies beyond), for up to two and a half minutes; one arriving runs in from the edge it comes by, and one passing over the page is drawn crossing it. Victoria's page went from one train moving all day to up to five at once.
 * **Track map view - Running lines (VPT)...** (beside *Other operators' files*): choose a VPT of the same timetable as the XML (a GTR VPT) and the XML's trains take its timing points, platforms and line codes, so they keep to the lines they are booked on. Checked with the May 27 XML: all 2,421 trains matched; at Clapham Junction trains on a line other than booked fell from 1,134 to 185 of 2,481 positions, at Three Bridges from 59 to 1.
@@ -250,11 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Command line from a Command Prompt**: what a command prints now shows in the Command Prompt it was started from (before, it went nowhere unless sent to a file). The portable zip has **TrainPlanningTools-cli.cmd** beside the exe: use it in place of the exe at a Command Prompt and it waits for the run to finish and gives its exit code (`%ERRORLEVEL%`). `start /wait` and `.bat` scripts work as before, and now show the output too. No second exe was needed, so the download is no bigger.
 * **Station Working Book**: a sheet with no trains now says why, for example *The SO sheet is empty: no train departs Brighton on Saturday in this XML, and it has no unit diagrams for Saturday either. Check that it was exported for that day.* (Found on a real XML exported without its Saturday unit diagrams.)
 * **For developers**: a test of the window's display-scaling watcher no longer fails when a mouse button is pressed anywhere on the PC while the tests run, or when Windows delivers a resize a moment late. The cause of the Tcl start-up flake (TEST-49) is still not known; two more causes were ruled out (see *Known issues*).
-
-**3.42.39** - A safer track map place-name check; the audit complete
-* **Track map**: the check that works out which place a siding, depot or yard belongs to (*Selhurst T&R.S.M.D* is at *Selhurst*) no longer slows down on a long, unusual name. Before, a name of many numbered or depot-like words could make it take minutes; now it is read at once, with the same results as before for every name. This closes the one open finding from GitHub's code scanning.
-* **Stopping a batch**: a pair that had just been saved as you pressed **Stop** is now listed as kept with the others, and a pair still being compared leaves nothing behind (before, either could leave a CWN in the folder without it being mentioned). If every pair finishes in that moment, the batch simply says it is done.
-* **The code audit is complete**: every approved batch and the follow-up improvements are released. What is still open is listed under *Known issues*.
 
 ## Command line (optional)
 
