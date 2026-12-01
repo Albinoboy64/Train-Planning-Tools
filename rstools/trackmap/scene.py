@@ -360,6 +360,9 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
     if own and not plat:                            # the station with no platform given (Uckfield): only where that
         if anchor is None:                          # is clear - its one platform, or its name where none is drawn
             return None
+        from .route import is_junction
+        if is_junction(loc_name):                   # a junction has no platforms (those near are a station's):
+            return next((lb for lb in labels if (lb.x, lb.y) == anchor), None)     # its name (Highbury Vale Jn)
         mine = own_platforms(labels, anchor)
         if len(mine) == 1:
             return next(iter(mine.values()))

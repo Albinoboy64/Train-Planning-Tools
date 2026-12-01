@@ -525,3 +525,17 @@ def test_of_several_pages_writing_a_rows_label_the_one_naming_the_place_is_its_p
                          {"CLDHDGL": "Coldham Lane Down Goods Lo"}, ["CLDHDGL"], {})
     assert picks[0].page.index == 47 and picks[0].found == frozenset({("CLDHDGL", "")})
     assert all(c.page.index != 28 for c in picks)
+
+
+def test_a_junction_with_no_platform_is_at_its_name_not_a_nearby_stations_platforms():
+    """Highbury Vale Jn (Kent 73): trains reverse there from Finsbury Park. A junction has no platforms; the
+    platforms near its name are another station's (Plat 2, 7, 8), so it is placed by its name on the nearest line."""
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("running", [(391.0, 158.0), (424.0, 158.0)]), Track("running", [(60.0, 201.0), (800.0, 201.0)]),
+              Track("running", [(60.0, 245.0), (800.0, 245.0)]), Track("running", [(60.0, 254.0), (800.0, 254.0)])]
+    labels = [Label("Highbury Vale Jn", 425, 140, 6), Label("Plat 8", 365, 198), Label("Plat 7", 365, 248),
+              Label("Plat 2", 365, 257)]
+    page = MapPage(79, 842, 595, "", tracks, labels)
+    roads = match_roads(page, [("HGHIBVJ", "")], {"HGHIBVJ": "Highbury Vale Jn"}, "Highbury Vale Jn",
+                        tiplocs=["HGHIBVJ"])
+    assert roads[("HGHIBVJ", "")].track is tracks[0]
