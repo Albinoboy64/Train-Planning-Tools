@@ -148,6 +148,10 @@ class TrackMapWindow(tk.Toplevel):
         opts = _opts(app)
         self._other_paths = [p for p in (getattr(opts, "trackmap_others", []) if opts else []) if os.path.isfile(p)]
         self._others_note()
+        vpt = getattr(opts, "trackmap_vpt", "") if opts else ""
+        self._vpt_path = vpt if isinstance(vpt, str) and os.path.isfile(vpt) else ""
+        self._vpt_matched: Optional[int] = None
+        self._vpt_note()
         xml = getattr(opts, "trackmap_xml", "") if opts else ""
         if xml and os.path.isfile(xml):
             self.place_var.set(getattr(opts, "trackmap_place", ""))
@@ -230,6 +234,11 @@ class TrackMapWindow(tk.Toplevel):
                               "CIF or Attune F3 print: shown while they run over the page and while they stand at "
                               "a stop (their files have no unit diagrams), in a colour each with Operator colours "
                               "ticked. Show > Other operators hides or shows them.")
+        self.vpt_btn = ttk.Button(btns, text="Running lines (VPT)...", command=self._vpt_menu)
+        self.vpt_btn.pack(side="left", padx=(6, 0))
+        _Tip(self.vpt_btn, "A VPT of the same timetable as the XML (a GTR VPT): the XML gives no running lines, so "
+                           "its trains take the shortest way between their timing points; with a VPT they keep to "
+                           "the lines its line codes book them on (FL, SL, DBF...) and pass its timing points.")
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
         self.lib.pack(side="left", padx=4)
         top.columnconfigure(3, weight=1)
@@ -536,6 +545,7 @@ class TrackMapWindow(tk.Toplevel):
         chosen = self._day_chosen
         self._places_req += 1
         req = self._places_req
+        vpt = self._vpt_path
 
         def work():
             from .engine import places_in
@@ -548,7 +558,11 @@ class TrackMapWindow(tk.Toplevel):
                     trains = trains_on(xml, d)
                 except RouteError:
                     trains = []
-                self.q.put(("places", (req, found, then_show, trains, d), ""))
+                from .otherops import with_vpt_lines
+                matched, note = with_vpt_lines(trains, vpt, d)
+                if matched is not None:
+                    trains = matched[0]
+                self.q.put(("places", (req, found, then_show, trains, d, matched[1] if matched else None, note), ""))
             except TrackMapError as exc:
                 self.q.put(("places", (req,), str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -746,7 +760,10 @@ class TrackMapWindow(tk.Toplevel):
             if done:
                 self._show()
         elif kind == "places":
-            _r, places, then_show, self._routes, day = value
+            _r, places, then_show, self._routes, day, self._vpt_matched, vpt_note = value
+            self._vpt_note()
+            if vpt_note:
+                messagebox.showwarning(TITLE, vpt_note, parent=self)
             if self.day_var.get() != DAY_NAMES[day]:   # today has no diagrams in this XML: the next day that has
                 self.day_var.set(DAY_NAMES[day])
             self.follow_box.configure(values=[r.label() for r in self._routes])
@@ -1489,6 +1506,44 @@ class TrackMapWindow(tk.Toplevel):
     def _unit_colours(self, s) -> Tuple[str, str]:
         from .operators import shades
         return shades(self._op_of(s), UNIT)
+
+    # ------------------------------------------------------------------ running lines from a VPT
+    def _vpt_note(self):
+        if not self._vpt_path:
+            text = "Running lines (VPT)..."
+        elif self._vpt_matched is None:
+            text = f"Running lines ({os.path.basename(self._vpt_path)})..."
+        else:
+            text = f"Running lines ({os.path.basename(self._vpt_path)}: {self._vpt_matched:,} trains)..."
+        self.vpt_btn.configure(text=text)
+
+    def _vpt_menu(self):
+        """Choose the VPT the XML's trains take their running lines from, or stop using it."""
+        menu = tk.Menu(self, tearoff=False)
+        menu.add_command(label="Choose a VPT...", command=self._choose_vpt)
+        if self._vpt_path:
+            menu.add_command(label=f"Stop using {os.path.basename(self._vpt_path)}", command=lambda: self._set_vpt(""))
+        x, y = self.vpt_btn.winfo_rootx(), self.vpt_btn.winfo_rooty() + self.vpt_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _choose_vpt(self):
+        path = filedialog.askopenfilename(parent=self, title="Choose the VPT of the same timetable as the XML",
+                                          filetypes=[("Attune VPT export", "*.vpt"), ("All files", "*.*")])
+        if path:
+            self._set_vpt(os.path.normpath(path))
+
+    def _set_vpt(self, path: str):
+        self._vpt_path = path
+        self._vpt_matched = None
+        opts = _opts(self.app)
+        if opts is not None:
+            opts.trackmap_vpt = path
+        self._vpt_note()
+        if os.path.isfile(self.xml_var.get().strip()):
+            self._read_places(then_show=True)
 
     # ------------------------------------------------------------------ other operators' trains
     def _others_note(self):

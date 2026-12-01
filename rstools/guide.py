@@ -1182,7 +1182,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
              "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
              'map names that line. The Attune XML gives no running lines, so its trains take the shortest way a'
-             ' train can run between their timing points. A followed train is drawn in the '
+             ' train can run between their timing points - unless you choose Running lines (VPT)... (beside '
+             "Other operators' files) and a VPT of the same timetable (a GTR VPT): each XML train then takes the "
+             "same VPT train's timing points (its passing points, platforms and line codes; a platform the XML "
+             'gives is kept), so it keeps to its booked line, and a timing point with no platform (a junction '
+             'named beside several lines) is put on the line it is booked on. The button says how many trains '
+             'it matched (by headcode, first timing point and start within 5 minutes). A followed train is drawn '
+             'in the '
              'picked colour, and the map stays on the page while '
              'the train is on it, moving along with it, and goes on to the next page only when the train '
              'leaves the page. Off, the map moves from one place the train stops at to the next. Operator '

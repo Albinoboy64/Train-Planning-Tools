@@ -179,6 +179,33 @@ class TrackGraph:
         self.edges.append((i, j))
         self.edge_line.append(line)
 
+    def line_at(self, p: Point) -> Line:
+        """The name of the line the point p lies on (('', '') where none is written, or p is on no track)."""
+        hit = self.snap(p, 1.0)
+        if hit is None:
+            return "", ""
+        i, j = self.edges[hit[1]]
+        k = self._pair.get((i, j), hit[1])
+        return self.names.get(self.edge_line[k], ("", ""))
+
+    def on_each_line(self, p: Point, reach: float = SNAP) -> List[Point]:
+        """The nearest point of each drawn line within `reach` of p, nearest first (a junction's name: the point
+        of it on each of its lines)."""
+        best: Dict[int, Tuple[float, Point]] = {}
+        cx, cy = int(p[0] // CELL), int(p[1] // CELL)
+        r = int(reach // CELL) + 1
+        for i in range(cx - r, cx + r + 1):
+            for j in range(cy - r, cy + r + 1):
+                for k in self._grid.get((i, j), ()):
+                    li = self.edge_line[k]
+                    if li < 0 or self.kinds[li] != "running":
+                        continue
+                    a, b = self.nodes[self.edges[k][0]], self.nodes[self.edges[k][1]]
+                    d, _u, q = _proj(a, b, p)
+                    if d <= reach and (li not in best or d < best[li][0]):
+                        best[li] = (d, q)
+        return [q for _d, q in sorted(best.values())]
+
     def line_of(self, i: int, j: int) -> Line:
         """The name of the line the edge i-j is part of (('', '') where none is written)."""
         k = self._pair.get((i, j))
@@ -658,9 +685,20 @@ class Places:
                 continue
             far = max(4 * math.dist(p, q) + 150, 2 * ((self.page.width or 0.0) + (self.page.height or 0.0)))
             way = self.graph._run(p, q, far, line)
-            if way and (best is None or _length(way) < _length(best)):
+            if way and (best is None or self._rank(way, line) < self._rank(best, line)):
                 best = way
         return best
+
+    def _rank(self, way: List[Point], line: Line) -> Tuple[float, float]:
+        """(how far a way runs on lines the page names as other than the one booked, its length): the way to the
+        edge on the train's own line first."""
+        other = 0.0
+        if line[0] or line[1]:
+            for a, b in zip(way, way[1:]):
+                have = self.graph.line_at(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+                if have != ("", "") and other_line(line, have):
+                    other += math.dist(a, b)
+        return other, _length(way)
 
     def edge_run(self, route, i0: Optional[int], i1: Optional[int], w) -> Optional[Tuple[List[Point], int, int]]:
         """A train's way on the page while it is not between two of its timing points drawn here: leaving from i0
@@ -696,7 +734,7 @@ class Places:
                 best = None
                 for e in (e for x in before for e in x.ends):
                     way = self._way(e, None, [f for x in after for f in x.ends], line, True)
-                    if way and (best is None or _length(way) < _length(best)):
+                    if way and (best is None or self._rank(way, line) < self._rank(best, line)):
                         best = way
                 if best:
                     tb, ta = pts[jb].time, pts[ja].first
@@ -771,10 +809,14 @@ class Places:
                 if here is None:
                     continue
                 spots = [(lb.x, lb.y) for lb in own_platforms(self.page.labels, here).values()]
-                for spot in spots + named_at(self.page, n):    # its platforms, and each label naming it (a
-                    hit = self.graph.snap(spot)                  # junction named for each pair of lines)
+                for spot in spots:                               # its platforms
+                    hit = self.graph.snap(spot)
                     if hit is not None and all(math.dist(hit[2], o) > 1.0 for o in out):
                         out.append(hit[2])
+                for spot in named_at(self.page, n):              # each label naming it (a junction named for each
+                    for q in self.graph.on_each_line(spot):     # pair of lines), on each line near it: a train
+                        if all(math.dist(q, o) > 1.0 for o in out):     # passes it on the line it is booked on
+                            out.append(q)
                 break
         self._options[key] = out
         return out
@@ -788,12 +830,18 @@ class Places:
 
     def _score(self, c: Point, before: Optional[Tuple[Point, Line]],
                after: Optional[Tuple[List[Point], Line]]) -> int:
-        """How many of its neighbours (the point before, any option of the point after) a train runs to from c."""
+        """How well c suits a train's timing point: 2 for each neighbour (the point before, any option of the point
+        after) a train runs to from c, then 1 when c is on a line the page names as the one it is booked on (or -1
+        as another)."""
         s = 0
         if before is not None and self._joined(before[0], c, before[1]):
-            s += 1
+            s += 2
         if after is not None and any(self._joined(c, d, after[1]) for d in after[0]):
-            s += 1
+            s += 2
+        have = self.graph.line_at(c)
+        booked = [x[1] for x in (before, after) if x is not None and (x[1][0] or x[1][1])]
+        if have != ("", "") and booked:
+            s += -1 if all(other_line(b, have) for b in booked) else 1
         return s
 
     def route_points(self, route) -> List[Optional[Point]]:

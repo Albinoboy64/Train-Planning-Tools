@@ -4,7 +4,8 @@ track map's routes (route.Route), each marked with its operator code. They have 
 so the window shows them only while they run over the page and while they stand at a stop."""
 from __future__ import annotations
 
-from typing import Callable, List, Sequence
+import os
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from .route import Route, from_plan_train
 
@@ -21,6 +22,21 @@ def routes_on(paths: Sequence[str], day: int, log: Callable[[str], None] = lambd
             if len(r.points) >= 2:
                 out.append(r)
     return sorted(out, key=lambda r: (r.start, r.operator, r.headcode))
+
+
+def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tuple[List[Route], int]], str]:
+    """The XML's trains with the running lines of the VPT chosen (route.with_running_lines): ((trains, how many
+    matched), '') - or (None, '') with no VPT, (None, why) when it cannot be found or read."""
+    if not vpt:
+        return None, ""
+    if not os.path.isfile(vpt):
+        return None, f"The running-line VPT could not be found: {vpt}"
+    from rstools.others import OthersError
+    from .route import with_running_lines
+    try:
+        return with_running_lines(trains, routes_on([vpt], day)), ""
+    except OthersError as exc:
+        return None, f"The running-line VPT could not be read: {exc}"
 
 
 def operators_in(routes: Sequence[Route]) -> List[str]:

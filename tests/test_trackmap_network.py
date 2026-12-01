@@ -226,3 +226,26 @@ def test_a_strip_books_train_runs_off_the_side_its_next_page_lies_beyond():
     north = _route(("BEDFDM", "Bedford", None, 7 * 3600, "1"), ("BEDFDN", "Bedford North Jn", 7 * 3600 + 120, None, ""))
     run = locate(north, 7 * 3600 + 60, places)
     assert run is not None and run.front[0] > 400                           # towards the right-hand side
+
+
+def test_a_timing_point_with_no_platform_is_on_the_line_the_train_is_booked_on():
+    """Pouparts Jn (Sussex 3): a junction is named once beside four lines; a train from the VPT booked on the Down
+    Slow passes it on the Down Slow (the line the page names so), not the line nearest the junction's name."""
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph, locate
+    fast = Track("running", [(0.0, 200.0), (800.0, 200.0)])
+    slow = Track("running", [(0.0, 230.0), (800.0, 230.0)])
+    over = [Track("points", [(250.0, 230.0), (290.0, 200.0)]), Track("points", [(500.0, 200.0), (540.0, 230.0)])]
+    page = MapPage(9, 842, 595, "Sussex 3", [fast, slow] + over,                # (either line joins both stations)
+                   [Label("DOWN FAST", 600, 195, 4.5), Label("DOWN SLOW", 600, 225, 4.5),
+                    Label("Pouparts Jn", 400, 190, 7), Label("BATTERSEA PARK", 100, 150, 9),
+                    Label("Plat 1", 100, 235, 4.4), Label("WANDSWORTH ROAD", 750, 150, 9),
+                    Label("Plat 1", 750, 235, 4.4)])
+    places = Places(page, TrackGraph(page))
+    pts = [Point("BATTSPK", "Battersea Park", None, 0, "1", line="DBS"),
+           Point("POUPJN", "Pouparts Jn", None, 120, "", stops=False, line="DBS"),
+           Point("WANDRD", "Wandsworth Road", 240, None, "1")]
+    route = Route("2B04XX", "", "", {0}, pts)
+    assert [round(p[1]) for p in places.route_points(route)] == [230, 230, 230]
+    run = locate(route, 60, places)
+    assert run is not None and run.front[1] == 230.0

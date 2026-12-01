@@ -121,3 +121,59 @@ def test_the_window_lists_other_operators_and_shows_them_on_the_legend(home, mon
         win._close()
     finally:
         root.destroy()
+
+
+def test_a_vpt_of_the_same_timetable_gives_the_xmls_trains_their_running_lines():
+    """The Attune XML gives no running lines: with a VPT of the same timetable each XML train takes the VPT train's
+    timing points (its passing points, platforms and line codes), matched by headcode, first point and start (within
+    VPT_MATCH); a platform the XML gives is kept; trains the VPT has not got are as they were."""
+    from rstools.trackmap.route import Point, Route, VPT_MATCH, with_running_lines
+    xml = [Route("1A23XX", "k1", "x", {0}, [Point("BRGHTN", "Brighton", None, 3600, "7"),
+                                             Point("VICTRIC", "London Victoria (C)", 7200, None, "")],
+                 units=["U1"], fleets=["377"]),
+           Route("2B45XX", "k2", "x", {0}, [Point("HOVE", "Hove", None, 3600, ""), Point("BRGHTN", "Brighton", 3900,
+                                                                                         None, "")])]
+    vpt = [Route("1A23", "", "v", {0}, [Point("BRGHTN", "Brighton", None, 3660, "6", line="UFL"),
+                                         Point("PRST", "Preston Park", None, 3900, "", stops=False, line="UFL"),
+                                         Point("VICTRIC", "London Victoria (C)", 7140, None, "15", line="")],
+                 operator="AA"),
+           Route("2B45", "", "v", {0}, [Point("HOVE", "Hove", None, 3600 + VPT_MATCH + 60, "1"),
+                                         Point("BRGHTN", "Brighton", 3960 + VPT_MATCH, None, "2")], operator="AA")]
+    got, n = with_running_lines(xml, vpt)
+    assert n == 1 and got[1] is xml[1]                                   # (2B45 starts too far apart)
+    first = got[0]
+    assert [p.loc for p in first.points] == ["BRGHTN", "PRST", "VICTRIC"]
+    assert [p.plat for p in first.points] == ["7", "", "15"] and [p.line for p in first.points][:2] == ["UFL", "UFL"]
+    assert first.train == "1A23XX" and first.units == ["U1"] and first.operator == "" and not first.points[1].stops
+
+
+def test_the_window_takes_running_lines_from_the_vpt_chosen(home, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import rstools.trackmap.window as w
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        app = NS(opts=NS(trackmap_xml="", trackmap_place="", trackmap_show={}, trackmap_others=[], trackmap_vpt="",
+                         save=lambda: None))
+        monkeypatch.setattr(w, "_opts", lambda _app: app.opts)
+        win = w.TrackMapWindow(root)
+        assert win.vpt_btn.cget("text") == "Running lines (VPT)..."
+        path = str(home / "plan.vpt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("not a vpt\n")
+        win._set_vpt(path)
+        assert app.opts.trackmap_vpt == path and win.vpt_btn.cget("text") == "Running lines (plan.vpt)..."
+        win._set_vpt("")
+        assert app.opts.trackmap_vpt == "" and win.vpt_btn.cget("text") == "Running lines (VPT)..."
+        win._close()
+    finally:
+        root.destroy()
+
+
+def test_a_vpt_that_cannot_be_read_is_said_so(home):
+    from rstools.trackmap.otherops import with_vpt_lines
+    assert with_vpt_lines([], "", 0) == (None, "")
+    got, why = with_vpt_lines([], str(home / "missing.vpt"), 0)
+    assert got is None and "could not be found" in why

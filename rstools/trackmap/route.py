@@ -760,6 +760,42 @@ def from_plan_train(t, names: Dict[str, str], operator: str = "") -> Route:
     return Route(clean_cell(t.id), "", t.plan, set(t.days), pts, operator=clean_cell(operator))
 
 
+VPT_MATCH = 300                     # seconds: a VPT train starting this near an XML train's start (same headcode,
+                                    # same first point) is the same train
+
+
+def with_running_lines(routes: Sequence[Route], vpt: Sequence[Route]) -> Tuple[List[Route], int]:
+    """The XML's trains with the timing points of the same trains in a VPT of the same timetable: its passing points,
+    platforms and line codes (the Attune XML gives no running lines), so a train keeps to the line it is booked on
+    and passes the junctions and stations between its stops. A train is the VPT train with its headcode starting at
+    the same first point within VPT_MATCH seconds of it (the nearest); a platform the XML gives is kept. Trains with
+    no such VPT train are as they were. (the trains, how many were matched)."""
+    by_code: Dict[str, List[Route]] = {}
+    for v in vpt:
+        if v.points:
+            by_code.setdefault(v.headcode, []).append(v)
+    out: List[Route] = []
+    matched = 0
+    for r in routes:
+        cands = [v for v in by_code.get(r.headcode, ()) if r.points and v.points[0].loc == r.points[0].loc
+                 and abs(v.start - r.start) <= VPT_MATCH]
+        if not cands:
+            out.append(r)
+            continue
+        v = min(cands, key=lambda c: abs(c.start - r.start))
+        plats: Dict[str, List[str]] = {}
+        for p in r.points:
+            plats.setdefault(p.loc, []).append(p.plat)
+        pts: List[Point] = []
+        for p in v.points:
+            own = plats.get(p.loc)
+            plat = (own.pop(0) if own else "") or p.plat
+            pts.append(Point(p.loc, p.name, p.arr, p.dep, plat, p.stops, p.passenger, p.line, p.path, p.junction))
+        out.append(Route(r.train, r.key, r.plan, set(r.days), pts, list(r.units), list(r.fleets), list(r.notes)))
+        matched += 1
+    return out, matched
+
+
 def compare_trains(a, b, names: Tuple[str, str] = ("Original", "Updated"), notes: Sequence[str] = ()) -> Comparison:
     """Two versions of a train as the Live View has them (no Attune XML needed): their routes and what changed."""
     ra, rb = route_of_train(a), route_of_train(b)
