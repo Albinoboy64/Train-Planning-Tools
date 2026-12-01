@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.37** - Easier with the keyboard and at high display scaling
+* **Keyboard and screen readers**: the *Tips* captions can now be reached with **Tab** (highlighted when they are) and open their full text with **Enter** or **Space**, as a click does. Live View's detail rows now show what kind of difference each is with a mark as well as a colour (**~** changed, **+** added, **-** removed or missing, **?** issue), and the key below says so. On the track map a train longer than its platform or siding says *(too long)* beside it as well as having the red edge, and **Esc** closes the map (or cancels picking a track).
+* **High display scaling**: the gaps and margins around controls now grow with Windows display scaling and the text size, as the text and columns already did, so the tabs are not cramped at 125% to 200%.
+
 **3.42.36** - One way of reading Attune XMLs; the audit finished
 * **One reader for Attune XMLs**: the station book, berthing charts and the Stats Pack now take an Attune XML's trains, legs and unit diagrams from one shared reader, so they cannot drift apart. What each tool makes from them is unchanged (checked on four real XMLs and 800 made-up ones).
 * **Berthing charts with other operators**: another operator's Attune XML is now read once instead of twice.
