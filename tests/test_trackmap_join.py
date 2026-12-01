@@ -22,12 +22,12 @@ def test_the_sides_of_a_station_are_one_place():
     assert whole_place(LOCS, "London Victoria (C)") == "London Victoria"
     assert whole_place(LOCS, "Lewes (E)") == "Lewes (E)"                    # only one side named: as it is
     assert whole_place(LOCS, "Brighton") == "Brighton"
-    for name in ("London Victoria", "London Victoria (C)"):                   # whichever side is picked
-        assert place_locations(LOCS, name) == ["VICTRIC", "VICTRIE"]
-    assert place_locations(LOCS, "Brighton") == ["BTN", "BTNWALL"]
-    got = _places(LOCS, ["VICTRIC", "VICTRIE", "BTN", "VICTCS"])
-    assert got["London Victoria"] == ["VICTRIC", "VICTRIE"] and "London Victoria (C)" not in got
-    assert got["Victoria C.H.S."] == ["VICTCS"]
+    for name in ("London Victoria", "London Victoria (C)"):                   # whichever side is picked (with
+        assert place_locations(LOCS, name) == ["VICTCS", "VICTRIC", "VICTRIE"]  # its carriage holding sidings,
+    assert place_locations(LOCS, "Brighton") == ["BTN", "BTNWALL"]             # which the built-in Map names
+    got = _places(LOCS, ["VICTRIC", "VICTRIE", "BTN", "VICTCS"])               # list puts at London Victoria)
+    assert got["London Victoria"] == ["VICTRIC", "VICTRIE", "VICTCS"] and "London Victoria (C)" not in got
+    assert "Victoria C.H.S." not in got
 
 
 def test_a_followed_train_at_either_side_shows_the_whole_station():
