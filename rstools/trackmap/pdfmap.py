@@ -32,9 +32,10 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (166, 70, 154): "platform",      # platform edges (purple)
 }
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
-FORMAT = 4                           # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 5                           # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
-                                     # 4: text written in runs over each other read in order, crossover ends joined)
+                                     # 4: text written in runs over each other read in order, crossover ends joined;
+                                     # 5: the Wessex book's lines drawn as filled bands, and its red bays)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -250,8 +251,32 @@ def _band(fill, pts: List[Point]):
     if max(r, g, bl) < 70:
         return ("points", [a, b]) if length < 120 else None
     if max(r, g, bl) - min(r, g, bl) < 40:
-        return None                                # grey: grid, tunnels
-    return ("running", [a, b])
+        return ("grey", [a, b]) if 90 <= r <= 165 and thick <= 1.6 else None   # grey: grid, tunnels - or the
+    return ("running", [a, b])                                                  # Wessex book's grey lines
+
+
+RED_ROAD = 100.0                         # a red line at least this long and level is a road, not a set of points
+BAND_LINE = 30.0                         # a filled band at least this long may be a line (the Wessex book)
+
+
+def _level_share(pts: List[Point]) -> float:
+    """How much of a line runs level (its stretches within about 3 degrees of across the page)."""
+    total = _length(pts)
+    flat = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]) if abs(b[1] - a[1]) <= 0.05 * abs(b[0] - a[0]))
+    return flat / total if total else 0.0
+
+
+def _underline(pts: List[Point], labels: List[dict]) -> bool:
+    """A level band just under a label and no longer than it (with a little to spare): the label underlined."""
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    if abs(y1 - y0) > 1.5:
+        return False
+    lo, hi, y = min(x0, x1), max(x0, x1), (y0 + y1) / 2
+    for lb in labels:
+        half = max(len(lb["text"]) * lb["size"] * 0.4, 1.0)
+        if 0 < y - lb["y"] <= lb["size"] + 4 and lb["x"] - half - 8 <= lo and hi <= lb["x"] + half + 8:
+            return True
+    return False
 
 
 def _grey_box(fill, pts: List[Point]) -> bool:
@@ -348,6 +373,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
         pale: List[List[Point]] = []           # the yellow bars over lines (No TCODS)
         yellow: List[List[Point]] = []         # strong-yellow strokes: bars over lines, or lines (LOW-144)
         pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
+        grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         for obj in page.get_objects(max_depth=8):
             if obj.type != R.FPDF_PAGEOBJ_PATH:
@@ -411,6 +437,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
                 if band == "block":
                     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                     blocks.append((min(xs), min(ys), max(xs), max(ys)))
+                elif band and band[0] == "grey":
+                    grey_bands.append({"kind": "running", "pts": band[1]})
                 elif band:
                     bands.append({"kind": band[0], "pts": band[1]})
                 continue
@@ -479,12 +507,35 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
             # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
             tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
             yellow = []
+        labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
+        coloured = [b for b in bands if b["kind"] == "running" and _length(b["pts"]) >= BAND_LINE]
+        lined = coloured + [b for b in grey_bands if _length(b["pts"]) >= BAND_LINE]
+        own_lines = sum(1 for t in tracks if t["kind"] == "running")
+        if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines * 2 < len(lined):
+            same = _SameLines(tracks)          # the Wessex book: its running lines drawn as thin filled bands, blue
+            edges = [t["pts"] for t in tracks if t["kind"] == "platform"]
+            drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
+            added = 0
+            for b in lined:                    # and grey, among stroked sidings, points and platforms
+                if any(_gap_to(b["pts"][0], e) < 3 and _gap_to(b["pts"][-1], e) < 3 for e in edges):
+                    continue                   # (a shaded platform's own side)
+                if any(_gap_to(b["pts"][0], e) < 12 and _gap_to(b["pts"][-1], e) < 12 for e in drawn):
+                    continue                   # (shading along a line already drawn)
+                if _underline(b["pts"], labels):
+                    continue                   # a name underlined (PORTSMOUTH & SOUTHSEA)
+                if not same.has(b["kind"], b["pts"]):
+                    tracks.append(b)
+                    added += 1
+            for t in tracks if added >= 4 else ():   # its bays drawn as long level red lines: roads, not points
+                L = _length(t["pts"])
+                open_line = math.dist(t["pts"][0], t["pts"][-1]) >= 0.5 * L       # (not a red box)
+                if t["kind"] == "points" and L >= RED_ROAD and _level_share(t["pts"]) >= 0.5 and open_line:
+                    t["kind"] = "running"
         _join_pieces(tracks, pieces)
         _yellow_lines(tracks, yellow)          # a yellow line with no track under it is a running line (LOW-144)
         _snap_ends(tracks)
         _join_crossovers(tracks)
         _drop_boxes(tracks)
-        labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
         for x0, y0, x1, y1 in greys:           # a grey block with 'Platform 7' in it (the Anglia book)
             if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1 and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"])
                    for lb in labels):

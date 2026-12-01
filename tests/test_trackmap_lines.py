@@ -124,3 +124,48 @@ def test_sidings_drawn_at_a_slant_and_beside_a_running_lines_name_keep_their_roa
     page = MapPage(0, 600, 400, "C", roads + [Track("running", [(200.0, 150.0), (600.0, 150.0)])],
                    [Label("CARRIAGE SIDINGS", 400, 80, 6), Label("DOWN LOOP", 400, 120, 6)])
     assert len(sidings_of(page, page.labels[0], page.tracks, "Horsham Carriage Sidings").roads) == 2
+
+
+def test_a_book_drawing_its_lines_as_thin_filled_bands_is_read(tmp_path):
+    """The Wessex book: running lines drawn as thin filled bands in blue and grey (not strokes), bays as long red
+    lines, station names underlined in blue. Its lines are read as running lines and its bays as roads; the
+    underline under a name is not a line."""
+    import pytest
+    pytest.importorskip("reportlab")
+    pytest.importorskip("pypdfium2")
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    from rstools.trackmap.pdfmap import read_page_layout
+    path = str(tmp_path / "wessex.pdf")
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    blue, grey = Color(0, 120 / 255, 190 / 255), Color(118 / 255, 118 / 255, 118 / 255)
+    for i, y in enumerate((300, 320, 340, 360, 380, 400)):
+        c.setFillColor(blue if i % 2 else grey)
+        c.rect(60, 595 - y, 700, 0.8, fill=1, stroke=0)             # the lines, as filled bands
+    c.setFillColor(blue)
+    c.rect(60, 595 - 250, 120, 0.8, fill=1, stroke=0)              # (a fourth blue band, a short line)
+    c.setStrokeColor(Color(51 / 255, 204 / 255, 51 / 255))         # sidings, stroked as in the other books
+    for i in range(8):
+        c.line(500, 595 - 450 - 10 * i, 760, 595 - 450 - 10 * i)
+    c.setStrokeColor(Color(241 / 255, 51 / 255, 56 / 255))
+    c.setLineWidth(1.0)
+    p = c.beginPath()                                               # a bay: level, then down to the line
+    p.moveTo(200, 595 - 200)
+    p.lineTo(400, 595 - 200)
+    p.lineTo(440, 595 - 300)
+    c.drawPath(p, stroke=1, fill=0)
+    c.setFillColor(Color(0, 0, 0))
+    c.setFont("Helvetica", 12)
+    c.drawString(300, 595 - 100, "PORTSMOUTH")
+    c.setFillColor(blue)
+    c.rect(300, 595 - 104, 80, 0.8, fill=1, stroke=0)               # the name underlined
+    c.showPage()
+    c.save()
+    got = read_page_layout(path, 0)
+    running = [t for t in got["tracks"] if t["kind"] == "running"]
+    level = [t for t in running if abs(t["pts"][0][1] - t["pts"][-1][1]) < 1.5 and min(p[0] for p in t["pts"]) < 100
+             and max(p[0] for p in t["pts"]) > 700]
+    assert len(level) >= 6                                          # the six lines
+    assert not any(abs(t["pts"][0][1] - 104) < 3 for t in running)  # not the underline
+    assert any(t["pts"][0][1] == pytest.approx(200, abs=1.5) or t["pts"][-1][1] == pytest.approx(200, abs=1.5)
+               for t in running)                                    # the bay is a road

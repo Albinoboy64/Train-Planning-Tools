@@ -1125,7 +1125,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Drop the files on the window (or use Add PDFs... and Browse...): the route's track diagram "
              "PDFs once for each book, the route's Timetable Planning Rules (TPR) PDFs once for platform and "
              'siding lengths, and the Attune XML. The app tells a TPR from a track diagram by itself. Books '
-             'read: the colour-coded books such as Sussex and Kent, the strip-diagram books such as East '
+             'read: the colour-coded books such as Sussex and Kent, the Wessex book (its lines drawn as thin '
+             'filled bands, its bays in red), the strip-diagram books such as East '
              'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed), and the WCML '
              '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks). Only what is needed'
              ' is kept in the data folder: the track layout of each map (a few hundred KB) and the platform '
