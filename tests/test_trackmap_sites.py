@@ -389,3 +389,55 @@ def test_a_place_no_page_names_is_found_by_the_label_its_names_row_gives(tmp_pat
     names = {"STWTBS": "Stewarts Lane Berthing Sid"}
     picks = choose_pages({"Kent": [other, kent3]}, "Stewarts Lane Berthing Sid", keys, names, ["STWTBS"], {})
     assert picks and picks[0].page.index == 9 and picks[0].found == frozenset(keys)
+
+
+def test_two_locations_roads_along_one_drawn_line_each_take_their_own_stretch(tmp_path, monkeypatch):
+    """Streatham Hill (Sussex 85): Up Siding West's NO. 2 SIDING is the head shunt of the line the map numbers NO.1
+    of the Up Sidings (Streatham Hill Shed) past the fan's ladder, and the XML uses both at once. Shed S1 is that
+    line (its number written on it, though Up Siding West's label is nearer), Up Siding W S1 and S2 are NO. 1 and
+    NO. 2 SIDING, and S2 and Shed S1 each take their own side of the point halfway between their labels."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("running", [(40.0, 250.0), (800.0, 250.0)]),
+              Track("siding", [(235.0, 277.0), (596.0, 276.0)]),               # NO. 1 SIDING
+              Track("siding", [(279.0, 295.0), (549.0, 295.0)])]               # NO. 2 SIDING / Up Sidings NO.1
+    tracks += [Track("siding", [(330.0 + 20 * i, 295.0 + 22 * i), (549.0, 295.0 + 22 * i)]) for i in range(1, 4)]
+    labels = [Label("Streatham Hill", 396, 240, 6), Label("NO. 1 SIDING", 262, 272, 4.5),
+              Label("NO. 2 SIDING", 262, 299, 4.5), Label("NO.1 12 CARS", 450, 292, 4.5)]
+    labels += [Label(f"NO.{i + 1} 12 CARS", 450, 292 + 22 * i, 4.5) for i in range(1, 4)]
+    labels.append(Label("Up Sidings", 401, 380, 6))
+    page = MapPage(91, 842, 595, "", tracks, labels)
+    keys = [("STRHSH", f"S{i}") for i in range(1, 5)] + [("STRHUSW", "S1"), ("STRHUSW", "S2")]
+    names = {"STRHSH": "Streatham Hill Shed", "STRHUSW": "Streatham Hill Up Siding W"}
+    used = {"STRHSH": ["S1", "S2", "S3", "S4"], "STRHUSW": ["S1", "S2"]}
+    roads = match_roads(page, keys, names, "Streatham Hill", tiplocs=["STRHILL", "STRHSH", "STRHUSW"], used=used)
+    assert set(roads) == set(keys)
+    assert roads[("STRHUSW", "S1")].track is tracks[1]
+    shed1, west2 = roads[("STRHSH", "S1")], roads[("STRHUSW", "S2")]
+    assert shed1.track is tracks[2] and west2.track is tracks[2]
+    assert [roads[("STRHSH", f"S{i}")].track for i in (2, 3, 4)] == tracks[3:6]
+
+    def xs(r):
+        lo, hi = r.extent
+        from rstools.trackmap.scene import _along
+        return sorted((_along(r.pts, lo)[0], _along(r.pts, hi)[0]))
+    w_lo, w_hi = xs(west2)
+    s_lo, s_hi = xs(shed1)
+    assert w_lo < w_hi <= s_lo + 0.5 < s_hi and w_lo == 279.0 and s_hi == 549.0
+
+
+def test_one_siding_given_with_no_road_and_as_sdg_is_one_road():
+    """Epsom Down Siding is in the XML with no road and as 'SDG': both the DOWN SIDING, not one of them pushed onto
+    the Up Siding's line; the Up Siding is then found on its own line."""
+    from rstools.trackmap.scene import match_roads
+    tracks = [Track("running", [(25.0, 215.0), (800.0, 215.0)]),
+              Track("siding", [(186.0, 185.0), (287.0, 185.0)]),
+              Track("siding", [(192.0, 246.0), (332.0, 246.0)])]
+    page = MapPage(41, 842, 595, "", tracks, [Label("EPSOM", 400, 100, 8), Label("UP SIDING", 196, 173, 4.5),
+                                              Label("DOWN SIDING (16 CARS)", 273, 252, 5.7)])
+    keys = [("EPSMDS", ""), ("EPSMDS", "SDG"), ("EPSMUS", "SDG")]
+    names = {"EPSMDS": "Epsom Down Siding", "EPSMUS": "Epsom Up Siding"}
+    roads = match_roads(page, keys, names, "Epsom", tiplocs=["EPSM", "EPSMDS", "EPSMUS"])
+    assert roads[("EPSMDS", "")].track is tracks[2] and roads[("EPSMDS", "SDG")].track is tracks[2]
+    assert roads[("EPSMUS", "SDG")].track is tracks[1]

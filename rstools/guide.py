@@ -1305,7 +1305,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
              'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2)); a row of your '
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
-             "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads."),
+             "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads. Two "
+             "places' roads drawn as one line, named at its two ends, each take their own end of it (Streatham "
+             "Hill's Up Siding West NO. 2 SIDING and the Up Sidings' NO.1)."),
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
              'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
              'then click the track (Esc cancels). It is kept for that page of that map, in the data folder; '
