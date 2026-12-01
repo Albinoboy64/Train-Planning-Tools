@@ -307,3 +307,43 @@ def test_a_junction_is_its_own_place_and_has_no_platforms():
     got = {round(p[1]) for p in places.options("STRENJN", "Streatham North Jn")}
     assert got == {100, 125, 150, 175}                       # each line within reach of its name
     assert all(round(p[0]) == 500 for p in places.options("STRENJN", "Streatham North Jn"))
+
+
+def _two_line_page():
+    """Two running lines, Alpha's platforms on the left and Beta's on the right, no crossover between them."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    tracks = [Track("running", [(50.0, 100.0), (750.0, 100.0)]), Track("running", [(50.0, 140.0), (750.0, 140.0)])]
+    labels = [Label("ALPHA", 120, 60, 9), Label("Plat 1", 120, 94), Label("Plat 2", 120, 146),
+              Label("BETA", 560, 40, 9), Label("Plat 1", 560, 94), Label("Plat 2", 560, 146)]
+    return MapPage(5, 842, 595, "", tracks, labels)
+
+
+def _stop_route(points):
+    from rstools.trackmap.route import Point, Route
+    return Route("2T58XX", "k", "p", {0}, [Point(loc, name, t, t, plat) for loc, name, t, plat in points])
+
+
+def test_a_stop_with_no_platform_is_on_the_platform_of_the_line_its_train_runs_in_on():
+    """West Worthing, Polegate, Newhaven Harbour: the XML gives no platform. The train stays on the running line of
+    its direction: the platform it can run to from its timing point before (and on to its point after); with no
+    way to tell (no point either side drawn), none is guessed."""
+    from rstools.trackmap.direction import _best_platform
+    from rstools.trackmap.running import Places, TrackGraph
+    page = _two_line_page()
+    graph = TrackGraph(page)
+    places = Places(page, graph, {}, {}, [])
+    beta = [(graph.snap((560.0, 94.0))[2], "1"), (graph.snap((560.0, 146.0))[2], "2")]
+    down = _stop_route([("ALPHA", "Alpha", 100, "2"), ("BETA", "Beta", 400, "")])
+    assert _best_platform(places, down, 1, beta) == "2"
+    up = _stop_route([("ALPHA", "Alpha", 100, "1"), ("BETA", "Beta", 400, "")])
+    assert _best_platform(places, up, 1, beta) == "1"
+    alone = _stop_route([("GAMMA", "Gamma", 100, ""), ("BETA", "Beta", 400, "")])
+    assert _best_platform(places, alone, 1, beta) == ""
+
+
+def test_only_a_stations_own_platforms_are_chosen_by_direction():
+    from rstools.trackmap.direction import chosen_by_direction
+    page = _two_line_page()
+    assert chosen_by_direction(page, "Beta", "BETA", "Beta")
+    assert not chosen_by_direction(page, "Beta", "BETACS", "Beta Carriage Sidings")    # a siding of it
+    assert not chosen_by_direction(page, "Beta Jn", "BETAJN", "Beta Jn")                # a junction

@@ -1318,6 +1318,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
              'then click the track (Esc cancels). It is kept for that page of that map, in the data folder; '
              'right-click a train on it to Forget the track picked.'),
+            ('Where the XML gives no platform at a station the map draws two or more platforms for (West '
+             'Worthing, Polegate, Newhaven Harbour), the unit is drawn on the platform of the line its train runs '
+             "in on - the one the drawn track joins to the train's station before it and on to the next (or to "
+             'the edge of the page towards them), the shortest way of equals, so a train stays on its own line. '
+             'Empty stock in from a siding goes by the train it leaves as. Where neither tells, it is not '
+             'guessed. A junction (Highbury Vale Jn) is drawn by its name, on the nearest line.'),
             ('Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a '
              'badge on the depot shows how many units are there at the time shown.'),
             ('Coverage report lists every place units stand at between trains on the day, with the page that '

@@ -13,6 +13,7 @@ from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, 
 
 from rstools.days import DAY_NAMES
 
+from .direction import by_direction, chosen_by_direction
 from .occupancy import END, Stand, place_locations, stands
 from .pdfmap import MapPage, TrackMapError, load_map
 from .scene import Road, Scene, anchor_of, match_roads, scene
@@ -237,8 +238,10 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     from .lengths import road_length, stored
     page = page_of(map_name, page_index)
     xml, locs, found = _place_of(xml_path, place, day, night, extra)
-    keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
     names = {tip: (xml.locations if xml is not None else dict(extra or {})).get(tip, tip) for tip in locs}
+    if xml is not None:                         # no platform in the XML: the one its train runs in on (direction)
+        by_direction(page, map_name, xml_path, day, found, place, names)
+    keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
     depots = depot_locations(names)
     roads = match_roads(page, keys, names, place, tiplocs=locs, depots=depots,
                         used=roads_used(xml, locs) if xml is not None else None, map_name=map_name)
@@ -553,6 +556,12 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
                              used=roads_used(xml, tips))
         best = picks[0] if picks and picks[0].found else None
         got = best.found if best else frozenset()
+        named = best or next((c for c in picks[:1] if c.named), None)
+        if named is not None:                   # no platform in the XML, at a station whose platforms the page
+            got = got | {k for k in keys if not k[1] and k not in got and     # draws: on the one its train runs
+                         chosen_by_direction(named.page, place, k[0], names.get(k[0], k[0]))}  # in on (build)
+            if got and best is None:
+                best = named
         missing, other = [], 0
         for k in keys:
             if k in got:
