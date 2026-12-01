@@ -448,6 +448,7 @@ _ROAD_NO = re.compile(r"^(?:no\.?\s*)?(\d{1,2})(?:\s*(?:(?:shed|yard|up|down)\s+
 _ROAD_NAME = re.compile(r"\b(?:sid(?:ing)?s?|sdgs?|road|rd|shed|loop|headshunt|neck|yard|dock|bay|chs|c\.?s\.?d?)\b",
                         re.I)
 ROAD_GAP = 28.0                     # the roads of one siding are drawn within this of each other
+ON_LINE = 2.0                       # a road's name written this near a running line is written on it
 
 Line = Tuple[str, str]              # (direction, kind): ('Up', 'Fast'); '' where not said
 _LINE_LABEL = re.compile(r"^(UP|DOWN|DN)\b(.*)$")
@@ -669,7 +670,8 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         if not is_plat:                             # a siding or road by name: its own (green) tracks first, each
             fan = [(d, q, t) for (d, q), t in found if d <= FAN and t.kind == "siding"]       # road of it on the
             fan.sort(key=lambda n: (_diagonal(n[2]), n[0]))                # next one; never the ladder joining them
-            near = fan + [n for n in near if n not in fan]
+            on = [n for n in near if n[0] <= ON_LINE and n[2].kind == "running"]   # (a road named on its own line:
+            near = on + fan + [n for n in near if n not in fan and n not in on]   # Cricklewood's Depot Exit Road)
         if not near:
             continue
         partner = next((o for o in plat_labels if o is not lb and abs(o.x - lb.x) < 35 and abs(o.y - lb.y) < 8),

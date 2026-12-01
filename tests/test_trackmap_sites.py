@@ -211,3 +211,22 @@ def test_brightons_down_sidings_are_the_down_main_sidings_and_1n_1s_their_two_en
         return _along(r.pts, sum(r.extent) / 2)[0]
     assert middle(north) < 589.5 < middle(south)                           # each its own half, north to the left
     assert abs(north.extent[1] - north.extent[0] - 85.5) < 0.01 and two.extent == (0.0, 0.0)
+
+
+def test_cricklewood_d_is_the_depot_exit_road_named_on_its_line(tmp_path, monkeypatch):
+    """Cricklewood road D (line DER) is the Depot Exit Road, which the EM book names on the line itself: that line,
+    not a siding just below its name."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    from rstools.trackmap.scene import match_roads
+    assert map_label("CRKLWD", "Cricklewood", "D") == "Depot Exit Road"
+    assert map_label("CRKLWD", "Cricklewood", "1") == ""
+    tracks = [Track("running", [(49.0, 385.0), (194.0, 385.0)]), Track("siding", [(110.0, 413.0), (166.0, 413.0)]),
+              Track("running", [(42.0, 358.0), (800.0, 358.0)])]
+    page = MapPage(13, 842, 595, "Page 14", tracks, [Label("Cricklewood Station", 80, 21, 4.4),
+                                                     Label("Platform 1", 105, 364, 4.4),
+                                                     Label("Depot Exit Road", 131, 385.1, 4.4)])
+    roads = match_roads(page, [("CRKLWD", "D"), ("CRKLWD", "1")], {"CRKLWD": "Cricklewood"}, "Cricklewood",
+                        tiplocs=["CRKLWD"])
+    assert roads[("CRKLWD", "D")].track is tracks[0] and roads[("CRKLWD", "1")].track is tracks[2]
