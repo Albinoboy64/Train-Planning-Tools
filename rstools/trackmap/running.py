@@ -11,8 +11,8 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .pdfmap import MapPage
-from .scene import Line, Road, _along, _length, anchor_of, label_line, named_at, own_platforms
+from .pdfmap import MapPage, place_variants
+from .scene import Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
 
 Point = Tuple[float, float]
 JOIN = 2.5                          # two drawn tracks this close at an end are joined (points, crossings)
@@ -508,18 +508,219 @@ def _line_names(page: MapPage, lines: Sequence[Sequence[Point]], kinds: Sequence
     return names
 
 
+EXIT_REACH = 120.0                  # a line's loose end this near a pointer ('To / Battersea Park / See 2') leads there
+EDGE_SIDE = 60.0                    # a strip book's line ending this near the page's side runs on to the next page
+EDGE_TIME = 150                     # seconds: a train leaving the page is drawn on it at most this long (and arriving)
+EDGE_POINTS = 12                    # timing points looked along for where a train leaves (or came from)
+_CODE = re.compile(r"^[A-Z]{2,5}\d{0,3}$")      # a line's code ('VTB1', 'BTH1'), a signal or box code
+_SEE_PAGE = re.compile(r"(?i)^\s*see\s+(?:page\s+)?(\d+)")
+
+
+@dataclass
+class Exit:
+    """Where lines leave the page: the loose line ends by a pointer ('To / Battersea Park / See 2': the names it
+    gives, the page it sends to), or by a side of a strip book's page ('L' / 'R')."""
+    names: frozenset
+    page_no: str
+    side: str
+    ends: List[Point]
+
+
 class Places:
     """Where the timing points of trains are on one page: the platform's or road's drawn track when the view has
-    it, else the TIPLOC code the page gives, else the place's own platform label or name; on the nearest track."""
+    it, else the TIPLOC code the page gives, else the place's own platform label or name; on the nearest track.
+    `book`: every page of the page's book, so a train whose next (or last) timing point is on another page is drawn
+    running off (or on from) the page's edge towards it."""
 
     def __init__(self, page: MapPage, graph: TrackGraph, roads: Optional[Mapping[Tuple[str, str], Road]] = None,
-                 places: Optional[Mapping[str, str]] = None):
+                 places: Optional[Mapping[str, str]] = None, book: Sequence[MapPage] = ()):
         self.page, self.graph, self.roads = page, graph, roads or {}
         self.places = places or {}                   # TIPLOC -> the station it is part of
+        self.book = list(book)
         self._cache: Dict[Tuple[str, str, str], Optional[Point]] = {}
         self._options: Dict[Tuple[str, str, str], List[Point]] = {}
         self._routes: Dict[int, Tuple[object, List[Optional[Point]]]] = {}
         self._joins: Dict[Tuple[Point, Point, Line], bool] = {}
+        self._exits: Optional[List[Exit]] = None
+        self._book_index: Optional[Dict[str, set]] = None
+        self._toward: Dict[Tuple[str, str], List[int]] = {}
+        self._ways: Dict[Tuple[int, int, int], Tuple[object, Optional[Tuple[List[Point], int, int]]]] = {}
+        self._hits: Dict[Tuple[str, str], List[Exit]] = {}
+        self._titled: Optional[Dict[str, int]] = None
+
+    # ----------------------------------------------------------------------- where lines leave the page
+    def exits(self) -> List[Exit]:
+        """The page's exits (worked out once): each loose running-line end goes with the pointer nearest it within
+        EXIT_REACH; on a page with no pointers, the ends at its sides go with that side."""
+        if self._exits is not None:
+            return self._exits
+        g = self.graph
+        loose = [i for i in _line_ends(self.page, g) if i not in g.jumps]
+        pointers = []
+        for lb in self.page.labels:
+            text = lb.text.strip()
+            if len(text) < 3 or not re.search(r"[A-Za-z]{3}", text) or _CODE.match(text) or \
+                    not _pointer(self.page, lb):
+                continue                             # (not a line's code box beside a pointer: 'VTB1')
+            see = next((m for o in self.page.labels if o is not lb and abs(o.x - lb.x) < 45
+                        and abs(o.y - lb.y) < 4 * max(lb.size, 4.0) for m in [_SEE_PAGE.match(o.text)] if m), None)
+            num = see.group(1) if see is not None else ""
+            pointers.append((lb, frozenset(place_variants(text)), num))
+        out: List[Exit] = []
+        if pointers:
+            groups: Dict[int, List[Point]] = {}
+            for i in loose:
+                p = g.nodes[i]
+                d, k = min(((math.dist(p, (lb.x, lb.y)), k) for k, (lb, _n, _s) in enumerate(pointers)))
+                if d <= EXIT_REACH:
+                    groups.setdefault(k, []).append(p)
+            for k, ends in groups.items():
+                _lb, names, num = pointers[k]
+                out.append(Exit(names, num, "", ends))
+        else:
+            w = self.page.width or 0.0
+            left = [g.nodes[i] for i in loose if g.nodes[i][0] <= EDGE_SIDE]
+            right = [g.nodes[i] for i in loose if w and g.nodes[i][0] >= w - EDGE_SIDE]
+            out += [Exit(frozenset(), "", side, ends) for side, ends in (("L", left), ("R", right)) if ends]
+        self._exits = out
+        return out
+
+    def _pages_naming(self, loc: str, name: str) -> List[int]:
+        """The book's pages (indexes) naming a timing point (its name, its station's, or its TIPLOC code)."""
+        key = (loc, name)
+        if key in self._toward:
+            return self._toward[key]
+        if self._book_index is None:
+            index: Dict[str, set] = {}
+            for p in self.book:
+                for text in p.texts:
+                    index.setdefault(text, set()).add(p.index)
+                for code in p.codes:
+                    index.setdefault(code, set()).add(p.index)
+            self._book_index = index
+        found: set = set()
+        for n in dict.fromkeys(x for x in (name, self.places.get(loc, "")) if x):
+            for v in place_variants(n):
+                found |= self._book_index.get(v, set())
+        found |= self._book_index.get(loc, set())
+        self._toward[key] = sorted(found - {self.page.index})
+        return self._toward[key]
+
+    def _exits_toward(self, pts: Sequence, order: Sequence[int]) -> Tuple[Optional[int], List[Exit]]:
+        """The exits leading toward the first of the timing points `order` (indexes into pts, nearest first) the
+        page has a way to: by a pointer naming it (or its station), a pointer to a page naming it, or the side of
+        the page its page lies beyond. (that point's index, its exits)."""
+        for j, hit in self._each_toward(pts, order):
+            return j, hit
+        return None, []
+
+    def _each_toward(self, pts: Sequence, order: Sequence[int]):
+        """(index, exits) for each of the timing points `order` that some exit leads toward, nearest first."""
+        if not self.exits():
+            return
+        for j in order:
+            hit = self._hit(pts[j].loc, pts[j].name)
+            if hit:
+                yield j, hit
+
+    def _hit(self, loc: str, name: str) -> List[Exit]:
+        """The exits leading toward a timing point (worked out once a point, whichever train)."""
+        key = (loc, name)
+        got = self._hits.get(key)
+        if got is not None:
+            return got
+        exits = self.exits()
+        if self._titled is None:
+            self._titled = {}
+            for p in self.book:
+                m = re.search(r"(\d+)\s*$", p.title or "")
+                if m:
+                    self._titled.setdefault(m.group(1), p.index)
+        names = set(place_variants(name)) | set(place_variants(self.places.get(loc, "") or name))
+        hit = [e for e in exits if e.names & names]
+        if not hit:
+            pages = self._pages_naming(loc, name)
+            hit = [e for e in exits if e.page_no and self._titled.get(e.page_no) in pages]
+            if not hit and pages and any(e.side for e in exits):
+                nearest = min(pages, key=lambda i: abs(i - self.page.index))
+                side = "R" if nearest > self.page.index else "L"
+                hit = [e for e in exits if e.side == side]
+        self._hits[key] = hit
+        return hit
+
+    def _way(self, a: Optional[Point], b: Optional[Point], ends: List[Point], line: Line,
+             outward: bool) -> Optional[List[Point]]:
+        """The shortest train way from a to one of `ends` (outward) or from one of them to b."""
+        best = None
+        for e in ends:
+            p, q = (a, e) if outward else (e, b)
+            if p is None or q is None:
+                continue
+            far = max(4 * math.dist(p, q) + 150, 2 * ((self.page.width or 0.0) + (self.page.height or 0.0)))
+            way = self.graph._run(p, q, far, line)
+            if way and (best is None or _length(way) < _length(best)):
+                best = way
+        return best
+
+    def edge_run(self, route, i0: Optional[int], i1: Optional[int], w) -> Optional[Tuple[List[Point], int, int]]:
+        """A train's way on the page while it is not between two of its timing points drawn here: leaving from i0
+        towards the edge it goes off by, arriving at i1 from the edge it comes on by, or passing over the page
+        between two exits. (the way, the time it starts along it, the time it ends) or None (cached per leg)."""
+        key = (id(route), i0 if i0 is not None else -1, i1 if i1 is not None else -1 if i0 is not None else
+               -2 - w.index)
+        kept = self._ways.get(key)
+        if kept is not None and kept[0] is route:
+            return kept[1]
+        pts = route.points
+        spots = self.route_points(route)
+        got: Optional[Tuple[List[Point], int, int]] = None
+        if i0 is not None:                           # leaving the page: by the exit towards the first of its next
+            for j, exits in self._each_toward(pts, range(i0 + 1, min(len(pts), i0 + 1 + EDGE_POINTS))):   # points
+                way = self._way(spots[i0], None, [e for x in exits for e in x.ends], _booked(pts, i0, j), True)
+                if way:                              # it can run to ('Battersea Pier Jn' is the Eastern side's
+                    t0 = pts[i0].time                # exit at Victoria; the Central side's is Battersea Park)
+                    got = (way, t0, min(pts[i0 + 1].first, t0 + EDGE_TIME))
+                    break
+        elif i1 is not None:                         # coming on to it
+            for j, exits in self._each_toward(pts, range(i1 - 1, max(-1, i1 - 1 - EDGE_POINTS), -1)):
+                way = self._way(None, spots[i1], [e for x in exits for e in x.ends], _booked(pts, j, i1), False)
+                if way:
+                    t1 = pts[i1].first
+                    got = (way, max(pts[i1 - 1].time, t1 - EDGE_TIME), t1)
+                    break
+        else:                                        # over the page: in by one exit, out by another
+            jb, before = self._exits_toward(pts, range(w.index, max(-1, w.index - EDGE_POINTS), -1))
+            ja, after = self._exits_toward(pts, range(w.next, min(len(pts), w.next + EDGE_POINTS)))
+            if jb is not None and ja is not None and not set(map(id, before)) & set(map(id, after)):
+                line = _booked(pts, jb, ja)
+                best = None
+                for e in (e for x in before for e in x.ends):
+                    way = self._way(e, None, [f for x in after for f in x.ends], line, True)
+                    if way and (best is None or _length(way) < _length(best)):
+                        best = way
+                if best:
+                    tb, ta = pts[jb].time, pts[ja].first
+                    span = min(ta - tb, 2 * EDGE_TIME)
+                    mid = (tb + ta) // 2
+                    got = (best, mid - span // 2, mid + span // 2)
+        if len(self._ways) >= ROUTES_KEPT:
+            self._ways.clear()
+        self._ways[key] = (route, got)
+        return got
+
+    def touches(self, route) -> bool:
+        """The train may be drawn on this page: one of its timing points is drawn here, or two of them lie beyond
+        two of its exits."""
+        if any(self.where(p.loc, p.name, p.plat) is not None for p in route.points):
+            return True                              # (where() alone: quick, and an option's point is its own)
+        if not self.exits():
+            return False
+        seen: set = set()
+        for p in route.points:
+            seen |= {id(e) for e in self._hit(p.loc, p.name)}
+            if len(seen) >= 2:
+                return True
+        return False
 
     def where(self, loc: str, name: str, plat: str = "") -> Optional[Point]:
         key = (loc, name, plat)
@@ -542,13 +743,14 @@ class Places:
             for n in dict.fromkeys(x for x in (self.places.get(loc, ""), name) if x):
                 here = anchor_of(self.page, n, [loc])
                 if here is not None:
-                    m = re.match(r"^(\d+|[A-Z])([A-Z]?)$", (plat or "").upper())
-                    if m:
-                        lb = own_platforms(self.page.labels, here)
-                        got = lb.get((m.group(1), m.group(2))) or lb.get((m.group(1), ""))
-                        if got is not None:
-                            here = (got.x, got.y)
                     break
+        if here is not None:                         # (named by its code too: a strip book's platforms by it)
+            m = re.match(r"^(\d+|[A-Z])([A-Z]?)$", (plat or "").upper())
+            if m:
+                lb = own_platforms(self.page.labels, here)
+                got = lb.get((m.group(1), m.group(2))) or lb.get((m.group(1), ""))
+                if got is not None:
+                    here = (got.x, got.y)
         if here is None:
             return None
         hit = self.graph.snap(here)
@@ -677,14 +879,22 @@ def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0)
         return Running(here, [here, here], False, pts[w.index].name, pts[w.index].name)
     i0 = next((j for j in range(w.index, -1, -1) if xy(j) is not None), None)
     i1 = next((j for j in range(w.next, len(pts)) if xy(j) is not None), None)
-    if i0 is None or i1 is None:
-        return None
-    t0, t1 = pts[i0].time, pts[i1].first
-    if i1 - i0 > 12 or t1 - t0 > 3 * 3600:
-        return None                                 # leaves the page and comes back far later: not between them
+    near0 = i0 is not None and w.index - i0 <= EDGE_POINTS
+    near1 = i1 is not None and i1 - w.next <= EDGE_POINTS
+    if i0 is not None and i1 is not None and i1 - i0 <= 12 and pts[i1].first - pts[i0].time <= 3 * 3600:
+        t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here
+        a, b = cast_point(xy(i0)), cast_point(xy(i1))
+        way = places.graph.path(a, b, _booked(pts, i0, i1))
+    else:                                           # leaving the page, coming on to it, or passing over it
+        edge = places.edge_run(route, i0 if near0 else None, i1 if near1 and not near0 else None, w)
+        if edge is None:
+            return None
+        way, t0, t1 = edge
+        if not t0 <= t <= t1:
+            return None
+        a = way[0]
     frac = 0.0 if t1 <= t0 else max(0.0, min(1.0, (t - t0) / (t1 - t0)))
-    a, b = cast_point(xy(i0)), cast_point(xy(i1))
-    pieces = _pieces(places.graph.path(a, b, _booked(pts, i0, i1)), places.graph)
+    pieces = _pieces(way, places.graph)
     upto = frac * sum(_length(p) for p in pieces)
     path = pieces[-1]
     for path in pieces:                             # the strip of the page the train is on then
@@ -737,6 +947,41 @@ def graph_of(page: MapPage, cache: Dict[int, Tuple[MapPage, TrackGraph]]) -> Tra
     g = TrackGraph(page)
     cache[id(page)] = (page, g)
     return g
+
+
+STUB = 20.0                         # a stroke this short at a line's end (an arrowhead) does not carry it on
+
+
+def _line_ends(page: MapPage, g: TrackGraph) -> List[int]:
+    """The nodes where a running line ends with no other running line or siding carrying on from it (an arrowhead
+    or a short stub drawn there aside): where lines leave the page, or stop."""
+    lines = [t for t in page.tracks if t.kind in ("running", "siding") and t.length >= STUB]
+    out: List[int] = []
+    for t in lines:
+        if t.kind != "running":
+            continue
+        for e in (t.pts[0], t.pts[-1]):
+            if any(o is not t and _near_line(e, o.pts) for o in lines):
+                continue
+            n = g._ids.get((round(e[0] * 2), round(e[1] * 2)))
+            if n is not None:
+                out.append(n)
+    return list(dict.fromkeys(out))
+
+
+def _near_line(p: Point, pts: Sequence[Point]) -> bool:
+    return any(_proj(a, b, p)[0] <= JOIN for a, b in zip(pts, pts[1:]))
+
+
+def book_of(map_name: str) -> List[MapPage]:
+    """The pages of the kept map a view's page is from ([] for pages joined into one view, or a map not kept)."""
+    from .pdfmap import load_map, stored_maps
+    if not map_name or map_name not in stored_maps():
+        return []
+    try:
+        return load_map(map_name)
+    except (OSError, ValueError):
+        return []
 
 
 def places_of(points: Sequence) -> Dict[str, str]:

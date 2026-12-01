@@ -1622,7 +1622,8 @@ class TrackMapWindow(tk.Toplevel):
         if v is None:
             return None
         if self._run_places is None or self._run_places[0] is not v:
-            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}))
+            from .running import book_of
+            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}, book_of(v.map_name)))
             self._run_seen = {}
         return self._run_places[1]
 
@@ -1653,16 +1654,8 @@ class TrackMapWindow(tk.Toplevel):
             places = self._view_places()
             mine: list = []
             if places is not None:
-                here: Dict[str, bool] = {}
-                for r in self._all_routes:
-                    n, need = 0, 1 if r.operator else 2  # (another operator's: standing at its one place too)
-                    for p in r.points:
-                        if p.loc not in here:
-                            here[p.loc] = places.where(p.loc, p.name) is not None
-                        n += here[p.loc]
-                        if n >= need:
-                            mine.append(r)
-                            break
+                mine = [r for r in self._all_routes if places.touches(r)]   # a timing point drawn here, or
+                #                                                             passing over the page
             self._page_routes = (v, self._all_routes, mine)
         from .follow import OTHER_LINGER
         out = []

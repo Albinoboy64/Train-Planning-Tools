@@ -159,3 +159,70 @@ def test_a_lines_last_short_stroke_carries_it_on():
     _carry_strokes(tracks, dashes)
     assert tracks[0]["pts"][-1] == (386.5, 360.8) and tracks[1]["pts"][-1] == (376.8, 373.9)
     assert tracks[0]["pts"][0] == (249.1, 434.2) and len(dashes) == 2
+
+
+def _edge_page(labels=(), title="Sussex 25", index=31):
+    """A station on one line across the page, with the books' pointers at each end ('To / Preston Park / See 24')."""
+    line = Track("running", [(60.0, 300.0), (780.0, 300.0)])
+    pointer = [Label("To", 810, 270, 4.4), Label("Preston Park", 810, 280, 4.4), Label("See 24", 810, 293, 4.5),
+               Label("VTB1", 792, 290, 4.4),                       # a line's code beside it: not a pointer
+               Label("To", 30, 270, 4.4), Label("Hove", 30, 280, 4.4), Label("See 75", 30, 293, 4.5)]
+    return MapPage(index, 842, 595, title, [line], [Label("BRIGHTON", 400, 200, 9), Label("Plat 1", 400, 295, 4.4)]
+                   + pointer + list(labels))
+
+
+def _route(*stops):
+    from rstools.trackmap.route import Point, Route
+    pts = [Point(loc, name, arr, dep, plat) for loc, name, arr, dep, plat in stops]
+    return Route("1A23XX", "", "", {0}, pts)
+
+
+def test_a_train_is_drawn_running_off_the_page_towards_its_next_stop_and_on_from_its_last():
+    """Victoria, Brighton...: a train whose next timing point is on another page is drawn running from its platform
+    along the line to the page's edge the pointer ('To / Preston Park / See 24') names, for up to EDGE_TIME
+    seconds; one arriving runs in from the edge its last point lies beyond. A line's code box beside a pointer
+    ('VTB1') is not one."""
+    from rstools.trackmap.running import EDGE_TIME, Places, TrackGraph, locate
+    page = _edge_page()
+    places = Places(page, TrackGraph(page))
+    assert sorted(sorted(e.names)[0] for e in places.exits()) == ["hove", "preston park"]
+    out = _route(("BRGHTN", "Brighton", None, 8 * 3600, "1"), ("PRST", "Preston Park", 8 * 3600 + 240, None, ""))
+    run = locate(out, 8 * 3600 + 60, places)
+    assert run is not None and run.moving and 400 < run.front[0] < 780 and run.front[1] == 300.0
+    assert run.to == "Preston Park"
+    assert locate(out, 8 * 3600 + EDGE_TIME + 10, places) is None          # off the page by then
+    back = _route(("HOVE", "Hove", None, 9 * 3600, ""), ("BRGHTN", "Brighton", 9 * 3600 + 300, None, "1"))
+    run = locate(back, 9 * 3600 + 240, places)
+    assert run is not None and 60 < run.front[0] < 400                     # in from Hove's side
+    assert locate(back, 9 * 3600 + 60, places) is None                      # not yet on the page
+    assert places.touches(out) and places.touches(back)
+
+
+def test_a_train_passing_over_the_page_is_drawn_between_the_two_edges():
+    """A train with no timing point on the page whose points either side lie beyond two of its exits (Clapham
+    Junction's page between Pouparts Jn and Battersea Pier Jn) is drawn passing over the page."""
+    from rstools.trackmap.running import Places, TrackGraph, locate
+    page = _edge_page()
+    places = Places(page, TrackGraph(page))
+    passing = _route(("HOVE", "Hove", None, 10 * 3600, ""), ("PRST", "Preston Park", 10 * 3600 + 600, None, ""))
+    assert places.touches(passing)
+    run = locate(passing, 10 * 3600 + 300, places)
+    assert run is not None and run.moving and 60 < run.front[0] < 780
+    far = _route(("LEWES", "Lewes", None, 10 * 3600, ""), ("FALMER", "Falmer", 10 * 3600 + 600, None, ""))
+    assert not places.touches(far) and locate(far, 10 * 3600 + 300, places) is None
+
+
+def test_a_strip_books_train_runs_off_the_side_its_next_page_lies_beyond():
+    """The strip books (EM, LNE) have no pointers: lines run off the page's sides, and the next timing point's page
+    in the book says which side (a later page: the right)."""
+    from rstools.trackmap.running import Places, TrackGraph, locate
+    line = Track("running", [(40.0, 300.0), (800.0, 300.0)])
+    page = MapPage(31, 842, 595, "", [line], [Label("62011 : BEDFDM", 400, 33, 3), Label("Platform 1", 400, 295, 4)])
+    page.codes["BEDFDM"] = (400.0, 33.0)
+    later = MapPage(32, 842, 595, "", [], [Label("62008 : BEDFDN", 300, 33, 3)])
+    later.codes["BEDFDN"] = (300.0, 33.0)
+    places = Places(page, TrackGraph(page), book=[MapPage(30, 842, 595, "", [], []), page, later])
+    assert sorted(e.side for e in places.exits()) == ["L", "R"]
+    north = _route(("BEDFDM", "Bedford", None, 7 * 3600, "1"), ("BEDFDN", "Bedford North Jn", 7 * 3600 + 120, None, ""))
+    run = locate(north, 7 * 3600 + 60, places)
+    assert run is not None and run.front[0] > 400                           # towards the right-hand side

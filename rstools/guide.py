@@ -1163,7 +1163,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'length only (one bar and 8 cars (2x387/2) instead of each unit). All map text brings back the '
              "drawing's own text. Trains between stations (on by default) draws every train running over the "
              'page on its way along the line between stations - on the drawn tracks, over the points and '
-             'crossovers, placed by the times between its timing points. A train runs over the drawn track as '
+             'crossovers, placed by the times between its timing points. A train whose next stop (or timing '
+             'point) is on another page is drawn running off the page along its line to the edge it leaves by - '
+             'the one the page points to it by (To Battersea Park, See 2), or in the strip books the side its '
+             'next page lies beyond - for up to two and a half minutes; one arriving runs in from the edge it '
+             'comes by, and one passing over the page between two of its edges is drawn crossing it. '
+             'A train runs over the drawn track as '
              'a train can: through a junction or crossover the way it leads, never turning back through a set '
              'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '
              "beside the lines they join, are read as joining them, and a signalling panel's name written on "
