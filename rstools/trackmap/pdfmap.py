@@ -246,13 +246,14 @@ def _band(fill, pts: List[Point]):
     if thick > 3.5 or min(r, g, bl) > 170:
         return None                                # boxes, notes, white, the pale page grid
     dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    line = [a, b]
     if max(abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) for p in pts) > 5.0:      # (an arrow head at an end)
         return None                                # not a band along one line (a frame, an arrow)
     if max(r, g, bl) < 70:
-        return ("points", [a, b]) if length < 120 else None
+        return ("points", line) if length < 120 else None
     if max(r, g, bl) - min(r, g, bl) < 40:
-        return ("grey", [a, b]) if 90 <= r <= 165 and thick <= 1.6 else None   # grey: grid, tunnels - or the
-    return ("running", [a, b])                                                  # Wessex book's grey lines
+        return ("grey", line) if 90 <= r <= 165 and thick <= 1.6 else None   # grey: grid, tunnels - or the
+    return ("running", line)                                                  # Wessex book's grey lines
 
 
 RED_ROAD = 100.0                         # a red line at least this long and level is a road, not a set of points
@@ -267,15 +268,16 @@ def _level_share(pts: List[Point]) -> float:
 
 
 def _underline(pts: List[Point], labels: List[dict]) -> bool:
-    """A level band just under a label and no longer than it (with a little to spare): the label underlined."""
+    """A level band just under a label, centred under it and not much longer: the label underlined."""
     (x0, y0), (x1, y1) = pts[0], pts[-1]
     if abs(y1 - y0) > 1.5:
         return False
     lo, hi, y = min(x0, x1), max(x0, x1), (y0 + y1) / 2
     for lb in labels:
         half = max(len(lb["text"]) * lb["size"] * 0.4, 1.0)
-        if 0 < y - lb["y"] <= lb["size"] + 4 and lb["x"] - half - 8 <= lo and hi <= lb["x"] + half + 8:
-            return True
+        centred = lb["x"] - half - 8 <= (lo + hi) / 2 <= lb["x"] + half + 8
+        if 0 < y - lb["y"] <= lb["size"] + 4 and centred and hi - lo <= 2.5 * half + 16:
+            return True                     # (a heading in two labels, 'SOUTH EASTERN SIDE' '(TVS)', is one line)
     return False
 
 
@@ -510,8 +512,9 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
         labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
         coloured = [b for b in bands if b["kind"] == "running" and _length(b["pts"]) >= BAND_LINE]
         lined = coloured + [b for b in grey_bands if _length(b["pts"]) >= BAND_LINE]
-        own_lines = sum(1 for t in tracks if t["kind"] == "running")
-        if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines * 2 < len(lined):
+        own_lines = sum(_length(t["pts"]) for t in tracks if t["kind"] == "running")
+        band_lines = sum(_length(b["pts"]) for b in lined)
+        if len(bands) <= 2 * len(tracks) and len(coloured) >= 4 and own_lines < band_lines:
             same = _SameLines(tracks)          # the Wessex book: its running lines drawn as thin filled bands, blue
             edges = [t["pts"] for t in tracks if t["kind"] == "platform"]
             drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
@@ -519,8 +522,9 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
             for b in lined:                    # and grey, among stroked sidings, points and platforms
                 if any(_gap_to(b["pts"][0], e) < 3 and _gap_to(b["pts"][-1], e) < 3 for e in edges):
                     continue                   # (a shaded platform's own side)
-                if any(_gap_to(b["pts"][0], e) < 12 and _gap_to(b["pts"][-1], e) < 12 for e in drawn):
-                    continue                   # (shading along a line already drawn)
+                mid = ((b["pts"][0][0] + b["pts"][-1][0]) / 2, (b["pts"][0][1] + b["pts"][-1][1]) / 2)
+                if any(all(_gap_to(q, e) < 12 for q in (b["pts"][0], mid, b["pts"][-1])) for e in drawn):
+                    continue                   # (shading along a line already drawn, not a line joining two)
                 if _underline(b["pts"], labels):
                     continue                   # a name underlined (PORTSMOUTH & SOUTHSEA)
                 if not same.has(b["kind"], b["pts"]):
@@ -541,11 +545,11 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
                    for lb in labels):
                 tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
         if len(bands) > 2 * len(tracks):       # the WCML book: tracks drawn as filled bands, platforms as red blocks
-            upright = Counter(round(abs(b["pts"][1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
-                              if abs(b["pts"][0][0] - b["pts"][1][0]) < 1)                       # four or more
+            upright = Counter(round(abs(b["pts"][-1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
+                              if abs(b["pts"][0][0] - b["pts"][-1][0]) < 1)                       # four or more
             same = _SameLines(tracks)          # (the lines have been joined and tidied since)
             for b in bands:                    # numbered '1', '2'... (named here as the other books name them)
-                (x0, y0), (x1, y1) = b["pts"]                                                   # alike, upright
+                (x0, y0), (x1, y1) = b["pts"][0], b["pts"][-1]          # alike, upright
                 if abs(x0 - x1) < 1 and upright[round(abs(y1 - y0))] >= 4:
                     continue
                 if not same.has(b["kind"], b["pts"]):

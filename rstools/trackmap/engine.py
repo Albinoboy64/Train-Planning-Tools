@@ -500,7 +500,7 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
         mine = [s for s in found if s.loc in tips]
         keys = sorted({(s.loc, s.plat) for s in mine})
         names = {t: xml.locations.get(t, t) for t in tips}
-        picks = choose_pages(maps, place, keys, names, tips, {t: g for t, g in depots.items() if t in tips}, 12,
+        picks = choose_pages(maps, place, keys, names, tips, {t: g for t, g in depots.items() if t in tips},
                              used=roads_used(xml, tips))
         best = picks[0] if picks and picks[0].found else None
         got = best.found if best else frozenset()
