@@ -199,9 +199,41 @@ def parent_of(xml_locations: Dict[str, str], name: str) -> str:
     return same[0] if len(same) == 1 else name
 
 
+_SIDE = re.compile(r"\s*\(\s*[A-Za-z]{1,2}\s*\)\s*$")          # '(C)', '(E)': a side of a station (as norm_place)
+
+
+def station_of(name: str) -> str:
+    """The station a side of it belongs to: 'London Victoria (C)' -> 'London Victoria'; other names as they are."""
+    return _SIDE.sub("", name or "").strip()
+
+
+def sides_of(xml_locations: Dict[str, str], place: str) -> List[str]:
+    """The XML's names for the sides of the station `place` is (or is a side of): 'London Victoria' and 'London
+    Victoria (C)', the Eastern and Central sides of one station drawn on one diagram. One name when it has no
+    sides; none when the XML does not name it."""
+    base = station_of(place)
+    return sorted({n for n in xml_locations.values() if n == place or (base and station_of(n) == base
+                                                                       and _station_like(n))})
+
+
+def whole_place(xml_locations: Dict[str, str], name: str) -> str:
+    """The place the track map view lists for a location's place `name`: the whole station when the XML names two
+    or more sides of it ('London Victoria' for 'London Victoria (C)'), so units on either side are shown in one
+    view; else `name` itself."""
+    return station_of(name) if len(sides_of(xml_locations, name)) > 1 else name
+
+
+def _own_locations(xml_locations: Dict[str, str], place: str) -> List[str]:
+    first = _norm(place).split(" ")[0]
+    return [tip for tip, name in xml_locations.items()
+            if name == place or (_norm(name).split(" ")[0] == first and parent_of(xml_locations, name) == place)]
+
+
 def place_locations(xml_locations: Dict[str, str], place: str) -> List[str]:
     """The XML's locations that are part of a place: its name, and those named after it ('Brighton', 'Brighton Wall
-    Siding', 'Brighton Down Siding'; 'Bognor Middle Road' of 'Bognor Regis'), not junctions or signals."""
-    first = _norm(place).split(" ")[0]
-    return sorted(tip for tip, name in xml_locations.items()
-                  if name == place or (_norm(name).split(" ")[0] == first and parent_of(xml_locations, name) == place))
+    Siding', 'Brighton Down Siding'; 'Bognor Middle Road' of 'Bognor Regis'), not junctions or signals. A station
+    with sides ('London Victoria', 'London Victoria (C)') is the whole station, whichever side is named."""
+    sides = sides_of(xml_locations, place)
+    if len(sides) < 2:
+        return sorted(_own_locations(xml_locations, place))
+    return sorted({tip for side in sides for tip in _own_locations(xml_locations, side)})

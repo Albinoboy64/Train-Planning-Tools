@@ -773,9 +773,9 @@ class TrackMapWindow(tk.Toplevel):
             _req, view, pages, self._ghost = value
             if pages is not None:
                 self._choices = pages
-                several = len({c.map_name for c in pages}) > 1
+                several = len({c.book for c in pages}) > 1
                 self._pages = [((c.map_name, c.page.index),
-                                f"{c.name}: {len(c.found)} of {c.total} here" + (f" ({c.map_name})" if several else ""))
+                                f"{c.name}: {len(c.found)} of {c.total} here" + (f" ({c.book})" if several else ""))
                                for c in pages]
                 self.page_box.configure(values=[label for _i, label in self._pages])
             shown = (view.map_name, view.page.index)

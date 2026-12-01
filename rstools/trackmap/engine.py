@@ -194,6 +194,40 @@ def _place_of(xml_path: str, place: str, day: int, night: bool, extra: Optional[
     return xml, locs, _stands_for(xml, locs, day, night)
 
 
+_JOINS: Dict[str, Tuple[tuple, MapPage]] = {}     # joined view's map name -> (its pages, the page joining them)
+_JOINS_LOCK = threading.Lock()
+
+
+def page_of(map_name: str, page_index: int) -> MapPage:
+    """Page `page_index` of a kept map, or a view joining pages (map name join.JOINED...: its pages lined up and
+    joined, made once while those pages are unchanged)."""
+    from .join import join, offset, parts_of
+    parts = parts_of(map_name)
+    if not parts:
+        page = next((p for p in load_map(map_name) if p.index == page_index), None)
+        if page is None:
+            raise TrackMapError(f"The track map '{map_name}' has no page {page_index + 1}.")
+        return page
+    pages = [page_of(n, i) for n, i in parts]
+    ids = tuple(id(p) for p in pages)
+    with _JOINS_LOCK:
+        got = _JOINS.get(map_name)
+        if got is not None and got[0] == ids:
+            return got[1]
+    page = pages[0]
+    for p in pages[1:]:
+        shift = offset(page, p)
+        if shift is None:
+            raise TrackMapError("These pages of the track maps can no longer be lined up: "
+                                + " + ".join(q.title or f"page {q.index + 1}" for q in pages) + ".")
+        page = join(page, p, shift)
+    with _JOINS_LOCK:
+        if len(_JOINS) > 16:
+            _JOINS.clear()
+        _JOINS[map_name] = (ids, page)
+    return page
+
+
 def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, night: bool = False,
           extra: Optional[Mapping[str, str]] = None, extra_keys: Sequence[Tuple[str, str]] = ()) -> View:
     """The view of `place` (a station or siding name, e.g. 'Brighton') on page `page_index` of the kept map, from the
@@ -201,10 +235,7 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     With no XML (`xml_path` ''), the place's locations from `extra` and no units; `extra_keys`: platforms and roads
     to find on the page as well (those of a train shown on it)."""
     from .lengths import road_length, stored
-    pages = load_map(map_name)
-    page = next((p for p in pages if p.index == page_index), None)
-    if page is None:
-        raise TrackMapError(f"The track map '{map_name}' has no page {page_index + 1}.")
+    page = page_of(map_name, page_index)
     xml, locs, found = _place_of(xml_path, place, day, night, extra)
     keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
     names = {tip: (xml.locations if xml is not None else dict(extra or {})).get(tip, tip) for tip in locs}
@@ -271,9 +302,15 @@ class PageChoice:
 
     @property
     def name(self) -> str:
-        """'Sussex 39 - HORSHAM'."""
+        """'Sussex 39 - HORSHAM' ('Sussex 25 + Sussex 27 - BRIGHTON' for pages joined)."""
         p = self.page
         return (p.title or f"Page {p.index + 1}") + (f" - {self.head}" if self.head else "")
+
+    @property
+    def book(self) -> str:
+        """The map (book) it is in, as shown: the books of pages joined once each ('Sussex + Kent')."""
+        from .join import books_of
+        return books_of(self.map_name)
 
 
 def _head(p: MapPage, where: Optional[Tuple[float, float]], place: str = "") -> str:
@@ -325,7 +362,45 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     out.sort(key=lambda x: x[:4], reverse=True)
     choices = [c for *_k, c in out]
     shown = [c for c in choices if c.found]
-    return shown or choices[:8]
+    joined = _joined_choice(shown, place, keys, names, locs, depots, used)
+    return ([joined] if joined is not None else []) + (shown or choices[:8])
+
+
+JOIN_MOST = 3                           # pages joined into one view at most
+JOIN_TRY = 6                            # of the pages showing a place, the best few tried for joining
+
+
+def _joined_choice(shown: Sequence[PageChoice], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
+                   locs: Sequence[str], depots: Dict[str, str],
+                   used: Optional[Mapping[str, Sequence[str]]]) -> Optional[PageChoice]:
+    """Where no one page shows every platform and road of the place used, the best page joined with the next pages
+    that add some and can be lined up on it (join.offset), when together they show more: one view of the pages
+    joined (best first). None when the best page shows them all or nothing can be joined."""
+    from .join import join, joined_name, offset
+    if not shown or len(shown[0].found) >= len(keys):
+        return None
+    best = shown[0]
+    page, found, parts = best.page, best.found, [(best.map_name, best.page.index)]
+    for c in shown[1:JOIN_TRY]:
+        if len(parts) >= JOIN_MOST or len(found) >= len(keys):
+            break
+        if not (c.found - found) or (c.map_name, c.page.index) in parts:
+            continue
+        shift = offset(page, c.page)
+        if shift is None:
+            continue
+        both = join(page, c.page, shift)
+        name = joined_name(parts + [(c.map_name, c.page.index)])
+        got = frozenset(match_roads(both, keys, names, place, tiplocs=locs, depots=depots, used=used,
+                                    map_name=name))
+        if len(got) > len(found):
+            page, found, parts = both, got, parts + [(c.map_name, c.page.index)]
+    if len(parts) < 2:
+        return None
+    name = joined_name(parts)
+    with _JOINS_LOCK:
+        _JOINS[name] = (tuple(id(page_of(n, i)) for n, i in parts), page)
+    return PageChoice(name, page, found, len(keys), best.named, best.head)
 
 
 def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool = False,
@@ -387,15 +462,19 @@ class Cover:
 
 def _places(locations: Dict[str, str], used: Sequence[str]) -> Dict[str, List[str]]:
     """The places units stand at, each with its locations: a siding named after a station ('Brighton Wall Siding',
-    '3Bdgs Down Thameslink Sdgs') is part of that station's place, even when no unit stands at the station itself.
-    Junctions and signals are left out."""
-    from .occupancy import parent_of
+    '3Bdgs Down Thameslink Sdgs') is part of that station's place, even when no unit stands at the station itself;
+    the sides of a station ('London Victoria (C)') are one place. Junctions and signals are left out."""
+    from .occupancy import parent_of, whole_place
     out: Dict[str, List[str]] = {}
+    whole: Dict[str, str] = {}
     for tip in used:
         name = locations.get(tip, tip)
         if re.search(r"\bsig(?:nal)?\b", name, re.I):
             continue                                # a signal
-        out.setdefault(parent_of(locations, name), []).append(tip)
+        head = parent_of(locations, name)
+        if head not in whole:
+            whole[head] = whole_place(locations, head)
+        out.setdefault(whole[head], []).append(tip)
     return out
 
 
@@ -425,7 +504,7 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
                              used=roads_used(xml, tips))
         best = picks[0] if picks and picks[0].found else None
         got = best.found if best else frozenset()
-        rows.append(Cover(place, len(mine), len(keys), len(got), best.map_name if best else "",
+        rows.append(Cover(place, len(mine), len(keys), len(got), best.book if best else "",
                           (best.page.title or f"Page {best.page.index + 1}") if best else "",
                           [f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in keys if k not in got]))
     rows.sort(key=lambda c: (-c.stands, c.place))

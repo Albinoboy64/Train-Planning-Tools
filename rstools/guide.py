@@ -1138,6 +1138,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'show it, best first, as Sussex 39 - HORSHAM: 10 of 12 here (the book is named too when more than'
              ' one is kept). Units on a platform or road not on the page shown are listed beside the map with '
              'the page they are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
+            ('• One view of each place: the sides of a station that the XML names apart - London Victoria '
+             '(platforms 1-8) and London Victoria (C) (9-19) - are one place in the box, so every unit at '
+             'Victoria is drawn on the one diagram, whichever side it stands on (a train followed there shows '
+             'the whole station too). Where no one page shows every platform and road the XML uses at a place '
+             'but two or three pages do together (a station drawn over two pages, or two books each drawing '
+             'their own side), they are joined into one view at the top of the Page box (Sussex 25 + Sussex 27'
+             ' - BRIGHTON): the second page is lined up on the first by the names and codes both write, and '
+             'only where their tracks then lie exactly on each other, so nothing is drawn twice. Pages that '
+             'cannot be lined up that way are never joined: the page showing most of the roads used is shown, '
+             'as before.'),
             ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the '
              'view:'),
             ('• Through the day: drag the time slider, step from one arrival or departure to the next (<< / '

@@ -450,8 +450,8 @@ def follow_when(route: Route, shown_day: Optional[int], shown_t: int, t: Optiona
 
 def place_of(locations: Dict[str, str], loc: str) -> str:
     """The station or siding (as the track map view names places) a timing point is part of."""
-    from .occupancy import parent_of
-    return parent_of(locations, locations.get(loc, loc))
+    from .occupancy import parent_of, whole_place
+    return whole_place(locations, parent_of(locations, locations.get(loc, loc)))
 
 
 def follow_target(path: str, route: Route, t: int) -> Tuple[str, str, int]:
