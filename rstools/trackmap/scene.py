@@ -670,8 +670,8 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         if not is_plat:                             # a siding or road by name: its own (green) tracks first, each
             fan = [(d, q, t) for (d, q), t in found if d <= FAN and t.kind == "siding"]       # road of it on the
             fan.sort(key=lambda n: (_diagonal(n[2]), n[0]))                # next one; never the ladder joining them
-            on = [n for n in near if n[0] <= ON_LINE and n[2].kind == "running"]   # (a road named on its own line:
-            near = on + fan + [n for n in near if n not in fan and n not in on]   # Cricklewood's Depot Exit Road)
+            lined = [n for n in near if n[0] <= ON_LINE and n[2].kind == "running"]   # named on its own line
+            near = lined + fan + [n for n in near if n not in fan and n not in lined]   # (Depot Exit Road) first
         if not near:
             continue
         partner = next((o for o in plat_labels if o is not lb and abs(o.x - lb.x) < 35 and abs(o.y - lb.y) < 8),
