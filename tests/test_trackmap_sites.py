@@ -350,3 +350,42 @@ def test_fine_red_dotted_lines_are_sidings_one_road_each(tmp_path):
     sidings = sorted(round(t["pts"][0][1]) for t in page["tracks"] if t["kind"] == "siding")
     assert sidings == [200, 205, 210, 215]
     assert any(t["kind"] == "points" and round(t["pts"][0][0]) == 600 for t in page["tracks"])     # (the tick)
+
+
+def test_a_short_red_line_with_a_roads_name_along_it_is_a_road():
+    """Stewarts Lane's BERTHING SIDING No. 1 and No. 2 (Kent 3) are pale red lines of about 75 pt, each with its
+    name written just above it: sidings, though shorter than RED_ROAD. A short red line with no such name, or
+    another kind of name ('732A', a signal), stays points."""
+    from rstools.trackmap.pdfmap import _red_roads
+    tracks = [{"kind": "running", "pts": [(50.0, 300.0), (790.0, 300.0)]},
+              {"kind": "points", "pts": [(309.0, 132.0), (386.0, 134.0)]},                 # No. 1
+              {"kind": "points", "pts": [(315.0, 121.0), (385.0, 121.0)]},                 # No. 2
+              {"kind": "points", "pts": [(500.0, 121.0), (575.0, 121.0)]},                 # named by a signal only
+              {"kind": "points", "pts": [(600.0, 160.0), (675.0, 160.0)]},                 # no name
+              {"kind": "points", "pts": [(700.0, 121.0), (730.0, 121.0)]}]                 # named, but 30 pt
+    labels = [{"text": "BERTHING SIDING No. 1", "x": 363.0, "y": 131.1, "size": 4.5},
+              {"text": "BERTHING SIDING No. 2", "x": 362.8, "y": 117.3, "size": 4.5},
+              {"text": "732A", "x": 530.0, "y": 118.0, "size": 4.5},
+              {"text": "UP SIDING", "x": 715.0, "y": 118.0, "size": 4.5}]
+    _red_roads(tracks, 842.0, labels)
+    assert [t["kind"] for t in tracks] == ["running", "siding", "siding", "points", "points", "points"]
+
+
+def test_a_place_no_page_names_is_found_by_the_label_its_names_row_gives(tmp_path, monkeypatch):
+    """Stewarts Lane Berthing Sid (STWTBS): no page names the place (Kent 3 names Stewarts Lane only in its lines'
+    names), so the page writing its Map names label exactly (BERTHING SIDING No. 1 / No. 2) is its page."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.engine import choose_pages
+    from rstools.trackmap.mapnames import map_label
+    assert map_label("STWTBS", "Stewarts Lane Berthing Sid", "S2") == "BERTHING SIDING No. 2"
+    lines = [Track("running", [(40.0, 200.0 + 30 * i), (800.0, 200.0 + 30 * i)]) for i in range(4)]
+    sidings = [Track("siding", [(309.0, 132.0), (386.0, 134.0)]), Track("siding", [(315.0, 121.0), (385.0, 121.0)])]
+    other = MapPage(8, 842, 595, "", lines, [Label("Battersea Park", 400, 21, 5.6)])
+    kent3 = MapPage(9, 842, 595, "", lines + sidings,
+                    [Label("DOWN STEWARTS LANE", 317, 152, 4.5), Label("BERTHING SIDING No. 2", 362.8, 117.3, 4.5),
+                     Label("BERTHING SIDING No. 1", 363, 131.1, 4.5)])
+    keys = [("STWTBS", "S1"), ("STWTBS", "S2")]
+    names = {"STWTBS": "Stewarts Lane Berthing Sid"}
+    picks = choose_pages({"Kent": [other, kent3]}, "Stewarts Lane Berthing Sid", keys, names, ["STWTBS"], {})
+    assert picks and picks[0].page.index == 9 and picks[0].found == frozenset(keys)

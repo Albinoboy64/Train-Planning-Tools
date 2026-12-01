@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 10                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 11                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -47,7 +47,8 @@ FORMAT = 10                          # how kept maps are read: older ones are re
                                      # short stroke carrying it on (Victoria); 9: a straight band drawn as
                                      # two triangles read as its line (Streatham), the EM book's black dash-dot
                                      # lines read as running lines; 10: fine red dotted sidings, one road
-                                     # each (Letchworth EMU Sidings))
+                                     # each (Letchworth EMU Sidings); 11: shorter red roads with a road's
+                                     # name along them (Stewarts Lane's berthing sidings))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -630,7 +631,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if t["kind"] == "points" and L >= RED_ROAD and _level_share(t["pts"]) >= 0.5 and open_line:
                     t["kind"] = "running"
         else:
-            _red_roads(tracks, width)
+            _red_roads(tracks, width, labels)
             _band_links(tracks, lined, width)
         _join_pieces(tracks, pieces)
         _carry_strokes(tracks, dashes)         # a line's last short stroke (a crossover's end at Victoria)
@@ -674,6 +675,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             SHADED: left_out}
 
 
+NAMED_ROAD = 40.0                        # a shorter level red line with a road's name along it is a road too
+_ROAD_NAME = re.compile(r"\b(?:SIDINGS?|ROAD|LOOP)\b", re.I)
 RED_FRAME = 0.8                          # a red line over this share of the page's width is a frame, not a road
 BAND_END = 3.0                           # a band's end this near a drawn line's end carries that line on
 BAND_EDGE = 40.0                         # ... or this near the page's side, where the line leaves the page
@@ -701,18 +704,32 @@ def _band_links(tracks: List[dict], bands: List[dict], width: float) -> None:
                 tracks.append({"kind": "running", "pts": b["pts"]})
 
 
-def _red_roads(tracks: List[dict], width: float) -> None:
+def _named_road(pts: List[Point], labels: Sequence[dict]) -> bool:
+    """A level line with a road's name written just above it, along it: 'BERTHING SIDING No. 1' (Kent 3)."""
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    if abs(y1 - y0) > 3:
+        return False
+    lo, hi, y = min(x0, x1), max(x0, x1), (y0 + y1) / 2
+    return any(_ROAD_NAME.search(lb["text"]) and lo <= lb["x"] <= hi and -1 <= y - lb["y"] <= lb["size"] + 3
+               for lb in labels)
+
+
+def _red_roads(tracks: List[dict], width: float, labels: Sequence[dict] = ()) -> None:
     """Long level red lines away from the drawn running lines are roads drawn in pale red, not points: depot roads
     (Ramsgate's carriage shed roads and reception roads, Kent 15) and goods loops (Southampton's Up Goods Loop and
-    Down Loop, Wessex 30). Read as sidings. Left as they are: a red line along a running line (a second drawing of
-    it, Wimbledon), a red box, one across most of the page (a frame), a slanting one (a crossover)."""
+    Down Loop, Wessex 30). Read as sidings. Shorter ones too (NAMED_ROAD) where a road's name is written along
+    them (Stewarts Lane's BERTHING SIDING No. 1 and No. 2, Kent 3 / Sussex 82). Left as they are: a red line along a
+    running line (a second drawing of it, Wimbledon), a red box, one across most of the page (a frame), a slanting
+    one (a crossover)."""
     drawn = [t["pts"] for t in tracks if t["kind"] == "running"]
     for t in tracks:
         if t["kind"] != "points":
             continue
         pts = t["pts"]
         L = _length(pts)
-        if L < RED_ROAD or L > RED_FRAME * width or _level_share(pts) < 0.5 or math.dist(pts[0], pts[-1]) < 0.5 * L:
+        if L > RED_FRAME * width or _level_share(pts) < 0.5 or math.dist(pts[0], pts[-1]) < 0.5 * L:
+            continue
+        if L < RED_ROAD and not (L >= NAMED_ROAD and _named_road(pts, labels)):
             continue
         steps = _along(pts)
         mid = steps[len(steps) // 2]

@@ -1303,7 +1303,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Horsham (its Thameslink Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards "
              'Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, '
              'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
-             'Pugshole)); a row of your '
+             'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2)); a row of your '
              'own for the same location replaces its row, and a built-in row you delete or give the label - '
              "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads."),
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
@@ -1318,7 +1318,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "beside the map. It is saved as a workbook in the output folder. A book's overview map or index "
              "page is never taken for the page of a place, and another station's page is named for a siding "
              "only by a label with its whole name (never by Down or Siding alone, nor another place's "
-             'Distribution Centre).'),
+             'Distribution Centre). A place no page names at all is found on the page that writes the label '
+             'its Map names row gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and No. 2).'),
         ]),
     ]),
 ]

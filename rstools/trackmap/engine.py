@@ -357,6 +357,22 @@ def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str])
     return ranked
 
 
+def _labelled(maps: Dict[str, List[MapPage]], labels, have) -> List[Tuple[float, str, MapPage]]:
+    """The pages (not in `have`) writing one of a place's Map names labels exactly, as words (`labels`), for a place
+    no page names: Stewarts Lane's BERTHING SIDING No. 1 and No. 2 (Kent 3), on a page naming Stewarts Lane only in
+    its lines' names. Ranked after every page that mentions the place."""
+    from .scene import _words
+    want = {tuple(w) for w in labels}
+    out: List[Tuple[float, str, MapPage]] = []
+    for n, pages in maps.items():
+        for p in pages:
+            if (n, p.index) in have or len(p.tracks) < 4 or overview(p):
+                continue
+            if any(tuple(_words(lb.text)) in want for lb in p.labels):
+                out.append((3.0, n, p))
+    return out
+
+
 def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
                  locs: Sequence[str], depots: Dict[str, str], limit: int = 40,
                  used: Optional[Mapping[str, Sequence[str]]] = None) -> List[PageChoice]:
@@ -367,7 +383,10 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     alias = {k: map_label(k[0], names.get(k[0], k[0]), k[1]) for k in keys}
     own = {k: _words(a) for k, a in alias.items() if a and any(w not in GENERIC and not w.isdigit() for w in _words(a))}
     out = []
-    for i, (r, n, p) in enumerate(_candidates(maps, place, locs)[:limit]):
+    cands = _candidates(maps, place, locs)[:limit]
+    if own and not any(r < 2 for r, _n, _p in cands):
+        cands += _labelled(maps, own.values(), {(n, p.index) for _r, n, p in cands})
+    for i, (r, n, p) in enumerate(cands):
         where = anchor_of(p, place, locs)
         named = where is not None
         if r >= 2 and not named:        # the place only in a line's name ('DOWN BRIGHTON SLOW'): another place's
