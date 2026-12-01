@@ -140,6 +140,8 @@ class TrackGraph:
             nb = self._ids.get((round(q[0] * 2), round(q[1] * 2)))
             if na is not None and nb is not None and all(n != nb for n, _w in self.adj[na]):
                 self._edge(na, nb, -1)               # ... or a main line broken where several others cross it
+        for na, nb in _close_ends(self.nodes, self.adj):
+            self._edge(na, nb, -1)                   # ... or any line broken for a few points (a symbol on it)
         self.names: Dict[int, Line] = _line_names(page, lines, self.kinds)
         self._pair: Dict[Tuple[int, int], int] = {}
         for k, (i, j) in enumerate(self.edges):     # a line drawn twice over (a band and the line on it): the
@@ -570,6 +572,50 @@ def _broken_mains(lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> Lis
         if p not in used and q not in used:
             used |= {p, q}
             out.append((p, q))
+    return out
+
+
+CLOSE_GAP = 12.0                     # two loose line ends facing each other this near (each by its last stretch)
+CLOSE_SIDE = 2.5                     # ... and this far off one line at most are one line broken by a symbol
+CLOSE_BENT = 8.0                     # ... or, this near, meeting at up to 45 degrees (a curve and a straight)
+
+
+def _close_ends(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]]) -> List[Tuple[int, int]]:
+    """Two loose ends of the drawn tracks facing each other on one line across at most CLOSE_GAP: a line broken by
+    an arrowhead, a signal, a boundary or the points drawn on it, curved or straight (the Down Epsom line on Wessex
+    78). Each end once, to the nearest."""
+    loose = [i for i, a in enumerate(adj) if len(a) == 1]
+    heads: Dict[int, Tuple[float, float]] = {}
+    for i in loose:
+        (px, py), (qx, qy) = nodes[i], nodes[adj[i][0][0]]
+        size = math.hypot(px - qx, py - qy) or 1.0
+        heads[i] = ((px - qx) / size, (py - qy) / size)
+    cells: Dict[Tuple[int, int], List[int]] = {}
+    for i in loose:
+        cells.setdefault((int(nodes[i][0] // CLOSE_GAP), int(nodes[i][1] // CLOSE_GAP)), []).append(i)
+    found: List[Tuple[float, int, int]] = []
+    for a in loose:
+        cx, cy = int(nodes[a][0] // CLOSE_GAP), int(nodes[a][1] // CLOSE_GAP)
+        for b in (b for dx in (-1, 0, 1) for dy in (-1, 0, 1) for b in cells.get((cx + dx, cy + dy), ())):
+            if b <= a:
+                continue
+            pa, pb = nodes[a], nodes[b]
+            gap = math.dist(pa, pb)
+            ha, hb = heads[a], heads[b]
+            if not 1.0 < gap <= CLOSE_GAP or (pb[0] - pa[0]) * ha[0] + (pb[1] - pa[1]) * ha[1] <= 0:
+                continue
+            facing = -(ha[0] * hb[0] + ha[1] * hb[1])
+            side = abs((pb[0] - pa[0]) * ha[1] - (pb[1] - pa[1]) * ha[0])
+            straight = facing >= 0.985 and side <= CLOSE_SIDE
+            bent = gap <= CLOSE_BENT and facing >= 0.7 and side <= 0.6 * gap      # (a curve meeting a straight)
+            if straight or bent:
+                found.append((gap, a, b))
+    out: List[Tuple[int, int]] = []
+    used: set = set()
+    for _gap, a, b in sorted(found):
+        if a not in used and b not in used:
+            used |= {a, b}
+            out.append((a, b))
     return out
 
 

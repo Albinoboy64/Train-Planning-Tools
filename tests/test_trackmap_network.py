@@ -420,3 +420,21 @@ def test_a_large_connector_letter_joins_both_lines_of_a_strip():
     page = MapPage(96, 842, 595, "", top + low, [Label("A", 47.7, 117.8, 10.4), Label("A", 751.9, 396.0, 9.8)])
     g = TrackGraph(page)
     assert len(g.jumps) == 4                       # two ends each side, each joined to its pair
+
+
+def test_line_ends_a_few_points_apart_facing_each_other_are_one_line():
+    """A line broken by a symbol drawn on it (an arrowhead, a signal, points): two loose ends facing each other
+    within 12 pt join; a curve meeting a straight piece (the Down Epsom line on Wessex 78: 7 pt, 40 degrees) within
+    8 pt. Ends side by side, or pointing away, do not."""
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+
+    def joined(tracks, a, b):
+        return bool(TrackGraph(MapPage(1, 842, 595, "", tracks, []))._run(a, b, 2000))
+    straight = [Track("running", [(100.0, 200.0), (300.0, 200.0)]), Track("running", [(310.0, 200.0), (500.0, 200.0)])]
+    assert joined(straight, (150.0, 200.0), (450.0, 200.0))
+    bent = [Track("running", [(325.0, 188.0), (453.0, 186.3)]),
+            Track("running", [(460.4, 186.7), (467.0, 192.0), (553.0, 295.0)])]
+    assert joined(bent, (350.0, 187.7), (540.0, 279.4))
+    apart = [Track("running", [(100.0, 200.0), (300.0, 200.0)]), Track("running", [(300.0, 220.0), (500.0, 220.0)])]
+    assert not joined(apart, (150.0, 200.0), (450.0, 220.0))
