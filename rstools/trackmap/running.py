@@ -44,6 +44,7 @@ PATHS_KEPT = 5000                   # ways along the tracks remembered per page
 MAX_TURN = 110.0                    # degrees: a train never turns more than this at a node (no reversing at points)
 LINE_REACH = 12.0                   # a line's name ('UP FAST') is written at most this far from its track
 OTHER_LINE = 4.0                    # the cost of running on a line named otherwise than the one the train is booked on
+CONNECT_SIZE = 5.5                  # ... or, where that pairs none, this many times a larger letter's height
 CONNECT = 40.0                      # a strip's line ends this near a connector letter ('A') carry on at its pair
 CROSS_GAP = 40.0                    # a line drawn broken where it crosses others: carried on at most this far
 CROSS_STEP = 8.0                    # ... stopping at most this short of each line it crosses, and of the line it meets
@@ -523,6 +524,9 @@ MAIN_LINE = 100.0                    # a straight running line this long, broken
 MAIN_GAP = 130.0                     # ... across at most this gap
 MAIN_SIDE = 1.5                      # ... to the next on one straight line (this far off it at most)
 MAIN_CROSSED = 3                     # ... with this many drawn lines crossing the gap
+SHORT_LINE = 40.0                    # two straight running lines this long facing across a short gap carry on
+SHORT_GAP = 20.0                     # ... across at most this, with nothing crossing (a line drawn broken under a
+SHORT_SIDE = 2.5                     # ... bridge, or by a signal or a label on it), this far off one line at most
 
 
 def _broken_mains(lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> List[Tuple[Point, Point]]:
@@ -537,18 +541,25 @@ def _broken_mains(lines: Sequence[Sequence[Point]], kinds: Sequence[str]) -> Lis
             continue
         size = _length(pts)
         span = math.dist(pts[0], pts[-1])
-        if size >= MAIN_LINE and size - span <= max(1.0, 0.005 * size):
+        if size >= SHORT_LINE and size - span <= max(1.0, 0.005 * size):
             for e, other in ((pts[0], pts[-1]), (pts[-1], pts[0])):
-                mains.append((e, ((e[0] - other[0]) / span, (e[1] - other[1]) / span), li))
+                mains.append((e, ((e[0] - other[0]) / span, (e[1] - other[1]) / span), li, size))
     found: List[Tuple[float, Point, Point]] = []
-    for n, (p, hp, la) in enumerate(mains):
-        for q, hq, lb in mains[n + 1:]:
+    for n, (p, hp, la, sa) in enumerate(mains):
+        for q, hq, lb, sb in mains[n + 1:]:
             gap = math.dist(p, q)
             if la == lb or not 3.0 < gap <= MAIN_GAP or hp[0] * hq[0] + hp[1] * hq[1] > -0.999:
                 continue
+            short = gap <= SHORT_GAP
+            if not short and min(sa, sb) < MAIN_LINE:
+                continue
             ahead = (q[0] - p[0]) * hp[0] + (q[1] - p[1]) * hp[1]
-            if abs((q[0] - p[0]) * hp[1] - (q[1] - p[1]) * hp[0]) > MAIN_SIDE or ahead <= 0:
+            side = abs((q[0] - p[0]) * hp[1] - (q[1] - p[1]) * hp[0])
+            if side > (SHORT_SIDE if short else MAIN_SIDE) or ahead <= 0:
                 continue                             # not ahead of it on one straight line
+            if short:
+                found.append((gap, p, q))
+                continue
             crossed = sum(1 for li, pts in enumerate(lines) if li not in (la, lb)
                           and any(_meet(p, q, c, d) is not None for c, d in zip(pts, pts[1:])))
             if crossed >= MAIN_CROSSED:
@@ -582,21 +593,27 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
     the two, as many at both, paired in their order across the lines (counted the same way round for the way the
     lines run on)."""
     letters: Dict[str, List[Point]] = {}
+    reach: Dict[Point, float] = {}
     for lb in page.labels:
         text = lb.text.strip()
         if len(text) == 1 and text.isalpha() and text.isupper() and lb.size >= 7:
             letters.setdefault(text, []).append((lb.x, lb.y))
+            reach[(lb.x, lb.y)] = max(CONNECT, CONNECT_SIZE * lb.size)    # (a large circled letter: further)
     loose = [i for i, a in enumerate(adj) if len(a) == 1]
     out: List[Tuple[int, int]] = []
+    used: set = set()                               # (an end goes with one letter only)
     for spots in letters.values():
         if len(spots) != 2:
             continue
-        sides = []
-        for spot in spots:
-            ends = [i for i in loose if math.dist(nodes[i], spot) <= CONNECT]
-            sides.append(ends)
-        if not sides[0] or len(sides[0]) != len(sides[1]):
+        sides: List[List[int]] = []
+        for far in (False, True):                   # within CONNECT of each; for a larger letter, further when
+            got = [[i for i in loose if i not in used and         # that pairs more of the lines
+                    math.dist(nodes[i], spot) <= (reach[spot] if far else CONNECT)] for spot in spots]
+            if got[0] and len(got[0]) == len(got[1]) and len(got[0]) > len(sides[0] if sides else []):
+                sides = got
+        if not sides:
             continue
+        used.update(sides[0] + sides[1])
 
         def across(i: int, inward: bool) -> float:
             """Where end i is across the lines, measured to the left of the way a train runs on through it."""

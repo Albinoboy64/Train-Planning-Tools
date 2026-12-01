@@ -394,3 +394,29 @@ def test_a_main_line_broken_where_several_lines_cross_it_carries_on():
     offset = [slow[0], Track("running", [(364.0, 300.0), (779.0, 300.0)])]
     g = TrackGraph(MapPage(12, 842, 595, "", offset + crossing, []))
     assert not g._run((100.0, 291.0), (700.0, 300.0), 2000)
+
+
+def test_a_line_drawn_broken_for_a_short_way_carries_on():
+    """Sussex 90's lines under the Tramlink bridge (17 pt, nothing crossing), lines broken by a signal or a label
+    drawn on them: joined, up to 2.5 pt off one line. Not across a longer bare gap, nor between short stubs."""
+    from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    up = [Track("running", [(250.0, 388.0), (620.0, 388.0)]), Track("running", [(637.0, 390.0), (714.0, 390.0)])]
+    g = TrackGraph(MapPage(96, 842, 595, "", up, []))
+    assert g._run((300.0, 388.0), (700.0, 390.0), 2000)
+    far = [up[0], Track("running", [(660.0, 388.0), (760.0, 388.0)])]
+    assert not TrackGraph(MapPage(96, 842, 595, "", far, []))._run((300.0, 388.0), (700.0, 388.0), 2000)
+    stubs = [Track("running", [(250.0, 388.0), (280.0, 388.0)]), Track("running", [(295.0, 388.0), (325.0, 388.0)])]
+    assert not TrackGraph(MapPage(96, 842, 595, "", stubs, []))._run((260.0, 388.0), (320.0, 388.0), 2000)
+
+
+def test_a_large_connector_letter_joins_both_lines_of_a_strip():
+    """Sussex 90's circled 'A' (10 pt): of the two lines at each end, one is within CONNECT (40 pt) of the letter,
+    the other further. Where the larger reach (by the letter's size) pairs more of the lines, both are joined."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.running import TrackGraph
+    top = [Track("running", [(62.0, 147.0), (400.0, 147.0)]), Track("running", [(63.0, 168.0), (400.0, 168.0)])]
+    low = [Track("running", [(400.0, 388.0), (714.0, 388.0)]), Track("running", [(400.0, 409.0), (709.0, 409.0)])]
+    page = MapPage(96, 842, 595, "", top + low, [Label("A", 47.7, 117.8, 10.4), Label("A", 751.9, 396.0, 9.8)])
+    g = TrackGraph(page)
+    assert len(g.jumps) == 4                       # two ends each side, each joined to its pair
