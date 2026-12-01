@@ -128,8 +128,9 @@ def test_codeql_and_dependabot():
 def test_release_notes_are_this_versions_entry_only(tmp_path):
     """LOW-88: the release notes step, run on a synthetic README, gives the version's own entry: never the
     'Earlier versions' line after the oldest entry, and the last entry of a README with nothing after it."""
-    step = _step("build", "Release notes")
-    script = _run_block(step)
+    assert "python packaging/release_notes.py" in _step("build", "Release notes")
+    assert "python3 packaging/release_notes.py" in _step("release-reused", "Release notes")
+    script = _read("packaging", "release_notes.py")
     readme = ("# App\n\n## Version history\n\n**1.0.2** - newest\n* the newest change\n\n**1.0.1** - middle\n"
               "* the middle change\n\n**1.0.0** - oldest\n* the oldest change\n\n"
               "Earlier versions are in CHANGELOG.md.\n\n## Licence\n\nMIT\n")
@@ -321,6 +322,39 @@ def test_promote_refuses_a_version_going_backwards_and_skips_checks_for_a_fast_f
     shutil.rmtree(tmp_path / "stubs")
     proc, out, _ = _promote(tmp_path, origin, work, back, branch="old")
     assert proc.returncode == 1 and "back to 1.0.0" in proc.stdout and "target" not in out
+
+
+@needs_bash
+def test_main_reuses_only_a_green_branch_build_of_the_same_commit(tmp_path):
+    """A push to main is not checked and built again only when a branch run built this very commit and its files
+    are still there; any other push (a branch, a merge commit no branch built, a failed or expired build) runs in
+    full."""
+    script = _run_block(_step("reuse", "Find a green branch build"))
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "gh").write_text('#!/bin/sh\ncase "$*" in\n  *"/runs?head_sha="*) echo "$RUNS" ;;\n'
+                              '  *"/jobs?"*) echo "$BUILT" ;;\n  *"/artifacts?"*) echo "$FILES" ;;\nesac\n')
+    (stubs / "gh").chmod(0o755)
+
+    def reuse(**env):
+        base = {"PATH_FIRST": str(stubs), "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main",
+                "GITHUB_SHA": "abc", "GITHUB_RUN_ID": "9", "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "t",
+                "RUNS": "41", "BUILT": "1", "FILES": "1"}
+        proc, out = _run_step(tmp_path, script, str(tmp_path), dict(base, **env))
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        return out.get("run", "")
+
+    assert reuse() == "41"                                       # promote fast-forwarded main to a built commit
+    assert reuse(GITHUB_REF="refs/heads/claude/x") == ""         # a branch's own run: in full
+    assert reuse(GITHUB_EVENT_NAME="workflow_dispatch") == ""
+    assert reuse(RUNS="") == ""                                  # a merge commit no branch built
+    assert reuse(BUILT="0") == ""                                # its build failed or was cancelled
+    assert reuse(FILES="0") == ""                                # its files have expired
+    job = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    for name in ("lint", "typecheck", "test", "audit", "lowest"):
+        assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in job[name]
+    assert "if: needs.reuse.outputs.run != ''" in job["release-reused"]
+    assert "sha256sum --strict -c" in job["release-reused"]      # the files are the ones that build listed
 
 
 def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():

@@ -19,10 +19,51 @@ permissions:
   contents: read             # jobs that publish or merge ask for more themselves (build, promote)
 
 jobs:
+  # A push to main of a commit a branch build has already checked and built in full (promote fast-forwards main to the
+  # tested commit, the usual case) is not checked and built a second time: 'reuse' finds that branch run, the checks
+  # and the build below are skipped, and 'release-reused' publishes the exe that run built and smoke-tested. When main
+  # has a commit no branch run built (a merge made by promote, a push by hand, or that run's files gone), 'reuse'
+  # gives nothing and everything runs in full, as on any other push.
+  reuse:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - name: Find a green branch build of this exact commit (pushes to main only)
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != "push" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Not a push to main: the checks and the build run in full."
+            exit 0
+          fi
+          api() { gh api -H "Accept: application/vnd.github+json" "$@"; }
+          runs=$(api "repos/$GITHUB_REPOSITORY/actions/workflows/build-windows.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=50" \
+            -q ".workflow_runs[] | select(.head_branch != \"main\" and .head_sha == \"$GITHUB_SHA\" and .id != $GITHUB_RUN_ID) | .id")
+          for id in $runs; do
+            built=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+              -q '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length')
+            files=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name == "TrainPlanningTools-portable" and .expired == false)] | length')
+            if [[ "$built" == "1" && "$files" == "1" ]]; then
+              echo "Run $id built and smoke-tested this commit ($GITHUB_SHA): its exe is released, nothing is rebuilt."
+              echo "run=$id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No green branch build of $GITHUB_SHA: the checks and the build run in full."
+
   # Checks first, as separate jobs (each shows on its own): lint, type-check, tests with coverage, the dependency
   # audit and the tests with the oldest versions requirements.txt allows. The exe is built, smoke-tested and released
   # only when all five pass.
   lint:
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -40,6 +81,8 @@ jobs:
         run: ruff check .
 
   typecheck:
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
@@ -49,6 +92,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
+          cache: pip
+          cache-dependency-path: packaging/build-requirements.txt
       - name: Install the pinned packages (not the exe builder; hash-checked)
         run: |
           python packaging/pins.py select --without pyinstaller,pyinstaller-hooks-contrib,altgraph,pefile,pywin32-ctypes \
@@ -59,6 +104,8 @@ jobs:
         run: mypy
 
   test:
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     timeout-minutes: 40
     runs-on: windows-latest
     steps:
@@ -68,6 +115,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
+          # pip's downloads kept between runs (keyed on the pinned file); every file is still checked against its
+          # pinned SHA-256 when installed
+          cache: pip
+          cache-dependency-path: packaging/build-requirements.txt
       - name: Show the Python and Tcl/Tk versions
         run: python -c "import sys, tkinter; print('Python', sys.version); print('Tcl/Tk', tkinter.Tcl().eval('info patchlevel'))"
       - name: Install the pinned packages
@@ -77,7 +128,7 @@ jobs:
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
           pip check
       - name: Run tests with coverage (fails under the floor in pyproject.toml)
-        run: python -m pytest -q tests --cov --cov-report=term --cov-report=xml
+        run: python -m pytest -q tests -n auto --cov --cov-report=term --cov-report=xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
@@ -86,6 +137,8 @@ jobs:
           if-no-files-found: ignore
 
   audit:
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -103,6 +156,8 @@ jobs:
   lowest:
     # A run from source with the oldest versions requirements.txt allows passes the tests too, so its minimums are
     # true (the test tools are the pinned ones; the packages those versions need are whatever pip picks for them).
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     timeout-minutes: 40
     runs-on: windows-latest
     steps:
@@ -119,12 +174,12 @@ jobs:
           (Get-Content requirements.txt) -replace '>=', '==' | Set-Content "$env:RUNNER_TEMP\lowest.txt"
           Get-Content "$env:RUNNER_TEMP\lowest.txt"
           pip install -r "$env:RUNNER_TEMP\lowest.txt"     # lowest: the minimums themselves, not hash-pinned
-          python packaging/pins.py select --only pytest,pytest-randomly,iniconfig,pluggy,pygments,packaging,colorama `
+          python packaging/pins.py select --only pytest,pytest-xdist,execnet,pytest-randomly,iniconfig,pluggy,pygments,packaging,colorama `
             > "$env:RUNNER_TEMP\tools.txt"
           pip install --require-hashes --no-deps -r "$env:RUNNER_TEMP\tools.txt"
           pip check
       - name: Run the tests with the oldest versions
-        run: python -m pytest -q tests
+        run: python -m pytest -q tests -n auto
 
   build:
     needs: [lint, typecheck, test, audit, lowest]
@@ -155,6 +210,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
+          # its own key (the spec is in it), so the PyInstaller compiled with its own bootloader is kept apart from the
+          # test job's packages and reused until the pin changes
+          cache: pip
+          cache-dependency-path: |
+            packaging/build-requirements.txt
+            packaging/TrainPlanningTools.spec
 
       - name: Install the pinned build packages
         # Exact versions from packaging/build-requirements.txt, each file checked against its pinned SHA-256
@@ -427,32 +488,9 @@ jobs:
 
       - name: Release notes (this version's entry in the README version history)
         if: steps.rel.outputs.tag != ''
-        shell: python
         env:
           TAG: ${{ steps.rel.outputs.tag }}
-        run: |
-          import os, re
-          text = open("README.md", encoding="utf-8").read()
-          version = os.environ["TAG"].lstrip("vV")
-          m = re.search(r"^\*\*" + re.escape(version) + r"\*\*[^\n]*\n(.*?)(?=^\*\*\d|^## |^Earlier versions|\Z)", text, re.S | re.M)
-          changes = m.group(1).strip() if m else "See the README for the version history."
-          intro = ("Portable Windows app for GTR train planning: Stock Tools (compare Carriage Working Notices and "
-                   "platform workings, put day variants in order, make TRACS-RS style station working books and "
-                   "berthing charts, and add other operators' trains), Stats Pack (rolling stock stats packs, unit "
-                   "and capacity reports from an Attune XML and the TRENT unit diagram print), Timing Tools (GTR "
-                   "against Network Rail timetables, train prints and Attune train lists, and the Section 4 "
-                   "possession check) and a Live View to browse any comparison train by train. No installation or "
-                   "admin rights needed.\n\nDownload **TrainPlanningTools.exe** (or the zip, which also "
-                   "contains the README and TrainPlanningTools-cli.cmd for the command line) and double-click it. Already have 3.11.1 or later? Use Help > Check "
-                   "for updates. Copies of 3.11.0 or earlier cannot update themselves to this repository: "
-                   "download the exe once by hand and replace the old one (settings are kept).")
-          import hashlib
-          digest = hashlib.sha256(open("dist/TrainPlanningTools.exe", "rb").read()).hexdigest().upper()
-          ident = (f"\n\n**For IT allow-listing:** TrainPlanningTools.exe SHA-256 `{digest}` (publisher "
-                   "'GTR Train Planning' in Properties > Details). Checksums of every file are in SHA256SUMS.txt, "
-                   "and TrainPlanningTools.cdx.json is the software bill of materials (CycloneDX).")
-          open("release_notes.md", "w", encoding="utf-8").write(
-              f"{intro}{ident}\n\n## What's new in {version}\n\n{changes}\n")
+        run: python packaging/release_notes.py
 
       - name: Publish release (version tags, a manual run with a release tag, or a new version on main)
         if: steps.rel.outputs.tag != ''
@@ -461,6 +499,70 @@ jobs:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}
           target_commitish: ${{ inputs.sha || github.sha }}
+          body_path: release_notes.md
+          files: |
+            dist/TrainPlanningTools.exe
+            TrainPlanningTools-portable.zip
+            TrainPlanningTools.cdx.json
+            SHA256SUMS.txt
+
+  # The release of the exe a branch build made of this same commit (see 'reuse'), checked against that build's
+  # checksums first. Runs in the same queue as main's builds, so releases still publish one at a time.
+  release-reused:
+    needs: reuse
+    if: needs.reuse.outputs.run != ''
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+    permissions:
+      contents: write            # the release
+      actions: read              # the branch run's files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: TrainPlanningTools-portable
+          run-id: ${{ needs.reuse.outputs.run }}
+          github-token: ${{ github.token }}
+          path: .
+
+      - name: Check the files against the branch build's checksums
+        run: |
+          set -euo pipefail
+          cp dist/TrainPlanningTools.exe TrainPlanningTools.exe
+          tr -d "\r" < SHA256SUMS.txt | sha256sum --strict -c -       # (written on Windows: CRLF lines)
+          rm TrainPlanningTools.exe
+
+      - name: Work out the release tag (this commit's version, once)
+        id: rel
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
+          tag=""
+          if [[ -n "$version" && -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]]; then
+            tag="v$version"
+          else
+            echo "v$version is already released; this push only builds."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${tag:-none}"
+
+      - name: Release notes (this version's entry in the README version history)
+        if: steps.rel.outputs.tag != ''
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: python3 packaging/release_notes.py
+
+      - name: Publish release (the exe the branch build made of this commit)
+        if: steps.rel.outputs.tag != ''
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: Train Planning Tools ${{ steps.rel.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           body_path: release_notes.md
           files: |
             dist/TrainPlanningTools.exe
@@ -512,6 +614,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.6"
+          cache: pip
+          cache-dependency-path: packaging/build-requirements.txt
 
       - name: Merge the tested commit into main and check the result (the checks run without any token)
         id: merge
@@ -535,7 +639,7 @@ jobs:
                 pip install --require-hashes --no-deps -r packaging/build-requirements.txt
                 pip check
               fi
-              ruff check . && mypy && python -m pytest -q tests' check "$installed"
+              ruff check . && mypy && python -m pytest -q tests -n auto' check "$installed"
             installed=1
           }
           # main can move while the checks run (another branch merged first, or a push by hand): the merge and its
