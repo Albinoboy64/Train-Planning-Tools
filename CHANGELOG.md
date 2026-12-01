@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.34** - Tidier code, a few small fixes
+* **The same rules everywhere**: day codes, times, settings lists and output names are now each read or made in one place, so the tools cannot drift apart. Nothing you see changes, apart from the fixes below.
+* **Track map colours from the fleet data**: *Settings > Fleet data* has a new *GTR Brand* column (Southern, Gatwick Express, Thameslink or Great Northern), filled in for every unit type already in the list. A new unit type's colour on the track map and route pane can now be set there, without a new version of the app.
+* **Small fixes**: the suggested name for a berthing chart made from an LTP and an STP XML now ends in *STP*, as the saved chart does. In the Section 4 check, a blocked *reversible* line now counts as blocking both directions in the line check too, and possession numbers such as 12A and 12B are listed in order. The corridor list keeps a name starting with '-' or '=' as written, and a corridor list that cannot be read falls back to the built-in one instead of stopping the run. A timetable day code written *TuO* or *SaO* is now read.
+
 **3.42.33** - Moorgate lines back on the track map
 * **Track map**: a line of track drawn in a strong yellow with no other track under it is read as a running line again. Since 3.42.19 every strong-yellow line was taken for a *No TCODS* bar laid over a track, which dropped the Moorgate branch (drawn in yellow in the LNE book): its pages now have their lines and a crossover at the platforms, so trains can be shown and followed there. Yellow bars over a line, a second drawing of a yellow line, and yellow outlines along two lines are still left out. Checked on seven real track diagram books: only the LNE pages with yellow lines and a few short pieces in the Anglia and Wessex books change.
 

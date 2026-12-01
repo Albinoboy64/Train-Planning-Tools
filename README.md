@@ -205,6 +205,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.44** - Track map: the track joined up, so trains follow the lines
+* **Track map view - trains follow the drawn track more often**: crossovers drawn in two curved halves, or ending just beside the lines they join, and tunnels drawn as dashes between their portals are now read as joining the lines, so trains between stations run along the track there instead of straight across. A signalling panel's name written on another station's page (*Three Bridges "T" Panel 6*, *Dorking "CBK"*) is no longer taken for that station, which had put trains on the wrong page. Kept maps are offered for reading again (or use *Regenerate maps...*).
+* **Track map view - VPT running lines**: where a line is drawn twice over (a coloured band with the line on it), the line's name is now found, so a train from a VPT keeps to the line its line code books it on. Checked with a real VPT on the Sussex and Kent maps: 358 of 3,322 train legs now take the booked line, and the distance run on a line named otherwise fell by 21%.
+
 **3.42.43** - Track map: the Wessex book, more places found, a fuller coverage report
 * **Track map view - the Wessex book**: its running lines (drawn as thin filled bands in blue and grey) and its bays (long red lines) are now read, so Portsmouth & Southsea and Portsmouth Harbour are shown with every platform. Kept Wessex maps are offered for reading again (or use *Regenerate maps...*); the other books read as before.
 * **Track map view - more places found**: Lewes platform 5 and Clapham Junction's islands (a book writing *P3 P4* or *Plat 4 Plat 5* as one label: the first platform is the track above), Crystal Palace's signal VC167 (written *167* on the map), Littlehampton Wash Road (*Carriage / washing* over two lines) and Orpington Down Sidings (*SIDING 1* to *SIDING 4*). A book's overview map or index page is never taken for the page of a place.
@@ -255,11 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Fixes**: a cancelled train put back in a comparison keeps its times shown as times; data validations and conditional formats move with their rows when rows are added; a workbook with an unusual file extension can be opened; the Wessex track diagram book's pages are named (*Wessex 73*) instead of *Page 74*; a train whose public time is just before midnight (23:59) but works just after it is no longer put a day later in station books and timetable checks.
 * **Stats Pack**: the window and the command line make each report the same way. Ticking only days the TRENT print does not have, or choosing operators and fleets with no diagrams, now says so instead of giving an empty pack. TRENT layouts other than VehicleLayout29 are still refused by name (they were never used).
 * The app keeps less in memory when large XMLs have been read, and the code behind the Stock Tools tab and Live View is split into smaller parts (no change to what you see).
-
-**3.42.34** - Tidier code, a few small fixes
-* **The same rules everywhere**: day codes, times, settings lists and output names are now each read or made in one place, so the tools cannot drift apart. Nothing you see changes, apart from the fixes below.
-* **Track map colours from the fleet data**: *Settings > Fleet data* has a new *GTR Brand* column (Southern, Gatwick Express, Thameslink or Great Northern), filled in for every unit type already in the list. A new unit type's colour on the track map and route pane can now be set there, without a new version of the app.
-* **Small fixes**: the suggested name for a berthing chart made from an LTP and an STP XML now ends in *STP*, as the saved chart does. In the Section 4 check, a blocked *reversible* line now counts as blocking both directions in the line check too, and possession numbers such as 12A and 12B are listed in order. The corridor list keeps a name starting with '-' or '=' as written, and a corridor list that cannot be read falls back to the built-in one instead of stopping the run. A timetable day code written *TuO* or *SaO* is now read.
 
 ## Command line (optional)
 
