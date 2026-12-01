@@ -205,6 +205,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.46** - Track map: more sidings and loops found, fewer false links
+* **Track map view - places found**: Eastbourne C.S. (the map's *UP CARRIAGE SIDING*, which the PDF writes in two pieces), Dorking Down Siding (the one siding at Dorking, unnamed on the map: the siding under its exit signal CBK27), Bowes Park platform 2 (*Platform* over *2* inside the island) and Southampton's Up Goods Loop and Down Goods Loop (drawn in pale red west of Southampton Central). A *Track map names* row may now say which station a location is at (*Up Goods Loop @ Southampton Central*), for a town with several stations.
+* **Track map view - more of the maps read**: the Sussex and Kent books' few pages drawn with fewer lines (Dorking, Mitcham Junction, Canterbury West...) now keep their sidings, points and platforms; roads drawn in pale red (Ramsgate's carriage shed and reception roads, goods loops) are read as sidings; red platform boxes beside a line stay platforms. Kept maps are offered for reading again (or use *Regenerate maps...*).
+* **Coverage report**: a siding is no longer said to be on another station's page because that page uses a generic word (*1 DOWN* for Brighton Down Siding 1) or another place's (*Distribution Centre* for St. Albans Centre Sidings). With all seven real books kept: 213 of 225 roads used by the May 27 SNGX XML found (was 209), 350 of 381 for Week 37 (was 345).
+
 **3.42.45** - Track map: more sidings found by their other names
 * **Track map view - siding names**: from a table of verified siding names, the ones the maps write are now found: Horsham Thameslink Sidings are the map's HORSHAM FIELD SIDINGS, Letchworth A/D Line roads 1 and 2 are the Letchworth Arrival / Departure Road, Reigate's road DPL (Down Passenger Loop) is platform 2, and Gillingham platform 3 is found (the map's *Gillingham (Carriage Servicing Depot)* had been taken for the station). In *Settings > Track map names*, a row can now name one road of a location (*REIGATE DPL*), and given a platform (*Plat 2*) that road is drawn on it. On the real files: 209 of 225 roads for the May 27 SNGX XML, 345 of 381 for the Week 37 XML.
 
@@ -249,11 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.37** - Easier with the keyboard and at high display scaling
 * **Keyboard and screen readers**: the *Tips* captions can now be reached with **Tab** (highlighted when they are) and open their full text with **Enter** or **Space**, as a click does. Live View's detail rows now show what kind of difference each is with a mark as well as a colour (**~** changed, **+** added, **-** removed or missing, **?** issue), and the key below says so. On the track map a train longer than its platform or siding says *(too long)* beside it as well as having the red edge, and **Esc** closes the map (or cancels picking a track).
 * **High display scaling**: the gaps and margins around controls now grow with Windows display scaling and the text size, as the text and columns already did, so the tabs are not cramped at 125% to 200%.
-**3.42.36** - One way of reading Attune XMLs; the audit finished
-* **One reader for Attune XMLs**: the station book, berthing charts and the Stats Pack now take an Attune XML's trains, legs and unit diagrams from one shared reader, so they cannot drift apart. What each tool makes from them is unchanged (checked on four real XMLs and 800 made-up ones).
-* **Berthing charts with other operators**: another operator's Attune XML is now read once instead of twice.
-* **Inside the app**: what the track map shows while following or comparing a train is decided outside the window code; every window is type-checked; and the parts of the app that read files, compare and write outputs never load the window code (a test keeps it so). Nothing you see changes.
-* **The code audit is finished**: its notes file has been removed. What it left open is listed under *Known issues* below.
 
 ## Command line (optional)
 

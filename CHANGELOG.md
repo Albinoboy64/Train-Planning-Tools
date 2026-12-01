@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.36** - One way of reading Attune XMLs; the audit finished
+* **One reader for Attune XMLs**: the station book, berthing charts and the Stats Pack now take an Attune XML's trains, legs and unit diagrams from one shared reader, so they cannot drift apart. What each tool makes from them is unchanged (checked on four real XMLs and 800 made-up ones).
+* **Berthing charts with other operators**: another operator's Attune XML is now read once instead of twice.
+* **Inside the app**: what the track map shows while following or comparing a train is decided outside the window code; every window is type-checked; and the parts of the app that read files, compare and write outputs never load the window code (a test keeps it so). Nothing you see changes.
+* **The code audit is finished**: its notes file has been removed. What it left open is listed under *Known issues* below.
+
 **3.42.35** - User guide in the app; faster and tidier inside
 * **User guide in the app**: *Help > User guide* (or **F1**) opens the guide at the tab you are on, with every section listed and a *Find* box. The README now keeps the setup, the command line and the version history.
 * **Faster**: reading a track diagram book, checking a timetable with many base trains, adding other operators' trains and following units through the week without next-day workings all do less work. Resizing the track map redraws it once, and the list beside it no longer jumps back to the top while it plays. The map's clock shows *01:10 +1* once it runs past midnight.
