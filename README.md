@@ -205,6 +205,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.42** - Track map: other operators' trains, one view of Victoria, more accurate maps
+* **Track map view - other operators**: *Other operators' files...* (beside *Add PDFs...*) draws other operators' trains on the map too, from their Attune XML, VPT, Network Rail CIF or Attune F3 print. They are drawn while they run over the page and while they stand at a stop, labelled with the operator code and headcode, in a colour of their own for each operator (added to the key) when *Operator colours* is ticked, else grey. *Show > Other operators* hides or shows them; the files are remembered.
+* **Track map view - one view of each place**: London Victoria and London Victoria (C) are now one place, so units on platforms 1-8 and 9-19 are drawn on the same diagram (whichever side is picked, or a train followed there). Where no one page shows every platform and road the XML uses at a place but two or three pages do together, they are joined into one view at the top of the Page box, lined up by the names and codes both pages write and only where their tracks then lie on each other. Pages that cannot be lined up are never joined; the page showing most roads is shown, as before.
+* **Track map view - more accurate maps**: lines are named from the names the map writes beside them (UP FAST, DOWN BRIGHTON SLOW), trains never turn back through a set of points between stations, and a train from a VPT keeps to the line its line code books it on (the Attune XML has no running lines, so its trains take the shortest way a train can run). Horsham's carriage sidings and Down Branch Sidings are now found, and Streatham Hill's Up Sidings are drawn on the roads the map numbers (they were one road out). On the real Sussex and Kent books: 190 of 225 roads used by the May 27 SNGX XML are on the maps (was 187), and 239 of 381 for the Week 37 XML (was 236). Kept maps are offered for reading again (or use *Regenerate maps...*).
+
 **3.42.41** - Track map: every train moving, Real time as a speed, regenerating maps
 * **Track map view - trains between stations**: with *Trains between stations* ticked, every train running over the page is now drawn on its way between stations, not only a train you follow or compare. A followed train keeps its highlight colour. The Attune XML has no running lines, so a train takes the shortest drawn way between its timing points.
 * **Track map view - time bar**: *Real time* is now the first choice in the speed list beside **Play**, instead of a tick-box of its own. Choose it and press **Play** to play the map a second of the day each second from the time shown; **Pause** stops it, and picking another speed while it plays carries on at that speed. Following a train from the Live View with its *Real time* ticked starts the map in Real time, as before.
@@ -253,10 +258,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.33** - Moorgate lines back on the track map
 * **Track map**: a line of track drawn in a strong yellow with no other track under it is read as a running line again. Since 3.42.19 every strong-yellow line was taken for a *No TCODS* bar laid over a track, which dropped the Moorgate branch (drawn in yellow in the LNE book): its pages now have their lines and a crossover at the platforms, so trains can be shown and followed there. Yellow bars over a line, a second drawing of a yellow line, and yellow outlines along two lines are still left out. Checked on seven real track diagram books: only the LNE pages with yellow lines and a few short pieces in the Anglia and Wessex books change.
-
-**3.42.32** - Checked on Windows (no change to the app)
-* **Built and tested on a Windows PC**: the whole build (`build_windows.bat`) and every test now also pass on a Windows 11 PC, not only in the cloud. Two tests that expected Linux timing were corrected: one about rescaling the window when it moves to a display with other scaling, the other about the PDF reader's helper process, which takes about half a second to start on Windows.
-* **Updated test and build tools**: pytest-randomly 5.1.0 (it runs the tests in a random order) and the step that signs where each release was built (attest-build-provenance 4.2.2).
 
 ## Command line (optional)
 

@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.32** - Checked on Windows (no change to the app)
+* **Built and tested on a Windows PC**: the whole build (`build_windows.bat`) and every test now also pass on a Windows 11 PC, not only in the cloud. Two tests that expected Linux timing were corrected: one about rescaling the window when it moves to a display with other scaling, the other about the PDF reader's helper process, which takes about half a second to start on Windows.
+* **Updated test and build tools**: pytest-randomly 5.1.0 (it runs the tests in a random order) and the step that signs where each release was built (attest-build-provenance 4.2.2).
+
 **3.42.31** - Batch comparisons and day-variant notes
 * **Comparing two folders of CWNs**: the window and the command line check the two folders the same way and say the same thing when one is missing or both are the same folder. The comparisons running side by side now use the file size limits set in *Settings > File limits*, as a single comparison does.
 * **Putting day variants in order**: a stray control character copied from a CWN into a cell that varies by day, or into its pop-up list of each day's value, no longer stops the tidier copy from being saved.
