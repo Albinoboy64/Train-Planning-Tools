@@ -621,11 +621,11 @@ def test_a_page_pointing_to_a_station_is_not_taken_for_it():
 
 
 def test_the_page_showing_most_of_a_place_is_chosen_and_named(world):
-    from rstools.trackmap.engine import best_pages, busiest_day
+    from rstools.trackmap.engine import best_pages, day_to_show
     from rstools.trackmap.pdfmap import import_map
     import_map(str(world / "map.pdf"))
     xml = str(world / "plan.xml")
-    picks = best_pages("All track maps", "Brighton", xml, busiest_day(xml))
+    picks = best_pages("All track maps", "Brighton", xml, day_to_show(xml, 0))
     assert picks and picks[0].found and picks[0].named
     assert picks[0].name == "Test 25 - BRIGHTON" and len(picks[0].found) <= picks[0].total
     assert all(p.found for p in picks)                            # pages showing none of it are left out
@@ -1630,3 +1630,21 @@ def test_a_data_folder_that_cannot_be_written_is_reported_and_nothing_is_kept(wo
         import_map(str(world / "map.pdf"))
     assert Path(store_dir()).read_bytes() == b"not a folder"
     assert sorted(os.listdir(world)) == ["appdata", "map.pdf", "plan.xml"]
+
+
+def test_the_day_shown_is_today_or_the_next_day_with_diagrams(tmp_path):
+    """(busiest) is gone: the map opens on today, moved on to the next day the XML has unit diagrams for (an XML
+    exported without its Saturday diagrams opens on Sunday on a Saturday). A day the user picks is kept."""
+    import test_berthing as tb
+    from rstools.trackmap.engine import day_to_show
+    from rstools.trackmap.window import TrackMapWindow
+    moves = [("HOVE", "01:50:00", "BRGHTN", "02:02:00", "5H73BV", "1", [])]
+    weekdays = tb.diagram("BI1", "387/3", moves, "Berth", days=tb.WEEKDAYS)       # Monday to Friday only
+    path = tmp_path / "plan.xml"
+    path.write_text(tb.xml([tb.train("5H73BV", "1", [("HOVE", "01:50:00", "BRGHTN", "02:02:00", "", "1")])],
+                           [weekdays]))
+    xml = str(path)
+    assert day_to_show(xml, 2) == 2                         # Wednesday: it has diagrams
+    assert day_to_show(xml, 5) == 0 and day_to_show(xml, 6) == 0    # Saturday, Sunday: on to Monday
+    assert TrackMapWindow._day(xml, "Saturday") == 5        # picked by the user: kept
+    assert TrackMapWindow._day(xml, "Saturday", chosen=False) == 0

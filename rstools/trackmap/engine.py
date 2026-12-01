@@ -65,11 +65,12 @@ def _read_xml(path: str):
         raise TrackMapError(str(exc))
 
 
-def busiest_day(xml_path: str) -> int:
-    """The day with the most unit diagrams (a one-day test XML is that day)."""
+def day_to_show(xml_path: str, wanted: int) -> int:
+    """`wanted` (today's weekday, when the user has not picked a day) if the XML has unit diagrams that day, else
+    the next day that has some (an XML exported without its Saturday diagrams opens on Sunday, say)."""
     xml = _read_xml(xml_path)
-    count = Counter(d for diag in xml.diagrams for d in diag.days)
-    return count.most_common(1)[0][0] if count else 0
+    have = {d for diag in xml.diagrams for d in diag.days}
+    return next((d % 7 for d in range(wanted, wanted + 7) if d % 7 in have), wanted)
 
 
 ALL_MAPS = "All track maps"

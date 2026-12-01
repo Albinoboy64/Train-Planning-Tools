@@ -176,11 +176,12 @@ class TrackMapWindow(tk.Toplevel):
         ttk.Entry(top, textvariable=self.xml_var, width=62).grid(row=0, column=1, columnspan=3, sticky="we", padx=4)
         ttk.Button(top, text="Browse...", command=self._browse_xml).grid(row=0, column=4, sticky="w")
         ttk.Label(top, text="Day:").grid(row=0, column=5, sticky="e", padx=(12, 2))
-        self.day_var = tk.StringVar(value="(busiest)")
-        day_box = ttk.Combobox(top, textvariable=self.day_var, values=["(busiest)"] + list(DAY_NAMES),
-                               state="readonly", width=11)
+        import datetime
+        self.day_var = tk.StringVar(value=DAY_NAMES[datetime.date.today().weekday()])     # today, to start with
+        self._day_chosen = False                    # picked by the user (or a train followed): kept as it is
+        day_box = ttk.Combobox(top, textvariable=self.day_var, values=list(DAY_NAMES), state="readonly", width=11)
         day_box.grid(row=0, column=6, sticky="w")
-        day_box.bind("<<ComboboxSelected>>", lambda _e: self._day_changed())
+        day_box.bind("<<ComboboxSelected>>", lambda _e: self._day_picked())
         self.mode_var = tk.StringVar(value=DAY_MODE)
         modes = ttk.Frame(top)
         modes.grid(row=0, column=7, sticky="w", padx=(12, 0))
@@ -448,10 +449,12 @@ class TrackMapWindow(tk.Toplevel):
         self._xml_job = self.after(400, self._read_places)
 
     @staticmethod
-    def _day(xml: str, day: str) -> int:
-        """The day chosen (read on the window's thread: `day`), else the XML's busiest (read off it)."""
-        from .engine import busiest_day
-        return DAY_NAMES.index(day) if day in DAY_NAMES else busiest_day(xml)
+    def _day(xml: str, day: str, chosen: bool = True) -> int:
+        """The day chosen (read on the window's thread: `day`). One the user has not picked (today, at the start)
+        moves on to the next day the XML has unit diagrams for, if it has none that day (read off the thread)."""
+        from .engine import day_to_show
+        wanted = DAY_NAMES.index(day) if day in DAY_NAMES else 0
+        return wanted if chosen else day_to_show(xml, wanted)
 
     def _read_places(self, then_show: bool = True):
         """The places units stand at in the XML, for the station box (busiest first)."""
@@ -462,6 +465,7 @@ class TrackMapWindow(tk.Toplevel):
             return
         self.status.configure(text="Reading the XML...")
         day = self.day_var.get()
+        chosen = self._day_chosen
         self._places_req += 1
         req = self._places_req
 
@@ -470,13 +474,13 @@ class TrackMapWindow(tk.Toplevel):
             from .pdfmap import TrackMapError
             from .route import RouteError, trains_on
             try:
-                d = self._day(xml, day)
+                d = self._day(xml, day, chosen)
                 found = places_in(xml, d)
                 try:
                     trains = trains_on(xml, d)
                 except RouteError:
                     trains = []
-                self.q.put(("places", (req, found, then_show, trains), ""))
+                self.q.put(("places", (req, found, then_show, trains, d), ""))
             except TrackMapError as exc:
                 self.q.put(("places", (req,), str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -487,6 +491,10 @@ class TrackMapWindow(tk.Toplevel):
     def _page_index(self) -> Optional[Tuple[str, int]]:
         text = self.page_var.get()
         return next((i for i, label in self._pages if label == text), None)
+
+    def _day_picked(self):
+        self._day_chosen = True
+        self._day_changed()
 
     def _day_changed(self):
         self._read_places(then_show=False)
@@ -643,7 +651,9 @@ class TrackMapWindow(tk.Toplevel):
             if done:
                 self._show()
         elif kind == "places":
-            _r, places, then_show, self._routes = value
+            _r, places, then_show, self._routes, day = value
+            if self.day_var.get() != DAY_NAMES[day]:   # today has no diagrams in this XML: the next day that has
+                self.day_var.set(DAY_NAMES[day])
             self.follow_box.configure(values=[r.label() for r in self._routes])
             self._places = sorted((p for p, _n in places), key=lambda p: (p.casefold(), p))     # alphabetical
             self.place_box.configure(values=self._places)
@@ -1299,6 +1309,7 @@ class TrackMapWindow(tk.Toplevel):
         name = self.day_var.get()
         shown = DAY_NAMES.index(name) if name in DAY_NAMES else (self.view.day if self.view is not None else None)
         day, t = follow_when(route, shown, self.t, t, day)
+        self._day_chosen = True                     # the train's day: kept
         if self.day_var.get() != DAY_NAMES[day]:
             self.day_var.set(DAY_NAMES[day])
             self._read_places(then_show=False)
@@ -1517,6 +1528,7 @@ class TrackMapWindow(tk.Toplevel):
         lead_route = cmp.b or cmp.a
         if day is not None and day in lead_route.days and self.day_var.get() != DAY_NAMES[day]:
             self.day_var.set(DAY_NAMES[day])
+            self._day_chosen = True                 # the train's day: kept
         self._compare, self._ghost = cmp, None
         t = max(0, cmp.start - 120)
         lead, _xml = cmp.lead(t)

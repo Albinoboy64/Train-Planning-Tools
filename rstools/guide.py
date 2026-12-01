@@ -1138,7 +1138,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'show it, best first, as Sussex 39 - HORSHAM: 10 of 12 here (the book is named too when more than'
              ' one is kept). Units on a platform or road not on the page shown are listed beside the map with '
              'the page they are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
-            '• Choose the day (or leave (busiest)) and the view:',
+            ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the '
+             'view:'),
             ('• Through the day: drag the time slider, step from one arrival or departure to the next (<< / '
              '>>, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real time (a second '
              'of the day each second, from the time shown) or 1, 5 or 15 minutes a second. Choosing another '
