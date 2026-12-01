@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.31** - Batch comparisons and day-variant notes
+* **Comparing two folders of CWNs**: the window and the command line check the two folders the same way and say the same thing when one is missing or both are the same folder. The comparisons running side by side now use the file size limits set in *Settings > File limits*, as a single comparison does.
+* **Putting day variants in order**: a stray control character copied from a CWN into a cell that varies by day, or into its pop-up list of each day's value, no longer stops the tidier copy from being saved.
+
 **3.42.30** - Five small corrections
 * **Berthing charts**: a unit that stands all day in a diagram and is then not followed (its next diagram is missing from the XML, or none is named) now keeps its berth for those days instead of only the first night. An LTP + STP chart takes its timetable name and location notes from the LTP export and its dates from both, whichever order the files are given in (before, the last file decided).
 * **Stats Pack**: comparing a stats pack saved again in LibreOffice (or another program that marks numbers as numbers) compares its figures as numbers, not text.

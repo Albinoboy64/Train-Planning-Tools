@@ -205,6 +205,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.41** - Real time is a speed on the track map
+* **Track map view**: *Real time* is now the first choice in the speed list beside **Play**, instead of a tick-box of its own, so the time bar is tidier. Choose it and press **Play** to play the map at real speed (a second of the day each second) from the time shown; the slider, **<<** and **>>** still choose the time, and it carries on from there. **Pause** stops it, and picking another speed while it plays carries on at that speed. Following a train from the Live View with its *Real time* ticked starts the map playing in Real time, as before.
+
 **3.42.40** - The command line from a Command Prompt; empty station book sheets explained
 * **Command line from a Command Prompt**: what a command prints now shows in the Command Prompt it was started from (before, it went nowhere unless sent to a file). The portable zip has **TrainPlanningTools-cli.cmd** beside the exe: use it in place of the exe at a Command Prompt and it waits for the run to finish and gives its exit code (`%ERRORLEVEL%`). `start /wait` and `.bat` scripts work as before, and now show the output too. No second exe was needed, so the download is no bigger.
 * **Station Working Book**: a sheet with no trains now says why, for example *The SO sheet is empty: no train departs Brighton on Saturday in this XML, and it has no unit diagrams for Saturday either. Check that it was exported for that day.* (Found on a real XML exported without its Saturday unit diagrams.)
@@ -248,10 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.32** - Checked on Windows (no change to the app)
 * **Built and tested on a Windows PC**: the whole build (`build_windows.bat`) and every test now also pass on a Windows 11 PC, not only in the cloud. Two tests that expected Linux timing were corrected: one about rescaling the window when it moves to a display with other scaling, the other about the PDF reader's helper process, which takes about half a second to start on Windows.
 * **Updated test and build tools**: pytest-randomly 5.1.0 (it runs the tests in a random order) and the step that signs where each release was built (attest-build-provenance 4.2.2).
-
-**3.42.31** - Batch comparisons and day-variant notes
-* **Comparing two folders of CWNs**: the window and the command line check the two folders the same way and say the same thing when one is missing or both are the same folder. The comparisons running side by side now use the file size limits set in *Settings > File limits*, as a single comparison does.
-* **Putting day variants in order**: a stray control character copied from a CWN into a cell that varies by day, or into its pop-up list of each day's value, no longer stops the tidier copy from being saved.
 
 ## Command line (optional)
 
