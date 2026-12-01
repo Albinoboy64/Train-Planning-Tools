@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.40** - The command line from a Command Prompt; empty station book sheets explained
+* **Command line from a Command Prompt**: what a command prints now shows in the Command Prompt it was started from (before, it went nowhere unless sent to a file). The portable zip has **TrainPlanningTools-cli.cmd** beside the exe: use it in place of the exe at a Command Prompt and it waits for the run to finish and gives its exit code (`%ERRORLEVEL%`). `start /wait` and `.bat` scripts work as before, and now show the output too. No second exe was needed, so the download is no bigger.
+* **Station Working Book**: a sheet with no trains now says why, for example *The SO sheet is empty: no train departs Brighton on Saturday in this XML, and it has no unit diagrams for Saturday either. Check that it was exported for that day.* (Found on a real XML exported without its Saturday unit diagrams.)
+* **For developers**: a test of the window's display-scaling watcher no longer fails when a mouse button is pressed anywhere on the PC while the tests run, or when Windows delivers a resize a moment late. The cause of the Tcl start-up flake (TEST-49) is still not known; two more causes were ruled out (see *Known issues*).
+
 **3.42.39** - A safer track map place-name check; the audit complete
 * **Track map**: the check that works out which place a siding, depot or yard belongs to (*Selhurst T&R.S.M.D* is at *Selhurst*) no longer slows down on a long, unusual name. Before, a name of many numbered or depot-like words could make it take minutes; now it is read at once, with the same results as before for every name. This closes the one open finding from GitHub's code scanning.
 * **Stopping a batch**: a pair that had just been saved as you pressed **Stop** is now listed as kept with the others, and a pair still being compared leaves nothing behind (before, either could leave a CWN in the folder without it being mentioned). If every pair finishes in that moment, the batch simply says it is done.

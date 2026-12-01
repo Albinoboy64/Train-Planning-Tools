@@ -205,6 +205,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.50** - Track map: every place the May 27 XML uses found; more of the network joined
+* **Track map view - places found**: Letchworth EMU Sidings, Stewarts Lane Berthing Sidings 1 and 2, Streatham Hill Up Siding and Shed Siding (two stretches of one drawn line), Beckenham Junction's bay platform, Ashford International, Newhaven Marine, St Leonards Railway Engineering's shed, Coldham Lane Down Goods Loop, and all ten of Bedford's roads (Jowett Sidings, the Run Round Siding and the North sidings are on the WCML book's page). With all seven real books kept: 225 of 225 roads used by the May 27 SNGX XML found, 369 of 381 for Week 37 (9 of the rest are drawn on another page, listed beside the map).
+* **Track map view - a unit at a place the XML gives no platform for** (West Worthing, Polegate, Newhaven Harbour) goes on the platform of the line its train runs in on; a place no map draws (Stewarts Lane Jn) is marked beside a neighbour its trains call at; a junction with no platform is placed by its own name (Highbury Vale Jn).
+* **Track map view - more of the track joined**: Streatham Common to Streatham North Jn, Fratton to Hilsea, Ewell East to Epsom, Portsmouth Harbour and West Croydon to Waddon; the WCML book's dotted sidings and names written one word per line are read. Train legs following the drawn track: 9,591 -> 10,179; legs joined only by turning back: 316 -> 145. Kept maps are read again.
+
 **3.42.49** - Faster checks and releases
 * **For developers - quicker test runs, with no windows on the screen**: `python packaging/run_tests.py` runs the tests spread over the PC's cores and, on Windows, on a private desktop of their own, so the windows the tests open never appear or take the keyboard while you work (`--visible` shows them, `--serial` runs one at a time). The whole suite takes about 1.5 minutes instead of 6. Two track map window tests that counted on an idle PC now wait for what they check.
 * **For developers - quicker releases**: when a branch build has already checked, built and smoke-tested a commit and `main` is moved on to that same commit, `main`'s run publishes that exe (after checking it against the build's checksums) instead of checking and building it all again. The test jobs run in parallel and package downloads are cached (still checked against their pinned hashes). A release came out about 21 minutes after a push; the second half of that is now about a minute.
@@ -249,11 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - stations with no platform given**: a unit at a station the XML gives no platform for (Uckfield) is now shown where that is clear: on its one platform, or on the line beside its name.
 * **Sliders**: the time sliders have an accent-coloured grip in every mode (in dark mode it was nearly invisible), and a click on the bar moves straight there instead of creeping a second at a time.
 * **Section 4 check**: a train that calls at one end of a section, goes elsewhere and comes back is judged on its run between the ends, and an LTP train replaced on the period's days and dates by its STP version is no longer reported. On the two real XMLs checked, the clashes reported were the same as before (618 and 2,262).
-
-**3.42.40** - The command line from a Command Prompt; empty station book sheets explained
-* **Command line from a Command Prompt**: what a command prints now shows in the Command Prompt it was started from (before, it went nowhere unless sent to a file). The portable zip has **TrainPlanningTools-cli.cmd** beside the exe: use it in place of the exe at a Command Prompt and it waits for the run to finish and gives its exit code (`%ERRORLEVEL%`). `start /wait` and `.bat` scripts work as before, and now show the output too. No second exe was needed, so the download is no bigger.
-* **Station Working Book**: a sheet with no trains now says why, for example *The SO sheet is empty: no train departs Brighton on Saturday in this XML, and it has no unit diagrams for Saturday either. Check that it was exported for that day.* (Found on a real XML exported without its Saturday unit diagrams.)
-* **For developers**: a test of the window's display-scaling watcher no longer fails when a mouse button is pressed anywhere on the PC while the tests run, or when Windows delivers a resize a moment late. The cause of the Tcl start-up flake (TEST-49) is still not known; two more causes were ruled out (see *Known issues*).
 
 ## Command line (optional)
 
