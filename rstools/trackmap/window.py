@@ -118,6 +118,8 @@ class TrackMapWindow(tk.Toplevel):
         self._follow_place = ""                     # ... and the place last shown for it
         self._want: Optional[str] = None            # once the next picture is in: the train to pick there
         self._routes: list = []                     # the day's trains, for the follow box (route.Route)
+        self._page_routes: Optional[tuple] = None    # (view, the day's trains, those running over its page)
+        self._run_seen: Dict[int, Any] = {}          # trains whose stations the page's places know
         self._live_job = None                       # Real time playing: the next second's move
         self._live_last = 0.0
         self._compare = None                        # two versions of a train compared (route.Comparison) ...
@@ -1489,18 +1491,29 @@ class TrackMapWindow(tk.Toplevel):
         v = self.view
         if v is None or v.night or r is None:
             return None
-        from .running import Places, graph_of, locate, places_of
-        if self._run_places is None or self._run_places[0] is not v:
-            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}))
-        places = self._run_places[1]
-        for loc, place in places_of(r.points).items():
-            cast(Dict[str, Any], places.places).setdefault(loc, place)
+        from .running import locate, places_of
+        places = self._view_places()
+        if id(r) not in self._run_seen:              # its stations named once a page, not every picture
+            self._run_seen[id(r)] = r                # (kept, so the id is never another train's)
+            for loc, place in places_of(r.points).items():
+                cast(Dict[str, Any], places.places).setdefault(loc, place)
         try:
             return locate(r, self.t, places, linger=linger)
         except (ValueError, IndexError) as exc:      # an odd page: the train is just not drawn between stations
             from rstools import errorlog
             errorlog.note_once("Track map: a train could not be placed between stations", exc)
             return None
+
+    def _view_places(self):
+        """Where timing points are on the page shown (running.Places), made once a page."""
+        from .running import Places, graph_of
+        v = self.view
+        if v is None:
+            return None
+        if self._run_places is None or self._run_places[0] is not v:
+            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}))
+            self._run_seen = {}
+        return self._run_places[1]
 
     def _runs(self, ghosts_drawn: bool) -> List[tuple]:
         """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
@@ -1509,13 +1522,39 @@ class TrackMapWindow(tk.Toplevel):
         if v is None or v.night:
             return []
         from .follow import runs
-        return runs(self._compare, self._follow, self._route_only(), ghosts_drawn, self.show_vars["moving"].get(),
+        moving = self.show_vars["moving"].get()
+        return runs(self._compare, self._follow, self._route_only(), ghosts_drawn, moving,
                     self.show_vars["operators"].get(), self._locate,
-                    lambda train: self._index_of(train) is not None, UNIT[0], PICKED)
+                    lambda train: self._index_of(train) is not None, UNIT[0], PICKED,
+                    others=self._page_trains() if moving else ())
+
+    def _page_trains(self) -> list:
+        """The day's trains running over the page shown at the time shown: those with two or more timing points
+        the page shows (worked out once a page), then only those on their way at this time, so a picture moves
+        only the few trains that can be on it."""
+        v = self.view
+        if v is None or v.night or not self._routes:
+            return []
+        if self._page_routes is None or self._page_routes[0] is not v or self._page_routes[1] is not self._routes:
+            places = self._view_places()
+            mine: list = []
+            if places is not None:
+                here: Dict[str, bool] = {}
+                for r in self._routes:
+                    n = 0
+                    for p in r.points:
+                        if p.loc not in here:
+                            here[p.loc] = places.where(p.loc, p.name) is not None
+                        n += here[p.loc]
+                        if n >= 2:
+                            mine.append(r)
+                            break
+            self._page_routes = (v, self._routes, mine)
+        return [r for r in self._page_routes[2] if r.start <= self.t <= r.end]
 
     def _keep_in_sight(self, runs: List[tuple]) -> bool:
         """While following: the map moved so the train stays in sight as it runs along the page. True when moved."""
-        lead = next((x[0] for x in runs if x[1] == "run"), runs[0][0] if runs else None)
+        lead = next((x[0] for x in runs if x[1] == "run"), next((x[0] for x in runs if x[1] == "ghost"), None))
         if lead is None or self._follow is None:
             return False
         cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()

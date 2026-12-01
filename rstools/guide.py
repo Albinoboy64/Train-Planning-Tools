@@ -1150,9 +1150,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'next day is not in the XML, from the note itself).'),
             ('• Show what is written beside each train: Headcodes, Diagrams, Unit types, Times, or Train '
              'length only (one bar and 8 cars (2x387/2) instead of each unit). All map text brings back the '
-             "drawing's own text. Trains between stations (on by default) draws a followed or compared train "
-             'on its way along the line between stations - on the drawn tracks, over the points and '
-             'crossovers, placed by the times between its timing points - and the map stays on the page while '
+             "drawing's own text. Trains between stations (on by default) draws every train running over the "
+             'page on its way along the line between stations - on the drawn tracks, over the points and '
+             'crossovers, placed by the times between its timing points (the Attune XML gives no running '
+             'lines, so the line is the shortest drawn way between them). A followed train is drawn in the '
+             'picked colour, and the map stays on the page while '
              'the train is on it, moving along with it, and goes on to the next page only when the train '
              'leaves the page. Off, the map moves from one place the train stops at to the next. Operator '
              "colours draws each unit in its GTR operator's colour - Southern green, Gatwick Express red, "

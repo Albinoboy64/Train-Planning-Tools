@@ -53,10 +53,12 @@ def lead(cmp, follow, xml: str, t: int):
 
 
 def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
-         locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str) -> List[tuple]:
+         locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str, others=()) -> List[tuple]:
     """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
-    colour)]; style 'ghost' for the original version compared, else 'run'. locate(route, linger): where a train is
-    on the page at the time shown (running.Running) or None; on_page(train): its units are drawn at the place."""
+    colour)]; style 'ghost' for the original version compared, else 'run'; 'other' for the rest of the day's
+    trains (`others`: those running over this page at the time shown) moving between stations. locate(route,
+    linger): where a train is on the page at the time shown (running.Running) or None; on_page(train): its units
+    are drawn at the place."""
     from .operators import colour, route_operator
     out: List[tuple] = []
     if cmp is not None:
@@ -78,6 +80,16 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
             if run is not None:
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
                 out.append((run, "run", [r.headcode, where], picked))
+    if moving and cmp is None:                   # every other train on its way between stations on this page
+        lead = follow.train if follow is not None else ""
+        for r in others:
+            if r.train == lead or on_page(r.train):
+                continue
+            run = locate(r, 0)
+            if run is None or not run.moving:
+                continue
+            col = colour(route_operator(r.fleets, r.units, r.headcode), unit) if ops else unit
+            out.append((run, "other", [r.headcode, f"to {run.to}"], col))
     return out
 
 
