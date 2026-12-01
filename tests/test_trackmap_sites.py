@@ -1,0 +1,103 @@
+"""Track map places the maps name in ways the reader missed: a name the PDF broke off mid-word ('UP CARR' + 'IAGE
+SIDING'), sidings drawn in other shades of green on a page with few lines, and the other rounds' open places.
+Synthetic pages only."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+
+
+def _run(text, x0, y=10.0, w=3.0, h=5.0):
+    chars = list(text)
+    boxes, x = [], x0
+    for c in chars:
+        if c != " ":
+            boxes.append((x, y, x + w, y + h))
+        x += w
+    return chars, boxes
+
+
+def test_a_name_the_pdf_broke_off_mid_word_is_one_label():
+    from rstools.trackmap.pdfmap import _rejoin_words
+    runs = [_run("UP CARR ", 0.0), _run("2", 400.0, y=30.0), _run("IAGE SIDING", 21.5)]
+    assert ["".join(c).strip() for c, _b in _rejoin_words(runs)] == ["UP CARRIAGE SIDING", "2"]
+    # never a name and the signal written next to it, two numbers, or a word on another line or size
+    for second in (_run("AD2047", 21.5), _run("12", 21.5), _run("IDGE", 21.5, y=20.0), _run("IDGE", 21.5, h=9.0),
+                   _run("IDGE", 30.0)):
+        assert len(_rejoin_words([_run("JUBILEE", 0.0), second])) == 2
+    assert len(_rejoin_words([_run("TONBR", 0.0), _run("IDGE", 15.5)])) == 1
+    assert len(_rejoin_words([_run("1137", 0.0), _run("2509", 12.5)])) == 2
+
+
+def _few_lines_page(path, siding=True):
+    """A page in the Sussex book's style with only five lines in KINDS' grey, and a siding in another green."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setLineWidth(1.5)
+    c.setStrokeColor(Color(90 / 255, 92 / 255, 93 / 255))
+    for i in range(5):
+        c.line(60, 595 - 300 - 20 * i, 780, 595 - 300 - 20 * i)
+    if siding:
+        c.setLineWidth(1.0)
+        c.setStrokeColor(Color(73 / 255, 183 / 255, 73 / 255))
+        c.line(260, 595 - 250, 390, 595 - 250)
+    c.setStrokeColor(Color(150 / 255, 60 / 255, 150 / 255))      # a purple frame round a strip of the page
+    c.rect(40, 595 - 420, 760, 150, fill=0, stroke=1)
+    c.rect(500, 595 - 240, 100, 8, fill=0, stroke=1)               # and a platform
+    c.showPage()
+    c.save()
+
+
+def test_a_thin_line_books_page_with_few_lines_keeps_its_sidings(tmp_path):
+    """Dorking (Sussex 37): a page of a book drawn in thin lines, with few lines in KINDS' colours, keeps the
+    siding drawn in another shade of green once the book is known to be drawn so; a page alone is read as before."""
+    import pytest
+    pytest.importorskip("reportlab")
+    pytest.importorskip("pypdfium2")
+    from rstools.trackmap.pdfmap import SHADED, THIN, read_page_layout
+    path = str(tmp_path / "few.pdf")
+    _few_lines_page(path)
+    alone = read_page_layout(path, 0)
+    assert alone[SHADED] and not alone[THIN]
+    assert not any(t["kind"] == "siding" for t in alone["tracks"])
+    book = read_page_layout(path, 0, None, True)
+    assert [t["pts"][0][1] for t in book["tracks"] if t["kind"] == "siding"] == [pytest.approx(250, abs=0.5)]
+    plats = [t["pts"] for t in book["tracks"] if t["kind"] == "platform"]
+    assert plats and all(max(p[1] for p in q) - min(p[1] for p in q) < 10 for q in plats)        # not the frame
+
+
+def test_only_a_book_drawn_mostly_in_thin_lines_reads_its_other_pages_again():
+    from rstools.trackmap.pdfmap import SHADED, THIN, _thin_style
+
+    def page(i, thin, shaded=False, tracks=True):
+        return {"index": i, "tracks": [{"kind": "running"}] if tracks else [], THIN: thin, SHADED: shaded}
+    asked = []
+
+    def again(indexes):
+        asked.append(list(indexes))
+        return [{"index": i, "tracks": ["again"]} for i in indexes]
+    got = _thin_style([page(0, True), page(1, True), page(2, False, True), page(3, False, tracks=False)], again)
+    assert asked == [[2]] and got[2]["tracks"] == ["again"] and all(THIN not in p and SHADED not in p for p in got)
+    asked.clear()
+    got = _thin_style([page(0, True), page(1, False, True), page(2, False, True)], again)    # a strip book: as read
+    assert asked == [] and [p["tracks"] for p in got] == [[{"kind": "running"}]] * 3
+
+
+def test_dorkings_down_siding_is_the_siding_under_its_exit_signal(tmp_path, monkeypatch):
+    """Dorking Down Siding: the one siding at Dorking, unnamed on Sussex 37; the built-in row ties it to its exit
+    signal CBK27, which stands on it (the platform line beside it is not the siding)."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    from rstools.trackmap.scene import match_roads
+    assert map_label("DORKDSG", "Dorking Down Siding") == "CBK27"
+    tracks = [Track("siding", [(266.0, 320.0), (390.0, 320.0)]), Track("running", [(256.0, 340.0), (440.0, 358.0)]),
+              Track("running", [(69.0, 360.0), (440.0, 358.0)])]
+    page = MapPage(43, 842, 595, "Sussex 37", tracks, [Label("DORKING", 331, 281, 9), Label("CBK27", 361, 309, 4.5),
+                                                       Label("Platform 3", 325, 346, 4.4)])
+    roads = match_roads(page, [("DORKDSG", "")], {"DORKDSG": "Dorking Down Siding"}, "Dorking", tiplocs=["DORKING"])
+    road = roads[("DORKDSG", "")]
+    assert {p[1] for p in road.pts} == {320.0} and not road.signal

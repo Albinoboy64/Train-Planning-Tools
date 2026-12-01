@@ -32,11 +32,15 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (166, 70, 154): "platform",      # platform edges (purple)
 }
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
-FORMAT = 6                           # how kept maps are read: older ones are read again from their PDF when it is
+FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
+                                     # platform (long and thin)
+FORMAT = 7                           # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
-                                     # 6: crossovers in two halves or ending beside their lines, tunnels joined)
+                                     # 6: crossovers in two halves or ending beside their lines, tunnels joined;
+                                     # 7: words the PDF broke off rejoined, a thin-line book's pages with few
+                                     # lines read as its others)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -357,8 +361,11 @@ def _page_point(rotation: int, w0: float, h0: float):
     return lambda x, y: (x, h0 - y)
 
 
-def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
-    """One page's layout as plain data (runs in a helper process). `pdf`: the PDF already open (left open)."""
+def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = False) -> dict:
+    """One page's layout as plain data (runs in a helper process). `pdf`: the PDF already open (left open).
+    `thin_book`: the book draws its pages in thin lines (the Sussex and Kent books, _thin_style), so a page with few
+    lines in KINDS' colours is read as its other pages are. The result carries THIN (the page itself is drawn so) and
+    SHADED (it has lines in other shades left out that thin_book would keep), which _thin_style takes off."""
     import ctypes
     import re
 
@@ -483,12 +490,16 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
                 continue                       # a closed shape: a symbol or a box, not a road
             if same.has(kind, pts):
                 continue                       # the same track drawn twice (its outline and its band)
+            if hued and kind == "platform" and thin_book and thin < 20 and min(w, h) > FRAME:
+                continue                       # a purple frame round a strip of the page (Kent 52), not a platform
             (shaded if hued else tracks).append({"kind": kind, "pts": pts})
         # Pages drawn in thin lines of KINDS' colours (the Sussex and Kent books): other shades of track colour are
         # track, and thick black lines are running lines (short ones crossovers or mileage posts: tidy_tracks keeps
         # only those joining the track). In the strip-diagram books, long thick black lines frame the strips.
-        sussex = thin >= 20
-        if sussex or not any(t["kind"] == "running" for t in tracks):      # (a page with none: its lines are shaded)
+        sussex = thin >= 20 or (thin_book and thin > 0)
+        own_running = any(t["kind"] == "running" for t in tracks)
+        left_out = bool(shaded) and thin > 0 and not sussex and own_running      # (kept in a thin-line book)
+        if sussex or not own_running:                  # (a page with none: its lines are shaded)
             for t in shaded:
                 if not same.has(t["kind"], t["pts"]):
                     tracks.append(t)
@@ -584,7 +595,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None) -> dict:
         for code in re.findall(r"\b\d{5}\s*:\s*([A-Z][A-Z0-9]{2,8})\b", lb["text"]):
             codes.setdefault(code, (lb["x"], lb["y"]))
     return {"index": index, "width": round(width, 1), "height": round(height, 1), "title": title,
-            "tracks": tracks, "labels": labels, "codes": codes}
+            "tracks": tracks, "labels": labels, "codes": codes, THIN: thin >= 20,
+            SHADED: left_out}
 
 
 def _join_pieces(tracks: List[dict], pieces: List[dict]) -> None:
@@ -1058,6 +1070,8 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
         word.append(ch)
         boxes.append(box)
     flush()
+    if not turned:
+        runs = _rejoin_words(runs)
     for chars, bxs in ([] if turned else _interleaved(runs)) or runs:
         text = " ".join("".join(chars).split())
         l, r = min(b[0] for b in bxs), max(b[2] for b in bxs)
@@ -1081,6 +1095,36 @@ _ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s+((?:P|Plat
 def _level(bxs: Sequence[tuple]) -> bool:
     """The characters (their boxes) sit on one level line."""
     return max(b[1] for b in bxs) - min(b[1] for b in bxs) < 0.8
+
+
+def _rejoin_words(runs: List[Tuple[List[str], List[tuple]]]) -> List[Tuple[List[str], List[tuple]]]:
+    """A run of text the PDF broke off mid-word put back on to the run it carries on: Sussex 70 writes 'UP CARR', then
+    a '2' far away, then 'IAGE SIDING' on from the 'R', which would otherwise read as two labels. Joined only when the
+    second run starts on the same level line, in the same size, less than a third of a character's height after the
+    first ends, and the words either side of the join are letters only (one word carried on: never a name and a
+    signal written next to it, 'JUBILEE SIDINGS' 'AD2047', nor two numbers)."""
+    out: List[Tuple[List[str], List[tuple]]] = []
+    for chars, bxs in runs:
+        mine = None
+        words = "".join(chars).split()
+        if bxs and words and words[0].isalpha() and _level(bxs):
+            h = max(b[3] - b[1] for b in bxs)
+            for k, (c2, b2) in enumerate(out):
+                before = "".join(c2).split()
+                if not before or not before[-1].isalpha() or not _level(b2) or abs(b2[-1][1] - bxs[0][1]) > 0.8 or \
+                        abs(max(q[3] - q[1] for q in b2) - h) > 0.6:
+                    continue
+                if -0.3 <= bxs[0][0] - b2[-1][2] < h / 3:
+                    mine = k
+                    break
+        if mine is None:
+            out.append((list(chars), list(bxs)))
+            continue
+        c2, b2 = out[mine]
+        while c2 and c2[-1] == " ":
+            c2 = c2[:-1]
+        out[mine] = (c2 + list(chars), b2 + list(bxs))
+    return out
 
 
 def _interleaved(runs: List[Tuple[List[str], List[tuple]]]) -> List[Tuple[List[str], List[tuple]]]:
@@ -1137,7 +1181,38 @@ def _read_all(pdf_path: str) -> List[dict]:
     try:
         count = len(pdf)
         limits.check_pages(count, pdf_path)
-        return [read_page_layout(pdf_path, i, pdf) for i in range(count)]
+        pages = [read_page_layout(pdf_path, i, pdf) for i in range(count)]
+        return _thin_style(pages, lambda again: [read_page_layout(pdf_path, i, pdf, True) for i in again])
+    finally:
+        pdf.close()
+
+
+THIN, SHADED = "thin_style", "shaded_left_out"
+
+
+def _thin_style(pages: List[dict], read_again: Callable[[List[int]], List[dict]]) -> List[dict]:
+    """A book drawing most of its pages in thin lines of KINDS' colours (the Sussex and Kent books): its few pages
+    with fewer such lines (Dorking, Sussex 37: its sidings and points in other shades of green and red) read again
+    as its other pages are, so their sidings are not left out. read_again(page indexes) -> those pages, read so.
+    The page's THIN / SHADED notes are taken off."""
+    drawn = [p for p in pages if p.get("tracks")]
+    if drawn and 2 * sum(1 for p in drawn if p.get(THIN)) > len(drawn):
+        again = [int(p["index"]) for p in pages if p.get(SHADED)]
+        if again:
+            fresh = {int(p["index"]): p for p in read_again(again)}
+            pages = [fresh.get(int(p["index"]), p) for p in pages]
+    for p in pages:
+        p.pop(THIN, None)
+        p.pop(SHADED, None)
+    return pages
+
+
+def _read_pages(pdf_path: str, indexes: List[int]) -> List[dict]:
+    """Pages of a thin-line book read again as such (_thin_style), in the helper process."""
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument(pdf_path)
+    try:
+        return [read_page_layout(pdf_path, i, pdf, True) for i in indexes]
     finally:
         pdf.close()
 
@@ -1173,7 +1248,7 @@ def _read_book(pdf_path: str, progress: Callable[[float], None]) -> List[dict]:
                 break
             pages += part
             progress(len(pages) / count)
-    return pages
+        return _thin_style(pages, lambda again: call(_read_pages, pdf_path, again))
 
 
 # --------------------------------------------------------------------------- the map kept in the data folder
