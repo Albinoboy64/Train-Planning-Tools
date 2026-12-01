@@ -1225,7 +1225,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "platform 7, the front part's train first, never drawn over each other. Units waiting at a signal"
              ' (Horsham T1401) are drawn at the signal.'),
             ('Platform labels are read however the book writes them: Plat 7, P1, P 3, Platform 9, Platform A, '
-             "Platform 4a (platform 4A, not 4). A station's platform labels are those nearest its name, and "
+             "Platform 4a (platform 4A, not 4), and an island's two platforms in one label (P3 P4: the first on "
+             "the track above). A signal the map writes by its number alone (167 for Crystal Palace Vc167) is "
+             "found too. A station's platform labels are those nearest its name, and "
              "the rest of the same row of labels further on (King's Cross's 0 to 3). Sidings are matched by "
              'their whole name (Spital Sidings, not Spital Tamper Sidings; Up Siding W is UP SIDING WEST; road'
              ' 3 of Hove Yard Sidings 3-6 is No.3 Siding), never by a bare number or siding alone. A numbered '
@@ -1283,8 +1285,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a '
              'badge on the depot shows how many units are there at the time shown.'),
             ('Coverage report lists every place units stand at between trains on the day, with the page that '
-             'shows it and any platforms or roads the maps do not show. It is saved as a workbook in the '
-             'output folder.'),
+             'shows it and any platforms or roads that page does not show - naming the other page where one '
+             'shows them (Cambridge Carriage Sidings (on Page 47 - CAMBRIDGE SIDINGS)), as the map lists them '
+             "beside the map. It is saved as a workbook in the output folder. A book's overview map or index "
+             'page is never taken for the page of a place.'),
         ]),
     ]),
 ]
