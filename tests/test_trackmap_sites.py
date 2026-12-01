@@ -185,3 +185,29 @@ def test_a_names_row_may_put_a_location_at_a_station(tmp_path, monkeypatch):
     keys = [("SOTOUGL", ""), ("SOTODGL", "")]
     roads = match_roads(page, keys, locs, "Southampton Central", tiplocs=["SOTON", "SOTOUGL", "SOTODGL"])
     assert roads[("SOTOUGL", "")].pts[0][1] == 224.0 and roads[("SOTODGL", "")].pts[0][1] in (327.0, 328.0)
+
+
+def test_brightons_down_sidings_are_the_down_main_sidings_and_1n_1s_their_two_ends(tmp_path, monkeypatch):
+    """Brighton Down Siding (Thameslink Top Yard) is the Down Main Sidings No. 1 and No. 2 (Sussex 24): roads 1N and
+    1S are the north and south ends of No. 1 (the north end to the left, as the book draws London), and share its
+    track; road 2 is No. 2. Bowes Park R.R.L. is its reversing siding."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import map_label
+    from rstools.trackmap.scene import match_roads
+    assert map_label("BRGHTTY", "Brighton Down Siding", "1S") == "No 1 Siding"
+    assert map_label("BOWERRL", "Bowes Park R.R.L.") == "Reversing Siding"
+    tracks = [Track("siding", [(504.0, 178.0), (675.0, 178.0)]), Track("siding", [(551.0, 160.0), (779.0, 160.0)]),
+              Track("running", [(66.0, 197.0), (779.0, 197.0)])]
+    page = MapPage(30, 842, 595, "Sussex 24", tracks, [Label("No 1 Siding", 627, 174, 4.5),
+                                                       Label("No 2 Siding", 630, 156, 4.5)])
+    keys = [("BRGHTTY", "1N"), ("BRGHTTY", "1S"), ("BRGHTTY", "2")]
+    roads = match_roads(page, keys, {"BRGHTTY": "Brighton Down Siding"}, "Brighton", tiplocs=["BRGHTN"])
+    north, south, two = (roads[k] for k in keys)
+    assert north.track is south.track is tracks[0] and two.track is tracks[1]
+    from rstools.trackmap.scene import _along
+
+    def middle(r):
+        return _along(r.pts, sum(r.extent) / 2)[0]
+    assert middle(north) < 589.5 < middle(south)                           # each its own half, north to the left
+    assert abs(north.extent[1] - north.extent[0] - 85.5) < 0.01 and two.extent == (0.0, 0.0)

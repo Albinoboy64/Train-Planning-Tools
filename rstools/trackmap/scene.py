@@ -739,6 +739,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
                     and not any(o.track is n[2] for o in taken)]
             road.spares = [_orient(t, lines, (lb.x, lb.y))[0] for t in free]
     _share([r for r in out.values() if r.platform])
+    _ends_of_sidings(list(out.values()))
     _find_buffers([r for r in out.values() if r.platform], lines)
     return out
 
@@ -758,6 +759,29 @@ def _claim(key, lb, near, taken: List[Road], out: Dict[Tuple[str, str], Road], m
         road = make(key, lb, (mates or [near[0][2]])[0])     # (a platform: on the nearest, as its label says)
     taken.append(road)
     out[key] = road
+
+
+_HALF = re.compile(r"^\d+([NS])$", re.I)
+
+
+def _half(road: str) -> str:
+    """'N' or 'S' for a road that is the north or south end of a numbered siding ('1N': siding 1's north end, as
+    Brighton Down Siding 1N and 1S, the two 12-car berths of Brighton's Down Main Siding No. 1), else ''."""
+    m = _HALF.match((road or "").strip())
+    return m.group(1).upper() if m else ""
+
+
+def _ends_of_sidings(roads: Sequence[Road]) -> None:
+    """A siding's north or south end (1N, 1S) is that half of its track: the north end the half to the left, as
+    the Sussex and Kent books draw London (Brighton's Down Main Sidings, Sussex 24)."""
+    for r in roads:
+        half = _half(r.key[1])
+        if not half or r.platform or len(r.pts) < 2:
+            continue
+        full = _length(r.pts)
+        left_first = r.pts[0][0] <= r.pts[-1][0]
+        first_half = (half == "N") == left_first
+        r.extent = (0.0, full / 2) if first_half else (full / 2, full)
 
 
 def _measured(a: Road, b: Road, x: float) -> float:
@@ -790,7 +814,8 @@ def _clash(a: Road, b: Road) -> bool:
         road = b if a.platform else a               # never a siding's ('Nene C.S', 'Reception')
         return not _LINE.search(road.label)
     if not a.platform:
-        return True
+        return not (a.key[0] == b.key[0] and _half(a.key[1]) and _half(b.key[1]) and _half(a.key[1]) != _half(b.key[1])
+                    and a.key[1][:-1] == b.key[1][:-1])       # the two ends of one siding (1N, 1S)
     if a.key[0] == b.key[0] and _base_plat(a.key[1]) == _base_plat(b.key[1]):
         return False
     if not (a.drawn and b.drawn):                   # labelled at about the same place along it
