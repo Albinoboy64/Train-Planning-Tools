@@ -1308,11 +1308,11 @@ def test_trackmap_playback_and_midnight(world, monkeypatch):
         win._toggle_play()
         win._toggle_play()
         win._toggle_play()                                                    # Pause and Play again at once
-        start = time.monotonic()                # about ten steps a second: seven take at least 0.6 s, however busy
-        while len(steps) < 7 and time.monotonic() < start + 10.0:            # the PC (the tests run in parallel)
-            root.update()
-            time.sleep(0.005)
-        assert len(steps) >= 7 and time.monotonic() - start >= 0.55
+        start = time.monotonic()        # about ten steps a second: seven take some 0.6 s however busy the PC (the
+        while len(steps) < 7 and time.monotonic() < start + 10.0:       # tests run in parallel), 0.5 s on GitHub's
+            root.update()                                               # Windows runners (Windows timers fire a
+            time.sleep(0.005)                                           # little early); two timers at once: 0.3 s
+        assert len(steps) >= 7 and time.monotonic() - start >= 0.4
         win._toggle_play()
         win.pick_track("BRGHTN", "1", "Brighton P1")
         assert win._picking is not None
