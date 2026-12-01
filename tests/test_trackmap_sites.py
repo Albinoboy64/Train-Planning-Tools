@@ -441,3 +441,41 @@ def test_one_siding_given_with_no_road_and_as_sdg_is_one_road():
     roads = match_roads(page, keys, names, "Epsom", tiplocs=["EPSM", "EPSMDS", "EPSMUS"])
     assert roads[("EPSMDS", "")].track is tracks[2] and roads[("EPSMDS", "SDG")].track is tracks[2]
     assert roads[("EPSMUS", "SDG")].track is tracks[1]
+
+
+def test_an_islands_platforms_run_together_or_staggered_are_two_labels_at_their_own_heights():
+    """'P 1P 2' (Beckenham Junction, Kent 5): an island's two platforms written with no space between, the second
+    3.6 pt higher - two labels, each at its own height (P 2 the track above). Parts written level together keep the
+    old rule (the first the track above); parts written along a slant or up the page (Sussex 66, 91) too."""
+    from rstools.trackmap.pdfmap import _ISLAND, _part_heights
+    two = _ISLAND.match("P 1P 2")
+    assert two and (two.group(1), two.group(2)) == ("P 1", "P 2")
+    assert _ISLAND.match("Plat 2Plat 3") and _ISLAND.match("P11P12") and not _ISLAND.match("P 1")
+    # PDF boxes (x0, y0, x1, y1), y up the page, for the characters other than spaces
+    raised = [(358.5, 284.0, 361.8, 288.3), (364.2, 284.0, 365.8, 288.4),
+              (368.2, 287.6, 371.5, 291.9), (373.5, 287.6, 376.3, 291.9)]
+    low, high = _part_heights(two, raised)
+    assert high > low + 3                                       # P 2 higher up the page
+    level = [(x, 284.0, x + 3, 288.3) for x in (358.5, 364.2, 368.2, 373.5)]
+    assert _part_heights(two, level) is None
+    slant = [(358.5 + 4 * i, 284.0 + 4 * i, 361.5 + 4 * i, 288.3 + 4 * i) for i in range(4)]
+    assert _part_heights(two, slant) is None
+    assert _part_heights(two, raised[:3]) is None               # characters not told apart
+
+
+def test_a_names_row_may_put_a_location_with_no_platform_on_one(tmp_path, monkeypatch):
+    """Beckenham Junction (C) has no platform in the XML: Southern's trains from Crystal Palace terminate in the
+    platform 1 bay (the Up Bay), which its built-in row 'Plat 1' says; it is drawn there."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    from rstools.trackmap.mapnames import road_platform
+    from rstools.trackmap.scene import match_roads
+    assert road_platform("BCKNMJC", "Beckenham Junction (C)", "") == "1"
+    assert road_platform("BCKNMJC", "Beckenham Junction (C)", "3") == ""
+    tracks = [Track("running", [(40.0, 270.0), (800.0, 270.0)]), Track("running", [(40.0, 282.0), (800.0, 282.0)]),
+              Track("running", [(100.0, 306.0), (731.0, 306.0)])]                 # the Up Bay
+    page = MapPage(93, 842, 595, "", tracks, [Label("BECKENHAM JUNCTION", 698, 171, 8), Label("Plat 2", 726, 293),
+                                              Label("Plat 1", 724, 300), Label("UP BAY", 699, 312)])
+    roads = match_roads(page, [("BCKNMJC", "")], {"BCKNMJC": "Beckenham Junction (C)"}, "Beckenham Junction (C)",
+                        tiplocs=["BCKNMJC"])
+    assert roads[("BCKNMJC", "")].track is tracks[2] and roads[("BCKNMJC", "")].platform

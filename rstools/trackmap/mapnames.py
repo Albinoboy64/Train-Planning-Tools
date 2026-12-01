@@ -156,11 +156,13 @@ _ROAD_PLATFORM = re.compile(r"^(?:p|plat|platform)\.?\s*(\d{1,2}[a-z]?|[a-z])$",
 
 def road_platform(tiploc: str, name: str, road: str) -> str:
     """The platform a road of a station is on the map, where the list gives one for that road alone ('REIGATE DPL'
-    -> 'Plat 2': Reigate's Down Passenger Loop is platform 2): '2'; else ''."""
-    if not road:
-        return ""
+    -> 'Plat 2': Reigate's Down Passenger Loop is platform 2), or for a location the XML gives no road at ('BCKNMJC'
+    -> 'Plat 1': Southern's trains at Beckenham Junction use the platform 1 bay): '2'; else ''."""
     table = names()
-    label = table.get(_key(f"{tiploc} {road}")) or table.get(_key(f"{name} {road}")) or ""
+    if road:
+        label = table.get(_key(f"{tiploc} {road}")) or table.get(_key(f"{name} {road}")) or ""
+    else:
+        label = table.get(_key(tiploc)) or table.get(_key(name)) or ""
     m = _ROAD_PLATFORM.match(label.strip())
     return m.group(1).upper() if m else ""
 

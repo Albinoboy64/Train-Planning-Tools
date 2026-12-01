@@ -1295,7 +1295,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "road numbers; a # in the label stands for the road's number (NO. # ROAD is NO. 3 ROAD for road "
              'S3). A row for one road of a location - the TIPLOC and the road, REIGATE DPL - names just that '
              "road; given a platform (Plat 2) it is drawn on that platform (Reigate's Down Passenger Loop is "
-             'platform 2). A label followed by @ and a station (Up Goods Loop @ Southampton Central) also '
+             'platform 2); a location the XML gives no platform at may be given one the same way (Beckenham '
+             "Junction (C): Southern's trains from Crystal Palace use the platform 1 bay). A label followed by @ "
+             'and a station (Up Goods Loop @ Southampton Central) also '
              'puts the location at that station, for a town with several stations where its name cannot say '
              'which. A siding the map draws without a name may be named by the signal standing on it (Dorking '
              "Down Siding is the siding under signal CBK27). The app has its own list of GTR sidings checked "

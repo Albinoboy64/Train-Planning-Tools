@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 11                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 12                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -48,7 +48,9 @@ FORMAT = 11                          # how kept maps are read: older ones are re
                                      # two triangles read as its line (Streatham), the EM book's black dash-dot
                                      # lines read as running lines; 10: fine red dotted sidings, one road
                                      # each (Letchworth EMU Sidings); 11: shorter red roads with a road's
-                                     # name along them (Stewarts Lane's berthing sidings))
+                                     # name along them (Stewarts Lane's berthing sidings); 12: an island's
+                                     # platform labels run together or staggered ('P 1P 2') split, each at
+                                     # its own height)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -1267,9 +1269,12 @@ def _labels(page, shown, left: float = 0.0, bottom: float = 0.0, turned: bool = 
         size = max((bx[2] - bx[0]) if turned else (bx[3] - bx[1]) for bx in bxs)   # a character's height
         two = _ISLAND.match(text)
         if two:                                # an island's two platforms in one label ('P3 P4'): two labels,
-            for k, (part, dy) in enumerate(((two.group(1), -0.5), (two.group(2), 0.5))):     # the first named on
-                px, py = shown(l + (r - l) * (0.25 + 0.5 * k) - left, (b_ + t) / 2 - bottom)  # the track above
-                out.append({"text": part, "x": round(px, 1), "y": round(py + dy, 1), "size": round(size, 1)})
+            heights = _part_heights(two, bxs)  # the first named on the track above - unless the two are written
+            for k, (part, dy) in enumerate(((two.group(1), -0.5), (two.group(2), 0.5))):     # at two heights
+                mid = heights[k] if heights else (b_ + t) / 2              # ('P 1P 2', Beckenham Junction on
+                px, py = shown(l + (r - l) * (0.25 + 0.5 * k) - left, mid - bottom)          # Kent 5: P 2 higher)
+                out.append({"text": part, "x": round(px, 1), "y": round(py + (0 if heights else dy), 1),
+                            "size": round(size, 1)})
             continue
         out.append({"text": text, "x": round(x, 1), "y": round(y, 1), "size": round(size, 1)})
     return _stacked_platforms(out)
@@ -1301,8 +1306,24 @@ def _stacked_platforms(labels: List[dict]) -> List[dict]:
     return [joined.get(k, lb) for k, lb in enumerate(labels) if k in joined or k not in used]
 
 
-_ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s+((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)$",
-                     re.I)
+_ISLAND = re.compile(r"^((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)\s*((?:P|Plat|Platform)\.?\s*\d{1,2}[A-Za-z]?)$",
+                     re.I)                     # ('P 1P 2': written with no space between, Kent 5)
+STAGGER = 1.0                                  # an island label's two parts this far apart up the page: own heights
+
+
+def _part_heights(two, bxs) -> Optional[Tuple[float, float]]:
+    """The heights (PDF y) of an island label's two parts, each from its own characters, when each is written level
+    and the two clearly apart up the page; None when level together, or written along a slant or up the page
+    (Sussex 66, 91: the parts' heights then say nothing of the tracks), or the characters cannot be told apart."""
+    n1 = len(two.group(1).replace(" ", ""))
+    if len(bxs) != n1 + len(two.group(2).replace(" ", "")):
+        return None
+    parts = (bxs[:n1], bxs[n1:])
+    mids = [[(b[1] + b[3]) / 2 for b in part] for part in parts]
+    if any(max(m) - min(m) >= STAGGER for m in mids):
+        return None
+    ys = [sum(m) / len(m) for m in mids]
+    return (ys[0], ys[1]) if abs(ys[0] - ys[1]) >= STAGGER else None
 
 
 def _level(bxs: Sequence[tuple]) -> bool:
