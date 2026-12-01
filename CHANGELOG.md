@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.44** - Track map: the track joined up, so trains follow the lines
+* **Track map view - trains follow the drawn track more often**: crossovers drawn in two curved halves, or ending just beside the lines they join, and tunnels drawn as dashes between their portals are now read as joining the lines, so trains between stations run along the track there instead of straight across. A signalling panel's name written on another station's page (*Three Bridges "T" Panel 6*, *Dorking "CBK"*) is no longer taken for that station, which had put trains on the wrong page. Kept maps are offered for reading again (or use *Regenerate maps...*).
+* **Track map view - VPT running lines**: where a line is drawn twice over (a coloured band with the line on it), the line's name is now found, so a train from a VPT keeps to the line its line code books it on. Checked with a real VPT on the Sussex and Kent maps: 358 of 3,322 train legs now take the booked line, and the distance run on a line named otherwise fell by 21%.
+
 **3.42.43** - Track map: the Wessex book, more places found, a fuller coverage report
 * **Track map view - the Wessex book**: its running lines (drawn as thin filled bands in blue and grey) and its bays (long red lines) are now read, so Portsmouth & Southsea and Portsmouth Harbour are shown with every platform. Kept Wessex maps are offered for reading again (or use *Regenerate maps...*); the other books read as before.
 * **Track map view - more places found**: Lewes platform 5 and Clapham Junction's islands (a book writing *P3 P4* or *Plat 4 Plat 5* as one label: the first platform is the track above), Crystal Palace's signal VC167 (written *167* on the map), Littlehampton Wash Road (*Carriage / washing* over two lines) and Orpington Down Sidings (*SIDING 1* to *SIDING 4*). A book's overview map or index page is never taken for the page of a place.

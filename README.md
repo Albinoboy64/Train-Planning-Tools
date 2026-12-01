@@ -205,6 +205,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.54** - Track map: the strip books' lines joined up; a check against the real books
+* **Track map view - the East Midlands, LNE, Anglia and WCML books**: a line drawn as one path with jumps in it is read as separate pieces (so unrelated symbols are no longer joined into false sidings, as on Wessex 1 and Wimbledon West Yard), the strips of a page are joined at their mileage ticks and the mileage axes are no longer taken for track, a line drawn starting just beside another carries it on (Keymer Jn), and Blackfriars' and Luton's platforms are found. With the XML's own trains on those books, legs with no way along the drawn track fell from about 5,000 to about 700. Three Bridges Up Thameslink depot's entry and exit are placed at the depot (Week 37: 370 of 381 roads found). Kept maps are read again.
+* **For developers - a check against the real books**: `python packaging/trackmap_check.py check` re-reads every track diagram book and compares every page, every place each XML uses and every VPT leg with the last accepted result, listing what moved, so a fix for one book that changes another is seen before release. Its results are kept outside the repository.
+
 **3.42.53** - Track map: almost every train leg follows the drawn track
 * **Track map view - more of the track joined**: a page's connector letters pair the lines that end in arrowheads beside them, and frames drawn in a line's colour are no longer taken for track (Rye to Appledore, Kent 72; Kensington Olympia's page, Sussex 84); a train calling at a station on its own running line uses that station's platform there (Kensington Olympia, Shepherd's Bush); and a depot or sidings a page does not draw (Selhurst depot, Eastbourne carriage sidings, Battersea Pier) is reached from any of its station's platforms. Legs with no way along the drawn track: 164 -> 24; legs joined only by turning back: 60 -> 4. Kept maps are read again.
 
@@ -242,10 +246,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.45** - Track map: more sidings found by their other names
 * **Track map view - siding names**: from a table of verified siding names, the ones the maps write are now found: Horsham Thameslink Sidings are the map's HORSHAM FIELD SIDINGS, Letchworth A/D Line roads 1 and 2 are the Letchworth Arrival / Departure Road, Reigate's road DPL (Down Passenger Loop) is platform 2, and Gillingham platform 3 is found (the map's *Gillingham (Carriage Servicing Depot)* had been taken for the station). In *Settings > Track map names*, a row can now name one road of a location (*REIGATE DPL*), and given a platform (*Plat 2*) that road is drawn on it. On the real files: 209 of 225 roads for the May 27 SNGX XML, 345 of 381 for the Week 37 XML.
-
-**3.42.44** - Track map: the track joined up, so trains follow the lines
-* **Track map view - trains follow the drawn track more often**: crossovers drawn in two curved halves, or ending just beside the lines they join, and tunnels drawn as dashes between their portals are now read as joining the lines, so trains between stations run along the track there instead of straight across. A signalling panel's name written on another station's page (*Three Bridges "T" Panel 6*, *Dorking "CBK"*) is no longer taken for that station, which had put trains on the wrong page. Kept maps are offered for reading again (or use *Regenerate maps...*).
-* **Track map view - VPT running lines**: where a line is drawn twice over (a coloured band with the line on it), the line's name is now found, so a train from a VPT keeps to the line its line code books it on. Checked with a real VPT on the Sussex and Kent maps: 358 of 3,322 train legs now take the booked line, and the distance run on a line named otherwise fell by 21%.
 
 ## Command line (optional)
 
