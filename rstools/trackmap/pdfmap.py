@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 14                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 15                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -52,7 +52,8 @@ FORMAT = 14                          # how kept maps are read: older ones are re
                                      # platform labels run together or staggered ('P 1P 2') split, each at
                                      # its own height; 13: the WCML book's dotted sidings, a road's name
                                      # written a word a line made one label; 14: the Wessex book's curves
-                                     # drawn in short band pieces joined on to their lines)
+                                     # drawn in short band pieces joined on to their lines; 15: a long
+                                     # level band carrying on a line (West Croydon's Up Wallington))
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -765,11 +766,15 @@ BAND_END = 3.0                           # a band's end this near a drawn line's
 BAND_EDGE = 40.0                         # ... or this near the page's side, where the line leaves the page
 
 
+BAND_MAIN = 150.0                        # a level band this long carrying on a line from one end is that line
+
+
 def _band_links(tracks: List[dict], bands: List[dict], width: float) -> None:
     """On a page whose bands are not read as its lines (its stroked lines outweigh them), a thin filled band that
     carries on a drawn line is a line all the same: one with each end at a drawn line's end, or one end so and the
     other at the side of the page (Havant, Wessex 49: its Up Main through platform 1 drawn as grey bands between
-    stroked grey curves)."""
+    stroked grey curves), or a long level one carrying on a drawn line from one end (West Croydon's Up Wallington
+    drawn as a band east of the station, Sussex 90)."""
     ends = [t["pts"][e] for t in tracks if t["kind"] in ("running", "siding") for e in (0, -1)]
     same = _SameLines(tracks)
 
@@ -782,7 +787,8 @@ def _band_links(tracks: List[dict], bands: List[dict], width: float) -> None:
         p, q = b["pts"][0], b["pts"][-1]
         if at_side(p) and at_side(q):
             continue                                 # (along the page's own side: a frame)
-        if (at_end(p) and (at_end(q) or at_side(q))) or (at_end(q) and at_side(p)):
+        main = _length(b["pts"]) >= BAND_MAIN and _level_share(b["pts"]) >= 0.9      # (a long level band: a
+        if (at_end(p) and (at_end(q) or at_side(q) or main)) or (at_end(q) and (at_side(p) or main)):   # main line)
             if not same.has("running", b["pts"]):
                 tracks.append({"kind": "running", "pts": b["pts"]})
 

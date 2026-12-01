@@ -438,3 +438,18 @@ def test_line_ends_a_few_points_apart_facing_each_other_are_one_line():
     assert joined(bent, (350.0, 187.7), (540.0, 279.4))
     apart = [Track("running", [(100.0, 200.0), (300.0, 200.0)]), Track("running", [(300.0, 220.0), (500.0, 220.0)])]
     assert not joined(apart, (150.0, 200.0), (450.0, 220.0))
+
+
+def test_a_long_level_band_carrying_on_a_line_is_that_line():
+    """Sussex 90 draws West Croydon's Up Wallington as a stroke to x 460, then as a filled band to the 'NFE' box
+    80 pt short of the page's side: the band is the line (so the Up Bay's crossover reaches it). A short band from a
+    line's end that stops in mid-page, or a long one touching no line, is not."""
+    from rstools.trackmap.pdfmap import _band_links
+    tracks = [{"kind": "running", "pts": [(60.0, 147.0), (460.0, 147.0)]}]
+    bands = [{"kind": "running", "pts": [(460.0, 147.0), (762.0, 147.0)]},
+             {"kind": "running", "pts": [(60.0, 300.0), (300.0, 300.0)]}]
+    _band_links(tracks, bands, 842.0)
+    assert [t["pts"] for t in tracks[1:]] == [[(460.0, 147.0), (762.0, 147.0)]]
+    tracks = [{"kind": "running", "pts": [(60.0, 147.0), (460.0, 147.0)]}]
+    _band_links(tracks, [{"kind": "running", "pts": [(460.0, 147.0), (560.0, 147.0)]}], 842.0)
+    assert len(tracks) == 1
