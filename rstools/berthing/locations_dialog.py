@@ -72,7 +72,7 @@ class LocationsDialog(tk.Toplevel):
         bar.grid(row=3, column=0, columnspan=2, sticky="ew")
         ttk.Button(bar, text="Back to default", command=self._reset).grid(row=0, column=0)
         bar.columnconfigure(1, weight=1)
-        ttk.Button(bar, text="OK", command=self._ok).grid(row=0, column=2, padx=(0, 6))
+        ttk.Button(bar, text="OK", style="Accent.TButton", command=self._ok).grid(row=0, column=2, padx=(0, 6))
         ttk.Button(bar, text="Cancel", command=self.destroy).grid(row=0, column=3)
         self.bind("<Escape>", lambda _e: self.destroy())
         self._draw()

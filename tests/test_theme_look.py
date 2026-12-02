@@ -52,6 +52,7 @@ def test_drawn_layouts_keep_their_parts_and_states(tk_root):
         style = ttk.Style(tk_root)
         for cls, part, keep in (("TButton", "Button.border", "Button.label"),
                                 ("Run.TButton", "Run.border", "Button.label"),
+                                ("Accent.TButton", "Run.border", "Button.label"),
                                 ("TEntry", "Entry.field", "Entry.textarea"),
                                 ("TCombobox", "Combobox.field", "Combobox.textarea"),
                                 ("TNotebook.Tab", "Notebook.tab", "Notebook.label")):
@@ -231,3 +232,36 @@ def test_a_file_box_says_files_can_be_dropped_and_takes_a_drop_on_the_hint(tk_ro
             assert hint._placeholder.text == "Drop a file here"
             assert widgets.box_of(hint) is box and widgets.box_of(box) is box
         box.destroy()
+
+
+def test_buttons_get_the_icon_their_words_ask_for(tk_root):
+    from tkinter import ttk
+    from rstools import icons
+    theme.apply(tk_root, "light")
+    want = {"Open settings folder": "folder", "Open folder": "folder", "Browse...": "folder",
+            "Open release page": "popout", "Open output": "file", "Open in Excel": "file", "Add row": "add",
+            "<<": "back", ">>": "forward", "Play": "run", "Pause": "pause", "Close": "", "Save": ""}
+    for text, icon in want.items():
+        b = ttk.Button(tk_root, text=text)
+        assert icons._for_button(b)[0] == icon, text
+        icons.refresh_button(b)
+        assert str(b.cget("compound")) == ("image" if text in ("<<", ">>") else "left" if icon else "none"), text
+        b.destroy()
+    main = ttk.Button(tk_root, text="Download and install", style="Accent.TButton")
+    assert icons._for_button(main) == ("", "")                     # a main button is coloured, not given a play icon
+    main.destroy()
+
+
+def test_settings_tables_shade_their_rows_in_the_theme_in_use(tk_root):
+    from rstools import table_editor, widgets
+    theme.apply(tk_root, "light")
+    rows = [{"a": str(i)} for i in range(5)]
+    ed = table_editor.TableEditor(tk_root, [table_editor.Column("a")], lambda: rows, lambda r: True)
+    kids = ed.tree.get_children()
+    assert [widgets.STRIPE in ed.tree.item(k, "tags") for k in kids] == [False, True, False, True, False]
+    assert str(ed.tree.tag_configure(widgets.STRIPE, "background")) == theme.PALETTES["light"]["row_alt"]
+    theme.apply(tk_root, "dark")                                   # Settings open while the theme changes
+    assert str(ed.tree.tag_configure(widgets.STRIPE, "background")) == theme.PALETTES["dark"]["row_alt"]
+    assert str(ed.save_btn.cget("style")) == "Accent.TButton"
+    ed.destroy()
+    theme.apply(tk_root, "light")

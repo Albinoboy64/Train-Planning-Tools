@@ -74,7 +74,8 @@ class NotesPanel(ttk.Frame):
         for i, (text, cmd) in enumerate((("Save", self._save), ("Remove notes", self._remove),
                                          ("Back to built-in", self._reset),
                                          ("Copy from previous timetable", self._copy))):
-            ttk.Button(bf, text=text, command=cmd).grid(row=0, column=i, padx=(0, 6))
+            ttk.Button(bf, text=text, command=cmd, style="Accent.TButton" if i == 0 else "TButton").grid(
+                row=0, column=i, padx=(0, 6))                  # Save: the main button
         self._operator()
 
     def _operator(self):

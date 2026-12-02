@@ -212,7 +212,8 @@ class UpdatesPage(ttk.Frame):
         self.token = tk.StringVar(value=updater.unprotect(app.opts.github_token))
         ttk.Entry(self, textvariable=self.token, show="*", width=48).grid(row=2, column=1, sticky="w", padx=4,
                                                                           pady=(16, 0))
-        ttk.Button(self, text="Save token", command=self._save).grid(row=2, column=2, pady=(16, 0))
+        ttk.Button(self, text="Save token", style="Accent.TButton", command=self._save).grid(row=2, column=2,
+                                                                                         pady=(16, 0))
         ttk.Label(self, text=f"Only needed while the GitHub repository is private: a fine-grained token with "
                              f"read-only 'Contents' access to {updater.REPO}. Stored encrypted for your Windows "
                              "login; leave blank and save to remove it.", style="Small.TLabel",
@@ -469,7 +470,7 @@ class LimitsPage(ttk.Frame):
             ttk.Label(self, text="MB" if mb else "", style="Small.TLabel").grid(row=r, column=2, sticky="w")
         bar = ttk.Frame(self)
         bar.grid(row=len(limits.DEFAULTS) + 1, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Button(bar, text="Save", command=self.save).grid(row=0, column=0, padx=(0, 6))
+        ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save).grid(row=0, column=0, padx=(0, 6))
         ttk.Button(bar, text="Back to defaults", command=self._reset).grid(row=0, column=1)
         self.status = ttk.Label(self, text="", style="Small.TLabel")
         self.status.grid(row=len(limits.DEFAULTS) + 2, column=0, columnspan=3, sticky="w", pady=(4, 0))

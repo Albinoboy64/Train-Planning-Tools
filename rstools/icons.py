@@ -82,6 +82,12 @@ SHAPES: Dict[str, Shape] = {
                    _line([(0.34, 0.55), (0.66, 0.55)], W), _line([(0.34, 0.72), (0.66, 0.72)], W)),
     "add": _union(_line([(0.5, 0.18), (0.5, 0.82)], 0.12), _line([(0.18, 0.5), (0.82, 0.5)], 0.12)),
     "stop": _box(0.24, 0.24, 0.76, 0.76, 0.06),
+    "pause": _union(_box(0.26, 0.20, 0.42, 0.80, 0.04), _box(0.58, 0.20, 0.74, 0.80, 0.04)),
+    # a step back or forward in time: two arrowheads
+    "back": _union(_polygon([(0.50, 0.22), (0.50, 0.78), (0.12, 0.50)]),
+                   _polygon([(0.88, 0.22), (0.88, 0.78), (0.50, 0.50)])),
+    "forward": _union(_polygon([(0.12, 0.22), (0.12, 0.78), (0.50, 0.50)]),
+                      _polygon([(0.50, 0.22), (0.50, 0.78), (0.88, 0.50)])),
     "clear": _union(_line([(0.24, 0.24), (0.76, 0.76)], 0.11), _line([(0.76, 0.24), (0.24, 0.76)], 0.11)),
     # two arrows, one each way
     "swap": _union(_line([(0.14, 0.34), (0.80, 0.34)], W), _line([(0.64, 0.18), (0.82, 0.34), (0.64, 0.50)], W),
@@ -172,17 +178,26 @@ def _for_button(widget) -> Tuple[str, str]:
     if str(widget.cget("style")) == "Run.TButton":
         return "run", "accent_fg"
     text = str(widget.cget("text")).strip().lower()
-    if text.startswith("browse") or text.startswith("open folder"):
-        return "folder", "fg"
+    role = "accent_fg" if str(widget.cget("style")) == "Accent.TButton" else "fg"
+    if text.startswith("browse") or (text.startswith("open") and "folder" in text):
+        return "folder", role
+    if text.startswith("open") and ("page" in text or "github" in text):
+        return "popout", role                       # a web page: the arrow out of a box, as Windows shows a link
     if text.startswith("open"):
-        return "file", "fg"
+        return "file", role
     if text.startswith("add"):
         return "add", "fg"
+    icon = {"<<": "back", ">>": "forward", "play": "run", "pause": "pause"}.get(text)
+    if icon:                                        # the track map's time controls
+        return icon, "fg"
     for start, name in (("stop", "stop"), ("clear", "clear"), ("swap", "swap"), ("export", "export"),
                         ("pop out", "popout")):
         if text.startswith(start):
             return name, "fg"
     return "", ""
+
+
+ICON_ONLY = ("<<", ">>")
 
 
 def _decorate(event):
@@ -193,7 +208,9 @@ def _decorate(event):
             return
         w._icon_text = text
         name, role = _for_button(w)
-        w.configure(image=spec(w, name, role) if name else "", compound="left" if name else "none")
+        alone = text.strip() in ICON_ONLY                 # drawn instead of the text (the text is its name)
+        w.configure(image=spec(w, name, role) if name else "",
+                    compound=("image" if alone else "left") if name else "none")
     except (tk.TclError, AttributeError):
         pass
 

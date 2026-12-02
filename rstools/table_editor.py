@@ -12,7 +12,9 @@ from tkinter import messagebox, ttk
 from typing import Callable, Dict, Optional, Sequence
 
 from rstools.table_rows import Column, Rows, clean, header, problems, read_csv, to_csv, write_csv  # noqa: F401 (also read from here)
+from rstools import theme
 from rstools.theme import px
+from rstools.widgets import stripe_tag, table_colours, table_look
 
 
 # --------------------------------------------------------------------------- the window part
@@ -34,6 +36,8 @@ class TableEditor(ttk.Frame):
         self.rowconfigure(0, weight=1)
         names = [c.name for c in self.columns]
         self.tree = ttk.Treeview(self, columns=names, show="headings", height=height, selectmode="browse")
+        table_look(self.tree)
+        table_colours(self.tree, theme.CURRENT or theme.PALETTES["light"])
         for c in self.columns:
             self.tree.heading(c.name, text=c.name, anchor="w")
             self.tree.column(c.name, width=px(self, c.width), minwidth=px(self, 40), anchor="w", stretch=True)
@@ -60,7 +64,7 @@ class TableEditor(ttk.Frame):
         if self.open_file is not None:
             ttk.Button(bar, text="Open in Excel", command=self._open).grid(row=0, column=col, padx=(0, 4))
             col += 1
-        self.save_btn = ttk.Button(bar, text="Save", command=self.save)
+        self.save_btn = ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save)
         self.save_btn.grid(row=0, column=col)
         self.status = ttk.Label(self, text="", style="Small.TLabel")
         self.status.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
@@ -75,7 +79,8 @@ class TableEditor(ttk.Frame):
     def _fill(self, select: Optional[int] = None):
         self.tree.delete(*self.tree.get_children())
         for i, r in enumerate(self.rows):
-            self.tree.insert("", "end", iid=str(i), values=[r.get(c.name, "") for c in self.columns])
+            self.tree.insert("", "end", iid=str(i), values=[r.get(c.name, "") for c in self.columns],
+                             tags=stripe_tag(i))
         if select is not None and 0 <= select < len(self.rows):
             self.tree.selection_set(str(select))
             self.tree.see(str(select))

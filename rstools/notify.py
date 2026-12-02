@@ -60,10 +60,11 @@ def notify(root: tk.Tk, title: str, message: str, ok: bool = True):
             win.wm_attributes("-topmost", True)
         except tk.TclError:
             pass
-        frame = tk.Frame(win, background=p["panel"], highlightthickness=1, highlightbackground=p["border"],
+        frame = tk.Frame(win, background=p["panel"], highlightthickness=1,
+                         highlightbackground=p.get("card_edge", p["border"]),
                          padx=14, pady=10, cursor="hand2")
         frame.pack(fill="both", expand=True)
-        tk.Label(frame, text=("✔ " if ok else "✖ ") + title, background=p["panel"],
+        tk.Label(frame, text=title, background=p["panel"],                # its colour says how the run went
                  foreground=p["ok"] if ok else p["error"], font="AppNotice", anchor="w").pack(fill="x")
         from rstools.theme import px
         tk.Label(frame, text=message, background=p["panel"], foreground=p["fg"], wraplength=px(frame, 320),

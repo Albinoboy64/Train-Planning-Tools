@@ -222,7 +222,7 @@ class TrackMapWindow(tk.Toplevel):
 
     # ------------------------------------------------------------------ layout
     def _build(self):
-        top = ttk.Frame(self, padding=(10, 8, 10, 2))
+        top = ttk.Frame(self, padding=(12, 8, 12, 4))
         top.pack(fill="x")
         ttk.Label(top, text="Attune XML:").grid(row=0, column=0, sticky="w")
         self.xml_var = tk.StringVar()
@@ -296,7 +296,7 @@ class TrackMapWindow(tk.Toplevel):
         self.old_note.grid(row=4, column=0, columnspan=8, sticky="w", pady=(2, 0))
         self.old_note.grid_remove()
 
-        self.bar = ttk.Frame(self, padding=(10, 0, 10, 2))
+        self.bar = ttk.Frame(self, padding=(12, 0, 12, 4))
         self.bar.pack(fill="x")
         self.time_lbl = ttk.Label(self.bar, text="08:00", font="AppHead", width=8)     # (room for '01:10 +1')
         self.time_lbl.grid(row=0, column=0)
@@ -307,6 +307,9 @@ class TrackMapWindow(tk.Toplevel):
         fwd = ttk.Button(self.bar, text=">>", width=3, command=lambda: self._step(1))
         fwd.grid(row=0, column=3)
         self.step_btns = [back, fwd, self.play_btn]
+        from rstools.widgets import Tooltip
+        Tooltip(back, "Step back (Left arrow)")
+        Tooltip(fwd, "Step forward (Right arrow)")
         self.speed_var = tk.StringVar(value="5 min / s")
         speed = ttk.Combobox(self.bar, textvariable=self.speed_var, values=SPEED_CHOICES, state="readonly",
                              width=10)
@@ -330,7 +333,7 @@ class TrackMapWindow(tk.Toplevel):
         whole.grid(row=0, column=7)
         Tooltip(whole, "Show the whole page of the track map.")
 
-        fol = ttk.Frame(self, padding=(10, 0, 10, 4))
+        fol = ttk.Frame(self, padding=(12, 0, 12, 4))
         fol.pack(fill="x")
         ttk.Label(fol, text="Follow a train:").pack(side="left")
         self.follow_var = tk.StringVar()
@@ -348,7 +351,7 @@ class TrackMapWindow(tk.Toplevel):
 
         opts = _opts(self.app)
         saved = dict(getattr(opts, "trackmap_show", {}) or {}) if opts else {}
-        row = ttk.Frame(self, padding=(10, 0, 10, 4))
+        row = ttk.Frame(self, padding=(12, 0, 12, 4))
         row.pack(fill="x")
         ttk.Label(row, text="Show:").pack(side="left")
         self.show_vars: Dict[str, tk.BooleanVar] = {}
@@ -420,7 +423,7 @@ class TrackMapWindow(tk.Toplevel):
             text = "Type or pick a station or siding: the page showing it is found and drawn."
         else:
             return
-        self.status.configure(text=text)
+        self.status.configure(text="")             # (said once, on the map)
         self._draw_empty(text)
 
     def _fill_maps(self):
@@ -2263,6 +2266,8 @@ class TrackMapWindow(tk.Toplevel):
             return
         self.playing = not self.playing
         self.play_btn.configure(text="Pause" if self.playing else "Play")
+        from rstools import icons
+        icons.refresh_button(self.play_btn)
         if self.playing:
             self._restart_play()                     # at the speed chosen: Real time or minutes a second
         else:

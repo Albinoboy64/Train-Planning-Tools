@@ -12,7 +12,9 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from rstools import rules
 from rstools.branding import APP_NAME
+from rstools import theme
 from rstools.theme import px
+from rstools.widgets import stripe_tag, table_colours, table_look
 
 TITLE = f"{APP_NAME} - Rules"
 
@@ -67,6 +69,8 @@ class RulesPanel(ttk.Frame):
         sf.rowconfigure(0, weight=1)
         cols = ("use", "name", "periods", "rows", "files", "added")
         self.tree = ttk.Treeview(sf, columns=cols, show="headings", height=6, selectmode="browse")
+        table_look(self.tree)
+        table_colours(self.tree, theme.CURRENT or theme.PALETTES["light"])
         for c, text, w in (("use", "In use", 60), ("name", "Name", 200), ("periods", "Covers", 170),
                            ("rows", "Possessions", 90), ("files", "From", 300), ("added", "Added", 130)):
             self.tree.heading(c, text=text, anchor="w")
@@ -97,8 +101,8 @@ class RulesPanel(ttk.Frame):
 
     def _fill(self, select: str = ""):
         self.tree.delete(*self.tree.get_children())
-        for s in rules.list_sets():
-            self.tree.insert("", "end", iid=s["name"], values=(
+        for at, s in enumerate(rules.list_sets()):
+            self.tree.insert("", "end", iid=s["name"], tags=stripe_tag(at), values=(
                 "Yes" if s["active"] else "", s["name"], f"{_d(s.get('from', ''))} to {_d(s.get('to', ''))}",
                 s.get("possessions", ""), ", ".join(s.get("files", [])),
                 "Built in" if s.get("built_in") else (s.get("added", "") or "").replace("T", " ")))

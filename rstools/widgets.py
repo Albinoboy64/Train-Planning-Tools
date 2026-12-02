@@ -470,6 +470,7 @@ def table_look(tree: ttk.Treeview) -> ttk.Treeview:
     """Shade the row under the pointer of a table (its rows shaded every other one by `stripe_tag` or `restripe`,
     and both colours set by `table_colours`). Open or closed rows shade the rows below them again."""
     shown: List[str] = []
+    tree._table_look = True                             # type: ignore[attr-defined]  # recoloured with the theme
 
     def leave(_e=None):
         for iid in shown:
@@ -496,10 +497,11 @@ def table_look(tree: ttk.Treeview) -> ttk.Treeview:
 
 
 def table_colours(tree: ttk.Treeview, p: dict) -> None:
-    """The hover and shaded-row colours of a table. Tk 9 shows the colour of the tag made first, so call this
-    after the table's own row colours (a changed or added row keeps its colour) and before any row is filled."""
-    tree.tag_configure(HOVER, background=p.get("row_hover", p["hover"]))
-    tree.tag_configure(STRIPE, background=p.get("row_alt", p["field"]))
+    """The hover and shaded-row colours of a table (set again with each theme). Tk 9 shows the colour of the tag
+    made first, so call this after the table's own row colours (a changed or added row keeps its colour) and before
+    any row is filled."""
+    from rstools import theme
+    theme.table_colours(tree, p)
 
 
 def stripe_tag(index: int) -> tuple:

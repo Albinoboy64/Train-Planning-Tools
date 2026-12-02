@@ -45,7 +45,7 @@ class UpdateDialog(tk.Toplevel):
         self.prog.grid(row=3, column=0, sticky="ew", pady=(8, 0))
         buttons = ttk.Frame(body)
         buttons.grid(row=4, column=0, sticky="e", pady=(10, 0))
-        self.install_btn = ttk.Button(buttons, text="Download and install", style="Run.TButton",
+        self.install_btn = ttk.Button(buttons, text="Download and install", style="Accent.TButton",
                                       command=self._download)
         self.page_btn = ttk.Button(buttons, text="Open release page", command=self._open_page)
         ttk.Button(buttons, text="Close", command=self.destroy).grid(row=0, column=2, padx=(6, 0))

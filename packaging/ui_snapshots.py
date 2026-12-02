@@ -1,7 +1,10 @@
 """Pictures of the app's window for checking a change to its look: each tab (and each Timing Tools task group) in
 each theme, at 100% and 150% display scaling, saved as PNGs and put together on one contact sheet per scaling.
 
-    python packaging/ui_snapshots.py OUT_FOLDER [--label before]
+    python packaging/ui_snapshots.py OUT_FOLDER [--label before] [--dialogs]
+
+--dialogs pictures the other windows instead: every Settings page, the update window, the user guide, the track map
+view and Live View in its own window.
 
 Runs on a private desktop of its own (as packaging/run_tests.py does), so no window shows on the screen, and with a
 settings folder of its own, so your own settings are not touched. The pictures are taken with Windows' PrintWindow,
@@ -26,7 +29,7 @@ def grab(root):
     from PIL import Image
     u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
     root.update()
-    hwnd = int(root.wm_frame(), 16)
+    hwnd = int(root.tk.call("wm", "frame", root), 16)      # (a frame made a window, as Live View's, included)
     rect = W.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(rect))
     w, h = rect.right - rect.left, rect.bottom - rect.top
@@ -73,6 +76,88 @@ def views(app):
     return out
 
 
+def dialogs(app):
+    """(name, open) for each window pictured with --dialogs: every Settings page, the update window (a made-up
+    release, nothing fetched), the user guide, the track map view and Live View popped out. open() returns the
+    window to picture; it is closed afterwards."""
+    from rstools import settings_dialog, updater
+
+    def settings(page):
+        return lambda: app.open_settings(page)
+
+    def update():
+        app.check_for_updates(updater.Release("9.9.9", "v9.9.9", "* A made-up release, to picture the window.",
+                                              "https://example.invalid", "", 0, ""))
+        return app._update_win
+
+    def guide():
+        app.open_guide()
+        return app._guide_win
+
+    def track_map():
+        from rstools.trackmap.window import open_view
+        return open_view(app)
+
+    def popped():
+        app.notebook.select(3)
+        app.update()
+        app.live_tab.window.pop_out()
+        return app.live_tab.window.holder
+    out = [(f"Settings - {page}", settings(page)) for page in settings_dialog.PAGES]
+    out += [("Update", update), ("User guide", guide), ("Track map view", track_map), ("Live View window", popped)]
+    return out
+
+
+def _close(app, win):
+    from rstools import settings_dialog
+    from rstools.trackmap import window as tm
+    try:
+        live = app.live_tab.window if "live" in app._made else None
+        if live is not None and live.holder is win:
+            live.bring_back()
+        elif win is not None:
+            win.destroy()
+    except Exception:
+        pass
+    settings_dialog._OPEN.clear()
+    tm._OPEN.clear()
+    app.update()
+
+
+def dialog_snapshots(out: str, label: str) -> int:
+    from cwn_compare import gui
+    gui.App._startup_update_check = lambda self: None          # type: ignore[method-assign]
+    gui.theme.displays = lambda: []                            # type: ignore[assignment]
+    app = gui.App()
+    app.geometry("1280x820+0+0")
+    n = 0
+    try:
+        for dpi in DPIS:
+            gui.theme.window_dpi = lambda root, dpi=dpi: dpi    # type: ignore[assignment]
+            app.dpi_changed(dpi)
+            app.update()
+            for mode in MODES:
+                app.apply_theme(mode)
+                for name, show in dialogs(app):
+                    win = show()
+                    for _ in range(5):
+                        app.update()
+                    grab(win).save(os.path.join(out, f"{label} {dpi * 100 // 96}% {mode} {name}.png"))
+                    n += 1
+                    if not name.startswith("Settings"):
+                        _close(app, win)
+                _close(app, settings_dialog_window())
+    finally:
+        app._on_close(ask=False)
+    print(f"{n} pictures in {out}")
+    return 0
+
+
+def settings_dialog_window():
+    from rstools import settings_dialog
+    return settings_dialog._OPEN.get("win")
+
+
 def snapshots(out: str, label: str) -> int:
     from PIL import Image
     from cwn_compare import gui
@@ -116,6 +201,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("out")
     ap.add_argument("--label", default="now")
+    ap.add_argument("--dialogs", action="store_true", help="picture the dialogs and other windows, not the tabs")
     ap.add_argument("--here", action="store_true", help=argparse.SUPPRESS)   # set when already on the desktop
     a = ap.parse_args(argv)
     out = os.path.abspath(a.out)
@@ -127,10 +213,11 @@ def main(argv=None) -> int:
     if not a.here:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from run_tests import run_hidden
-        return run_hidden([sys.executable, os.path.abspath(__file__), out, "--label", a.label, "--here"], cwd=ROOT)
+        return run_hidden([sys.executable, os.path.abspath(__file__), out, "--label", a.label, "--here"]
+                          + (["--dialogs"] if a.dialogs else []), cwd=ROOT)
     os.environ["LOCALAPPDATA"] = os.environ["HOME"] = tempfile.mkdtemp(prefix="tpt-snap-")   # own settings
     sys.path.insert(0, ROOT)
-    return snapshots(out, a.label)
+    return (dialog_snapshots if a.dialogs else snapshots)(out, a.label)
 
 
 if __name__ == "__main__":

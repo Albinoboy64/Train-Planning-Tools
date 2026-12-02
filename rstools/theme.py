@@ -659,10 +659,10 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("Warn.TLabel", foreground=p["warn"])
     style.configure("Bold.TCheckbutton", font="AppBold")
     style.configure("Run.TButton", font="AppRun", padding=(14, 7))
-    style.configure("Run.TButton", background=p["accent"], foreground=p["accent_fg"])
-    style.map("Run.TButton", background=[("disabled", p["panel"]), ("pressed", p["select"]),
-                                         ("active", p["accent"])],
-              foreground=[("disabled", p["disabled"]), ("active", p["accent_fg"])])
+    for accent in ("Run.TButton", "Accent.TButton"):     # Accent: a dialog's main button (Save, Install)
+        style.configure(accent, background=p["accent"], foreground=p["accent_fg"])
+        style.map(accent, background=[("disabled", p["panel"]), ("pressed", p["select"]), ("active", p["accent"])],
+                  foreground=[("disabled", p["disabled"]), ("active", p["accent_fg"])])
     _sizes(root, style, p)
 
     # a section of a tab that is not the one chosen (e.g. Utilities while comparing CWNs): its title greyed
@@ -1154,9 +1154,10 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
     run = [(names["run"] if n == names["button"] else n, o)
            for n, o in _swap_prefix(saved.get("TButton") or style.layout("TButton"), _PARTS["button"],
                                     names["button"])]
-    style.layout("Run.TButton", run if root.__dict__.get("_focus_shown", True) else _strip_focus(run))
-    if "Run.TButton" in saved:
-        saved["Run.TButton"] = run
+    for accent in ("Run.TButton", "Accent.TButton"):
+        style.layout(accent, run if root.__dict__.get("_focus_shown", True) else _strip_focus(run))
+        if accent in saved:
+            saved[accent] = run
     layouts: Dict[str, Any] = {
         f"{way}.TScrollbar": [(f"{way}.Scrollbar.trough", {"sticky": "nswe", "children": [
             (names[thumb], {"expand": "1", "sticky": "nswe"})]})]          # a thin thumb, no arrows
@@ -1203,6 +1204,13 @@ def style_text(widget: tk.Text, p: dict):
     widget.tag_configure("hint", foreground=p["muted"])
 
 
+def table_colours(tree, p: dict) -> None:
+    """The hover and shaded-row colours of a table (widgets.table_look). Tk 9 shows the colour of the tag made
+    first, so the first call comes after the table's own row colours (a changed or added row keeps its colour)."""
+    tree.tag_configure("hover", background=p.get("row_hover", p["hover"]))
+    tree.tag_configure("stripe", background=p.get("row_alt", p["field"]))
+
+
 def apply_menu(menu, p: dict):
     """Colour a menu (and its sub-menus) built after the theme was applied."""
     _recolour(menu, p)
@@ -1211,6 +1219,8 @@ def apply_menu(menu, p: dict):
 def _recolour(widget, p: dict):
     if isinstance(widget, tk.Text):
         style_text(widget, p)
+    elif getattr(widget, "_table_look", False):      # a table's shaded rows (its own row colours are its own)
+        table_colours(widget, p)
     elif isinstance(widget, tk.Canvas):
         widget.configure(background=p["bg"])
     elif isinstance(widget, tk.Toplevel):          # dialogs and windows opened before the theme changed
@@ -1232,7 +1242,7 @@ def _recolour(widget, p: dict):
 # --------------------------------------------------------------------------- #
 # keyboard focus cues, as Windows draws them
 # --------------------------------------------------------------------------- #
-_FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton", "Run.TButton")
+_FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton", "Run.TButton", "Accent.TButton")
 
 
 def _strip_focus(layout):
