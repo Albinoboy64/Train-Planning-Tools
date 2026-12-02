@@ -561,6 +561,16 @@ def test_frames_boundaries_strip_axes_and_connector_circles_are_not_track():
     tracks = [{"kind": "running", "pts": frame}]
     _not_track(tracks, labels, rules, lambda r: r != "square_frames")      # (a family without the rule keeps it)
     assert len(tracks) == 1
+    from rstools.trackmap.pdfmap import _bridge_mark
+    mark = [(646.0, 167.0), (650.0, 163.0), (650.0, 127.0), (646.0, 123.0)]           # across a line at 150
+    ends_on = [(696.0, 174.0), (700.0, 170.0), (700.0, 130.0), (696.0, 126.0)]        # a line only ends on it
+    assert _bridge_mark(mark) and _bridge_mark(ends_on)
+    assert not _bridge_mark([(646.0, 167.0), (650.0, 163.0), (650.0, 127.0), (654.0, 123.0)])      # (an S)
+    tracks = [{"kind": "running", "pts": [(600.0, 150.0), (700.0, 150.0)]}, {"kind": "siding", "pts": mark},
+              {"kind": "siding", "pts": ends_on}]
+    _not_track(tracks, [], rules, lambda _r: True)
+    assert [t["pts"] for t in tracks] == [[(600.0, 150.0), (700.0, 150.0)], ends_on] and rules["bridge_marks"] == 1
+    tracks = [{"kind": "running", "pts": frame}]
     click = [{"text": t, "x": 690.0, "y": y, "size": 12.0} for t, y in (("Click", 500.0), ("on the location to", 500.0),
                                                                           ("visit that page", 515.0))]
     _not_track(tracks, click, rules, lambda _r: True)          # LNE page 4: a map of the pages, its rivers and coasts

@@ -565,7 +565,8 @@ def test_kept_maps_are_read_once_and_the_lengths_are_not_a_map(world):
 
 def make_shaded_map(path):
     """A Sussex-style page drawn in other shades: most lines in the known thin palette (grey running lines), the
-    sidings in another green, a red platform box, a signal circle, a mileage post and an arrow's stem."""
+    sidings in another green, a red platform box, a signal circle and a signal's lamps, a bridge's mark, a mileage
+    post and an arrow's stem."""
     from reportlab.lib.colors import Color
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(path, pagesize=(842, 595))
@@ -577,6 +578,16 @@ def make_shaded_map(path):
     c.line(100, 500, 400, 500)                                   # a siding in another green
     c.line(400, 500, 420, 480)                                   # ... joining the line below
     c.circle(600, 495, 2)                                        # a signal head (green circle)
+    lamps = c.beginPath()                                        # a signal's four lamps drawn as one path (Kent 3)
+    for k in range(4):
+        lamps.circle(600 + 6 * k, 470, 3)
+    c.drawPath(lamps, stroke=1, fill=0)
+    mark = c.beginPath()                                         # a bridge's mark across two lines (Sussex 43)
+    mark.moveTo(646, 428)
+    mark.lineTo(650, 432)
+    mark.lineTo(650, 468)
+    mark.lineTo(646, 472)
+    c.drawPath(mark, stroke=1, fill=0)
     c.setStrokeColor(Color(241 / 255, 51 / 255, 56 / 255))
     c.rect(450, 512, 120, 14, fill=0)                            # a platform drawn as a red box
     c.setStrokeColor(Color(0, 0, 0))
@@ -601,6 +612,8 @@ def test_track_in_other_shades_is_read_and_symbols_are_not(tmp_path):
     sidings = [t for t in page.tracks if t.kind == "siding"]
     assert any(abs(t.pts[0][1] - 95) < 1 and t.length > 290 for t in sidings)           # the green siding
     assert not any(max(abs(p[0] - 600) for p in t.pts) < 5 for t in sidings)             # not the signal circle
+    assert not any(all(595 <= p[0] <= 623 and 120 <= p[1] <= 130 for p in t.pts) for t in sidings)   # nor lamps
+    assert not any(all(645 <= p[0] <= 651 for p in t.pts) for t in page.tracks)          # nor the bridge's mark
     assert any(t.kind == "platform" and 115 < max(p[0] for p in t.pts) - min(p[0] for p in t.pts) < 125
                for t in page.tracks)                                                     # the red box: a platform
     assert not any(t.kind == "points" for t in page.tracks if all(abs(p[0] - 700) < 1 for p in t.pts))   # post

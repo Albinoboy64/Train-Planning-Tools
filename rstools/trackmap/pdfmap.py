@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 22                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 23                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -63,7 +63,8 @@ FORMAT = 22                          # how kept maps are read: older ones are re
                                      # style rules only: FAMILY_RULES; 21: frames,
                                      # boundaries, strip axes, connector circles and the
                                      # lines of a map of the pages left out; 22: thin red
-                                     # dash-dot lines read as running lines, LNE 11)
+                                     # dash-dot lines read as running lines, LNE 11;
+                                     # 23: bridge marks and signal lamps left out)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -597,6 +598,11 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             if starts and starts[0] != 0:
                 starts.insert(0, 0)
             whole = pts
+            rings = [whole[a:b] for a, b in zip(starts, starts[1:] + [len(whole)])] \
+                if len(starts) > 1 and stroke and not fill else []          # (filled: a dotted or dashed line)
+            if rings and all(len(q) >= 3 and math.dist(q[0], q[-1]) < 0.6 and max(_bounds(q)) < MIN_TRACK
+                             for q in rings):
+                continue                       # a row of small rings: a signal's lamps (Kent 3, drawn green)
             split = (bool(stroke) and not fill and not dotted and len(starts) > 1
                      and (kind not in ("platform", "points") or red_dd))
             parts = _parts(whole, starts) if split else [whole]                  # a stroked line of several parts:
@@ -891,6 +897,35 @@ def _letter_circle(pts: Sequence[Point]) -> bool:
     return max(rs) - min(rs) < 0.15 * max(rs)
 
 
+BRIDGE_SPAN = 20.0                      # a bridge mark's middle at least this long ...
+BRIDGE_FOOT = 12.0                      # ... its two ends at most this long, turned the same way
+
+
+def _bridge_mark(pts: Sequence[Point]) -> bool:
+    """A bracket: a straight middle with a short end turned the same way at each end (']', ')(' drawn straight):
+    the mark of a bridge over the lines, or a bracket round a group of them (Sussex 43, Kent 57)."""
+    if len(pts) != 4:
+        return False
+    (a0, a1, b0, b1) = pts
+    span, la, lb = math.dist(a1, b0), math.dist(a0, a1), math.dist(b0, b1)
+    if span < BRIDGE_SPAN or not (1.0 <= la <= BRIDGE_FOOT and 1.0 <= lb <= BRIDGE_FOOT):
+        return False
+    m = ((b0[0] - a1[0]) / span, (b0[1] - a1[1]) / span)
+    side_a = m[0] * (a0[1] - a1[1]) - m[1] * (a0[0] - a1[0])
+    side_b = m[0] * (b1[1] - b0[1]) - m[1] * (b1[0] - b0[0])
+    return side_a * side_b > 0 and abs(side_a) > 0.5 * la and abs(side_b) > 0.5 * lb
+
+
+def _crossed(a: Point, b: Point, lines: Sequence[Sequence[Point]]) -> bool:
+    """A line runs on across the stretch a-b (under a bridge), not only up to it (lines ending at a break line,
+    Peckham Rye on Kent 57, are joined there)."""
+    def turn(p: Point, q: Point, r: Point) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return any(turn(a, b, c) * turn(a, b, d) < 0 and turn(c, d, a) * turn(c, d, b) < 0
+               and min(_seg_gap(c, a, b), _seg_gap(d, a, b)) > 1.5
+               for pts in lines for c, d in zip(pts, pts[1:]))
+
+
 # 'Click on location to visit that page' (EM page 4); 'Click' 'on the location to' (LNE page 4, in two labels)
 _CLICK_MAP = re.compile(r"(?i)\bclick\s+on\s+(?:a\s+|the\s+)?location\s+to\b")
 
@@ -902,7 +937,8 @@ def click_map(texts: Sequence[str]) -> bool:
 
 def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: Callable[[str], bool]) -> None:
     """Take out what is drawn in a track's colour but is not track (style rules square_frames, mileage_axes,
-    letter_circles, click_maps), so the map drawn, the network and the places found all go without it."""
+    letter_circles, click_maps, bridge_marks), so the map drawn, the network and the places found all go without
+    it."""
     if ok("click_maps") and tracks and click_map([lb["text"] for lb in labels]):
         rules["click_maps"] += len(tracks)
         tracks.clear()
@@ -918,6 +954,9 @@ def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: C
             rules["mileage_axes"] += 1
         elif t["kind"] == "platform" and ok("letter_circles") and _letter_circle(pts):
             rules["letter_circles"] += 1
+        elif t["kind"] in ("running", "siding") and ok("bridge_marks") and _bridge_mark(pts) and _crossed(
+                pts[1], pts[2], [o["pts"] for o in tracks if o is not t and o["kind"] in ("running", "siding")]):
+            rules["bridge_marks"] += 1
         else:
             kept.append(t)
     tracks[:] = kept
@@ -1767,8 +1806,10 @@ STYLE_RULES = (
     "mileage_axes",        # a level line just above a strip's mileage ticks is its axis (the strip books)
     "letter_circles",      # a small round outline in a platform's colour is a connector's circle ('A')
     "click_maps",          # a map of the book's pages to click on has no track (its roads and rivers)
+    "bridge_marks",        # a short bracket across the lines is a bridge's mark, not track (_bridge_mark)
 )
 NOT_TRACK = frozenset({"square_frames", "mileage_axes", "letter_circles", "click_maps"})     # (every family's)
+# (not bridge_marks on the books drawn in bands: a band's outline, its two thin ends turned the same way, is one)
 
 # The drawing families (book_family) and the style rules each uses. A rule is left out of a family where it was
 # found to misread that family's pages, each checked against the real books (packaging/trackmap_check.py) and by
@@ -1779,10 +1820,10 @@ FAMILY_RULES: Dict[str, FrozenSet[str]] = {
     # the Wessex book: track_bands for its provisional resignalling pages (Wessex 11's copy, 85, 86, 104...: their
     # running lines drawn as red bands). Not strip_black: it read outlines as track (Wessex 10, 83)
     "line bands": frozenset({"line_bands", "track_bands", "red_roads", "band_links", "bars_as_lines",
-                             "yellow_lines", "dotted_sidings"}) | NOT_TRACK,
+                             "yellow_lines", "dotted_sidings", "bridge_marks"}) | NOT_TRACK,
     # the Sussex and Kent books. Not strip_black (Slade Green Depot's shed outlines, Kent 82) or dotted_sidings
     # (dotted lines on the overview maps)
-    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines"}) | NOT_TRACK,
+    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines", "bridge_marks"}) | NOT_TRACK,
     # the strip books: track_bands for the LNE book's Moorgate branch, drawn as bands (LNE pages 122-123)
     "strip": frozenset({"dash_dot", "red_dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings",
                         "bars_as_lines", "yellow_lines", "grey_platforms", "track_bands"}) | NOT_TRACK,
