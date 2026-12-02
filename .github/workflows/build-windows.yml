@@ -406,13 +406,17 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
 
       - name: Package
+        # the zip holds one folder, 'Train Planning Tools', with the exe in it: the app keeps everything it saves (its
+        # TrainPlanningTools-data folder: settings, track maps, the files brought in) in that same folder
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path package | Out-Null
-          Copy-Item dist\TrainPlanningTools.exe package\
-          Copy-Item packaging\TrainPlanningTools-cli.cmd package\
-          Copy-Item README.md package\README.md
-          Copy-Item LICENSE package\LICENSE.txt
+          $app = 'package\Train Planning Tools'
+          New-Item -ItemType Directory -Force -Path $app | Out-Null
+          Copy-Item dist\TrainPlanningTools.exe $app
+          Copy-Item packaging\TrainPlanningTools-cli.cmd $app
+          Copy-Item README.md "$app\README.md"
+          Copy-Item LICENSE "$app\LICENSE.txt"
+          if (!(Test-Path "$app\TrainPlanningTools.exe")) { throw "the exe is not in the zip's folder" }
           Compress-Archive -Path package\* -DestinationPath TrainPlanningTools-portable.zip -Force
 
       - name: SBOM (CycloneDX) and checksums
