@@ -95,5 +95,7 @@ def test_the_cmd_is_packaged_and_smoke_tested():
         workflow = f.read()
     with open(os.path.join(ROOT, "build_windows.bat"), encoding="utf-8") as f:
         bat = f.read()
-    assert re.search(r"Copy-Item packaging\\TrainPlanningTools-cli\.cmd package\\", workflow)
+    assert re.search(r"\$app = 'package\\Train Planning Tools'", workflow)       # the zip's one folder
+    assert re.search(r"Copy-Item dist\\TrainPlanningTools\.exe \$app", workflow)
+    assert re.search(r"Copy-Item packaging\\TrainPlanningTools-cli\.cmd \$app", workflow)
     assert "dist\\TrainPlanningTools-cli.cmd" in workflow and "dist\\TrainPlanningTools-cli.cmd" in bat
