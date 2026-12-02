@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.72** - Builds on Python 3.14.10 with Tcl/Tk 9
+* **The app is built with Python 3.14.10** (was 3.14.6), which comes with Tcl/Tk 9.0.4 (was 8.6.15); drag and drop uses tkdnd 2.10.3. Tk 9 reads its own library from inside its DLL instead of loose files, which should end the occasional test window that could not start (TEST-49, about one window a build). The exe was built and its window opened on Tk 9 before release.
+* **Tidier repository**: 13 old working branches, all already in `main`, were deleted on GitHub.
+
 **3.42.71** - Track map: Real time in step while a map loads; no flicker each second
 * **Track map view - Real time**: the time now keeps moving while the map is still finding a train or reading a page, so a map opened from the route pane in Real time is in step with it instead of a few seconds behind.
 * **Track map view - smooth bars in Real time**: when no train is on its way, the trains' bars are drawn smoothly straight away each second, instead of plainly and then smoothly a quarter of a second later (a flicker every second).

@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.82** - Associations: filters on the lists; clearer wording
+* **Associations and RSIDs check**: every list at the front (Changes, RSID issues, Short dwells, Cross-check, Tracker issues) has filters, so its new rows, a tab or a station can be picked out. The summary and the Changes tab now say "back from the Removed tab" (was "back from grey"), and rows taken from a hand-made tracker's greyed rows say "Greyed out on the base tracker (...)".
+
 **3.42.81** - Associations: opens at the top in LibreOffice; fewer false alarms
 * **Associations and RSIDs check - fix**: the output no longer opens in LibreOffice with its frozen header far below the data. Each tab kept the base tracker's own view (the row it was scrolled to and the cell selected, which could be past the rows written now). Every tab now opens at its top with the header row frozen, and only the first tab is selected.
 * **Fewer false alarms**: when the two trains of an association swap roles (as at Redhill in Dec 26), each train's start time is compared with its own old time instead of the other train's, so they are no longer reported as retimed. The two trains of one association sharing an RSID with blank portions are no longer also reported as a duplicate RSID (the blank portions are still listed).
@@ -236,10 +239,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.73** - Associations and RSIDs check
 * **New: Timing Tools > Associations - Check associations and RSIDs against the tracker.** Give it the associations tracker (the SX, SO and Sun tabs and the SN RSID Plan) and the new timetable's Attune XML and VPT. It finds every en-route passenger attach and detach in the XML's unit diagrams (the ATTTT / DETTT marks are a cross-check) and lists what to do in TPS: new associations, removed ones, changed ones (through train and portion swapped, attach now detach, a new partner, other days, a date indicator changed by a retiming across midnight), renumbered ones, ones greyed on the tracker but back, and timing-only changes. It checks the RSIDs of those trains against the SN RSID Plan (missing, wrong portion 1 / 2, the two trains differing, first and second digits, the tracker's digits, duplicates, RSIDs left on trains with no attach or detach) and lists the splits whose portion needs more than TPS's one-minute starting dwell. The output is the tracker in its own layout with everything flagged and the lists at the front; it is the base for the next timetable. Also in Live View, and on the command line (`associations --base --xml --vpt`). See *Help > User guide > Timing Tools > Associations and RSIDs*.
 * **Checked on real timetables**: the May 26 tracker against the May 26 XML and VPT, then the Dec 26 timetable against that output.
-
-**3.42.72** - Builds on Python 3.14.10 with Tcl/Tk 9
-* **The app is built with Python 3.14.10** (was 3.14.6), which comes with Tcl/Tk 9.0.4 (was 8.6.15); drag and drop uses tkdnd 2.10.3. Tk 9 reads its own library from inside its DLL instead of loose files, which should end the occasional test window that could not start (TEST-49, about one window a build). The exe was built and its window opened on Tk 9 before release.
-* **Tidier repository**: 13 old working branches, all already in `main`, were deleted on GitHub.
 
 ## Command line (optional)
 

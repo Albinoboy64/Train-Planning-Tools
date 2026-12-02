@@ -185,7 +185,7 @@ def compare(found: List[Entry], base: Tracker) -> Tuple[List[Change], Dict[int, 
             continue
         b = got
         if not b.live:
-            where = "on the tracker's removed list" if b.part.archived else "greyed out on the tracker"
+            where = "on the tracker's Removed tab" if b.part.archived else "greyed out on the tracker"
             changes.append(Change("Back", e.tab, f"{where}, but it is in the timetable", e, b))
         changes.extend(_timing(e, b))
     for b in pool:

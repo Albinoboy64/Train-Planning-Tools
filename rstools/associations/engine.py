@@ -78,8 +78,8 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
                                                               "Timing")}
     summary = (f"{len({(e.a.kind, e.a.tiploc, e.a.through, e.a.portion) for e in ents})} associations in the "
                f"timetable: {counts['New']} new, {counts['Removed']} removed, {counts['Changed']} changed, "
-               f"{counts['Renumbered']} renumbered, {counts['Back']} back from grey, {counts['Timing']} with timing "
-               f"changes only; {len(rsid)} RSID issues, {len(dwells)} short dwells, {len(got.cross_check)} "
+               f"{counts['Renumbered']} renumbered, {counts['Back']} back from the Removed tab, {counts['Timing']} "
+               f"with timing changes only; {len(rsid)} RSID issues, {len(dwells)} short dwells, {len(got.cross_check)} "
                f"cross-check notes, {len(trk.issues)} tracker issues.")
     if trk.has_checks:
         fresh = sum(bool(o.new_items()) for o in rows if not o.archived)
@@ -176,8 +176,8 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
             elif r.extra.get("Removed from"):          # greyed on its day tab by 3.42.74 to 3.42.78
                 said = [f"Removed: not in the {r.extra['Removed from']} timetable"] if r.kind != "MAIN" else []
             else:
-                said = [f"Greyed out on {os.path.splitext(os.path.basename(trk.path))[0]}"] if r.kind != "MAIN" \
-                    else []
+                said = [f"Greyed out on the base tracker ({os.path.splitext(os.path.basename(trk.path))[0]})"] \
+                    if r.kind != "MAIN" else []
             o = _old(r, False, said, "")
             o.archived, o.was_check = True, was(r)
             o.order = (len(archive),)
@@ -240,7 +240,7 @@ def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: 
         b = c.base
         assert b is not None
         return [b.kind, b.loc, b.through, b.portion, b.part.days, "", ""]
-    todo = {"New": "Create in TPS", "Removed": "Delete in TPS", "Back": "Create in TPS (back from the removed tab)",
+    todo = {"New": "Create in TPS", "Removed": "Delete in TPS", "Back": "Create in TPS (back from the Removed tab)",
             "Changed": "Amend in TPS", "Renumbered": "Amend in TPS (new headcodes)", "Timing": "Information only"}
     ch = [[c.kind, todo[c.kind], c.tab] + assoc_cells(c)
           + [c.text or ("Moved to the Removed tab" if c.kind == "Removed" else "")] for c in changes]

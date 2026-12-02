@@ -395,7 +395,7 @@ def test_rows_greyed_on_a_hand_made_tracker_go_to_the_removed_tab(tmp_path):
     assert wb.sheetnames[5:] == ["SX", "SO", "Sun", "Removed", "SN RSID Plan"]
     assert "1C01" not in _column(r.path, "SX", 7)
     assert _column(r.path, "Removed", 7) == ["1C01", "1D01"]
-    assert _column(r.path, "Removed", 16)[1] == "Greyed out on tracker"
+    assert _column(r.path, "Removed", 16)[1] == "Greyed out on the base tracker (tracker)"
     assert wb["Removed"].cell(2, 7).font.i and wb["Removed"].cell(1, 16).value == "Removed"
 
 
@@ -425,7 +425,7 @@ def test_an_association_on_the_removed_tab_in_the_timetable_is_back(tmp_path):
     wb.save(base)
     r = engine.run(base, x, v, str(tmp_path / "out"))
     assert [(c.kind, c.text) for c in r.changes] == [
-        ("Back", "on the tracker's removed list, but it is in the timetable")]
+        ("Back", "on the tracker's Removed tab, but it is in the timetable")]
     assert "1B01" in _column(r.path, "SX", 7) and _column(r.path, "Removed", 7) == []
     assert "SX removed" not in load_workbook(r.path).sheetnames
 
@@ -443,6 +443,7 @@ def test_notes_new_since_the_base_are_marked(tmp_path):
     same = engine.run(first.path, x, v, str(tmp_path / "out"))
     wb = load_workbook(same.path, rich_text=True)
     assert wb.sheetnames[:5] == ["Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
+    assert wb["Short dwells"].auto_filter.ref == "A1:I2"
     assert wb["Short dwells"].cell(1, 9).value == tracker.NEW_HEAD and wb["Short dwells"].cell(2, 9).value is None
     assert not any(isinstance(c, CellRichText) for c in _column(same.path, "SX", 16))
     wb = load_workbook(first.path)

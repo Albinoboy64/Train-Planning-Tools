@@ -965,7 +965,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Changes (what to do in TPS): New (create), Removed (delete), Changed (the same trains with the'
              ' through train and portion swapped, attach now detach, another station, a new partner, other '
              'days or a date indicator changed by a retiming across midnight: amend), Renumbered (the same '
-             'association with new headcodes), Back (greyed out, or on a removed tab, but in the timetable again) and'
+             'association with new headcodes), Back (greyed out, or on the Removed tab, but in the timetable again) and'
              ' Timing (the trains retimed: information only). Unit diagrams, unit types and the order of the '
              'units are not compared.'),
             ('• RSIDs (VPT field 35, the portion in field 44): each train in an attach or detach must have an '

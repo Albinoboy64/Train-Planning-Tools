@@ -382,6 +382,9 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
                 for c in range(1, len(header) + 1):
                     ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS["note"])
                 ws.cell(r, len(header)).font = Font(bold=True, color=NEW_COLOUR)
+        if body:                                 # filters on every list (New since the base, a tab, a station...)
+            from openpyxl.utils import get_column_letter
+            ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}{len(body) + 1}"
         for c, h in enumerate(header, 1):
             from openpyxl.utils import get_column_letter
             longest = max([len(str(h))] + [len(str(line[c - 1])) for line in body if len(line) >= c])
