@@ -87,7 +87,7 @@ def test_the_best_view_joins_pages_that_together_show_every_road_used(tmp_path, 
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap import engine
-    from rstools.trackmap.join import books_of, is_joined, parts_of
+    from rstools.trackmap.join import books_of, parts_of
     a = _page(0, "Sussex 25", *_railway(plats=("1", "2")))
     b = _page(3, "Sussex 27", *_railway(dx=-200, dy=10, plats=("2", "3", "4")))
     maps = {"Sussex": [a, b]}
@@ -95,17 +95,17 @@ def test_the_best_view_joins_pages_that_together_show_every_road_used(tmp_path, 
     keys = [("BTN", "1"), ("BTN", "2"), ("BTN", "4")]
     names = {"BTN": "Brighton"}
     picks = engine.choose_pages(maps, "Brighton", keys, names, ["BTN"], {})
-    singles = [c for c in picks if not is_joined(c.map_name)]
+    singles = [c for c in picks if not parts_of(c.map_name)]
     assert max(len(c.found) for c in singles) == 2
     best = picks[0]
-    assert is_joined(best.map_name) and best.found == frozenset(keys)
+    assert parts_of(best.map_name) and best.found == frozenset(keys)
     assert parts_of(best.map_name) == [("Sussex", 0), ("Sussex", 3)] and best.book == "Sussex"
     assert best.name.startswith("Sussex 25 + Sussex 27") and books_of("Kent") == "Kent"
     page = engine.page_of(best.map_name, best.page.index)        # the view is made again from its name
     assert len(page.tracks) == len(best.page.tracks)
     assert engine.page_of(best.map_name, 0) is page               # once while its pages are unchanged
     full = engine.choose_pages(maps, "Brighton", keys[:2], names, ["BTN"], {})
-    assert not is_joined(full[0].map_name)                         # one page shows them all: nothing joined
+    assert not parts_of(full[0].map_name)                         # one page shows them all: nothing joined
 
 
 def test_a_view_whose_pages_no_longer_line_up_says_so(monkeypatch):

@@ -190,8 +190,9 @@ def road_platform(tiploc: str, name: str, road: str) -> str:
     return m.group(1).upper() if m else ""
 
 
-AT = " @ "                                          # 'Up Goods Loop @ Southampton Central': the label, at that station
-_AT = re.compile(r"(?:^|\s)@\s")   # (or '@ Ashford International' alone: its own platforms)
+# 'Up Goods Loop @ Southampton Central': the label, at that station (or '@ Ashford International' alone: its own
+# platforms)
+_AT = re.compile(r"(?:^|\s)@\s")
 
 
 def _at_split(label: str) -> Tuple[str, str]:

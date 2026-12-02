@@ -1,6 +1,8 @@
 """Book profiles (rstools.trackmap.pdfmap): each book is read as one drawing family, and a page that used a style rule
 its family (or the book itself) does not use is read again without it, so a rule made for one book's drawings
 cannot misread another's. Made-up pages only."""
+import re
+
 import pytest
 
 from rstools.trackmap import pdfmap
@@ -24,6 +26,9 @@ def test_a_book_is_read_as_the_family_most_of_its_pages_are_drawn_in():
 def test_every_family_and_book_names_only_known_rules():
     for rules in list(pdfmap.FAMILY_RULES.values()) + list(pdfmap.BOOK_RULES_LEFT_OUT.values()):
         assert rules <= set(STYLE_RULES)
+    with open(pdfmap.__file__, encoding="utf-8") as f:
+        counted = set(re.findall(r"""rules\[["'](\w+)["']\]\s*\+=""", f.read()))
+    assert counted and counted <= set(STYLE_RULES)                  # every rule the reader counts has its name
     assert "track_bands" in pdfmap.book_rules("strip", r"C:\maps\LNE Track Diagrams.pdf")       # (Moorgate)
     assert "track_bands" not in pdfmap.book_rules("strip", r"C:\maps\Anglia Track Diagrams.pdf")
     assert pdfmap.book_rules("strip") == pdfmap.FAMILY_RULES["strip"]

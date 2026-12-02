@@ -2646,11 +2646,6 @@ def page_rank(p: MapPage, place: str, tiplocs: Sequence[str] = ()) -> int:
     return 2 if any(" " + " ".join(re.split(r"[^a-z0-9]+", v)) + " " in blob for v in variants) else 9
 
 
-def find_pages(pages: List[MapPage], place: str, tiplocs: Sequence[str] = ()) -> List[MapPage]:
-    """The pages a place is on (by a label naming it, or its TIPLOC code), the page where it is a heading first."""
-    ranked = [(page_rank(p, place, tiplocs), p) for p in pages]
-    return [p for r, p in sorted(((r, p) for r, p in ranked if r < 9), key=lambda x: (x[0], x[1].index))]
-
 
 # --------------------------------------------------------------------------- the text worth showing on the map
 _JUNK = re.compile(

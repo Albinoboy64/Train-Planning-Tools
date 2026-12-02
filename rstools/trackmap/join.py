@@ -196,10 +196,6 @@ def parts_of(name: str) -> List[Tuple[str, int]]:
         return []
 
 
-def is_joined(name: str) -> bool:
-    return bool(parts_of(name))
-
-
 def books_of(name: str) -> str:
     """How a map name is shown: a joined view's books once each ('Sussex + Kent'), else the name itself."""
     parts = parts_of(name)

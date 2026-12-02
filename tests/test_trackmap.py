@@ -55,11 +55,11 @@ def world(tmp_path, monkeypatch):
 
 
 def test_a_track_map_is_read_into_its_layout_and_kept_small(world):
-    from rstools.trackmap.pdfmap import find_pages, import_map, load_map, stored_maps
+    from rstools.trackmap.pdfmap import import_map, load_map, page_rank, stored_maps
     name = import_map(str(world / "map.pdf"))
     assert name in stored_maps()
     pages = load_map(name)
-    page = find_pages(pages, "Brighton")[0]
+    page = min(pages, key=lambda p: page_rank(p, "Brighton"))
     assert page.title == "Test 25" and "BRIGHTON" in page.headings
     roads = [t for t in page.tracks if t.kind == "running"]
     assert len(roads) == 4 and all(abs(t.pts[0][1] - t.pts[-1][1]) < 1.5 for t in roads)      # level lines
@@ -148,7 +148,7 @@ def make_strip_map(path):
 
 
 def test_a_turned_strip_diagram_page_is_read_level_and_found_by_its_tiploc(tmp_path):
-    from rstools.trackmap.pdfmap import Label, MapPage, find_pages, page_from_dict, read_page_layout
+    from rstools.trackmap.pdfmap import Label, MapPage, page_from_dict, page_rank, read_page_layout
     from rstools.trackmap.scene import anchor_of, label_for
     make_strip_map(str(tmp_path / "strip.pdf"))
     page = page_from_dict(read_page_layout(str(tmp_path / "strip.pdf"), 0))
@@ -157,7 +157,7 @@ def test_a_turned_strip_diagram_page_is_read_level_and_found_by_its_tiploc(tmp_p
     assert any(t.kind == "points" for t in page.tracks)          # the black crossover
     assert "TESTPL" in page.codes
     other = MapPage(1, 842, 595, "", page.tracks, [Label("Elsewhere", 0, 0)])
-    assert find_pages([other, page], "Anywhere", ["TESTPL"]) == [page]    # by its code, whatever it is called
+    assert [page_rank(p, "Anywhere", ["TESTPL"]) for p in (other, page)] == [9, 0]    # by its code, whatever its name
     anchor = anchor_of(page, "Anywhere", ["TESTPL"])
     assert anchor == page.codes["TESTPL"]
     lb = label_for(("TESTPL", "2"), "Anywhere", "Anywhere", page.labels, anchor)

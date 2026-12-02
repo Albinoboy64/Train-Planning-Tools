@@ -313,11 +313,6 @@ class TrackGraph:
                         best[li] = (x, y)
         return sorted(best.values(), key=lambda q: q[1])
 
-    def line_of(self, i: int, j: int) -> Line:
-        """The name of the line the edge i-j is part of (('', '') where none is written)."""
-        k = self._pair.get((i, j))
-        return self.names.get(self.edge_line[k], ("", "")) if k is not None else ("", "")
-
     def snap(self, p: Point, reach: float = SNAP, lines: bool = False) -> Optional[Tuple[float, int, Point]]:
         """The nearest point of a drawn track to p within `reach`: (distance, edge, point). `lines`: of a running line
         or siding where one is that near (a platform: never on a crossover's stroke, nor the hatching drawn as one
