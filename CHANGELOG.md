@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.53** - Track map: almost every train leg follows the drawn track
+* **Track map view - more of the track joined**: a page's connector letters pair the lines that end in arrowheads beside them, and frames drawn in a line's colour are no longer taken for track (Rye to Appledore, Kent 72; Kensington Olympia's page, Sussex 84); a train calling at a station on its own running line uses that station's platform there (Kensington Olympia, Shepherd's Bush); and a depot or sidings a page does not draw (Selhurst depot, Eastbourne carriage sidings, Battersea Pier) is reached from any of its station's platforms. Legs with no way along the drawn track: 164 -> 24; legs joined only by turning back: 60 -> 4. Kept maps are read again.
+
 **3.42.52** - Track map: the last known gaps in the drawn track joined
 * **Track map view - more of the track joined**: the Wessex book's curves drawn in blue or grey pieces (pages 51, 53 and 78) are read as running lines; a name written inside another name's brackets no longer places that station (Sussex 44); a train's options are no longer another station's platforms (Sussex 34); and a train's stops that have no platform in the XML are chosen together, so it keeps to one line through them (Penshurst, Sussex 62). Legs with no way along the drawn track: 430 -> 164; legs joined only by turning back: 76 -> 60. Kept maps are read again.
 

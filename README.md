@@ -205,6 +205,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.63** - Track map: smooth stops and starts; trains drawn to a siding's length
+* **Track map view - no jumps**: with *Trains between stations* ticked, a train now runs in to just where its units then stand (at a terminus, the buffer stops) and leaves from where they stood, instead of running to the platform's name and then jumping on to the buffers (Victoria: up to 107 points). Playing draws up to 50 pictures a second when the PC keeps up, so trains move in smaller steps at speed, at no cost to how quickly each picture is drawn.
+* **Track map view - sidings to scale**: a siding whose length is known - from the TPR or from its name on the map ('NO.2 SIDING 8 CARS', 'NO. 3 Shed Road (12 CARS) 340yds') - is drawn to that length however long the book draws it: a 12-car train fills a 12-car siding from its stop end to just short of its points (never fouling them), a 4-car unit a third of it, and a siding drawn too short squeezes its trains to fit. Platforms are drawn as before.
+
 **3.42.62** - Track map: Peckham Rye and Balcombe Tunnel Jn put right
 * **Track map view - Peckham Rye**: trains between Queens Road Peckham and Peckham Rye's platforms 1 and 2 now run straight along the South London lines and over the Catford Loops, both ways, instead of running towards Nunhead and back (the bridge's parapet was read as a siding joining every line below it). The fixes are kept to that page only.
 * **Track map view - trains on the right direction's line**: a VPT line code naming no direction ('SL', 'FL') takes it from the running-line codes beside it, so up trains through Balcombe Tunnel Jn (off the Up Main on to the slow or fast) run on the Up Slow and Up Fast, not the Down lines; the Up Slow there is now joined to its curve from the Up Fast. Trains on VPT legs found running past and coming back fell from 486 to 204.
@@ -253,9 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.54** - Track map: the strip books' lines joined up; a check against the real books
 * **Track map view - the East Midlands, LNE, Anglia and WCML books**: a line drawn as one path with jumps in it is read as separate pieces (so unrelated symbols are no longer joined into false sidings, as on Wessex 1 and Wimbledon West Yard), the strips of a page are joined at their mileage ticks and the mileage axes are no longer taken for track, a line drawn starting just beside another carries it on (Keymer Jn), and Blackfriars' and Luton's platforms are found. With the XML's own trains on those books, legs with no way along the drawn track fell from about 5,000 to about 700. Three Bridges Up Thameslink depot's entry and exit are placed at the depot (Week 37: 370 of 381 roads found). Kept maps are read again.
 * **For developers - a check against the real books**: `python packaging/trackmap_check.py check` re-reads every track diagram book and compares every page, every place each XML uses and every VPT leg with the last accepted result, listing what moved, so a fix for one book that changes another is seen before release. Its results are kept outside the repository.
-
-**3.42.53** - Track map: almost every train leg follows the drawn track
-* **Track map view - more of the track joined**: a page's connector letters pair the lines that end in arrowheads beside them, and frames drawn in a line's colour are no longer taken for track (Rye to Appledore, Kent 72; Kensington Olympia's page, Sussex 84); a train calling at a station on its own running line uses that station's platform there (Kensington Olympia, Shepherd's Bush); and a depot or sidings a page does not draw (Selhurst depot, Eastbourne carriage sidings, Battersea Pier) is reached from any of its station's platforms. Legs with no way along the drawn track: 164 -> 24; legs joined only by turning back: 60 -> 4. Kept maps are read again.
 
 ## Command line (optional)
 
