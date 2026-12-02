@@ -257,3 +257,16 @@ def test_a_train_runs_in_to_where_its_units_stand_and_out_from_there():
     ends = stand_ends(view, places, went)
     run = locate(went, 1201, places, ends=ends)
     assert run is not None and run.front[0] < 80                              # from where it stood
+
+
+def test_a_roads_length_from_the_berthing_chart_when_the_tpr_has_none(tmp_path, monkeypatch):
+    """SNGX's siding lengths are in its berthing chart: the built-in chart's capacities, tied to the XML's roads by
+    the berth list (Bognor 'Sdg 1', 16 cars: BOGNSID S1; 'Middle Rd': any road of BOGNMR). A TPR length wins."""
+    from rstools.berthing import mapping
+    from rstools.trackmap import lengths
+    monkeypatch.setattr(mapping, "user_path", lambda: str(tmp_path / "berth_locations.csv"))    # (built-in list)
+    lengths._BERTHS.clear()
+    table = lengths.berth_cars()
+    assert lengths.chart_cars("BOGNSID", "S1", table) == 16 and lengths.chart_cars("BOGNMR", "", table) == 12
+    assert lengths.chart_cars("NOWHERE", "1", table) is None
+    assert lengths._cars_of("8(16)") == 8 and lengths._cars_of("") is None and lengths._cars_of("120") is None

@@ -237,7 +237,7 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     XML's diagrams running on `day` (0 = Monday) - through the day, or (night) the units berthed overnight after it.
     With no XML (`xml_path` ''), the place's locations from `extra` and no units; `extra_keys`: platforms and roads
     to find on the page as well (those of a train shown on it)."""
-    from .lengths import road_length, stored
+    from .lengths import berth_cars, chart_cars, road_length, stored
     page = page_of(map_name, page_index)
     xml, locs, found = _place_of(xml_path, place, day, night, extra)
     names = {tip: (xml.locations if xml is not None else dict(extra or {})).get(tip, tip) for tip in locs}
@@ -250,11 +250,14 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     if xml is not None and keys and not roads:  # none of the place on this page: marked beside a neighbour drawn
         from .offmap import markers             # here, where the page marks it (a place no page draws)
         roads = markers(page, map_name, keys, names, neighbours(xml, locs))
-    table = stored()
-    for r in roads.values():
-        if not r.depot:
+    table, chart = stored(), berth_cars()
+    for r in roads.values():                    # a road's length: the TPR's, else the berthing chart's capacity,
+        if not r.depot:                         # else what its name on the map says ('8 CARS')
             got = road_length(place, names.get(r.key[0], r.key[0]), r.key[1], table)
-            r.metres, r.cars = got.metres, got.cars
+            if got.metres or got.cars:
+                r.metres, r.cars, r.length_from = got.metres, got.cars, "TPR"
+            elif chart_cars(r.key[0], r.key[1], chart):
+                r.metres, r.cars, r.length_from = None, chart_cars(r.key[0], r.key[1], chart), "berthing chart"
     cars, metres = _fleet()
     warnings = []
     missing = sorted({s.fleet for s in found if s.fleet not in cars})

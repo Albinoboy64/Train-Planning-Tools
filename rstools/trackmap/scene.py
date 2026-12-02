@@ -38,6 +38,7 @@ class Road:
     number: str = ""                # the road's number in its sidings ('CARRIAGE SIDINGS' road 3) ...
     counted: bool = False           # ... counted across the sidings, not read from a number on the map
     hand: bool = False              # its track was picked by hand on the map (rstools.trackmap.mapnames)
+    length_from: str = ""           # where its length came from ('TPR', 'berthing chart', 'its name on the map')
 
     @property
     def name(self) -> str:
@@ -784,7 +785,8 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
                                   or (text.isdigit() and bool(re.search(rf"\b[A-Z]{{1,3}}{text}$", full))))
         cars, metres = (None, None) if is_plat else label_capacity(lb.text)    # (a TPR length, if any, wins)
         return Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat, drawn=drawn,
-                    label_at=mid, signal=signal, track=track, cars=cars, metres=metres)
+                    label_at=mid, signal=signal, track=track, cars=cars, metres=metres,
+                    length_from="its name on the map" if cars or metres else "")
 
     taken: List[Road] = []
     for key in sorted(k for k in keys if k in hand):  # tracks picked by hand on the map first
@@ -1132,7 +1134,8 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
         if over:
             n_all = sum(cars.get(s.fleet) or 4 for s in group)
             room = f"{road.metres:.0f} m platform" if road.metres else f"{road.cars}-car road"
-            out.warnings.append(f"{road.name}: {n_all} cars ({total:.0f} m) - longer than the {room} (TPR)")
+            out.warnings.append(f"{road.name}: {n_all} cars ({total:.0f} m) - longer than the {room}"
+                                + (f" ({road.length_from})" if road.length_from else ""))
     out.counts = [(name, where, n) for (name, where), n in sorted(depot_units.items())]
     return out
 

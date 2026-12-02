@@ -305,3 +305,58 @@ def road_length(place: str, loc_name: str, plat: str,
             if best is None or score > best[0]:
                 best = (score, RoadLength(None, cars, f"{st.name}: {name}"))
     return best[1] if best else RoadLength()
+
+
+# --------------------------------------------------------------------------- the berthing chart's capacities
+_CAPACITY = re.compile(r"^\s*(\d{1,2})(?!\d)")
+
+
+def _cars_of(text: str) -> Optional[int]:
+    """A berth's capacity as the chart writes it: '12', '8(16)' (8; the second figure is two trains' worth)."""
+    m = _CAPACITY.match(text or "")
+    return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 30 else None
+
+
+_BERTHS: Dict[str, object] = {}
+
+
+def berth_cars() -> Dict[Tuple[str, str], int]:
+    """The cars each platform or road can berth, by (TIPLOC, its code in the XML; '*' for any of the TIPLOC's
+    roads), from the built-in berthing chart's capacities and the berth list (Settings: the user's copy of it
+    first) that ties each berth to the XML ('Bognor', 'Sdg 1', 16 cars: BOGNSID S1). Worked out once, again when
+    the berth list changes; {} when the chart or list cannot be read."""
+    from rstools.berthing import mapping
+    from rstools.berthing.layout import load_default
+    from rstools.berthing.xmlread import BerthingError
+    path = mapping.user_path()
+    try:
+        stamp: object = (path, os.path.getmtime(path))
+    except OSError:
+        stamp = (path, None)
+    if _BERTHS.get("stamp") == stamp:
+        return _BERTHS["cars"]  # type: ignore[return-value]
+    out: Dict[Tuple[str, str], int] = {}
+    try:
+        layout = load_default()
+        locations = mapping.load()
+    except (BerthingError, OSError, ValueError):
+        layout, locations = None, None
+    if layout is not None and locations is not None:
+        for sheet in layout.sheets:
+            for block in getattr(sheet, "blocks", []):
+                cars = _cars_of(getattr(block, "capacity", ""))
+                berth = locations.berth(sheet.name, block.label) if cars else None
+                if berth is None or not berth.tiploc or cars is None:
+                    continue
+                for code in berth.codes:
+                    out.setdefault((berth.tiploc, code.upper()), cars)
+    _BERTHS.update(stamp=stamp, cars=out)
+    return out
+
+
+def chart_cars(loc: str, plat: str, table: Optional[Dict[Tuple[str, str], int]] = None) -> Optional[int]:
+    """The berthing chart's cars for one road of the XML ((TIPLOC, platform or road code)), else for any road of
+    its TIPLOC ('*': Bognor's Middle Road); None when the chart has no capacity for it."""
+    table = berth_cars() if table is None else table
+    code = (plat or "").upper()
+    return table.get((loc, code)) or table.get((loc, "*"))
