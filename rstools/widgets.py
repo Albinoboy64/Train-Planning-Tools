@@ -26,14 +26,19 @@ class ScrollPage(ttk.Frame):
         self.canvas.bind("<Configure>", self._fit)
         self.body.bind("<Configure>", self._fit)
         self.bind("<Map>", self._fit, add="+")       # shown: the scrollbar decided at the size it is shown at
-        pages = self.winfo_toplevel().__dict__.setdefault("_scroll_pages", [])
-        if not pages:                       # one wheel handler for every page: it finds the page under the mouse
+        # one list (and wheel handler) for the whole app, Settings' pages included, so a second window's page
+        # does not take the wheel over drop-downs away from the main window's
+        root = self.nametowidget(".")
+        pages = root.__dict__.setdefault("_scroll_pages", [])
+        if not root.__dict__.get("_scroll_bound"):  # one wheel handler for every page: finds the page under the mouse
+            root.__dict__["_scroll_bound"] = True
             for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
                 self.bind_all(seq, lambda e, pages=pages: ScrollPage._route(pages, e), add="+")
                 # the wheel over a drop-down scrolls the page: Tk's own binding would change the choice (and
                 # with it the task, clearing the files chosen) as the pointer passes over it
                 self.bind_class("TCombobox", seq, lambda e, pages=pages: (ScrollPage._route(pages, e), "break")[1])
         pages.append(self)
+        self.bind("<Destroy>", lambda e: e.widget is self and self in pages and pages.remove(self), add="+")
 
     @staticmethod
     def _route(pages, event):
@@ -650,8 +655,9 @@ class Placeholder:
                 return
             from rstools import theme
             p = theme.CURRENT or theme.PALETTES["light"]
-            self.label.configure(text=self.text, background=p["field"], foreground=p.get("muted", "#777777"),
-                                 font=self.entry.cget("font") or "TkDefaultFont")
+            hc = p.get("name") == "contrast"              # (in high contrast: silver italics, not white)
+            self.label.configure(text=self.text, background=p["field"], foreground=p.get("hint", "#6E6E6E"),
+                                 font="AppHint" if hc else (self.entry.cget("font") or "TkDefaultFont"))
             if self.fill:
                 self.label.place(x=4, rely=0.5, anchor="w", relwidth=1.0, width=-8)
             else:                                   # (a drop-down's arrow stays in sight)

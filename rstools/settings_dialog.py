@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from rstools.branding import APP_NAME
 from rstools import icons, theme
 from rstools.theme import px
-from rstools.widgets import table_colours, table_look
+from rstools.widgets import ScrollPage, table_colours, table_look
 
 TITLE = f"{APP_NAME} - Settings"
 PAGES = ("General", "Updates", "Fleet data", "Depots", "Stabling locations", "Corridors", "Berthing locations",
@@ -97,7 +97,7 @@ class SettingsWindow(tk.Toplevel):
         if not sel:
             return
         for page in PAGES:                              # the bar beside the chosen page only
-            self.nav.item(page, image=icons.image(self, "chosen" if page == sel[0] else "blank", "accent"))
+            self.nav.item(page, image=icons.image(self, "chosen" if page == sel[0] else "blank", "nav_mark"))
         if sel[0] != self.current:
             self._show(sel[0])
 
@@ -466,21 +466,28 @@ class LimitsPage(ttk.Frame):
                              "only if a genuine file is refused as too large.", style="Small.TLabel",
                   wraplength=px(self, 640), justify="left").grid(row=0, column=0, columnspan=4, sticky="w",
                                                                  pady=(0, 6))
-        self.columnconfigure(3, weight=1)               # the note's spare width goes here, not between the columns
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        # the limits scroll when the window is too short for them all; Save stays in view below them
+        rows = ScrollPage(self)
+        rows.grid(row=1, column=0, columnspan=4, sticky="nsew")
+        rows.canvas.configure(background=(theme.CURRENT or theme.PALETTES["light"])["bg"])
+        rows.body.columnconfigure(3, weight=1)
         self.vars: Dict[str, tk.StringVar] = {}
-        for r, name in enumerate(limits.DEFAULTS, start=1):
+        for r, name in enumerate(limits.DEFAULTS):
             mb = _is_mb(name)
             value = limits.get(name)
-            ttk.Label(self, text=_limit_label(name)).grid(row=r, column=0, sticky="w", pady=1)
+            ttk.Label(rows.body, text=_limit_label(name)).grid(row=r, column=0, sticky="w", pady=1)
             v = self.vars[name] = tk.StringVar(value=_show(value, mb))
-            ttk.Entry(self, textvariable=v, width=12).grid(row=r, column=1, sticky="w", padx=4, pady=1)
-            ttk.Label(self, text="MB" if mb else "", style="Small.TLabel").grid(row=r, column=2, sticky="w")
+            ttk.Entry(rows.body, textvariable=v, width=12).grid(row=r, column=1, sticky="w", padx=(12, 4), pady=1)
+            ttk.Label(rows.body, text="MB" if mb else "", style="Small.TLabel").grid(row=r, column=2, sticky="w")
         bar = ttk.Frame(self)
-        bar.grid(row=len(limits.DEFAULTS) + 1, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save).grid(row=0, column=0, padx=(0, 6))
+        bar.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.save_button = ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save)
+        self.save_button.grid(row=0, column=0, padx=(0, 6))
         ttk.Button(bar, text="Back to defaults", command=self._reset).grid(row=0, column=1)
         self.status = ttk.Label(self, text="", style="Small.TLabel")
-        self.status.grid(row=len(limits.DEFAULTS) + 2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self.status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.dirty = False
         for v in self.vars.values():
             v.trace_add("write", lambda *_a: setattr(self, "dirty", True))

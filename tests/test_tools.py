@@ -1758,13 +1758,16 @@ def test_settings_window_opens_every_page(tmp_path, monkeypatch):
         app.withdraw()
         win = app.open_settings()
         from rstools import icons
-        chosen = str(icons.image(win, "chosen", "accent"))
+        chosen = str(icons.image(win, "chosen", "nav_mark"))
         assert win.nav.get_children() == settings_dialog.PAGES                 # the page list, in order
         for page in settings_dialog.PAGES:
             win.show(page)
             app.update()
             assert win.current == page
             assert [p for p in settings_dialog.PAGES if chosen in win.nav.item(p, "image")] == [page]
+        limits_page = win.pages["File limits"]                                 # its rows scroll: Save stays in
+        from rstools.theme import px                                           # a window of the first size
+        assert limits_page.winfo_reqheight() < px(win, 560)
         win.nav.selection_set("Depots")                                        # a click on the list
         app.update()
         assert win.current == "Depots"
