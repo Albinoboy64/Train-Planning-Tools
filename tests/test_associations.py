@@ -133,3 +133,156 @@ def test_an_xml_with_no_diagrams_is_refused(tmp_path):
     write_xml(x, [train("1A01XX", [leg("A", "07:00:00", "B", "08:00:00")])], [])
     with pytest.raises(AssociationsError, match="no LTP unit diagrams"):
         find(x)
+
+
+# --------------------------------------------------------------------------- VPT headers, the tracker and a run
+MON_BIT = 2                                     # VPT days: Sunday = 1, Monday = 2, ... Saturday = 64
+
+
+def vpt_train(tid, rsid, portion, o, ocrs, otime, d, dcrs, dtime, bits=MON_BIT):
+    h = [""] * 48
+    h[0], h[1], h[2], h[3], h[6], h[8], h[9] = "01", f"{tid:<8}", "20260517", "L", tid, o, d
+    h[12], h[13], h[19], h[20], h[21], h[22] = "20261212", str(bits), ocrs, str(otime), dcrs, str(dtime)
+    h[35], h[44] = rsid, portion
+    return ",".join(h)
+
+
+def write_vpt(path, rsids=None):
+    """The VPT of world(): RSIDs 1301 on the attach (up, towards London) and 2301 on the detach (down)."""
+    r = {"1A01XX": ("1301", "1"), "1B01XX": ("1301", "2"), "1A02XX": ("2301", "1"), "1B02XX": ("2301", "2")}
+    r.update(rsids or {})
+    trains = [vpt_train("1A01XX", *r["1A01XX"], "ORIGIN", "ORI", 25200, "LONDON", "VIC", 28800),
+              vpt_train("1B01XX", *r["1B01XX"], "BRANCH", "BRA", 24600, "JUNCTN", "JUN", 26100),
+              vpt_train("1A02XX", *r["1A02XX"], "LONDON", "VIC", 43200, "ORIGIN", "ORI", 46800),
+              vpt_train("1B02XX", *r["1B02XX"], "JUNCTN", "JUN", 45900, "BRANCH", "BRA", 47400)]
+    with open(path, "w", encoding="latin-1", newline="") as fh:
+        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20260517,20261212,"] + trains) + "\r\n")
+
+
+# A, B, C, D, E, F, G, H, I, J, K, L, M, N, O
+WORLD_ROWS = [("1301", "1", "1A01", "X", "07.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
+              ("1301", "2", "1B01", "1A01", "06.50", "BRA", "JUN", "JUN", "MO", "ATT"),
+              ("2301", "1", "1A02", "X", "12.00", "VIC", "ORI", "JUN", "MO", "MAIN"),
+              ("2301", "2", "1A02", "1B02", "12.45", "JUN", "BRA", "JUN", "MO", "DET")]
+
+
+def write_tracker(path, rows=WORLD_ROWS, grey=(), so=(), sun=()):
+    """A tracker workbook: SX / SO / Sun tabs (rows of WORLD_ROWS' shape; `grey` the SX row numbers in grey
+    font) and the RSID plan tab."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    wb.remove(wb.active)
+    for title, body in (("SX", rows), ("SO", so), ("Sun", sun)):
+        ws = wb.create_sheet(title)
+        ws.append(["X", "X", "X", "X", 0, "X", "Headcode 1", "Headcode 2", "Time", "Dep", "Dest", "Location",
+                   "Days Run", "Train Portion"])
+        for n, (rs, portion, hc, partner, time, frm, to, loc, days, kind) in enumerate(body, start=2):
+            ws.append([*(list(rs) or [""] * 4), "0", portion, hc, partner, time, frm, to, loc, days, kind])
+            if n in grey:
+                for c in range(1, 15):
+                    ws.cell(n, c).font = Font(color="FF7F7F7F", italic=True)
+    plan = wb.create_sheet("SN RSID Plan")
+    plan.append(["2nd Digit", "1 (None)", "3 (Split/Att JUN)"])
+    wb.save(path)
+
+
+def files(tmp_path, rows=WORLD_ROWS, rsids=None, **kw):
+    x, v, t = (str(tmp_path / n) for n in ("plan.xml", "plan.vpt", "tracker.xlsx"))
+    world(x)
+    write_vpt(v, rsids)
+    write_tracker(t, rows, **kw)
+    return t, x, v
+
+
+def test_vpt_headers_give_the_rsid_portion_and_ends(tmp_path):
+    from rstools.timetable.vpt import dates, headers
+    v = str(tmp_path / "plan.vpt")
+    write_vpt(v)
+    (h,) = headers(v)["1B01XX"]
+    assert (h.rsid, h.portion, h.origin_crs, h.dest, h.dest_crs) == ("1301", "2", "BRA", "JUNCTN", "JUN")
+    assert h.days == frozenset({0}) and h.origin_time == 24600 and h.valid == ("2026-05-17", "2026-12-12")
+    assert dates(v) == ("2026-05-17", "2026-12-12")
+
+
+def test_the_tracker_pairs_each_att_and_det_row_with_its_main_row(tmp_path):
+    """A DET row is written through train first, an ATT row portion first: the MAIN row's headcode is the through
+    train either way. A 'NOT USED' row that is not greyed out is listed, and read as not in use."""
+    from rstools.associations import tracker
+    t = str(tmp_path / "t.xlsx")
+    write_tracker(t, WORLD_ROWS + [("", "", "NOT USED", "", "", "", "", "JUN", "MO", "DET")])
+    trk = tracker.read(t)
+    assert sorted(b.key for b in trk.assocs if b.live) == [("SX", "ATT", "JUN", "1A01", "1B01"),
+                                                           ("SX", "DET", "JUN", "1A02", "1B02")]
+    assert trk.station_digits == {"JUN": "3"}
+    assert trk.issues == ["SX row 6: 'NOT USED' is not a headcode, but the row is not greyed out"]
+
+
+def test_a_mistyped_headcode_pairs_with_the_main_row_above(tmp_path):
+    from rstools.associations import tracker
+    t = str(tmp_path / "t.xlsx")
+    rows = list(WORLD_ROWS)
+    rows[1] = ("1301", "2", "1B01", "1A91", "06.50", "BRA", "JUN", "JUN", "MO", "ATT")
+    write_tracker(t, rows)
+    trk = tracker.read(t)
+    assert ("SX", "ATT", "JUN", "1A01", "1B01") in [b.key for b in trk.assocs]
+    assert any("names 1A91 as the through train, but the MAIN row above it (row 2) is 1A01" in i for i in trk.issues)
+
+
+def test_a_timetable_that_matches_the_tracker_flags_only_the_split_dwell(tmp_path):
+    from rstools.associations import engine
+    base, x, v = files(tmp_path)
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [c.kind for c in r.changes] == [] and r.rsid == [] and r.tracker_issues == []
+    ((e, need),) = r.dwells                             # 1B02 leaves 5 minutes after 1A02: it needs a 5 min dwell
+    assert e.a.portion == "1B02XX" and need == 300
+    from openpyxl import load_workbook
+    wb = load_workbook(r.path)
+    assert wb.sheetnames[:5] == ["Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
+    ws = wb["SX"]
+    assert ws.cell(1, 16).value == "Check (this run)"
+    assert "Short dwell: 1B02 needs a 5 min dwell at JUN (TPS gives 1)" in [ws.cell(r_, 16).value
+                                                                           for r_ in range(2, 6)]
+
+
+def test_new_removed_and_rsid_issues_are_found(tmp_path):
+    """The tracker has no attach but an association 1C01 / 1D01 that has gone; the VPT gives 1B01 the wrong
+    portion and the detach an RSID numbered for the wrong station."""
+    from rstools.associations import engine
+    rows = WORLD_ROWS[2:] + [("1301", "1", "1C01", "X", "09.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
+                             ("1301", "2", "1D01", "1C01", "08.50", "BRA", "JUN", "JUN", "MO", "ATT")]
+    base, x, v = files(tmp_path, rows, {"1B01XX": ("1301", "1"), "1A02XX": ("2501", "1"),
+                                        "1B02XX": ("2501", "2")})
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [(c.kind, c.text) for c in r.changes if c.kind != "Timing"] == [("New", ""), ("Removed", "")]
+    texts = [(i.kind, i.text) for i in r.rsid]
+    assert ("Portion", "1B01/1A01 at JUN: 1B01XX is the portion train, so its portion should be 2, not 1") in texts
+    assert ("Plan", "1B02/1A02 at JUN: RSID 2501's second digit should be 3 for JUN") in texts
+    assert ("Tracker", "1B02/1A02 at JUN: the tracker says 2301, the VPT 2501") in texts
+
+
+def test_the_output_is_the_next_base(tmp_path):
+    """A run's output read as the base of the next run of the same timetable finds nothing new."""
+    from rstools.associations import engine
+    rows = WORLD_ROWS[2:]
+    base, x, v = files(tmp_path, rows)
+    first = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [c.kind for c in first.changes] == ["New"]
+    second = engine.run(first.path, x, v, str(tmp_path / "out"))
+    assert second.changes == [] and second.path != first.path
+
+
+def test_a_greyed_association_in_the_timetable_is_back(tmp_path):
+    from rstools.associations import engine
+    base, x, v = files(tmp_path, grey=(2, 3))
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [c.kind for c in r.changes] == ["Back"]
+
+
+def test_small_hours_trains_are_filed_under_the_night_before():
+    """A train starting after midnight Tuesday to Saturday is the night before's (SX); Sunday's stays Sunday."""
+    from rstools.associations.check import days_text, service_days
+    assert service_days(frozenset({1, 2, 3, 4, 5}), True) == {1: 0, 2: 1, 3: 2, 4: 3, 5: 4}
+    assert service_days(frozenset({6}), True) == {6: 6} and service_days(frozenset({5}), False) == {5: 5}
+    assert days_text("SX", frozenset(range(5))) == "SX" and days_text("SO", frozenset({6})) == "SUN"
+    assert days_text("SX", frozenset({0})) == "MO"

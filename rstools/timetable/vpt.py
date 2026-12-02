@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .prints import Call, PrintError, PrintTrain
@@ -243,3 +244,42 @@ def _train(h: List[str], rows: List[List[str]], names: Dict[str, str], source: s
         pending.times["wtt_arr"] = clock(arrival, "wtt_arr")
         finish(pending)
     return t
+
+
+@dataclass
+class Header:
+    """A VPT train's header (01 line) as the associations check reads it: its days (0 = Monday), dates, plan type,
+    RSID (the 4-character Retail Service ID headcode) and portion ('1' through, '2' attaching or detaching, '' none),
+    and its origin and destination as TIPLOC, three-letter code and time (seconds)."""
+    id: str
+    days: frozenset
+    valid: tuple
+    plan: str
+    rsid: str
+    portion: str
+    origin: str
+    origin_crs: str
+    origin_time: int
+    dest: str
+    dest_crs: str
+    dest_time: int
+
+
+def headers(path: str) -> Dict[str, List[Header]]:
+    """Every train header of a VPT, by train id (a train with several date ranges has several)."""
+    _top, heads, _legs = _records(path)
+    out: Dict[str, List[Header]] = defaultdict(list)
+    for h in heads:
+        if len(h) <= 44:
+            continue
+        out[h[1].strip()].append(Header(h[1].strip(), days_from_bits(_num(h[13], "days field")), (_iso(h[2]),
+                                        _iso(h[12])), h[3].strip() or "L", h[35].strip(), h[44].strip(),
+                                        h[8].strip(), h[19].strip(), _num(h[20], "time"), h[9].strip(),
+                                        h[21].strip(), _num(h[22], "time")))
+    return dict(out)
+
+
+def dates(path: str) -> tuple:
+    """The first and last date (ISO) the VPT covers, from its file header."""
+    top, _heads, _legs = _records(path)
+    return (_iso(top[5]) if len(top) > 5 else "", _iso(top[6]) if len(top) > 6 else "")

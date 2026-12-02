@@ -1,0 +1,189 @@
+"""One run of the associations check, for the window, the Live View and the command line: the base tracker and a
+timetable's Attune XML and VPT in, the next tracker out (see rstools.associations.check)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional, Tuple
+
+from rstools.clock import clock
+
+from . import check, tracker
+from .find import AssociationsError, find
+
+Log = Callable[[str], None]
+
+
+@dataclass
+class Result:
+    path: str
+    summary: str
+    changes: List[check.Change] = field(default_factory=list)
+    entries: List[check.Entry] = field(default_factory=list)
+    rsid: List[check.Issue] = field(default_factory=list)
+    dwells: List[Tuple[check.Entry, int]] = field(default_factory=list)
+    cross_check: List[str] = field(default_factory=list)
+    tracker_issues: List[str] = field(default_factory=list)
+
+
+def default_stem(xml: str) -> str:
+    stem = os.path.splitext(os.path.basename(xml))[0] if xml else "timetable"
+    return f"{stem} - Associations and RSIDs"
+
+
+def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None):
+    """Everything the run finds, without writing: (tracker, entries, changes, matched, rsid issues, dwells, found)."""
+    from rstools.timetable import vpt as vpt_mod
+    from rstools.timetable.prints import PrintError
+    for p in (base, xml, vpt):
+        if not p or not os.path.isfile(p):
+            raise AssociationsError(f"This file could not be found:\n{p}")
+    try:
+        trk = tracker.read(base)
+    except tracker.TrackerError as exc:
+        raise AssociationsError(str(exc))
+    log(f"Read the base tracker {os.path.basename(base)}: {sum(b.live for b in trk.assocs)} associations")
+    got = find(xml, log)
+    try:
+        hdrs = vpt_mod.headers(vpt)
+        vdates = vpt_mod.dates(vpt)
+    except PrintError as exc:
+        raise AssociationsError(str(exc))
+    if got.dates[0] and vdates[0] and not (got.dates[0] <= vdates[1] and vdates[0] <= got.dates[1]):
+        raise AssociationsError(f"The XML ({got.dates[0]} to {got.dates[1]}) and the VPT ({vdates[0]} to "
+                                f"{vdates[1]}) are from different timetables. Export both from the same plan.")
+    log(f"Read {len(hdrs)} trains from {os.path.basename(vpt)}")
+    ents = check.entries(got.assocs, hdrs)
+    changes, matched = check.compare(ents, trk)
+    rsid = check.rsid_issues(ents, hdrs, matched, trk.station_digits)
+    dwells = [(e, n) for e in ents if (n := check.dwell_needed(e))]
+    return trk, ents, changes, matched, rsid, dwells, got
+
+
+def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None) -> Result:
+    """Check a timetable's associations, RSIDs and split dwells against the base tracker and save the next
+    tracker (the base's layout, with what changed and every issue flagged, and the lists at the front)."""
+    from rstools import naming
+    from rstools.fsutil import output_folder, save_output, unique_stem
+    trk, ents, changes, matched, rsid, dwells, got = analyse(base, xml, vpt, log)
+    timetable = f"{got.dates[0]} to {got.dates[1]}" if got.dates[0] else os.path.basename(xml)
+    rows = _rows(trk, ents, changes, matched, rsid, dwells, timetable)
+    tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, got.names)
+    folder = output_folder(out_dir)
+    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml)))
+    out = os.path.join(folder, stem + ".xlsx")
+    save_output(lambda: tracker.write(base, rows, tabs, out), out, AssociationsError)
+    counts = {k: sum(c.kind == k for c in changes) for k in ("New", "Removed", "Changed", "Renumbered", "Back",
+                                                              "Timing")}
+    summary = (f"{len({(e.a.kind, e.a.tiploc, e.a.through, e.a.portion) for e in ents})} associations in the "
+               f"timetable: {counts['New']} new, {counts['Removed']} removed, {counts['Changed']} changed, "
+               f"{counts['Renumbered']} renumbered, {counts['Back']} back from grey, {counts['Timing']} with timing "
+               f"changes only; {len(rsid)} RSID issues, {len(dwells)} short dwells, {len(got.cross_check)} "
+               f"cross-check notes, {len(trk.issues)} tracker issues.")
+    log(f"Saved: {out}")
+    return Result(out, summary, changes, ents, rsid, dwells, got.cross_check, trk.issues)
+
+
+def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Change], matched,
+          rsid: List[check.Issue], dwells, timetable: str) -> List[tracker.OutRow]:
+    flags: Dict[int, List[str]] = {}
+    style: Dict[int, str] = {}
+    for c in changes:
+        if c.entry is not None:
+            flags.setdefault(id(c.entry), []).append(c.kind + (f": {c.text}" if c.text else ""))
+            if c.kind in ("New", "Back"):
+                style[id(c.entry)] = "new"
+            elif c.kind in ("Changed", "Renumbered") and style.get(id(c.entry)) != "new":
+                style[id(c.entry)] = "changed"
+    bad: Dict[int, List[str]] = {}
+    for i in rsid:
+        if i.entry is not None:
+            bad.setdefault(id(i.entry), []).append(f"RSID: {i.text.split(': ', 1)[-1]}")
+    need = {id(e): n for e, n in dwells}
+    used_rows = set()
+    out: List[tracker.OutRow] = []
+    for e in ents:
+        a, b = e.a, matched.get(id(e))
+        rs = (e.ph.rsid if e.ph else "") or (e.th.rsid if e.th else "") or (b.part.digits if b else "")
+        f = list(flags.get(id(e), [])) + bad.get(id(e), [])
+        if id(e) in need:
+            f.append(f"Short dwell: {a.portion[:4]} needs a {need[id(e)] / 60:g} min dwell at {e.loc} (TPS "
+                     "gives 1)")
+        extra = check.extra_of(e, timetable)
+        main = tracker.OutRow(e.tab, rs, "1", a.through[:4], "X", _start(e.th, b.main.time if b and b.main else ""),
+                              e.th.origin_crs if e.th else (b.main.frm if b and b.main else ""),
+                              e.th.dest_crs if e.th else (b.main.to if b and b.main else ""), e.loc, e.days_text,
+                              "MAIN", b.main.note if b and b.main else "", True, [], style.get(id(e), ""),
+                              id(e) in bad, False, extra)
+        part = tracker.OutRow(e.tab, rs, "2", a.portion[:4], a.through[:4], _start(e.ph, b.part.time if b else ""),
+                              e.ph.origin_crs if e.ph else (b.part.frm if b else ""),
+                              e.ph.dest_crs if e.ph else (b.part.to if b else ""), e.loc, e.days_text, a.kind,
+                              b.part.note if b else "", True, f, style.get(id(e), ""), id(e) in bad, id(e) in need,
+                              extra)
+        if b is not None:
+            used_rows.update({id(b.part), id(b.main)})
+        key = _order(trk, e.loc, rs, a.through_time)
+        main.order, part.order = key + (0,), key + (1,)
+        out += [main, part]
+    for c in changes:
+        if c.kind == "Removed" and c.base is not None:
+            b = c.base
+            for r, kind in ((b.main, "MAIN"), (b.part, b.kind)):
+                if r is None:
+                    continue
+                used_rows.add(id(r))
+                o = _old(r, False, ["Removed: delete in TPS"] if r is b.part else [], "removed")
+                o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if kind == "MAIN" else 1,)
+                out.append(o)
+    for rs in trk.rows.values():                             # rows kept as they were (greyed ones, stray rows)
+        for r in rs:
+            if id(r) in used_rows:
+                continue
+            o = _old(r, r.live, ["Not found in this timetable"] if r.live else [], "")
+            o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if r.kind == "MAIN" else 1,)
+            out.append(o)
+    out.sort(key=lambda o: (check.TABS.index(o.tab) if o.tab in check.TABS else 9, o.order))
+    return out
+
+
+def _start(h, fallback: str) -> str:
+    return clock(h.origin_time, ".") if h is not None else fallback
+
+
+def _order(trk: tracker.Tracker, loc: str, digits: str, at: Optional[int], time: str = "") -> Tuple:
+    """Rows in the tracker's order: by station (the RSID plan's order), then RSID, then time."""
+    stations = list(trk.station_digits)
+    where = stations.index(loc) if loc in stations else len(stations)
+    t = (at // 60) if at is not None else (check._mins(time) or 0)
+    return (where, digits or "9999", t)
+
+
+def _old(r: tracker.Row, live: bool, flags: List[str], style: str) -> tracker.OutRow:
+    return tracker.OutRow(r.tab, r.digits, r.portion.lstrip("0") or r.portion, r.hc, r.partner, r.time, r.frm,
+                          r.to, r.loc, r.days, r.kind, r.note, live, flags, style, False, False, dict(r.extra))
+
+
+def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: List[str], issues: List[str],
+           names: Dict[str, str]):
+    """The lists put at the front of the workbook: (title, header, rows)."""
+    def assoc_cells(c: check.Change):
+        if c.entry is not None:
+            e = c.entry
+            return [e.a.kind, e.loc, e.a.through[:4], e.a.portion[:4], e.days_text, clock(e.a.through_time),
+                    clock(e.a.portion_time)]
+        b = c.base
+        assert b is not None
+        return [b.kind, b.loc, b.through, b.portion, b.part.days, "", ""]
+    todo = {"New": "Create in TPS", "Removed": "Delete in TPS", "Back": "Create in TPS (greyed on the tracker)",
+            "Changed": "Amend in TPS", "Renumbered": "Amend in TPS (new headcodes)", "Timing": "Information only"}
+    ch = [[c.kind, todo[c.kind], c.tab] + assoc_cells(c) + [c.text] for c in changes]
+    rs = [[i.tab, i.kind, i.text] for i in rsid]
+    dw = [[e.tab, e.loc, e.a.portion[:4], e.a.through[:4], e.days_text, clock(e.a.through_time),
+           clock(e.a.portion_time), f"{n / 60:g}"] for e, n in dwells]
+    return [("Changes", ["Change", "In TPS", "Tab", "Kind", "Station", "Through", "Portion", "Days",
+                         "Through time there", "Portion time there", "What"], ch),
+            ("RSID issues", ["Tab", "Issue", "What"], rs),
+            ("Short dwells", ["Tab", "Station", "Portion", "Through", "Days", "Through departs", "Portion departs",
+                              "Dwell needed (min)"], dw),
+            ("Cross-check", ["Attune marks (ATTTT / DETTT) against the joins and splits found"], [[c] for c in cross]),
+            ("Tracker issues", ["Rows of the base tracker that do not fit"], [[i] for i in issues])]
