@@ -78,3 +78,15 @@ def test_warm_up_reads_every_kept_map_and_stops_when_asked(monkeypatch):
     stop = threading.Event()
     stop.set()
     assert engine.warm_up(stop) == 0
+
+
+def test_the_maps_small_notes_are_refused_when_far_too_large(tmp_path, monkeypatch):
+    from rstools import limits
+    from rstools.trackmap import pdfmap
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    os.makedirs(pdfmap.store_dir(), exist_ok=True)
+    with open(pdfmap._trim_path("Book"), "w", encoding="utf-8") as fh:
+        fh.write('{"keep": [1, 2]}' + " " * 500)
+    assert pdfmap.kept_pages("Book") == {1, 2}
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 100})
+    assert pdfmap.kept_pages("Book") is None               # (planted or damaged: not read, every page kept)

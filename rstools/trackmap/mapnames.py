@@ -5,7 +5,6 @@ map page. Both live in the data folder (rstools.branding.settings_dir) and are r
 from __future__ import annotations
 
 import functools
-import json
 import os
 import re
 import threading
@@ -60,9 +59,9 @@ def _default_keys() -> List[str]:
 
 
 def _seen() -> set:
+    from rstools.fsutil import read_json
     try:
-        with open(seen_path(), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = read_json(seen_path())
     except (OSError, ValueError):
         return set()
     rows = data.get("rows") if isinstance(data, dict) else None
@@ -237,11 +236,9 @@ def _read_hand() -> List[dict]:
         return got[1]                                # type: ignore[return-value]
     rows: List[dict] = []
     if stamp:
-        from rstools import limits
+        from rstools.fsutil import read_json
         try:
-            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "track map matches")
-            with open(path, encoding="utf-8") as fh:
-                data = json.load(fh)
+            data = read_json(path, what="track map matches")
             got = data.get("matches") if isinstance(data, dict) else None
             rows = [r for r in got if isinstance(r, dict)] if isinstance(got, list) else []
         except (OSError, ValueError):

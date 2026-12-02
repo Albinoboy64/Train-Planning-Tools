@@ -3,7 +3,6 @@ day (from an Attune XML), which drawn track each platform or road is, and the ca
 for the picture at a time (`View.at`) and draws it."""
 from __future__ import annotations
 
-import json
 import os
 import re
 import threading
@@ -681,10 +680,10 @@ def _pdf_stamp(src: str) -> List[float]:
 
 
 def _failed() -> dict:
+    from rstools.fsutil import read_json
     from .pdfmap import store_dir
     try:
-        with open(os.path.join(store_dir(), FAILED_FILE), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = read_json(os.path.join(store_dir(), FAILED_FILE))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}

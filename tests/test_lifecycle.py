@@ -27,6 +27,18 @@ def _bad_value():
     raise ValueError("not a Section 4 book")
 
 
+def _priority() -> int:
+    """The helper's own priority class (Windows) or niceness."""
+    import sys
+    if sys.platform == "win32":
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.GetPriorityClass.argtypes = (ctypes.c_void_p,)
+        return k32.GetPriorityClass(k32.GetCurrentProcess())
+    return os.nice(0)
+
+
 def _helpers_alive() -> list:
     import multiprocessing
     return [p for p in multiprocessing.active_children() if p.is_alive()]
@@ -96,6 +108,28 @@ def test_stop_now_waits_for_a_helper_being_started():
     pool._shutdown_lock.release()
     stopper.join(10)
     assert not stopper.is_alive() and helper.ended
+
+
+def test_helpers_share_out_calls_keep_their_order_and_run_below_normal_priority():
+    import sys
+    finished = []
+    with isolate.helper("book.pdf", workers=3) as call:
+        got = call.all(_sleep, [(0.3,), (0.0,), (0.1,)], lambda i, r: finished.append(i))
+        assert got == [0.3, 0.0, 0.1] and sorted(finished) == [0, 1, 2]
+        assert call(_priority) == (0x4000 if sys.platform == "win32" else 5)
+        with pytest.raises(ValueError, match="Section 4"):
+            call.all(_bad_value, [()])
+    assert not _helpers_alive()
+
+
+def test_books_read_at_once_share_the_helpers_never_more_than_allowed(monkeypatch):
+    import threading as th
+    from rstools.trackmap import pdfmap
+    monkeypatch.setattr(pdfmap, "_READERS", th.BoundedSemaphore(3))
+    first = pdfmap._readers(4)
+    assert first == 4 and pdfmap._readers(4) == 1           # (one always, so a second book still reads)
+    pdfmap._readers_done(first)
+    assert pdfmap._readers(2) == 2
 
 
 def test_isolate_run_stopped_before_submit_is_reader_crashed(monkeypatch):

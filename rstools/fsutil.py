@@ -309,6 +309,15 @@ def write_json(path: str, data) -> bool:
         return False
 
 
+def read_json(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "settings file"):
+    """A small JSON file the app keeps in its data folder, refused (OSError) when over the size limit `limit` so a
+    damaged or planted file cannot hang the app; ValueError when it is not JSON."""
+    from rstools import limits
+    limits.check_size(path, limit, what)
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def plain_text(ws):
     """Store every formula-looking value on a sheet the app generated as text. openpyxl turns any string
     starting with '=' into a live formula, so text copied from an input file (a destination, a note, a

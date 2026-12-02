@@ -1729,24 +1729,51 @@ def _read_range(pdf_path: str, start: int, stop: int) -> Tuple[int, List[dict]]:
         pdf.close()
 
 
+READERS_MAX = 4        # helper processes reading books at once, at most (and never more than half the cores)
+_READERS = threading.BoundedSemaphore(max(1, min(READERS_MAX, (os.cpu_count() or 2) // 2)))
+
+
+def _readers(want: int) -> int:
+    """How many helper processes a book may be read with: up to `want`, less those other books being read hold
+    (one always). Each one taken is given back with _readers_done."""
+    got = 1
+    while got < want and _READERS.acquire(blocking=False):
+        got += 1
+    return got
+
+
+def _readers_done(got: int) -> None:
+    for _ in range(got - 1):
+        _READERS.release()
+
+
 def _read_book(pdf_path: str, progress: Callable[[float], None]) -> List[dict]:
-    """Every page's layout, read in one helper process a few pages at a time, with progress(fraction done)."""
+    """Every page's layout, read a few pages at a time in helper processes (several at once, below normal priority,
+    so a long book is read on the cores the PC can spare), with progress(fraction done). The pages are put back in
+    order, so the book reads the same however many helped."""
     from rstools.isolate import helper
     pages: List[dict] = []
-    with helper(os.path.basename(pdf_path)) as call:
-        count, part = call(_read_range, pdf_path, 0, PAGE_CHUNK)
-        pages += part
-        progress(min(1.0, len(pages) / max(count, 1)))
-        while len(pages) < count:
-            _n, part = call(_read_range, pdf_path, len(pages), len(pages) + PAGE_CHUNK)
-            if not part:
-                break
-            pages += part
-            progress(len(pages) / count)
-        pages, family = _book_rules(pages, lambda again, rules: call(_read_pages, pdf_path, again, False, rules),
-                                    pdf_path)
-        allow = book_rules(family, pdf_path)
-        return _family(_thin_style(pages, lambda again: call(_read_pages, pdf_path, again, True, allow)), family)
+    workers = _readers(READERS_MAX)
+    try:
+        with helper(os.path.basename(pdf_path), workers) as call:
+            count, pages = call(_read_range, pdf_path, 0, PAGE_CHUNK)
+            progress(min(1.0, len(pages) / max(count, 1)))
+            read = [len(pages)]
+
+            def done(_i, got):
+                read[0] += len(got[1])
+                progress(min(1.0, read[0] / max(count, 1)))
+            rest = call.all(_read_range, [(pdf_path, s, s + PAGE_CHUNK) for s in range(len(pages), count, PAGE_CHUNK)],
+                            done)
+            for _n, part in rest:
+                pages += part
+            pages, family = _book_rules(pages, lambda again, rules: call(_read_pages, pdf_path, again, False, rules),
+                                        pdf_path)
+            allow = book_rules(family, pdf_path)
+            return _family(_thin_style(pages, lambda again: call(_read_pages, pdf_path, again, True, allow)),
+                           family)
+    finally:
+        _readers_done(workers)
 
 
 # --------------------------------------------------------------------------- the map kept in the data folder
@@ -1819,9 +1846,9 @@ TRIM_NOTE = ".trim.json"                 # beside a trimmed map: the page indexe
 
 def kept_pages(name: str) -> Optional[set]:
     """The page indexes a trimmed map keeps (None: not trimmed, every page kept)."""
+    from rstools.fsutil import read_json
     try:
-        with open(_trim_path(name), encoding="utf-8") as fh:
-            got = json.load(fh)
+        got = read_json(_trim_path(name))
         keep = got.get("keep") if isinstance(got, dict) else None
         return {int(i) for i in keep} if isinstance(keep, list) else None
     except (OSError, ValueError, TypeError):
@@ -1897,9 +1924,9 @@ def map_source(name: str) -> Tuple[int, str]:
     """(how the kept map was read: FORMAT then, the PDF it was read from - '' when not known). Read from the small
     note kept beside the map, so the map itself is only read when the note is missing or older than the map."""
     path = os.path.join(store_dir(), name + ".json.gz")
+    from rstools.fsutil import read_json
     try:
-        with open(_info_path(path), encoding="utf-8") as fh:
-            note = json.load(fh)
+        note = read_json(_info_path(path))
         if (isinstance(note, dict) and note.get("stamp") == _stamp(path) and isinstance(note.get("format"), int)
                 and isinstance(note.get("path"), str)):
             return note["format"], note["path"]
