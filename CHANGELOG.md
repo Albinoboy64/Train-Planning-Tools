@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.58** - Track map: each page once, the last strays gone, Welwyn's sidings found
+* **Track map view - each page once**: the books repeat many pages (the East Midlands and LNE books draw most pages a second time with their track circuits numbered, the Kent and Sussex books share 16 pages, Sussex and Wessex 5): the Page box now lists one copy of each - the one showing most of the place, else the one whose lines read best joined and least cluttered. Trim maps... drops the same copies.
+* **Track map view - the last strays**: bridge marks, level and footpath crossings and other railways passing overhead (Wessex), the brackets at a page's side the lines leave at, Norwood's carriage washer, and the arrows from RRV boxes with three lines of text are no longer drawn as track.
+* **Track map view - Welwyn Garden City**: the carriage sidings' road S1 is road 2901, the first of the nine Welwyn EMU Sidings (Week 37: 372 of 381 roads found). Kept maps are read again.
+
 **3.42.57** - Track map: cleaner maps and more trains on the drawn track
 * **Track map view - only track drawn**: things drawn in a track's colour that are not track are no longer drawn or used for routes: control-area boundaries, fences and shed outlines turning square (Sussex 91, Wessex 7, Kent 6 & 27...), the strip books' mileage rules, the circles round connector letters, bridge marks and viaduct sides across the lines, signal lamps, boxes of notes and phone numbers drawn as platforms, the arrows from RRV boxes to their lines, and the roads, rivers and coasts of the LNE book's map of its pages.
 * **Track map view - platforms on the strip books**: the LNE and East Midlands books' red platform blocks are drawn as platforms.

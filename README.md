@@ -204,6 +204,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.68** - Quicker releases
+* **Builds**: the exe is now built and smoke-tested while the checks and tests run, instead of after them; it is still released, and merged into `main`, only once every check and test has passed. A release now takes about 7 minutes from push to download.
+* **Track map view - fix**: a view joining two pages could, rarely, show another pair's joined page after the maps were read again (it recognised its pages by where they were in memory, which a new page can reuse).
+
 **3.42.67** - Your own track map corrections; the licence notices beside the exe
 * **Track map view - your own corrections**: a `map_fixes.csv` in the app's data folder adds your own corrections to the track diagram books (a line drawn short, a join the drawing leaves out, a stray line to remove) to the built-in list, and they are used as soon as the file is saved, without waiting for a release. The columns are described in the user guide.
 * **Release zip**: the third-party licence notices (as shown in *Help > About*) are now also a file, `THIRD_PARTY_NOTICES.txt`, beside the exe.
@@ -244,11 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - the WCML book**: its plain lines, drawn as thin black bands, are read, so most of Euston and Willesden's West London lines are now drawn, and Mitre Bridge Jn - Willesden No7 follows the track (the VPT's legs with no way along the drawn track: 57 -> 19, each left a train turning back at one station). Kept maps are read again.
 * **Track map view - smoother and clearer**: the trains' bars are drawn smoothly once the map is still; lines the book draws dashed or dotted are drawn dashed; zoomed well out, the smaller names are left out until you zoom in.
 * **For developers**: one synthetic book in each drawing style is read end to end by the tests, so a change for one book cannot quietly change another's.
-
-**3.42.58** - Track map: each page once, the last strays gone, Welwyn's sidings found
-* **Track map view - each page once**: the books repeat many pages (the East Midlands and LNE books draw most pages a second time with their track circuits numbered, the Kent and Sussex books share 16 pages, Sussex and Wessex 5): the Page box now lists one copy of each - the one showing most of the place, else the one whose lines read best joined and least cluttered. Trim maps... drops the same copies.
-* **Track map view - the last strays**: bridge marks, level and footpath crossings and other railways passing overhead (Wessex), the brackets at a page's side the lines leave at, Norwood's carriage washer, and the arrows from RRV boxes with three lines of text are no longer drawn as track.
-* **Track map view - Welwyn Garden City**: the carriage sidings' road S1 is road 2901, the first of the nine Welwyn EMU Sidings (Week 37: 372 of 381 roads found). Kept maps are read again.
 
 ## Command line (optional)
 
