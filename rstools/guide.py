@@ -950,9 +950,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Associations and RSIDs', [
             ('• What it checks: the en-route passenger attaches and detaches TPS keeps as associations (JJ / '
              'VV) - one train joining another that carries on, or one half leaving a train that runs on (as at'
-             ' Haywards Heath, Horsham, Purley, Redhill or Eastbourne). Two trains that end or start together '
-             'and empty stock are left out. Task: Associations > Check associations and RSIDs against the '
-             'tracker.'),
+             ' Haywards Heath, Horsham, Purley or Redhill). Left out: two trains that end or start together, '
+             'empty stock, and return workings - a portion that leaves back along the line the joined train came'
+             ' in on, or came in along the line it leaves on (the stock turning back, as at Eastbourne; the '
+             'first two timing points either side are compared). Task: Associations > Check associations and '
+             'RSIDs against the tracker.'),
             ("• Inputs: the associations tracker (the base: its SX, SO and Sun tabs and the SN RSID Plan, or "
              "the last run's output), and the new timetable's Attune XML (with its unit diagrams) and VPT "
              'export of the same plan. A VPT of another timetable is refused.'),

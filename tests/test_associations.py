@@ -375,3 +375,16 @@ def test_a_removed_association_is_greyed_for_one_timetable_only(tmp_path):
     assert "1D01" in headcodes(first.path)
     second = engine.run(first.path, x, v, str(tmp_path / "out"))
     assert second.changes == [] and "1D01" not in headcodes(second.path) and "1C01" not in headcodes(second.path)
+
+
+def test_a_return_working_is_not_an_association(tmp_path):
+    """1B02 is formed of the stock left at JUNCTN and runs back to LONDON, the way 1A02 came in: no association."""
+    from rstools.associations.find import find
+    x = str(tmp_path / "plan.xml")
+    trains = [train("1A02XX", [leg("LONDON", "12:00:00", "JUNCTN", "12:35:00"), leg("JUNCTN", "12:40:00", "ORIGIN",
+                                                                                    "13:00:00")]),
+              train("1B02XX", [leg("JUNCTN", "13:05:00", "LONDON", "13:40:00")])]
+    d2 = diagram("2", [move("1A02XX", "LONDON", "12:00:00", "JUNCTN", "12:35:00", ["1", "2"]),
+                       move("1B02XX", "JUNCTN", "13:05:00", "LONDON", "13:40:00")])
+    write_xml(x, trains, [d2])
+    assert find(x).assocs == []

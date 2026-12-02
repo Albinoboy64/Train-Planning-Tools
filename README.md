@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.76** - Associations: return workings left out
+* **Associations and RSIDs check**: a return working is no longer taken for an association. That is a portion leaving back along the line the joined train came in on, or coming in along the line it leaves on (the stock turning back, as at Eastbourne). Only the six Eastbourne cases were affected; the tracker's own associations are unchanged.
+
 **3.42.75** - Associations: unit order no longer reported
 * **Associations and RSIDs check**: a change in the order of the units on a joined train (front and rear swapped) is no longer listed. Unit diagrams, unit types and unit order are not compared, as none of them changes the association. Which train carries on is still checked.
 
@@ -236,10 +239,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.67** - Your own track map corrections; the licence notices beside the exe
 * **Track map view - your own corrections**: a `map_fixes.csv` in the app's data folder adds your own corrections to the track diagram books (a line drawn short, a join the drawing leaves out, a stray line to remove) to the built-in list, and they are used as soon as the file is saved, without waiting for a release. The columns are described in the user guide.
 * **Release zip**: the third-party licence notices (as shown in *Help > About*) are now also a file, `THIRD_PARTY_NOTICES.txt`, beside the exe.
-
-**3.42.66** - One folder for the app and everything it keeps
-* **Imported files**: every file dropped on the app or chosen with a Browse button is also copied, in the background, into *Imported files* in the app's data folder. The app reads the original while it is there and the copy once it has been moved or deleted, so remembered files and track maps (which are read again from their PDF after an update) keep working. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. Delete the folder, or anything in it, whenever you like.
-* **Release zip**: `TrainPlanningTools-portable.zip` now holds one folder, *Train Planning Tools*, with the exe in it, so the app and everything it keeps (its `TrainPlanningTools-data` folder) are in one place. The exe is still on the release page on its own, and *Help > Check for updates* works as before.
 
 ## Command line (optional)
 

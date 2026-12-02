@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.66** - One folder for the app and everything it keeps
+* **Imported files**: every file dropped on the app or chosen with a Browse button is also copied, in the background, into *Imported files* in the app's data folder. The app reads the original while it is there and the copy once it has been moved or deleted, so remembered files and track maps (which are read again from their PDF after an update) keep working. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. Delete the folder, or anything in it, whenever you like.
+* **Release zip**: `TrainPlanningTools-portable.zip` now holds one folder, *Train Planning Tools*, with the exe in it, so the app and everything it keeps (its `TrainPlanningTools-data` folder) are in one place. The exe is still on the release page on its own, and *Help > Check for updates* works as before.
+
 **3.42.65** - User guide: siding lengths from the berthing chart
 * **User guide**: the track map section now says a siding's length comes from the TPR, else the built-in berthing chart's capacity (tied to the XML by the berth list), else its name on the map.
 

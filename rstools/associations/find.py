@@ -7,8 +7,11 @@
   there. The one that runs on is the through train, the one that starts the portion.
 
 Two trains that both end at a station and form a new one there, portions that start or finish together, and empty
-stock are not associations. Only the LTP plan is read (L, and Attune's drafts). The diagrams' ATTTT / DETTT marks
-are kept as a cross-check: a join or split with no mark near it, and a mark with no join or split near it.
+stock are not associations, nor is a return working: a portion that leaves back along the line the joined train
+came in on (a detach), or came in along the line the joined train leaves on (an attach), as at Eastbourne, where
+the stock simply turns back (RETURN_POINTS timing points compared). Only the LTP plan is read (L, and Attune's
+drafts). The diagrams' ATTTT / DETTT marks are kept as a cross-check: a join or split with no mark near it, and a
+mark with no join or split near it.
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ PASSENGER_CLASSES = frozenset("129")        # headcode classes of passenger trai
 LTP = frozenset({"L", "D", ""})             # plan types read: LTP and Attune's drafts of it
 MARKS = {"ATT": "ATTTT", "DET": "DETTT"}    # the diagram activity that marks each in Attune
 MARK_WINDOW = 30 * 60                       # a mark this near a join or split (seconds) is its mark
+RETURN_POINTS = 2                           # timing points either side compared to find a return working
 
 
 class AssociationsError(Exception):
@@ -48,6 +52,7 @@ class TrainTimes:
     arr: Dict[str, int] = field(default_factory=dict)
     dep: Dict[str, int] = field(default_factory=dict)
     plat: Dict[str, str] = field(default_factory=dict)
+    calls: List[str] = field(default_factory=list)      # every timing point, in order
 
     @property
     def start(self) -> Optional[int]:
@@ -65,6 +70,7 @@ def _train_times(raw: RawTrain) -> Optional[TrainTimes]:
     for leg in raw.legs:
         flat += [secs(leg.get("dep")), secs(leg.get("arr"))]
     times = unroll(flat)
+    t.calls = [leg.get("origin", "").strip() for leg in raw.legs] + [t.dest]
     for i, leg in enumerate(raw.legs):
         o, d = leg.get("origin", "").strip(), leg.get("dest", "").strip()
         dep, arr = times[2 * i], times[2 * i + 1]
@@ -112,6 +118,20 @@ class Found:
     dates: Tuple[str, str]
     names: Dict[str, str]
     trains: Dict[str, List[TrainTimes]]
+
+
+def return_working(kind: str, here: str, through: TrainTimes, portion: TrainTimes) -> bool:
+    """A detach whose portion leaves back along the line the through train came in on, or an attach whose portion
+    came in along the line the through train leaves on: the stock turning back, not an onward train."""
+    if here not in through.calls or here not in portion.calls:
+        return False
+    t, p = through.calls.index(here), portion.calls.index(here)
+    if kind == "DET":
+        back, other = through.calls[:t][::-1], portion.calls[p + 1:]
+    else:
+        back, other = through.calls[t + 1:], portion.calls[:p][::-1]
+    n = min(RETURN_POINTS, len(back), len(other))
+    return n > 0 and back[:n] == other[:n]
 
 
 def _diagram_times(raw: RawDiagram):
@@ -198,6 +218,8 @@ def find(path: str, log=lambda _m: None) -> Found:
             elif ta.dest != here and tb.origin == here:
                 kind, through, portion, t_at, p_at = "DET", ta, tb, a_arr, b_dep
             else:
+                continue
+            if return_working(kind, here, through, portion):
                 continue
             t_time = through.dep.get(here)
             p_time = portion.arr.get(here) if kind == "ATT" else portion.dep.get(here)
