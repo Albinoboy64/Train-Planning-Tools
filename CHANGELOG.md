@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.71** - Track map: Real time in step while a map loads; no flicker each second
+* **Track map view - Real time**: the time now keeps moving while the map is still finding a train or reading a page, so a map opened from the route pane in Real time is in step with it instead of a few seconds behind.
+* **Track map view - smooth bars in Real time**: when no train is on its way, the trains' bars are drawn smoothly straight away each second, instead of plainly and then smoothly a quarter of a second later (a flicker every second).
+* **Tidier code**: four track map helpers nothing in the app used were removed, and a test now checks every style rule the reader counts is one of its named rules. The real-book check found no change.
+
 **3.42.70** - Track map: trains glide while playing
 * **Track map view - smooth movement**: trains on their way are drawn where they are to the part second, so they glide instead of jumping. In Real time the map now draws about 30 pictures a second while trains are moving on the page (it moved them once a second), and once a second when none are; at the faster speeds it draws a steady 60 a second (it was about 35, each moving trains on by one or two whole seconds).
 

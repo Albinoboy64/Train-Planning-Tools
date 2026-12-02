@@ -136,8 +136,9 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
                               extra)
         if b is not None:
             used_rows.update({id(b.part), id(b.main)})
-            main.time_was = _was(b.main.time if b.main else "", main.time)
-            part.time_was = _was(b.part.time, part.time)
+            through_row, portion_row = check.start_rows(e, b)
+            main.time_was = _was(through_row.time if through_row else "", main.time)
+            part.time_was = _was(portion_row.time if portion_row else "", part.time)
         main.was_check, part.was_check = was(b.main if b else None), was(b.part if b else None)
         key = _order(trk, e.loc, rs, a.through_time)
         main.order, part.order = key + (0,), key + (1,)

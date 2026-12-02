@@ -492,3 +492,49 @@ def test_a_new_start_time_is_highlighted_with_the_old_one_beside_it(tmp_path):
     assert ws.cell(att, 9).value == "06.50" and ws.cell(att, 9).fill.fgColor.rgb == FILLS["time"]
     assert ws.cell(att, 16).value.startswith("Time was 06.48")
     assert ws.cell(main, 9).fill.fgColor.rgb != FILLS["time"] and not ws.cell(main, 16).value
+
+
+def test_trains_that_swap_roles_are_not_reported_retimed(tmp_path):
+    """The base has 1B01 carrying on and 1A01 joining it; the timetable has them the other way round. That is a
+    change, but each train starts when it did, so nothing is retimed."""
+    from openpyxl import load_workbook
+    from rstools.associations import engine
+    rows = [("1301", "1", "1B01", "X", "06.50", "BRA", "JUN", "JUN", "MO", "MAIN"),
+            ("1301", "2", "1A01", "1B01", "07.00", "ORI", "VIC", "JUN", "MO", "ATT")] + WORLD_ROWS[2:]
+    base, x, v = files(tmp_path, rows)
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [c.kind for c in r.changes] == ["Changed"] and "other way round" in r.changes[0].text
+    assert not any("Time was" in (t or "") for t in _column(r.path, "SX", 16))
+    ws = load_workbook(r.path)["SX"]
+    assert all(ws.cell(n, 9).font.b is not True for n in range(2, ws.max_row + 1))
+
+
+def test_an_association_s_two_trains_with_blank_portions_are_not_a_duplicate(tmp_path):
+    from rstools.associations import engine
+    base, x, v = files(tmp_path, rsids={"1A01XX": ("1301", ""), "1B01XX": ("1301", "")})
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    kinds = [i.kind for i in r.rsid]
+    assert "Duplicate" not in kinds and kinds.count("Portion") == 2
+
+
+def test_each_tab_opens_at_its_top_with_the_header_frozen(tmp_path):
+    """The base's own view (its first row shown, its selection) can be below the rows written now: LibreOffice
+    then opened the frozen pane there. Each tab opens at A2 under a frozen header, and only the first tab is
+    selected."""
+    from openpyxl import load_workbook
+    from openpyxl.worksheet.views import Selection
+    from rstools.associations import engine
+    base, x, v = files(tmp_path)
+    wb = load_workbook(base)
+    for ws in wb.worksheets:
+        ws.sheet_view.topLeftCell = "A75"
+        ws.sheet_view.selection = [Selection(activeCell="G442", sqref="G442:G443")]
+    wb["SN RSID Plan"].sheet_view.tabSelected = True
+    wb.save(base)
+    out = load_workbook(engine.run(base, x, v, str(tmp_path / "out")).path)
+    for ws in out.worksheets:
+        assert bool(ws.sheet_view.tabSelected) == (ws is out.worksheets[0]), ws.title
+        if ws.title == "SN RSID Plan":
+            continue
+        assert ws.sheet_view.topLeftCell is None and ws.freeze_panes == "A2", ws.title
+        assert [s.activeCell for s in ws.sheet_view.selection] == ["A2"], ws.title

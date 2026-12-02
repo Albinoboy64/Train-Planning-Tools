@@ -972,7 +972,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'RSID, the through train portion 1 and the joining or leaving train portion 2, both trains the '
              'same RSID, numbered by the SN RSID Plan (first digit 1 / 2 SX up / down, 3 / 4 SO, 5 / 6 '
              "Sunday; second digit the station's). Also listed: the tracker's digits differing from the VPT "
-             '(column A), two trains with one RSID and portion on a day, and RSIDs left on trains with no '
+             "(column A), two trains with one RSID and portion on a day (not an association's own two trains, "
+             'whose wrong portions are listed instead), and RSIDs left on trains with no '
              'attach or detach.'),
             ("• Short dwells (splits): TPS needs the portion's starting dwell to reach back to the through "
              "train's departure; Attune and TPS give one minute. A split that needs more is listed with the "

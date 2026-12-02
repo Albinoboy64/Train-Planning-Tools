@@ -235,9 +235,20 @@ def _changed(e: Entry, pool: List[BaseAssoc]) -> Tuple[str, Optional[BaseAssoc]]
     return "", None
 
 
+def swapped(e: Entry, b: BaseAssoc) -> bool:
+    """The base has the same two trains the other way round (its through train is now the portion)."""
+    return (b.through, b.portion) == (e.a.portion[:4], e.a.through[:4]) and b.through != b.portion
+
+
+def start_rows(e: Entry, b: BaseAssoc):
+    """The base rows holding the start times of (this through train, this portion): the MAIN row has the base's
+    through train's, the ATT / DET row its portion's, so they cross over when the two swapped roles."""
+    return (b.part, b.main) if swapped(e, b) else (b.main, b.part)
+
+
 def _timing(e: Entry, b: BaseAssoc) -> List[Change]:
-    """Changes that need nothing in TPS: the trains' times, the days within the tab, the date indicator (which
-    does change the association), and the portions' order."""
+    """Changes that need nothing in TPS: the trains' times (each train against its own time on the base), and
+    the days within the tab and the date indicator (which do change the association)."""
     out: List[Change] = []
     if b.part.days and b.part.days not in (e.days_text, e.portion_days_text):
         out.append(Change("Changed", e.tab, f"days {e.days_text}, were {b.part.days}", e, b))
@@ -246,14 +257,13 @@ def _timing(e: Entry, b: BaseAssoc) -> List[Change]:
         out.append(Change("Changed", e.tab, f"date indicator {e.a.date_ind}, was {ind} (a retiming across "
                                             "midnight)", e, b))
     moved = []
-    if b.main and b.main.time and _origin_time(e.th) and not _near(b.main.time, _origin_time(e.th), 0):
-        moved.append(f"{e.a.through[:4]} starts {_origin_time(e.th)}, was {b.main.time}")
-    if b.part.time and _origin_time(e.ph) and not _near(b.part.time, _origin_time(e.ph), 0):
-        moved.append(f"{e.a.portion[:4]} starts {_origin_time(e.ph)}, was {b.part.time}")
+    for hc, h, row in zip((e.a.through[:4], e.a.portion[:4]), (e.th, e.ph), start_rows(e, b)):
+        if row is not None and row.time and _origin_time(h) and not _near(row.time, _origin_time(h), 0):
+            moved.append(f"{hc} starts {_origin_time(h)}, was {row.time}")
     for name, now in (("Through time there", clock(e.a.through_time, ".")),
                       ("Portion time there", clock(e.a.portion_time, "."))):
         was = b.part.extra.get(name, "")
-        if was and was != now:
+        if was and was != now and not swapped(e, b):     # swapped: the roles' times are not alike (Changed says so)
             moved.append(f"{name.lower().replace(' there', '')} at {e.loc} {now}, was {was}")
     if moved:
         out.append(Change("Timing", e.tab, "; ".join(moved), e, b))
@@ -269,12 +279,8 @@ class Issue:
     entry: Optional[Entry] = None
 
 
-def _direction(e: Entry, base: Optional[BaseAssoc]) -> Optional[int]:
-    """0 up, 1 down: from the base row's first digit, else the through train towards or away from London."""
-    if base is not None and base.part.digits[:1]:
-        pair = FIRST_DIGIT[e.plan_tab]
-        if base.part.digits[0] in pair:
-            return pair.index(base.part.digits[0])
+def _direction(e: Entry) -> Optional[int]:
+    """0 up, 1 down: the through train towards or away from London (the tracker's own digit can be wrong)."""
     h = e.th
     if h is None:
         return None
@@ -289,6 +295,7 @@ def rsid_issues(found: List[Entry], hdrs: Dict[str, List[Header]], matched: Dict
                 digits: Dict[str, str]) -> List[Issue]:
     out: List[Issue] = []
     on_days: Dict[str, set] = {}                            # each train's days with an association
+    pairs = {frozenset((e.a.through, e.a.portion)) for e in found}
     for e in found:
         shift = {"N": 1, "P": -1}.get(e.a.date_ind, 0)
         on_days.setdefault(e.a.through, set()).update(e.days)
@@ -305,6 +312,8 @@ def rsid_issues(found: List[Entry], hdrs: Dict[str, List[Header]], matched: Dict
         dup = set()
         for (rsid, portion, _d), hs in seen.items():
             ids = sorted({h.id for h in hs if _overlap(hs, h)})
+            if len(ids) == 2 and frozenset(ids) in pairs:
+                continue                    # an association's two trains share an RSID: a wrong portion is listed
             if len(ids) > 1 and (rsid, portion, tuple(ids)) not in dup:
                 dup.add((rsid, portion, tuple(ids)))
                 out.append(Issue(tab, "Duplicate", f"RSID {rsid} portion {portion or '-'} is on {', '.join(ids)}"))
@@ -354,7 +363,7 @@ def _entry_rsid(e: Entry, base: Optional[BaseAssoc], digits: Dict[str, str]) -> 
             out.append(Issue(e.tab, "Plan", f"{name}: RSID {rsid} starts {rsid[0]}, but {e.plan_tab} RSIDs start "
                              f"{pair[0]} (up) or {pair[1]} (down)", e))
         else:
-            way = _direction(e, None)
+            way = _direction(e)
             if way is not None and rsid[0] != pair[way]:
                 out.append(Issue(e.tab, "Plan", f"{name}: RSID {rsid} is numbered for {'down' if way == 0 else 'up'} "
                                  f"trains, but {a.through[:4]} runs {'up' if way == 0 else 'down'} "

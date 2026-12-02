@@ -386,9 +386,22 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
             from openpyxl.utils import get_column_letter
             longest = max([len(str(h))] + [len(str(line[c - 1])) for line in body if len(line) >= c])
             ws.column_dimensions[get_column_letter(c)].width = min(90, max(8, longest + 2))
-        ws.freeze_panes = "A2"
+        _top_view(ws)
+    for i, ws in enumerate(wb.worksheets):
+        ws.sheet_view.tabSelected = i == 0       # only the first tab selected (no tabs grouped on opening)
     wb.active = 0
     save_workbook(wb, out, trim="")
+
+
+def _top_view(ws) -> None:
+    """Open the sheet at its top with the header row frozen. The base's own view is dropped: its first row shown
+    or its selection could be below the rows written now, and LibreOffice then opens the frozen pane down there."""
+    from openpyxl.worksheet.views import Selection, SheetView
+    old = ws.sheet_view
+    ws.views.sheetView[0] = SheetView(zoomScale=old.zoomScale, zoomScaleNormal=old.zoomScaleNormal,
+                                      workbookViewId=old.workbookViewId)
+    ws.freeze_panes = "A2"
+    ws.sheet_view.selection = [Selection(pane="bottomLeft", activeCell="A2", sqref="A2")]
 
 
 def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
@@ -409,6 +422,7 @@ def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
         cells = [o.digits[0:1], o.digits[1:2], o.digits[2:3], o.digits[3:4], "0" if o.portion else "",
                  o.portion, o.hc, o.partner, o.time, o.frm, o.to, o.loc, o.days, o.kind, o.note]
         for c, v in enumerate(cells, 1):
+            v = clean_cell(v)                        # text from the VPT, XML or base tracker, made safe
             cell = ws.cell(r, c, int(v) if c <= 6 and v.isdigit() else (v or None))
             if not o.live:
                 cell.font = Font(italic=True, color="FF7F7F7F")
@@ -439,11 +453,11 @@ def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
             cell.alignment = Alignment(wrap_text=False)
         for i, h in enumerate(EXTRA):
             if o.extra.get(h):
-                ws.cell(r, EXTRA_COL + i, o.extra[h])
+                ws.cell(r, EXTRA_COL + i, clean_cell(o.extra[h]))
     for k, w in keep_widths.items():
         if w:
             ws.column_dimensions[k].width = w
     ws.column_dimensions[get_column_letter(CHECK_COL)].width = 60
     first, last = get_column_letter(EXTRA_COL), get_column_letter(EXTRA_COL + len(EXTRA) - 1)
     ws.column_dimensions.group(first, last, hidden=True, outline_level=1)
-    ws.freeze_panes = "A2"
+    _top_view(ws)

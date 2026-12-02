@@ -204,6 +204,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.81** - Associations: opens at the top in LibreOffice; fewer false alarms
+* **Associations and RSIDs check - fix**: the output no longer opens in LibreOffice with its frozen header far below the data. Each tab kept the base tracker's own view (the row it was scrolled to and the cell selected, which could be past the rows written now). Every tab now opens at its top with the header row frozen, and only the first tab is selected.
+* **Fewer false alarms**: when the two trains of an association swap roles (as at Redhill in Dec 26), each train's start time is compared with its own old time instead of the other train's, so they are no longer reported as retimed. The two trains of one association sharing an RSID with blank portions are no longer also reported as a duplicate RSID (the blank portions are still listed).
+* **Safer output**: every cell written from the VPT or XML has the characters an Excel file cannot hold taken out.
+
 **3.42.80** - Associations: one Removed tab
 * **Associations and RSIDs check**: the removed associations of all three days are now kept on one *Removed* tab instead of *SX removed*, *SO removed* and *Sun removed*. Each row remembers its day tab (in a hidden column), so it returns to the right tab if it comes back. A base made by 3.42.78 or 3.42.79 is read as before and its three tabs are combined.
 
@@ -235,11 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.72** - Builds on Python 3.14.10 with Tcl/Tk 9
 * **The app is built with Python 3.14.10** (was 3.14.6), which comes with Tcl/Tk 9.0.4 (was 8.6.15); drag and drop uses tkdnd 2.10.3. Tk 9 reads its own library from inside its DLL instead of loose files, which should end the occasional test window that could not start (TEST-49, about one window a build). The exe was built and its window opened on Tk 9 before release.
 * **Tidier repository**: 13 old working branches, all already in `main`, were deleted on GitHub.
-
-**3.42.71** - Track map: Real time in step while a map loads; no flicker each second
-* **Track map view - Real time**: the time now keeps moving while the map is still finding a train or reading a page, so a map opened from the route pane in Real time is in step with it instead of a few seconds behind.
-* **Track map view - smooth bars in Real time**: when no train is on its way, the trains' bars are drawn smoothly straight away each second, instead of plainly and then smoothly a quarter of a second later (a flicker every second).
-* **Tidier code**: four track map helpers nothing in the app used were removed, and a test now checks every style rule the reader counts is one of its named rules. The real-book check found no change.
 
 ## Command line (optional)
 
