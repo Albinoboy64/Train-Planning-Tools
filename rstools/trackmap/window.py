@@ -121,6 +121,19 @@ def _short_book(book: str) -> str:
     return short or book
 
 
+class _StatusLine(ttk.Label):
+    """The line under the toolbar: shown only while it has something to say, so no empty row sits there."""
+
+    def configure(self, cnf=None, **kw):
+        out = super().configure(cnf, **kw)
+        text = kw.get("text", cnf.get("text") if isinstance(cnf, dict) else None)
+        if text is not None and self.winfo_manager() in ("grid", ""):
+            (self.grid if text else self.grid_remove)()
+        return out
+
+    config = configure
+
+
 class TrackMapWindow(tk.Toplevel):
     def __init__(self, app):
         self._jobs: set = set()                      # the window's after() jobs still to run (cancelled on close)
@@ -311,10 +324,11 @@ class TrackMapWindow(tk.Toplevel):
                               "a stop (their files have no unit diagrams), in a colour each with Operator colours "
                               "ticked. Show > Other operators hides or shows them.")
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
-        self.lib.pack(side="left", padx=4)
+        self.lib.pack(side="left", padx=(8, 0))
         top.columnconfigure(3, weight=1)
-        self.status = ttk.Label(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
+        self.status = _StatusLine(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
         self.status.grid(row=3, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        self.status.grid_remove()                      # (shown while it has something to say)
         self.regen.label = self.status
         self.old_note = ttk.Label(top, text="", foreground=OVER, wraplength=1200, justify="left")
         self.old_note.grid(row=4, column=0, columnspan=8, sticky="w", pady=(2, 0))
@@ -386,13 +400,16 @@ class TrackMapWindow(tk.Toplevel):
             self.show_vars[key] = var
             ttk.Checkbutton(row, text=text, variable=var, command=self._shown_changed).pack(side="left", padx=4)
         from .operators import COLOURS, ORDER
-        self.legend = ttk.Frame(row)                 # the operators' colours, while they are shown
+        from rstools.theme import px
+        # the operators' colours, while they are shown: at the right of the Follow row, which has the room
+        self.legend = ttk.Frame(fol)
         for op in ORDER:
-            tk.Frame(self.legend, background=COLOURS[op], width=12, height=12).pack(side="left", padx=(8, 2))
+            tk.Frame(self.legend, background=COLOURS[op], width=px(self, 12),
+                     height=px(self, 12)).pack(side="left", padx=(px(self, 12), px(self, 4)))
             ttk.Label(self.legend, text=op, style="Small.TLabel").pack(side="left")
         self.other_legend = ttk.Frame(self.legend)  # the other operators loaded, while shown
         if self.show_vars["operators"].get():
-            self.legend.pack(side="left", padx=(6, 0))
+            self.legend.pack(side="right")
 
         body = ttk.Panedwindow(self, orient="horizontal")
         body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
@@ -403,13 +420,14 @@ class TrackMapWindow(tk.Toplevel):
         self.side_head = ttk.Label(side, text="Trains", style="Bold.TLabel")
         self.side_head.pack(anchor="w")
         self.info = tk.Text(side, height=30, width=44, wrap="word", relief="flat", padx=6, pady=4, cursor="arrow",
-                            font=("Segoe UI", 9), spacing1=1, spacing3=1)
+                            font="TkDefaultFont", spacing1=1, spacing3=1)    # (follows the text size)
         self.info.pack(fill="both", expand=True)
-        self.info.tag_configure("head", font=self.bold)
-        self.info.tag_configure("warn", foreground=OVER)
-        self.info.tag_configure("picked", background="#FFE8C2")
-        self.info.tag_configure("note", foreground="#777777")
+        self.info.tag_configure("head", font="AppBold")
         self.info.tag_configure("ghostline", foreground=GHOST_LINE)
+        from rstools import theme
+        self.info._after_theme = self._colour_info           # type: ignore[attr-defined]  # (theme._recolour)
+        theme.style_text(self.info, theme.CURRENT or theme.PALETTES["light"])
+        self._colour_info(theme.CURRENT or theme.PALETTES["light"])
         self.canvas.bind("<Configure>", lambda _e: debounce(self, "fit", 50, lambda: self._fit(keep=True)))  # once
                                                                      # a resize has stopped, not for every step of it
         self.canvas.bind("<MouseWheel>", self._wheel)
@@ -1117,14 +1135,21 @@ class TrackMapWindow(tk.Toplevel):
             self._picked = self._pick_key = None
             self._draw_units()
 
+    def _colour_info(self, p: dict):
+        """The Trains panel's own colours in the theme: a length over the limit red, the picked train shaded."""
+        self.info.tag_configure("warn", foreground=OVER if p.get("name") == "light" else p["error"])
+        self.info.tag_configure("picked", background=p["select"], foreground=p.get("select_fg", p["fg"]))
+        self.info.tag_configure("note", foreground=p["muted"])
+
     # ------------------------------------------------------------------ drawing
     def _draw_empty(self, text: str):
         c = self.canvas
         c.delete("all")
         if self.view is None:
             w, h = max(c.winfo_width(), 300), max(c.winfo_height(), 200)
-            c.create_text(w / 2, h / 2, text=text, width=min(560, w - 40), fill="#666666",
-                          font=("Segoe UI", 12), justify="center")
+            from rstools.theme import px
+            c.create_text(w / 2, h / 2, text=text, width=min(px(self, 560), w - 40), fill="#666666",
+                          font="AppLarge", justify="center")             # (follows the text size)
 
     def _draw(self):
         c = self.canvas
@@ -1539,7 +1564,7 @@ class TrackMapWindow(tk.Toplevel):
         if opts is not None:
             opts.trackmap_show = self._show_flags()
         if self.show_vars["operators"].get():
-            self.legend.pack(side="left", padx=(6, 0))
+            self.legend.pack(side="right")
         else:
             self.legend.pack_forget()
         if self.show_vars["alltext"].get() != self._alltext:
@@ -1956,8 +1981,10 @@ class TrackMapWindow(tk.Toplevel):
         self._all_routes = self._routes + self._other_routes
         for w in self.other_legend.winfo_children():
             w.destroy()
+        from rstools.theme import px
         for op, col in self._other_colours.items():
-            tk.Frame(self.other_legend, background=col, width=12, height=12).pack(side="left", padx=(8, 2))
+            tk.Frame(self.other_legend, background=col, width=px(self, 12),
+                     height=px(self, 12)).pack(side="left", padx=(px(self, 12), px(self, 4)))
             ttk.Label(self.other_legend, text=op, style="Small.TLabel").pack(side="left")
         if self._other_colours:
             self.other_legend.pack(side="left")
