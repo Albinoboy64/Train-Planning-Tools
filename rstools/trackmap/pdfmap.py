@@ -2676,6 +2676,17 @@ def shown_names(page: MapPage) -> List[Label]:
             or re.match(r"(?i)^(?:p|plat|platform)\.?\s*\d", lb.text)]
 
 
+
+LEGIBLE_PX = 5.0                     # a page's name smaller than this on screen, as zoomed, is left out ...
+NAME_ALWAYS = 7.0                    # ... but names this large on the page (stations, headings) never are
+
+
+def legible(size: float, scale: float) -> bool:
+    """Whether a name `size` points tall on the page is worth writing at `scale` screen pixels to a page point: the
+    window writes small text no smaller than it can be read, so zoomed well out the platforms', lines' and notes'
+    names would run into each other; the large names stay."""
+    return size <= 0 or size >= NAME_ALWAYS or size * scale * 1.1 >= LEGIBLE_PX
+
 _ON_TRACK = re.compile(r"\bpts\b|\bpoints?\b|\bsignals?\b|\btrap\b|\bcatch\b|\bderailer\b|\blevel crossing\b|"
                        r"\bLC\b|\bstop board\b|\blimit of\b|\btrack circuits?\b|\bbuffer", re.I)
 _NEVER = re.compile(r"@|https?:|www\.|\.co\.uk|\bext\s*:|\bint\s*:|\b0\d{3,4}\s?\d{3}\s?\d{3,4}\b|\bphone\b|\btel\b|"

@@ -112,3 +112,12 @@ def test_the_trains_bars_are_drawn_smoothly_with_a_see_through_background():
     r, g, b, a = img.getpixel((round(50 - x0), round(23 - y0 - 5)))
     assert a == 255 and r > b                                                    # its red edge just outside it
     assert raster.render_bars([], 200, 100) is None
+
+
+def test_small_names_are_left_out_when_zoomed_well_out_and_large_ones_never():
+    """The window writes small text no smaller than it can be read, so zoomed well out the platforms' and lines'
+    names (4.4 pt on the page) would run into each other: they are left out until zoomed in; a station's name
+    (9 pt) is written at every zoom, and a name of unknown size always."""
+    from rstools.trackmap.pdfmap import legible
+    assert legible(4.4, 1.9) and not legible(4.4, 0.8)
+    assert legible(9.0, 0.3) and legible(0.0, 0.3)

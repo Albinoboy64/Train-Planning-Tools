@@ -1079,10 +1079,18 @@ class TrackMapWindow(tk.Toplevel):
             track = [] if every else [((lb.x, lb.y), map_text(lb.text), lb.size) for lb in page.labels
                                       if track_label(lb.text, page.title)]
             self._labels = (key, names, track)
-        for where, text, size in self._labels[1]:
+        for where, text, size in self._shown_labels():
             x, y = self._xy(where)
             c.create_text(x, y, text=text, fill=MAP_TEXT, font=self._map_font(size))
         self._draw_units()
+
+    def _shown_labels(self) -> list:
+        """The page's names worth writing as now zoomed (pdfmap.legible: zoomed well out, only its large names),
+        or every one when All text is ticked."""
+        from .pdfmap import legible
+        if self.show_vars["alltext"].get():
+            return self._labels[1]
+        return [n for n in self._labels[1] if legible(n[2], self.k)]
 
     def _draw_track(self):
         """The page's track as it is now zoomed and moved, under everything else: drawn smoothly as one picture
@@ -1231,7 +1239,7 @@ class TrackMapWindow(tk.Toplevel):
                 bars.append((x - half, y - tall, x + half, y + tall))     # train labels kept off them
         names = []                                   # the map's names: train labels kept off them too (if they can)
         cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
-        for where, text, size in self._labels[1]:
+        for where, text, size in self._shown_labels():
             x, y = self._xy(where)
             if -50 <= x <= cw + 50 and -20 <= y <= ch + 20:
                 font = self._map_font(size)
