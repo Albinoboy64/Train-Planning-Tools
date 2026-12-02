@@ -9,14 +9,19 @@ notes. A row whose headcode is in grey or italic font is an association that no 
 tab gives the numbering (the second digit for each station is read from it).
 
 The tool writes P (what this run found about the row) and, from R on, grouped and collapsed, what the next run
-needs (the trains' full ids, the station's TIPLOC, the times there, the date indicator).
+needs (the trains' full ids, the station's TIPLOC, the times there, the date indicator). A note in P that the
+base's P did not have is new in this timetable and shown in bold red.
+
+A removed association is greyed on its day tab for the timetable it is removed in; the next run moves it to the
+end of that day's removed tab ('SX removed', 'SO removed', 'Sun removed'), which keeps every association removed
+since the first base. Rows greyed on a hand-made base go straight to the removed tabs.
 """
 from __future__ import annotations
 
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from rstools.fsutil import clean_cell
 
@@ -29,9 +34,13 @@ STATION_DIGITS = {"HHE": "2", "HRH": "3", "WRH": "4", "EBN": "5", "TBD": "6", "B
 HEADERS = ("X", "X", "X", "X", 0, "X", "Headcode 1", "Headcode 2", "Time", "Dep", "Dest", "Location", "Days Run",
            "Train Portion")
 CHECK_COL = 16                                  # P: what this run found
+CHECK_HEAD = "Check (this run)"
+REMOVED = " removed"                            # 'SX removed': the associations removed in earlier timetables
+REMOVED_HEAD = "Removed"
+NEW_HEAD = "New since the base"                 # the last column of a list tab: 'New' on a row the base did not have
 EXTRA_COL = 18                                  # R onwards: what the next run needs
 EXTRA = ("Through train", "Portion train", "Station TIPLOC", "Through time there", "Portion time there",
-         "Date indicator", "Days", "Timetable")
+         "Date indicator", "Days", "Timetable", "Removed from")
 
 
 class TrackerError(Exception):
@@ -55,6 +64,8 @@ class Row:
     note: str                   # O
     live: bool
     extra: Dict[str, str] = field(default_factory=dict)
+    check: str = ""             # P, as the run that wrote the base left it
+    archived: bool = False      # on a removed tab
 
 
 @dataclass
@@ -81,6 +92,8 @@ class Tracker:
     assocs: List[BaseAssoc]
     issues: List[str]
     station_digits: Dict[str, str]
+    has_checks: bool = False    # written by the tool (its P column is a run's check), not by hand
+    lists: Dict[str, List[Tuple[str, ...]]] = field(default_factory=dict)   # the base's list tabs, by title
 
 
 def _text(v) -> str:
@@ -146,6 +159,25 @@ def tab_of(title: str) -> str:
     return {"sx": "SX", "so": "SO", "sun": "Sun", "su": "Sun", "suo": "Sun"}.get(t, "")
 
 
+def sheet_of(title: str) -> Tuple[str, bool]:
+    """(day tab, on its removed tab) for a tracker sheet, ('', False) for any other sheet."""
+    t = title.strip()
+    if t.lower().endswith(REMOVED):
+        tab = tab_of(t[:-len(REMOVED)])
+        return (tab, True) if tab else ("", False)
+    return tab_of(t), False
+
+
+def _lists(ws) -> List[Tuple[str, ...]]:
+    """A list tab's rows as text, without the 'New since the base' column."""
+    rows = [tuple(_text(v) for v in r) for r in ws.iter_rows(values_only=True)]
+    if not rows:
+        return []
+    head = list(rows[0])
+    cut = head.index(NEW_HEAD) if NEW_HEAD in head else len(head)
+    return [r[:cut] for r in rows[1:] if any(r)]
+
+
 def read(path: str) -> Tracker:
     """The tracker's rows and associations, with what does not fit listed in `issues`."""
     from cwn_compare.loader import LoadError, load_any
@@ -155,26 +187,34 @@ def read(path: str) -> Tracker:
         wb = load_any(path)
     except (LoadError, OSError) as exc:
         raise TrackerError(str(exc))
-    rows: Dict[str, List[Row]] = {t: [] for t in TABS}
+    rows: Dict[str, List[Row]] = {t: [] for t in TABS}         # by sheet: 'SX', ..., then 'SX removed', ...
     issues: List[str] = []
     found_tabs = set()
+    has_checks = False
+    lists: Dict[str, List[Tuple[str, ...]]] = {}
     for ws in wb.worksheets:
-        tab = tab_of(ws.title)
+        tab, archived = sheet_of(ws.title)
         if not tab:
+            if ws.title.strip().lower() != PLAN_TAB.lower():
+                lists[ws.title.strip()] = _lists(ws)
             continue
         found_tabs.add(tab)
+        has_checks = has_checks or _text(ws.cell(1, CHECK_COL).value) in (CHECK_HEAD, REMOVED_HEAD)
         heads = [_text(ws.cell(1, c).value) for c in range(EXTRA_COL, EXTRA_COL + len(EXTRA))]
         for r in range(2, ws.max_row + 1):
-            v = [ws.cell(r, c).value for c in range(1, 16)]
+            v = [ws.cell(r, c).value for c in range(1, 17)]
             hc = _text(v[6]).upper()
             if not hc and not any(_text(x) for x in v[7:14]):
                 continue
             digits = "".join(_text(x) for x in v[0:4])
             row = Row(tab, r, digits, _text(v[5]), hc, _text(v[7]).upper(), _time(v[8]), _text(v[9]).upper(),
                       _text(v[10]).upper(), _text(v[11]).upper(), _text(v[12]).upper(), _text(v[13]).upper(),
-                      _text(v[14]), not _grey(ws.cell(r, 7)))
+                      _text(v[14]), not _grey(ws.cell(r, 7)) and not archived, check=_text(v[15]),
+                      archived=archived)
             row.extra = {h: _text(ws.cell(r, EXTRA_COL + i).value) for i, h in enumerate(heads) if h in EXTRA}
-            rows[tab].append(row)
+            rows.setdefault(tab + REMOVED if archived else tab, []).append(row)
+            if archived:
+                continue
             if row.live and not re.fullmatch(r"\d[A-Z]\d\d", hc):
                 issues.append(f"{tab} row {r}: '{hc or '(blank)'}' is not a headcode, but the row is not greyed "
                               "out")
@@ -188,7 +228,7 @@ def read(path: str) -> Tracker:
         if t not in found_tabs:
             issues.append(f"The tracker has no {t} tab")
     assocs = _pair(rows, issues)
-    return Tracker(path, rows, assocs, issues, station_digits(wb))
+    return Tracker(path, rows, assocs, issues, station_digits(wb), has_checks, lists)
 
 
 def _days_tab(days: str) -> str:
@@ -203,7 +243,7 @@ def _days_tab(days: str) -> str:
 
 
 def _pair(rows: Dict[str, List[Row]], issues: List[str]) -> List[BaseAssoc]:
-    """Each ATT / DET row with its MAIN row: the one on the same tab and station whose headcode is one of the ATT /
+    """Each ATT / DET row with its MAIN row: the one on the same sheet and station whose headcode is one of the ATT /
     DET row's two headcodes (the nearest above it first). That headcode is the through train, the other the portion
     (the tracker writes a DET row through train first and an ATT row portion first)."""
     out: List[BaseAssoc] = []
@@ -229,7 +269,7 @@ def _pair(rows: Dict[str, List[Row]], issues: List[str]) -> List[BaseAssoc]:
                 through, portion = (p.hc, p.partner) if p.kind == "DET" else (p.partner, p.hc)
                 if p.live:
                     issues.append(f"{tab} row {p.row}: {p.kind} {p.hc} / {p.partner} at {p.loc} has no MAIN row")
-            out.append(BaseAssoc(tab, p.kind, p.loc, through, portion, main, p, p.live))
+            out.append(BaseAssoc(p.tab, p.kind, p.loc, through, portion, main, p, p.live))
         for m in mains:
             if id(m) not in used and m.live:
                 issues.append(f"{tab} row {m.row}: MAIN {m.hc} at {m.loc} has no ATT or DET row")
@@ -260,74 +300,78 @@ class OutRow:
     extra: Dict[str, str] = field(default_factory=dict)
     order: Tuple = ()
     time_was: str = ""          # the base's time when this run's differs (the new time is highlighted)
+    archived: bool = False      # written on the day's removed tab
+    was_check: Optional[str] = None     # the base row's P, to show which notes are new (None: nothing to compare)
+
+    def check_items(self) -> List[str]:
+        return ([f"Time was {self.time_was}"] if self.time_was else []) + self.flags
+
+    def new_items(self) -> List[str]:
+        """The notes in P that the base row's P did not have."""
+        if self.was_check is None:
+            return []
+        old = set(split_check(self.was_check))
+        return [f for f in self.check_items() if f not in old]
+
+
+def split_check(text: str) -> List[str]:
+    return [t.strip() for t in text.split("; ") if t.strip()]
 
 
 FILLS = {"new": "FFC6EFCE", "changed": "FFFFEB9C", "removed": "FFF2F2F2", "rsid": "FFFFC7CE", "dwell": "FFFFD8A8",
-         "time": "FFBDD7EE"}
+         "time": "FFBDD7EE", "note": "FFFFF2CC"}
+NEW_COLOUR = "FFC00000"         # a note new in this timetable: bold dark red
 
 
 def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[str], List[List[str]]]],
           out: str) -> None:
-    """The next tracker: the base workbook with its three day tabs written again from `rows` (in order), the RSID
-    plan tab and any other tab kept, and `extra_tabs` (title, header, rows) added at the front."""
-    from openpyxl.styles import Alignment, Font, PatternFill
+    """The next tracker: the base workbook with its day tabs and their removed tabs written again from `rows` (in
+    order), the RSID plan tab and any other tab kept, and `extra_tabs` (title, header, rows) added at the front (in
+    place of the base's own lists). A list row whose last cell is under NEW_HEAD and not blank is highlighted."""
+    from openpyxl.styles import Font, PatternFill
     from cwn_compare.loader import load_any
     from rstools.xlsave import save_workbook
     wb = load_any(base_path)
     bold = Font(bold=True)
+    titles = {t[:31].lower() for t, _h, _b in extra_tabs}
     for ws in list(wb.worksheets):
-        tab = tab_of(ws.title)
-        if not tab:
-            continue
-        keep_widths = {k: v.width for k, v in ws.column_dimensions.items()}
-        if ws.max_row > 1:
-            ws.delete_rows(2, ws.max_row)
-        for c in range(CHECK_COL, EXTRA_COL + len(EXTRA) + 1):
-            ws.cell(1, c).value = None
-        ws.cell(1, CHECK_COL, "Check (this run)").font = bold
-        for i, h in enumerate(EXTRA):
-            ws.cell(1, EXTRA_COL + i, h).font = bold
-        r = 2
-        for o in (x for x in rows if x.tab == tab):
-            cells = [o.digits[0:1], o.digits[1:2], o.digits[2:3], o.digits[3:4], "0" if o.portion else "",
-                     o.portion, o.hc, o.partner, o.time, o.frm, o.to, o.loc, o.days, o.kind, o.note]
-            for c, v in enumerate(cells, 1):
-                cell = ws.cell(r, c, int(v) if c <= 6 and v.isdigit() else (v or None))
-                if not o.live:
-                    cell.font = Font(italic=True, color="FF7F7F7F")
-            if o.style in FILLS:
-                for c in range(7, 15):
-                    ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS[o.style])
-            if o.rsid_bad:
-                for c in range(1, 7):
-                    ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS["rsid"])
-            if o.time_was:                       # retimed: the new time highlighted, the old one beside it
-                ws.cell(r, 9).fill = PatternFill("solid", fgColor=FILLS["time"])
-                ws.cell(r, 9).font = Font(bold=True)
-            elif o.dwell_bad:
-                ws.cell(r, 9).fill = PatternFill("solid", fgColor=FILLS["dwell"])
-            flags = ([f"Time was {o.time_was}"] if o.time_was else []) + o.flags
-            if flags:
-                ws.cell(r, CHECK_COL, "; ".join(flags)).alignment = Alignment(wrap_text=False)
-            for i, h in enumerate(EXTRA):
-                if o.extra.get(h):
-                    ws.cell(r, EXTRA_COL + i, o.extra[h])
-            r += 1
-        for k, w in keep_widths.items():
-            if w:
-                ws.column_dimensions[k].width = w
-        from openpyxl.utils import get_column_letter
-        ws.column_dimensions[get_column_letter(CHECK_COL)].width = 60
-        first, last = get_column_letter(EXTRA_COL), get_column_letter(EXTRA_COL + len(EXTRA) - 1)
-        ws.column_dimensions.group(first, last, hidden=True, outline_level=1)
-        ws.freeze_panes = "A2"
+        if ws.title.strip().lower() in titles:
+            wb.remove(ws)                         # a base written by the tool: its lists are replaced
+    days: Dict[str, Any] = {}
+    removed: Dict[str, Any] = {}
+    for ws in wb.worksheets:
+        tab, archived = sheet_of(ws.title)
+        if tab:
+            (removed if archived else days).setdefault(tab, ws)
+    for tab in TABS:
+        if tab in days and tab not in removed:
+            day = days[tab]
+            last = max(wb.worksheets.index(w) for w in list(days.values()) + list(removed.values()))
+            ws = wb.create_sheet(f"{day.title.strip()}{REMOVED}", last + 1)
+            for c in range(1, CHECK_COL):
+                src = day.cell(1, c)
+                ws.cell(1, c, src.value).font = Font(bold=bool(src.font and src.font.b))
+            removed[tab] = ws
+    for tab, ws in days.items():
+        _write_rows(ws, [o for o in rows if o.tab == tab and not o.archived], CHECK_HEAD)
+    for tab, ws in removed.items():
+        _write_rows(ws, [o for o in rows if o.tab == tab and o.archived], REMOVED_HEAD)
+        if tab in days:
+            for k, d in days[tab].column_dimensions.items():
+                if d.width and k not in ws.column_dimensions:
+                    ws.column_dimensions[k].width = d.width
     for i, (title, header, body) in enumerate(extra_tabs):
         ws = wb.create_sheet(title[:31], i)
         for c, h in enumerate(header, 1):
             ws.cell(1, c, h).font = bold
+        marks = bool(header) and header[-1] == NEW_HEAD
         for r, line in enumerate(body, 2):
             for c, v in enumerate(line, 1):
                 ws.cell(r, c, clean_cell(str(v)) if v not in (None, "") else None)
+            if marks and line and line[-1]:
+                for c in range(1, len(header) + 1):
+                    ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS["note"])
+                ws.cell(r, len(header)).font = Font(bold=True, color=NEW_COLOUR)
         for c, h in enumerate(header, 1):
             from openpyxl.utils import get_column_letter
             longest = max([len(str(h))] + [len(str(line[c - 1])) for line in body if len(line) >= c])
@@ -335,3 +379,61 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
         ws.freeze_panes = "A2"
     wb.active = 0
     save_workbook(wb, out, trim="")
+
+
+def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    bold = Font(bold=True)
+    keep_widths = {k: v.width for k, v in ws.column_dimensions.items()}
+    if ws.max_row > 1:
+        ws.delete_rows(2, ws.max_row)
+    for c in range(CHECK_COL, EXTRA_COL + len(EXTRA) + 1):
+        ws.cell(1, c).value = None
+    ws.cell(1, CHECK_COL, check_head).font = bold
+    for i, h in enumerate(EXTRA):
+        ws.cell(1, EXTRA_COL + i, h).font = bold
+    for r, o in enumerate(rows, 2):
+        cells = [o.digits[0:1], o.digits[1:2], o.digits[2:3], o.digits[3:4], "0" if o.portion else "",
+                 o.portion, o.hc, o.partner, o.time, o.frm, o.to, o.loc, o.days, o.kind, o.note]
+        for c, v in enumerate(cells, 1):
+            cell = ws.cell(r, c, int(v) if c <= 6 and v.isdigit() else (v or None))
+            if not o.live:
+                cell.font = Font(italic=True, color="FF7F7F7F")
+        if o.style in FILLS:
+            for c in range(7, 15):
+                ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS[o.style])
+        if o.rsid_bad:
+            for c in range(1, 7):
+                ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS["rsid"])
+        if o.time_was:                           # retimed: the new time highlighted, the old one beside it
+            ws.cell(r, 9).fill = PatternFill("solid", fgColor=FILLS["time"])
+            ws.cell(r, 9).font = Font(bold=True)
+        elif o.dwell_bad:
+            ws.cell(r, 9).fill = PatternFill("solid", fgColor=FILLS["dwell"])
+        items = [clean_cell(t) for t in o.check_items()]
+        if items:
+            new = {clean_cell(t) for t in o.new_items()}
+            cell = ws.cell(r, CHECK_COL)
+            if new:                              # notes new in this timetable: bold dark red, the cell filled
+                runs: List[Any] = []
+                for k, t in enumerate(items):
+                    runs += (["; "] if k else []) + [TextBlock(InlineFont(b=True, color=NEW_COLOUR), t) if t in new
+                                                     else t]
+                cell.value = CellRichText(*runs)
+                cell.fill = PatternFill("solid", fgColor=FILLS["note"])
+            else:
+                cell.value = "; ".join(items)
+            cell.alignment = Alignment(wrap_text=False)
+        for i, h in enumerate(EXTRA):
+            if o.extra.get(h):
+                ws.cell(r, EXTRA_COL + i, o.extra[h])
+    for k, w in keep_widths.items():
+        if w:
+            ws.column_dimensions[k].width = w
+    ws.column_dimensions[get_column_letter(CHECK_COL)].width = 60
+    first, last = get_column_letter(EXTRA_COL), get_column_letter(EXTRA_COL + len(EXTRA) - 1)
+    ws.column_dimensions.group(first, last, hidden=True, outline_level=1)
+    ws.freeze_panes = "A2"

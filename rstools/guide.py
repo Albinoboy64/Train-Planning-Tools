@@ -965,7 +965,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Changes (what to do in TPS): New (create), Removed (delete), Changed (the same trains with the'
              ' through train and portion swapped, attach now detach, another station, a new partner, other '
              'days or a date indicator changed by a retiming across midnight: amend), Renumbered (the same '
-             'association with new headcodes), Back (greyed out on the tracker but in the timetable again) and'
+             'association with new headcodes), Back (greyed out, or on a removed tab, but in the timetable again) and'
              ' Timing (the trains retimed: information only). Unit diagrams, unit types and the order of the '
              'units are not compared.'),
             ('• RSIDs (VPT field 35, the portion in field 44): each train in an attach or detach must have an '
@@ -978,11 +978,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "train's departure; Attune and TPS give one minute. A split that needs more is listed with the "
              'dwell to set.'),
             ("• Output: the tracker again, in its own layout, with this timetable's rows (new ones green, "
-             'changed ones amber, removed ones greyed with Removed: delete in TPS - greyed for that '
-             "timetable only: the next run leaves them out, and an earlier run's output still shows them) and a "
-             'Check (this run) '
+             'changed ones amber, removed ones greyed with Removed: delete in TPS) and a Check (this run) '
              "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
-             'RSID issues, Short dwells, Cross-check and Tracker issues are at the front. A train whose start '
+             'RSID issues, Short dwells, Cross-check and Tracker issues are at the front.'),
+            ('• Removed associations: greyed on their day tab for the timetable they are removed in; the next '
+             "run moves them to the end of that day's removed tab (SX removed, SO removed, Sun removed), which "
+             'keeps every association removed since the first base. Rows already greyed on a hand-made tracker '
+             'go straight there. One that comes back into the timetable is listed as Back and returns to its '
+             'day tab.'),
+            ("• New since the base: on a base the tool wrote, each note in the check column that the base's "
+             'did not have (a new short dwell, RSID issue, change or retiming) is bold dark red, its cell '
+             'filled pale yellow, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a '
+             'New since the base column marking their new rows (a short dwell whose times moved but needs the '
+             "same dwell is not new). A hand-made tracker has no notes to compare, so its run marks none. A train "
+             'whose start '
              "time differs from the base's has the new time in the Time column, bold on blue, and Time was ... "
              'in the check column. That workbook is the base for the next timetable; any earlier output (or '
              'the original tracker) can be the base instead, to compare with an older timetable. Trains '

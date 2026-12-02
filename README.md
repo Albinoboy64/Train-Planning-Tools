@@ -204,6 +204,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.78** - Associations: new notes marked; removed associations kept on their own tabs
+* **Associations and RSIDs check - what is new**: run on a base the tool wrote, every note in the check column that the base did not have (a new short dwell, RSID issue, change or retiming) is in bold dark red with its cell filled, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a *New since the base* column marking their new rows. The summary counts them.
+* **Removed associations kept**: a removed association is greyed on its day tab for the timetable it is removed in, then moved to the end of new *SX removed*, *SO removed* and *Sun removed* tabs, which keep every association removed since the first base (rows greyed on the hand-made May 26 tracker start the list). One that returns to the timetable is listed as Back and goes back to its day tab.
+* **Fix**: an output used as the base no longer gets a second set of list tabs ('Changes1', ...).
+* **Checked on real timetables**: the May 26 baseline and Dec 26 against it were made again.
+
 **3.42.77** - Associations: retimed trains highlighted on the tracker
 * **Associations and RSIDs check**: where a train's start time differs from the base tracker's, the Time column shows the new time, highlighted (bold, blue), and the check column beside it says what it was ('Time was 09.04'). Any earlier output can be the base, not only the last one.
 
@@ -234,10 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.69** - Quicker test runs
 * **For developers**: `packaging/run_tests.py` runs the tests in at most 10 processes (one per logical core on smaller PCs) instead of one per logical core: measured on an 8-core / 16-thread PC, 10 was the fastest (about 1.5 minutes for the whole suite) and 16 was slower, because the window tests queue for the screen drawing Windows shares between them.
-
-**3.42.68** - Quicker releases
-* **Builds**: the exe is now built and smoke-tested while the checks and tests run, instead of after them; it is still released, and merged into `main`, only once every check and test has passed. A release now takes about 7 minutes from push to download.
-* **Track map view - fix**: a view joining two pages could, rarely, show another pair's joined page after the maps were read again (it recognised its pages by where they were in memory, which a new page can reuse).
 
 ## Command line (optional)
 

@@ -359,22 +359,95 @@ def test_the_timing_tools_task_runs_the_check(app, tmp_path, monkeypatch):
     assert tg.TimetableTab.files_in_state(state) == [tab.as_vars[k].get() for k in ("base", "xml", "vpt")]
 
 
-def test_a_removed_association_is_greyed_for_one_timetable_only(tmp_path):
-    """Removed: greyed in the run that finds it gone; the next run (its output as the base) leaves it out."""
+def _column(path, sheet, col):
     from openpyxl import load_workbook
+    ws = load_workbook(path)[sheet]
+    return [ws.cell(r, col).value for r in range(2, ws.max_row + 1)]
+
+
+GONE = [("1301", "1", "1C01", "X", "09.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
+        ("1301", "2", "1D01", "1C01", "08.50", "BRA", "JUN", "JUN", "MO", "ATT")]
+
+
+def test_a_removed_association_is_greyed_once_then_kept_on_the_removed_tab(tmp_path):
+    """Removed: greyed on SX in the run that finds it gone; the next run moves it to the end of 'SX removed',
+    where every later run keeps it (once)."""
     from rstools.associations import engine
-    gone = [("1301", "1", "1C01", "X", "09.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
-            ("1301", "2", "1D01", "1C01", "08.50", "BRA", "JUN", "JUN", "MO", "ATT")]
-    base, x, v = files(tmp_path, WORLD_ROWS + gone)
+    base, x, v = files(tmp_path, WORLD_ROWS + GONE)
     first = engine.run(base, x, v, str(tmp_path / "out"))
     assert [c.kind for c in first.changes] == ["Removed"]
-
-    def headcodes(path):
-        ws = load_workbook(path)["SX"]
-        return [ws.cell(r, 7).value for r in range(2, ws.max_row + 1)]
-    assert "1D01" in headcodes(first.path)
+    assert "1D01" in _column(first.path, "SX", 7) and _column(first.path, "SX removed", 7) == []
     second = engine.run(first.path, x, v, str(tmp_path / "out"))
-    assert second.changes == [] and "1D01" not in headcodes(second.path) and "1C01" not in headcodes(second.path)
+    assert second.changes == [] and "1D01" not in _column(second.path, "SX", 7)
+    assert _column(second.path, "SX removed", 7) == ["1C01", "1D01"]
+    assert _column(second.path, "SX removed", 16) == [
+        None, "Removed: not in the 2026-05-17 to 2026-12-12 timetable"]
+    third = engine.run(second.path, x, v, str(tmp_path / "out"))
+    assert _column(third.path, "SX removed", 7) == ["1C01", "1D01"]
+    assert _column(third.path, "SX removed", 16) == _column(second.path, "SX removed", 16)
+
+
+def test_rows_greyed_on_a_hand_made_tracker_go_to_the_removed_tab(tmp_path):
+    from openpyxl import load_workbook
+    from rstools.associations import engine
+    base, x, v = files(tmp_path, WORLD_ROWS + GONE, grey=(6, 7))
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    assert r.changes == []
+    wb = load_workbook(r.path)
+    assert wb.sheetnames[5:] == ["SX", "SO", "Sun", "SX removed", "SO removed", "Sun removed", "SN RSID Plan"]
+    assert "1C01" not in _column(r.path, "SX", 7)
+    assert _column(r.path, "SX removed", 7) == ["1C01", "1D01"]
+    assert _column(r.path, "SX removed", 16)[1] == "Greyed out on tracker"
+    assert wb["SX removed"].cell(2, 7).font.i and wb["SX removed"].cell(1, 16).value == "Removed"
+
+
+def test_an_association_on_the_removed_tab_in_the_timetable_is_back(tmp_path):
+    from openpyxl import load_workbook
+    from rstools.associations import engine
+    base, x, v = files(tmp_path, WORLD_ROWS[2:])
+    wb = load_workbook(base)
+    ws = wb.create_sheet("SX removed")
+    ws.append(["X", "X", "X", "X", 0, "X", "Headcode 1"] + [""] * 8 + ["Removed"])
+    for rs, portion, hc, partner, time, frm, to, loc, days, kind in WORLD_ROWS[:2]:
+        ws.append([*rs, "0", portion, hc, partner, time, frm, to, loc, days, kind, "", "Removed: gone"])
+    wb.save(base)
+    r = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [(c.kind, c.text) for c in r.changes] == [
+        ("Back", "on the tracker's removed list, but it is in the timetable")]
+    assert "1B01" in _column(r.path, "SX", 7) and _column(r.path, "SX removed", 7) == []
+
+
+def test_notes_new_since_the_base_are_marked(tmp_path):
+    """Run on a hand-made tracker: nothing to compare, nothing marked. Run again on that output after taking the
+    short dwell off it: the short dwell is new, in bold red on the tracker and marked on its list; the rest not."""
+    from openpyxl import load_workbook
+    from openpyxl.cell.rich_text import CellRichText
+    from rstools.associations import engine, tracker
+    base, x, v = files(tmp_path)
+    first = engine.run(base, x, v, str(tmp_path / "out"))
+    wb = load_workbook(first.path)
+    assert wb["Short dwells"].cell(1, 9).value is None              # no 'New since the base' column
+    same = engine.run(first.path, x, v, str(tmp_path / "out"))
+    wb = load_workbook(same.path, rich_text=True)
+    assert wb.sheetnames[:5] == ["Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
+    assert wb["Short dwells"].cell(1, 9).value == tracker.NEW_HEAD and wb["Short dwells"].cell(2, 9).value is None
+    assert not any(isinstance(c, CellRichText) for c in _column(same.path, "SX", 16))
+    wb = load_workbook(first.path)
+    ws = wb["SX"]
+    det = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 14).value == "DET")
+    ws.cell(det, 16).value = None
+    wb["Short dwells"].delete_rows(2)
+    wb.save(first.path)
+    second = engine.run(first.path, x, v, str(tmp_path / "out"))
+    assert "New since the base: notes on 1 tracker rows and 1 list rows" in second.summary
+    wb = load_workbook(second.path, rich_text=True)
+    ws = wb["SX"]
+    det = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 14).value == "DET")
+    cell = ws.cell(det, 16)
+    assert isinstance(cell.value, CellRichText) and cell.fill.fgColor.rgb == tracker.FILLS["note"]
+    (block,) = [b for b in cell.value if not isinstance(b, str)]
+    assert block.text.startswith("Short dwell: 1B02") and block.font.b
+    assert wb["Short dwells"].cell(2, 9).value == "New"
 
 
 def test_a_return_working_is_not_an_association(tmp_path):

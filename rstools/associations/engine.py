@@ -3,6 +3,7 @@ timetable's Attune XML and VPT in, the next tracker out (see rstools.association
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -68,7 +69,7 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     trk, ents, changes, matched, rsid, dwells, got = analyse(base, xml, vpt, log)
     timetable = f"{got.dates[0]} to {got.dates[1]}" if got.dates[0] else os.path.basename(xml)
     rows = _rows(trk, ents, changes, matched, rsid, dwells, timetable)
-    tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, got.names)
+    tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, got.names, trk)
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml)))
     out = os.path.join(folder, stem + ".xlsx")
@@ -80,6 +81,10 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
                f"{counts['Renumbered']} renumbered, {counts['Back']} back from grey, {counts['Timing']} with timing "
                f"changes only; {len(rsid)} RSID issues, {len(dwells)} short dwells, {len(got.cross_check)} "
                f"cross-check notes, {len(trk.issues)} tracker issues.")
+    if trk.has_checks:
+        fresh = sum(bool(o.new_items()) for o in rows if not o.archived)
+        listed = sum(1 for _t, h, body in tabs if h and h[-1] == tracker.NEW_HEAD for line in body if line[-1])
+        summary += f" New since the base: notes on {fresh} tracker rows and {listed} list rows (in bold red)."
     log(f"Saved: {out}")
     return Result(out, summary, changes, ents, rsid, dwells, got.cross_check, trk.issues)
 
@@ -106,6 +111,10 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
             bad.setdefault(id(i.entry), []).append(f"RSID: {i.text.split(': ', 1)[-1]}")
     need = {id(e): n for e, n in dwells}
     used_rows = set()
+
+    def was(r: Optional[tracker.Row]) -> Optional[str]:
+        # the base row's check, to show which notes are new; a hand-made base has none to compare with
+        return (r.check if r is not None else "") if trk.has_checks else None
     out: List[tracker.OutRow] = []
     for e in ents:
         a, b = e.a, matched.get(id(e))
@@ -129,28 +138,51 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
             used_rows.update({id(b.part), id(b.main)})
             main.time_was = _was(b.main.time if b.main else "", main.time)
             part.time_was = _was(b.part.time, part.time)
+        main.was_check, part.was_check = was(b.main if b else None), was(b.part if b else None)
         key = _order(trk, e.loc, rs, a.through_time)
         main.order, part.order = key + (0,), key + (1,)
         out += [main, part]
     for c in changes:
         if c.kind == "Removed" and c.base is not None:
             b = c.base
+            first = b.main or b.part                   # the pair kept together, in its MAIN row's place
             for r, kind in ((b.main, "MAIN"), (b.part, b.kind)):
                 if r is None:
                     continue
                 used_rows.add(id(r))
                 o = _old(r, False, ["Removed: delete in TPS"] if r is b.part else [], "removed")
-                o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if kind == "MAIN" else 1,)
+                o.extra["Removed from"] = timetable
+                o.order = _order(trk, first.loc, first.digits, None, first.time) + (0 if kind == "MAIN" else 1,)
+                o.was_check = was(r)
                 out.append(o)
-    for rs in trk.rows.values():           # live rows the timetable did not account for are kept and flagged; rows
-        for r in rs:                       # already greyed (removed in an earlier timetable) are left out: a
-            if id(r) in used_rows or not r.live:   # removed association is greyed for one timetable only
+    # Live rows the timetable did not account for are kept and flagged. A removed association is greyed on its
+    # day tab for the timetable it is removed in; after that it is kept at the end of the day's removed tab (rows
+    # already there first, in their order), so the removed tabs build up the list of every association removed.
+    archive: List[tracker.OutRow] = []
+    sheets = sorted(trk.rows.items(), key=lambda kv: not kv[0].endswith(tracker.REMOVED))
+    for _sheet, rs in sheets:
+        for r in rs:
+            if id(r) in used_rows:
                 continue
-            o = _old(r, True, ["Not found in this timetable"], "")
-            o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if r.kind == "MAIN" else 1,)
-            out.append(o)
+            if r.live:
+                o = _old(r, True, ["Not found in this timetable"], "")
+                o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if r.kind == "MAIN" else 1,)
+                o.was_check = was(r)
+                out.append(o)
+                continue
+            if r.archived:
+                said = tracker.split_check(r.check)
+            elif r.extra.get("Removed from"):
+                said = [f"Removed: not in the {r.extra['Removed from']} timetable"] if r.kind != "MAIN" else []
+            else:
+                said = [f"Greyed out on {os.path.splitext(os.path.basename(trk.path))[0]}"] if r.kind != "MAIN" \
+                    else []
+            o = _old(r, False, said, "")
+            o.archived, o.was_check = True, was(r)
+            o.order = (len(archive),)
+            archive.append(o)
     out.sort(key=lambda o: (check.TABS.index(o.tab) if o.tab in check.TABS else 9, o.order))
-    return out
+    return out + archive
 
 
 def _was(old: str, new: str) -> str:
@@ -175,9 +207,27 @@ def _old(r: tracker.Row, live: bool, flags: List[str], style: str) -> tracker.Ou
                           r.to, r.loc, r.days, r.kind, r.note, live, flags, style, False, False, dict(r.extra))
 
 
+# what makes a list row the same as one on the base (by title): the Short dwells' times may move a minute, and
+# the tracker issues' row numbers move with every row added or removed above them
+SAME = {"Short dwells": lambda r: r[:5] + r[7:],
+        "Tracker issues": lambda r: tuple(re.sub(r"\brows? \d+", "row", c) for c in r)}
+
+
+def _mark_new(title: str, header: List[str], body: List[List[str]], trk: tracker.Tracker):
+    """A list with a 'New since the base' column, 'New' on each row the base's list of that name did not have."""
+    def key(r) -> Tuple[str, ...]:
+        cells = tuple(str(c) if c not in (None, "") else "" for c in r)
+        while cells and not cells[-1]:
+            cells = cells[:-1]
+        return SAME.get(title, lambda x: x)(cells)
+    old = {key(r) for r in trk.lists.get(title, [])}
+    return title, header + [tracker.NEW_HEAD], [line + ["New" if key(line) not in old else ""] for line in body]
+
+
 def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: List[str], issues: List[str],
-           names: Dict[str, str]):
-    """The lists put at the front of the workbook: (title, header, rows)."""
+           names: Dict[str, str], trk: Optional[tracker.Tracker] = None):
+    """The lists put at the front of the workbook: (title, header, rows). On a base the tool wrote, each list
+    but the Changes (all of which are new) marks the rows that are new since the base."""
     def assoc_cells(c: check.Change):
         if c.entry is not None:
             e = c.entry
@@ -192,10 +242,13 @@ def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: 
     rs = [[i.tab, i.kind, i.text] for i in rsid]
     dw = [[e.tab, e.loc, e.a.portion[:4], e.a.through[:4], e.days_text, clock(e.a.through_time),
            clock(e.a.portion_time), f"{n / 60:g}"] for e, n in dwells]
-    return [("Changes", ["Change", "In TPS", "Tab", "Kind", "Station", "Through", "Portion", "Days",
+    tabs = [("Changes", ["Change", "In TPS", "Tab", "Kind", "Station", "Through", "Portion", "Days",
                          "Through time there", "Portion time there", "What"], ch),
             ("RSID issues", ["Tab", "Issue", "What"], rs),
             ("Short dwells", ["Tab", "Station", "Portion", "Through", "Days", "Through departs", "Portion departs",
                               "Dwell needed (min)"], dw),
             ("Cross-check", ["Attune marks (ATTTT / DETTT) against the joins and splits found"], [[c] for c in cross]),
             ("Tracker issues", ["Rows of the base tracker that do not fit"], [[i] for i in issues])]
+    if trk is None or not trk.has_checks:
+        return tabs
+    return tabs[:1] + [_mark_new(t, h, b, trk) for t, h, b in tabs[1:]]
