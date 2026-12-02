@@ -39,7 +39,7 @@ def test_sbom_lists_every_pinned_runtime_package(tmp_path):
 def test_sbom_check_fails_on_a_missing_or_wrong_pin(tmp_path):
     import check_sbom
     import make_sbom
-    bom = make_sbom.build(make_sbom.runtime_pins(), "3.14.6", make_sbom.app_version())
+    bom = make_sbom.build(make_sbom.runtime_pins(), "3.14.10", make_sbom.app_version())
     wrong = json.loads(json.dumps(bom))
     c = next(c for c in wrong["components"] if c["name"] == "openpyxl")
     c["version"] = "0.0.1"

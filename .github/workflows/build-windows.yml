@@ -72,7 +72,7 @@ jobs:
           ref: ${{ inputs.sha || '' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
       - name: Install the pinned linter (hash-checked)
         run: |
           python packaging/pins.py select --only ruff > "$RUNNER_TEMP/req.txt"
@@ -91,7 +91,7 @@ jobs:
           ref: ${{ inputs.sha || '' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
           cache: pip
           cache-dependency-path: packaging/build-requirements.txt
       - name: Install the pinned packages (not the exe builder; hash-checked)
@@ -114,7 +114,7 @@ jobs:
           ref: ${{ inputs.sha || '' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
           # pip's downloads kept between runs (keyed on the pinned file); every file is still checked against its
           # pinned SHA-256 when installed
           cache: pip
@@ -147,7 +147,7 @@ jobs:
           ref: ${{ inputs.sha || '' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
       - name: Install pip-audit (its own hash-checked pins, apart from the app's)
         run: python -m pip install --require-hashes -r packaging/audit-requirements.txt
       - name: Audit the pinned packages for known vulnerabilities
@@ -166,7 +166,7 @@ jobs:
           ref: ${{ inputs.sha || '' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
       - name: Install the oldest versions requirements.txt allows, and the pinned test tools
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -204,7 +204,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
           # its own key (the spec is in it), so the PyInstaller compiled with its own bootloader is kept apart from the
           # test job's packages and reused until the pin changes
           cache: pip
@@ -473,7 +473,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -645,7 +645,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.14.6"
+          python-version: "3.14.10"
           cache: pip
           cache-dependency-path: packaging/build-requirements.txt
 

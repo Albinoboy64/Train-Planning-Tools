@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.62** - Track map: Peckham Rye and Balcombe Tunnel Jn put right
+* **Track map view - Peckham Rye**: trains between Queens Road Peckham and Peckham Rye's platforms 1 and 2 now run straight along the South London lines and over the Catford Loops, both ways, instead of running towards Nunhead and back (the bridge's parapet was read as a siding joining every line below it). The fixes are kept to that page only.
+* **Track map view - trains on the right direction's line**: a VPT line code naming no direction ('SL', 'FL') takes it from the running-line codes beside it, so up trains through Balcombe Tunnel Jn (off the Up Main on to the slow or fast) run on the Up Slow and Up Fast, not the Down lines; the Up Slow there is now joined to its curve from the Up Fast. Trains on VPT legs found running past and coming back fell from 486 to 204.
+
 **3.42.61** - Track map: more routes put right, smoother Play, tidier names
 * **Track map view - more wrong routes put right**: Queens Road Peckham's platforms are on the South London lines (the axle counter band drawn between them was read as a line, so trains ran on to Peckham Rye and back); trains from South Croydon's platform 5 take the crossover towards Purley Oaks, and trains from Kensington Olympia's platform loop leave straight towards Shepherd's Bush, instead of running past and coming back. The other books in use (Anglia, East Midlands, LNE, LNW) showed no trains on the wrong line.
 * **Track map view - smoother Play**: playing moves the day on by the time that has really passed, so a busy page no longer plays slower than the speed chosen, and draws up to 25 pictures a second when the PC keeps up (Victoria: frames typically 12 ms, 9 in 10 within 17 ms). Dragging the time slider draws once for the moves waiting rather than once for each.

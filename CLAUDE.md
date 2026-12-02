@@ -27,8 +27,9 @@
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
   bootloader. Add a new runtime dependency to `build-requirements.txt`, and any new native library to `make_sbom.py`
   and the `NATIVE` list in `check_sbom.py`.
-- On Windows a GUI test can occasionally fail with a Tcl `TclError` reading Tcl's own files (TEST-49). The tests
-  retry it and list each retry at the end of the run. Do not turn a real window failure into a skip.
+- With Tcl/Tk 8.6 (Python 3.14.6, the builds' Python until 3.42.71) a GUI test could fail with a Tcl `TclError` reading
+  Tcl's own files (TEST-49); Tcl/Tk 9 (Python 3.14.10) reads them from its DLL. The tests still retry it and list
+  each retry at the end of the run. Do not turn a real window failure into a skip.
 
 ## Security and file-safety invariants
 

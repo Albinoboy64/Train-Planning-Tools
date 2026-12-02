@@ -38,6 +38,9 @@ TK_RETRIES: list = []                        # (test, error) for each window tha
 # of the run), and a window that still cannot start where there is a display fails its test instead of skipping
 # it as 'no display', so lost coverage is never hidden. Run in parallel (pytest -n), about ten windows a run need a
 # second or third try, so five are allowed.
+# Those failures were with Tcl/Tk 8.6 (Python 3.14.6), which reads its library from loose files. Python
+# 3.14.10 comes with Tcl/Tk 9, which reads it from a zip inside tcl90.dll: no retry was needed in local runs on it
+# (3.42.72), and the retry is kept as a safety net.
 _TCL_LIBRARY = ("Can't find a usable", "tcl_findLibrary", "couldn't read file")
 
 
