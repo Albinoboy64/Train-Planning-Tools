@@ -982,9 +982,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
              'RSID issues, Short dwells, Cross-check and Tracker issues are at the front.'),
             ('• Removed associations: listed on Changes (Delete in TPS) and moved at once, greyed, to the end of '
-             "their day's removed tab (SX removed, SO removed, Sun removed), which keeps every association "
-             'removed since the first base. Rows greyed on a hand-made tracker go there too. One stays there '
-             'until it comes back into a timetable: it is then listed as Back and returns to its day tab.'),
+             'the Removed tab (all three days on one tab), which keeps every association removed since the '
+             'first base. Rows greyed on a hand-made tracker go there too. One stays there until it comes back '
+             'into a timetable: it is then listed as Back and returns to its day tab.'),
             ("• New since the base: on a base the tool wrote, each note in the check column that the base's "
              'did not have (a new short dwell, RSID issue, change or retiming) is bold dark red, its cell '
              'filled pale yellow, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a '

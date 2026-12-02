@@ -370,19 +370,19 @@ GONE = [("1301", "1", "1C01", "X", "09.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
 
 
 def test_a_removed_association_goes_straight_to_the_removed_tab(tmp_path):
-    """Removed: listed on Changes and moved at once to the end of 'SX removed', where every later run keeps it
+    """Removed: listed on Changes and moved at once to the end of the Removed tab, where every later run keeps it
     (once)."""
     from rstools.associations import engine
     base, x, v = files(tmp_path, WORLD_ROWS + GONE)
     first = engine.run(base, x, v, str(tmp_path / "out"))
     assert [c.kind for c in first.changes] == ["Removed"]
-    assert _column(first.path, "Changes", 11) == ["Moved to the SX removed tab"]
+    assert _column(first.path, "Changes", 11) == ["Moved to the Removed tab"]
     assert "1D01" not in _column(first.path, "SX", 7)
-    assert _column(first.path, "SX removed", 7) == ["1C01", "1D01"]
-    assert _column(first.path, "SX removed", 16) == [None, "Removed: not in the 2026-05-17 to 2026-12-12 timetable"]
+    assert _column(first.path, "Removed", 7) == ["1C01", "1D01"]
+    assert _column(first.path, "Removed", 16) == [None, "Removed: not in the 2026-05-17 to 2026-12-12 timetable"]
     second = engine.run(first.path, x, v, str(tmp_path / "out"))
-    assert second.changes == [] and _column(second.path, "SX removed", 7) == ["1C01", "1D01"]
-    assert _column(second.path, "SX removed", 16) == _column(first.path, "SX removed", 16)
+    assert second.changes == [] and _column(second.path, "Removed", 7) == ["1C01", "1D01"]
+    assert _column(second.path, "Removed", 16) == _column(first.path, "Removed", 16)
 
 
 def test_rows_greyed_on_a_hand_made_tracker_go_to_the_removed_tab(tmp_path):
@@ -392,11 +392,25 @@ def test_rows_greyed_on_a_hand_made_tracker_go_to_the_removed_tab(tmp_path):
     r = engine.run(base, x, v, str(tmp_path / "out"))
     assert r.changes == []
     wb = load_workbook(r.path)
-    assert wb.sheetnames[5:] == ["SX", "SO", "Sun", "SX removed", "SO removed", "Sun removed", "SN RSID Plan"]
+    assert wb.sheetnames[5:] == ["SX", "SO", "Sun", "Removed", "SN RSID Plan"]
     assert "1C01" not in _column(r.path, "SX", 7)
-    assert _column(r.path, "SX removed", 7) == ["1C01", "1D01"]
-    assert _column(r.path, "SX removed", 16)[1] == "Greyed out on tracker"
-    assert wb["SX removed"].cell(2, 7).font.i and wb["SX removed"].cell(1, 16).value == "Removed"
+    assert _column(r.path, "Removed", 7) == ["1C01", "1D01"]
+    assert _column(r.path, "Removed", 16)[1] == "Greyed out on tracker"
+    assert wb["Removed"].cell(2, 7).font.i and wb["Removed"].cell(1, 16).value == "Removed"
+
+
+def test_the_removed_tab_holds_every_day_and_keeps_each_row_s_day(tmp_path):
+    """SX's greyed 1C01 / 1D01 (hand-made) and SO's 1C01 / 1D01 (gone from the timetable) share the Removed tab;
+    each keeps its day tab (hidden column), so the next run finds nothing changed."""
+    from rstools.associations import engine, tracker
+    base, x, v = files(tmp_path, WORLD_ROWS + GONE, grey=(6, 7), so=GONE)
+    first = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [(c.kind, c.tab) for c in first.changes] == [("Removed", "SO")]
+    assert _column(first.path, "Removed", 7) == ["1C01", "1D01", "1C01", "1D01"]
+    day = tracker.EXTRA_COL + tracker.EXTRA.index("Day tab")
+    assert _column(first.path, "Removed", day) == ["SX", "SX", "SO", "SO"]
+    second = engine.run(first.path, x, v, str(tmp_path / "out"))
+    assert second.changes == [] and _column(second.path, "Removed", day) == ["SX", "SX", "SO", "SO"]
 
 
 def test_an_association_on_the_removed_tab_in_the_timetable_is_back(tmp_path):
@@ -404,7 +418,7 @@ def test_an_association_on_the_removed_tab_in_the_timetable_is_back(tmp_path):
     from rstools.associations import engine
     base, x, v = files(tmp_path, WORLD_ROWS[2:])
     wb = load_workbook(base)
-    ws = wb.create_sheet("SX removed")
+    ws = wb.create_sheet("SX removed")                   # as 3.42.78-79 wrote it: one tab per day
     ws.append(["X", "X", "X", "X", 0, "X", "Headcode 1"] + [""] * 8 + ["Removed"])
     for rs, portion, hc, partner, time, frm, to, loc, days, kind in WORLD_ROWS[:2]:
         ws.append([*rs, "0", portion, hc, partner, time, frm, to, loc, days, kind, "", "Removed: gone"])
@@ -412,7 +426,8 @@ def test_an_association_on_the_removed_tab_in_the_timetable_is_back(tmp_path):
     r = engine.run(base, x, v, str(tmp_path / "out"))
     assert [(c.kind, c.text) for c in r.changes] == [
         ("Back", "on the tracker's removed list, but it is in the timetable")]
-    assert "1B01" in _column(r.path, "SX", 7) and _column(r.path, "SX removed", 7) == []
+    assert "1B01" in _column(r.path, "SX", 7) and _column(r.path, "Removed", 7) == []
+    assert "SX removed" not in load_workbook(r.path).sheetnames
 
 
 def test_notes_new_since_the_base_are_marked(tmp_path):

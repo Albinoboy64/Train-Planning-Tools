@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.70** - Track map: trains glide while playing
+* **Track map view - smooth movement**: trains on their way are drawn where they are to the part second, so they glide instead of jumping. In Real time the map now draws about 30 pictures a second while trains are moving on the page (it moved them once a second), and once a second when none are; at the faster speeds it draws a steady 60 a second (it was about 35, each moving trains on by one or two whole seconds).
+
 **3.42.69** - Quicker test runs
 * **For developers**: `packaging/run_tests.py` runs the tests in at most 10 processes (one per logical core on smaller PCs) instead of one per logical core: measured on an 8-core / 16-thread PC, 10 was the fastest (about 1.5 minutes for the whole suite) and 16 was slower, because the window tests queue for the screen drawing Windows shares between them.
 

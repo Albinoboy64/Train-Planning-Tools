@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.80** - Associations: one Removed tab
+* **Associations and RSIDs check**: the removed associations of all three days are now kept on one *Removed* tab instead of *SX removed*, *SO removed* and *Sun removed*. Each row remembers its day tab (in a hidden column), so it returns to the right tab if it comes back. A base made by 3.42.78 or 3.42.79 is read as before and its three tabs are combined.
+
 **3.42.79** - Associations: removed associations go straight to the removed tabs
 * **Associations and RSIDs check**: an association no longer in the timetable is no longer greyed on its day tab for a timetable first. It is listed on Changes (Delete in TPS, 'Moved to the SX removed tab') and moved straight to the end of its day's removed tab, where it stays until it comes back into a timetable (then listed as Back and returned to its day tab).
 
@@ -237,9 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - Real time**: the time now keeps moving while the map is still finding a train or reading a page, so a map opened from the route pane in Real time is in step with it instead of a few seconds behind.
 * **Track map view - smooth bars in Real time**: when no train is on its way, the trains' bars are drawn smoothly straight away each second, instead of plainly and then smoothly a quarter of a second later (a flicker every second).
 * **Tidier code**: four track map helpers nothing in the app used were removed, and a test now checks every style rule the reader counts is one of its named rules. The real-book check found no change.
-
-**3.42.70** - Track map: trains glide while playing
-* **Track map view - smooth movement**: trains on their way are drawn where they are to the part second, so they glide instead of jumping. In Real time the map now draws about 30 pictures a second while trains are moving on the page (it moved them once a second), and once a second when none are; at the faster speeds it draws a steady 60 a second (it was about 35, each moving trains on by one or two whole seconds).
 
 ## Command line (optional)
 

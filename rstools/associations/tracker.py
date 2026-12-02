@@ -12,9 +12,9 @@ The tool writes P (what this run found about the row) and, from R on, grouped an
 needs (the trains' full ids, the station's TIPLOC, the times there, the date indicator). A note in P that the
 base's P did not have is new in this timetable and shown in bold red.
 
-A removed association is greyed on its day tab for the timetable it is removed in; the next run moves it to the
-end of that day's removed tab ('SX removed', 'SO removed', 'Sun removed'), which keeps every association removed
-since the first base. Rows greyed on a hand-made base go straight to the removed tabs.
+A removed association moves to the end of the Removed tab (all three days on it, the day tab each came from in a
+hidden column), which keeps every association removed since the first base, and leaves it only if it comes back
+into a timetable. Rows greyed on a hand-made base go there too.
 """
 from __future__ import annotations
 
@@ -35,12 +35,13 @@ HEADERS = ("X", "X", "X", "X", 0, "X", "Headcode 1", "Headcode 2", "Time", "Dep"
            "Train Portion")
 CHECK_COL = 16                                  # P: what this run found
 CHECK_HEAD = "Check (this run)"
-REMOVED = " removed"                            # 'SX removed': the associations removed in earlier timetables
+REMOVED = "Removed"                             # the tab of the associations removed in earlier timetables
+OLD_REMOVED = " removed"                        # 'SX removed', ...: one per day in 3.42.78 and 3.42.79
 REMOVED_HEAD = "Removed"
 NEW_HEAD = "New since the base"                 # the last column of a list tab: 'New' on a row the base did not have
 EXTRA_COL = 18                                  # R onwards: what the next run needs
 EXTRA = ("Through train", "Portion train", "Station TIPLOC", "Through time there", "Portion time there",
-         "Date indicator", "Days", "Timetable", "Removed from")
+         "Date indicator", "Days", "Timetable", "Removed from", "Day tab")
 
 
 class TrackerError(Exception):
@@ -65,7 +66,7 @@ class Row:
     live: bool
     extra: Dict[str, str] = field(default_factory=dict)
     check: str = ""             # P, as the run that wrote the base left it
-    archived: bool = False      # on a removed tab
+    archived: bool = False      # on the Removed tab
 
 
 @dataclass
@@ -160,10 +161,13 @@ def tab_of(title: str) -> str:
 
 
 def sheet_of(title: str) -> Tuple[str, bool]:
-    """(day tab, on its removed tab) for a tracker sheet, ('', False) for any other sheet."""
+    """(day tab, removed) for a tracker sheet: ('*', True) for the Removed tab, whose rows give their own day tab;
+    ('', False) for any other sheet."""
     t = title.strip()
-    if t.lower().endswith(REMOVED):
-        tab = tab_of(t[:-len(REMOVED)])
+    if t.lower() == REMOVED.lower():
+        return "*", True
+    if t.lower().endswith(OLD_REMOVED):
+        tab = tab_of(t[:-len(OLD_REMOVED)])
         return (tab, True) if tab else ("", False)
     return tab_of(t), False
 
@@ -212,7 +216,10 @@ def read(path: str) -> Tracker:
                       _text(v[14]), not _grey(ws.cell(r, 7)) and not archived, check=_text(v[15]),
                       archived=archived)
             row.extra = {h: _text(ws.cell(r, EXTRA_COL + i).value) for i, h in enumerate(heads) if h in EXTRA}
-            rows.setdefault(tab + REMOVED if archived else tab, []).append(row)
+            if tab == "*":
+                day = row.extra.get("Day tab", "")
+                row.tab = day if day in TABS else (_days_tab(row.days) or "SX")
+            rows.setdefault(REMOVED if archived else tab, []).append(row)
             if archived:
                 continue
             if row.live and not re.fullmatch(r"\d[A-Z]\d\d", hc):
@@ -300,7 +307,7 @@ class OutRow:
     extra: Dict[str, str] = field(default_factory=dict)
     order: Tuple = ()
     time_was: str = ""          # the base's time when this run's differs (the new time is highlighted)
-    archived: bool = False      # written on the day's removed tab
+    archived: bool = False      # written on the Removed tab
     was_check: Optional[str] = None     # the base row's P, to show which notes are new (None: nothing to compare)
 
     def check_items(self) -> List[str]:
@@ -325,7 +332,7 @@ NEW_COLOUR = "FFC00000"         # a note new in this timetable: bold dark red
 
 def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[str], List[List[str]]]],
           out: str) -> None:
-    """The next tracker: the base workbook with its day tabs and their removed tabs written again from `rows` (in
+    """The next tracker: the base workbook with its day tabs and the Removed tab written again from `rows` (in
     order), the RSID plan tab and any other tab kept, and `extra_tabs` (title, header, rows) added at the front (in
     place of the base's own lists). A list row whose last cell is under NEW_HEAD and not blank is highlighted."""
     from openpyxl.styles import Font, PatternFill
@@ -338,28 +345,31 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
         if ws.title.strip().lower() in titles:
             wb.remove(ws)                         # a base written by the tool: its lists are replaced
     days: Dict[str, Any] = {}
-    removed: Dict[str, Any] = {}
-    for ws in wb.worksheets:
+    removed = None
+    for ws in list(wb.worksheets):
         tab, archived = sheet_of(ws.title)
-        if tab:
-            (removed if archived else days).setdefault(tab, ws)
-    for tab in TABS:
-        if tab in days and tab not in removed:
-            day = days[tab]
-            last = max(wb.worksheets.index(w) for w in list(days.values()) + list(removed.values()))
-            ws = wb.create_sheet(f"{day.title.strip()}{REMOVED}", last + 1)
-            for c in range(1, CHECK_COL):
-                src = day.cell(1, c)
-                ws.cell(1, c, src.value).font = Font(bold=bool(src.font and src.font.b))
-            removed[tab] = ws
+        if tab == "*":
+            removed = ws
+        elif archived:
+            wb.remove(ws)                         # 3.42.78-79's tabs per day: their rows go on the one Removed tab
+        elif tab:
+            days.setdefault(tab, ws)
+    if removed is None and days:
+        day = next(iter(days.values()))
+        removed = wb.create_sheet(REMOVED, max(wb.worksheets.index(w) for w in days.values()) + 1)
+        for c in range(1, CHECK_COL):
+            src = day.cell(1, c)
+            removed.cell(1, c, src.value).font = Font(bold=bool(src.font and src.font.b))
+        for k, d in day.column_dimensions.items():
+            if d.width:
+                removed.column_dimensions[k].width = d.width
     for tab, ws in days.items():
         _write_rows(ws, [o for o in rows if o.tab == tab and not o.archived], CHECK_HEAD)
-    for tab, ws in removed.items():
-        _write_rows(ws, [o for o in rows if o.tab == tab and o.archived], REMOVED_HEAD)
-        if tab in days:
-            for k, d in days[tab].column_dimensions.items():
-                if d.width and k not in ws.column_dimensions:
-                    ws.column_dimensions[k].width = d.width
+    if removed is not None:
+        gone = [o for o in rows if o.archived]
+        for o in gone:
+            o.extra["Day tab"] = o.tab
+        _write_rows(removed, gone, REMOVED_HEAD)
     for i, (title, header, body) in enumerate(extra_tabs):
         ws = wb.create_sheet(title[:31], i)
         for c, h in enumerate(header, 1):

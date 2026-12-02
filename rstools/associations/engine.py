@@ -142,9 +142,9 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
         key = _order(trk, e.loc, rs, a.through_time)
         main.order, part.order = key + (0,), key + (1,)
         out += [main, part]
-    # A removed association goes straight to the end of its day's removed tab (listed on Changes), after the rows
-    # already there, which keep their order: the removed tabs build up the list of every association removed. It
-    # leaves the removed tab only if it comes back into a timetable (Back).
+    # A removed association goes straight to the end of the Removed tab (listed on Changes), after the rows already
+    # there, which keep their order: the tab builds up the list of every association removed. It leaves the tab
+    # only if it comes back into a timetable (Back).
     removed: List[tracker.OutRow] = []
     for c in changes:
         if c.kind == "Removed" and c.base is not None:
@@ -159,7 +159,7 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
                 removed.append(o)
     # live rows the timetable did not account for are kept and flagged
     archive: List[tracker.OutRow] = []
-    sheets = sorted(trk.rows.items(), key=lambda kv: not kv[0].endswith(tracker.REMOVED))
+    sheets = sorted(trk.rows.items(), key=lambda kv: kv[0] != tracker.REMOVED)
     for _sheet, rs in sheets:
         for r in rs:
             if id(r) in used_rows:
@@ -242,7 +242,7 @@ def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: 
     todo = {"New": "Create in TPS", "Removed": "Delete in TPS", "Back": "Create in TPS (back from the removed tab)",
             "Changed": "Amend in TPS", "Renumbered": "Amend in TPS (new headcodes)", "Timing": "Information only"}
     ch = [[c.kind, todo[c.kind], c.tab] + assoc_cells(c)
-          + [c.text or (f"Moved to the {c.tab} removed tab" if c.kind == "Removed" else "")] for c in changes]
+          + [c.text or ("Moved to the Removed tab" if c.kind == "Removed" else "")] for c in changes]
     rs = [[i.tab, i.kind, i.text] for i in rsid]
     dw = [[e.tab, e.loc, e.a.portion[:4], e.a.through[:4], e.days_text, clock(e.a.through_time),
            clock(e.a.portion_time), f"{n / 60:g}"] for e, n in dwells]
