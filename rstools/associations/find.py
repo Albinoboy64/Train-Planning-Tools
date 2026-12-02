@@ -162,8 +162,8 @@ def find(path: str, log=lambda _m: None) -> Found:
                 if (rec.type or "L").upper() in LTP:
                     diagrams.append(rec)
             elif kind == "location":
-                loc = cast(Tuple[str, str], rec)
-                names[loc[0]] = loc[1]
+                place = cast(Tuple[str, str], rec)
+                names[place[0]] = place[1]
             elif kind == "meta":
                 m = cast(Dict[str, str], rec)
                 dates = (m.get("startdate", ""), m.get("enddate", ""))
