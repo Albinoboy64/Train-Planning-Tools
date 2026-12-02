@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.78** - Associations: new notes marked; removed associations kept on their own tabs
+* **Associations and RSIDs check - what is new**: run on a base the tool wrote, every note in the check column that the base did not have (a new short dwell, RSID issue, change or retiming) is in bold dark red with its cell filled, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a *New since the base* column marking their new rows. The summary counts them.
+* **Removed associations kept**: a removed association is greyed on its day tab for the timetable it is removed in, then moved to the end of new *SX removed*, *SO removed* and *Sun removed* tabs, which keep every association removed since the first base (rows greyed on the hand-made May 26 tracker start the list). One that returns to the timetable is listed as Back and goes back to its day tab.
+* **Fix**: an output used as the base no longer gets a second set of list tabs ('Changes1', ...).
+* **Checked on real timetables**: the May 26 baseline and Dec 26 against it were made again.
+
 **3.42.77** - Associations: retimed trains highlighted on the tracker
 * **Associations and RSIDs check**: where a train's start time differs from the base tracker's, the Time column shows the new time, highlighted (bold, blue), and the check column beside it says what it was ('Time was 09.04'). Any earlier output can be the base, not only the last one.
 

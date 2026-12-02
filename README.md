@@ -204,6 +204,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.88** - A modern Windows 11 look (part 4 of 5): dialogs and the track map window
+* **Dialogs**: each window's main button (Save in Settings, OK, Download and install) is a filled accent button, and the tables in Settings and the Section 4 rule sets list shade every other row and the row under the pointer, in the theme in use.
+* **Right icons**: Open settings folder shows a folder, Open release page shows a link arrow, and Download and install no longer shows a Play triangle.
+* **Track map window**: the time controls are drawn icons (step back, Play or Pause, step forward, each with a tooltip naming its key), the window's edges match the main window, and the hint for an empty map is shown once, on the map, instead of also in the line above.
+* **Quieter notice**: the corner notice when a run finishes no longer starts with a heavy tick or cross; its green or red title says how the run went. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.87** - A modern Windows 11 look (part 3 of 5): tables, file boxes and logs
 * **Easier to read tables**: Live View's train list, its detail table and the train route table shade every other row, and the row under the pointer. Changed, added and removed rows keep their colours, and the chosen row is always shown as chosen.
 * **Drop hint**: an empty file box says *Drop a file here* (where drag and drop works); a file dropped on the hint goes into that box.
@@ -238,12 +244,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.79** - Associations: removed associations go straight to the removed tabs
 * **Associations and RSIDs check**: an association no longer in the timetable is no longer greyed on its day tab for a timetable first. It is listed on Changes (Delete in TPS, 'Moved to the SX removed tab') and moved straight to the end of its day's removed tab, where it stays until it comes back into a timetable (then listed as Back and returned to its day tab).
-
-**3.42.78** - Associations: new notes marked; removed associations kept on their own tabs
-* **Associations and RSIDs check - what is new**: run on a base the tool wrote, every note in the check column that the base did not have (a new short dwell, RSID issue, change or retiming) is in bold dark red with its cell filled, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a *New since the base* column marking their new rows. The summary counts them.
-* **Removed associations kept**: a removed association is greyed on its day tab for the timetable it is removed in, then moved to the end of new *SX removed*, *SO removed* and *Sun removed* tabs, which keep every association removed since the first base (rows greyed on the hand-made May 26 tracker start the list). One that returns to the timetable is listed as Back and goes back to its day tab.
-* **Fix**: an output used as the base no longer gets a second set of list tabs ('Changes1', ...).
-* **Checked on real timetables**: the May 26 baseline and Dec 26 against it were made again.
 
 ## Command line (optional)
 
