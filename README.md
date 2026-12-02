@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.85** - The window opens in the same place each time
+* **Fixed: the window could creep across a small screen**: the first time, or when its last place was no longer on screen, the window was placed by Windows, and on a small screen (such as a 1366 x 768 laptop) Windows could put it partly under the taskbar. That place was then not used at the next start, so each start opened the window further down and to the right. The app now places it in the middle of the screen itself, and it opens in the same place every time after that.
+
 **3.42.84** - Opens almost twice as fast
 * **Quicker to open**: the window now opens with only the tab you last used ready; the other tabs are built just after it appears, or straight away when you choose one. From the second start on, the window is ready in about 1 second instead of about 1.9 on a typical PC. Every tab works and looks exactly as before.
 * **Steadier tests (for developers)**: a test stuck for 5 minutes now fails with its stack shown instead of holding up the whole run, and a new test checks that redrawing the window with the new look stays quick.
@@ -238,9 +241,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.76** - Associations: return workings left out
 * **Associations and RSIDs check**: a return working is no longer taken for an association. That is a portion leaving back along the line the joined train came in on, or coming in along the line it leaves on (the stock turning back, as at Eastbourne). Only the six Eastbourne cases were affected; the tracker's own associations are unchanged.
-
-**3.42.75** - Associations: unit order no longer reported
-* **Associations and RSIDs check**: a change in the order of the units on a joined train (front and rear swapped) is no longer listed. Unit diagrams, unit types and unit order are not compared, as none of them changes the association. Which train carries on is still checked.
 
 ## Command line (optional)
 

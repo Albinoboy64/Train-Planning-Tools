@@ -109,3 +109,25 @@ def test_the_last_tab_comes_first_and_a_chosen_tab_at_once(tmp_path, monkeypatch
         assert not app.running and not any(t.running for t in app.built_tabs())
     finally:
         app._on_close(ask=False)
+
+
+def test_the_window_opens_in_the_same_place_each_time_on_a_small_screen(tmp_path, monkeypatch):
+    """A first start places the window inside the screen's free area, so its place is used again next time. Left to
+    Windows, a window nearly the screen's height opened partly under the taskbar, that place was refused at the next
+    start, and each start opened it further down and right."""
+    import tkinter as tk
+    monkeypatch.setattr(tk.Misc, "winfo_screenwidth", lambda self: 1366)
+    monkeypatch.setattr(tk.Misc, "winfo_screenheight", lambda self: 768)
+    from cwn_compare import gui
+    monkeypatch.setattr(gui.theme, "window_dpi", lambda root: 96)
+    monkeypatch.setattr(gui.theme, "displays", lambda: [])
+    monkeypatch.setattr(gui.theme, "work_area", lambda root: (0, 0, 1366, 728))
+    places = []
+    for _ in range(3):
+        app = _app(tmp_path, monkeypatch, False)
+        app.update()
+        places.append(app.geometry())
+        w, h, x, y = (int(v) for v in places[-1].replace("x", "+").split("+"))
+        assert 0 <= x and x + w <= 1366 and 0 <= y and y + h <= 728, places[-1]       # all of it on the screen
+        _close_shown(app)
+    assert places[0] == places[1] == places[2], places

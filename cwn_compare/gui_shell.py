@@ -97,7 +97,14 @@ class ShellMixin(AppBase):
         height = min(max(height, theme.px(self, 720)), screen_h)
         if not grow_only and self._restore_place(area, width, height):
             return
-        self.geometry(f"{width}x{height}")
+        if area and not grow_only:
+            # placed here, in the middle of the screen's free area: left to Windows, a window nearly the screen's
+            # height opened partly under the taskbar, its place was then refused at the next start, and each start
+            # opened it further down and right (a 1366 x 768 laptop: 78, 156, 182, 286 pixels in)
+            left, top = area[0] + (screen_w - width) // 2, area[1] + (screen_h - height) // 2
+            self.geometry(f"{width}x{height}+{left}+{top}")
+        else:
+            self.geometry(f"{width}x{height}")
 
     def _restore_place(self, area, need_w: int, need_h: int) -> bool:
         """Open where the window was last time, if that is still fully on screen (a display may have gone)."""

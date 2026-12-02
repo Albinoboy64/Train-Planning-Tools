@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.75** - Associations: unit order no longer reported
+* **Associations and RSIDs check**: a change in the order of the units on a joined train (front and rear swapped) is no longer listed. Unit diagrams, unit types and unit order are not compared, as none of them changes the association. Which train carries on is still checked.
+
 **3.42.74** - Associations: a removed association is greyed for one timetable only
 * **Associations and RSIDs check**: an association found removed is greyed on the output for that timetable only. The next run (with that output as its base) leaves it out, so the tracker holds only what runs now and what has just gone. An earlier run's output still shows it.
 
