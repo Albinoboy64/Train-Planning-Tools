@@ -797,3 +797,14 @@ def test_a_line_end_where_two_strokes_of_one_curve_start_together_is_still_loose
     nodes = [(397.5, 376.7), (401.2, 368.9), (401.2, 368.7), (420.0, 377.0)]
     assert _one_way(nodes, {0: [(1, 8.7), (2, 8.9)]}, 0)
     assert not _one_way(nodes, {0: [(1, 8.7), (3, 22.5)]}, 0)
+
+
+def test_a_strip_books_red_platform_block_is_a_platform():
+    """The LNE and EM books draw each platform as a red filled block with 'Platform 2' in it (LNE 12); a red block
+    with a step in it is one too; a thin red band (a track circuit) or a block in another colour is not."""
+    from rstools.trackmap.pdfmap import _red_block
+    block = [(179.0, 336.0), (262.0, 336.0), (262.0, 357.0), (179.0, 357.0)]
+    step = [(179.0, 336.0), (262.0, 336.0), (262.0, 357.0), (230.0, 357.0), (230.0, 352.0), (179.0, 352.0)]
+    assert _red_block((239, 65, 35), block) and _red_block((237, 28, 36), step)
+    assert not _red_block((239, 65, 35), [(179.0, 336.0), (262.0, 336.0), (262.0, 339.0), (179.0, 339.0)])
+    assert not _red_block((0, 120, 190), block)

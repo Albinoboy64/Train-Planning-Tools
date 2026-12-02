@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 24                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 25                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -66,7 +66,8 @@ FORMAT = 24                          # how kept maps are read: older ones are re
                                      # dash-dot lines read as running lines, LNE 11;
                                      # 23: bridge marks and signal lamps left out;
                                      # 24: boxes of notes drawn as platforms and RRV
-                                     # arrows left out)
+                                     # arrows left out; 25: the strip books' red
+                                     # platform blocks read as platforms)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -444,6 +445,19 @@ def _grey_box(fill, pts: List[Point]) -> bool:
     return w >= 40 and 6 <= h <= 60 or h >= 40 and 6 <= w <= 60
 
 
+def _red_block(fill, pts: List[Point]) -> bool:
+    """A red filled block the size of a platform (the strip books' platforms: (239, 65, 35) on LNE 12), filling most
+    of the box round it (a platform with a step in it too)."""
+    r, g, b = fill
+    if not (r >= 200 and g <= 110 and b <= 80) or len(pts) < 4:
+        return False
+    w, h = _bounds(pts)
+    if not (w >= 30 and 5 <= h <= 40 or h >= 30 and 5 <= w <= 40):
+        return False
+    area = abs(sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(pts, pts[1:] + pts[:1]))) / 2
+    return area >= 0.6 * w * h
+
+
 def _bezier(p0: Point, p1: Point, p2: Point, p3: Point) -> List[Point]:
     """Points along a cubic Bezier curve after p0 (to p3), a few points apart."""
     n = max(2, min(12, int((math.dist(p0, p1) + math.dist(p1, p2) + math.dist(p2, p3)) / 8)))
@@ -530,6 +544,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         blacks: List[List[Point]] = []         # thick black lines
         thin_blacks: List[List[Point]] = []    # black lines 1 to 1.8 pt wide (track on the Sussex and Kent books)
         greys: List[Tuple[float, float, float, float]] = []                   # light grey boxes (platforms?)
+        reds: List[Tuple[float, float, float, float]] = []                    # red filled blocks (platforms?)
         dots: List[List[Point]] = []           # thin dotted black or red lines
         bars: List[List[Point]] = []           # dotted lines drawn as one filled shape of small black dots
         fine_dots: List[List[Point]] = []      # fine red lines of round dots: one road each, 5 pt apart (Letchworth)
@@ -648,6 +663,9 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     if band is None and _grey_box(fill, pts):
                         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                         greys.append((min(xs), min(ys), max(xs), max(ys)))
+                    if band is None and ok("platform_blocks") and _red_block(fill, pts):
+                        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                        reds.append((min(xs), min(ys), max(xs), max(ys)))
                     if band == "block":
                         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                         blocks.append((min(xs), min(ys), max(xs), max(ys)))
@@ -797,11 +815,12 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         _join_crossovers(tracks)
         _join_curved_crossovers(tracks)
         _drop_boxes(tracks)
-        for x0, y0, x1, y1 in greys if ok("grey_platforms") else ():   # a grey block with 'Platform 7' in it
-            if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1 and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"])
-                   for lb in labels):                                  # (the Anglia book)
-                tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
-                rules["grey_platforms"] += 1
+        for rule, boxes in (("grey_platforms", greys), ("platform_blocks", reds)):     # a grey block with
+            for x0, y0, x1, y1 in boxes if ok(rule) else ():         # 'Platform 7' in it (the Anglia book), or a
+                if any(x0 <= lb["x"] <= x1 and y0 <= lb["y"] <= y1      # red one (the LNE and EM books)
+                       and re.match(r"(?i)plat(?:form)?\.?\s*\d", lb["text"]) for lb in labels):
+                    tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
+                    rules[rule] += 1
         if len(bands) > 2 * len(tracks) and ok("track_bands"):   # the WCML book: tracks drawn as filled bands,
             rules["track_bands"] += 1                            # platforms as red blocks
             upright = Counter(round(abs(b["pts"][-1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
@@ -1860,6 +1879,7 @@ STYLE_RULES = (
     "bridge_marks",        # a short bracket across the lines is a bridge's mark, not track (_bridge_mark)
     "note_boxes",          # a thick box in a platform's colour naming no platform is a box of notes (_note_box)
     "rrv_arrows",          # the upright arrow from an 'RRV' box to its line is not track (_rrv_stem)
+    "platform_blocks",     # a red block with 'Platform 2' in it is a platform (the LNE and EM books, _red_block)
 )
 NOT_TRACK = frozenset({"square_frames", "mileage_axes", "letter_circles", "click_maps"})     # (every family's)
 # (not bridge_marks on the books drawn in bands: a band's outline, its two thin ends turned the same way, is one;
@@ -1882,7 +1902,8 @@ FAMILY_RULES: Dict[str, FrozenSet[str]] = {
                              "note_boxes", "rrv_arrows"}) | NOT_TRACK,
     # the strip books: track_bands for the LNE book's Moorgate branch, drawn as bands (LNE pages 122-123)
     "strip": frozenset({"dash_dot", "red_dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings",
-                        "bars_as_lines", "yellow_lines", "grey_platforms", "track_bands", "note_boxes"}) | NOT_TRACK,
+                        "bars_as_lines", "yellow_lines", "grey_platforms", "track_bands", "note_boxes",
+                        "platform_blocks"}) | NOT_TRACK,
 }
 
 # A book with a rule of its family it does not use, found by a word in the PDF's name (a book under another name
