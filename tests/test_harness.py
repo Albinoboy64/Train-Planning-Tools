@@ -99,7 +99,8 @@ def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
     rt = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rt)
     py = [sys.executable, "-m", "pytest"]
-    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", "auto", "-m", "not focus"],
+    assert 1 <= rt.workers() <= rt.MOST_WORKERS
+    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", str(rt.workers()), "-m", "not focus"],
                                       py + ["-q", "tests", "-m", "focus"]]
     cov = rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"])
     assert cov[0] == py + ["-q", "tests", "--cov", "-n", "4", "-m", "not focus"]

@@ -19,7 +19,8 @@
   - Run the full suite once, before pushing a set of code changes. If the branch build will run it anyway and the
     only change since a green local run is prose or a version bump, the targeted tests above are enough.
   - The window tests queue for Windows' screen drawing, which a whole session shares: the full run cannot go much
-    below about 1.5 minutes, however many workers run (measured 8, 12 and 16 workers: 100-107 s). A test that
+    below about 1.5 minutes. `run_tests.py` uses one worker per logical core, at most 10 (`MOST_WORKERS`, the
+    fastest measured on the owner's 8-core / 16-thread PC: 4 workers 117-129 s, 10 94-100 s, 16 104-111 s). A test that
     passes alone but fails only in the parallel run is a real fault to find, not one to rerun.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in

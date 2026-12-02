@@ -1,7 +1,7 @@
 """Run the tests the quick way: spread over the PC's cores (pytest-xdist) and, on Windows, on a private desktop of
 their own, so the windows the tests open never show on the screen (or take the keyboard) while you work.
 
-    python packaging/run_tests.py                       every test (python -m pytest -q tests -n auto)
+    python packaging/run_tests.py                       every test (python -m pytest -q tests -n WORKERS)
     python packaging/run_tests.py tests/test_x.py       any pytest arguments; -n 4 sets the number of processes
     python packaging/run_tests.py --visible ...         on your own desktop (to watch a window test)
     python packaging/run_tests.py --serial ...          one process, as plain pytest
@@ -21,6 +21,17 @@ from typing import List, Optional, Sequence
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
+MOST_WORKERS = 10                           # measured (8-core / 16-thread PC, whole suite, two rounds each): 4 workers
+                                            # 117-129 s, 6 98-103, 8 100-106, 10 94-100, 12 96-101, 16 104-111. The
+                                            # window tests queue for the screen drawing the session shares, so more
+                                            # workers than this only add start-up and contention
+
+
+def workers() -> int:
+    """The number of test processes: one per logical core, at most MOST_WORKERS (GitHub's runners have 4)."""
+    return max(1, min(os.cpu_count() or 1, MOST_WORKERS))
+
+
 def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]]:
     """The python -m pytest runs for the arguments given (or `-q tests`): in parallel unless -n is given or serial,
     and then the tests marked `focus` (they send key presses, which another process's new window could take) on
@@ -38,7 +49,7 @@ def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]
             skip = True
         elif not a.startswith(("-n", "--numprocesses=")):
             alone.append(a)
-    parallel = rest if alone != rest else rest + ["-n", "auto"]
+    parallel = rest if alone != rest else rest + ["-n", str(workers())]
     if any(a == "--cov" or a.startswith("--cov=") for a in rest):
         alone.append("--cov-append")
     return [base + parallel + ["-m", "not focus"], base + alone + ["-m", "focus"]]
