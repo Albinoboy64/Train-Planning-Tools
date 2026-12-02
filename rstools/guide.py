@@ -1237,8 +1237,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'capacity in cars), and a train longer than the platform or siding is shown in red, says '
              '(too long) in its label, and has a note. Esc closes the map. '
              'Without it, a train is drawn at a fixed length per car but never past the end of the platform as'
-             ' drawn. A siding the XML names without its road (Cambridge Carriage Sidings) has its trains '
-             'spread over the roads of that siding.'),
+             ' drawn. A siding whose length is known (the TPR, or its name on the map: \'NO.2 SIDING 8 CARS\', '
+             "'340yds') is drawn to that length, however long the book draws it: an 8-car train fills an 8-car "
+             'siding from its stop end to just short of its points, a 4-car unit half of it. A siding the XML '
+             'names without its road (Cambridge Carriage Sidings) has its trains spread over the roads of that '
+             'siding. With Trains between stations ticked, a train runs in to just where its units then stand '
+             '(at a terminus, the buffer stops) and leaves from there, so it never jumps as it stops or starts.'),
             ('A map kept by an older version of the app may miss track on some pages: the window says which, '
              'and is read again by itself where its PDF is still in the same place, else drop the PDF again. '
              'Regenerate maps... reads every kept map again from its PDF whenever you want (after an update, '

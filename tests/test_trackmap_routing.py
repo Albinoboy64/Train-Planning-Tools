@@ -202,3 +202,58 @@ def test_a_line_code_with_no_direction_takes_it_from_the_codes_beside_it():
              Point("SLHRST", "Selhurst", None, 60, "2", line="SL"),
              Point("BALHAM", "Balham", None, 300, "2", stops=False, line="UBS")]
     assert _booked(depot, 1, 2) == ("Up", "Slow")
+
+
+def test_a_sidings_length_from_its_name_and_a_full_train_filling_it_short_of_its_points():
+    """Littlehampton's 'NO. 3 Shed Road (12 CARS) 340yds': a 12-car siding. However long it is drawn, a 12-car
+    train fills it from its stop end to just short of its points (never fouling them); a 4-car unit a third of it.
+    A siding drawn too short squeezes the train in the same way."""
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.pdfmap import Track
+    from rstools.trackmap.scene import FOUL_GAP, Road, label_capacity, scene
+    assert label_capacity("NO. 3 Shed Road (12 CARS) 340yds") == (12, None)
+    assert label_capacity("220yds (Electrified) NO.2 SIDING 8 CARS") == (8, None)
+    assert label_capacity("220yds") == (None, 201.2) and label_capacity("WALL SIDING") == (None, None)
+    for drawn in (300.0, 60.0):
+        track = Track("siding", [(0.0, 0.0), (drawn, 0.0)])
+        road = Road(("LTLHMPS", "3"), "NO. 3 Shed Road (12 CARS)", [(0.0, 0.0), (drawn, 0.0)], buffers=True,
+                    cars=12, track=track)
+        units = [Stand(u, "377/4", "LTLHMPS", "3", 0, 3600, "5H01", "5H02", ("A", "B", "C"), i)
+                 for i, u in enumerate("ABC")]
+        full = scene(units, {road.key: road}, 60, {"377/4": 4}, metres={"377/4": 81.6})
+        (tr,) = full.trains
+        assert abs(tr.b[0] - (drawn - FOUL_GAP)) < 1.5 and tr.a[0] < 1.5 and not tr.over, (drawn, tr.a, tr.b)
+        one = scene(units[:1], {road.key: road}, 60, {"377/4": 4}, metres={"377/4": 81.6})
+        assert abs(one.trains[0].b[0] - (drawn - FOUL_GAP) / 3) < 1.5
+
+
+def test_a_train_runs_in_to_where_its_units_stand_and_out_from_there():
+    """Victoria: a train arriving runs on to the buffer stops, where its units are then drawn, not to the
+    platform's name half way along (no jump forward as it stops); one leaving starts from where they stood."""
+    from types import SimpleNamespace
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph, locate, stand_ends
+    from rstools.trackmap.scene import Road, scene
+    line = Track("running", [(20.0, 100.0), (700.0, 100.0)])
+    page = MapPage(0, 842, 595, "Kent 1", [line], [Label("VICTORIA", 100, 60, 9), Label("Plat 1", 300, 95, 4.4),
+                                                   Label("CLAPHAM", 650, 60, 9), Label("Plat 2", 650, 95, 4.4)])
+    road = Road(("VICTRIC", "1"), "Plat 1", [(20.0, 100.0), (700.0, 100.0)], extent=(0.0, 0.0), platform=True,
+                track=line)
+    stands = [Stand("A", "377/4", "VICTRIC", "1", 600, 1200, "1A01XX", "1A02XX", ("A",), 0)]
+    view = SimpleNamespace(night=False, stands=stands, locations={"VICTRIC": "London Victoria"},
+                           at=lambda t: scene(stands, {road.key: road}, t, {"377/4": 4}))
+    places = Places(page, TrackGraph(page), {road.key: road})
+    came = Route("1A01XX", "", "", {0}, [Point("CLPHMJC", "Clapham", None, 0, "2"),
+                                         Point("VICTRIC", "Victoria", 600, None, "1")])
+    ends = stand_ends(view, places, came)
+    stop = view.at(600).trains[0].a
+    assert ends[(1, "arr")] == stop and stop[0] < 40                          # the buffer stops, not 300
+    run = locate(came, 599, places, ends=ends)
+    assert run is not None and run.moving and abs(run.front[0] - stop[0]) < 3
+    went = Route("1A02XX", "", "", {0}, [Point("VICTRIC", "Victoria", None, 1200, "1"),
+                                         Point("CLPHMJC", "Clapham", 1800, None, "2")])
+    ends = stand_ends(view, places, went)
+    run = locate(went, 1201, places, ends=ends)
+    assert run is not None and run.front[0] < 80                              # from where it stood

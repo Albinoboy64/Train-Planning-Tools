@@ -782,8 +782,9 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
         text, full = lb.text.strip().upper(), names.get(key[0], key[0]).upper()
         signal = not is_plat and ((bool(_SIGNAL.match(text)) and full.endswith(text))
                                   or (text.isdigit() and bool(re.search(rf"\b[A-Z]{{1,3}}{text}$", full))))
+        cars, metres = (None, None) if is_plat else label_capacity(lb.text)    # (a TPR length, if any, wins)
         return Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat, drawn=drawn,
-                    label_at=mid, signal=signal, track=track)
+                    label_at=mid, signal=signal, track=track, cars=cars, metres=metres)
 
     taken: List[Road] = []
     for key in sorted(k for k in keys if k in hand):  # tracks picked by hand on the map first
@@ -1019,6 +1020,26 @@ def road_order(key: Tuple[str, str]) -> Tuple[str, int, str]:
     return (key[0], int(m.group(1)) if m else 10 ** 6, m.group(2) if m else key[1])
 
 
+_LABEL_CARS = re.compile(r"(?i)(?<![\d.])(\d{1,2})\s*cars?(?![a-z])")
+_LABEL_YARDS = re.compile(r"(?i)(?<![\d.])(\d{2,4})\s*(?:yds|yards)(?![a-z])")
+YARD_M = 0.9144
+
+
+def label_capacity(text: str) -> Tuple[Optional[int], Optional[float]]:
+    """A siding's length as its name on the map gives it: (cars, None) for 'NO.2 SIDING 8 CARS' or '(12 CARS)
+    340yds' (the cars first), (None, metres) for '220yds' alone; (None, None) when it gives neither."""
+    m = _LABEL_CARS.search(text or "")
+    if m and 1 <= int(m.group(1)) <= 30:
+        return int(m.group(1)), None
+    m = _LABEL_YARDS.search(text or "")
+    if m and int(m.group(1)) >= 20:
+        return None, round(int(m.group(1)) * YARD_M, 1)
+    return None, None
+
+
+FOUL_GAP = 6.0                      # page points left clear before the points at a siding's far end (never fouling)
+
+
 # --------------------------------------------------------------------------- the picture at one time
 def unit_metres(s: Stand, cars: Dict[str, int], metres: Optional[Dict[str, float]] = None) -> float:
     """A unit's length: the fleet data's, else its cars at 20.4 m (4 cars when not known)."""
@@ -1071,13 +1092,19 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
         need = {id(s): unit_metres(s, cars, metres) for s in group}
         total = sum(need.values())
         cap = road.capacity
-        if cap:                                     # page points per metre: the platform drawn is its TPR length
+        fill = (bool(cap) and not road.platform and not road.signal and road.track is not None
+                and road.track.kind == "siding")    # a siding of known length: drawn to it, whatever its scale
+        if fill:                                    # (a 12-car siding's 12-car train fills it, short of its points)
+            k = max(span - FOUL_GAP, span / 2) / cap    # type: ignore[operator]
+        elif cap:                                   # page points per metre: the platform drawn is its TPR length
             k = span / cap if road.drawn else min(car / CAR_M, span / cap)    # (none drawn: a car is `car`)
         else:
             k = min(car / CAR_M, span / max(total / len(lanes), 1.0))
         if road.signal:                             # standing at a signal: either side of it
             k = car / CAR_M if not cap else min(car / CAR_M, k)
             first = max(1.0, road.label_at - total * k / 2)
+        elif fill and road.guessed_end:             # which end it stops at not known: clear of both ends
+            first = lo + max(FOUL_GAP / 2, (span - total * k) / 2)
         elif road.at_buffers:
             first = 1.0 if lo < END_GAP else lo     # against the buffer stop, whatever the train's length
         elif road.platform:
