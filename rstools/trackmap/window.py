@@ -35,7 +35,7 @@ SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
 REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
 SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
-PLAY_MS = (40, 100)                 # played fast: a picture every 40-100 ms (twice the time one takes to draw),
+PLAY_MS = (20, 100)                 # played fast: a picture every 20-100 ms (twice the time one takes to draw),
                                     # the day moved on by the time that passed, so a slow picture never slows it
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
@@ -103,6 +103,7 @@ class TrackMapWindow(tk.Toplevel):
         self._tick_last: Optional[float] = None      # (when the last one was drawn; seconds of the day not yet
         self._tick_carry = 0.0                       # shown)
         self._slide_job = None                       # the slider dragged: drawn once the events so far are handled
+        self._ends: Dict[int, Tuple[Any, Dict]] = {}  # each train's stand ends at its stops here (running.stand_ends)
         super().__init__(app)
         self.app = app
         self.title(TITLE)
@@ -1955,8 +1956,12 @@ class TrackMapWindow(tk.Toplevel):
             self._run_seen[id(r)] = r                # (kept, so the id is never another train's)
             for loc, place in places_of(r.points).items():
                 cast(Dict[str, Any], places.places).setdefault(loc, place)
+        kept = self._ends.get(id(r))
+        if kept is None or kept[0] is not r:         # where its units stand at its stops here: worked out once
+            from .running import stand_ends
+            kept = self._ends[id(r)] = (r, stand_ends(v, places, r))
         try:
-            return locate(r, self.t, places, linger=linger)
+            return locate(r, self.t, places, linger=linger, ends=kept[1])
         except (ValueError, IndexError) as exc:      # an odd page: the train is just not drawn between stations
             from rstools import errorlog
             errorlog.note_once("Track map: a train could not be placed between stations", exc)
@@ -1972,6 +1977,7 @@ class TrackMapWindow(tk.Toplevel):
             from .running import book_of
             self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}, book_of(v.map_name)))
             self._run_seen = {}
+            self._ends = {}
         return self._run_places[1]
 
     def _runs(self, ghosts_drawn: bool) -> List[tuple]:

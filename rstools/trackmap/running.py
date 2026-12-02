@@ -1603,11 +1603,14 @@ def _tail(path: List[Point], upto: float, length: float) -> List[Point]:
     return out
 
 
-def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0) -> Optional[Running]:
+def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0,
+           ends: Optional[Mapping[Tuple[int, str], Point]] = None) -> Optional[Running]:
     """Where `route`'s train is on the page at t by the plan: standing at a timing point drawn there, or between two
     of them (timing points the page does not show are passed over, the train placed by the times either side);
     None when it is not on this page then (or not running). `linger`: seconds it is shown standing at its first
-    point before it leaves and at its last after it arrives."""
+    point before it leaves and at its last after it arrives. `ends` (stand_ends): where its units stand at a stop,
+    so it runs in to (and out from) just where they are drawn, not the platform's name."""
+    ends = ends or {}
     w = route.where(t)
     pts = route.points
     if not pts:
@@ -1639,7 +1642,8 @@ def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0)
     near1 = i1 is not None and i1 - w.next <= EDGE_POINTS
     if i0 is not None and i1 is not None and i1 - i0 <= 12 and pts[i1].first - pts[i0].time <= 3 * 3600:
         t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here
-        a, b = cast_point(xy(i0)), cast_point(xy(i1))
+        a = ends.get((i0, "dep")) or cast_point(xy(i0))
+        b = ends.get((i1, "arr")) or cast_point(xy(i1))
         way = places.graph.path(a, b, _booked(pts, i0, i1))
     else:                                           # leaving the page, coming on to it, or passing over it
         edge = places.edge_run(route, i0 if near0 else None, i1 if near1 and not near0 else None, w)
@@ -1648,6 +1652,10 @@ def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0)
         way, t0, t1 = edge
         if not t0 <= t <= t1:
             return None
+        if near0 and i0 is not None and (i0, "dep") in ends:    # (from where its units stood)
+            way = places.graph.path(ends[(i0, "dep")], way[0])[:-1] + way
+        elif i1 is not None and near1 and not near0 and (i1, "arr") in ends:
+            way = way[:-1] + places.graph.path(way[-1], ends[(i1, "arr")])
         a = way[0]
     frac = 0.0 if t1 <= t0 else max(0.0, min(1.0, (t - t0) / (t1 - t0)))
     pieces = _pieces(way, places.graph)
@@ -1661,6 +1669,59 @@ def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0)
     front = _along(path, upto) if len(path) > 1 else a
     return Running(front, _tail(path, upto, length) if len(path) > 1 else [a, a], True, pts[w.index].name,
                    pts[w.next].name)
+
+
+STAND_MATCH = 120                   # seconds: a unit's stand this near a stop's time is the train's own there
+
+
+def stand_ends(view, places: Places, route) -> Dict[Tuple[int, str], Point]:
+    """Where a train's units stand at the place shown, at each of its stops there: {(timing point, 'arr'): where its
+    front comes to rest, (timing point, 'dep'): where its front is as it leaves}. A train then runs in to and out
+    from just where its units are drawn (Victoria: to the buffer stops, not the platform's name half way along),
+    with no jump as it stops or starts. Only an end the tracks join to the timing point is used."""
+    out: Dict[Tuple[int, str], Point] = {}
+    if view is None or getattr(view, "night", False):
+        return out
+    came = [x for x in view.stands if x.arrived_as == route.train]
+    went = [x for x in view.stands if x.leaves_as == route.train]
+    if not came and not went:
+        return out
+    pts = route.points
+    spots = places.route_points(route)
+    drawn = [i for i, q in enumerate(spots) if q is not None]
+
+    def train_end(stand, t: int, ref: Optional[Point], nearer: bool) -> Optional[Point]:
+        for tr in view.at(t).trains:
+            if any(x is stand or (x.unit, x.start) == (stand.unit, stand.start) for x in tr.stands):
+                path = tr.path or [tr.a, tr.b]
+                if ref is None:                 # (no point either side on the page: its stop end, where a train
+                    return (float(tr.a[0]), float(tr.a[1]))     # draws up)
+                e0, e1 = path[0], path[-1]
+                pick = (e0 if math.dist(e0, ref) <= math.dist(e1, ref) else e1) if nearer else \
+                    (e0 if math.dist(e0, ref) > math.dist(e1, ref) else e1)
+                return (float(pick[0]), float(pick[1]))
+        return None
+    for k, i in enumerate(drawn):
+        p = pts[i]
+        if p.loc not in view.locations:
+            continue
+        here = cast_point(spots[i])
+        prev = spots[drawn[k - 1]] if k > 0 else None
+        nxt = spots[drawn[k + 1]] if k + 1 < len(drawn) else None
+        got = [(abs(x.start - p.first), x) for x in came if x.loc == p.loc and abs(x.start - p.first) <= STAND_MATCH]
+        if got:
+            stand = min(got, key=lambda g: g[0])[1]     # its front: the end furthest from where it came from
+            end = train_end(stand, stand.start, prev if prev is not None else nxt, prev is None)
+            if end is not None and (end == here or places.graph._run(here, end, 4 * math.dist(here, end) + 150)):
+                out[(i, "arr")] = end
+        got = [(abs(x.end - p.time), x) for x in went if x.loc == p.loc and abs(x.end - p.time) <= STAND_MATCH]
+        if got:
+            stand = min(got, key=lambda g: g[0])[1]     # its front: the end nearest where it goes
+            end = train_end(stand, max(stand.start, stand.end - 1), nxt if nxt is not None else prev,
+                            nxt is not None)
+            if end is not None and (end == here or places.graph._run(here, end, 4 * math.dist(here, end) + 150)):
+                out[(i, "dep")] = end
+    return out
 
 
 def _pieces(path: List[Point], graph: TrackGraph) -> List[List[Point]]:
