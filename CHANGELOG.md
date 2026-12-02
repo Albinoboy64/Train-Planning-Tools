@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.74** - Associations: a removed association is greyed for one timetable only
+* **Associations and RSIDs check**: an association found removed is greyed on the output for that timetable only. The next run (with that output as its base) leaves it out, so the tracker holds only what runs now and what has just gone. An earlier run's output still shows it.
+
 **3.42.73** - Associations and RSIDs check
 * **New: Timing Tools > Associations - Check associations and RSIDs against the tracker.** Give it the associations tracker (the SX, SO and Sun tabs and the SN RSID Plan) and the new timetable's Attune XML and VPT. It finds every en-route passenger attach and detach in the XML's unit diagrams (the ATTTT / DETTT marks are a cross-check) and lists what to do in TPS: new associations, removed ones, changed ones (through train and portion swapped, attach now detach, a new partner, other days, a date indicator changed by a retiming across midnight), renumbered ones, ones greyed on the tracker but back, and timing-only changes. It checks the RSIDs of those trains against the SN RSID Plan (missing, wrong portion 1 / 2, the two trains differing, first and second digits, the tracker's digits, duplicates, RSIDs left on trains with no attach or detach) and lists the splits whose portion needs more than TPS's one-minute starting dwell. The output is the tracker in its own layout with everything flagged and the lists at the front; it is the base for the next timetable. Also in Live View, and on the command line (`associations --base --xml --vpt`). See *Help > User guide > Timing Tools > Associations and RSIDs*.
 * **Checked on real timetables**: the May 26 tracker against the May 26 XML and VPT, then the Dec 26 timetable against that output.
