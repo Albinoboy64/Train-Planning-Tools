@@ -835,3 +835,42 @@ def test_marks_across_the_lines_and_small_closed_symbols_are_not_track():
     tracks = kept + rhombus
     _drop_boxes(tracks)
     assert tracks == kept
+
+
+def _drawing(index, names, lines, extra=(), dx=0.0):
+    """A page drawing `names` (each once) along `lines` (y of each running line, broken where None)."""
+    labels = [Label(t, 60.0 + 35 * k + dx, 100.0 + 9 * (k % 5), 5.0) for k, t in enumerate(names)]
+    labels += [Label(t, 70.0 + 30 * k, 400.0, 4.0) for k, t in enumerate(extra)]
+    tracks = []
+    for y, gap in lines:
+        if gap is None:
+            tracks.append(Track("running", [(40.0, y), (800.0, y)]))
+        else:
+            tracks += [Track("running", [(40.0, y), (gap, y)]), Track("running", [(gap + 30, y), (800.0, y)])]
+    return MapPage(index, 842, 595, "", tracks, labels)
+
+
+def test_pages_drawn_twice_are_offered_once_the_better_copy_kept():
+    """The East Midlands book repeats its pages with each track circuit coloured and numbered (EM 23 and its copy
+    EM 114, read in more pieces), and the Kent and Sussex books draw some pages the same. Copies are found by their
+    names at the same places; for a place, the copy finding most of it is offered, else the better joined, else the
+    one with fewer names written over it. Another page sharing a few names is no copy."""
+    from rstools.trackmap.copies import groups
+    from rstools.trackmap.engine import PageChoice, _one_copy
+    names = [f"SIG{k:03d}" for k in range(14)]
+    four = [(200.0, None), (230.0, None), (260.0, None), (290.0, None)]
+    clean = _drawing(23, names, four)
+    back = _drawing(114, names, [(200.0, 300.0), (230.0, 500.0)] + four[2:], extra=[str(600 + k) for k in range(12)])
+    other = _drawing(40, names[:5] + [f"OTHER{k}" for k in range(12)], four, dx=7.0)
+    sussex = _drawing(36, names, four)
+    maps = {"EM": [clean, back, other], "Sussex": [sussex]}
+    g = groups(maps)
+    assert g[("EM", 23)] == g[("EM", 114)] == g[("Sussex", 36)] and ("EM", 40) not in g
+
+    def choice(n, p, found):
+        return PageChoice(n, p, frozenset(found), 2, True)
+    picks = _one_copy(maps, [choice("EM", back, {"a", "b"}), choice("EM", clean, {"a", "b"}),
+                             choice("EM", other, {"a"})])
+    assert [c.page.index for c in picks] == [23, 40]           # (tied: the copy read in fewer pieces, in its place)
+    picks = _one_copy(maps, [choice("EM", back, {"a", "b"}), choice("EM", clean, {"a"})])
+    assert [c.page.index for c in picks] == [114]              # (the copy finding more of the place)

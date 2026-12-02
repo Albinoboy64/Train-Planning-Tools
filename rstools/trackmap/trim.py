@@ -5,13 +5,11 @@ books draw the same, only the copy finding most of the places' platforms and roa
 reading the PDFs again (untrim_all)."""
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from .pdfmap import MapPage, TrackMapError, kept_pages, load_map, stored_maps
 
-DUPLICATE_TRACKS = 8                    # pages drawn the same with at least this many tracks are copies of one page
 
 
 @dataclass
@@ -121,30 +119,21 @@ def plan_trim(xml_path: str, vpt_paths: Sequence[str] = (),
 
 
 def _drop_copies(maps: Dict[str, List[MapPage]], use: Set[Tuple[str, int]], finds: Dict[Tuple[str, int], int]) -> int:
-    """Of pages in use drawn the same (the same tracks, at least DUPLICATE_TRACKS of them: Kent 56-77 are Sussex
-    96-106; Kent 4 is in its book twice), keep the copy finding most of the places' platforms and roads, else the
-    one with more labels, else the newer book's; drop the rest from `use`. How many were dropped."""
-    from .pdfmap import map_source
-    groups: Dict[tuple, List[Tuple[str, MapPage]]] = {}
-    for n, pages in maps.items():
-        for p in pages:
-            if (n, p.index) in use and len(p.tracks) >= DUPLICATE_TRACKS:
-                sig = tuple(sorted((t.kind, round(t.pts[0][0]), round(t.pts[0][1]), round(t.pts[-1][0]),
-                                    round(t.pts[-1][1])) for t in p.tracks))
-                groups.setdefault(sig, []).append((n, p))
-
-    def newer(n: str) -> float:
-        try:
-            return os.path.getmtime(map_source(n)[1])
-        except (OSError, TrackMapError):
-            return 0.0
+    """Of pages in use drawn the same (copies.groups: Kent 56-77 are Sussex 96-106; Kent 4 is in its book twice; the
+    East Midlands book's track-circuit copies), keep the copy finding most of the places' platforms and roads, else
+    the one reading best (copies.quality); drop the rest from `use`. How many were dropped."""
+    from .copies import groups, quality
+    found: Dict[int, List[Tuple[str, MapPage]]] = {}
+    for (n, idx), g in groups(maps).items():
+        if (n, idx) in use:
+            found.setdefault(g, []).append((n, next(p for p in maps[n] if p.index == idx)))
     dropped = 0
-    for copies in groups.values():
+    for copies in found.values():
         if len(copies) < 2:
             continue
-        best = max(copies, key=lambda c: (finds.get((c[0], c[1].index), 0), len(c[1].labels), newer(c[0]), c[0]))
+        best = max(copies, key=lambda c: (finds.get((c[0], c[1].index), 0), quality(c[0], c[1]), c[0]))
         for n, p in copies:
-            if (n, p) is not best and (n, p.index) != (best[0], best[1].index):
+            if (n, p.index) != (best[0], best[1].index):
                 use.discard((n, p.index))
                 dropped += 1
     return dropped

@@ -1139,7 +1139,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is found in every book added and drawn straight away, zoomed to the place (Fit to place or Home '
              '/ Whole page; scroll or + and - to zoom, drag to move). The Page box lists the other pages that '
              'show it, best first, as Sussex 39 - HORSHAM: 10 of 12 here (the book is named too when more than'
-             ' one is kept). Units on a platform or road not on the page shown are listed beside the map with '
+             ' one is kept). A page drawn twice - in two books (Kent 57 is Sussex 30), twice in one book, or '
+             'again with its track circuits numbered (the East Midlands and LNE books) - is listed once: the '
+             'copy showing most of the place, else the one whose lines read best joined and least cluttered. '
+             'Units on a platform or road not on the page shown are listed beside the map with '
              'the page they are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
             ('• One view of each place: the sides of a station that the XML names apart - London Victoria '
              '(platforms 1-8) and London Victoria (C) (9-19) - are one place in the box, so every unit at '

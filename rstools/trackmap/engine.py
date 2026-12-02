@@ -357,11 +357,13 @@ def warm_up(stop: Optional[threading.Event] = None) -> int:
     """Read the kept maps into memory and work out what every search of them needs (each page's place names), so
     the first place looked for is shown as quickly as the next. Stops early when `stop` is set; returns the pages
     made ready. Run off the window's thread."""
+    from .copies import groups
     from .pdfmap import stored_maps
     done = 0
+    maps: Dict[str, List[MapPage]] = {}
     for name in stored_maps():
         try:
-            pages = load_map(name)
+            pages = maps[name] = load_map(name)
         except TrackMapError:
             continue                             # (said when the map is opened)
         for p in pages:
@@ -370,6 +372,8 @@ def warm_up(stop: Optional[threading.Event] = None) -> int:
             if not overview(p) and len(p.tracks) >= 4:
                 _ = (p.headings, p.blob)          # cached on the page (its texts and panels with them)
             done += 1
+    if maps and not (stop is not None and stop.is_set()):
+        groups(maps)                             # (which pages are copies of others: worked out once)
     return done
 
 
@@ -443,12 +447,34 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
         choice = PageChoice(n, p, frozenset(got), len(keys), named, _head(p, where, place))
         out.append((len(got), named, -r, -i, choice))
     out.sort(key=lambda x: x[:4], reverse=True)
-    choices = [c for *_k, c in out]
+    choices = _one_copy(maps, [c for *_k, c in out])
     shown = [c for c in choices if c.found]
     if not shown and near and not any(c.named for c in choices):
         shown = _beside(maps, place, keys, names, locs, near)    # drawn on no page: marked beside a neighbour
     joined = _joined_choice(shown, place, keys, names, locs, depots, used)
     return ([joined] if joined is not None else []) + (shown or choices[:8])
+
+
+def _one_copy(maps: Dict[str, List[MapPage]], choices: List[PageChoice]) -> List[PageChoice]:
+    """The pages chosen with one copy of each drawing (copies.groups): the one finding most of the place's platforms
+    and roads, the place named on it, else the one reading best (copies.quality), in the first copy's place."""
+    from .copies import groups, quality
+    group = groups(maps)
+    if not group:
+        return choices
+    out: List[PageChoice] = []
+    kept: Dict[int, int] = {}                       # group of copies -> its copy's place in `out`
+    for c in choices:
+        g = group.get((c.map_name, c.page.index))
+        j = kept.get(g) if g is not None else None
+        if g is None or j is None:
+            if g is not None:
+                kept[g] = len(out)
+            out.append(c)
+        elif (len(c.found), c.named) == (len(out[j].found), out[j].named) and (
+                quality(c.map_name, c.page) > quality(out[j].map_name, out[j].page)):
+            out[j] = c
+    return out
 
 
 def _beside(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
