@@ -204,6 +204,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.71** - Track map: Real time in step while a map loads; no flicker each second
+* **Track map view - Real time**: the time now keeps moving while the map is still finding a train or reading a page, so a map opened from the route pane in Real time is in step with it instead of a few seconds behind.
+* **Track map view - smooth bars in Real time**: when no train is on its way, the trains' bars are drawn smoothly straight away each second, instead of plainly and then smoothly a quarter of a second later (a flicker every second).
+* **Tidier code**: four track map helpers nothing in the app used were removed, and a test now checks every style rule the reader counts is one of its named rules. The real-book check found no change.
+
 **3.42.70** - Track map: trains glide while playing
 * **Track map view - smooth movement**: trains on their way are drawn where they are to the part second, so they glide instead of jumping. In Real time the map now draws about 30 pictures a second while trains are moving on the page (it moved them once a second), and once a second when none are; at the faster speeds it draws a steady 60 a second (it was about 35, each moving trains on by one or two whole seconds).
 
@@ -235,12 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.62** - Track map: Peckham Rye and Balcombe Tunnel Jn put right
 * **Track map view - Peckham Rye**: trains between Queens Road Peckham and Peckham Rye's platforms 1 and 2 now run straight along the South London lines and over the Catford Loops, both ways, instead of running towards Nunhead and back (the bridge's parapet was read as a siding joining every line below it). The fixes are kept to that page only.
 * **Track map view - trains on the right direction's line**: a VPT line code naming no direction ('SL', 'FL') takes it from the running-line codes beside it, so up trains through Balcombe Tunnel Jn (off the Up Main on to the slow or fast) run on the Up Slow and Up Fast, not the Down lines; the Up Slow there is now joined to its curve from the Up Fast. Trains on VPT legs found running past and coming back fell from 486 to 204.
-
-**3.42.61** - Track map: more routes put right, smoother Play, tidier names
-* **Track map view - more wrong routes put right**: Queens Road Peckham's platforms are on the South London lines (the axle counter band drawn between them was read as a line, so trains ran on to Peckham Rye and back); trains from South Croydon's platform 5 take the crossover towards Purley Oaks, and trains from Kensington Olympia's platform loop leave straight towards Shepherd's Bush, instead of running past and coming back. The other books in use (Anglia, East Midlands, LNE, LNW) showed no trains on the wrong line.
-* **Track map view - smoother Play**: playing moves the day on by the time that has really passed, so a busy page no longer plays slower than the speed chosen, and draws up to 25 pictures a second when the PC keeps up (Victoria: frames typically 12 ms, 9 in 10 within 17 ms). Dragging the time slider draws once for the moves waiting rather than once for each.
-* **Track map view - tidier**: where a book writes two names over each other only the larger is written (a line's or platform's name always is); the Page box names each book shortly ('Kent'), so the page's name and how much of the place it shows are no longer cut off; following a train on to a place no page shows keeps the map where it was instead of blanking it.
-* **For developers**: unused code removed (`pdfmap.page_count`, `mapnames.picked_by_hand`, the Stats Pack engine's `TASKS`).
 
 ## Command line (optional)
 

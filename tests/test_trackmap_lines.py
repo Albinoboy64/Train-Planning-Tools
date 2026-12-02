@@ -291,7 +291,7 @@ def test_a_line_drawn_twice_is_known_by_the_copy_the_page_names():
                    [Label("DOWN SLOW", 300, 94, 6)])
     g = TrackGraph(page)
     i, j = g._ids[(0, 200)], g._ids[(1200, 200)]
-    assert g.line_of(i, j) == ("Down", "Slow")
+    assert g.names[g.edge_line[g._pair[(i, j)]]] == ("Down", "Slow")
 
 
 def test_a_depot_named_after_its_town_is_not_the_station():
