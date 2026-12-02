@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.52** - Track map: the last known gaps in the drawn track joined
+* **Track map view - more of the track joined**: the Wessex book's curves drawn in blue or grey pieces (pages 51, 53 and 78) are read as running lines; a name written inside another name's brackets no longer places that station (Sussex 44); a train's options are no longer another station's platforms (Sussex 34); and a train's stops that have no platform in the XML are chosen together, so it keeps to one line through them (Penshurst, Sussex 62). Legs with no way along the drawn track: 430 -> 164; legs joined only by turning back: 76 -> 60. Kept maps are read again.
+
 **3.42.51** - Track map: trim the maps to the pages the trains use; a VPT box; more track joined
 * **Track map view - Trim maps...** (beside *Regenerate maps...*): keeps only the pages the XML's (and the VPT's) trains use, with the next page each way, and one copy of pages two books draw the same; it says how many pages it keeps before it trims. Every page comes back with *Include all pages again* (the book's PDF is read again). With the Week 37 XML and its VPT: 500 of 914 pages kept, the kept maps 3.9 -> 2.9 MB, and every place found as before.
 * **Track map view - VPT (optional)**: a box for the running-lines VPT under the Attune XML; a VPT in the same folder as the XML is used by itself unless you choose another.
