@@ -1363,7 +1363,9 @@ class TrackMapWindow(tk.Toplevel):
             if where not in written:
                 c.create_text(x + r + 4, y, text=name, anchor="w", fill="#1B3A8A", font=self.bold, tags=("unit",))
         self._list(sc)
-        if smooth:
+        if smooth and self.playing and self._real_time() and not c.find_withtag("running"):
+            self._smooth_bars(smooth)                # (Real time, nothing on its way: drawn again only each second,
+        elif smooth:                                 # so smooth at once, not plain then smooth: no flicker)
             self._smooth_job = self.after(SMOOTH_WAIT_MS, lambda: self._smooth_bars(smooth))
 
     def _smooth_bars(self, bars: List) -> None:
