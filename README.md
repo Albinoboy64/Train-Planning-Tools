@@ -204,6 +204,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.87** - A modern Windows 11 look (part 3 of 5): tables, file boxes and logs
+* **Easier to read tables**: Live View's train list, its detail table and the train route table shade every other row, and the row under the pointer. Changed, added and removed rows keep their colours, and the chosen row is always shown as chosen.
+* **Drop hint**: an empty file box says *Drop a file here* (where drag and drop works); a file dropped on the hint goes into that box.
+* **Softer log boxes and more room between sections**: the run log and Live View's notes have a soft edge and a little space round the text, and the sections in each tab are a little further apart. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.86** - A modern Windows 11 look (part 2 of 5): sections drawn as cards
 * **Sections as cards**: each numbered section in the tabs and dialogs is drawn as a rounded card with a soft edge, its title above it, instead of a grooved box with the title cut into its line. High contrast keeps square, thick edges.
 * **A cleaner frame**: the box drawn round each tab's page is gone (kept in high contrast), dividers are quieter, and the spacing round the header, the pages and the status bar is even. Nothing else changes: every field, shortcut and output is as it was.
@@ -239,9 +244,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Removed associations kept**: a removed association is greyed on its day tab for the timetable it is removed in, then moved to the end of new *SX removed*, *SO removed* and *Sun removed* tabs, which keep every association removed since the first base (rows greyed on the hand-made May 26 tracker start the list). One that returns to the timetable is listed as Back and goes back to its day tab.
 * **Fix**: an output used as the base no longer gets a second set of list tabs ('Changes1', ...).
 * **Checked on real timetables**: the May 26 baseline and Dec 26 against it were made again.
-
-**3.42.77** - Associations: retimed trains highlighted on the tracker
-* **Associations and RSIDs check**: where a train's start time differs from the base tracker's, the Time column shows the new time, highlighted (bold, blue), and the check column beside it says what it was ('Time was 09.04'). Any earlier output can be the base, not only the last one.
 
 ## Command line (optional)
 
