@@ -320,3 +320,40 @@ def test_a_vpt_from_another_timetable_is_refused(tmp_path):
         fh.write(text)
     with pytest.raises(AssociationsError, match="different timetables"):
         engine.run(base, x, v, str(tmp_path))
+
+
+def test_live_view_shows_the_same_check(tmp_path):
+    """The Live View task runs the same check: the new attach, the split dwell and nothing else."""
+    from rstools.live.adapters import compute
+    from rstools.live.model import ADDED, ISSUE
+    base, x, v = files(tmp_path, WORLD_ROWS[2:])
+    res = compute("associations", {"a": [base], "xa": [x], "xb": [v]})
+    assert [(i.group, i.state, i.label) for i in res.items] == [
+        ("Changes - SX", ADDED, "1B01 / 1A01 at JUN"), ("Short dwells - SX", ISSUE, "1B02 / 1A02 at JUN")]
+
+
+def test_the_timing_tools_task_runs_the_check(app, tmp_path, monkeypatch):
+    """Timing Tools > Associations: dropped files go to their boxes, only Excel is offered, and Run saves the
+    next tracker."""
+    from tkinter import messagebox
+    from rstools.timetable import gui_tab as tg
+    tab = app.tt_tab
+    make_smoke(str(tmp_path))
+    tab.place_associations([str(tmp_path / n) for n in ("assoc.vpt", "assoc_base.xlsx", "assoc.xml")])
+    app.update()
+    assert tab.mode.get() == tg.ASSOC and tab.as_vars["vpt"].get().endswith("assoc.vpt")
+    assert tab.assoc_frame.winfo_ismapped() and not tab.util_frame.winfo_ismapped()
+    assert not tab.fmt_frame.winfo_ismapped() and tab.run_btn.cget("text") == "Check associations"
+    assert tab.name_hint.cget("text") == "assoc - Associations and RSIDs"
+    shown = []
+    monkeypatch.setattr(messagebox, "showinfo", lambda *a, **k: shown.append(a))
+    monkeypatch.setattr(app, "open_outputs", lambda *a, **k: None)
+    monkeypatch.setattr(app.pump, "start", lambda fn, *a: fn(*a))
+    tab.out_dir.set(str(tmp_path))
+    tab.out_name.set("from the window")
+    tab.run()
+    tab._poll()
+    assert (tmp_path / "from the window.xlsx").is_file() and tab.outputs == [str(tmp_path / "from the window.xlsx")]
+    assert shown and "1 new" in shown[0][1]
+    state = tab.get_state()
+    assert tg.TimetableTab.files_in_state(state) == [tab.as_vars[k].get() for k in ("base", "xml", "vpt")]

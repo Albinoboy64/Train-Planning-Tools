@@ -28,7 +28,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("lists", "Compare two Attune train lists"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
                       ("s4docs", "Compare two sets of Section 4 documents"),
-                      ("tprs", "Compare two sets of Timetable Planning Rules")]),
+                      ("tprs", "Compare two sets of Timetable Planning Rules"),
+                      ("associations", "Check associations and RSIDs against the tracker")]),
 ]
 Log = Callable[[str], None]
 
@@ -60,6 +61,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
                               files.get("tb", []))
     if mode == "berthing":
         return berthing_charts(files["a"][0], files["b"][0], log)
+    if mode == "associations":
+        return associations(files["a"][0], files["xa"][0], files["xb"][0], log)
     if mode == "units":
         return unit_plans((files.get("xa") or [""])[0], " ; ".join(files["ta"]), (files.get("xb") or [""])[0],
                           " ; ".join(files["tb"]), log, pack)
@@ -631,6 +634,60 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
                               [LiveRow(["Not checked", why, ""], "muted")], [], len(items)))
     return LiveResult(f"Section 4 check - {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
                       list(statement.warnings) + list(res.warnings))
+
+
+# --------------------------------------------------------------------------- associations
+def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
+    """The associations check of Timing Tools (rstools.associations.engine.analyse): each change in TPS, RSID
+    issue and split that needs a longer dwell is one item, with the association's trains, station and times."""
+    from rstools.associations import engine
+    from rstools.associations.find import AssociationsError
+    from rstools.clock import clock
+    try:
+        trk, _ents, changes, _matched, rsid, dwells, got = engine.analyse(base, xml, vpt, log)
+    except AssociationsError as exc:
+        raise LiveError(str(exc))
+    states = {"New": ADDED, "Back": ADDED, "Removed": REMOVED, "Changed": CHANGED, "Renumbered": CHANGED,
+              "Timing": CHANGED}
+    items: List[LiveItem] = []
+
+    def rows_of(e, base_row=None) -> List[LiveRow]:
+        if e is None:
+            b = base_row
+            return [LiveRow(["Kind", b.kind, ""], SAME), LiveRow(["Station", b.loc, ""], SAME),
+                    LiveRow(["Through train", b.through, ""], SAME), LiveRow(["Portion", b.portion, ""], SAME),
+                    LiveRow(["Days", b.part.days, ""], SAME), LiveRow(["Tracker row", f"{b.tab} {b.part.row}", ""],
+                                                                    "muted")]
+        a = e.a
+        return [LiveRow(["Kind", a.kind, ""], SAME), LiveRow(["Station", e.loc, got.names.get(a.tiploc, "")], SAME),
+                LiveRow(["Through train", a.through, clock(a.through_time)], SAME),
+                LiveRow(["Portion", a.portion, clock(a.portion_time)], SAME),
+                LiveRow(["Days", e.days_text, f"date indicator {a.date_ind}"], SAME),
+                LiveRow(["RSID", (e.ph.rsid if e.ph else "") or "-",
+                         f"portions {e.th.portion if e.th else '-'} / {e.ph.portion if e.ph else '-'}"], SAME),
+                LiveRow(["Unit order", " ".join(a.order), ""], "muted")]
+
+    def label(e, b) -> str:
+        return (f"{e.a.portion[:4]} / {e.a.through[:4]} at {e.loc}" if e is not None
+                else f"{b.portion} / {b.through} at {b.loc}")
+    for c in changes:
+        items.append(LiveItem(f"Change|{c.kind}|{c.tab}|{label(c.entry, c.base)}|{c.text}", f"Changes - {c.tab}",
+                              label(c.entry, c.base), states[c.kind], c.kind + (f": {c.text}" if c.text else ""),
+                              rows_of(c.entry, c.base), [c.text] if c.text else [], len(items)))
+    for i in rsid:
+        name = i.text.split(":", 1)[0] if i.entry is not None else i.text
+        items.append(LiveItem(f"RSID|{i.tab}|{i.kind}|{i.text}", f"RSID issues - {i.tab}", name, ISSUE,
+                              f"{i.kind}: {i.text.split(': ', 1)[-1]}", rows_of(i.entry) if i.entry else
+                              [LiveRow(["Issue", i.text, ""], SAME)], [i.text], len(items)))
+    for e, need in dwells:
+        items.append(LiveItem(f"Dwell|{e.tab}|{label(e, None)}", f"Short dwells - {e.tab}", label(e, None), ISSUE,
+                              f"{e.a.portion[:4]} needs a {need / 60:g} min dwell (TPS gives 1)", rows_of(e),
+                              [], len(items)))
+    for n, line in enumerate(got.cross_check + trk.issues):
+        group = "Cross-check" if n < len(got.cross_check) else "Tracker issues"
+        items.append(LiveItem(f"{group}|{line}", group, line.split(":", 1)[0], ISSUE, line.split(": ", 1)[-1],
+                              [LiveRow([group, line, ""], SAME)], [line], len(items)))
+    return LiveResult(f"Associations and RSIDs - {os.path.basename(xml)}", ["Item", "Timetable", "Detail"], items)
 
 
 # --------------------------------------------------------------------------- berthing charts

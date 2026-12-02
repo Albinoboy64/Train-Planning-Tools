@@ -1364,7 +1364,7 @@ def test_every_tab_and_mode_fits_a_small_screen(tmp_path, monkeypatch):
         stock = app.notebook.nametowidget(app.notebook.tabs()[0])
         sweep(0, stock, app.mode, app._mode_changed, [m for m, _t in gui.STOCK_TASKS])
         sweep(1, app.stats_page, app.stats_tab.mode, app.stats_tab._mode_changed, list(sg.MODES))
-        sweep(2, app.tt_page, app.tt_tab.mode, app.tt_tab._mode_changed, list(tg.MODE_TEXT) + [tg.S4])
+        sweep(2, app.tt_page, app.tt_tab.mode, app.tt_tab._mode_changed, list(tg.MODE_TEXT) + [tg.S4, tg.ASSOC])
         app.notebook.select(3)
         app.update()
         if app.live_page.body.winfo_reqheight() > app.live_page.canvas.winfo_height() + 1:

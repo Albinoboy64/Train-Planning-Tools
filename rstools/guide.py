@@ -947,6 +947,44 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Down when it reaches the first-named place first, and trains the other way are left out. Midweek'
              ' possessions available only some weeks show it (e.g. 8 weeks a year).'),
         ]),
+        ('Associations and RSIDs', [
+            ('• What it checks: the en-route passenger attaches and detaches TPS keeps as associations (JJ / '
+             'VV) - one train joining another that carries on, or one half leaving a train that runs on (as at'
+             ' Haywards Heath, Horsham, Purley, Redhill or Eastbourne). Two trains that end or start together '
+             'and empty stock are left out. Task: Associations > Check associations and RSIDs against the '
+             'tracker.'),
+            ("• Inputs: the associations tracker (the base: its SX, SO and Sun tabs and the SN RSID Plan, or "
+             "the last run's output), and the new timetable's Attune XML (with its unit diagrams) and VPT "
+             'export of the same plan. A VPT of another timetable is refused.'),
+            ("• How joins and splits are found: from the XML's LTP unit diagrams (a unit ending one passenger "
+             'train and next working one that runs through that station is an attach; a unit leaving a train '
+             'that runs on and starting a new one there is a detach). The ATTTT / DETTT marks on the diagrams '
+             'are a cross-check: a join with no mark, or a mark with no join, is listed on Cross-check.'),
+            ('• Changes (what to do in TPS): New (create), Removed (delete), Changed (the same trains with the'
+             ' through train and portion swapped, attach now detach, another station, a new partner, other '
+             'days or a date indicator changed by a retiming across midnight: amend), Renumbered (the same '
+             'association with new headcodes), Back (greyed out on the tracker but in the timetable again) and'
+             ' Timing (the trains retimed or the units reversed: information only).'),
+            ('• RSIDs (VPT field 35, the portion in field 44): each train in an attach or detach must have an '
+             'RSID, the through train portion 1 and the joining or leaving train portion 2, both trains the '
+             'same RSID, numbered by the SN RSID Plan (first digit 1 / 2 SX up / down, 3 / 4 SO, 5 / 6 '
+             "Sunday; second digit the station's). Also listed: the tracker's digits differing from the VPT "
+             '(column A), two trains with one RSID and portion on a day, and RSIDs left on trains with no '
+             'attach or detach.'),
+            ("• Short dwells (splits): TPS needs the portion's starting dwell to reach back to the through "
+             "train's departure; Attune and TPS give one minute. A split that needs more is listed with the "
+             'dwell to set.'),
+            ("• Output: the tracker again, in its own layout, with this timetable's rows (new ones green, "
+             'changed ones amber, removed ones greyed with Removed: delete in TPS) and a Check (this run) '
+             "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
+             'RSID issues, Short dwells, Cross-check and Tracker issues are at the front. That workbook is the'
+             " base for the next timetable. Trains starting in the small hours are filed as the tracker does "
+             '(Tuesday to Saturday mornings under SX, the night before).'),
+            ('• Live View has the same check (Timing Tools > Check associations and RSIDs against the '
+             'tracker). Command line:'),
+            (' TrainPlanningTools.exe associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 '
+             'SNGX XML.xml" --vpt "Dec 26 SNGX VPT.vpt" --out "C:\\Planning" --name "Dec 26 associations" '),
+        ]),
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [

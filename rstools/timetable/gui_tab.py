@@ -54,12 +54,19 @@ MULTI = {"print_tt": (True, False), "prints": (True, True), "s4docs": (True, Tru
          "tprs": (True, True)}                                                          # files
 SEP = " ; "
 S4 = "section4"                 # Utilities: the Section 4 possession check
+ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
+SPECIAL = (S4, ASSOC)           # tasks with their own boxes (not the two-file comparison)
+ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
+                [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")]),
+               ("xml", "Attune XML:", (".xml",), [("Attune diagram XML", "*.xml"), ("All files", "*.*")]),
+               ("vpt", "Attune VPT:", (".vpt",), [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0])]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
     ("Section 4 and Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
                                       ("s4docs", MODE_TEXT["s4docs"][0]), ("tprs", MODE_TEXT["tprs"][0])]),
+    ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
 ]
 
 
@@ -172,6 +179,22 @@ class TimetableTab(ttk.Frame):
         self.show_rule_set()
         self._last_cmp = "timetables"
 
+        # --- the associations check: the tracker (base), the new timetable's Attune XML and VPT
+        af = self.assoc_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
+        af.grid(row=1, column=0, sticky="ew")
+        af.columnconfigure(1, weight=1)
+        self.as_vars = {key: tk.StringVar() for key, *_r in ASSOC_BOXES}
+        for r, (key, text, exts, _ft) in enumerate(ASSOC_BOXES, start=1):
+            ttk.Label(af, text=text).grid(row=r, column=0, sticky="w", pady=2)
+            box = self.app.file_box(af, self.as_vars[key], f"as_{key}", exts=lambda e=exts: e)
+            box.grid(row=r, column=1, sticky="ew", padx=4, pady=2)
+            ttk.Button(af, text="Browse...", command=lambda k=key: self._browse_assoc(k)).grid(row=r, column=2,  # type: ignore[misc]
+                                                                                              pady=2)
+            self.as_vars[key].trace_add("write", lambda *_a: self._update_name_hint())
+        ttk.Label(af, text="The output is the tracker again, with what changed and every issue flagged: use it as "
+                           "the base for the next timetable.", style="Small.TLabel", wraplength=480,
+                  justify="left").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
         of = ttk.LabelFrame(left, text="2. Output", padding=8)
         of.grid(row=2, column=0, sticky="ew", pady=(6, 0))
         of.columnconfigure(1, weight=1)
@@ -186,7 +209,7 @@ class TimetableTab(ttk.Frame):
         name_box = ttk.Entry(of, textvariable=self.out_name)
         name_box.grid(row=1, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(name_box)          # the name the output gets if the box is left blank
-        fmtf = ttk.Frame(of)
+        fmtf = self.fmt_frame = ttk.Frame(of)
         fmtf.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
         self.fmt_var = tk.StringVar(value="xlsx")
@@ -246,7 +269,9 @@ class TimetableTab(ttk.Frame):
         from rstools.dropping import expand_folders
         paths = [os.path.normpath(p) for p in expand_folders(self.tk.splitlist(event.data))]    # a folder: its files
         xmls = [p for p in paths if p.lower().endswith(".xml")]
-        if util or xmls or (self.mode.get() == S4 and any(p.lower().endswith(".vpt") for p in paths)):
+        if self.mode.get() == ASSOC or (xmls and any(p.lower().endswith(ASSOC_BOXES[0][2]) for p in paths)):
+            self.place_associations(paths)
+        elif util or xmls or (self.mode.get() == S4 and any(p.lower().endswith(".vpt") for p in paths)):
             self.place_section4(paths)
         elif paths and all(p.lower().endswith(".pdf") for p in paths):
             def sniff():                           # opening PDFs takes a moment: not on the window's thread
@@ -280,6 +305,20 @@ class TimetableTab(ttk.Frame):
             self.s4_vars["xml"].set(xmls[0])
         if pdfs:
             self.s4_vars["pdf"].set(self._join(self.s4_vars["pdf"].get(), pdfs))
+
+    def place_associations(self, paths):
+        """The tracker, the Attune XML and the VPT into the associations check's boxes."""
+        placed = False
+        for key, _text, exts, _ft in ASSOC_BOXES:
+            fits = [p for p in paths if p.lower().endswith(exts)]
+            if fits:
+                self.as_vars[key].set(fits[0])
+                placed = True
+        if not placed:
+            messagebox.showwarning(TITLE, "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the "
+                                          "VPT (.vpt).", parent=self)
+            return
+        self._set_mode(ASSOC)
 
     def place_files(self, paths, key=None):
         """Put dropped files in the right boxes, switching the comparison type when the files say so."""
@@ -392,7 +431,7 @@ class TimetableTab(ttk.Frame):
     def _pick_section(self, section: str):
         if section == "util" and self.mode.get() != S4:
             self._set_mode(S4)
-        elif section == "compare" and self.mode.get() == S4:
+        elif section == "compare" and self.mode.get() in SPECIAL:
             self._set_mode(self._last_cmp)
 
     def _mode_changed(self):
@@ -401,10 +440,12 @@ class TimetableTab(ttk.Frame):
         mode = self.mode.get()
         util = mode == S4
         (self.util_frame.grid if util else self.util_frame.grid_remove)()
+        (self.assoc_frame.grid if mode == ASSOC else self.assoc_frame.grid_remove)()
+        (self.fmt_frame.grid_remove if mode == ASSOC else self.fmt_frame.grid)()      # a tracker: Excel only
         for w in self._cmp_widgets:
-            (w.grid_remove if util else w.grid)()
+            (w.grid_remove if mode in SPECIAL else w.grid)()
         self._task_shown()
-        if not util:
+        if mode not in SPECIAL:
             self._last_cmp = mode
         cmp = self._cmp_mode()                       # the comparison section keeps its own choice
         for side, (key, text) in enumerate(zip(("a", "b"), SIDES[cmp])):
@@ -418,7 +459,8 @@ class TimetableTab(ttk.Frame):
                 self.vars[key].set("")
         (self.pax_cb.grid if cmp == "prints" else self.pax_cb.grid_remove)()
         (self.hl_cb.grid if cmp in ("s4docs", "tprs") else self.hl_cb.grid_remove)()
-        self.run_btn.configure(text="Check Section 4" if util else MODE_TEXT[cmp][1])
+        self.run_btn.configure(text="Check Section 4" if util else "Check associations" if mode == ASSOC
+                               else MODE_TEXT[cmp][1])
         if not self.running:
             self.status.configure(text=READY)
         self._update_name_hint()
@@ -438,6 +480,11 @@ class TimetableTab(ttk.Frame):
             xml = self.s4_vars["xml"].get().strip()
             stem = os.path.splitext(os.path.basename(xml))[0] if xml else "XML name"
             self.name_hint.configure(text=f"Section 4 check - {stem}")
+            return
+        if mode == ASSOC:
+            from rstools.associations.engine import default_stem
+            self.name_hint.configure(text=default_stem(self.as_vars["xml"].get().strip()) if
+                                     self.as_vars["xml"].get().strip() else "[XML name] - Associations and RSIDs")
             return
         if mode == "timetables":
             hint = "[NR timetable] Consolidated TT Comparison"
@@ -497,6 +544,15 @@ class TimetableTab(ttk.Frame):
                 self._last_dir = os.path.dirname(chosen[0])
         self._set_mode(S4)
 
+    def _browse_assoc(self, key):
+        _k, text, _exts, ft = next(b for b in ASSOC_BOXES if b[0] == key)
+        chosen = filedialog.askopenfilename(parent=self, title="Choose the " + file_label(text),
+                                            initialdir=self._last_dir or None, filetypes=ft)
+        if chosen:
+            self.as_vars[key].set(os.path.normpath(chosen))
+            self._last_dir = os.path.dirname(chosen)
+        self._set_mode(ASSOC)
+
     def _browse_dir(self):
         d = filedialog.askdirectory(parent=self, title="Choose the output folder",
                                     initialdir=output_folder(self.out_dir.get()))
@@ -517,7 +573,7 @@ class TimetableTab(ttk.Frame):
             return
         if not isinstance(s, dict):
             return
-        if s.get("mode") in MODES or s.get("mode") == S4:
+        if s.get("mode") in MODES or s.get("mode") in SPECIAL:
             self.mode.set(s["mode"])
         if s.get("fmt") in ("xlsx", "pdf", "docx"):
             self.fmt_var.set(s["fmt"])
@@ -532,7 +588,8 @@ class TimetableTab(ttk.Frame):
 
     def clear_inputs(self):
         """Settings > Clear remembered inputs: every file box, the folder and the name emptied; options kept."""
-        for var in (*self.vars.values(), *self.s4_vars.values(), self.out_dir, self.out_name):
+        for var in (*self.vars.values(), *self.s4_vars.values(), *self.as_vars.values(), self.out_dir,
+                    self.out_name):
             var.set("")
         self._last_dir = ""
         self._save_settings()
@@ -547,17 +604,21 @@ class TimetableTab(ttk.Frame):
         return {"mode": self.mode.get(), "a": self.vars["a"].get(), "b": self.vars["b"].get(),
                 "s4_xml": self.s4_vars["xml"].get(), "s4_pdf": self.s4_vars["pdf"].get(),
                 "s4_vpt": self.s4_vars["vpt"].get(), "s4_others": self.s4_vars["others"].get(),
+                **{f"as_{k}": v.get() for k, v in self.as_vars.items()},
                 "fmt": self.fmt_var.get(), "output_dir": self.out_dir.get(), "output_name": self.out_name.get(),
                 "passenger_only": self.pax_var.get(), "highlight_pdfs": self.hl_var.get()}
 
     def set_state(self, s: dict):
-        if s.get("mode") in MODES or s.get("mode") == S4:
+        if s.get("mode") in MODES or s.get("mode") in SPECIAL:
             self._set_mode(s["mode"])
         for key in ("a", "b"):
             self.vars[key].set(s.get(key, "") if isinstance(s.get(key), str) else "")
         for key in ("xml", "pdf", "vpt", "others"):
             v = s.get(f"s4_{key}", "")
             self.s4_vars[key].set(v if isinstance(v, str) else "")
+        for key, var in self.as_vars.items():
+            v = s.get(f"as_{key}", "")
+            var.set(v if isinstance(v, str) else "")
         if s.get("fmt") in ("xlsx", "pdf", "docx"):
             self.fmt_var.set(s["fmt"])
         self.out_dir.set(s.get("output_dir", "") if isinstance(s.get("output_dir"), str) else "")
@@ -570,6 +631,8 @@ class TimetableTab(ttk.Frame):
         if s.get("mode") == S4:
             return (split_paths(s.get("s4_xml", "")) + split_paths(s.get("s4_pdf", ""))
                     + split_paths(s.get("s4_vpt", "")) + split_paths(s.get("s4_others", "")))
+        if s.get("mode") == ASSOC:
+            return [p for key, *_r in ASSOC_BOXES for p in split_paths(s.get(f"as_{key}", ""))]
         return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
     # ---------------------------------------------------------------- run
@@ -585,6 +648,8 @@ class TimetableTab(ttk.Frame):
         mode = self.mode.get()
         if mode == S4:
             return self._run_section4()
+        if mode == ASSOC:
+            return self._run_associations()
         sides = {k: split_paths(v.get()) for k, v in self.vars.items()}
         for side, (key, label) in enumerate(zip(("a", "b"), SIDES[mode])):
             what = file_label(label)
@@ -665,6 +730,41 @@ class TimetableTab(ttk.Frame):
         self.app.save_app_settings()
         self._begin()
         self.app.pump.start(self._work_section4, xml, pdfs, out_dir, name, self.fmt_var.get(), vpt, others)
+
+    def _run_associations(self):
+        files = {}
+        for key, text, exts, _ft in ASSOC_BOXES:
+            p = self.as_vars[key].get().strip().strip('"')
+            what = file_label(text)
+            if not p:
+                return messagebox.showwarning(TITLE, f"Choose the {what}.", parent=self)
+            if not os.path.isfile(p):
+                return messagebox.showwarning(TITLE, f"This file could not be found:\n{p}", parent=self)
+            if not p.lower().endswith(exts):
+                return messagebox.showwarning(TITLE, f"The {what} should be a {' / '.join(exts)} file:\n{p}",
+                                              parent=self)
+            files[key] = p
+        typed = self.out_dir.get().strip().strip('"')
+        if typed and not os.path.isdir(typed):           # as on the other tabs: never quietly saved elsewhere
+            return messagebox.showwarning(TITLE, f"The output folder does not exist:\n{typed}\n\nChoose a folder "
+                                                 "that exists, or leave the box empty for Downloads.", parent=self)
+        for key, p in files.items():
+            self.app.add_recent(f"as_{key}", p)
+        self._save_settings()
+        self.app.save_app_settings()
+        self._begin()
+        self.app.pump.start(self._work_associations, files["base"], files["xml"], files["vpt"],
+                            output_folder(self.out_dir.get()), output_stem(self.out_name.get()))
+
+    def _work_associations(self, base, xml, vpt, out_dir, name):
+        from rstools.associations.engine import run as run_assoc
+        try:
+            res = run_assoc(base, xml, vpt, out_dir, name, log=lambda m: self.q.put(("log", m, None)))
+            issues = len(res.rsid) + len(res.dwells) + len(res.cross_check) + len(res.tracker_issues)
+            self.q.put(("asdone", res.path, res.summary, issues))
+        except Exception as exc:                    # the readers' errors carry a readable message
+            from rstools.errors import user_errors
+            self.q.put(("error", str(exc) if isinstance(exc, user_errors()) else errorlog.describe(exc)))
 
     def _begin(self):
         self.running = True
@@ -780,6 +880,18 @@ class TimetableTab(ttk.Frame):
                                         + (f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else ""),
                                         parent=self)
                     self.app.rules_reminder(start)
+                elif item[0] == "asdone":
+                    _k, path, summary, issues = item
+                    self._finish(True)
+                    self.progress.finish()
+                    self.outputs = [path]
+                    self._append(summary, "ok")
+                    self._append(f"Saved: {path}", "ok")
+                    self.open_btn.state(["!disabled"])
+                    self.dir_btn.state(["!disabled"])
+                    self.app.open_outputs(self.outputs)
+                    self.app.notify_done("Associations check finished", summary)
+                    messagebox.showinfo(TITLE, f"{summary}\n\n{path}", parent=self)
                 elif item[0] == "stopped":
                     self._finish(False)
                     self.status.configure(text=STOPPED)
