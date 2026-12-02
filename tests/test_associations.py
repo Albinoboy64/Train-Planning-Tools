@@ -357,3 +357,21 @@ def test_the_timing_tools_task_runs_the_check(app, tmp_path, monkeypatch):
     assert shown and "1 new" in shown[0][1]
     state = tab.get_state()
     assert tg.TimetableTab.files_in_state(state) == [tab.as_vars[k].get() for k in ("base", "xml", "vpt")]
+
+
+def test_a_removed_association_is_greyed_for_one_timetable_only(tmp_path):
+    """Removed: greyed in the run that finds it gone; the next run (its output as the base) leaves it out."""
+    from openpyxl import load_workbook
+    from rstools.associations import engine
+    gone = [("1301", "1", "1C01", "X", "09.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
+            ("1301", "2", "1D01", "1C01", "08.50", "BRA", "JUN", "JUN", "MO", "ATT")]
+    base, x, v = files(tmp_path, WORLD_ROWS + gone)
+    first = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [c.kind for c in first.changes] == ["Removed"]
+
+    def headcodes(path):
+        ws = load_workbook(path)["SX"]
+        return [ws.cell(r, 7).value for r in range(2, ws.max_row + 1)]
+    assert "1D01" in headcodes(first.path)
+    second = engine.run(first.path, x, v, str(tmp_path / "out"))
+    assert second.changes == [] and "1D01" not in headcodes(second.path) and "1C01" not in headcodes(second.path)

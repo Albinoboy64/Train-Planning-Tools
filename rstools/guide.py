@@ -975,7 +975,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "train's departure; Attune and TPS give one minute. A split that needs more is listed with the "
              'dwell to set.'),
             ("• Output: the tracker again, in its own layout, with this timetable's rows (new ones green, "
-             'changed ones amber, removed ones greyed with Removed: delete in TPS) and a Check (this run) '
+             'changed ones amber, removed ones greyed with Removed: delete in TPS - greyed for that '
+             "timetable only: the next run leaves them out, and an earlier run's output still shows them) and a "
+             'Check (this run) '
              "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
              'RSID issues, Short dwells, Cross-check and Tracker issues are at the front. That workbook is the'
              " base for the next timetable. Trains starting in the small hours are filed as the tracker does "

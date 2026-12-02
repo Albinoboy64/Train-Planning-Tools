@@ -135,11 +135,11 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
                 o = _old(r, False, ["Removed: delete in TPS"] if r is b.part else [], "removed")
                 o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if kind == "MAIN" else 1,)
                 out.append(o)
-    for rs in trk.rows.values():                             # rows kept as they were (greyed ones, stray rows)
-        for r in rs:
-            if id(r) in used_rows:
+    for rs in trk.rows.values():           # live rows the timetable did not account for are kept and flagged; rows
+        for r in rs:                       # already greyed (removed in an earlier timetable) are left out: a
+            if id(r) in used_rows or not r.live:   # removed association is greyed for one timetable only
                 continue
-            o = _old(r, r.live, ["Not found in this timetable"] if r.live else [], "")
+            o = _old(r, True, ["Not found in this timetable"], "")
             o.order = _order(trk, r.loc, r.digits, None, r.time) + (0 if r.kind == "MAIN" else 1,)
             out.append(o)
     out.sort(key=lambda o: (check.TABS.index(o.tab) if o.tab in check.TABS else 9, o.order))

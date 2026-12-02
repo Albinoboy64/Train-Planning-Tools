@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.64** - Track map: siding lengths from the berthing chart
+* **Track map view - siding lengths from the berthing chart**: with no TPR added, a siding's or platform's length now comes from the built-in SNGX berthing chart's capacity (tied to the XML's roads by the berth list in Settings), so trains are drawn to scale in 15 of the 18 sidings the May 27 XML uses (Streatham Hill's Up Sidings: an 8-car set fills an 8-car road short of its points, two-thirds of a 12-car road). The TPR's length still wins; a siding neither gives a length for takes it from its name on the map ('8 CARS', which 3.42.63 read but then lost). A train too long for its road says where the length came from.
+
 **3.42.63** - Track map: smooth stops and starts; trains drawn to a siding's length
 * **Track map view - no jumps**: with *Trains between stations* ticked, a train now runs in to just where its units then stand (at a terminus, the buffer stops) and leaves from where they stood, instead of running to the platform's name and then jumping on to the buffers (Victoria: up to 107 points). Playing draws up to 50 pictures a second when the PC keeps up, so trains move in smaller steps at speed, at no cost to how quickly each picture is drawn.
 * **Track map view - sidings to scale**: a siding whose length is known - from the TPR or from its name on the map ('NO.2 SIDING 8 CARS', 'NO. 3 Shed Road (12 CARS) 340yds') - is drawn to that length however long the book draws it: a 12-car train fills a 12-car siding from its stop end to just short of its points (never fouling them), a 4-car unit a third of it, and a siding drawn too short squeezes its trains to fit. Platforms are drawn as before.
