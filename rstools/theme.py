@@ -646,6 +646,12 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("Treeview.Heading", background=p["panel"], foreground=p["fg"], bordercolor=p["border"],
                     relief="flat", font="AppBold")
     style.map("Treeview.Heading", background=[("active", p["hover"])])
+    # a navigation list (Settings' pages): on the window colour, no edge, the chosen page shaded
+    style.configure("Nav.Treeview", background=p["bg"], fieldbackground=p["bg"], foreground=p["fg"], borderwidth=0,
+                    indent=0)
+    style.map("Nav.Treeview", background=[("selected", p["select"] if hc else p["hover"])],
+              foreground=[("selected", p["select_fg"] if hc else p["fg"])])
+    style.layout("Nav.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
     style.configure("Bar.TFrame", background=p["panel"])
     style.configure("Bar.TLabel", background=p["panel"], foreground=p["fg"], padding=(8, 3))
     style.configure("BarHot.TLabel", background=p["hover"] if name == "dark" else p["select"],
@@ -701,6 +707,7 @@ def apply_sizes(root: tk.Tk):
 def _sizes(root, style: ttk.Style, p: dict):
     k = getattr(root, "ui_scale", 1.0)
     style.configure("Treeview", rowheight=row_height(root))
+    style.configure("Nav.Treeview", rowheight=row_height(root) + round(10 * k))
     style.configure("TCheckbutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     style.configure("TRadiobutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     try:

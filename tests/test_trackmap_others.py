@@ -161,7 +161,7 @@ def test_the_window_takes_running_lines_from_the_vpt_chosen(home, monkeypatch):
                          trackmap_vpt_by_hand=False, save=lambda: None))
         monkeypatch.setattr(w, "_opts", lambda _app: app.opts)
         win = w.TrackMapWindow(root)
-        assert win.vpt_var.get() == "" and win.vpt_info.cget("text").startswith("Optional")
+        assert win.vpt_var.get() == "" and win.vpt_info.cget("text") == ""
         path = str(home / "plan.vpt")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("not a vpt")

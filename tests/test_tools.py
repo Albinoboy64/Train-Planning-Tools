@@ -1757,10 +1757,17 @@ def test_settings_window_opens_every_page(tmp_path, monkeypatch):
     try:
         app.withdraw()
         win = app.open_settings()
+        from rstools import icons
+        chosen = str(icons.image(win, "chosen", "accent"))
+        assert win.nav.get_children() == settings_dialog.PAGES                 # the page list, in order
         for page in settings_dialog.PAGES:
             win.show(page)
             app.update()
             assert win.current == page
+            assert [p for p in settings_dialog.PAGES if chosen in win.nav.item(p, "image")] == [page]
+        win.nav.selection_set("Depots")                                        # a click on the list
+        app.update()
+        assert win.current == "Depots"
         ed = win.pages["Fleet data"].editor
         assert ed.rows and "Class Name" in [c.name for c in ed.columns]
         assert win.pages["Berthing locations"].editor.rows                     # the built-in SNGX berths

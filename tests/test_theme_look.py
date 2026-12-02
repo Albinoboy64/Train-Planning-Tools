@@ -265,3 +265,13 @@ def test_settings_tables_shade_their_rows_in_the_theme_in_use(tk_root):
     assert str(ed.save_btn.cget("style")) == "Accent.TButton"
     ed.destroy()
     theme.apply(tk_root, "light")
+
+
+def test_the_track_maps_upkeep_is_one_menu_greyed_while_its_work_runs():
+    from rstools.trackmap.window import MenuEntry
+    e = MenuEntry()
+    assert e.instate(["!disabled"]) and e.menu_state() == "normal"
+    e.state(["disabled"])
+    assert e.instate(["disabled"]) and not e.instate(["!disabled"]) and e.menu_state() == "disabled"
+    e.state(["!disabled"])
+    assert e.menu_state() == "normal"

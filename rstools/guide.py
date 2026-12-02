@@ -1308,16 +1308,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(at a terminus, the buffer stops) and leaves from there, so it never jumps as it stops or starts.'),
             ('A map kept by an older version of the app may miss track on some pages: the window says which, '
              'and is read again by itself where its PDF is still in the same place, else drop the PDF again. '
-             'Regenerate maps... reads every kept map again from its PDF whenever you want (after an update, '
+             'Maps > Regenerate maps... reads every kept map again from its PDF whenever you want (after an update, '
              'or if a map looks wrong), with a progress bar, and reads the XMLs afresh too; a map whose PDF '
              'has moved is kept as it is and named, so you can drop it again.'),
-            ("Trim maps... > Trim to the pages this XML's trains use keeps only the pages that draw or name a "
+            ("Maps > Trim maps > Trim to the pages this XML's trains use keeps only the pages that draw or name a "
              "place the XML's trains (and the VPT's, when one is chosen) call at on any day, the pages each "
              'place they stand at is found on, pages with a track picked by hand, and the next page each way '
              '(trains run off the edge there); of a page two books draw the same (Kent 56-77 are Sussex 96-106), '
              'only the copy finding most of the platforms and roads is kept. It says how many pages it would '
              'keep before it does. The maps then take less space and places are found quicker; a map read '
-             'again stays trimmed. Trim maps... > Include all pages again reads the trimmed maps again from '
+             'again stays trimmed. Maps > Trim maps > Include all pages again reads the trimmed maps again from '
              'their PDFs with every page (for a timetable with other places).'),
             ('The map shows only what helps planning: station, platform, siding, depot and line names (not a '
              "signalling panel's name repeated round the page). Signal and points numbers, trap points, buffer"
@@ -1429,7 +1429,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Lane Depot) or at the line leaving the page towards it.'),
             ('Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a '
              'badge on the depot shows how many units are there at the time shown.'),
-            ('Coverage report lists every place units stand at between trains on the day, with the page that '
+            ('Maps > Coverage report lists every place units stand at between trains on the day, with the page that '
              'shows it and any platforms or roads that page does not show - naming the other page where one '
              'shows them (Cambridge Carriage Sidings (on Page 47 - CAMBRIDGE SIDINGS)), as the map lists them '
              "beside the map. It is saved as a workbook in the output folder. A book's overview map or index "

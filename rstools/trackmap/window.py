@@ -16,7 +16,7 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
+from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
 from rstools.widgets import debounce
@@ -47,6 +47,29 @@ GHOST = "#B4BCCB"                                # the original version of a tra
 GHOST_LINE = "#5E6A80"
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
 _OPEN: dict = {}
+
+
+class MenuEntry:
+    """A menu entry's on or off, read and set as a button's is (state / instate), so work that greyed its button
+    while it ran greys its entry in the Maps menu instead."""
+
+    def __init__(self):
+        self.off = False
+
+    def state(self, spec):
+        for s in spec:
+            if s in ("disabled", "!disabled"):
+                self.off = s == "disabled"
+
+    def instate(self, spec) -> bool:
+        return all(self.off == (s == "disabled") for s in spec)
+
+    def menu_state(self) -> Literal["normal", "disabled"]:
+        return "disabled" if self.off else "normal"
+
+
+VPT_HINT = ("Optional: keeps moving trains on their booked running lines (fast, slow...). A VPT beside the XML is "
+            "used by itself.")   # the VPT box's tooltip
 
 
 def open_view(app) -> "TrackMapWindow":
@@ -244,8 +267,10 @@ class TrackMapWindow(tk.Toplevel):
 
         ttk.Label(top, text="VPT (optional):").grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.vpt_var = tk.StringVar()
-        ttk.Entry(top, textvariable=self.vpt_var, width=62).grid(row=1, column=1, columnspan=3, sticky="we", padx=4,
-                                                                 pady=(4, 0))
+        vpt_box = ttk.Entry(top, textvariable=self.vpt_var, width=62)
+        vpt_box.grid(row=1, column=1, columnspan=3, sticky="we", padx=4, pady=(4, 0))
+        from rstools.widgets import Tooltip as _VptTip
+        _VptTip(vpt_box, VPT_HINT)                       # what it is for (the line beside it says what it did)
         ttk.Button(top, text="Browse...", command=self._choose_vpt).grid(row=1, column=4, sticky="w", pady=(4, 0))
         self.vpt_info = ttk.Label(top, text="", style="Small.TLabel")
         self.vpt_info.grid(row=1, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(4, 0))
@@ -265,19 +290,18 @@ class TrackMapWindow(tk.Toplevel):
         btns = ttk.Frame(top)
         btns.grid(row=2, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(6, 0))
         ttk.Button(btns, text="Add PDFs...", command=self._add_pdfs).pack(side="left")
-        self.cover_btn = ttk.Button(btns, text="Coverage report", command=self._coverage)
-        self.cover_btn.pack(side="left", padx=6)
-        self.regen_btn = ttk.Button(btns, text="Regenerate maps...", command=self._ask_regenerate)
-        self.regen_btn.pack(side="left")
+        # the kept maps' upkeep, in one menu: each entry is greyed while its work runs (as its button was)
+        self.cover_btn, self.regen_btn, self.trim_btn = MenuEntry(), MenuEntry(), MenuEntry()
+        self.maps_btn = ttk.Button(btns, text="Maps ▾", command=self._maps_menu)
+        self.maps_btn.pack(side="left", padx=(6, 0))
         from rstools.widgets import Progress, Tooltip as _Tip
-        _Tip(self.regen_btn, "Read every kept track map again from its PDF (after an update of the app, or when a "
-                             "map looks wrong), with the XMLs read afresh too. It can take a few minutes.")
-        self.trim_btn = ttk.Button(btns, text="Trim maps...", command=self._trim_menu)
-        self.trim_btn.pack(side="left", padx=(6, 0))
-        _Tip(self.trim_btn, "Keep only the track map pages the XML's trains (and the VPT's) use - the places they "
-                            "call at, the pages each place is found on, and the next page each way - and one copy "
-                            "of pages two books draw the same. Saves space and time; Include all pages brings "
-                            "every page back from the PDFs.")
+        _Tip(self.maps_btn, "Coverage report: every place units stand at between trains on the day, with the page "
+                            "that shows it (saved as a workbook).\nRegenerate maps: read every kept track map again "
+                            "from its PDF (after an update of the app, or when a map looks wrong), with the XMLs "
+                            "read afresh too. It can take a few minutes.\nTrim maps: keep only the pages the XML's "
+                            "trains (and the VPT's) use - the places they call at, the pages each place is found "
+                            "on, and the next page each way - and one copy of pages two books draw the same. Saves "
+                            "space and time; Include all pages brings every page back from the PDFs.")
         self.regen_bar = ttk.Progressbar(btns, mode="determinate", maximum=1.0, length=160)
         self.regen = Progress(self.regen_bar)          # (its text goes in the status line, made below)
         self.others_btn = ttk.Button(btns, text="Other operators' files...", command=self._others_menu)
@@ -345,8 +369,10 @@ class TrackMapWindow(tk.Toplevel):
         self.stop_btn = ttk.Button(fol, text="Stop following", command=self.stop_following)
         self.stop_btn.pack(side="left", padx=4)
         self.stop_btn.state(["disabled"])
-        self.follow_lbl = ttk.Label(fol, text="Type a headcode or pick a train: the map follows it from place to "
-                                              "place as the time moves.", style="Small.TLabel")
+        self.follow_lbl = ttk.Label(fol, text="", style="Small.TLabel")        # the train followed, as it goes
+        from rstools.widgets import Tooltip as _FollowTip
+        _FollowTip(self.follow_box, "Type a headcode or pick a train: the map follows it from place to place as the "
+                                    "time moves.")
         self.follow_lbl.pack(side="left", padx=(6, 0))
 
         opts = _opts(self.app)
@@ -491,14 +517,22 @@ class TrackMapWindow(tk.Toplevel):
         self._regen_start("Reading the track maps again...")
         threading.Thread(target=work, daemon=True).start()
 
-    def _trim_menu(self):
-        """Trim the kept maps to the pages this XML's trains use, or bring every page back."""
+    def _maps_menu(self):
+        """The kept maps' upkeep: the coverage report, reading them again, and trimming them (or bringing every
+        page back). An entry whose work is running is greyed."""
+        from rstools import theme
         from .trim import trimmed_maps
         menu = tk.Menu(self, tearoff=False)
-        menu.add_command(label="Trim to the pages this XML's trains use...", command=self._ask_trim)
+        trim = tk.Menu(menu, tearoff=False)
+        trim.add_command(label="Trim to the pages this XML's trains use...", command=self._ask_trim)
         if trimmed_maps():
-            menu.add_command(label="Include all pages again", command=self._untrim)
-        x, y = self.trim_btn.winfo_rootx(), self.trim_btn.winfo_rooty() + self.trim_btn.winfo_height()
+            trim.add_command(label="Include all pages again", command=self._untrim)
+        menu.add_command(label="Coverage report", command=self._coverage, state=self.cover_btn.menu_state())
+        menu.add_command(label="Regenerate maps...", command=self._ask_regenerate,
+                         state=self.regen_btn.menu_state())
+        menu.add_cascade(label="Trim maps", menu=trim, state=self.trim_btn.menu_state())
+        theme.apply_menu(menu, theme.CURRENT or theme.PALETTES["light"])
+        x, y = self.maps_btn.winfo_rootx(), self.maps_btn.winfo_rooty() + self.maps_btn.winfo_height()
         try:
             menu.tk_popup(x, y)
         finally:
@@ -1795,8 +1829,7 @@ class TrackMapWindow(tk.Toplevel):
     def _vpt_note(self):
         """What the VPT is for, and what it did: optional; moving trains keep to their booked running lines."""
         if not self._vpt_path:
-            text = ("Optional: keeps moving trains on their booked running lines (fast, slow...). A VPT beside the "
-                    "XML is used by itself.")
+            text = ""                                   # (what it is for: the box's tooltip, VPT_HINT)
         else:
             how = "chosen" if self._vpt_by_hand else "found beside the XML"
             got = f", {self._vpt_matched:,} trains matched" if self._vpt_matched is not None else ""

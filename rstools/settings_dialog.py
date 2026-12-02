@@ -10,7 +10,9 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Any, Dict, List, Optional
 
 from rstools.branding import APP_NAME
+from rstools import icons, theme
 from rstools.theme import px
+from rstools.widgets import table_colours, table_look
 
 TITLE = f"{APP_NAME} - Settings"
 PAGES = ("General", "Updates", "Fleet data", "Depots", "Stabling locations", "Corridors", "Berthing locations",
@@ -48,18 +50,18 @@ class SettingsWindow(tk.Toplevel):
         self.minsize(px(self, 640), px(self, 420))
         self.columnconfigure(1, weight=1)
         self.rowconfigure(0, weight=1)
-        side = ttk.Frame(self, padding=(10, 10, 4, 10))
+        side = ttk.Frame(self, padding=(8, 10, 4, 10))
         side.grid(row=0, column=0, sticky="ns")
-        self.list = tk.Listbox(side, activestyle="none", exportselection=False, borderwidth=0, highlightthickness=0,
-                               width=20, height=len(PAGES))
-        if palette:
-            self.list.configure(background=palette["panel"], foreground=palette["fg"],
-                                selectbackground=palette["select"], selectforeground=palette.get("select_fg",
-                                                                                                   palette["fg"]))
-        for p in PAGES:
-            self.list.insert("end", p)
-        self.list.grid(row=0, column=0, sticky="ns")
-        self.list.bind("<<ListboxSelect>>", lambda _e: self._picked())
+        side.rowconfigure(0, weight=1)
+        # the pages, as Windows 11's settings list them: tall rows, the chosen one shaded with a bar at its left
+        self.nav = table_look(ttk.Treeview(side, show="tree", style="Nav.Treeview", selectmode="browse",
+                                           height=len(PAGES)))
+        self.nav.column("#0", width=px(self, 170), stretch=True)
+        table_colours(self.nav, theme.CURRENT or theme.PALETTES["light"])
+        for page in PAGES:
+            self.nav.insert("", "end", iid=page, text=" " + page, image=icons.image(self, "blank"))
+        self.nav.grid(row=0, column=0, sticky="ns")
+        self.nav.bind("<<TreeviewSelect>>", lambda _e: self._picked())
         self.body = ttk.Frame(self, padding=(12, 10, 12, 4))
         self.body.grid(row=0, column=1, sticky="nsew")
         self.body.columnconfigure(0, weight=1)
@@ -84,15 +86,20 @@ class SettingsWindow(tk.Toplevel):
     # ------------------------------------------------------------------ pages
     def show(self, page: str = "General", **kw):
         page = page if page in PAGES else "General"
-        self.list.selection_clear(0, "end")
-        self.list.selection_set(PAGES.index(page))
-        self.list.see(PAGES.index(page))
+        if self.nav.selection() != (page,):
+            self.nav.selection_set(page)                # (_picked shows it)
+        self.nav.see(page)
+        self.nav.focus(page)
         self._show(page, **kw)
 
     def _picked(self):
-        sel = self.list.curselection()
-        if sel:
-            self._show(PAGES[sel[0]])
+        sel = self.nav.selection()
+        if not sel:
+            return
+        for page in PAGES:                              # the bar beside the chosen page only
+            self.nav.item(page, image=icons.image(self, "chosen" if page == sel[0] else "blank", "accent"))
+        if sel[0] != self.current:
+            self._show(sel[0])
 
     def _show(self, page: str, **kw):
         if self.current and self.current in self.pages:

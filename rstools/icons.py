@@ -82,6 +82,10 @@ SHAPES: Dict[str, Shape] = {
                    _line([(0.34, 0.55), (0.66, 0.55)], W), _line([(0.34, 0.72), (0.66, 0.72)], W)),
     "add": _union(_line([(0.5, 0.18), (0.5, 0.82)], 0.12), _line([(0.18, 0.5), (0.82, 0.5)], 0.12)),
     "stop": _box(0.24, 0.24, 0.76, 0.76, 0.06),
+    # a navigation list's chosen page: a short bar at its left, as Windows 11's settings show; and nothing, to keep
+    # the other pages' text in line
+    "chosen": _box(0.10, 0.22, 0.30, 0.78, 0.10),
+    "blank": lambda x, y: 1.0,
     "pause": _union(_box(0.26, 0.20, 0.42, 0.80, 0.04), _box(0.58, 0.20, 0.74, 0.80, 0.04)),
     # a step back or forward in time: two arrowheads
     "back": _union(_polygon([(0.50, 0.22), (0.50, 0.78), (0.12, 0.50)]),
