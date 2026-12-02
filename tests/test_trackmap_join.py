@@ -117,3 +117,24 @@ def test_a_view_whose_pages_no_longer_line_up_says_so(monkeypatch):
     monkeypatch.setattr(engine, "load_map", lambda n: maps[n])
     with pytest.raises(TrackMapError, match="no longer be lined up"):
         engine.page_of(joined_name([("Sussex", 0), ("Sussex", 3)]), 0)
+
+
+def test_a_joined_view_is_reused_only_for_the_very_same_pages(monkeypatch):
+    """The joined view is kept with the pages it was made from, not their ids: a page freed by then may leave its id
+    to a new one (a test made one, ran in parallel, and got another test's joined page back)."""
+    import copy
+
+    from rstools.trackmap import engine
+    from rstools.trackmap.join import joined_name
+    a = _page(0, "Sussex 25", *_railway(plats=("1", "2")))
+    b = _page(3, "Sussex 27", [], [])
+    maps = {"Sussex": [a, b]}
+    monkeypatch.setattr(engine, "load_map", lambda n: maps[n])
+    name = joined_name([("Sussex", 0), ("Sussex", 3)])
+    stale = object()
+    monkeypatch.setitem(engine._JOINS, name, ((copy.copy(a), copy.copy(b)), stale))
+    from rstools.trackmap.pdfmap import TrackMapError
+    with pytest.raises(TrackMapError, match="no longer be lined up"):   # made afresh (these two do not line up)
+        engine.page_of(name, 0)
+    monkeypatch.setitem(engine._JOINS, name, ((a, b), stale))
+    assert engine.page_of(name, 0) is stale                 # the same pages: the view made before

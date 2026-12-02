@@ -211,10 +211,9 @@ def page_of(map_name: str, page_index: int) -> MapPage:
             raise TrackMapError(f"The track map '{map_name}' has no page {page_index + 1}.")
         return page
     pages = [page_of(n, i) for n, i in parts]
-    ids = tuple(id(p) for p in pages)
-    with _JOINS_LOCK:
+    with _JOINS_LOCK:                # the very same pages (kept, not their ids: a freed page's id is used again)
         got = _JOINS.get(map_name)
-        if got is not None and got[0] == ids:
+        if got is not None and len(got[0]) == len(pages) and all(a is b for a, b in zip(got[0], pages)):
             return got[1]
     page = pages[0]
     for p in pages[1:]:
@@ -226,7 +225,7 @@ def page_of(map_name: str, page_index: int) -> MapPage:
     with _JOINS_LOCK:
         if len(_JOINS) > 16:
             _JOINS.clear()
-        _JOINS[map_name] = (ids, page)
+        _JOINS[map_name] = (tuple(pages), page)
     return page
 
 
