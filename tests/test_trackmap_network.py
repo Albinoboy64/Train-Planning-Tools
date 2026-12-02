@@ -874,3 +874,19 @@ def test_pages_drawn_twice_are_offered_once_the_better_copy_kept():
     assert [c.page.index for c in picks] == [23, 40]           # (tied: the copy read in fewer pieces, in its place)
     picks = _one_copy(maps, [choice("EM", back, {"a", "b"}), choice("EM", clean, {"a"})])
     assert [c.page.index for c in picks] == [114]              # (the copy finding more of the place)
+
+
+def test_the_wcml_books_black_lines_are_lines_and_its_strip_frames_are_not():
+    """The WCML book draws its plain lines (no track circuit coloured) as thin black filled bands, long ones dropped
+    as frames before (Willesden's West London lines, LNW 6: Mitre Bridge Jn to Willesden No7). A strip's frame is a
+    level black band with its mileage ticks ('50', '51') hanging from it: no line (LNW 30)."""
+    from rstools.trackmap.pdfmap import _band, _strip_frames
+    band = [(225.0, 168.0), (781.0, 168.0), (781.0, 170.0), (225.0, 170.0)]
+    assert _band((0, 0, 0), band)[0] == "black"
+    assert _band((0, 0, 0), [(225.0, 168.0), (300.0, 168.0), (300.0, 170.0), (225.0, 170.0)])[0] == "points"
+    frame = [(61.0, 28.0), (781.0, 30.0)]
+    line = [(225.0, 169.0), (781.0, 169.0)]
+    ticks = [{"kind": "points", "pts": [(x, 29.0), (x + 1.0, 48.0)]} for x in (63.0, 349.0, 637.0)]
+    crossover = {"kind": "points", "pts": [(300.0, 169.0), (330.0, 199.0)]}
+    frames, gone = _strip_frames([frame, line], ticks + [crossover])
+    assert frames == [frame] and gone == {id(t) for t in ticks}

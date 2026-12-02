@@ -391,13 +391,38 @@ def _band(fill, pts: List[Point]):
     if max(abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) for p in pts) > 5.0:      # (an arrow head at an end)
         return None                                # not a band along one line (a frame, an arrow)
     if max(r, g, bl) < 70:
-        return ("points", line) if length < 120 else None
+        return ("points", line) if length < 120 else ("black", line)
     if max(r, g, bl) - min(r, g, bl) < 40:
         return ("grey", line) if 90 <= r <= 165 and thick <= 1.6 else None   # grey: grid, tunnels - or the
     return ("running", line)                                                  # Wessex book's grey lines
 
 
 BAND_PIECES = {(0, 120, 190), (0, 0, 255), (118, 118, 118), (153, 153, 153)}   # the Wessex book's band colours
+
+
+FRAME_TICK = 20.0                      # a strip's mileage tick: an upright black band at most this long ...
+FRAME_TICKS = 3                        # ... and a strip's frame has at least this many hanging from it
+
+
+def _strip_frames(black: Sequence[List[Point]], bands: Sequence[dict]) -> Tuple[List[List[Point]], set]:
+    """The WCML book's strip frames: a level black band with FRAME_TICKS or more short upright black bands (its
+    mileage ticks, '50', '51') hanging from it (LNW 30). (Those frames, the ids of their ticks.)"""
+    up = [b for b in bands if b["kind"] == "points" and abs(b["pts"][0][0] - b["pts"][-1][0]) <= 2.0
+          and abs(b["pts"][0][1] - b["pts"][-1][1]) <= FRAME_TICK]
+    frames: List[List[Point]] = []
+    ticks: set = set()
+    for pts in black:
+        (x0, y0), (x1, y1) = pts[0], pts[-1]
+        if abs(y1 - y0) > 3.0:
+            continue
+        lo, hi = min(x0, x1), max(x0, x1)
+        on = [b for b in up if lo - 2 <= b["pts"][0][0] <= hi + 2
+              and min(abs(q[1] - (y0 + (y1 - y0) * (b["pts"][0][0] - x0) / ((x1 - x0) or 1.0)))
+                      for q in (b["pts"][0], b["pts"][-1])) <= 2.0]
+        if len(on) >= FRAME_TICKS:
+            frames.append(pts)
+            ticks |= {id(b) for b in on}
+    return frames, ticks
 
 
 def _band_piece(fill, pts: List[Point]) -> Optional[List[Point]]:
@@ -561,6 +586,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         pieces: List[dict] = []                # short filled bands: the pieces of a curved running line
         band_bits: List[dict] = []             # ... in the Wessex book's band colours (used on band pages)
         grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
+        black_bands: List[List[Point]] = []    # long thin black filled bands: the WCML book's plain lines, else frames
         dashes: List[List[Point]] = []         # short strokes in a line's colour: a tunnel drawn dashed
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
         red_lines: List[List[Point]] = []      # level thin red dash-dot lines (the LNE book's track-circuit pages)
@@ -677,6 +703,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     if band == "block":
                         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                         blocks.append((min(xs), min(ys), max(xs), max(ys)))
+                    elif band and band[0] == "black":
+                        black_bands.append(band[1])       # a long black band: a line on the WCML book (below)
                     elif band and band[0] == "grey":
                         grey_bands.append({"kind": "running", "pts": band[1]})
                     elif band:
@@ -835,12 +863,21 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             upright = Counter(round(abs(b["pts"][-1][1] - b["pts"][0][1])) for b in bands          # the mileage grid:
                               if abs(b["pts"][0][0] - b["pts"][-1][0]) < 1)                       # four or more
             same = _SameLines(tracks)          # (the lines have been joined and tidied since)
+            frames, ticks = _strip_frames(black_bands, bands) if ok("black_bands") else ([], set())
             for b in bands:                    # numbered '1', '2'... (named here as the other books name them)
                 (x0, y0), (x1, y1) = b["pts"][0], b["pts"][-1]          # alike, upright
-                if abs(x0 - x1) < 1 and upright[round(abs(y1 - y0))] >= 4:
+                if abs(x0 - x1) < 1 and upright[round(abs(y1 - y0))] >= 4 or id(b) in ticks:
                     continue
                 if not same.has(b["kind"], b["pts"]):
                     tracks.append(b)
+            for pts in black_bands if ok("black_bands") else ():    # its plain lines (no track circuit colour),
+                (x0, y0), (x1, y1) = pts[0], pts[-1]                # drawn black: not the page's frame, a strip's
+                if _edge(pts, width, height) or (abs(x0 - x1) < 1 and upright[round(abs(y1 - y0))] >= 4) or (
+                        any(pts is f for f in frames)):             # frame with its mileage ticks, nor the grid
+                    continue
+                if not same.has("running", pts):
+                    tracks.append({"kind": "running", "pts": pts})
+                    rules["black_bands"] += 1
             for x0, y0, x1, y1 in blocks:     # the platforms, as the other books' platform edges
                 tracks.append({"kind": "platform", "pts": [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]})
             for lb in labels:
@@ -1908,7 +1945,8 @@ THIN, SHADED = "thin_style", "shaded_left_out"
 DASHED = "dash"                     # (kept with a track drawn dashed or dotted: Track.dashed)
 # How each drawing family's books are read: a change to the reading of one family's books only (a rule in its
 # FAMILY_RULES) adds one to its number, so only those books are read again; a change to every book's adds to FORMAT.
-FAMILY_FORMAT: Dict[str, int] = {"track bands": 1, "line bands": 1, "thin lines": 1, "strip": 1}
+FAMILY_FORMAT: Dict[str, int] = {"track bands": 2, "line bands": 1, "thin lines": 1, "strip": 1}    # (track
+# bands 2: its black lines)
 FAMILY_FORMAT_KEY = "family_format"
 RULES = "rules"                     # (kept with each page: the style rules used on it, and how many times)
 FAMILY = "family"                   # (kept with each page: its book's drawing family, book_family)
@@ -1936,6 +1974,7 @@ STYLE_RULES = (
     "note_boxes",          # a thick box in a platform's colour naming no platform is a box of notes (_note_box)
     "rrv_arrows",          # the upright arrow from an 'RRV' box to its line is not track (_rrv_stem)
     "platform_blocks",     # a red block with 'Platform 2' in it is a platform (the LNE and EM books, _red_block)
+    "black_bands",         # a long thin black band is a plain line, on a page drawn in bands (the WCML book)
 )
 NOT_TRACK = frozenset({"square_frames", "mileage_axes", "letter_circles", "click_maps"})     # (every family's)
 # (not bridge_marks on the books drawn in bands: a band's outline, its two thin ends turned the same way, is one;
@@ -1946,7 +1985,7 @@ NOT_TRACK = frozenset({"square_frames", "mileage_axes", "letter_circles", "click
 # eye. A new rule goes into the families whose books draw that way; the check shows every page it moves.
 FAMILY_RULES: Dict[str, FrozenSet[str]] = {
     # the WCML book. Not band_links: the bands it would join are read as lines anyway
-    "track bands": frozenset({"track_bands", "dot_bars", "yellow_lines", "bars_as_lines"}) | NOT_TRACK,
+    "track bands": frozenset({"track_bands", "dot_bars", "yellow_lines", "bars_as_lines", "black_bands"}) | NOT_TRACK,
     # the Wessex book: track_bands for its provisional resignalling pages (Wessex 11's copy, 85, 86, 104...: their
     # running lines drawn as red bands). Not strip_black: it read outlines as track (Wessex 10, 83)
     "line bands": frozenset({"line_bands", "track_bands", "red_roads", "band_links", "bars_as_lines",
