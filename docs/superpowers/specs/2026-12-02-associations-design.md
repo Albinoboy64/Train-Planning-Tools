@@ -1,7 +1,7 @@
 # Associations, RSIDs and short dwells - design
 
-Status: draft for the owner's approval (2026-12-02). Real files still to come: fresh XML + VPT for May 26, Dec 26
-and May 27, the May 26 tracker workbook, and a PIF and CIF from Attune.
+Status: approved by the owner (2026-12-02). Real files: XML, VPT, PIF and tracker for May 26 and Dec 26 (May 27
+to follow); no CIF (Attune would not export one).
 
 ## Why
 
@@ -58,8 +58,6 @@ writes the next tracker workbook with all of it flagged.
 - The **Attune XML** (unit diagrams: who joins whom, where, when, in which order; trains' legs and times).
 - The **VPT** (RSID and portion; CRS codes for each train's origin and destination, used to turn TIPLOCs into the
   tracker's three-letter codes; legs and dwells).
-- Optional **PIF / CIF** from Attune, if one of them records the dwell at a train's starting point (see Short
-  dwells). *To confirm when the files arrive.*
 - The **base tracker workbook** (the previous timetable's output, or the hand-made May 26 sheet for the first run).
 
 Both XML and VPT are needed: the XML has no RSIDs and the VPT has no unit diagrams. They must be the same timetable
@@ -140,10 +138,9 @@ dwell of one minute. The check lists each detach where the portion's departure i
 through train's, and the dwell it needs: the portion's departure minus the through train's departure (e.g. 12:06
 against 12:03 -> 3 minutes).
 
-- The dwell actually set is taken from the PIF or CIF if either records it, else one minute is assumed and the
-  report says so. *To settle when the files arrive.*
-- Attaches: the owner's note covers splits only. *Open: whether attaches have an equivalent rule.* Until then,
-  splits only.
+- Neither the XML, the VPT nor the PIF records a starting dwell (the PIF's first stop has no arrival time), so one
+  minute is assumed and the report says so.
+- Splits only (owner, 2026-12-02): attaches have no such rule.
 
 ### Cross-check (marks)
 
@@ -171,10 +168,9 @@ Written with the project's writers (unique name, atomic write, `clean_cell` on a
 ## Where it lives
 
 - Backend: `rstools/associations/` (find, compare, rsid, dwell, tracker read / write, engine). No `tkinter`.
-- Window: a new part of the Timing Tools tab (base workbook, XML, VPT, optional PIF / CIF, Run).
+- Window: a new part of the Timing Tools tab (base workbook, XML, VPT, Run).
 - Live View: a matching mode in `rstools/live/adapters.py` and `rstools/live/gui_tab.py` showing the changes.
-- Command line: `TrainPlanningTools.exe associations --base BASE.xlsx --xml NEW.xml --vpt NEW.vpt [--pif FILE]
-  [--cif FILE] [--out FOLDER] [--name NAME]`, with exe smoke tests in the workflow and `build_windows.bat`.
+- Command line: `TrainPlanningTools.exe associations --base BASE.xlsx --xml NEW.xml --vpt NEW.vpt [--out FOLDER] [--name NAME]`, with exe smoke tests in the workflow and `build_windows.bat`.
 - The user guide section in `rstools/guide.py`; the flags in the README.
 
 ## Constraints
@@ -207,8 +203,3 @@ Written with the project's writers (unique name, atomic write, `clean_cell` on a
 - The renumbering time window (a few minutes).
 - The colours and wording of the flags.
 - How a base made by hand (no extra columns) is matched: by headcodes, days and station from columns G-N.
-
-## Open, waiting on the owner's files
-
-- Whether the PIF or CIF records the starting dwell.
-- Whether attaches have a dwell rule like splits.

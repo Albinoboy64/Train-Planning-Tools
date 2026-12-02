@@ -69,6 +69,8 @@ class RawDiagram:
     static_notes: List[str] = field(default_factory=list)   # the <text> of its <diagStatic> (where it stands)
     static_loc: str = ""
     activities: Counter = field(default_factory=Counter)    # its own WASH / CET / FUEL ... activities
+    # each of its own <diagStatic> stops: (location, time in seconds or None, its activity ids), in order
+    stops: List[Tuple[str, Optional[int], List[str]]] = field(default_factory=list)
 
     @property
     def key(self) -> str:
@@ -119,6 +121,8 @@ class UnitDiagramParser:
             elif tag == "diagStatic":
                 self._static = True
                 self.cur.static_loc = el.get("loc", "") or self.cur.static_loc
+                if self._depth == 0:
+                    self.cur.stops.append((el.get("loc", "").strip(), secs(el.get("time")), []))
             return None
         cur = self.cur
         if cur is None:
@@ -139,6 +143,8 @@ class UnitDiagramParser:
         elif tag == "activity":
             if own and el.get("id", "").strip():
                 cur.activities[el.get("id", "").strip()] += 1
+                if self._static and cur.stops:
+                    cur.stops[-1][2].append(el.get("id", "").strip())
             if self._move is not None and el.get("trainid"):
                 self._move["train"], self._move["key"] = el.get("trainid", ""), el.get("trainKey", "")
         elif tag == "text" and own and (el.text or "").strip():
