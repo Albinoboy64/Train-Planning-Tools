@@ -808,3 +808,30 @@ def test_a_strip_books_red_platform_block_is_a_platform():
     assert _red_block((239, 65, 35), block) and _red_block((237, 28, 36), step)
     assert not _red_block((239, 65, 35), [(179.0, 336.0), (262.0, 336.0), (262.0, 339.0), (179.0, 339.0)])
     assert not _red_block((0, 120, 190), block)
+
+
+def test_marks_across_the_lines_and_small_closed_symbols_are_not_track():
+    """A green line crossing two running lines square and joining neither is a bridge's mark or a railway passing
+    over (Wessex 4, 30), not a siding; a siding crossing a line on a slant, or crossed only by a shed's short sides
+    (Wessex 98), is kept. A bracket at the page's side the lines leave at (Sussex 41) goes; Norwood's carriage
+    washer, drawn as a small closed rhombus of line strokes (Sussex 44), goes."""
+    from collections import Counter
+
+    from rstools.trackmap.pdfmap import _drop_boxes, _not_track
+    lines = [{"kind": "running", "pts": [(100.0, y), (700.0, y)]} for y in (200.0, 230.0)]
+    over = {"kind": "siding", "pts": [(400.0, 180.0), (402.0, 250.0)]}
+    slant = {"kind": "siding", "pts": [(300.0, 190.0), (420.0, 240.0)]}
+    shed = [{"kind": "running", "pts": [(x, 150.0), (x, 280.0)]} for x in (520.0, 590.0)]
+    road = {"kind": "siding", "pts": [(500.0, 215.0), (610.0, 215.0)]}            # a shed road, its sides across
+    bracket = {"kind": "running", "pts": [(49.0, 195.0), (45.0, 199.0), (45.0, 231.0), (49.0, 235.0)]}
+    tracks = lines + [over, slant] + shed + [road, bracket]
+    rules: Counter = Counter()
+    _not_track(tracks, [], rules, lambda _r: True, 842.0)
+    assert over not in tracks and bracket not in tracks and slant in tracks and road in tracks
+    rhombus = [{"kind": "running", "pts": [(459.5, 403.7), (480.7, 382.4)]},
+               {"kind": "running", "pts": [(494.2, 395.9), (472.9, 417.0), (459.5, 403.7)]},
+               {"kind": "running", "pts": [(480.7, 382.4), (494.2, 395.9)]}]
+    kept = [{"kind": "running", "pts": [(100.0, 300.0), (800.0, 300.0)]}]
+    tracks = kept + rhombus
+    _drop_boxes(tracks)
+    assert tracks == kept

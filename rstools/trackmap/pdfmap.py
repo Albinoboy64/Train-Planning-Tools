@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 25                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 27                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -67,7 +67,9 @@ FORMAT = 25                          # how kept maps are read: older ones are re
                                      # 23: bridge marks and signal lamps left out;
                                      # 24: boxes of notes drawn as platforms and RRV
                                      # arrows left out; 25: the strip books' red
-                                     # platform blocks read as platforms)
+                                     # platform blocks read as platforms; 26: brackets at
+                                     # the page's side and small closed line symbols left out;
+                                     # 27: green lines passing over the lines left out)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -838,7 +840,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if re.fullmatch(r"\d{1,2}[a-zA-Z]?", lb["text"]) and any(
                         x0 - 1 <= lb["x"] <= x1 + 1 and y0 - 1 <= lb["y"] <= y1 + 1 for x0, y0, x1, y1 in blocks):
                     lb["text"] = "Plat " + lb["text"]
-        _not_track(tracks, labels, rules, ok)
+        _not_track(tracks, labels, rules, ok, width)
     finally:
         if own:
             pdf.close()
@@ -920,6 +922,7 @@ def _letter_circle(pts: Sequence[Point]) -> bool:
 
 BRIDGE_SPAN = 20.0                      # a bridge mark's middle at least this long ...
 BRIDGE_FOOT = 12.0                      # ... its two ends at most this long, turned the same way
+BRACKET_EDGE = 60.0                     # ... or one this near the page's side: the lines leaving the page there
 
 
 def _bridge_mark(pts: Sequence[Point]) -> bool:
@@ -935,6 +938,39 @@ def _bridge_mark(pts: Sequence[Point]) -> bool:
     side_a = m[0] * (a0[1] - a1[1]) - m[1] * (a0[0] - a1[0])
     side_b = m[0] * (b1[1] - b0[1]) - m[1] * (b1[0] - b0[0])
     return side_a * side_b > 0 and abs(side_a) > 0.5 * la and abs(side_b) > 0.5 * lb
+
+
+OVER_LINES = 2                          # a straight green line across this many running lines, joining none of them
+OVER_SQUARE = 0.6                       # ... at a good angle (sine at least this): a bridge, or a railway over
+OVER_RUN = 2.0                          # ... each line this many times as long as it (not the side of a shed)
+
+
+def _passes_over(t: dict, tracks: Sequence[dict]) -> bool:
+    """A straight siding-coloured line crossing two or more running lines nearly square and joining no track at
+    either end: a bridge's mark with its mileage (Southampton's 78.76, Wessex 30) or another railway passing over
+    (the Brighton main line over Queenstown Road, Wessex 4), drawn green. A siding crossing a line on a slant
+    (Kent 6) is kept."""
+    pts = t["pts"]
+    a, z = pts[0], pts[-1]
+    span = math.dist(a, z)
+    if span < 20 or max(_seg_gap(q, a, z) for q in pts) > 0.15 * span:
+        return False
+    others = [o for o in tracks if o is not t and o["kind"] in ("running", "siding")]
+    if any(_seg_gap(e, c, d) < 3.0 for e in (a, z) for o in others for c, d in zip(o["pts"], o["pts"][1:])):
+        return False
+    u = ((z[0] - a[0]) / span, (z[1] - a[1]) / span)
+    crossed = 0
+    for o in others:
+        if o["kind"] != "running" or _length(o["pts"]) < OVER_RUN * span:    # (a line, not a shed's side)
+            continue
+        for c, d in zip(o["pts"], o["pts"][1:]):
+            L = math.dist(c, d)
+            square = L > 0 and abs(u[0] * (d[1] - c[1]) - u[1] * (d[0] - c[0])) / L >= OVER_SQUARE
+            if square and any(_crossed(p, q, [[c, d]]) for p, q in zip(pts, pts[1:])):   # (its own strokes:
+                #                                                         lines ending at a break line, Kent 57)
+                crossed += 1
+                break
+    return crossed >= OVER_LINES
 
 
 def _crossed(a: Point, b: Point, lines: Sequence[Sequence[Point]]) -> bool:
@@ -975,7 +1011,7 @@ def _note_box(pts: Sequence[Point], labels: Sequence[dict]) -> bool:
 
 
 RRV_STEM = (12.0, 70.0)                 # an RRV access point's arrow: an upright stroke this long ...
-RRV_NEAR = (6.0, 15.0)                  # ... one end this near its 'RRV' label (across, up or down)
+RRV_NEAR = (6.0, 26.0)                  # ... one end this near its 'RRV' label (across, up or down: 3 lines of text)
 
 
 def _rrv_stem(pts: Sequence[Point], labels: Sequence[dict]) -> bool:
@@ -1000,7 +1036,8 @@ def click_map(texts: Sequence[str]) -> bool:
     return bool(_CLICK_MAP.search(" ".join(texts)))
 
 
-def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: Callable[[str], bool]) -> None:
+def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: Callable[[str], bool],
+               width: float = 0.0) -> None:
     """Take out what is drawn in a track's colour but is not track (style rules square_frames, mileage_axes,
     letter_circles, click_maps, bridge_marks), so the map drawn, the network and the places found all go without
     it."""
@@ -1009,7 +1046,7 @@ def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: C
         tracks.clear()
         return
     axes = mileage_axes([(lb["text"], lb["x"], lb["y"]) for lb in labels]) if ok("mileage_axes") else []
-    kept = []
+    kept, lines = [], ("running", "siding")
     for t in tracks:
         pts = t["pts"]
         if len(pts) >= 3 and t["kind"] in ("running", "siding", "points") and ok("square_frames") \
@@ -1024,8 +1061,12 @@ def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: C
             rules["note_boxes"] += 1                   # (a red box: a platform once the map is loaded, tidy_tracks)
         elif t["kind"] == "running" and ok("rrv_arrows") and _rrv_stem(pts, labels):
             rules["rrv_arrows"] += 1
-        elif t["kind"] in ("running", "siding") and ok("bridge_marks") and _bridge_mark(pts) and _crossed(
-                pts[1], pts[2], [o["pts"] for o in tracks if o is not t and o["kind"] in ("running", "siding")]):
+        elif t["kind"] in ("running", "siding") and ok("bridge_marks") and _bridge_mark(pts) and (
+                _crossed(pts[1], pts[2], [o["pts"] for o in tracks if o is not t and o["kind"] in lines])
+                or width > 0 and min(pts[1][0], width - pts[1][0]) <= BRACKET_EDGE):   # (or the bracket the lines
+            #                                                                            leave the page at, Sussex 41)
+            rules["bridge_marks"] += 1
+        elif t["kind"] == "siding" and ok("bridge_marks") and _passes_over(t, tracks):
             rules["bridge_marks"] += 1
         else:
             kept.append(t)
@@ -1576,9 +1617,9 @@ BOX_MAX = 50.0                           # the largest signal box symbol drawn a
 
 
 def _drop_boxes(tracks: List[dict]) -> None:
-    """Take out a box drawn as separate sidings' strokes meeting end to end (the signal box symbol), and the short
-    lines drawn inside it."""
-    cand = [i for i, t in enumerate(tracks) if t["kind"] == "siding" and len(t["pts"]) <= 3]
+    """Take out a box drawn as separate sidings' or lines' strokes meeting end to end (the signal box symbol;
+    Norwood's carriage washer, Sussex 44), and the short lines drawn inside it."""
+    cand = [i for i, t in enumerate(tracks) if t["kind"] in ("siding", "running") and len(t["pts"]) <= 3]
     seen: set = set()
     for start in cand:
         if start in seen:
