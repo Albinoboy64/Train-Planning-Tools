@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.54** - Track map: the strip books' lines joined up; a check against the real books
+* **Track map view - the East Midlands, LNE, Anglia and WCML books**: a line drawn as one path with jumps in it is read as separate pieces (so unrelated symbols are no longer joined into false sidings, as on Wessex 1 and Wimbledon West Yard), the strips of a page are joined at their mileage ticks and the mileage axes are no longer taken for track, a line drawn starting just beside another carries it on (Keymer Jn), and Blackfriars' and Luton's platforms are found. With the XML's own trains on those books, legs with no way along the drawn track fell from about 5,000 to about 700. Three Bridges Up Thameslink depot's entry and exit are placed at the depot (Week 37: 370 of 381 roads found). Kept maps are read again.
+* **For developers - a check against the real books**: `python packaging/trackmap_check.py check` re-reads every track diagram book and compares every page, every place each XML uses and every VPT leg with the last accepted result, listing what moved, so a fix for one book that changes another is seen before release. Its results are kept outside the repository.
+
 **3.42.53** - Track map: almost every train leg follows the drawn track
 * **Track map view - more of the track joined**: a page's connector letters pair the lines that end in arrowheads beside them, and frames drawn in a line's colour are no longer taken for track (Rye to Appledore, Kent 72; Kensington Olympia's page, Sussex 84); a train calling at a station on its own running line uses that station's platform there (Kensington Olympia, Shepherd's Bush); and a depot or sidings a page does not draw (Selhurst depot, Eastbourne carriage sidings, Battersea Pier) is reached from any of its station's platforms. Legs with no way along the drawn track: 164 -> 24; legs joined only by turning back: 60 -> 4. Kept maps are read again.
 

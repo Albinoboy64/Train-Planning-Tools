@@ -205,6 +205,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.64** - Track map: siding lengths from the berthing chart
+* **Track map view - siding lengths from the berthing chart**: with no TPR added, a siding's or platform's length now comes from the built-in SNGX berthing chart's capacity (tied to the XML's roads by the berth list in Settings), so trains are drawn to scale in 15 of the 18 sidings the May 27 XML uses (Streatham Hill's Up Sidings: an 8-car set fills an 8-car road short of its points, two-thirds of a 12-car road). The TPR's length still wins; a siding neither gives a length for takes it from its name on the map ('8 CARS', which 3.42.63 read but then lost). A train too long for its road says where the length came from.
+
 **3.42.63** - Track map: smooth stops and starts; trains drawn to a siding's length
 * **Track map view - no jumps**: with *Trains between stations* ticked, a train now runs in to just where its units then stand (at a terminus, the buffer stops) and leaves from where they stood, instead of running to the platform's name and then jumping on to the buffers (Victoria: up to 107 points). Playing draws up to 50 pictures a second when the PC keeps up, so trains move in smaller steps at speed, at no cost to how quickly each picture is drawn.
 * **Track map view - sidings to scale**: a siding whose length is known - from the TPR or from its name on the map ('NO.2 SIDING 8 CARS', 'NO. 3 Shed Road (12 CARS) 340yds') - is drawn to that length however long the book draws it: a 12-car train fills a 12-car siding from its stop end to just short of its points (never fouling them), a 4-car unit a third of it, and a siding drawn too short squeezes its trains to fit. Platforms are drawn as before.
@@ -253,10 +256,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.55** - Track map: each book read by its own drawing style's rules
 * **Track map view - book profiles**: each track diagram book is read as one drawing style (lines drawn as bands like the WCML book, lines as thin bands like Wessex, thin lines like Sussex and Kent, or strip diagrams like the East Midlands, LNE and Anglia books), found from its own pages, so a new edition or another region's book is placed the same way. A way of reading a drawing made for one style is no longer used on another's pages, where it misread them: Anglia's level crossings are no longer read as short tracks (15 pages), and Slade Green Depot's shed outlines (Kent 82) and the overview maps' dotted lines are no longer read as track. No place or train route changed. Kept maps are read again.
 * **For developers**: the reader notes on each page which of its named style rules it used, and `trackmap_check.py` shows them beside each page that changed.
-
-**3.42.54** - Track map: the strip books' lines joined up; a check against the real books
-* **Track map view - the East Midlands, LNE, Anglia and WCML books**: a line drawn as one path with jumps in it is read as separate pieces (so unrelated symbols are no longer joined into false sidings, as on Wessex 1 and Wimbledon West Yard), the strips of a page are joined at their mileage ticks and the mileage axes are no longer taken for track, a line drawn starting just beside another carries it on (Keymer Jn), and Blackfriars' and Luton's platforms are found. With the XML's own trains on those books, legs with no way along the drawn track fell from about 5,000 to about 700. Three Bridges Up Thameslink depot's entry and exit are placed at the depot (Week 37: 370 of 381 roads found). Kept maps are read again.
-* **For developers - a check against the real books**: `python packaging/trackmap_check.py check` re-reads every track diagram book and compares every page, every place each XML uses and every VPT leg with the last accepted result, listing what moved, so a fix for one book that changes another is seen before release. Its results are kept outside the repository.
 
 ## Command line (optional)
 
