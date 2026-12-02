@@ -98,4 +98,5 @@ def test_the_cmd_is_packaged_and_smoke_tested():
     assert re.search(r"\$app = 'package\\Train Planning Tools'", workflow)       # the zip's one folder
     assert re.search(r"Copy-Item dist\\TrainPlanningTools\.exe \$app", workflow)
     assert re.search(r"Copy-Item packaging\\TrainPlanningTools-cli\.cmd \$app", workflow)
+    assert re.search(r"Copy-Item build\\notices\\THIRD_PARTY_NOTICES\.txt ", workflow)   # the notices beside it
     assert "dist\\TrainPlanningTools-cli.cmd" in workflow and "dist\\TrainPlanningTools-cli.cmd" in bat

@@ -416,6 +416,7 @@ jobs:
           Copy-Item packaging\TrainPlanningTools-cli.cmd $app
           Copy-Item README.md "$app\README.md"
           Copy-Item LICENSE "$app\LICENSE.txt"
+          Copy-Item build\notices\THIRD_PARTY_NOTICES.txt "$app\THIRD_PARTY_NOTICES.txt"   # as shown in Help > About
           if (!(Test-Path "$app\TrainPlanningTools.exe")) { throw "the exe is not in the zip's folder" }
           Compress-Archive -Path package\* -DestinationPath TrainPlanningTools-portable.zip -Force
 
