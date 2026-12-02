@@ -1224,12 +1224,19 @@ def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: 
                     cx = mx + sign * nx * d + slide * L * ux
                     cy = my + sign * ny * d + slide * L * uy
                     cands.append(((cx, cy), off >= 34))
+        x0 = min(c[0][0] for c in cands) - w / 2     # (only what lies where one of them could be counts: the same
+        x1 = max(c[0][0] for c in cands) + w / 2     # costs, without measuring every label on the page each time)
+        y0 = min(c[0][1] for c in cands) - h / 2
+        y1 = max(c[0][1] for c in cands) + h / 2
+        near_placed = [o for o in placed if o[0] < x1 and x0 < o[2] and o[1] < y1 and y0 < o[3]]
+        near_obst = [o for o in obstacles if o[0] < x1 and x0 < o[2] and o[1] < y1 and y0 < o[3]]
+        near_soft = [o for o in soft if o[0] < x1 and x0 < o[2] and o[1] < y1 and y0 < o[3]]
         best, best_cost = cands[0], math.inf
         for (cx, cy), far in cands:
             r = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-            cost = sum(_overlap(r, o) for o in placed) * 3 + sum(_overlap(r, o) for o in obstacles)
-            if soft:
-                cost += 0.3 * sum(_overlap(r, o) for o in soft if o[0] < r[2] and r[0] < o[2])
+            cost = sum(_overlap(r, o) for o in near_placed) * 3 + sum(_overlap(r, o) for o in near_obst)
+            if near_soft:
+                cost += 0.3 * sum(_overlap(r, o) for o in near_soft)
             if bounds is not None and (r[0] < bounds[0] or r[1] < bounds[1] or r[2] > bounds[2] or r[3] > bounds[3]):
                 cost += w * h * 0.5
             if cost < best_cost - 1e-6:

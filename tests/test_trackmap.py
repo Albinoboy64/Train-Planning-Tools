@@ -1326,7 +1326,7 @@ def _window(root, monkeypatch):
 
 
 def test_trackmap_playback_and_midnight(world, monkeypatch):
-    """Pause then Play within 100 ms keeps ten pictures a second (LOW-117); a page change cancels 'Pick its track'
+    """Pause then Play within 100 ms never runs two play loops (LOW-117); a page change cancels 'Pick its track'
     (LOW-123); Space and the arrows on a focused button are the button's (LOW-47); nothing is left to run once the
     window closes (LOW-49)."""
     import time
@@ -1346,11 +1346,12 @@ def test_trackmap_playback_and_midnight(world, monkeypatch):
         win._toggle_play()
         win._toggle_play()
         win._toggle_play()                                                    # Pause and Play again at once
-        start = time.monotonic()        # about ten steps a second: seven take some 0.6 s however busy the PC (the
-        while len(steps) < 7 and time.monotonic() < start + 10.0:       # tests run in parallel), 0.5 s on GitHub's
-            root.update()                                               # Windows runners (Windows timers fire a
-            time.sleep(0.005)                                           # little early); two timers at once: 0.3 s
-        assert len(steps) >= 7 and time.monotonic() - start >= 0.4
+        start = time.monotonic()        # one play loop: a picture every PLAY_MS[0] ms at most, so in 0.6 s no
+        while time.monotonic() < start + 0.6:                           # more than 0.6 / 0.04 + 2 of them (two
+            root.update()                                               # loops at once would be twice that); at
+            time.sleep(0.005)                                           # least a few however busy the PC
+        from rstools.trackmap.window import PLAY_MS
+        assert 3 <= len(steps) <= 0.6 * 1000 / PLAY_MS[0] + 2, steps
         win._toggle_play()
         win.pick_track("BRGHTN", "1", "Brighton P1")
         assert win._picking is not None

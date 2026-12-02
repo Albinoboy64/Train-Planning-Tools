@@ -610,9 +610,6 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     return [path], warnings, f"{per.label}: {plural(per.days, 'day')}, {miles}."
 
 
-TASKS = ("create", "plans", "packs", "mileage", "units", "seats")
-
-
 def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = None, version: str = "",
              progress: Callable[[float, str], None] = lambda f, m: None,
              log: Callable[..., None] = lambda m, *tag: None,

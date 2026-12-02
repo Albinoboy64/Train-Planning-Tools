@@ -1913,15 +1913,6 @@ def _interleaved(runs: List[Tuple[List[str], List[tuple]]]) -> List[Tuple[List[s
     return out if joined else []
 
 
-def page_count(pdf_path: str) -> int:
-    import pypdfium2 as pdfium
-    pdf = pdfium.PdfDocument(pdf_path)
-    try:
-        return len(pdf)
-    finally:
-        pdf.close()
-
-
 def _read_all(pdf_path: str) -> List[dict]:
     """Every page's layout (in one helper process), a page drawn twice in the book once (_copies); a PDF over
     PDF_MAX_PAGES is refused (TooLargeError)."""
@@ -2727,6 +2718,37 @@ def shown_names(page: MapPage) -> List[Label]:
 
 LEGIBLE_PX = 5.0                     # a page's name smaller than this on screen, as zoomed, is left out ...
 NAME_ALWAYS = 7.0                    # ... but names this large on the page (stations, headings) never are
+
+
+WRITTEN_OVER = 0.5                  # a name lying this much (of the smaller) over a larger one kept is left out
+_ALWAYS_WRITTEN = re.compile(r"(?i)^\s*(?:up|down|dn)(?![a-z])|^\s*(?:p|plat|platform)\.?\s*\d")   # (lines', plats')
+
+
+def apart(names: Sequence[Tuple[Tuple[float, float], str, float]]) -> List[Tuple[Tuple[float, float], str, float]]:
+    """The names to write (centre, text, size in points), leaving out one whose box lies mostly over a larger one's
+    (or an earlier one's of its size) - the book writing two names over each other ('DOWN CARRIAGE SIDINGS' over
+    'UP CARRIAGE SIDING' at Victoria) - in their order. A line's or platform's name is always written."""
+    def box(n):
+        (x, y), text, size = n
+        h = max(size, 1.0)
+        w = max(0.55 * h * len(text), h)
+        return x - w / 2, y - h / 2, x + w / 2, y + h / 2
+    kept: List[Tuple[float, float, float, float]] = []
+    keep = set()
+    for i in sorted(range(len(names)), key=lambda i: -names[i][2]):
+        b = box(names[i])
+        area = (b[2] - b[0]) * (b[3] - b[1])
+        over = False
+        for k in ([] if _ALWAYS_WRITTEN.match(names[i][1]) else kept):
+            w = min(b[2], k[2]) - max(b[0], k[0])
+            h = min(b[3], k[3]) - max(b[1], k[1])
+            if w > 0 and h > 0 and w * h > WRITTEN_OVER * min(area, (k[2] - k[0]) * (k[3] - k[1])):
+                over = True
+                break
+        if not over:
+            kept.append(b)
+            keep.add(i)
+    return [n for i, n in enumerate(names) if i in keep]
 
 
 def legible(size: float, scale: float) -> bool:

@@ -362,8 +362,9 @@ def test_a_train_is_compared_on_the_track_map_with_the_original_as_a_ghost(tmp_p
         monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: warned.append(a))
         monkeypatch.setattr(w.messagebox, "showinfo", lambda *a, **k: warned.append(a))
         win = TrackMapWindow(root)
-        win.compare_train(str(tmp_path / "old.xml"), str(tmp_path / "new.xml"), "1U04", 0, None,
-                          notes=["Time changed"])
+        win.speed_var.set("1 min / s")                      # (played in true time: still at Brighton when looked at,
+        win.compare_train(str(tmp_path / "old.xml"), str(tmp_path / "new.xml"), "1U04", 0, None,   # however busy
+                          notes=["Time changed"])                                                 # the PC)
         assert _wait(root, lambda: win.view is not None and win._compare is not None and win._ghost is not None
                      and win.playing), (win.status.cget("text"), warned)
         win._toggle_play()                                   # (played from just before it starts: paused here)

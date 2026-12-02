@@ -8,7 +8,7 @@ import functools
 import os
 import re
 import threading
-from typing import Callable, Dict, List, Optional, Tuple, TypeVar
+from typing import Callable, Dict, List, Tuple, TypeVar
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_NAMES = os.path.join(HERE, "map_names_default.csv")
@@ -291,7 +291,3 @@ def forget_hand(map_name: str, page: int, loc: str, road: str) -> bool:
     kept = [r for r in rows if not (r.get("map") == map_name and r.get("page") == page
                                     and r.get("loc") == loc and r.get("road") == road)]
     return _save(kept) if len(kept) != len(rows) else True
-
-
-def picked_by_hand(map_name: str, page: int, key: Tuple[str, str]) -> Optional[Tuple[float, float]]:
-    return hand_matches(map_name, page).get(key)

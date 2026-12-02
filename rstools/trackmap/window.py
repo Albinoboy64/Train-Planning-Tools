@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import threading
+import time
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
@@ -33,6 +35,8 @@ SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
 REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
 SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
+PLAY_MS = (40, 100)                 # played fast: a picture every 40-100 ms (twice the time one takes to draw),
+                                    # the day moved on by the time that passed, so a slow picture never slows it
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
@@ -84,10 +88,21 @@ def _opts(app):
     return getattr(app, "opts", None)
 
 
+
+def _short_book(book: str) -> str:
+    """A book's name as the Page box gives it: 'Kent' for 'Kent Track Diagrams November 2024 VIC4 Update', so the
+    page's own name and how many platforms it shows are not cut off."""
+    short = re.split(r"(?i)\s+track\s+diagrams?(?![a-z])", book, maxsplit=1)[0].strip(" -")
+    return short or book
+
+
 class TrackMapWindow(tk.Toplevel):
     def __init__(self, app):
         self._jobs: set = set()                      # the window's after() jobs still to run (cancelled on close)
         self._tick_job = None                        # the next picture while playing
+        self._tick_last: Optional[float] = None      # (when the last one was drawn; seconds of the day not yet
+        self._tick_carry = 0.0                       # shown)
+        self._slide_job = None                       # the slider dragged: drawn once the events so far are handled
         super().__init__(app)
         self.app = app
         self.title(TITLE)
@@ -800,6 +815,9 @@ class TrackMapWindow(tk.Toplevel):
                 self.cover_btn.state(["!disabled"])
             first = (error.splitlines() or ["Failed"])[0]
             self.status.configure(text=first)
+            if kind == "view" and self._follow is not None and self.view is not None:
+                self.status.configure(text=f"{first} The map stays where it was while the train is followed.")
+                return                               # (followed on to a place no page shows: not a blank map)
             if kind == "view":
                 self.view = self._ghost = None
                 self._draw_empty(first)
@@ -934,7 +952,8 @@ class TrackMapWindow(tk.Toplevel):
                 self._choices = pages
                 several = len({c.book for c in pages}) > 1
                 self._pages = [((c.map_name, c.page.index),
-                                f"{c.name}: {len(c.found)} of {c.total} here" + (f" ({c.book})" if several else ""))
+                                f"{c.name}: {len(c.found)} of {c.total} here" + (f" ({_short_book(c.book)})"
+                                                                                 if several else ""))
                                for c in pages]
                 self.page_box.configure(values=[label for _i, label in self._pages])
             shown = (view.map_name, view.page.index)
@@ -1074,9 +1093,11 @@ class TrackMapWindow(tk.Toplevel):
         every = self.show_vars["alltext"].get()
         key = (id(page), every)
         if self._labels[0] != key:                   # sorted once per page: names always, numbers by the trains
-            from .pdfmap import shown_names, track_label
+            from .pdfmap import apart, shown_names, track_label
             names = [((lb.x, lb.y), lb.text if every else map_text(lb.text), lb.size)
                      for lb in (page.labels if every else shown_names(page))]
+            if not every:
+                names = apart(names)                 # (not two names written over each other)
             track = [] if every else [((lb.x, lb.y), map_text(lb.text), lb.size) for lb in page.labels
                                       if track_label(lb.text, page.title)]
             self._labels = (key, names, track)
@@ -2142,6 +2163,7 @@ class TrackMapWindow(tk.Toplevel):
             except tk.TclError:
                 pass
             self._tick_job = None
+        self._tick_last, self._tick_carry = None, 0.0
 
     def _live_off(self):
         if self._live_job is not None:
@@ -2176,6 +2198,11 @@ class TrackMapWindow(tk.Toplevel):
         if self._quiet:
             return                                   # moved by _set, which draws once itself
         self.t = int(float(value))                   # (in real time, it carries on from here)
+        if self._slide_job is None:                  # dragged fast: one picture for the events waiting, not one each
+            self._slide_job = self.after_idle(self._slid_draw)
+
+    def _slid_draw(self):
+        self._slide_job = None
         if self.view is not None and not self.view.night:
             self._draw_units()
         self._follow_check()
@@ -2218,12 +2245,18 @@ class TrackMapWindow(tk.Toplevel):
                 return
         except tk.TclError:
             return
-        step = SPEEDS.get(self.speed_var.get(), 300) // 10       # ten pictures a second
+        now = time.monotonic()
+        passed = 0.1 if self._tick_last is None else min(0.25, now - self._tick_last)   # (a stall: not a leap)
+        self._tick_last = now
+        self._tick_carry += SPEEDS.get(self.speed_var.get(), 300) * passed
+        step = int(self._tick_carry)
+        self._tick_carry -= step
         if self.t + step > 30 * 3600:
             self._toggle_play()
             return
         self._set(self.t + step)
-        self._tick_job = self.after(100, self._tick)
+        took = (time.monotonic() - now) * 1000
+        self._tick_job = self.after(int(max(PLAY_MS[0], min(PLAY_MS[1], 2 * took))), self._tick)
 
     def _close(self):
         self._warm_stop.set()

@@ -1258,7 +1258,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'you can see what protects it. Mileages and yardages, phone numbers, page references, grid '
              "references and the publisher's notes are left out (All map text shows them). Zoomed well out, "
              "the smaller names (platforms, lines, notes) are left out until you zoom in, so the stations' "
-             'names stay readable. Lines the book draws dashed or dotted are drawn dashed, and the trains\' '
+             'names stay readable. Where the book writes two names over each other, only the larger is '
+             "written (a line's or platform's name always is). The Page box names each book shortly ('Kent'). "
+             'Lines the book draws dashed or dotted are drawn dashed, and the trains\' '
              'bars are drawn smoothly once the map is still (while playing or dragging, plainly).'),
             ('Each drawn track is one platform or road: two sidings, or two platforms along the same stretch, '
              'never share one (platforms claim their track first, then the label nearest its track; a siding '

@@ -162,3 +162,22 @@ def test_a_crossover_drawn_upright_is_never_taken_back_the_way_the_train_came():
     assert _turns_round([(50.0, 100.0), (300.0, 100.0), (300.0, 120.0), (250.0, 120.0)])
     assert not _turns_round([(50.0, 100.0), (300.0, 100.0), (300.0, 120.0), (550.0, 120.0)])
     assert not _turns_round([(50.0, 100.0), (300.0, 100.0), (300.0, 101.5), (250.0, 101.5)])   # (a band's edges)
+
+
+def test_names_written_over_each_other_are_shown_once_but_lines_and_platforms_always():
+    """Victoria (Kent 1) writes 'DOWN CARRIAGE SIDINGS' and 'UP CARRIAGE SIDING' over each other; the window
+    writes the larger name only. A line's or platform's name is always written, and names side by side both are."""
+    from rstools.trackmap.pdfmap import apart
+    names = [((300.0, 100.0), "CARRIAGE SIDINGS", 6.0), ((302.0, 101.0), "CARRIAGE SDGS", 4.0),
+             ((100.0, 200.0), "DOWN FAST", 4.0), ((101.0, 201.0), "UP FAST", 4.0),
+             ((50.0, 300.0), "P 1", 3.0), ((51.0, 300.5), "P 2", 3.0), ((400.0, 300.0), "BRIGHTON", 9.0),
+             ((470.0, 300.0), "HOVE", 9.0)]
+    assert [n[1] for n in apart(names)] == ["CARRIAGE SIDINGS", "DOWN FAST", "UP FAST", "P 1", "P 2", "BRIGHTON",
+                                            "HOVE"]
+
+
+def test_the_page_box_names_a_book_shortly():
+    from rstools.trackmap.window import _short_book
+    assert _short_book("Kent Track Diagrams November 2024 VIC4 Update") == "Kent"
+    assert _short_book("Wessex Track Diagrams - November 2020") == "Wessex"
+    assert _short_book("My own book") == "My own book"
