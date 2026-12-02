@@ -1705,8 +1705,43 @@ def test_a_book_read_a_few_pages_at_a_time_is_the_same_and_shows_progress(world)
     with gzip.open(path, "rt", encoding="utf-8") as fh:
         parts = json.load(fh)["pages"]
     assert parts == whole and len(parts) == pdfmap.PAGE_CHUNK * 2 + 1
-    assert seen == sorted(seen) and len(seen) == 3 and seen[-1] == 1.0
+    assert seen == sorted(seen) and len(seen) == 4 and seen[-1] == 1.0         # (its labels first, then 3 parts)
 
+
+
+def test_a_page_drawn_twice_in_its_book_is_read_once(tmp_path):
+    """The East Midlands book draws its pages a second time with each track circuit numbered: the copy (found by its
+    names written at the same places) is not read, and the map notes which page it was a copy of; the plainer copy
+    is the one read. A page sharing a few names with another is still read."""
+    import gzip
+    import json
+
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    from rstools.trackmap import pdfmap
+    names = [f"Signal {k}" for k in range(12)]
+    path = str(tmp_path / "Strip book.pdf")
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    for page in ("plain", "other", "circuits"):
+        c.setStrokeColor(Color(109 / 255, 110 / 255, 112 / 255))
+        c.setLineWidth(1.0)
+        for y in (200, 230, 260, 290):
+            c.line(40, y, 800, y)
+        c.setFont("Helvetica", 6)
+        shown = names if page != "other" else names[:3] + [f"Elsewhere {k}" for k in range(12)]
+        for k, t in enumerate(shown):
+            c.drawString(60 + 55 * k, 320 + 9 * (k % 4), t)
+        if page == "circuits":
+            for k in range(14):
+                c.drawString(70 + 50 * k, 150, f"{600 + k}")
+        c.showPage()
+    c.save()
+    name = pdfmap.import_map(path, progress=lambda _f: None)
+    with gzip.open(os.path.join(pdfmap.store_dir(), name + ".json.gz"), "rt", encoding="utf-8") as fh:
+        pages = json.load(fh)["pages"]
+    assert [p["index"] for p in pages] == [0, 1] and pages[0][pdfmap.COPIES] == {"2": 0}
+    name = pdfmap.import_map(path)                              # (read in one go: the same)
+    assert [p.index for p in pdfmap.load_map(name)] == [0, 1]
 
 def test_regenerate_reads_every_map_again_and_names_a_moved_pdf(world):
     from rstools.trackmap import engine, pdfmap

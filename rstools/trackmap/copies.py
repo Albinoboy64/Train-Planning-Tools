@@ -12,7 +12,7 @@ from __future__ import annotations
 import collections
 import os
 import threading
-from typing import Dict, List, Mapping, Sequence, Tuple
+from typing import Dict, Hashable, Iterable, List, Mapping, Sequence, Tuple
 
 from .pdfmap import MapPage, TrackMapError
 
@@ -27,11 +27,11 @@ _QUALITY: Dict[Tuple[str, int, int], Tuple[float, ...]] = {}
 _LOCK = threading.Lock()
 
 
-def _names(p: MapPage) -> Dict[str, Tuple[float, float]]:
-    """The page's names written once (two letters or more), and where."""
-    count = collections.Counter(lb.text.strip() for lb in p.labels)
-    return {lb.text.strip(): (lb.x, lb.y) for lb in p.labels
-            if count[lb.text.strip()] == 1 and len(lb.text.strip()) >= 2}
+def names_once(labels: Iterable[Tuple[str, float, float]]) -> Dict[str, Tuple[float, float]]:
+    """A page's names written once (two letters or more), and where: from its labels' (text, x, y)."""
+    labels = [(t.strip(), x, y) for t, x, y in labels]
+    count = collections.Counter(t for t, _x, _y in labels)
+    return {t: (x, y) for t, x, y in labels if count[t] == 1 and len(t) >= 2}
 
 
 def _same_drawing(a: Mapping[str, Tuple[float, float]], b: Mapping[str, Tuple[float, float]]) -> bool:
@@ -42,23 +42,13 @@ def _same_drawing(a: Mapping[str, Tuple[float, float]], b: Mapping[str, Tuple[fl
     return at >= COPY_NAMES and at >= COPY_SHARE * min(len(a), len(b))
 
 
-def groups(maps: Mapping[str, Sequence[MapPage]]) -> Dict[Key, int]:
-    """Each page that has a copy among the kept maps' pages -> its group of copies (a number); pages with none are
-    left out. Worked out once for the same pages."""
-    stamp = tuple((n, id(pages), len(pages)) for n, pages in sorted(maps.items()))
-    with _LOCK:
-        got = _CACHE.get(stamp)
-    if got is not None:
-        return got
-    pages: List[Tuple[Key, MapPage, Dict[str, Tuple[float, float]]]] = []
-    for n, ps in maps.items():
-        for p in ps:
-            named = _names(p)
-            if len(named) >= COPY_NAMES and len(p.tracks) >= 4:
-                pages.append(((n, p.index), p, named))
-    freq = collections.Counter(t for _k, _p, named in pages for t in named)
+def group_of(pages: Sequence[Tuple[Hashable, float, float, Mapping[str, Tuple[float, float]]]]) -> Dict[Hashable, int]:
+    """Of pages (key, width, height, names_once), each that has a copy among them -> its group of copies (a
+    number); pages with none are left out."""
+    pages = [pg for pg in pages if len(pg[3]) >= COPY_NAMES]
+    freq = collections.Counter(t for *_r, named in pages for t in named)
     index: Dict[str, List[int]] = collections.defaultdict(list)
-    for i, (_k, _p, named) in enumerate(pages):
+    for i, (*_r, named) in enumerate(pages):
         for t in sorted((t for t in named if freq[t] >= 2), key=lambda t: freq[t])[:RARE]:
             index[t].append(i)
     parent = list(range(len(pages)))
@@ -74,11 +64,41 @@ def groups(maps: Mapping[str, Sequence[MapPage]]) -> Dict[Key, int]:
             for y in ids:
                 if x < y and (x, y) not in tried:
                     tried.add((x, y))
-                    (_kx, px, nx), (_ky, py, ny) = pages[x], pages[y]
-                    if abs(px.width - py.width) <= 2 and abs(px.height - py.height) <= 2 and _same_drawing(nx, ny):
+                    (_kx, wx, hx, nx), (_ky, wy, hy, ny) = pages[x], pages[y]
+                    if abs(wx - wy) <= 2 and abs(hx - hy) <= 2 and _same_drawing(nx, ny):
                         parent[root(x)] = root(y)
     sizes = collections.Counter(root(i) for i in range(len(pages)))
-    got = {pages[i][0]: root(i) for i in range(len(pages)) if sizes[root(i)] > 1}
+    return {pages[i][0]: root(i) for i in range(len(pages)) if sizes[root(i)] > 1}
+
+
+def in_book(pages: Sequence[Tuple[int, float, float, Sequence[Tuple[str, float, float]]]]) -> Dict[int, int]:
+    """A book's pages drawn twice in it (the East Midlands and LNE books' track-circuit copies, from each page's
+    index, width, height and labels' (text, x, y), before its tracks are read): page index -> the index of the copy
+    read in its place, the plainer one (fewer names written over it: not the track circuits' numbers), else the
+    first. Pages kept are left out."""
+    count = {i: len(labels) for i, _w, _h, labels in pages}
+    by: Dict[int, List[Tuple[int, int]]] = collections.defaultdict(list)
+    for idx, g in group_of([(i, w, h, names_once(labels)) for i, w, h, labels in pages]).items():
+        if isinstance(idx, int):
+            by[g].append((count[idx], idx))
+    out: Dict[int, int] = {}
+    for copies in by.values():
+        keep = min(copies)[1]
+        out.update({i: keep for _n, i in copies if i != keep})
+    return out
+
+
+def groups(maps: Mapping[str, Sequence[MapPage]]) -> Dict[Key, int]:
+    """Each page that has a copy among the kept maps' pages -> its group of copies (a number); pages with none are
+    left out. Worked out once for the same pages."""
+    stamp = tuple((n, id(pages), len(pages)) for n, pages in sorted(maps.items()))
+    with _LOCK:
+        got = _CACHE.get(stamp)
+    if got is not None:
+        return got
+    found = group_of([((n, p.index), p.width, p.height, names_once((lb.text, lb.x, lb.y) for lb in p.labels))
+                      for n, ps in maps.items() for p in ps if len(p.tracks) >= 4])
+    got = {k: g for k, g in found.items() if isinstance(k, tuple)}
     with _LOCK:
         _CACHE.clear()                  # (only the latest set of pages is kept)
         _CACHE[stamp] = got

@@ -16,7 +16,7 @@ import threading
 from collections import Counter, OrderedDict
 from functools import cached_property
 from dataclasses import dataclass, field
-from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 Point = Tuple[float, float]
 
@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 28                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 29                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -70,7 +70,8 @@ FORMAT = 28                          # how kept maps are read: older ones are re
                                      # platform blocks read as platforms; 26: brackets at
                                      # the page's side and small closed line symbols left out;
                                      # 27: green lines passing over the lines left out;
-                                     # 28: each map notes its family's FAMILY_FORMAT)
+                                     # 28: each map notes its family's FAMILY_FORMAT;
+                                     # 29: a page drawn twice in its book read once)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -520,13 +521,14 @@ def _page_point(rotation: int, w0: float, h0: float):
 
 
 def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = False,
-                     allow: Optional[FrozenSet[str]] = None) -> dict:
+                     allow: Optional[FrozenSet[str]] = None, known: Optional[List[dict]] = None) -> dict:
     """One page's layout as plain data (runs in a helper process). `pdf`: the PDF already open (left open).
     `thin_book`: the book draws its pages in thin lines (the Sussex and Kent books, _thin_style), so a page with few
     lines in KINDS' colours is read as its other pages are. `allow`: the style rules (STYLE_RULES) its book's drawing
     family uses (None: all of them). The result carries THIN (the page itself is drawn so) and SHADED (it has lines
     in other shades left out that thin_book would keep), which _thin_style takes off, and RULES: how many times each
-    style rule changed what was read on the page (kept with the page: why a page reads as it does)."""
+    style rule changed what was read on the page (kept with the page: why a page reads as it does). `known`: its
+    labels, read already (_read_heads), so they are not read twice."""
     import ctypes
     import re
 
@@ -766,7 +768,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
             rules["bars_as_lines"] += len(pale) + len(yellow)
             yellow = []
-        labels = _labels(page, shown, left, bottom, page.get_rotation() in (90, 270))
+        labels = ([dict(lb) for lb in known] if known is not None
+                  else _labels(page, shown, left, bottom, page.get_rotation() in (90, 270)))
         coloured = [b for b in bands if b["kind"] == "running" and _length(b["pts"]) >= BAND_LINE]
         lined = coloured + [b for b in grey_bands if _length(b["pts"]) >= BAND_LINE]
         own_lines = sum(_length(t["pts"]) for t in tracks if t["kind"] == "running")
@@ -1878,19 +1881,22 @@ def page_count(pdf_path: str) -> int:
 
 
 def _read_all(pdf_path: str) -> List[dict]:
-    """Every page's layout (in one helper process); a PDF over PDF_MAX_PAGES is refused (TooLargeError)."""
+    """Every page's layout (in one helper process), a page drawn twice in the book once (_copies); a PDF over
+    PDF_MAX_PAGES is refused (TooLargeError)."""
     import pypdfium2 as pdfium
     from rstools import limits
     pdf = pdfium.PdfDocument(pdf_path)            # opened once for the whole book (IMP-17)
     try:
         count = len(pdf)
         limits.check_pages(count, pdf_path)
-        pages = [read_page_layout(pdf_path, i, pdf) for i in range(count)]
+        heads = [_page_head(pdf, i) for i in range(count)]
+        skip = _copies(heads)
+        pages = [read_page_layout(pdf_path, i, pdf, known=lb) for i, _w, _h, lb in heads if i not in skip]
         pages, family = _book_rules(pages, lambda again, rules: [read_page_layout(pdf_path, i, pdf, False, rules)
                                                                  for i in again], pdf_path)
         allow = book_rules(family, pdf_path)
-        return _family(_thin_style(pages, lambda again: [read_page_layout(pdf_path, i, pdf, True, allow)
-                                                         for i in again]), family)
+        return _noted(_family(_thin_style(pages, lambda again: [read_page_layout(pdf_path, i, pdf, True, allow)
+                                                                for i in again]), family), skip)
     finally:
         pdf.close()
 
@@ -2038,20 +2044,61 @@ def _read_pages(pdf_path: str, indexes: List[int], thin_book: bool = True,
 
 
 PAGE_CHUNK = 6          # pages read per call to the helper process (so a book's progress can be shown)
+HEAD_CHUNK = 24         # ... pages' labels read per call, first (copies found from them before the tracks are read)
+HEAD_SHARE = 0.3        # ... the share of the progress bar for reading the labels
 
 
-def _read_range(pdf_path: str, start: int, stop: int) -> Tuple[int, List[dict]]:
-    """(the book's page count, the layouts of pages start..stop-1); a PDF over PDF_MAX_PAGES is refused
-    (TooLargeError), as _read_all does."""
+Head = Tuple[int, float, float, List[dict]]     # a page's index, width, height and labels (read before its tracks)
+
+
+def _page_head(pdf, index: int) -> Head:
+    page = pdf[index]
+    width, height = page.get_size()
+    left, bottom, right, top = page.get_mediabox()
+    shown = _page_point(page.get_rotation(), right - left, top - bottom)
+    return index, round(width, 1), round(height, 1), _labels(page, shown, left, bottom,
+                                                             page.get_rotation() in (90, 270))
+
+
+def _read_heads(pdf_path: str, start: int, stop: int) -> Tuple[int, List[Head]]:
+    """(the book's page count, the labels of pages start..stop-1, as _page_head); a PDF over PDF_MAX_PAGES is
+    refused (TooLargeError), as _read_all does."""
     import pypdfium2 as pdfium
     from rstools import limits
     pdf = pdfium.PdfDocument(pdf_path)
     try:
         count = len(pdf)
         limits.check_pages(count, pdf_path)
-        return count, [read_page_layout(pdf_path, i, pdf) for i in range(start, min(stop, count))]
+        return count, [_page_head(pdf, i) for i in range(start, min(stop, count))]
     finally:
         pdf.close()
+
+
+def _read_known(pdf_path: str, heads: List[Head]) -> List[dict]:
+    """The layouts of these pages, their labels read already (_read_heads)."""
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument(pdf_path)
+    try:
+        return [read_page_layout(pdf_path, i, pdf, known=labels) for i, _w, _h, labels in heads]
+    finally:
+        pdf.close()
+
+
+COPIES = "copies"                       # (kept with a map: each page drawn twice in its book -> the copy read)
+
+
+def _copies(heads: Sequence[Head]) -> Dict[int, int]:
+    """The book's pages drawn twice in it, left unread: page index -> the copy read in its place (copies.in_book:
+    the East Midlands book's track-circuit copies of its pages, about half its pages)."""
+    from .copies import in_book
+    return in_book([(i, w, h, [(lb["text"], lb["x"], lb["y"]) for lb in labels]) for i, w, h, labels in heads])
+
+
+def _noted(pages: List[dict], skip: Mapping[int, int]) -> List[dict]:
+    """The pages read, the first noting which pages were left unread as copies of which (COPIES)."""
+    if pages and skip:
+        pages[0][COPIES] = {str(i): k for i, k in sorted(skip.items())}
+    return pages
 
 
 READERS_MAX = 4        # helper processes reading books at once, at most (and never more than half the cores)
@@ -2081,22 +2128,31 @@ def _read_book(pdf_path: str, progress: Callable[[float], None]) -> List[dict]:
     workers = _readers(READERS_MAX)
     try:
         with helper(os.path.basename(pdf_path), workers) as call:
-            count, pages = call(_read_range, pdf_path, 0, PAGE_CHUNK)
-            progress(min(1.0, len(pages) / max(count, 1)))
-            read = [len(pages)]
+            count, heads = call(_read_heads, pdf_path, 0, HEAD_CHUNK)       # each page's labels first (a third
+            done = [len(heads)]                                             # of the time), its copies found
+            progress(HEAD_SHARE * min(1.0, done[0] / max(count, 1)))
 
-            def done(_i, got):
-                read[0] += len(got[1])
-                progress(min(1.0, read[0] / max(count, 1)))
-            rest = call.all(_read_range, [(pdf_path, s, s + PAGE_CHUNK) for s in range(len(pages), count, PAGE_CHUNK)],
-                            done)
-            for _n, part in rest:
+            def got_heads(_i, got):
+                done[0] += len(got[1])
+                progress(HEAD_SHARE * min(1.0, done[0] / max(count, 1)))
+            for _n, part in call.all(_read_heads, [(pdf_path, s, s + HEAD_CHUNK)
+                                                   for s in range(len(heads), count, HEAD_CHUNK)], got_heads):
+                heads += part
+            skip = _copies(heads)
+            todo = [h for h in heads if h[0] not in skip]
+            read = [0]
+
+            def got_pages(_i, got):
+                read[0] += len(got)
+                progress(HEAD_SHARE + (1 - HEAD_SHARE) * min(1.0, read[0] / max(len(todo), 1)))
+            for part in call.all(_read_known, [(pdf_path, todo[s:s + PAGE_CHUNK])
+                                               for s in range(0, len(todo), PAGE_CHUNK)], got_pages):
                 pages += part
             pages, family = _book_rules(pages, lambda again, rules: call(_read_pages, pdf_path, again, False, rules),
                                         pdf_path)
             allow = book_rules(family, pdf_path)
-            return _family(_thin_style(pages, lambda again: call(_read_pages, pdf_path, again, True, allow)),
-                           family)
+            return _noted(_family(_thin_style(pages, lambda again: call(_read_pages, pdf_path, again, True, allow)),
+                                  family), skip)
     finally:
         _readers_done(workers)
 
