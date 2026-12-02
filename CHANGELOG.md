@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.76** - Associations: return workings left out
+* **Associations and RSIDs check**: a return working is no longer taken for an association. That is a portion leaving back along the line the joined train came in on, or coming in along the line it leaves on (the stock turning back, as at Eastbourne). Only the six Eastbourne cases were affected; the tracker's own associations are unchanged.
+
 **3.42.75** - Associations: unit order no longer reported
 * **Associations and RSIDs check**: a change in the order of the units on a joined train (front and rear swapped) is no longer listed. Unit diagrams, unit types and unit order are not compared, as none of them changes the association. Which train carries on is still checked.
 

@@ -204,6 +204,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.86** - A modern Windows 11 look (part 2 of 5): sections drawn as cards
+* **Sections as cards**: each numbered section in the tabs and dialogs is drawn as a rounded card with a soft edge, its title above it, instead of a grooved box with the title cut into its line. High contrast keeps square, thick edges.
+* **A cleaner frame**: the box drawn round each tab's page is gone (kept in high contrast), dividers are quieter, and the spacing round the header, the pages and the status bar is even. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.85** - The window opens in the same place each time
 * **Fixed: the window could creep across a small screen**: the first time, or when its last place was no longer on screen, the window was placed by Windows, and on a small screen (such as a 1366 x 768 laptop) Windows could put it partly under the taskbar. That place was then not used at the next start, so each start opened the window further down and to the right. The app now places it in the middle of the screen itself, and it opens in the same place every time after that.
 
@@ -238,9 +242,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.77** - Associations: retimed trains highlighted on the tracker
 * **Associations and RSIDs check**: where a train's start time differs from the base tracker's, the Time column shows the new time, highlighted (bold, blue), and the check column beside it says what it was ('Time was 09.04'). Any earlier output can be the base, not only the last one.
-
-**3.42.76** - Associations: return workings left out
-* **Associations and RSIDs check**: a return working is no longer taken for an association. That is a portion leaving back along the line the joined train came in on, or coming in along the line it leaves on (the stock turning back, as at Eastbourne). Only the six Eastbourne cases were affected; the tracker's own associations are unchanged.
 
 ## Command line (optional)
 
