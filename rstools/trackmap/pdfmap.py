@@ -1881,7 +1881,9 @@ def stored_maps() -> List[str]:
 
 
 NOT_A_MAP = "lengths.json.gz"           # the TPR lengths, kept beside the maps (rstools.trackmap.lengths)
-KEEP_LOADED = 6                          # maps kept read in memory (the ones opened most recently)
+KEEP_LOADED = 16                         # maps kept read in memory (the ones opened most recently): more than a
+                                         # set of books, as a search reads every one (7 books with room for 6 read
+                                         # each from disk on every search); about 15 MB each
 _LOADED: "OrderedDict[str, Tuple[Tuple[float, int], List[MapPage], Tuple[int, str]]]" = OrderedDict()
 _LOAD_LOCK = threading.Lock()
 

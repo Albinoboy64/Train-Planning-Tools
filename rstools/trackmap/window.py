@@ -140,6 +140,9 @@ class TrackMapWindow(tk.Toplevel):
         self.font = tkfont.Font(family="Segoe UI", size=8)
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self._fonts: Dict[int, tkfont.Font] = {}
+        self._strokes: tuple = (None, [])           # (page, its track worth drawing: raster.Stroke)
+        self._track_img: Optional[tk.PhotoImage] = None    # the track as drawn smoothly (kept while shown)
+        self._zoom_job: Optional[str] = None        # the picture drawn after a burst of wheel notches
         self._build()
         self._fill_maps()
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -164,6 +167,12 @@ class TrackMapWindow(tk.Toplevel):
         self.after(50, self._hint)
         self.after(100, self._poll)
         self.after(200, self._check_outdated)
+        self._warm_stop = threading.Event()          # the kept maps read in the background while the window opens
+        self.after(300, self._warm_up)
+
+    def _warm_up(self):
+        from .engine import warm_up
+        threading.Thread(target=lambda: warm_up(self._warm_stop), daemon=True).start()
 
     # ------------------------------------------------------------------ jobs (cancelled when the window closes)
     def after(self, ms, func=None, *args):          # type: ignore[override]
@@ -707,6 +716,8 @@ class TrackMapWindow(tk.Toplevel):
                         raise TrackMapError(f"No page of the track maps kept names {place}. Add the route's track "
                                             "diagram PDF (drop it on this window).")
                     target = (pages[0].map_name, pages[0].page.index)
+                if req != self._req:
+                    return                           # asked again since (another place, day or page): not drawn
                 view = build(target[0], target[1], xml, place, day, night, extra if only else None, extra_keys)
                 from .running import graph_of
                 graph_of(view.page, self._graphs)    # the page's track network made here, not on the window's thread
@@ -964,6 +975,11 @@ class TrackMapWindow(tk.Toplevel):
         px, py = self.ox + x / self.k, self.oy + y / self.k
         self.k = max(0.2, min(40.0, self.k * factor))
         self.ox, self.oy = px - x / self.k, py - y / self.k
+        if self._zoom_job is None:                   # notches of a quick spin drawn together, not one by one
+            self._zoom_job = self.after(12, self._zoomed)
+
+    def _zoomed(self):
+        self._zoom_job = None
         self._draw()
 
     def _press(self, event):
@@ -982,7 +998,8 @@ class TrackMapWindow(tk.Toplevel):
     def _release(self, event):
         drag, self._drag = self._drag, None
         if drag is not None and drag[4]:
-            self._draw_units()                       # train labels placed again for what is now in sight
+            self._draw_track()                       # the track drawn again for what is now in sight ...
+            self._draw_units()                       # ... and the train labels placed again
             return
         if self._picking is not None:
             self._picked_track(event.x, event.y)
@@ -1012,17 +1029,7 @@ class TrackMapWindow(tk.Toplevel):
             return
         from .pdfmap import map_text
         page = self.view.page
-        for tr in page.tracks:
-            xs, ys = [p[0] for p in tr.pts], [p[1] for p in tr.pts]
-            if tr.kind != "platform" and max(max(xs) - min(xs), max(ys) - min(ys)) < 10:
-                continue                             # signal heads and other symbols
-            line = [v for p in tr.pts for v in self._xy(p)]
-            if tr.kind == "platform":
-                c.create_line(*line, fill="#C9A3C6", width=1)
-            else:                                    # a little bolder as the map is zoomed in
-                base = 2.0 if tr.kind == "running" else 1.5
-                c.create_line(*line, fill=COLOURS.get(tr.kind, "#777777"),
-                              width=max(base, min(base * 2, base * self.k / 2)), capstyle="round")
+        self._draw_track()
         every = self.show_vars["alltext"].get()
         key = (id(page), every)
         if self._labels[0] != key:                   # sorted once per page: names always, numbers by the trains
@@ -1036,6 +1043,34 @@ class TrackMapWindow(tk.Toplevel):
             x, y = self._xy(where)
             c.create_text(x, y, text=text, fill=MAP_TEXT, font=self._map_font(size))
         self._draw_units()
+
+    def _draw_track(self):
+        """The page's track as it is now zoomed and moved, under everything else: drawn smoothly as one picture
+        (raster.py), or as canvas lines when the picture cannot be made."""
+        from . import raster
+        c = self.canvas
+        c.delete("track")
+        if self.view is None:
+            return
+        page = self.view.page
+        if self._strokes[0] is not page:             # the lines worth drawing, sorted once per page
+            self._strokes = (page, raster.strokes(page.tracks))
+        lines = self._strokes[1]
+        w, h = max(c.winfo_width(), 1), max(c.winfo_height(), 1)
+        try:
+            data = raster.render(lines, self.k, self.ox, self.oy, w, h, COLOURS)
+            self._track_img = tk.PhotoImage(master=self, data=data, format="PPM")
+        except (ImportError, MemoryError, ValueError, tk.TclError):
+            self._track_img = None                   # (Pillow missing or the picture too large: plain lines)
+        if self._track_img is not None:
+            c.create_image(0, 0, image=self._track_img, anchor="nw", tags=("track",))
+        else:
+            for s in lines:
+                line = [v for p in s.pts for v in self._xy(p)]
+                c.create_line(*line, fill=raster.PLATFORM_EDGE if s.kind == "platform" else
+                              COLOURS.get(s.kind, "#777777"), width=raster.line_width(s.kind, self.k),
+                              capstyle="butt" if s.kind == "platform" else "round", tags=("track",))
+        c.tag_lower("track")
 
     def _map_font(self, size: float) -> tkfont.Font:
         """The map's own text at its size on the page as now zoomed (names do not run into each other when the
@@ -2091,6 +2126,7 @@ class TrackMapWindow(tk.Toplevel):
         self._tick_job = self.after(100, self._tick)
 
     def _close(self):
+        self._warm_stop.set()
         self.playing = False
         self._live_off()
         self._cancel_pick(quiet=True)

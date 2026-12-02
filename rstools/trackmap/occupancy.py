@@ -4,6 +4,7 @@ on which platform or road, from when to when, the train it arrived as and the on
 coupled to (front first)."""
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -152,6 +153,7 @@ _SHORT = ((r"^3\s*bdgs\b", "three bridges"), (r"\bpeterboro\b", "peterborough"),
           (r"\bsth\b", "south"), (r"\bjct?\b", "junction"))
 
 
+@functools.lru_cache(maxsize=16384)
 def _norm(name: str) -> str:
     """A location name as compared: the XML's shortenings written out ('3Bdgs' -> 'three bridges', 'Peterboro',
     'Hertford Nth'), and words run together where a long name was cut ('Three BridgesTilgate Sdgs')."""

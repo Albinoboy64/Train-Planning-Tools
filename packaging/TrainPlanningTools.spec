@@ -26,11 +26,11 @@ EXCLUDES = [
     "numpy", "pandas", "lxml",            # optional openpyxl extras, not used (Pillow is kept: PDF output)
     "cryptography",                       # pypdf extra for encrypted PDFs (train prints are not encrypted)
     "charset_normalizer",                 # reportlab: only its XML parser uses it (not used here)
-    # Pillow: reportlab needs only PIL.Image; the image codecs and font engine are unused here
-    # (the AVIF codec alone is ~8 MB on Windows)
+    # Pillow: reportlab needs only PIL.Image, and the track map's smooth lines PIL.ImageDraw (rstools/trackmap/
+    # raster.py); the image codecs and font engine are unused here (the AVIF codec alone is ~8 MB on Windows)
     "PIL._avif", "PIL._webp", "PIL._imagingft", "PIL._imagingcms", "PIL._imagingmath", "PIL._imagingmorph",
     "PIL._imagingtk", "PIL.ImageFont", "PIL.ImageCms", "PIL.ImageTk", "PIL.ImageQt", "PIL.ImageShow",
-    "PIL.ImageDraw", "PIL.ImageFilter", "PIL.ImageGrab", "PIL.ImageWin", "PIL.SpiderImagePlugin",
+    "PIL.ImageFilter", "PIL.ImageGrab", "PIL.ImageWin", "PIL.SpiderImagePlugin",
     # reportlab: charts / barcodes / bitmap renderer are not used (tables and text only)
     "reportlab.graphics", "reportlab.lib.pygments2xpre", "reportlab.lib.rparsexml",
     "unittest", "pytest", "doctest", "pdb", "pydoc_data",

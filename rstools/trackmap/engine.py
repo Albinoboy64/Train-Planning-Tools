@@ -14,6 +14,7 @@ from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, 
 from rstools.days import DAY_NAMES
 
 from .direction import by_direction, chosen_by_direction
+from .mapnames import holding
 from .offmap import neighbours
 from .occupancy import END, Stand, place_locations, stands
 from .pdfmap import MapPage, TrackMapError, load_map
@@ -230,6 +231,7 @@ def page_of(map_name: str, page_index: int) -> MapPage:
     return page
 
 
+@holding
 def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, night: bool = False,
           extra: Optional[Mapping[str, str]] = None, extra_keys: Sequence[Tuple[str, str]] = ()) -> View:
     """The view of `place` (a station or siding name, e.g. 'Brighton') on page `page_index` of the kept map, from the
@@ -282,6 +284,7 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     return View(page, place, day, names, found, roads, cars, warnings, metres, night, map_name)
 
 
+@holding
 def places_in(xml_path: str, day: int) -> List[Tuple[str, int]]:
     """The places units stand at on `day`, as (name, unit stands between trains), busiest first; places only
     called at on the way come last."""
@@ -290,10 +293,9 @@ def places_in(xml_path: str, day: int) -> List[Tuple[str, int]]:
     xml = _read_xml(xml_path)
     found = stands(xml, list(xml.locations), day)
     places = _places(xml.locations, sorted({s.loc for s in found}))
-    count: Counter = Counter()
-    for head, tips in places.items():
-        mine = set(tips)
-        count[head] = sum(1 for s in found if s.loc in mine and not s.passing)
+    head_of = {tip: head for head, tips in places.items() for tip in tips}
+    count: Counter = Counter({head: 0 for head in places})
+    count.update(head_of[s.loc] for s in found if not s.passing and s.loc in head_of)
     return sorted(((p, n) for p, n in count.items()), key=lambda x: (-x[1], x[0]))
 
 
@@ -342,14 +344,37 @@ OVERVIEW_LABELS = 280                   # a page with more labels than this, and
 def overview(p: MapPage) -> bool:
     """The book's overview map or index page (Kent's page 3, Sussex's page 3): many names and next to no track, so
     never the page of a place. Or a map of the book's pages to click on (the EM book's page 4: its roads and rivers
-    read as lines)."""
-    if any(_CLICK_MAP.match(lb.text) for lb in p.labels):
-        return True
-    lines = sum(1 for t in p.tracks if t.kind in ("running", "siding") and t.length >= 20)
-    return len(p.labels) > OVERVIEW_LABELS and len(p.labels) > 50 * max(lines, 1)
+    read as lines). Worked out once per page read (a kept map's pages are not changed)."""
+    got = p.__dict__.get("_overview")
+    if got is None:
+        lines = sum(1 for t in p.tracks if t.kind in ("running", "siding") and t.length >= 20)
+        got = (any(_CLICK_MAP.match(lb.text) for lb in p.labels)
+               or (len(p.labels) > OVERVIEW_LABELS and len(p.labels) > 50 * max(lines, 1)))
+        p.__dict__["_overview"] = got
+    return bool(got)
 
 
 _CLICK_MAP = re.compile(r"(?i)^\s*click on (?:a )?location\b")
+
+
+def warm_up(stop: Optional[threading.Event] = None) -> int:
+    """Read the kept maps into memory and work out what every search of them needs (each page's place names), so
+    the first place looked for is shown as quickly as the next. Stops early when `stop` is set; returns the pages
+    made ready. Run off the window's thread."""
+    from .pdfmap import stored_maps
+    done = 0
+    for name in stored_maps():
+        try:
+            pages = load_map(name)
+        except TrackMapError:
+            continue                             # (said when the map is opened)
+        for p in pages:
+            if stop is not None and stop.is_set():
+                return done
+            if not overview(p) and len(p.tracks) >= 4:
+                _ = (p.headings, p.blob)          # cached on the page (its texts and panels with them)
+            done += 1
+    return done
 
 
 def _candidates(maps: Dict[str, List[MapPage]], place: str, locs: Sequence[str]) -> List[Tuple[float, str, MapPage]]:
@@ -492,6 +517,7 @@ def _joined_choice(shown: Sequence[PageChoice], place: str, keys: Sequence[Tuple
     return PageChoice(name, page, found, len(keys), best.named, best.head)
 
 
+@holding
 def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool = False,
                extra: Optional[Mapping[str, str]] = None,
                extra_keys: Sequence[Tuple[str, str]] = ()) -> List[PageChoice]:
@@ -569,6 +595,7 @@ def _places(locations: Dict[str, str], used: Sequence[str]) -> Dict[str, List[st
     return out
 
 
+@holding
 def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -> List[Cover]:
     """For every place units stand at between trains on `day` (calls on the way are not counted), the kept map page
     that shows most of its platforms and roads, and which of them it does not show (busiest places first)."""

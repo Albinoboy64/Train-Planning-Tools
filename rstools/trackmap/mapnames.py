@@ -4,10 +4,12 @@ an XML location - its name or TIPLOC - and the label the map writes for it, such
 map page. Both live in the data folder (rstools.branding.settings_dir) and are read again only when changed."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
-from typing import Dict, List, Optional, Tuple
+import threading
+from typing import Callable, Dict, List, Optional, Tuple, TypeVar
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_NAMES = os.path.join(HERE, "map_names_default.csv")
@@ -104,9 +106,31 @@ def _key(text: str) -> str:
     return " ".join((text or "").casefold().split())
 
 
+_HELD = threading.local()                           # names() as read when a search began (on that thread)
+F = TypeVar("F", bound=Callable)
+
+
+def holding(func: F) -> F:
+    """`func` sees one Map names list throughout (read when it starts): a search asks for it thousands of times, and
+    checking the files each time took a third of the time to show a place."""
+    @functools.wraps(func)
+    def run(*args, **kwargs):
+        if getattr(_HELD, "names", None) is not None:
+            return func(*args, **kwargs)             # (already held by the search that called it)
+        _HELD.names = names()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            _HELD.names = None
+    return run                                       # type: ignore[return-value]
+
+
 def names() -> Dict[str, str]:
     """{XML location name or TIPLOC (as compared: lower case, single spaces): the map's label for it} - the built-in
     list, with the user's own rows (Settings > Track map names) over it."""
+    held = getattr(_HELD, "names", None)
+    if held is not None:
+        return held
     user = user_names_path()
     has_user = os.path.exists(user)
     paths = [DEFAULT_NAMES] + ([user, seen_path()] if has_user else [])
