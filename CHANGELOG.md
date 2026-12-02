@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.65** - User guide: siding lengths from the berthing chart
+* **User guide**: the track map section now says a siding's length comes from the TPR, else the built-in berthing chart's capacity (tied to the XML by the berth list), else its name on the map.
+
 **3.42.64** - Track map: siding lengths from the berthing chart
 * **Track map view - siding lengths from the berthing chart**: with no TPR added, a siding's or platform's length now comes from the built-in SNGX berthing chart's capacity (tied to the XML's roads by the berth list in Settings), so trains are drawn to scale in 15 of the 18 sidings the May 27 XML uses (Streatham Hill's Up Sidings: an 8-car set fills an 8-car road short of its points, two-thirds of a 12-car road). The TPR's length still wins; a siding neither gives a length for takes it from its name on the map ('8 CARS', which 3.42.63 read but then lost). A train too long for its road says where the length came from.
 

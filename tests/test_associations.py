@@ -68,7 +68,7 @@ def test_an_attach_and_a_detach_en_route_are_found(tmp_path):
     att, det = sorted(got.assocs, key=lambda a: a.through_time)
     assert (att.kind, att.tiploc, att.through, att.portion) == ("ATT", "JUNCTN", "1A01XX", "1B01XX")
     assert att.days == frozenset({0}) and att.through_time == 7 * 3600 + 25 * 60
-    assert att.portion_time == 7 * 3600 + 15 * 60 and att.date_ind == "S" and att.order == ("XX1", "XX2")
+    assert att.portion_time == 7 * 3600 + 15 * 60 and att.date_ind == "S"
     assert (det.kind, det.through, det.portion) == ("DET", "1A02XX", "1B02XX")
     assert det.portion_time == 12 * 3600 + 45 * 60 and det.through_time == 12 * 3600 + 40 * 60
     assert att.marked and det.marked and not got.cross_check

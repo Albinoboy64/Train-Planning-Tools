@@ -254,9 +254,6 @@ def _timing(e: Entry, b: BaseAssoc) -> List[Change]:
         was = b.part.extra.get(name, "")
         if was and was != now:
             moved.append(f"{name.lower().replace(' there', '')} at {e.loc} {now}, was {was}")
-    order = b.part.extra.get("Unit order", "")
-    if order and order != " ".join(e.a.order) and order.split() == list(reversed(e.a.order)):
-        moved.append("the units' order is reversed (front and rear portions swapped)")
     if moved:
         out.append(Change("Timing", e.tab, "; ".join(moved), e, b))
     return out
@@ -388,4 +385,4 @@ def dwell_needed(e: Entry) -> int:
 def extra_of(e: Entry, timetable: str) -> Dict[str, str]:
     a = e.a
     return dict(zip(EXTRA, (a.through, a.portion, a.tiploc, clock(a.through_time, "."), clock(a.portion_time, "."),
-                            a.date_ind, e.days_text, " ".join(a.order), timetable)))
+                            a.date_ind, e.days_text, timetable)))

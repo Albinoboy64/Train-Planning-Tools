@@ -9,7 +9,7 @@ notes. A row whose headcode is in grey or italic font is an association that no 
 tab gives the numbering (the second digit for each station is read from it).
 
 The tool writes P (what this run found about the row) and, from R on, grouped and collapsed, what the next run
-needs (the trains' full ids, the station's TIPLOC, the times there, the date indicator, the unit order).
+needs (the trains' full ids, the station's TIPLOC, the times there, the date indicator).
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ HEADERS = ("X", "X", "X", "X", 0, "X", "Headcode 1", "Headcode 2", "Time", "Dep"
 CHECK_COL = 16                                  # P: what this run found
 EXTRA_COL = 18                                  # R onwards: what the next run needs
 EXTRA = ("Through train", "Portion train", "Station TIPLOC", "Through time there", "Portion time there",
-         "Date indicator", "Days", "Unit order", "Timetable")
+         "Date indicator", "Days", "Timetable")
 
 
 class TrackerError(Exception):

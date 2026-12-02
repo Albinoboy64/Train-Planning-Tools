@@ -664,8 +664,7 @@ def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
                 LiveRow(["Portion", a.portion, clock(a.portion_time)], SAME),
                 LiveRow(["Days", e.days_text, f"date indicator {a.date_ind}"], SAME),
                 LiveRow(["RSID", (e.ph.rsid if e.ph else "") or "-",
-                         f"portions {e.th.portion if e.th else '-'} / {e.ph.portion if e.ph else '-'}"], SAME),
-                LiveRow(["Unit order", " ".join(a.order), ""], "muted")]
+                         f"portions {e.th.portion if e.th else '-'} / {e.ph.portion if e.ph else '-'}"], SAME)]
 
     def label(e, b) -> str:
         return (f"{e.a.portion[:4]} / {e.a.through[:4]} at {e.loc}" if e is not None

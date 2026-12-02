@@ -83,9 +83,8 @@ def _train_times(raw: RawTrain) -> Optional[TrainTimes]:
 class Assoc:
     """One en-route attach or detach: its kind, station, the two trains (full ids), the days the through train
     starts on, each train's time at the station (seconds from its own start day's midnight: the through train's
-    departure there, the portion's arrival for an attach or departure for a detach), the unit order (diagram
-    names, front first) of the train leaving, and the date indicator: S when the portion starts the same day as
-    the through train, N the next day, P the day before."""
+    departure there, the portion's arrival for an attach or departure for a detach), and the date indicator:
+    S when the portion starts the same day as the through train, N the next day, P the day before."""
     kind: str
     tiploc: str
     through: str
@@ -96,7 +95,6 @@ class Assoc:
     through_arr: Optional[int] = None
     date_ind: str = "S"
     plat: str = ""
-    order: Tuple[str, ...] = ()
     marked: bool = False
     diagrams: Tuple[str, ...] = ()
 
@@ -209,12 +207,11 @@ def find(path: str, log=lambda _m: None) -> Found:
             p_off = _start_day_offset(p_at, p_time)
             days = _shift(ddays, t_off)
             ind = {0: "S", 1: "N", -1: "P"}.get(p_off - t_off, "S")
-            order = tuple(b.coupled if kind == "ATT" else a.coupled) or (raw.key,)
             k = (kind, here, through.id, portion.id, ind, t_time)
             got = found.get(k)
             if got is None:
                 found[k] = Assoc(kind, here, through.id, portion.id, days, t_time, p_time, through.arr.get(here),
-                                 ind, through.plat.get(here, ""), order, diagrams=(raw.key,))
+                                 ind, through.plat.get(here, ""), diagrams=(raw.key,))
             else:
                 got.days = got.days | days
                 if raw.key not in got.diagrams:

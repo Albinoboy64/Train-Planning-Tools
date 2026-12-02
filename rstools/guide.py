@@ -964,7 +964,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' through train and portion swapped, attach now detach, another station, a new partner, other '
              'days or a date indicator changed by a retiming across midnight: amend), Renumbered (the same '
              'association with new headcodes), Back (greyed out on the tracker but in the timetable again) and'
-             ' Timing (the trains retimed or the units reversed: information only).'),
+             ' Timing (the trains retimed: information only). Unit diagrams, unit types and the order of the '
+             'units are not compared.'),
             ('• RSIDs (VPT field 35, the portion in field 44): each train in an attach or detach must have an '
              'RSID, the through train portion 1 and the joining or leaving train portion 2, both trains the '
              'same RSID, numbered by the SN RSID Plan (first digit 1 / 2 SX up / down, 3 / 4 SO, 5 / 6 '
