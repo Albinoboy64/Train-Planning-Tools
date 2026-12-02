@@ -570,6 +570,19 @@ def test_frames_boundaries_strip_axes_and_connector_circles_are_not_track():
               {"kind": "siding", "pts": ends_on}]
     _not_track(tracks, [], rules, lambda _r: True)
     assert [t["pts"] for t in tracks] == [[(600.0, 150.0), (700.0, 150.0)], ends_on] and rules["bridge_marks"] == 1
+    note = [(702.0, 162.0), (787.0, 162.0), (787.0, 204.0), (702.0, 204.0), (702.0, 162.0)]   # 'Panel 10' (Kent 5)
+    plat = [(450.0, 512.0), (570.0, 512.0), (570.0, 526.0), (450.0, 526.0), (450.0, 512.0)]  # a platform
+    deep = [(500.0, 100.0), (560.0, 100.0), (560.0, 140.0), (500.0, 140.0), (500.0, 100.0)]  # one named in it
+    words = [{"text": t, "x": x, "y": y, "size": 6.0} for t, x, y in (("Victoria", 744.0, 170.0), ("Panel 10", 744.0,
+                                                                      190.0), ("Platform 4", 530.0, 120.0))]
+    words.append({"text": "RRV", "x": 432.0, "y": 436.0, "size": 7.0})
+    stem = [(430.0, 426.0), (430.0, 376.0)]                                          # the RRV box's arrow (Kent 1)
+    tracks = [{"kind": "platform", "pts": note}, {"kind": "points", "pts": note}, {"kind": "platform", "pts": plat},
+              {"kind": "platform", "pts": deep}, {"kind": "running", "pts": stem},
+              {"kind": "running", "pts": [(300.0, 426.0), (300.0, 376.0)]}]
+    _not_track(tracks, words, rules, lambda _r: True)
+    assert [t["pts"][0] for t in tracks] == [plat[0], deep[0], (300.0, 426.0)]
+    assert rules["note_boxes"] == 2 and rules["rrv_arrows"] == 1
     tracks = [{"kind": "running", "pts": frame}]
     click = [{"text": t, "x": 690.0, "y": y, "size": 12.0} for t, y in (("Click", 500.0), ("on the location to", 500.0),
                                                                           ("visit that page", 515.0))]

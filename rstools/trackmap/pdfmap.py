@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 23                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 24                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -64,7 +64,9 @@ FORMAT = 23                          # how kept maps are read: older ones are re
                                      # boundaries, strip axes, connector circles and the
                                      # lines of a map of the pages left out; 22: thin red
                                      # dash-dot lines read as running lines, LNE 11;
-                                     # 23: bridge marks and signal lamps left out)
+                                     # 23: bridge marks and signal lamps left out;
+                                     # 24: boxes of notes drawn as platforms and RRV
+                                     # arrows left out)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -926,6 +928,50 @@ def _crossed(a: Point, b: Point, lines: Sequence[Sequence[Point]]) -> bool:
                for pts in lines for c, d in zip(pts, pts[1:]))
 
 
+BOX_DEEP = 20.0                         # a platform's outline this thick (twice its area over its outline's
+BOUNDARY_DEEP = 30.0                    # length) with no platform named in it is a box of notes; this thick, a
+_PLATFORM_NAME = re.compile(r"(?i)\bplat|\bplatform|^p\s?\d|^\d{1,2}[a-z]?$|^bay\b")     # boundary
+
+
+def _box_thickness(pts: Sequence[Point]) -> float:
+    """How thick a closed outline is: twice its area over the length round it (a long thin box: its width)."""
+    if len(pts) < 4 or math.dist(pts[0], pts[-1]) > 1.5:
+        return 0.0
+    twice = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:])))
+    return twice / max(sum(math.dist(p, q) for p, q in zip(pts, pts[1:])), 1.0)
+
+
+def _note_box(pts: Sequence[Point], labels: Sequence[dict]) -> bool:
+    """A platform's outline that is no platform: a box round notes ('Victoria "VS" Panel 10', a workstation's phone
+    numbers: Kent 11, Anglia 67) - thick and naming no platform - or the boundary drawn round a whole junction in a
+    platform's colour (Kent 6 & 27)."""
+    deep = _box_thickness(pts)
+    if deep >= BOUNDARY_DEEP:
+        return True
+    if deep < BOX_DEEP:
+        return False
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return not any(min(xs) <= lb["x"] <= max(xs) and min(ys) <= lb["y"] <= max(ys)
+                   and _PLATFORM_NAME.search(lb["text"].strip()) for lb in labels)
+
+
+RRV_STEM = (12.0, 70.0)                 # an RRV access point's arrow: an upright stroke this long ...
+RRV_NEAR = (6.0, 15.0)                  # ... one end this near its 'RRV' label (across, up or down)
+
+
+def _rrv_stem(pts: Sequence[Point], labels: Sequence[dict]) -> bool:
+    """The upright arrow from a road-rail access point's 'RRV' box to its line (Sussex 1, Kent 1): a straight
+    upright stroke starting at the box."""
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    if abs(x1 - x0) > 1.5 or not RRV_STEM[0] <= abs(y1 - y0) <= RRV_STEM[1]:
+        return False
+    if any(abs(p[0] - x0) > 1.5 for p in pts):
+        return False
+    return any(lb["text"].strip().upper().startswith("RRV") and any(
+        abs(lb["x"] - x) <= RRV_NEAR[0] and abs(lb["y"] - y) <= RRV_NEAR[1] for x, y in ((x0, y0), (x1, y1)))
+        for lb in labels)
+
+
 # 'Click on location to visit that page' (EM page 4); 'Click' 'on the location to' (LNE page 4, in two labels)
 _CLICK_MAP = re.compile(r"(?i)\bclick\s+on\s+(?:a\s+|the\s+)?location\s+to\b")
 
@@ -954,6 +1000,11 @@ def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: C
             rules["mileage_axes"] += 1
         elif t["kind"] == "platform" and ok("letter_circles") and _letter_circle(pts):
             rules["letter_circles"] += 1
+        elif ok("note_boxes") and (t["kind"] == "platform" and _note_box(pts, labels) or t["kind"] == "points" and (
+                box := _red_box(Track("points", pts))) is not None and _note_box(box.pts, labels)):
+            rules["note_boxes"] += 1                   # (a red box: a platform once the map is loaded, tidy_tracks)
+        elif t["kind"] == "running" and ok("rrv_arrows") and _rrv_stem(pts, labels):
+            rules["rrv_arrows"] += 1
         elif t["kind"] in ("running", "siding") and ok("bridge_marks") and _bridge_mark(pts) and _crossed(
                 pts[1], pts[2], [o["pts"] for o in tracks if o is not t and o["kind"] in ("running", "siding")]):
             rules["bridge_marks"] += 1
@@ -1807,9 +1858,12 @@ STYLE_RULES = (
     "letter_circles",      # a small round outline in a platform's colour is a connector's circle ('A')
     "click_maps",          # a map of the book's pages to click on has no track (its roads and rivers)
     "bridge_marks",        # a short bracket across the lines is a bridge's mark, not track (_bridge_mark)
+    "note_boxes",          # a thick box in a platform's colour naming no platform is a box of notes (_note_box)
+    "rrv_arrows",          # the upright arrow from an 'RRV' box to its line is not track (_rrv_stem)
 )
 NOT_TRACK = frozenset({"square_frames", "mileage_axes", "letter_circles", "click_maps"})     # (every family's)
-# (not bridge_marks on the books drawn in bands: a band's outline, its two thin ends turned the same way, is one)
+# (not bridge_marks on the books drawn in bands: a band's outline, its two thin ends turned the same way, is one;
+# nor note_boxes on the WCML book, whose platforms are thick red blocks, some with no number in them)
 
 # The drawing families (book_family) and the style rules each uses. A rule is left out of a family where it was
 # found to misread that family's pages, each checked against the real books (packaging/trackmap_check.py) and by
@@ -1820,13 +1874,15 @@ FAMILY_RULES: Dict[str, FrozenSet[str]] = {
     # the Wessex book: track_bands for its provisional resignalling pages (Wessex 11's copy, 85, 86, 104...: their
     # running lines drawn as red bands). Not strip_black: it read outlines as track (Wessex 10, 83)
     "line bands": frozenset({"line_bands", "track_bands", "red_roads", "band_links", "bars_as_lines",
-                             "yellow_lines", "dotted_sidings", "bridge_marks"}) | NOT_TRACK,
+                             "yellow_lines", "dotted_sidings", "bridge_marks", "note_boxes", "rrv_arrows"})
+                  | NOT_TRACK,
     # the Sussex and Kent books. Not strip_black (Slade Green Depot's shed outlines, Kent 82) or dotted_sidings
     # (dotted lines on the overview maps)
-    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines", "bridge_marks"}) | NOT_TRACK,
+    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines", "bridge_marks",
+                             "note_boxes", "rrv_arrows"}) | NOT_TRACK,
     # the strip books: track_bands for the LNE book's Moorgate branch, drawn as bands (LNE pages 122-123)
     "strip": frozenset({"dash_dot", "red_dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings",
-                        "bars_as_lines", "yellow_lines", "grey_platforms", "track_bands"}) | NOT_TRACK,
+                        "bars_as_lines", "yellow_lines", "grey_platforms", "track_bands", "note_boxes"}) | NOT_TRACK,
 }
 
 # A book with a rule of its family it does not use, found by a word in the PDF's name (a book under another name
