@@ -738,6 +738,8 @@ class StockToolsMixin(BerthingMixin):
             p = filedialog.askdirectory(title="Choose the folder of original CWNs" if first else
                                         "Choose the folder of updated CWNs", initialdir=var.get() or init, parent=self)
             if p:
+                from rstools.imported import keep
+                keep([p])                                # a folder of inputs: its files kept like any other
                 var.set(os.path.normpath(p))
             return
         if self.mode.get() == "station":

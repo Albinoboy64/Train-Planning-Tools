@@ -15,7 +15,7 @@ from rstools.branding import APP_NAME
 from rstools.widgets import QueuePump, ScrollPage
 
 from . import __version__
-from .gui_shell import ASSETS, OPENABLE, TAB_NAMES, MenuBar, ShellMixin, _open_path  # noqa: F401 (kept here too)
+from .gui_shell import ASSETS, OPENABLE, TAB_NAMES, MenuBar, ShellMixin, _open_path, keep_chosen_files  # noqa: F401 (kept here too)
 from .options import Options
 from .stock_specs import (APP_WIDE, BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, HAS_OLD, LAYOUT_ROW,  # noqa: F401
                           REPORT_FORMATS, STOCK_GROUPS, STOCK_TASKS)
@@ -44,6 +44,7 @@ class App(StockToolsMixin):
         self.result = None
         self.prev_info_token = 0
         self._dnd = self._load_dnd()          # before the tabs are built, so both can take drops
+        keep_chosen_files()                   # files chosen or dropped are copied into Imported files
         self.open_var = tk.BooleanVar(value=self.opts.open_when_done)
         self.theme_var = tk.StringVar(value=self.opts.theme)
         self.size_var = tk.StringVar(value=self.opts.text_size if self.opts.text_size in theme.TEXT_SIZES

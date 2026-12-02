@@ -604,6 +604,63 @@ class ShellMixin(AppBase):
         try:
             from tkinterdnd2 import DND_FILES, TkinterDnD
             TkinterDnD._require(self)
+            _keep_dropped(TkinterDnD.DnDWrapper)
             return DND_FILES
         except Exception:   # drag and drop unavailable - the Browse buttons still work
             return ""
+
+
+# ------------------------------------------------------- files brought in are kept (rstools.imported)
+_DROPS = ("<<Drop>>", "<<Drop:DND_Files>>")
+
+
+def keep_chosen_files() -> None:
+    """Every file chosen with a Browse button (anywhere in the app) is copied into the data folder's Imported files
+    in the background; the app carries on with the file chosen. Done once, here, so no Browse button is missed."""
+    from tkinter import filedialog
+    from rstools.imported import keep
+    if getattr(filedialog, "_tpt_keeps", False):
+        return
+
+    def one(ask):
+        def wrapped(*a, **kw):
+            got = ask(*a, **kw)
+            if isinstance(got, str) and got:
+                keep([got])
+            return got
+        return wrapped
+
+    def many(ask):
+        def wrapped(*a, **kw):
+            got = ask(*a, **kw)
+            if isinstance(got, (tuple, list)) and got:
+                keep([p for p in got if isinstance(p, str)])
+            return got
+        return wrapped
+
+    filedialog.askopenfilename = one(filedialog.askopenfilename)        # type: ignore[assignment]
+    filedialog.askopenfilenames = many(filedialog.askopenfilenames)     # type: ignore[assignment]
+    filedialog._tpt_keeps = True                                         # type: ignore[attr-defined]
+
+
+def _keep_dropped(wrapper) -> None:
+    """Every file (or folder's files) dropped on any part of the window is copied into Imported files too."""
+    from rstools.imported import keep
+    if getattr(wrapper, "_tpt_keeps", False):
+        return
+    bind = wrapper.dnd_bind
+
+    def dnd_bind(self, sequence=None, func=None, add=None):
+        if func is not None and sequence in _DROPS:
+            inner = func
+
+            def func(event, inner=inner, widget=self):
+                try:
+                    keep(list(widget.tk.splitlist(event.data)))
+                except Exception:                        # (never stops the drop itself)
+                    pass
+                return inner(event)
+        return bind(self, sequence, func, add)
+
+    wrapper.dnd_bind = dnd_bind
+    wrapper._tpt_keeps = True

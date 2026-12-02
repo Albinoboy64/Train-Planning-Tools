@@ -2344,8 +2344,11 @@ def load_map(name: str) -> List[MapPage]:
 
 def map_source(name: str) -> Tuple[int, str]:
     """(how the kept map was read: FORMAT then, the PDF it was read from - '' when not known). Read from the small
-    note kept beside the map, so the map itself is only read when the note is missing or older than the map."""
-    return _read_as(name)[:2]
+    note kept beside the map, so the map itself is only read when the note is missing or older than the map. A PDF
+    moved or deleted since is read from its copy in Imported files where there is one."""
+    from rstools.imported import find
+    fmt, src = _read_as(name)[:2]
+    return fmt, find(src)
 
 
 def _read_as(name: str) -> Info:
@@ -2393,7 +2396,8 @@ def outdated_maps() -> List[Tuple[str, str]]:
         except TrackMapError:
             continue
         if fmt < FORMAT or ffmt < FAMILY_FORMAT.get(family, 0):
-            out.append((name, src))
+            from rstools.imported import find
+            out.append((name, find(src)))
     return out
 
 

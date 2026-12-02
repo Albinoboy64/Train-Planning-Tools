@@ -524,7 +524,8 @@ def _limit_label(name: str) -> str:
             "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
             "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
             "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
-            "UPDATE_MAX_BYTES": "Update download", "ZIP_MAX_ENTRIES": "Parts in one Office file",
+            "UPDATE_MAX_BYTES": "Update download",
+            "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files", "ZIP_MAX_ENTRIES": "Parts in one Office file",
             "OFFICE_MAX_BYTES": "Office file (Excel / Word)", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
             }.get(name, name)
 

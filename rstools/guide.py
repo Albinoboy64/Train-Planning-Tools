@@ -965,6 +965,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next '
              'step. Nothing is saved from a stopped run.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
+            ('• Imported files: every file dropped on the app or chosen with a Browse button is also copied, in '
+             "the background, into Imported files in the app's data folder (Settings > Open settings folder). "
+             'The app reads the original while it is there and the copy once it has been moved or deleted, so '
+             'remembered files and track maps keep working. A changed original replaces its own copy. Delete '
+             'the folder, or any file in it, whenever you like.'),
             ('• Help > Error log...: the log of unexpected errors, to send with a support request. It opens as'
              ' a preview with file paths, your user and computer names (and any email address) and text quoted'
              ' from your files hidden; untick any of these to show it. Only what the preview shows is copied '
@@ -989,7 +994,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'SETTINGS_CSV_MAX_BYTES (fleet, depot, corridor and berth lists), PROGRESS_MAX_BYTES (Live View '
              'progress files), BERTH_NOTES_MAX_BYTES and BERTH_NOTE_CHARS (berthing chart notes), '
              'BERTH_SET_MAX_BYTES (berthing location sets), RULESET_MAX_BYTES (a saved Section 4 rule set, '
-             'unpacked) and UPDATE_MAX_BYTES (an update download) (whole numbers; anything else is ignored).'),
+             'unpacked), IMPORT_KEEP_MAX_BYTES (a file copied into Imported files) and UPDATE_MAX_BYTES '
+             '(an update download) (whole numbers; anything else is ignored).'),
         ]),
     ]),
     ('Live View', [

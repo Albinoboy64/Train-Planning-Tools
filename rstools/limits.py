@@ -37,7 +37,8 @@ DEFAULTS: Dict[str, int] = {
     "BERTH_SET_MAX_BYTES": 16 * MB,     # a berthing location set saved in the app (real ones are well under 1 MB)
     "RULESET_MAX_BYTES": 256 * MB,      # a saved Section 4 rule set, unpacked (a whole book's rules are ~5 MB)
     "CIF_MAX_BYTES": 2 * GB,            # a Network Rail CIF / MCA file (a full weekly extract is ~600 MB)
-    "UPDATE_MAX_BYTES": 1 * GB,         # an update download when GitHub gives no size (the real exe is ~25 MB)
+    "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
+    "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real exe is ~25 MB)
 }
 FILE_NAME = "limits.json"
 

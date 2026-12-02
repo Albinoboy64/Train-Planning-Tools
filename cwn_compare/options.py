@@ -116,6 +116,16 @@ class Options:
         """Setting `what` (cwn / show_old / report) for change category `key` (default on)."""
         return bool(self.categories.get(key, {}).get(what, True))
 
+    def _kept_copies(self) -> None:
+        """A remembered file that has been moved or deleted since is read from its copy in Imported files."""
+        from rstools.imported import find, find_text
+        for name in ("original", "updated", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml",
+                     "trackmap_vpt"):
+            setattr(self, name, find_text(getattr(self, name)))
+        self.trackmap_others = [find(p) for p in self.trackmap_others]
+        self.berth_files = {k: [find_text(p) if isinstance(p, str) else p for p in v] if isinstance(v, list) else v
+                            for k, v in self.berth_files.items()}
+
     # ----- persistence (per-user, no admin rights needed) -----
     @staticmethod
     def settings_path() -> str:
@@ -166,6 +176,7 @@ class Options:
                 if k in cats and isinstance(v, dict):
                     cats[k].update({kk: bool(vv) for kk, vv in v.items() if kk in cats[k]})
             o.categories = cats
+            o._kept_copies()
         except (OSError, ValueError, TypeError, AttributeError):
             pass                           # an unreadable or odd file: the window still opens, with defaults
         return o
