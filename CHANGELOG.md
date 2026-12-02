@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.56** - Track map: faster, smoother and tidier
+* **Track map view - faster**: a place is shown in about a fifth of a second once the maps are read, where it took about two seconds (each search read every book from disk again when seven were kept), and the kept maps are read in the background as the window opens. Reading an XML's places is quicker too. A track diagram PDF added is read on several cores at once, below normal priority so the PC stays easy to use (the Kent book: 20 s -> 7 s), and reads exactly as before.
+* **Track map view - smooth lines**: the track is drawn with smooth (anti-aliased) edges instead of stepped ones. A quick spin of the mouse wheel is drawn once, not once a notch.
+* **Track map view - tidier**: Fit to place and Whole page are beside the time slider (they were cut off on smaller windows), the Page box widens to show a page's whole title, and the pointer shows what a click does: a hand over a train, a cross while picking a road's track, busy while a place is found.
+* **Safer**: the track map's small notes in the data folder (trimmed pages, hand-picked tracks and others) are refused when far larger than any real one, instead of read whatever their size.
+* **Updated**: ReportLab 5.1.3 (and coverage 7.18.0 for the tests).
+
 **3.42.55** - Track map: each book read by its own drawing style's rules
 * **Track map view - book profiles**: each track diagram book is read as one drawing style (lines drawn as bands like the WCML book, lines as thin bands like Wessex, thin lines like Sussex and Kent, or strip diagrams like the East Midlands, LNE and Anglia books), found from its own pages, so a new edition or another region's book is placed the same way. A way of reading a drawing made for one style is no longer used on another's pages, where it misread them: Anglia's level crossings are no longer read as short tracks (15 pages), and Slade Green Depot's shed outlines (Kent 82) and the overview maps' dotted lines are no longer read as track. No place or train route changed. Kept maps are read again.
 * **For developers**: the reader notes on each page which of its named style rules it used, and `trackmap_check.py` shows them beside each page that changed.

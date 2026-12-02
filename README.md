@@ -204,6 +204,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.66** - One folder for the app and everything it keeps
+* **Imported files**: every file dropped on the app or chosen with a Browse button is also copied, in the background, into *Imported files* in the app's data folder. The app reads the original while it is there and the copy once it has been moved or deleted, so remembered files and track maps (which are read again from their PDF after an update) keep working. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. Delete the folder, or anything in it, whenever you like.
+* **Release zip**: `TrainPlanningTools-portable.zip` now holds one folder, *Train Planning Tools*, with the exe in it, so the app and everything it keeps (its `TrainPlanningTools-data` folder) are in one place. The exe is still on the release page on its own, and *Help > Check for updates* works as before.
+
 **3.42.65** - User guide: siding lengths from the berthing chart
 * **User guide**: the track map section now says a siding's length comes from the TPR, else the built-in berthing chart's capacity (tied to the XML by the berth list), else its name on the map.
 
@@ -247,13 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - platforms on the strip books**: the LNE and East Midlands books' red platform blocks are drawn as platforms.
 * **Track map view - more trains on the drawn track**: the LNE book's lines drawn as red dash-dot lines under their track circuits are read whole (Harringay, Hadley Wood); a strip book's junction is put on the line a train runs on (West Hampstead South Jn, Langley Jn); strips with different numbers of lines are joined where the named lines show how (West Hampstead, Langley); Willesden's connector B is joined (Mitre Bridge Jn - Willesden No7); two tiny workstation names at a control boundary are no longer taken for the stations (Peterborough and Huntingdon on LNE 40). With the Week 37 XML's trains on the LNE, East Midlands and Anglia books, legs with no way along the drawn track fell from 648 to 253 and legs turning back from 733 to 101; the VPT's from 95 to 57. Peterborough's Nene sidings are found on its own page. Kept maps are read again.
 * **Track map view - the books' own faults**: a list of corrections to the drawings themselves (`rstools/trackmap/map_fixes.csv`: each says which book page and what was wrong) - the first joins Peckham Rye's South London lines across the break line they stop at.
-
-**3.42.56** - Track map: faster, smoother and tidier
-* **Track map view - faster**: a place is shown in about a fifth of a second once the maps are read, where it took about two seconds (each search read every book from disk again when seven were kept), and the kept maps are read in the background as the window opens. Reading an XML's places is quicker too. A track diagram PDF added is read on several cores at once, below normal priority so the PC stays easy to use (the Kent book: 20 s -> 7 s), and reads exactly as before.
-* **Track map view - smooth lines**: the track is drawn with smooth (anti-aliased) edges instead of stepped ones. A quick spin of the mouse wheel is drawn once, not once a notch.
-* **Track map view - tidier**: Fit to place and Whole page are beside the time slider (they were cut off on smaller windows), the Page box widens to show a page's whole title, and the pointer shows what a click does: a hand over a train, a cross while picking a road's track, busy while a place is found.
-* **Safer**: the track map's small notes in the data folder (trimmed pages, hand-picked tracks and others) are refused when far larger than any real one, instead of read whatever their size.
-* **Updated**: ReportLab 5.1.3 (and coverage 7.18.0 for the tests).
 
 ## Command line (optional)
 
