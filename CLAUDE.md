@@ -18,6 +18,9 @@
     whole suite after every commit.
   - Run the full suite once, before pushing a set of code changes. If the branch build will run it anyway and the
     only change since a green local run is prose or a version bump, the targeted tests above are enough.
+  - The window tests queue for Windows' screen drawing, which a whole session shares: the full run cannot go much
+    below about 1.5 minutes, however many workers run (measured 8, 12 and 16 workers: 100-107 s). A test that
+    passes alone but fails only in the parallel run is a real fault to find, not one to rerun.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
@@ -80,9 +83,11 @@
   after a green build of any branch other than `main`, merges it into `main`, builds `main` and publishes the release.
 - A release is made once per version, so each new set of changes bumps `__version__` in `cwn_compare/__init__.py`
   (patch number for fixes and small features) and adds its entry at the top of the README's *Version history*.
-- **Push once per request, not once per item** (the owner's choice: each push waits about 20-25 minutes for the
-  branch build, promote and the `main` build). For a request with several items, work through them locally with one
-  commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once,
+- **Push once per request, not once per item** (the owner's choice: each push takes about 7 minutes to release - the
+  branch build, with the exe built while the tests run, then promote; `main` reuses the branch's exe in about 30
+  seconds, so it is not tested twice). For a request with several items, work through them locally with one
+  commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once
+  (`python packaging/run_tests.py`, never plain `pytest -q tests`: in parallel it takes under 2 minutes),
   bump the version once, write one *Version history* entry covering every item, and push at the end. Run
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
