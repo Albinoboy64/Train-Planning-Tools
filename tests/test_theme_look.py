@@ -132,3 +132,50 @@ def test_control_images_are_solid_over_the_window_colour():
         w = args[0]
         alphas = {raw[row * (4 * w + 1) + 1 + 4 * x + 3] for row in range(args[1]) for x in range(w)}
         assert (alphas == {255}) != name.startswith("grip"), name
+
+
+def _window_work_time(tmp_path, monkeypatch, drawn: bool) -> float:
+    """The shortest of three: two theme switches and a rescale there and back, every tab built, all redrawn."""
+    import time
+    tk = pytest.importorskip("tkinter")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / ("d" if drawn else "c")))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from cwn_compare import gui
+    monkeypatch.setattr(gui.App, "_startup_update_check", lambda self: None)
+    monkeypatch.setattr(gui.theme, "window_dpi", lambda root: 96)
+    monkeypatch.setattr(gui.theme, "displays", lambda: [])
+    if not drawn:
+        monkeypatch.setattr(theme, "_controls", lambda *a: None)       # clam's own look, for the baseline
+    try:
+        app = gui.App()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        app.geometry("1200x800+0+0")
+        for name in app._TAB_ORDER:
+            app._make_tab(name)
+        app.update()
+        best = float("inf")
+        for _ in range(3):
+            t = time.perf_counter()
+            for mode in ("dark", "light"):
+                app.apply_theme(mode)
+                for i in range(4):
+                    app.notebook.select(i)
+                    app.update()
+            for dpi in (144, 96):
+                app.dpi_changed(dpi)
+                app.update()
+            best = min(best, time.perf_counter() - t)
+        return best
+    finally:
+        app._on_close(ask=False)
+
+
+def test_the_drawn_look_keeps_the_window_quick(tmp_path, monkeypatch):
+    """Redrawing the window with the drawn controls takes at most about twice as long as with clam's own: 3.42.83's
+    first draft took 36 times as long (each box painted as hundreds of tiny tiles) and stalled the tests for an hour."""
+    clam = _window_work_time(tmp_path, monkeypatch, drawn=False)
+    monkeypatch.undo()
+    drawn = _window_work_time(tmp_path, monkeypatch, drawn=True)
+    assert drawn < 2.5 * clam + 0.5, (drawn, clam)
