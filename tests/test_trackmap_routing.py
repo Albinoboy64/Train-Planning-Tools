@@ -181,3 +181,24 @@ def test_the_page_box_names_a_book_shortly():
     assert _short_book("Kent Track Diagrams November 2024 VIC4 Update") == "Kent"
     assert _short_book("Wessex Track Diagrams - November 2020") == "Wessex"
     assert _short_book("My own book") == "My own book"
+
+
+def test_a_line_code_with_no_direction_takes_it_from_the_codes_beside_it():
+    """5B07 comes off the Up Main at Copyhold Jn ('UML') and is booked 'SL' through Balcombe Tunnel Jn: the Up
+    Slow. Not across a long stop, where the train may turn back."""
+    from rstools.trackmap.route import Point
+    from rstools.trackmap.running import _booked
+    pts = [Point("CPYHDJ", "Copyhold Jn", None, 0, "", stops=False, line="UML"),
+           Point("BLCMTNJ", "Balcombe Tunnel Jn", None, 120, "", stops=False, line="SL"),
+           Point("THBDGS", "Three Bridges", 240, 300, "3", line="SL")]
+    assert _booked(pts, 1, 2) == ("Up", "Slow")
+    assert _booked(pts, 2, 3) == ("Up", "Slow")
+    turned = [Point("HWRDSHT", "Haywards Heath", 0, 60, "3", line="UML"),
+              Point("BRGHTN", "Brighton", 600, 1800, "4", line="SL"),             # 20 minutes: may turn back
+              Point("PRST", "Preston Park", None, 1900, "", stops=False, line="SL")]
+    assert _booked(turned, 1, 2) == ("", "Slow")
+    assert _booked([Point("X", "X", None, 0, "", line="SL"), Point("Y", "Y", 60, None, "")], 0, 1) == ("", "Slow")
+    depot = [Point("SELHRSD", "Selhurst Depot", None, 0, "DEP", line="DR"),       # a depot's road: no direction
+             Point("SLHRST", "Selhurst", None, 60, "2", line="SL"),
+             Point("BALHAM", "Balham", None, 300, "2", stops=False, line="UBS")]
+    assert _booked(depot, 1, 2) == ("Up", "Slow")

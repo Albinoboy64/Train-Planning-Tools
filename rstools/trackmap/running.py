@@ -1684,14 +1684,59 @@ def _stabling(name: str) -> bool:
 
 def _booked(pts: Sequence, i0: int, i1: int) -> Line:
     """The line a train is booked on from timing point i0 to i1 (the VPT's line code of the legs between them, the
-    first that names one), ('', '') when none is given (an Attune XML gives none)."""
+    first that names one), ('', '') when none is given (an Attune XML gives none). A code naming no direction ('SL',
+    'FL') takes it from the nearest code either side that does (DIRECTION_NEAR points, not across a long stop where
+    the train may turn back): 5B07 comes off the Up Main at Copyhold Jn on to the slow, the Up Slow (Sussex 20)."""
     for p in pts[i0:i1]:
         code = getattr(p, "line", "")
         if code:
             got = code_line(code)
+            if got[1] and not got[0]:
+                way = _direction_near(pts, i0, i1)
+                if way:
+                    return RouteLine(way, got[1], route_of(got))
             if got[0] or got[1]:
                 return got
     return "", ""
+
+
+DIRECTION_NEAR = 3                  # timing points either side a line code's direction is borrowed from
+TURN_STOP = 240                     # seconds: a stop this long may be where the train turns back
+
+
+_DEPOT_WORD = re.compile(r"(?i)(?<![a-z])(?:depot|sidings?|yard|tmd|t&rsmd|carriage)(?![a-z])")   # (a cut name)
+
+
+def _way_of(p) -> str:
+    """The direction a timing point's line code gives, where it names a running line too ('UML': 'Up'; not a depot's
+    road: Selhurst depot's 'DR')."""
+    code = getattr(p, "line", "") or ""
+    name = getattr(p, "name", "") or ""
+    if _stabling(name) or _DEPOT_WORD.search(name):
+        return ""
+    got = code_line(code) if code else ("", "")
+    return got[0] if got[0] and got[1] else ""
+
+
+def _direction_near(pts: Sequence, i0: int, i1: int) -> str:
+    def stays(p) -> bool:
+        return p.arr is not None and p.dep is not None and p.dep - p.arr >= TURN_STOP
+    back, ahead = "", ""
+    for k in range(i0 - 1, max(-1, i0 - 1 - DIRECTION_NEAR), -1):
+        if stays(pts[k + 1]):
+            break                           # (the train stood long at the point after: it may have turned there)
+        way = _way_of(pts[k])
+        if way:
+            back = way
+            break
+    for k in range(i1, min(len(pts), i1 + DIRECTION_NEAR)):
+        if stays(pts[k]):
+            break
+        way = _way_of(pts[k])
+        if way:
+            ahead = way
+            break
+    return back or ahead
 
 
 def cast_point(p: Optional[Point]) -> Point:
