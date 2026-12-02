@@ -143,6 +143,7 @@ class TrackMapWindow(tk.Toplevel):
         self._strokes: tuple = (None, [])           # (page, its track worth drawing: raster.Stroke)
         self._track_img: Optional[tk.PhotoImage] = None    # the track as drawn smoothly (kept while shown)
         self._zoom_job: Optional[str] = None        # the picture drawn after a burst of wheel notches
+        self._busy = False                          # a place being found (the pointer shows it over the map)
         self._build()
         self._fill_maps()
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -235,7 +236,7 @@ class TrackMapWindow(tk.Toplevel):
         ttk.Label(top, text="Page:").grid(row=2, column=2, sticky="e", pady=(6, 0))
         self.page_var = tk.StringVar()
         self.page_box = ttk.Combobox(top, textvariable=self.page_var, state="readonly", width=44)
-        self.page_box.grid(row=2, column=3, columnspan=2, sticky="w", padx=4, pady=(6, 0))
+        self.page_box.grid(row=2, column=3, columnspan=2, sticky="we", padx=4, pady=(6, 0))   # (long titles)
         self.page_box.bind("<<ComboboxSelected>>", lambda _e: self._show(page=self._page_index()))
         btns = ttk.Frame(top)
         btns.grid(row=2, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(6, 0))
@@ -297,6 +298,13 @@ class TrackMapWindow(tk.Toplevel):
         from rstools.widgets import jump_on_click
         jump_on_click(self.slider)                   # a click on the bar goes to that time of day
         self.bar.columnconfigure(5, weight=1)
+        fit = ttk.Button(self.bar, text="Fit to place", command=self._fit)
+        fit.grid(row=0, column=6, padx=(6, 4))
+        Tooltip(fit, "Zoom to the place's platforms and roads (Home). Zoom with the mouse wheel or + and -, drag to "
+                     "move the map.")
+        whole = ttk.Button(self.bar, text="Whole page", command=lambda: self._fit(whole=True))
+        whole.grid(row=0, column=7)
+        Tooltip(whole, "Show the whole page of the track map.")
 
         fol = ttk.Frame(self, padding=(10, 0, 10, 4))
         fol.pack(fill="x")
@@ -332,8 +340,6 @@ class TrackMapWindow(tk.Toplevel):
         self.other_legend = ttk.Frame(self.legend)  # the other operators loaded, while shown
         if self.show_vars["operators"].get():
             self.legend.pack(side="left", padx=(6, 0))
-        ttk.Button(row, text="Whole page", command=lambda: self._fit(whole=True)).pack(side="right")
-        ttk.Button(row, text="Fit to place", command=self._fit).pack(side="right", padx=4)
 
         body = ttk.Panedwindow(self, orient="horizontal")
         body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
@@ -360,6 +366,7 @@ class TrackMapWindow(tk.Toplevel):
         self.canvas.bind("<B1-Motion>", self._move)
         self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind("<Button-3>", self._menu)
+        self.canvas.bind("<Motion>", self._hover)
         for key, step in (("<Left>", -1), ("<Right>", 1)):
             self.bind(key, lambda e, s=step: None if self._typing(e) else self._step(s))  # type: ignore[misc]
         self.bind("<space>", lambda e: None if self._typing(e) else self._toggle_play())
@@ -697,6 +704,8 @@ class TrackMapWindow(tk.Toplevel):
         self._req += 1
         req = self._req
         self.status.configure(text=f"Finding {place} on the track maps...")
+        self._busy = True
+        self._cursor("watch")
         opts = _opts(self.app)
         if opts is not None:
             opts.trackmap_xml, opts.trackmap_place = xml, place
@@ -777,6 +786,9 @@ class TrackMapWindow(tk.Toplevel):
     def _handle(self, kind: str, value, error: str):
         if kind == "view" and value[0] != self._req:
             return                                   # an older request
+        if kind == "view":
+            self._busy = False
+            self._cursor("")
         if kind == "places" and value[0] != self._places_req:
             return                                   # the places of an XML or day since changed
         if error:
@@ -985,11 +997,35 @@ class TrackMapWindow(tk.Toplevel):
     def _press(self, event):
         self._drag = (event.x, event.y, self.ox, self.oy, False)
 
+    def _train_at(self, x: float, y: float) -> Optional[int]:
+        """The train drawn under (x, y) on the canvas (its place in the picture), if any."""
+        for item in reversed(self.canvas.find_overlapping(x - 3, y - 3, x + 3, y + 3)):
+            for tag in self.canvas.gettags(item):
+                if tag.startswith("train") and tag[5:].isdigit():
+                    return int(tag[5:])
+        return None
+
+    def _cursor(self, name: str) -> None:
+        if self.canvas.cget("cursor") != name:
+            self.canvas.configure(cursor=name)
+
+    def _hover(self, event):
+        """The pointer shows what a click does: a hand over a train (picked by a click), a cross while picking a
+        road's track, else the usual arrow."""
+        if self._drag is not None or self._busy:
+            return
+        if self._picking is not None:
+            self._cursor("crosshair")
+        else:
+            self._cursor("hand2" if self._train_at(event.x, event.y) is not None else "")
+
     def _move(self, event):
         if self._drag is None:
             return
         x, y, ox, oy, _moved = self._drag
         if abs(event.x - x) + abs(event.y - y) > 3:
+            if not _moved:
+                self._cursor("fleur")
             self._drag = (x, y, ox, oy, True)
             nx, ny = ox - (event.x - x) / self.k, oy - (event.y - y) / self.k
             self.canvas.move("all", (self.ox - nx) * self.k, (self.oy - ny) * self.k)   # moved, not redrawn
@@ -997,6 +1033,8 @@ class TrackMapWindow(tk.Toplevel):
 
     def _release(self, event):
         drag, self._drag = self._drag, None
+        if not self._busy:
+            self._cursor("")
         if drag is not None and drag[4]:
             self._draw_track()                       # the track drawn again for what is now in sight ...
             self._draw_units()                       # ... and the train labels placed again
@@ -1004,11 +1042,10 @@ class TrackMapWindow(tk.Toplevel):
         if self._picking is not None:
             self._picked_track(event.x, event.y)
             return
-        for item in reversed(self.canvas.find_overlapping(event.x - 3, event.y - 3, event.x + 3, event.y + 3)):
-            for tag in self.canvas.gettags(item):
-                if tag.startswith("train") and tag[5:].isdigit():
-                    self._pick(int(tag[5:]))
-                    return
+        train = self._train_at(event.x, event.y)
+        if train is not None:
+            self._pick(train)
+            return
         if self._picked is not None:
             self._picked = self._pick_key = None
             self._draw_units()
