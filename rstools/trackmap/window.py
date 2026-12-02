@@ -836,7 +836,9 @@ class TrackMapWindow(tk.Toplevel):
             self._others_in(value, error)
             return
         if kind == "train":
-            route, t, xml, keep, on = value
+            route, t, xml, keep, on, asked = value
+            if t is not None and self.playing and self._real_time():
+                t += int(time.monotonic() - asked)   # (in step with the route pane, which played on meanwhile)
             self._end_compare()
             self.follow(route, t, xml, keep, day=on)
             return
@@ -1657,6 +1659,7 @@ class TrackMapWindow(tk.Toplevel):
                                 parent=self)
             return
         day_name = self.day_var.get()
+        asked = time.monotonic()                     # (Real time: the seconds the look-up takes are played too)
 
         def work():
             from .pdfmap import TrackMapError
@@ -1673,7 +1676,7 @@ class TrackMapWindow(tk.Toplevel):
                 exact = [r for r in found if r.train == train]          # the very train asked for (its full id)
                 if exact and pick.train != train:
                     pick, on = exact[0], None
-                self.q.put(("train", (pick, when, xml, follow, on), ""))
+                self.q.put(("train", (pick, when, xml, follow, on, asked), ""))
             except (RouteError, TrackMapError) as exc:
                 self.q.put(("train", None, str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -2201,7 +2204,14 @@ class TrackMapWindow(tk.Toplevel):
         if self.t + gone > 30 * 3600:
             self._toggle_play()                     # the end of the day: stopped, as Play stops
             return
-        if self.view is not None and not self.view.night:
+        if self.view is None and gone > 0:          # no place shown yet: the time still moves on, so the map
+            self.t += gone                          # shown once it is read is at the time it is then
+            self._quiet = True
+            try:
+                self.slider.set(self.t)
+            finally:
+                self._quiet = False
+        elif self.view is not None and not self.view.night:
             if gone > 0:
                 self._set(self.t + gone, part)
             elif self.canvas.find_withtag("running"):   # (trains on their way: moved on to the part second)

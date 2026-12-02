@@ -176,6 +176,12 @@ def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monk
         assert not win.playing and win._live_job is None
         win.play_real_time()                                        # the route pane's Real time carried over
         assert win.playing and win.speed_var.get() == w.REAL_TIME and win._live_job is not None
+        shown, win.view = win.view, None                            # no place shown yet (still being read):
+        here = win.t
+        clock[0] += 2.5
+        win._live_tick()
+        assert win.t == here + 2 and win.slider.get() == here + 2   # the time still moves on
+        win.view = shown
         win._toggle_play()
         win._close()
     finally:
