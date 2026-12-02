@@ -182,19 +182,14 @@ jobs:
         run: python packaging/run_tests.py --visible -q tests
 
   build:
-    needs: [lint, typecheck, test, audit, lowest]
+    # Built and smoke-tested while the checks and tests run (it waits for none of them): nothing it makes is released
+    # or merged until all of them pass ('release' and 'promote' need every one).
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     timeout-minutes: 90
     runs-on: windows-latest
-    # Builds of main run one after another (a waiting older build is replaced by the newest), so two releases of
-    # one version can never publish at the same time: the newest build always publishes last. When three versions
-    # reach main within one build's time, the middle one's waiting build is replaced, so that version gets no
-    # release of its own: the newest release contains it (the updater only ever offers the newest), and its own
-    # release can be made by starting this workflow on main with its tag and commit (release_tag and sha).
-    concurrency:
-      group: ${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}
-      cancel-in-progress: false
     permissions:
-      contents: write            # the release
+      contents: read
       id-token: write            # build provenance attestation
       attestations: write
     env:
@@ -453,6 +448,38 @@ jobs:
             TrainPlanningTools.cdx.json
             SHA256SUMS.txt
 
+  # The release of what 'build' made, once every check and test of this commit has passed (version tags, a manual run
+  # with a release tag, or a new version on main). Releases of main run one after another (a waiting older one is
+  # replaced by the newest), so two releases of one version can never publish at the same time: the newest always
+  # publishes last. When three versions reach main within one build's time, the middle one's waiting release is
+  # replaced, so that version gets no release of its own: the newest release contains it (the updater only ever offers
+  # the newest), and its own release can be made by starting this workflow on main with its tag and commit
+  # (release_tag and sha).
+  release:
+    needs: [build, lint, typecheck, test, audit, lowest]
+    if: >-
+      github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: write            # the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.sha || '' }}
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14.6"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: TrainPlanningTools-portable
+          path: .
+
       - name: Work out the release tag (version tag, manual release tag, or a new version on main)
         id: rel
         shell: bash
@@ -596,7 +623,7 @@ jobs:
   #     release by itself.
   # The release is made once per version: bump cwn_compare/__init__.py __version__ for a new release.
   promote:
-    needs: build
+    needs: [build, lint, typecheck, test, audit, lowest]
     if: >-
       github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
       && github.actor != 'dependabot[bot]' && !startsWith(github.ref, 'refs/heads/dependabot/')

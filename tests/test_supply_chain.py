@@ -102,14 +102,28 @@ def test_the_signing_certificate_never_stays_on_the_runner():
 
 def test_the_oldest_allowed_versions_are_tested():
     """IMP-26: a job installs requirements.txt's minimums exactly (>= read as ==) and runs the tests, and the exe is
-    built only when it passes."""
+    released or merged only when it passes."""
     jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
     script = _run_block(_step("lowest", "Install the oldest versions"))
     assert "-replace '>=', '=='" in script and "requirements.txt" in script
     assert "python packaging/run_tests.py --visible -q tests" in jobs["lowest"]
-    assert re.search(r"needs: \[[^\]]*\blowest\b", jobs["build"])
+    assert re.search(r"needs: \[[^\]]*\blowest\b", jobs["release"])
+    assert re.search(r"needs: \[[^\]]*\blowest\b", jobs["promote"])
     for line in _read("requirements.txt").splitlines():
         assert not line.strip() or re.fullmatch(r"[A-Za-z0-9_.-]+>=[\d.]+", line.strip()), line   # only minimums
+
+
+def test_the_exe_is_built_alongside_the_checks_and_released_only_after_all_of_them():
+    """The build waits for no check (the slowest path is the tests, not tests then build); what it makes is released
+    (release) or merged into main (promote) only when the build and every check and test have passed."""
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in jobs["build"]
+    every = {"build", "lint", "typecheck", "test", "audit", "lowest"}
+    for name in ("release", "promote"):
+        got = re.search(r"    needs: \[([^\]]*)\]", jobs[name])
+        assert got and {n.strip() for n in got.group(1).split(",")} == every, name
+    assert "softprops/action-gh-release" not in jobs["build"] and "contents: write" not in jobs["build"]
+    assert "group: ${{ github.ref == 'refs/heads/main' && 'release-main'" in jobs["release"]
 
 
 def test_codeql_and_dependabot():
@@ -128,7 +142,7 @@ def test_codeql_and_dependabot():
 def test_release_notes_are_this_versions_entry_only(tmp_path):
     """LOW-88: the release notes step, run on a synthetic README, gives the version's own entry: never the
     'Earlier versions' line after the oldest entry, and the last entry of a README with nothing after it."""
-    assert "python packaging/release_notes.py" in _step("build", "Release notes")
+    assert "python packaging/release_notes.py" in _step("release", "Release notes")
     assert "python3 packaging/release_notes.py" in _step("release-reused", "Release notes")
     script = _read("packaging", "release_notes.py")
     readme = ("# App\n\n## Version history\n\n**1.0.2** - newest\n* the newest change\n\n**1.0.1** - middle\n"
@@ -190,7 +204,7 @@ def _run_step(tmp_path, script, cwd, env):
 @needs_bash
 def test_a_pushed_tag_must_name_the_version_being_built(tmp_path):
     """LOW-79: a pushed v* tag is released only when it is the version in cwn_compare/__init__.py."""
-    script = _run_block(_step("build", "Work out the release tag"))
+    script = _run_block(_step("release", "Work out the release tag"))
     (tmp_path / "repo" / "cwn_compare").mkdir(parents=True)
     (tmp_path / "repo" / "cwn_compare" / "__init__.py").write_text('__version__ = "1.2.3"\n')
     cwd = str(tmp_path / "repo")
