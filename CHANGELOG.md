@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.46** - Track map: more sidings and loops found, fewer false links
+* **Track map view - places found**: Eastbourne C.S. (the map's *UP CARRIAGE SIDING*, which the PDF writes in two pieces), Dorking Down Siding (the one siding at Dorking, unnamed on the map: the siding under its exit signal CBK27), Bowes Park platform 2 (*Platform* over *2* inside the island) and Southampton's Up Goods Loop and Down Goods Loop (drawn in pale red west of Southampton Central). A *Track map names* row may now say which station a location is at (*Up Goods Loop @ Southampton Central*), for a town with several stations.
+* **Track map view - more of the maps read**: the Sussex and Kent books' few pages drawn with fewer lines (Dorking, Mitcham Junction, Canterbury West...) now keep their sidings, points and platforms; roads drawn in pale red (Ramsgate's carriage shed and reception roads, goods loops) are read as sidings; red platform boxes beside a line stay platforms. Kept maps are offered for reading again (or use *Regenerate maps...*).
+* **Coverage report**: a siding is no longer said to be on another station's page because that page uses a generic word (*1 DOWN* for Brighton Down Siding 1) or another place's (*Distribution Centre* for St. Albans Centre Sidings). With all seven real books kept: 213 of 225 roads used by the May 27 SNGX XML found (was 209), 350 of 381 for Week 37 (was 345).
+
 **3.42.45** - Track map: more sidings found by their other names
 * **Track map view - siding names**: from a table of verified siding names, the ones the maps write are now found: Horsham Thameslink Sidings are the map's HORSHAM FIELD SIDINGS, Letchworth A/D Line roads 1 and 2 are the Letchworth Arrival / Departure Road, Reigate's road DPL (Down Passenger Loop) is platform 2, and Gillingham platform 3 is found (the map's *Gillingham (Carriage Servicing Depot)* had been taken for the station). In *Settings > Track map names*, a row can now name one road of a location (*REIGATE DPL*), and given a platform (*Plat 2*) that road is drawn on it. On the real files: 209 of 225 roads for the May 27 SNGX XML, 345 of 381 for the Week 37 XML.
 
