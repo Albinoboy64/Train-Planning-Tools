@@ -31,11 +31,13 @@ KINDS: Dict[Tuple[int, int, int], str] = {
     (199, 46, 31): "points",         # crossovers and points (red)
     (166, 70, 154): "platform",      # platform edges (purple)
 }
+RED_DD_LINE = 60.0                   # a level thin red dash-dot line this long may be a line of track (_red_gaps)
 THIN_BAND = 2.5                      # a filled shape whose every point is this near one straight line is a band
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
+BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 21                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 22                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -60,7 +62,8 @@ FORMAT = 21                          # how kept maps are read: older ones are re
                                      # 20: each book read as its drawing family, by that family's
                                      # style rules only: FAMILY_RULES; 21: frames,
                                      # boundaries, strip axes, connector circles and the
-                                     # lines of a map of the pages left out)
+                                     # lines of a map of the pages left out; 22: thin red
+                                     # dash-dot lines read as running lines, LNE 11)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -128,9 +131,15 @@ class MapPage:
     def panels(self) -> List[bool]:
         """For each label, whether it names a signalling panel or workstation, or a depot, not the station drawn
         there ('Three Bridges' over '"T"' and 'Panel 6'; 'Dorking' over '"CBK"'; 'Gillingham' over '(Carriage
-        Servicing Depot)'): such a name is written in large text on other stations' pages."""
+        Servicing Depot)'): such a name is written in large text on other stations' pages. So too two names in tiny
+        text one over the other: the workstations either side of a control boundary ('Peterborough' over
+        'Huntingdon' between the lines on LNE 40, a page with neither station)."""
         under = [lb for lb in self.labels if _PANEL_NEXT.match(lb.text) or _PANEL_ABOVE.match(lb.text)]
-        return [bool(under) and panel_name(under, lb) for lb in self.labels]
+        tiny = [lb for lb in self.labels if 0 < lb.size < BOUNDARY_TEXT and re.fullmatch(r"[A-Za-z][A-Za-z .'&-]{3,}",
+                                                                                          lb.text.strip())]
+        stacked = {id(lb) for lb in tiny for o in tiny if o is not lb and abs(o.x - lb.x) < 4
+                   and 0 < abs(o.y - lb.y) <= 2.5 * lb.size}
+        return [(bool(under) and panel_name(under, lb)) or id(lb) in stacked for lb in self.labels]
 
     @cached_property
     def headings(self) -> List[str]:
@@ -529,6 +538,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
         grey_bands: List[dict] = []            # thin mid-grey filled bands: lines in the Wessex book, else a grid
         dashes: List[List[Point]] = []         # short strokes in a line's colour: a tunnel drawn dashed
         shaded: List[dict] = []                # thin lines in a shade of track colour not in KINDS
+        red_lines: List[List[Point]] = []      # level thin red dash-dot lines (the LNE book's track-circuit pages)
         objects = [obj for obj in page.get_objects(max_depth=8) if obj.type == R.FPDF_PAGEOBJ_PATH]
         thin_page = thin_book or _thin_lines(objects) >= 20      # (as `sussex` below, known before the lines)
         rules: Counter = Counter()             # style rules used on the page (STYLE_RULES)
@@ -548,6 +558,10 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             if not kind and stroke and 0.3 <= lw.value < 1.8:
                 kind = hue_kind(stroke)        # a shade of track colour not in KINDS: used on pages drawn in thin
                 hued = kind is not None        # lines only (the strip books' thin lines edge their thick tracks)
+            red_dd = (hued and kind == "points" and lw.value >= 0.8 and ok("red_dash_dot")
+                      and R.FPDFPageObj_GetDashCount(raw) >= 4)
+            if red_dd:                         # a thin red dash-dot line: a line of track, not an edge (the LNE
+                hued = False                   # book's track-circuit pages: Harringay's lines, LNE 11)
             plain = bool(fill) and not stroke and not kind
             boxed = bool(fill) and bool(stroke) and not kind and lw.value < 1.0      # (a platform block, outlined)
             dotted = (not kind and stroke is not None and 0.8 <= lw.value < 1.8 and R.FPDFPageObj_GetDashCount(raw) > 0
@@ -583,11 +597,16 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             if starts and starts[0] != 0:
                 starts.insert(0, 0)
             whole = pts
-            split = bool(stroke) and not fill and not dotted and len(starts) > 1 and kind not in ("platform", "points")
+            split = (bool(stroke) and not fill and not dotted and len(starts) > 1
+                     and (kind not in ("platform", "points") or red_dd))
             parts = _parts(whole, starts) if split else [whole]                  # a stroked line of several parts:
             for part_no, pts in enumerate(parts):   # each its own line (EM page 13's Up and Down Slow drawn as
                 #                                    one path: not joined across from one's end to the next's start)
                 length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+                if red_dd:                     # (a level one long enough to be a line: used where nothing else is
+                    if length >= RED_DD_LINE and _level_share(pts) >= 0.99:          # read along it, below)
+                        red_lines.append(pts)
+                    continue
                 if fine and length < FINE_SIDING:
                     kind, hued, dotted = "points", True, False      # a short dotted tick: red as before
                 if dotted:
@@ -649,7 +668,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                         kind = None if _upright(pts) or math.dist(pts[0], pts[-1]) < 0.5 else "siding"
                     if not kind:
                         continue
-                elif not hued and (lw.value < 1.8 or not stroke) and part_no == 0:
+                elif not hued and not red_dd and (lw.value < 1.8 or not stroke) and part_no == 0:
                     thin += 1               # (once a path)
                 if fill and not stroke:
                     pts = _spine(pts)              # a band drawn filled: its edge is the line
@@ -762,6 +781,8 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             before = len(tracks)
             _yellow_lines(tracks, yellow)      # a yellow line with no track under it is a running line (LOW-144)
             rules["yellow_lines"] += len(tracks) - before
+        if red_lines:
+            rules["red_dash_dot"] += _red_gaps(tracks, red_lines)
         _snap_ends(tracks)
         _join_tunnels(tracks, dashes)
         _join_split_crossovers(tracks)
@@ -968,6 +989,39 @@ def _red_roads(tracks: List[dict], width: float, labels: Sequence[dict] = ()) ->
         if any(all(_gap_to(q, d) < 3 for q in (pts[0], mid, pts[-1])) for d in drawn):
             continue
         t["kind"] = "siding"
+
+
+RED_DD_BESIDE = 4.5                      # a running line this near a red dash-dot line, level with it, is read along it
+RED_DD_GAP = 3.0                         # ... and a stretch of it this long with none is a gap in the line
+
+
+def _red_gaps(tracks: List[dict], red_lines: List[List[Point]]) -> int:
+    """The LNE book's track-circuit pages draw each line as a thin red dash-dot line, with each track circuit as a
+    coloured band over it; where no band is drawn only the red line shows, so the line was read in pieces with gaps
+    (Harringay's, LNE 11). Each gap is filled at the height of the pieces beside it; a red line beside nothing is
+    a line of its own. Where a line is read along it (LNE 24's, 3 pt off its band) nothing is added. Returns how
+    many lines were added."""
+    level = [t for t in tracks if t["kind"] == "running" and _level_share(t["pts"]) >= 0.99]
+    added = 0
+    for pts in red_lines:
+        y = sum(p[1] for p in pts) / len(pts)
+        a, b = min(p[0] for p in pts), max(p[0] for p in pts)
+        cover = sorted((min(q[0] for q in t["pts"]), max(q[0] for q in t["pts"]),
+                        sum(q[1] for q in t["pts"]) / len(t["pts"])) for t in level
+                       if abs(sum(q[1] for q in t["pts"]) / len(t["pts"]) - y) <= RED_DD_BESIDE
+                       and max(q[0] for q in t["pts"]) > a and min(q[0] for q in t["pts"]) < b)
+        x, at = a, None                        # (how far along the line is covered, and the height of the last piece)
+        new: List[List[Point]] = []
+        for x0, x1, yy in cover + [(b, b, None)]:
+            if x0 - x >= RED_DD_GAP:
+                h = at if at is not None else yy if yy is not None else y
+                new.append([(round(x, 2), round(h, 2)), (round(x0, 2), round(h, 2))])
+            if x1 > x:
+                x, at = x1, yy
+        for line in new:
+            tracks.append({"kind": "running", "pts": line})
+            added += 1
+    return added
 
 
 def _join_pieces(tracks: List[dict], pieces: List[dict]) -> None:
@@ -1697,6 +1751,7 @@ FAMILY = "family"                   # (kept with each page: its book's drawing f
 # The style rules: ways a book draws its track that the reader knows, each used only on pages drawn that way.
 STYLE_RULES = (
     "dash_dot",            # black dash-dot lines are running lines (the EM book's slows)
+    "red_dash_dot",        # thin red dash-dot lines are running lines (the LNE book's track-circuit pages)
     "fine_dots",           # fine red lines of round dots are sidings (the LNE book's Letchworth EMU Sidings)
     "dot_bars",            # a row of small black dots drawn as one shape is a siding (the WCML book's Jowett)
     "strip_black",         # thick black lines that are not frames or rulers are track (the Anglia book)
@@ -1729,8 +1784,8 @@ FAMILY_RULES: Dict[str, FrozenSet[str]] = {
     # (dotted lines on the overview maps)
     "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines"}) | NOT_TRACK,
     # the strip books: track_bands for the LNE book's Moorgate branch, drawn as bands (LNE pages 122-123)
-    "strip": frozenset({"dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings", "bars_as_lines",
-                        "yellow_lines", "grey_platforms", "track_bands"}) | NOT_TRACK,
+    "strip": frozenset({"dash_dot", "red_dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings",
+                        "bars_as_lines", "yellow_lines", "grey_platforms", "track_bands"}) | NOT_TRACK,
 }
 
 # A book with a rule of its family it does not use, found by a word in the PDF's name (a book under another name

@@ -710,3 +710,67 @@ def test_a_fault_in_a_books_drawing_is_put_right_from_the_fixes_list(tmp_path):
     g = TrackGraph(MapPage(63, 842, 595, "Kent 57", fixed, []))
     assert g._search((400.0, 236.0), (787.0, 390.0), 2000) and g._search((400.0, 256.0), (787.0, 390.0), 2000)
     assert not fixes.for_book("Wessex Track Diagrams.pdf", str(path))
+
+
+def test_a_lines_gaps_where_only_its_red_dash_dot_line_is_drawn_are_filled():
+    """LNE 11 draws each line as a thin red dash-dot line with each track circuit as a band over it; where no band is
+    drawn only the red line shows, so Harringay's line was read in pieces. The gaps are filled at the height of
+    the pieces beside them; a red line 3 pt beside a line already read along it (LNE 24) adds nothing, and one
+    beside nothing is a line of its own."""
+    from rstools.trackmap.pdfmap import _red_gaps
+    tracks = [{"kind": "running", "pts": [(171.0, 332.0), (232.0, 332.0)]},
+              {"kind": "running", "pts": [(338.0, 332.0), (364.0, 332.0)]},
+              {"kind": "running", "pts": [(384.0, 332.0), (603.0, 332.0)]},
+              {"kind": "running", "pts": [(41.0, 125.0), (800.0, 125.0)]}]
+    reds = [[(41.0, 331.0), (801.0, 331.0)], [(42.0, 122.0), (800.0, 122.0)], [(42.0, 450.0), (800.0, 450.0)]]
+    assert _red_gaps(tracks, reds) == 5
+    added = [t["pts"] for t in tracks[4:]]
+    assert added[:4] == [[(41.0, 332.0), (171.0, 332.0)], [(232.0, 332.0), (338.0, 332.0)],
+                         [(364.0, 332.0), (384.0, 332.0)], [(603.0, 332.0), (801.0, 332.0)]]
+    assert added[4] == [(42.0, 450.0), (800.0, 450.0)]
+
+
+def test_a_strip_books_junction_is_offered_on_each_line_of_its_strip():
+    """West Hampstead South Junction (EM page 13) is marked by its code in a box above the strip; Langley Junction
+    (LNE 75) by its name there. Trains booked through it without a platform may run on any line of that strip at
+    its mileage, not only on the curve nearest the box, nor on the next strip's lines."""
+    from rstools.trackmap.running import Places, TrackGraph
+    page = _strip_page([Track("running", [(720.0, 136.0), (760.0, 100.0), (790.0, 80.0)])])
+    page.codes["WHMPSJN"] = (742.0, 40.0)
+    page.labels.append(Label("Langley Junction", 300.0, 110.0, 5.0))
+    places = Places(page, TrackGraph(page), {}, {})
+    got = places.options("WHMPSJN", "West Hampstead South Jn")
+    assert {round(q[1]) for q in got} >= {136, 164} and not any(q[1] > 280 for q in got)
+    got = places.options("LNGYJN", "Langley Jn")
+    assert {(round(q[0]), round(q[1])) for q in got} >= {(300, 136), (300, 164)}
+
+
+def test_strip_ends_carry_on_in_order_between_lines_paired_by_name():
+    """EM page 13: the top strip ends with 4 lines (the Fasts named, the Slows not, at its edge), the next starts
+    with 6 (the Hendon lines above the Fasts). The Fasts pair by name; the two lines below them on each side carry
+    on in order; above them, one curve to two Hendon lines, nothing is guessed. Two nodes at one end count once."""
+    from rstools.trackmap.running import _between, _one_each
+    ends_a = [(82.0, 1), (111.0, 2), (139.0, 3), (167.0, 4), (195.0, 5)]
+    ends_b = [(351.0, 11), (380.0, 12), (408.0, 13), (436.0, 14), (465.0, 15), (493.0, 16)]
+    assert _between(ends_a, ends_b, [(2, 13), (3, 14)]) == [(4, 15), (5, 16)]
+    assert _between(ends_a, ends_b, [(2, 14), (3, 13)]) == []                     # (crossing over: no order)
+    adj = {20: [(1, 1.0)], 21: [(1, 1.0), (2, 1.0), (3, 1.0)]}
+    assert _one_each([(362.6, 20), (363.4, 21), (392.0, 22)], adj) == [(363.4, 21), (392.0, 22)]
+
+
+def test_names_in_tiny_text_one_over_the_other_are_a_control_boundary_not_the_places():
+    """LNE 40 writes 'Peterborough' over 'Huntingdon' in 2.9 pt text between its lines: the workstations either
+    side of a control boundary, on a page with neither station. A station's own name is kept."""
+    labels = [Label("Peterborough", 117, 166, 2.9), Label("Huntingdon", 116, 171, 2.9),
+              Label("Yaxley Lode", 466, 110, 4.4), Label("3700", 47, 160, 3.2), Label("3701", 47, 165, 3.2)]
+    page = MapPage(40, 842, 595, "", [], labels)
+    assert page.panels == [True, True, False, False, False]
+
+
+def test_a_line_end_where_two_strokes_of_one_curve_start_together_is_still_loose():
+    """Willesden's B (Anglia 151): the curve to the connector letter is drawn as two strokes from one point, so the
+    end had two neighbours 0.2 pt apart and counted as joined to other tracks; a junction's node does not."""
+    from rstools.trackmap.running import _one_way
+    nodes = [(397.5, 376.7), (401.2, 368.9), (401.2, 368.7), (420.0, 377.0)]
+    assert _one_way(nodes, {0: [(1, 8.7), (2, 8.9)]}, 0)
+    assert not _one_way(nodes, {0: [(1, 8.7), (3, 22.5)]}, 0)

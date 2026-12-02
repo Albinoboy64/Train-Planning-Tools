@@ -251,6 +251,22 @@ class TrackGraph:
                         best[li] = (d, q)
         return [q for _d, q in sorted(best.values())]
 
+    def across(self, x: float, y0: float, y1: float) -> List[Point]:
+        """Where each running line crosses the upright line at x between heights y0 and y1, top first (a strip
+        book's junction, marked by its mileage above the strip: there on each of its lines)."""
+        best: Dict[int, Point] = {}
+        for j in range(int(y0 // CELL), int(y1 // CELL) + 1):
+            for k in self._grid.get((int(x // CELL), j), ()):
+                li = self.edge_line[k]
+                if li < 0 or self.kinds[li] != "running" or li in best:
+                    continue
+                (ax, ay), (bx, by) = self.nodes[self.edges[k][0]], self.nodes[self.edges[k][1]]
+                if ax != bx and min(ax, bx) <= x <= max(ax, bx):
+                    y = ay + (by - ay) * (x - ax) / (bx - ax)
+                    if y0 <= y <= y1:
+                        best[li] = (x, y)
+        return sorted(best.values(), key=lambda q: q[1])
+
     def line_of(self, i: int, j: int) -> Line:
         """The name of the line the edge i-j is part of (('', '') where none is written)."""
         k = self._pair.get((i, j))
@@ -757,6 +773,7 @@ def _inward(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], 
 
 
 STRIP_EDGE = 15.0                   # a strip's line ends this near its first or last tick's side carry on
+STRIP_DEPTH = 250.0                 # a strip with no strip below it: its lines lie at most this far below its top
 
 
 def _axes(page: MapPage) -> List[List[Tuple[float, float, str]]]:
@@ -785,15 +802,50 @@ def _mileage_strips(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequenc
         ends_b = sorted((nodes[i][1], i) for i in loose
                         if low[0][1] < nodes[i][1] < below and abs(nodes[i][0] - low[0][0]) <= STRIP_EDGE
                         and _inward(nodes, adj, i, ways)[0] > nodes[i][0])
+        ends_a, ends_b = _one_each(ends_a, adj), _one_each(ends_b, adj)
         if ends_a and len(ends_a) == len(ends_b):
             out += [(a, b) for (_ya, a), (_yb, b) in zip(ends_a, ends_b)]
         elif named:
             by_a = Counter(named[i] for _y, i in ends_a if i in named)
             by_b = Counter(named[i] for _y, i in ends_b if i in named)
-            for line in by_a:
-                if by_a[line] == 1 and by_b.get(line) == 1:
-                    out.append((next(i for _y, i in ends_a if named.get(i) == line),
-                                next(i for _y, i in ends_b if named.get(i) == line)))
+            pairs = [(next(i for _y, i in ends_a if named.get(i) == line),
+                      next(i for _y, i in ends_b if named.get(i) == line))
+                     for line in by_a if by_a[line] == 1 and by_b.get(line) == 1]
+            out += pairs + _between(ends_a, ends_b, pairs)
+    return out
+
+
+def _one_each(ends: List[Tuple[float, int]], adj: Sequence[Sequence[Tuple[int, float]]]) -> List[Tuple[float, int]]:
+    """A strip's line ends (height, node; top first) with two nodes at one line's end (LNE 23's Down Hertford: two
+    lines meeting there, not joined) taken once: the one joined to more."""
+    out: List[Tuple[float, int]] = []
+    for y, i in ends:
+        if out and y - out[-1][0] < SAME_END:
+            if len(adj[i]) > len(adj[out[-1][1]]):
+                out[-1] = (y, i)
+            continue
+        out.append((y, i))
+    return out
+
+
+def _between(ends_a: Sequence[Tuple[float, int]], ends_b: Sequence[Tuple[float, int]],
+             pairs: Sequence[Tuple[int, int]]) -> List[Tuple[int, int]]:
+    """Strip ends not paired by name, between the pairs that were (top to bottom on each side): where a band
+    between two such pairs (or above or below them all) has as many ends on each side, those carry on in order
+    (EM page 13: the Slows below the Fasts carry on to the two lines below the Fasts; the Hendon lines above them,
+    two to the top strip's one curve, are left)."""
+    if not pairs or any(a not in {i for _y, i in ends_a} or b not in {i for _y, i in ends_b} for a, b in pairs):
+        return []
+    at_a = {i: k for k, (_y, i) in enumerate(ends_a)}
+    at_b = {i: k for k, (_y, i) in enumerate(ends_b)}
+    cuts = sorted((at_a[a], at_b[b]) for a, b in pairs)
+    if any(q[1] <= p[1] for p, q in zip(cuts, cuts[1:])):
+        return []                                   # (named pairs crossing over: no order to go by)
+    out: List[Tuple[int, int]] = []
+    for (a0, b0), (a1, b1) in zip([(-1, -1)] + cuts, cuts + [(len(ends_a), len(ends_b))]):
+        band_a, band_b = ends_a[a0 + 1:a1], ends_b[b0 + 1:b1]
+        if band_a and len(band_a) == len(band_b):
+            out += [(a, b) for (_ya, a), (_yb, b) in zip(band_a, band_b)]
     return out
 
 
@@ -813,6 +865,18 @@ def _as_many(nodes: Sequence[Point], got: List[List[int]], spots: Sequence[Point
             return []
         out.append(g[:k])
     return out
+
+
+ONE_WAY = 0.985                     # cosine: tracks leaving a node within about 10 degrees of each other go one way
+
+
+def _one_way(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], e: int) -> bool:
+    """Every track from node e leaves it the same way: one line drawn twice from its end, or two strokes of a curve
+    starting together (Willesden's B, Anglia 151), not a line joined by others there."""
+    (px, py) = nodes[e]
+    ways = [(nodes[v][0] - px, nodes[v][1] - py) for v, _w in adj[e]]
+    ways = [(dx / L, dy / L) for dx, dy in ways for L in [math.hypot(dx, dy)] if L > 0]
+    return bool(ways) and all(u[0] * v[0] + u[1] * v[1] >= ONE_WAY for u in ways for v in ways)
 
 
 def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]],
@@ -844,7 +908,7 @@ def _connectors(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tu
                     seen[v] = d
                     todo.append(v)
         arrow = [v for v in seen if v != e and v in arrows]
-        if len(adj[e]) > 1 and not arrow:
+        if len(adj[e]) > 1 and not arrow and not _one_way(nodes, adj, e):
             continue                                # (joined to other tracks there)
         ends.append(e)
         drawn_on.update(v for v in arrow if len(adj[v]) == 1)
@@ -1218,13 +1282,24 @@ class Places:
                     hit = self.graph.snap(spot, lines=True)
                     if hit is not None and all(math.dist(hit[2], o) > 1.0 for o in out):
                         out.append(hit[2])
+                strips = is_junction(name) and bool(_axes(self.page))
                 for spot in named_at(self.page, n):              # each label naming it (a junction named for each
-                    for q in self.graph.on_each_line(spot, NAMED_REACH):   # pair of lines), on each line near it
-                        if all(math.dist(q, o) > 1.0 for o in out):     # passes it on the line it is booked on
-                            out.append(q)
+                    near = self.graph.on_each_line(spot, NAMED_REACH)      # pair of lines), on each line near it
+                    for q in near + (self._strip_lines(spot) if strips else []):   # (a strip book's: each line of
+                        if all(math.dist(q, o) > 1.0 for o in out):     # its strip at its mileage, LNE 75)
+                            out.append(q)                               # passes it on the line it is booked on
                 break
+        elif first is not None and loc in self.page.codes and not plat:
+            out += [q for q in self._strip_lines(self.page.codes[loc]) if all(math.dist(q, o) > 1.0 for o in out)]
         self._options[key] = out
         return out
+
+    def _strip_lines(self, here: Point) -> List[Point]:
+        """A strip book's place marked by its code in a box above a strip (West Hampstead South Junction, EM page
+        13): its mileage on each running line of that strip (between the box and the next strip's axis), any of
+        which a train booked through it without a platform may run on."""
+        below = [r[0][1] for r in _axes(self.page) if r[0][1] > here[1] + STRIP_EDGE]
+        return self.graph.across(here[0], here[1], min(below) if below else here[1] + STRIP_DEPTH)
 
     def _by_parent(self, loc: str, name: str) -> bool:
         """A timing point the page shows only by the station it is part of (Selhurst depot's exit, its roads 'ARR'
