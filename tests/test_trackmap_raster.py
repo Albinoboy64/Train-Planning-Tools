@@ -90,3 +90,25 @@ def test_the_maps_small_notes_are_refused_when_far_too_large(tmp_path, monkeypat
     assert pdfmap.kept_pages("Book") == {1, 2}
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 100})
     assert pdfmap.kept_pages("Book") is None               # (planted or damaged: not read, every page kept)
+
+
+def test_the_trains_bars_are_drawn_smoothly_with_a_see_through_background():
+    """When the view is still, the window draws the trains' bars as one picture over the track: smoothed edges,
+    see-through elsewhere, a red edge under a bar longer than its road, a dot at a running train's front; written as
+    PNG (Tk keeps its transparency; the app is built without Pillow's image formats)."""
+    import io
+
+    from PIL import Image
+    bars = [raster.Bar(((20.0, 20.0), (80.0, 26.0)), "#1E5AC8", 8.0, edge="#C0504D", edge_width=12.0),
+            raster.Bar(((30.0, 60.0), (90.0, 60.0)), "#333333", 10.0, round_ends=True,
+                       dot=(90.0, 60.0, 7.0, "#333333", "#FFFFFF"))]
+    x0, y0, png = raster.render_bars(bars, 200, 100)
+    img = Image.open(io.BytesIO(png))
+    assert img.mode == "RGBA" and x0 >= 0 and y0 >= 0
+    alpha = list(img.getchannel("A").tobytes())
+    assert 0 in alpha and 255 in alpha and any(0 < a < 255 for a in alpha)       # clear, solid and smoothed edges
+    r, g, b, a = img.getpixel((round(50 - x0), round(23 - y0)))
+    assert a == 255 and b > r                                                    # the bar's own blue
+    r, g, b, a = img.getpixel((round(50 - x0), round(23 - y0 - 5)))
+    assert a == 255 and r > b                                                    # its red edge just outside it
+    assert raster.render_bars([], 200, 100) is None

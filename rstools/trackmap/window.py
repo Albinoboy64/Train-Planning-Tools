@@ -22,6 +22,7 @@ from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
 COLOURS = {"running": "#6E6E80", "siding": "#5DAA45", "points": "#C0504D", "platform": "#A6469A"}
+SMOOTH_WAIT_MS = 250                 # the view still this long (not playing or dragged): the bars drawn smoothly
 UNIT = ("#1E6EDC", "#5B9BF0")                    # units of one train, alternately
 OVER = "#D83A3A"
 PICKED = "#F08C00"
@@ -141,6 +142,8 @@ class TrackMapWindow(tk.Toplevel):
         self.bold = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self._fonts: Dict[int, tkfont.Font] = {}
         self._strokes: tuple = (None, [])           # (page, its track worth drawing: raster.Stroke)
+        self._smooth_job: Optional[str] = None       # (the trains' bars drawn smoothly once the view is still)
+        self._bars_img: Optional[tk.PhotoImage] = None
         self._track_img: Optional[tk.PhotoImage] = None    # the track as drawn smoothly (kept while shown)
         self._zoom_job: Optional[str] = None        # the picture drawn after a burst of wheel notches
         self._busy = False                          # a place being found (the pointer shows it over the map)
@@ -1121,10 +1124,15 @@ class TrackMapWindow(tk.Toplevel):
         return {k: v.get() for k, v in self.show_vars.items()}
 
     def _draw_units(self):
+        from . import raster
         c = self.canvas
         c.delete("unit")
+        if self._smooth_job is not None:             # (drawn smoothly once the view is still again)
+            self.after_cancel(self._smooth_job)
+            self._smooth_job = None
         if self.view is None:
             return
+        smooth: List[raster.Bar] = []                # the bars as drawn, to draw smoothly when the view is still
         from .engine import clock, clock_day
         from .scene import place_labels, train_text
         sc = self.view.at(self.t)
@@ -1143,11 +1151,13 @@ class TrackMapWindow(tk.Toplevel):
         def bar(path, colour, i, over=False):
             pts = [self._xy(p) for p in path]
             flat = [v for p in pts for v in p]
-            if over and colour != OVER:              # longer than its road, in an operator's colour: a red edge
+            edge = over and colour != OVER
+            if edge:                                 # longer than its road, in an operator's colour: a red edge
                 c.create_line(*flat, fill=OVER, width=width + 4, capstyle="butt", joinstyle="round",
-                              tags=("unit", f"train{i}"))
+                              tags=("unit", f"train{i}", "bar"))
             c.create_line(*flat, fill=colour, width=width, capstyle="butt",
-                          joinstyle="round", tags=("unit", f"train{i}"))
+                          joinstyle="round", tags=("unit", f"train{i}", "bar"))
+            smooth.append(raster.Bar(tuple(pts), colour, width, edge=OVER if edge else "", edge_width=width + 4))
             for p, q in zip(pts, pts[1:]):
                 bars.append((min(p[0], q[0]) - 2, min(p[1], q[1]) - 2, max(p[0], q[0]) + 2, max(p[1], q[1]) + 2))
         ops = show.get("operators", False)
@@ -1171,11 +1181,14 @@ class TrackMapWindow(tk.Toplevel):
                 c.create_line(*flat, fill=GHOST, width=width + 8, capstyle="round", joinstyle="round", tags=tags)
                 c.create_line(*flat, fill=GHOST_LINE, width=1, dash=(4, 3), tags=tags)
             else:
-                c.create_line(*flat, fill=col, width=width + 2, capstyle="round", joinstyle="round", tags=tags)
+                c.create_line(*flat, fill=col, width=width + 2, capstyle="round", joinstyle="round",
+                              tags=tags + ("bar",))
             fx, fy = self._xy(run.front)
             rr = width / 2 + 3
             c.create_oval(fx - rr, fy - rr, fx + rr, fy + rr, fill=GHOST_LINE if style == "ghost" else col,
-                          outline="white", width=2, tags=tags)
+                          outline="white", width=2, tags=tags if style == "ghost" else tags + ("bar",))
+            if style != "ghost":
+                smooth.append(raster.Bar(tuple(xy), col, width + 2, round_ends=True, dot=(fx, fy, rr, col, "#FFFFFF")))
             for p, q in zip(xy, xy[1:] or xy):
                 bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
         if show["length"]:
@@ -1296,6 +1309,30 @@ class TrackMapWindow(tk.Toplevel):
             if where not in written:
                 c.create_text(x + r + 4, y, text=name, anchor="w", fill="#1B3A8A", font=self.bold, tags=("unit",))
         self._list(sc)
+        if smooth:
+            self._smooth_job = self.after(SMOOTH_WAIT_MS, lambda: self._smooth_bars(smooth))
+
+    def _smooth_bars(self, bars: List) -> None:
+        """The bars drawn smoothly as one see-through picture over the track (raster.render_bars), once the view
+        has been still for SMOOTH_WAIT_MS (playing or dragging, the canvas lines are quicker); the canvas lines are
+        kept, unseen, as what a click finds."""
+        import base64
+
+        from . import raster
+        self._smooth_job = None
+        c = self.canvas
+        try:
+            got = raster.render_bars(bars, max(c.winfo_width(), 1), max(c.winfo_height(), 1))
+            if got is None:
+                return
+            x0, y0, png = got
+            self._bars_img = tk.PhotoImage(master=self, data=base64.b64encode(png), format="png")
+        except (ImportError, MemoryError, ValueError, tk.TclError):
+            return                                   # (the canvas lines stay as they are)
+        c.create_image(x0, y0, image=self._bars_img, anchor="nw", tags=("unit", "smoothbars"))
+        for item in c.find_withtag("bar"):
+            c.itemconfigure(item, fill="", outline="") if c.type(item) == "oval" else c.itemconfigure(item, fill="")
+        c.tag_raise("smoothbars", "track") if c.find_withtag("track") else c.tag_lower("smoothbars")
 
     def _list(self, sc):
         """The trains at the place now, and those not on this page, beside the map."""

@@ -277,6 +277,9 @@ def test_the_window_finds_the_place_by_itself_and_draws_trains_and_depot_totals(
         assert root.opts.trackmap_place == "Brighton"     # remembered for next time
         win._set(3 * 3600)
         assert win.canvas.find_withtag("unit") and win._scene.trains
+        if win.canvas.find_withtag("bar"):                # the view still: the bars drawn smoothly, the canvas
+            assert _wait(root, lambda: bool(win.canvas.find_withtag("smoothbars")))       # lines kept unseen
+            assert all(win.canvas.itemcget(i, "fill") == "" for i in win.canvas.find_withtag("bar"))
         win.view.roads[("BRGHDEP", "")] = Road(("BRGHDEP", ""), "Brighton depot", [(100, 100)], depot=True)
         win.show_vars["length"].set(True)
         win._shown_changed()                              # one bar per train, depot badges drawn with the units
