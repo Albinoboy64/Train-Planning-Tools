@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.69** - Quicker test runs
+* **For developers**: `packaging/run_tests.py` runs the tests in at most 10 processes (one per logical core on smaller PCs) instead of one per logical core: measured on an 8-core / 16-thread PC, 10 was the fastest (about 1.5 minutes for the whole suite) and 16 was slower, because the window tests queue for the screen drawing Windows shares between them.
+
 **3.42.68** - Quicker releases
 * **Builds**: the exe is now built and smoke-tested while the checks and tests run, instead of after them; it is still released, and merged into `main`, only once every check and test has passed. A release now takes about 7 minutes from push to download.
 * **Track map view - fix**: a view joining two pages could, rarely, show another pair's joined page after the maps were read again (it recognised its pages by where they were in memory, which a new page can reuse).
@@ -242,12 +245,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - other wrong routes put right**: Balham Jn's slow lines towards Streatham Common are joined (trains booked on the slow no longer run over the fast lines), Battersea Park's slow lines run off the page towards Victoria, and a train never takes a crossover drawn steep or upright back the way it came (about 670 VPT legs that only joined up by running past and coming back are now counted as turning back by `trackmap_check.py`; they are drawn as before). Ockley, Kingswood, Streatham North Jn, Arundel Jn and others now put each train on the line it is running on.
 * **Track map view - smoother with *Trains between stations***: playing or scrolling through the day at speed is much smoother on a busy page such as Victoria (frames: typically 34 -> 21 ms, 9 in 10 within 229 -> 28 ms, the slowest 2.9 s -> 0.1 s): the trains' ways off the page are worked out once, and names are measured once. Books are read on up to half the PC's cores at once.
 * **For developers**: the fixes list (`map_fixes.csv`) takes an `exit` row naming the place a pointer's lines also lead to.
-
-**3.42.59** - Track map: quicker re-reads, smoother trains, the WCML book's lines
-* **Track map view - quicker after an update**: only the books whose way of reading changed are read again (each book notes its drawing style), up to three at once. A page drawn twice in its own book (the East Midlands and LNE books' track-circuit copies) is read once: the East Midlands book now keeps half the data and memory.
-* **Track map view - the WCML book**: its plain lines, drawn as thin black bands, are read, so most of Euston and Willesden's West London lines are now drawn, and Mitre Bridge Jn - Willesden No7 follows the track (the VPT's legs with no way along the drawn track: 57 -> 19, each left a train turning back at one station). Kept maps are read again.
-* **Track map view - smoother and clearer**: the trains' bars are drawn smoothly once the map is still; lines the book draws dashed or dotted are drawn dashed; zoomed well out, the smaller names are left out until you zoom in.
-* **For developers**: one synthetic book in each drawing style is read end to end by the tests, so a change for one book cannot quietly change another's.
 
 ## Command line (optional)
 
