@@ -89,7 +89,7 @@ class Route:
     def junctions(self) -> List[Point]:
         return [p for p in self.points if p.junction]
 
-    def where(self, t: int) -> "Where":
+    def where(self, t: float) -> "Where":
         """Where the train is at t (seconds from its day's midnight) by the plan."""
         pts = self.points
         if not pts:

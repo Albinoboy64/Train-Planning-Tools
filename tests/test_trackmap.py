@@ -1342,7 +1342,7 @@ def test_trackmap_playback_and_midnight(world, monkeypatch):
             monkeypatch.setattr(win, quiet, lambda *a, **k: None)              # (a stand-in page: nothing drawn)
         win.view = types.SimpleNamespace(night=False, map_name="map", page=types.SimpleNamespace(index=0))
         steps = []
-        monkeypatch.setattr(win, "_set", lambda t: (steps.append(t), setattr(win, "t", t)))
+        monkeypatch.setattr(win, "_set", lambda t, part=0.0: (steps.append(t), setattr(win, "t", t)))
         win._toggle_play()
         win._toggle_play()
         win._toggle_play()                                                    # Pause and Play again at once

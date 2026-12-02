@@ -1603,7 +1603,7 @@ def _tail(path: List[Point], upto: float, length: float) -> List[Point]:
     return out
 
 
-def locate(route, t: int, places: Places, length: float = BODY, linger: int = 0,
+def locate(route, t: float, places: Places, length: float = BODY, linger: int = 0,
            ends: Optional[Mapping[Tuple[int, str], Point]] = None) -> Optional[Running]:
     """Where `route`'s train is on the page at t by the plan: standing at a timing point drawn there, or between two
     of them (timing points the page does not show are passed over, the train placed by the times either side);

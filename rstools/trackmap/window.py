@@ -34,9 +34,11 @@ TRACK_TEXT = "#5E6A80"                           # signal and points numbers bes
 SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
 REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
 SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
-LIVE_STEP_MS = 1000                 # Real time: the map is moved on once a second
-PLAY_MS = (20, 100)                 # played fast: a picture every 20-100 ms (twice the time one takes to draw),
-                                    # the day moved on by the time that passed, so a slow picture never slows it
+LIVE_STEP_MS = 33                   # Real time: a picture about 30 times a second while trains move on the page
+                                    # (placed to the part second, so they glide); with none moving, once a second
+PLAY_MS = (16, 100)                 # played fast: a picture every 16 ms (60 a second), or as long as one takes to
+                                    # draw where that is longer (never more than half the time spent drawing), at most
+                                    # 100 ms; the day moved on by the time that passed, so a slow picture never slows it
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
@@ -143,8 +145,10 @@ class TrackMapWindow(tk.Toplevel):
         self._all_routes: list = []                 # the day's trains and the other operators' (a new list on change)
         self._page_routes: Optional[tuple] = None    # (view, the day's trains, those running over its page)
         self._run_seen: Dict[int, Any] = {}          # trains whose stations the page's places know
-        self._live_job = None                       # Real time playing: the next second's move
+        self._live_job = None                       # Real time playing: the next picture
         self._live_last = 0.0
+        self._t_part = 0.0                           # the part second after self.t, while playing: where the trains
+        #                                              on their way are drawn (self.t stays whole seconds)
         self._compare = None                        # two versions of a train compared (route.Comparison) ...
         self._ghost = None                          # ... the original plan's view of the same page and place
         self._play_when_shown = False
@@ -1961,7 +1965,7 @@ class TrackMapWindow(tk.Toplevel):
             from .running import stand_ends
             kept = self._ends[id(r)] = (r, stand_ends(v, places, r))
         try:
-            return locate(r, self.t, places, linger=linger, ends=kept[1])
+            return locate(r, self.t + self._t_part, places, linger=linger, ends=kept[1])
         except (ValueError, IndexError) as exc:      # an odd page: the train is just not drawn between stations
             from rstools import errorlog
             errorlog.note_once("Track map: a train could not be placed between stations", exc)
@@ -2180,7 +2184,8 @@ class TrackMapWindow(tk.Toplevel):
             self._live_job = None
 
     def _live_tick(self):
-        """Real time: the time moved on by the whole seconds gone since the last move (the rest carried over)."""
+        """Real time: the time moved on by the whole seconds gone since the last move (the rest carried over), and
+        the trains on their way drawn at the part second between, so they glide rather than jump each second."""
         self._live_job = None
         try:
             if not (self.playing and self._real_time()) or not self.winfo_exists():
@@ -2192,18 +2197,25 @@ class TrackMapWindow(tk.Toplevel):
         gone = int(now - self._live_last)           # whole seconds (the rest carried to the next tick)
         if gone > 0:
             self._live_last += gone
-            if self.t + gone > 30 * 3600:
-                self._toggle_play()                 # the end of the day: stopped, as Play stops
-                return
-            if self.view is not None and not self.view.night:
-                self._set(self.t + gone)
-        self._live_job = self.after(LIVE_STEP_MS, self._live_tick)
+        part = min(max(now - self._live_last, 0.0), 0.999)
+        if self.t + gone > 30 * 3600:
+            self._toggle_play()                     # the end of the day: stopped, as Play stops
+            return
+        if self.view is not None and not self.view.night:
+            if gone > 0:
+                self._set(self.t + gone, part)
+            elif self.canvas.find_withtag("running"):   # (trains on their way: moved on to the part second)
+                self._t_part = part
+                self._draw_units()
+        took = (time.monotonic() - now) * 1000      # (the next picture LIVE_STEP_MS after this one began)
+        self._live_job = self.after(int(max(1, took, LIVE_STEP_MS - took)), self._live_tick)
 
     # ------------------------------------------------------------------ time
     def _slid(self, value):
         if self._quiet:
             return                                   # moved by _set, which draws once itself
         self.t = int(float(value))                   # (in real time, it carries on from here)
+        self._t_part = 0.0
         if self._slide_job is None:                  # dragged fast: one picture for the events waiting, not one each
             self._slide_job = self.after_idle(self._slid_draw)
 
@@ -2213,8 +2225,11 @@ class TrackMapWindow(tk.Toplevel):
             self._draw_units()
         self._follow_check()
 
-    def _set(self, t: int):
+    def _set(self, t: int, part: float = 0.0):
+        """Show the time t (whole seconds); `part`: the part second after it the trains on their way are drawn at
+        (while playing)."""
         self.t = max(0, min(30 * 3600, t))
+        self._t_part = part if 0 <= self.t < 30 * 3600 else 0.0
         self._quiet = True                           # (setting the slider calls _slid: drawn once, not twice)
         try:
             self.slider.set(self.t)
@@ -2260,9 +2275,9 @@ class TrackMapWindow(tk.Toplevel):
         if self.t + step > 30 * 3600:
             self._toggle_play()
             return
-        self._set(self.t + step)
-        took = (time.monotonic() - now) * 1000
-        self._tick_job = self.after(int(max(PLAY_MS[0], min(PLAY_MS[1], 2 * took))), self._tick)
+        self._set(self.t + step, self._tick_carry)  # (the part second left over: the trains drawn exactly there)
+        took = (time.monotonic() - now) * 1000      # the next picture PLAY_MS[0] after this one began, or after as
+        self._tick_job = self.after(int(min(PLAY_MS[1], max(1, took, PLAY_MS[0] - took))), self._tick)  # long again
 
     def _close(self):
         self._warm_stop.set()

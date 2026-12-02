@@ -150,11 +150,18 @@ def test_a_train_is_followed_on_the_track_map_from_place_to_place(tmp_path, monk
         clock[0] += 3.4
         win._live_tick()
         assert win.t == 8 * 3600 + 3 and win.playing
+        assert abs(win._t_part - 0.4) < 1e-9                        # trains on their way drawn at the part second
+        import rstools.trackmap.running as running_mod
+        asked = []
+        real_locate = running_mod.locate
+        monkeypatch.setattr(running_mod, "locate", lambda r, t, *a, **k: asked.append(t) or real_locate(r, t, *a, **k))
+        win._locate(win._all_routes[0] if win._all_routes else None)
+        assert not win._all_routes or abs(asked[-1] - (8 * 3600 + 3.4)) < 1e-9
         win.slider.set(9 * 3600)                                    # the slider still chooses the time of day
-        assert win.t == 9 * 3600 and win._live_job is not None
+        assert win.t == 9 * 3600 and win._live_job is not None and win._t_part == 0.0
         clock[0] += 0.7                                             # (the part second carried over)
         win._live_tick()
-        assert win.t == 9 * 3600 + 1
+        assert win.t == 9 * 3600 + 1 and abs(win._t_part - 0.1) < 1e-9
         win._step(1)                                                # stepping too: real time carries on
         assert win.playing and win._live_job is not None
         here = win.t

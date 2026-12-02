@@ -1165,7 +1165,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Through the day: drag the time slider, step from one arrival or departure to the next (<< / '
              '>>, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real time (a second '
              'of the day each second, from the time shown) or 1, 5 or 15 minutes a second. Choosing another '
-             'speed while it plays carries on at that speed.'),
+             'speed while it plays carries on at that speed. Trains on their way glide: they are drawn where '
+             'they are to the part second, about 30 times a second in Real time and 60 at the faster speeds.'),
             ("• Overnight berthing: the units berthed after the day's last trains, each train labelled with "
              "the train it came in on and its next day's working - the headcode, the time it leaves and the "
              "diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the "
