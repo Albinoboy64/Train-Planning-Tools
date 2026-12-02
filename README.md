@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.70** - Track map: trains glide while playing
+* **Track map view - smooth movement**: trains on their way are drawn where they are to the part second, so they glide instead of jumping. In Real time the map now draws about 30 pictures a second while trains are moving on the page (it moved them once a second), and once a second when none are; at the faster speeds it draws a steady 60 a second (it was about 35, each moving trains on by one or two whole seconds).
+
 **3.42.69** - Quicker test runs
 * **For developers**: `packaging/run_tests.py` runs the tests in at most 10 processes (one per logical core on smaller PCs) instead of one per logical core: measured on an 8-core / 16-thread PC, 10 was the fastest (about 1.5 minutes for the whole suite) and 16 was slower, because the window tests queue for the screen drawing Windows shares between them.
 
@@ -238,13 +241,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - smoother Play**: playing moves the day on by the time that has really passed, so a busy page no longer plays slower than the speed chosen, and draws up to 25 pictures a second when the PC keeps up (Victoria: frames typically 12 ms, 9 in 10 within 17 ms). Dragging the time slider draws once for the moves waiting rather than once for each.
 * **Track map view - tidier**: where a book writes two names over each other only the larger is written (a line's or platform's name always is); the Page box names each book shortly ('Kent'), so the page's name and how much of the place it shows are no longer cut off; following a train on to a place no page shows keeps the map where it was instead of blanking it.
 * **For developers**: unused code removed (`pdfmap.page_count`, `mapnames.picked_by_hand`, the Stats Pack engine's `TASKS`).
-
-**3.42.60** - Track map: trains on their right lines at Victoria and beyond; smoother Play
-* **Track map view - Victoria**: Southern trains no longer cross to the Chatham (South Eastern) lines or run across the station: the book's *To Battersea Pier Jn* pointer is the Eastern side's junction, so the Central side's lines (by *To Battersea Park*) are now known to reach the Central side's Battersea Pier Jn too, *London Victoria (C)* is found on the Central side, and a train leaves by the edge its next timing points lead toward. The platform 8 services (2I13, 2B36...) are shown at platform 8 and cross to the Brighton lines.
-* **Track map view - the VPT's line codes and the timing points en route**: a line code naming a route (DBF, the Down Brighton Fast) keeps a train off another route's line of the same name beside it (the Down Chatham Fast); a junction named some way from its lines (Pouparts Jn, Battersea Pier Jn) is put on the line the train is booked on; a lone timing point on a page (Balcombe Tunnel Jn) takes its booked line too. The Attune XML gives no line codes; with a VPT of the same timetable its trains take the VPT's.
-* **Track map view - other wrong routes put right**: Balham Jn's slow lines towards Streatham Common are joined (trains booked on the slow no longer run over the fast lines), Battersea Park's slow lines run off the page towards Victoria, and a train never takes a crossover drawn steep or upright back the way it came (about 670 VPT legs that only joined up by running past and coming back are now counted as turning back by `trackmap_check.py`; they are drawn as before). Ockley, Kingswood, Streatham North Jn, Arundel Jn and others now put each train on the line it is running on.
-* **Track map view - smoother with *Trains between stations***: playing or scrolling through the day at speed is much smoother on a busy page such as Victoria (frames: typically 34 -> 21 ms, 9 in 10 within 229 -> 28 ms, the slowest 2.9 s -> 0.1 s): the trains' ways off the page are worked out once, and names are measured once. Books are read on up to half the PC's cores at once.
-* **For developers**: the fixes list (`map_fixes.csv`) takes an `exit` row naming the place a pointer's lines also lead to.
 
 ## Command line (optional)
 
