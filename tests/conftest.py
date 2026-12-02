@@ -71,6 +71,23 @@ def start_tk(made, self, a, k, tries: int = 5, pause: float = 0.2, display=displ
             pytest.fail(f"A window could not start although there is a display: {exc}", pytrace=False)
 
 
+# seconds: the slowest test takes under 50 s with every worker busy (TPT_STUCK_AFTER: for checking this)
+STUCK_AFTER = float(os.environ.get("TPT_STUCK_AFTER", "300"))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """A test still running after STUCK_AFTER seconds is stuck (a window waiting on itself, say): its stack is
+    printed and its process ends, so the run reports it as failed (pytest -n starts a new worker) instead of
+    waiting for ever. In 3.42.83's first draft a slow redraw held the whole run for an hour."""
+    import faulthandler
+    faulthandler.dump_traceback_later(STUCK_AFTER, exit=True)
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
 _RETRIES_SEEN: list = []                     # every process's retries, as their test reports arrive
 
 
