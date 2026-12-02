@@ -204,6 +204,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.73** - Associations and RSIDs check
+* **New: Timing Tools > Associations - Check associations and RSIDs against the tracker.** Give it the associations tracker (the SX, SO and Sun tabs and the SN RSID Plan) and the new timetable's Attune XML and VPT. It finds every en-route passenger attach and detach in the XML's unit diagrams (the ATTTT / DETTT marks are a cross-check) and lists what to do in TPS: new associations, removed ones, changed ones (through train and portion swapped, attach now detach, a new partner, other days, a date indicator changed by a retiming across midnight), renumbered ones, ones greyed on the tracker but back, and timing-only changes. It checks the RSIDs of those trains against the SN RSID Plan (missing, wrong portion 1 / 2, the two trains differing, first and second digits, the tracker's digits, duplicates, RSIDs left on trains with no attach or detach) and lists the splits whose portion needs more than TPS's one-minute starting dwell. The output is the tracker in its own layout with everything flagged and the lists at the front; it is the base for the next timetable. Also in Live View, and on the command line (`associations --base --xml --vpt`). See *Help > User guide > Timing Tools > Associations and RSIDs*.
+* **Checked on real timetables**: the May 26 tracker against the May 26 XML and VPT, then the Dec 26 timetable against that output.
+
 **3.42.72** - Builds on Python 3.14.10 with Tcl/Tk 9
 * **The app is built with Python 3.14.10** (was 3.14.6), which comes with Tcl/Tk 9.0.4 (was 8.6.15); drag and drop uses tkdnd 2.10.3. Tk 9 reads its own library from inside its DLL instead of loose files, which should end the occasional test window that could not start (TEST-49, about one window a build). The exe was built and its window opened on Tk 9 before release.
 * **Tidier repository**: 13 old working branches, all already in `main`, were deleted on GitHub.
@@ -236,10 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.64** - Track map: siding lengths from the berthing chart
 * **Track map view - siding lengths from the berthing chart**: with no TPR added, a siding's or platform's length now comes from the built-in SNGX berthing chart's capacity (tied to the XML's roads by the berth list in Settings), so trains are drawn to scale in 15 of the 18 sidings the May 27 XML uses (Streatham Hill's Up Sidings: an 8-car set fills an 8-car road short of its points, two-thirds of a 12-car road). The TPR's length still wins; a siding neither gives a length for takes it from its name on the map ('8 CARS', which 3.42.63 read but then lost). A train too long for its road says where the length came from.
-
-**3.42.63** - Track map: smooth stops and starts; trains drawn to a siding's length
-* **Track map view - no jumps**: with *Trains between stations* ticked, a train now runs in to just where its units then stand (at a terminus, the buffer stops) and leaves from where they stood, instead of running to the platform's name and then jumping on to the buffers (Victoria: up to 107 points). Playing draws up to 50 pictures a second when the PC keeps up, so trains move in smaller steps at speed, at no cost to how quickly each picture is drawn.
-* **Track map view - sidings to scale**: a siding whose length is known - from the TPR or from its name on the map ('NO.2 SIDING 8 CARS', 'NO. 3 Shed Road (12 CARS) 340yds') - is drawn to that length however long the book draws it: a 12-car train fills a 12-car siding from its stop end to just short of its points (never fouling them), a 4-car unit a third of it, and a siding drawn too short squeezes its trains to fit. Platforms are drawn as before.
 
 ## Command line (optional)
 
