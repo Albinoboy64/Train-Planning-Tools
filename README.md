@@ -205,6 +205,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.58** - Track map: each page once, the last strays gone, Welwyn's sidings found
+* **Track map view - each page once**: the books repeat many pages (the East Midlands and LNE books draw most pages a second time with their track circuits numbered, the Kent and Sussex books share 16 pages, Sussex and Wessex 5): the Page box now lists one copy of each - the one showing most of the place, else the one whose lines read best joined and least cluttered. Trim maps... drops the same copies.
+* **Track map view - the last strays**: bridge marks, level and footpath crossings and other railways passing overhead (Wessex), the brackets at a page's side the lines leave at, Norwood's carriage washer, and the arrows from RRV boxes with three lines of text are no longer drawn as track.
+* **Track map view - Welwyn Garden City**: the carriage sidings' road S1 is road 2901, the first of the nine Welwyn EMU Sidings (Week 37: 372 of 381 roads found). Kept maps are read again.
+
 **3.42.57** - Track map: cleaner maps and more trains on the drawn track
 * **Track map view - only track drawn**: things drawn in a track's colour that are not track are no longer drawn or used for routes: control-area boundaries, fences and shed outlines turning square (Sussex 91, Wessex 7, Kent 6 & 27...), the strip books' mileage rules, the circles round connector letters, bridge marks and viaduct sides across the lines, signal lamps, boxes of notes and phone numbers drawn as platforms, the arrows from RRV boxes to their lines, and the roads, rivers and coasts of the LNE book's map of its pages.
 * **Track map view - platforms on the strip books**: the LNE and East Midlands books' red platform blocks are drawn as platforms.
@@ -245,12 +250,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.49** - Faster checks and releases
 * **For developers - quicker test runs, with no windows on the screen**: `python packaging/run_tests.py` runs the tests spread over the PC's cores and, on Windows, on a private desktop of their own, so the windows the tests open never appear or take the keyboard while you work (`--visible` shows them, `--serial` runs one at a time). The whole suite takes about 1.5 minutes instead of 6. Two track map window tests that counted on an idle PC now wait for what they check.
 * **For developers - quicker releases**: when a branch build has already checked, built and smoke-tested a commit and `main` is moved on to that same commit, `main`'s run publishes that exe (after checking it against the build's checksums) instead of checking and building it all again. The test jobs run in parallel and package downloads are cached (still checked against their pinned hashes). A release came out about 21 minutes after a push; the second half of that is now about a minute.
-
-**3.42.48** - Track map: trains run on and off the page; running lines from a VPT
-* **Track map view - trains run to and from the page's edges**: with *Trains between stations* ticked, a train whose next stop is on another page is now drawn running from its platform along its line to the edge it leaves by (the page's *To Battersea Park, See 2*, or in the strip books the side its next page lies beyond), for up to two and a half minutes; one arriving runs in from the edge it comes by, and one passing over the page is drawn crossing it. Victoria's page went from one train moving all day to up to five at once.
-* **Track map view - Running lines (VPT)...** (beside *Other operators' files*): choose a VPT of the same timetable as the XML (a GTR VPT) and the XML's trains take its timing points, platforms and line codes, so they keep to the lines they are booked on. Checked with the May 27 XML: all 2,421 trains matched; at Clapham Junction trains on a line other than booked fell from 1,134 to 185 of 2,481 positions, at Three Bridges from 59 to 1.
-* **Track map view - more of the track joined**: junctions are placed by their own labels (on the line a train is booked on), platform boxes drawn with an arrowhead after them are no longer taken for lines, lines broken where others cross them or through a tunnel are run across, and the EM book's black dash-dot lines are read as running lines. Train legs following the drawn track: 8,510 -> 9,591.
-* **Track map view - places found**: Bedford North Sidings (the EMU Stabling Siding, on the next page), St Albans Centre Sidings, Lewisham platform 4, and Three Bridges Tilgate Sidings' badge on its own sidings. With all seven real books kept: 214 of 225 roads used by the May 27 SNGX XML found, 354 of 381 for Week 37. Kept maps are offered for reading again (or use *Regenerate maps...*).
 
 ## Command line (optional)
 
