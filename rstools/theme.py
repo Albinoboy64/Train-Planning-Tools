@@ -37,7 +37,8 @@ PALETTES = {
               "control": "#FDFDFD", "control_edge": "#CFCFCF", "control_hover": "#F4F4F4",
               "control_press": "#EBEBEB", "field_hover": "#FAFAFA", "input_line": "#8A8A8A",
               "accent_hover": "#1A75C2", "accent_press": "#3C86C6", "thumb": "#A0A0A0", "thumb_hot": "#6E6E6E",
-              "card": "#FBFBFB", "card_edge": "#E2E2E2", "row_alt": "#F7F7F7", "row_hover": "#EDEDED"},
+              "card": "#FBFBFB", "card_edge": "#E2E2E2", "row_alt": "#F7F7F7", "row_hover": "#EDEDED",
+              "hint": "#5A5A5A"},           # the grey hint in an empty box (widgets.Placeholder, the log)
     "dark": {"bg": "#202020", "panel": "#2B2B2B", "fg": "#F0F0F0", "muted": "#ABABAB", "field": "#1A1A1A",
              "border": "#4A4A4A", "accent": "#4CC2FF", "accent_fg": "#000000", "hover": "#3A3A3A",
              "select": "#1F4E79", "disabled": "#6E6E6E", "warn": "#FFB454", "error": "#FF7B72",
@@ -47,7 +48,8 @@ PALETTES = {
              "control": "#2D2D2D", "control_edge": "#404040", "control_hover": "#363636",
              "control_press": "#272727", "field_hover": "#212121", "input_line": "#9A9A9A",
              "accent_hover": "#47B1E8", "accent_press": "#42A1D2", "thumb": "#8A8A8A", "thumb_hot": "#C5C5C5",
-             "card": "#2B2B2B", "card_edge": "#3A3A3A", "row_alt": "#212121", "row_hover": "#2E2E2E"},
+             "card": "#2B2B2B", "card_edge": "#3A3A3A", "row_alt": "#212121", "row_hover": "#2E2E2E",
+             "hint": "#ABABAB"},
     # Windows 'High Contrast Black' colours: white on black, yellow links and focus, cyan selection
     "contrast": {"bg": "#000000", "panel": "#000000", "fg": "#FFFFFF", "muted": "#FFFFFF", "field": "#000000",
                  "border": "#FFFFFF", "accent": "#FFFF00", "accent_fg": "#000000", "hover": "#1A1A1A",
@@ -58,7 +60,8 @@ PALETTES = {
                  "control": "#000000", "control_edge": "#FFFFFF", "control_hover": "#1A1A1A",
                  "control_press": "#1AEBFF", "field_hover": "#000000", "input_line": "#FFFFFF",
                  "accent_hover": "#FFFF00", "accent_press": "#1AEBFF", "thumb": "#FFFFFF", "thumb_hot": "#FFFF00",
-                 "card": "#000000", "card_edge": "#FFFFFF", "row_alt": "#000000", "row_hover": "#1A1A1A"},
+                 "card": "#000000", "card_edge": "#FFFFFF", "row_alt": "#000000", "row_hover": "#1A1A1A",
+                 "hint": "#C0C0C0"},        # silver and in italics: set apart from typed (white) text
 }
 _UI_FAMILIES = ("Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Noto Sans", "DejaVu Sans")
 _MONO_FAMILIES = ("Cascadia Mono", "Consolas", "Menlo", "Noto Sans Mono", "DejaVu Sans Mono")
@@ -101,13 +104,17 @@ def setup_fonts(root: tk.Tk, size: str = "normal"):
     named: Dict[str, Tuple[int, Literal["normal", "bold"], bool]] = {
         "AppBold": (BASE_PT, "bold", False), "AppHead": (14, "bold", False), "AppTitle": (15, "bold", False),
         "AppRun": (11, "bold", False), "AppLink": (BASE_PT, "bold", True), "AppSmall": (BASE_PT, "normal", False),
-        "AppNotice": (10, "bold", False), "AppNoticeSmall": (8, "normal", False)}
+        "AppNotice": (10, "bold", False), "AppNoticeSmall": (8, "normal", False),
+        "AppLarge": (12, "normal", False), "AppHint": (BASE_PT, "normal", False)}
     for name, (size_pt, weight, underline) in named.items():
+        slant = "italic" if name == "AppHint" else "roman"
         if name in font.names(root):
-            font.nametofont(name, root).configure(family=FONT, size=pt(size_pt), weight=weight, underline=underline)
+            font.nametofont(name, root).configure(family=FONT, size=pt(size_pt), weight=weight, underline=underline,
+                                                  slant=slant)
         else:                       # kept on the window: Tk deletes a named font when its Python object goes
             root.__dict__.setdefault("_app_fonts", []).append(
-                font.Font(root, name=name, family=FONT, size=pt(size_pt), weight=weight, underline=underline))
+                font.Font(root, name=name, family=FONT, size=pt(size_pt), weight=weight, underline=underline,
+                          slant=slant))
     return scale
 
 
@@ -530,12 +537,12 @@ def accent_for(colour: str, p: dict) -> Dict[str, str]:
             "accent_press": _mix(acc, p["bg"], 0.2)}
 
 
-def title_bar(root: tk.Tk, dark: bool):
+def title_bar(root: tk.Misc, dark: bool):
     """Windows: a dark or light title bar to match the theme."""
     _dark_title_bar(root, dark)
 
 
-def _dark_title_bar(root: tk.Tk, dark: bool):
+def _dark_title_bar(root: tk.Misc, dark: bool):
     if not sys.platform.startswith("win"):
         return
     try:
@@ -567,6 +574,8 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     p.setdefault("select_fg", p["fg"])
     if mode == "system" and name != "contrast" and (own := windows_accent()):
         p.update(accent_for(own, p))            # following Windows: its accent colour too
+    # the bar beside the chosen Settings page: the accent, but black on high contrast's cyan selection
+    p["nav_mark"] = p["select_fg"] if name == "contrast" else p["accent"]
     CURRENT.clear()
     CURRENT.update(p)
     hc = name == "contrast"
@@ -682,9 +691,23 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     if recolour:
         _recolour(root, p)
         _dark_title_bar(root, name != "light")
+    _title_bars_follow(root)
     if hasattr(root, "_focus_shown"):
         focus_cues(root, root._focus_shown)
     return p
+
+
+def _title_bars_follow(root: tk.Tk):
+    """Every other window (Settings, the user guide, the track map...) gets the theme's title bar when it is shown;
+    the windows already open are changed with the theme in _recolour."""
+    if root.__dict__.get("_title_bars_bound"):
+        return
+    root.__dict__["_title_bars_bound"] = True
+
+    def shown(event):
+        if isinstance(event.widget, tk.Toplevel) and CURRENT:
+            _dark_title_bar(event.widget, CURRENT.get("name") != "light")
+    root.bind_class("Toplevel", "<Map>", shown, add="+")
 
 
 def recolour(root: tk.Tk, p: dict):
@@ -1201,14 +1224,15 @@ def _behind(name: str, p: dict) -> str:
 
 def style_text(widget: tk.Text, p: dict):
     widget.configure(background=p["field"], foreground=p["fg"], insertbackground=p["fg"],
-                     selectbackground=p["select"], selectforeground=p["select_fg"],
+                     selectbackground=p["select"], selectforeground=p.get("select_fg", p["fg"]),
                      highlightthickness=2 if p.get("name") == "contrast" else 1,
                      highlightbackground=p.get("card_edge", p["border"]), highlightcolor=p["accent"], relief="flat",
                      borderwidth=0)                 # a log or notes box: the soft edge of a card
     widget.tag_configure("warn", foreground=p["warn"])
     widget.tag_configure("error", foreground=p["error"])
     widget.tag_configure("ok", foreground=p["ok"])
-    widget.tag_configure("hint", foreground=p["muted"])
+    widget.tag_configure("hint", foreground=p.get("hint", p["muted"]),
+                         font="AppHint" if p.get("name") == "contrast" else "")
 
 
 def table_colours(tree, p: dict) -> None:
@@ -1226,12 +1250,15 @@ def apply_menu(menu, p: dict):
 def _recolour(widget, p: dict):
     if isinstance(widget, tk.Text):
         style_text(widget, p)
+        if callable(after := getattr(widget, "_after_theme", None)):    # a box's own tags (the track map's Trains)
+            after(p)
     elif getattr(widget, "_table_look", False):      # a table's shaded rows (its own row colours are its own)
         table_colours(widget, p)
     elif isinstance(widget, tk.Canvas):
         widget.configure(background=p["bg"])
     elif isinstance(widget, tk.Toplevel):          # dialogs and windows opened before the theme changed
         widget.configure(background=p["bg"])
+        _dark_title_bar(widget, p.get("name") != "light")
     elif isinstance(widget, tk.Listbox):            # e.g. the Settings page list
         widget.configure(background=p.get("field", p["panel"]), foreground=p["fg"], selectbackground=p["select"],
                          selectforeground=p.get("select_fg", p["fg"]), highlightbackground=p["bg"],

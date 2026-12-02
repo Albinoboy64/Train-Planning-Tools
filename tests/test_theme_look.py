@@ -110,6 +110,23 @@ def test_the_title_bar_call_is_harmless_where_windows_ignores_it(tk_root, monkey
     theme.title_bar(tk_root, False)
 
 
+def test_other_windows_get_the_themes_title_bar(tk_root, monkeypatch):
+    """Settings, the guide and the other windows get a dark title bar in dark and high contrast, when shown and
+    when the theme changes while they are open."""
+    import tkinter as tk
+    calls = []
+    monkeypatch.setattr(theme, "_dark_title_bar", lambda w, dark: calls.append((w, dark)))
+    theme.apply(tk_root, "dark")
+    win = tk.Toplevel(tk_root)
+    try:
+        win.update()
+        assert (win, True) in calls
+        theme.apply(tk_root, "light")
+        assert (win, False) in calls
+    finally:
+        win.destroy()
+
+
 @pytest.mark.parametrize("mode", ["light", "dark", "contrast"])
 def test_prewarm_draws_the_controls(mode):
     p = dict(theme.PALETTES[mode], name=mode)
@@ -275,3 +292,19 @@ def test_the_track_maps_upkeep_is_one_menu_greyed_while_its_work_runs():
     assert e.instate(["disabled"]) and not e.instate(["!disabled"]) and e.menu_state() == "disabled"
     e.state(["!disabled"])
     assert e.menu_state() == "normal"
+
+
+def test_high_contrast_hints_are_set_apart_from_typed_text(tk_root):
+    """In high contrast an empty box's hint (Drop a file here, Downloads) is silver italics, not white like typed
+    text; the other themes keep their grey."""
+    from tkinter import font, ttk
+    from rstools.widgets import Placeholder
+    theme.setup_fonts(tk_root)
+    box = ttk.Entry(tk_root)
+    hint = Placeholder(box, "Drop a file here")
+    for mode in ("light", "dark", "contrast"):
+        theme.apply(tk_root, mode)
+        hint._update()
+        assert hint.label.cget("foreground").upper() == theme.PALETTES[mode]["hint"]
+        assert hint.label.cget("foreground").upper() != theme.PALETTES[mode]["fg"]
+    assert font.nametofont(hint.label.cget("font"), tk_root).actual("slant") == "italic"
