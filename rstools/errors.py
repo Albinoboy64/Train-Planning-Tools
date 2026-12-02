@@ -17,6 +17,8 @@ def user_errors() -> Tuple[type, ...]:
     from cwn_compare.loader import LoadError
     from cwn_compare.other_trains import OtherTrainsError
     from cwn_compare.reorder import ReorderError
+    from rstools.associations.find import AssociationsError
+    from rstools.associations.tracker import TrackerError
     from rstools.others import OthersError
     from rstools.timetable.cif import CifError
     from rstools.updater import UpdateError
@@ -33,4 +35,5 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.timetable.trainlist import TrainListError
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
             PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
-            ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError)
+            ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
+            TrackerError)

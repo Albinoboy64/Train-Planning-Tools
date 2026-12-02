@@ -78,6 +78,8 @@ def test_statspack_unit_reports_may_compare_with_a_trent_print_alone(monkeypatch
     (["--original", "a.xlsx", "--updated", "b.xlsx", "--acw"], "unrecognized arguments: --acw"),    # in full
     (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--capacity-gr", "1A"], "unrecognized arguments"),
     (["workings-berthing", "--workings", "w.xlsx", "--xml"], "expected at least one argument"),
+    (["associations", "--base", "t.xlsx", "--xml", "p.xml"], "the following arguments are required: --vpt"),
+    (["associations", "--base", "missing.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"], "could not be found"),
     (["nonsense"], "unknown command"),
 ])
 def test_option_mistakes_are_usage_errors(argv, says, no_reads):
@@ -120,6 +122,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["berthing", "--xml", "a.xml"],
     ["workings-berthing", "--workings", "w.xlsx"],
     ["other-trains", "--file", "f.xlsx", "--others", "o.cif"],
+    ["associations", "--base", "t.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"],
 ])
 def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
     from rstools.fsutil import NETWORK_REFUSED
@@ -130,7 +133,7 @@ def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
 def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
     assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "statspack", "timetable", "section4",
-                                              "berthing", "workings-berthing", "other-trains"}
+                                              "berthing", "workings-berthing", "other-trains", "associations"}
 
 
 # --------------------------------------------------------------------------- #
@@ -186,12 +189,13 @@ def test_a_locked_file_is_a_file_problem_not_unexpected(monkeypatch, log, tmp_pa
 # --------------------------------------------------------------------------- #
 ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstools.timetable.engine",
            "rstools.stationbook", "rstools.berthing.engine", "cwn_compare.reorder", "cwn_compare.workings_berthing",
-           "cwn_compare.other_trains", "tkinter")
+           "cwn_compare.other_trains", "rstools.associations.engine", "tkinter")
 
 
 @pytest.mark.parametrize("argv", [["--help"], ["statspack", "--help"], ["timetable", "--help"],
                                   ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
+                                  ["associations", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"

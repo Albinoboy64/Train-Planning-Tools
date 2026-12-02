@@ -376,6 +376,8 @@ jobs:
           Smoke @('other-trains','--file','smoke\wk_a.xlsx','--others','smoke\se.cif','--out','smoke','--name','wk_others') 'smoke\wk_others.xlsx' 'add other operators trains to platform workings'
           Smoke @('workings-berthing','--workings','smoke\wk_a.xlsx','--others','smoke\se.cif','--out','smoke','--name','wk_berth_others') 'smoke\wk_berth_others.xlsx' 'add berthing arrangements with other operators'
           Smoke @('berthing','--xml','smoke\berth.xml','--others','smoke\se.cif','--out','smoke','--name','berth_others') 'smoke\berth_others.xlsx' 'make a berthing chart with other operators'
+          python -c "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')"
+          Smoke @('associations','--base','smoke\assoc_base.xlsx','--xml','smoke\assoc.xml','--vpt','smoke\assoc.vpt','--out','smoke','--name','assoc') 'smoke\assoc.xlsx' 'check associations and RSIDs against a tracker'
           # more modes (3.38.6): plan comparison, merged variants, blank chart from an XML, built-in Section 4
           # rules, PDF / Word outputs, and several station books at once (the helper processes of the frozen exe)
           Smoke @('statspack','--xml','smoke\sp.xml','--trent','smoke\sp.docx','--old-xml','smoke\sp.xml','--old-trent','smoke\sp.docx','--days','MO,TO','--out','smoke','--name','sp_cmp') 'smoke\sp_cmp.xlsx' 'compare two plans'

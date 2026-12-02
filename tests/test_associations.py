@@ -286,3 +286,37 @@ def test_small_hours_trains_are_filed_under_the_night_before():
     assert service_days(frozenset({6}), True) == {6: 6} and service_days(frozenset({5}), False) == {5: 5}
     assert days_text("SX", frozenset(range(5))) == "SX" and days_text("SO", frozenset({6})) == "SUN"
     assert days_text("SX", frozenset({0})) == "MO"
+
+
+def make_smoke(folder):
+    """The exe smoke test's files (build_windows.bat, the workflow): plan.xml, plan.vpt and tracker.xlsx."""
+    import os
+    os.makedirs(folder, exist_ok=True)
+    world(os.path.join(folder, "assoc.xml"))
+    write_vpt(os.path.join(folder, "assoc.vpt"))
+    write_tracker(os.path.join(folder, "assoc_base.xlsx"), WORLD_ROWS[2:])
+
+
+def test_the_command_line_saves_the_next_tracker(tmp_path, capsys):
+    import TrainPlanningTools as cli
+    make_smoke(str(tmp_path))
+    cli.main(["associations", "--base", str(tmp_path / "assoc_base.xlsx"), "--xml", str(tmp_path / "assoc.xml"),
+              "--vpt", str(tmp_path / "assoc.vpt"), "--out", str(tmp_path), "--name", "next"])
+    out = capsys.readouterr().out
+    assert (tmp_path / "next.xlsx").is_file() and "1 new, 0 removed" in out
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["associations", "--base", str(tmp_path / "assoc.xml"), "--xml", str(tmp_path / "assoc.xml"),
+                  "--vpt", str(tmp_path / "assoc.vpt")])
+    assert caught.value.code == 2 and "--base takes .xlsx or .xlsm files" in capsys.readouterr().err
+
+
+def test_a_vpt_from_another_timetable_is_refused(tmp_path):
+    from rstools.associations import engine
+    from rstools.associations.find import AssociationsError
+    base, x, v = files(tmp_path)
+    with open(v, encoding="latin-1", newline="") as fh:
+        text = fh.read().replace("20260517,20261212,", "20270516,20271211,", 1)
+    with open(v, "w", encoding="latin-1", newline="") as fh:
+        fh.write(text)
+    with pytest.raises(AssociationsError, match="different timetables"):
+        engine.run(base, x, v, str(tmp_path))

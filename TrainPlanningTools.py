@@ -38,6 +38,7 @@ Command-line use:
     TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
     TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
+    TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
     TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe)
 The README's "Command line" section lists every option.
 """
@@ -864,6 +865,33 @@ def workings_berthing_cli(argv):
     print(res.summary)                          # add_berthing has logged where it saved
 
 
+def associations_cli(argv):
+    ap = _parser(prog="TrainPlanningTools associations",
+                 description="Check a timetable's en-route passenger attaches and detaches against the associations "
+                             "tracker: what is new, removed or changed in TPS, the RSIDs of those trains, and the "
+                             "dwells their splits need. Saves the next tracker, with every issue flagged on it")
+    ap.add_argument("--base", required=True, help="the associations tracker to compare with (.xlsx: the SX, SO and "
+                                                  "Sun tabs and the SN RSID Plan, or the last run's output)")
+    ap.add_argument("--xml", required=True, help="the new timetable's Attune XML, with its unit diagrams")
+    ap.add_argument("--vpt", required=True, help="the same plan's Attune VPT export (the RSIDs)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for flag, path, ends in (("--base", a.base, (".xlsx", ".xlsm")), ("--xml", a.xml, (".xml",)),
+                             ("--vpt", a.vpt, (".vpt",))):
+        if not os.path.isfile(path):
+            ap.error(f"{flag}: this file could not be found: {path}")
+        if not path.lower().endswith(ends):
+            ap.error(f"{flag} takes {' or '.join(ends)} files, not {os.path.basename(path)}")
+    from rstools.associations.engine import run
+    from rstools.associations.find import AssociationsError
+    try:
+        res = run(a.base, a.xml, a.vpt, a.out, a.name, log=print)
+    except AssociationsError as exc:
+        _fail(exc)
+    print(res.summary)
+
+
 def other_trains_cli(argv):
     ap = _parser(prog="TrainPlanningTools other-trains",
                                  description="Save a copy of a CWN or platform workings with other operators' trains "
@@ -935,7 +963,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-            "other-trains", "selftest")
+            "other-trains", "associations", "selftest")
 
 
 def close_splash():
@@ -954,7 +982,7 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
-               "selftest": selftest_cli}
+               "associations": associations_cli, "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")
