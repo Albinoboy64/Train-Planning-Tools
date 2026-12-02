@@ -204,6 +204,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.67** - Your own track map corrections; the licence notices beside the exe
+* **Track map view - your own corrections**: a `map_fixes.csv` in the app's data folder adds your own corrections to the track diagram books (a line drawn short, a join the drawing leaves out, a stray line to remove) to the built-in list, and they are used as soon as the file is saved, without waiting for a release. The columns are described in the user guide.
+* **Release zip**: the third-party licence notices (as shown in *Help > About*) are now also a file, `THIRD_PARTY_NOTICES.txt`, beside the exe.
+
 **3.42.66** - One folder for the app and everything it keeps
 * **Imported files**: every file dropped on the app or chosen with a Browse button is also copied, in the background, into *Imported files* in the app's data folder. The app reads the original while it is there and the copy once it has been moved or deleted, so remembered files and track maps (which are read again from their PDF after an update) keep working. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. Delete the folder, or anything in it, whenever you like.
 * **Release zip**: `TrainPlanningTools-portable.zip` now holds one folder, *Train Planning Tools*, with the exe in it, so the app and everything it keeps (its `TrainPlanningTools-data` folder) are in one place. The exe is still on the release page on its own, and *Help > Check for updates* works as before.
@@ -245,12 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - each page once**: the books repeat many pages (the East Midlands and LNE books draw most pages a second time with their track circuits numbered, the Kent and Sussex books share 16 pages, Sussex and Wessex 5): the Page box now lists one copy of each - the one showing most of the place, else the one whose lines read best joined and least cluttered. Trim maps... drops the same copies.
 * **Track map view - the last strays**: bridge marks, level and footpath crossings and other railways passing overhead (Wessex), the brackets at a page's side the lines leave at, Norwood's carriage washer, and the arrows from RRV boxes with three lines of text are no longer drawn as track.
 * **Track map view - Welwyn Garden City**: the carriage sidings' road S1 is road 2901, the first of the nine Welwyn EMU Sidings (Week 37: 372 of 381 roads found). Kept maps are read again.
-
-**3.42.57** - Track map: cleaner maps and more trains on the drawn track
-* **Track map view - only track drawn**: things drawn in a track's colour that are not track are no longer drawn or used for routes: control-area boundaries, fences and shed outlines turning square (Sussex 91, Wessex 7, Kent 6 & 27...), the strip books' mileage rules, the circles round connector letters, bridge marks and viaduct sides across the lines, signal lamps, boxes of notes and phone numbers drawn as platforms, the arrows from RRV boxes to their lines, and the roads, rivers and coasts of the LNE book's map of its pages.
-* **Track map view - platforms on the strip books**: the LNE and East Midlands books' red platform blocks are drawn as platforms.
-* **Track map view - more trains on the drawn track**: the LNE book's lines drawn as red dash-dot lines under their track circuits are read whole (Harringay, Hadley Wood); a strip book's junction is put on the line a train runs on (West Hampstead South Jn, Langley Jn); strips with different numbers of lines are joined where the named lines show how (West Hampstead, Langley); Willesden's connector B is joined (Mitre Bridge Jn - Willesden No7); two tiny workstation names at a control boundary are no longer taken for the stations (Peterborough and Huntingdon on LNE 40). With the Week 37 XML's trains on the LNE, East Midlands and Anglia books, legs with no way along the drawn track fell from 648 to 253 and legs turning back from 733 to 101; the VPT's from 95 to 57. Peterborough's Nene sidings are found on its own page. Kept maps are read again.
-* **Track map view - the books' own faults**: a list of corrections to the drawings themselves (`rstools/trackmap/map_fixes.csv`: each says which book page and what was wrong) - the first joins Peckham Rye's South London lines across the break line they stop at.
 
 ## Command line (optional)
 
