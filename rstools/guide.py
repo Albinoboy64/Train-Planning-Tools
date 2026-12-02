@@ -1252,7 +1252,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "signalling panel's name repeated round the page). Signal and points numbers, trap points, buffer"
              ' stops and level crossings are shown only beside a platform or road a train is standing on, so '
              'you can see what protects it. Mileages and yardages, phone numbers, page references, grid '
-             "references and the publisher's notes are left out (All map text shows them)."),
+             "references and the publisher's notes are left out (All map text shows them). Zoomed well out, "
+             "the smaller names (platforms, lines, notes) are left out until you zoom in, so the stations' "
+             'names stay readable. Lines the book draws dashed or dotted are drawn dashed, and the trains\' '
+             'bars are drawn smoothly once the map is still (while playing or dragging, plainly).'),
             ('Each drawn track is one platform or road: two sidings, or two platforms along the same stretch, '
              'never share one (platforms claim their track first, then the label nearest its track; a siding '
              "is never put on a platform's track). Two platforms along one track with no platform drawn "
