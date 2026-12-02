@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 29                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 30                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -71,7 +71,8 @@ FORMAT = 29                          # how kept maps are read: older ones are re
                                      # the page's side and small closed line symbols left out;
                                      # 27: green lines passing over the lines left out;
                                      # 28: each map notes its family's FAMILY_FORMAT;
-                                     # 29: a page drawn twice in its book read once)
+                                     # 29: a page drawn twice in its book read once;
+                                     # 30: tracks drawn dashed noted so)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -101,6 +102,7 @@ class TrackMapError(Exception):
 class Track:
     kind: str
     pts: List[Point]                 # page points, origin top left
+    dashed: bool = False             # drawn dashed or dotted in the book (a dotted siding, a line in a tunnel...)
 
     @property
     def length(self) -> float:
@@ -581,6 +583,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
             if not kind and stroke and 0.3 <= lw.value < 1.8:
                 kind = hue_kind(stroke)        # a shade of track colour not in KINDS: used on pages drawn in thin
                 hued = kind is not None        # lines only (the strip books' thin lines edge their thick tracks)
+            dashed = bool(stroke) and not fill and R.FPDFPageObj_GetDashCount(raw) > 0     # (drawn so: Track.dashed)
             red_dd = (hued and kind == "points" and lw.value >= 0.8 and ok("red_dash_dot")
                       and R.FPDFPageObj_GetDashCount(raw) >= 4)
             if red_dd:                         # a thin red dash-dot line: a line of track, not an edge (the LNE
@@ -717,7 +720,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                     continue                       # the same track drawn twice (its outline and its band)
                 if hued and kind == "platform" and thin_book and thin < 20 and min(w, h) > FRAME:
                     continue                       # a purple frame round a strip of the page (Kent 52), not a platform
-                (shaded if hued else tracks).append({"kind": kind, "pts": pts})
+                (shaded if hued else tracks).append({"kind": kind, "pts": pts, **({DASHED: 1} if dashed else {})})
         # Pages drawn in thin lines of KINDS' colours (the Sussex and Kent books): other shades of track colour are
         # track, and thick black lines are running lines (short ones crossovers or mileage posts: tidy_tracks keeps
         # only those joining the track). In the strip-diagram books, long thick black lines frame the strips.
@@ -753,16 +756,16 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if any(all(_gap_to(q, d) < 6.5 for q in (pts[0], mid, pts[-1])) for d in kept):
                     continue                   # the other rail of the same siding
                 kept.append(pts)
-                tracks.append({"kind": "siding", "pts": pts})
+                tracks.append({"kind": "siding", "pts": pts, DASHED: 1})
                 rules["dotted_sidings"] += 1
             for pts in bars:                   # (a dotted siding of black dots: unless the centre of a drawn line)
                 mid = pts[len(pts) // 2]
                 if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
-                    tracks.append({"kind": "siding", "pts": pts})
+                    tracks.append({"kind": "siding", "pts": pts, DASHED: 1})
             for pts in fine_dots:              # (drawn as one line each: no other rail)
                 mid = pts[len(pts) // 2]
                 if not any(_gap_to(pts[0], d) < 2.5 and _gap_to(mid, d) < 2.5 for d in drawn):
-                    tracks.append({"kind": "siding", "pts": pts})
+                    tracks.append({"kind": "siding", "pts": pts, DASHED: 1})
         if ok("bars_as_lines") and not any(t["kind"] == "running" and _length(t["pts"]) >= 60 for t in tracks):
             # a page whose lines were not found: the bars drawn over them are the nearest there is to its lines
             tracks.extend({"kind": "running", "pts": pts} for pts in pale + yellow)
@@ -1902,6 +1905,7 @@ def _read_all(pdf_path: str) -> List[dict]:
 
 
 THIN, SHADED = "thin_style", "shaded_left_out"
+DASHED = "dash"                     # (kept with a track drawn dashed or dotted: Track.dashed)
 # How each drawing family's books are read: a change to the reading of one family's books only (a rule in its
 # FAMILY_RULES) adds one to its number, so only those books are read again; a change to every book's adds to FORMAT.
 FAMILY_FORMAT: Dict[str, int] = {"track bands": 1, "line bands": 1, "thin lines": 1, "strip": 1}
@@ -2501,7 +2505,7 @@ _PANEL_ABOVE = re.compile(r"^\s*(?:t?b?roc|asc|iecc|scc)\s*$", re.I)      # a co
 
 def page_from_dict(p: dict) -> MapPage:
     return MapPage(int(p["index"]), float(p["width"]), float(p["height"]), str(p.get("title", "")),
-                   tidy_tracks([Track(str(t["kind"]), [(float(x), float(y)) for x, y in t["pts"]])
+                   tidy_tracks([Track(str(t["kind"]), [(float(x), float(y)) for x, y in t["pts"]], bool(t.get(DASHED)))
                                 for t in p.get("tracks", [])]),
                    [Label(str(lb["text"]), float(lb["x"]), float(lb["y"]), float(lb.get("size", 0)))
                     for lb in p.get("labels", [])],

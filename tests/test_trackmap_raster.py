@@ -121,3 +121,30 @@ def test_small_names_are_left_out_when_zoomed_well_out_and_large_ones_never():
     from rstools.trackmap.pdfmap import legible
     assert legible(4.4, 1.9) and not legible(4.4, 0.8)
     assert legible(9.0, 0.3) and legible(0.0, 0.3)
+
+
+def test_a_track_drawn_dashed_in_the_book_is_drawn_dashed(tmp_path):
+    """The East Midlands book's slow lines and the strip books' sidings are drawn dashed or dotted: the reader notes
+    it with the track (Track.dashed) and the map draws it dashed, along its bends."""
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+    from rstools.trackmap.pdfmap import page_from_dict, read_page_layout
+    assert raster.dashes([(0.0, 0.0), (20.0, 0.0), (20.0, 10.0)], 7.0, 4.0) == [
+        [(0.0, 0.0), (7.0, 0.0)], [(11.0, 0.0), (18.0, 0.0)], [(20.0, 2.0), (20.0, 9.0)]]
+    path = str(tmp_path / "dashed.pdf")
+    c = canvas.Canvas(path, pagesize=(842, 595))
+    c.setStrokeColor(Color(109 / 255, 110 / 255, 112 / 255))
+    c.setLineWidth(1.0)
+    for y in range(40, 480, 20):
+        c.line(40, y, 800, y)
+    c.setDash(6, 3)
+    c.line(40, 500, 800, 500)                                   # a line drawn dashed
+    c.showPage()
+    c.save()
+    page = page_from_dict(read_page_layout(path, 0))
+    assert [t.dashed for t in page.tracks if abs(t.pts[0][1] - 95) < 1] == [True]
+    assert not any(t.dashed for t in page.tracks if abs(t.pts[0][1] - 115) < 1)
+    lines = raster.strokes([t for t in page.tracks if abs(t.pts[0][1] - 95) < 1])
+    _w, _h, px = _pixels(raster.render(lines, 1.0, 0, 85, 200, 20, COLOURS))
+    row = [px[10 * 200 + x] for x in range(40, 200)]
+    assert any(p == (255, 255, 255) for p in row) and any(p != (255, 255, 255) for p in row)   # gaps and dashes

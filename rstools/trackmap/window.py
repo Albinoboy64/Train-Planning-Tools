@@ -1117,7 +1117,8 @@ class TrackMapWindow(tk.Toplevel):
                 line = [v for p in s.pts for v in self._xy(p)]
                 c.create_line(*line, fill=raster.PLATFORM_EDGE if s.kind == "platform" else
                               COLOURS.get(s.kind, "#777777"), width=raster.line_width(s.kind, self.k),
-                              capstyle="butt" if s.kind == "platform" else "round", tags=("track",))
+                              capstyle="butt" if s.kind == "platform" else "round", tags=("track",),
+                              dash=raster.DASH if s.dashed and s.kind != "platform" else "")
         c.tag_lower("track")
 
     def _map_font(self, size: float) -> tkfont.Font:
