@@ -75,7 +75,7 @@ class MenuBar(ttk.Frame):
 class ShellMixin(AppBase):
     def _needed_size(self):
         """The window size that shows a whole tab without scrolling (after the layout is up to date)."""
-        bodies = [self.outer, self.stats_tab, self.tt_tab]
+        bodies = [self.outer] + [t for n, t in self._made.items() if n != "live"]     # those built so far
         width = max(b.winfo_reqwidth() for b in bodies) + 40
         chrome = self.winfo_reqheight() - self.notebook.winfo_reqheight() + 40     # header, tabs, status bar
         height = max(b.winfo_reqheight() for b in bodies) + chrome
@@ -258,12 +258,15 @@ class ShellMixin(AppBase):
         if save:
             self.save_app_settings()
 
-    def _size_columns(self, scale: float):
-        """Two-column tabs keep room for their text at the chosen text size."""
-        for frame, widths in ((self.outer, (510, 475)), (self.stats_tab, (510, 475)), (self.tt_tab, (510, 475))):
-            for col, width in enumerate(widths):
-                frame.columnconfigure(col, minsize=round(width * scale))
-        stack: List[tk.Misc] = [self]
+    def _size_columns(self, scale: float, part=None):
+        """Two-column tabs keep room for their text at the chosen text size. part: only that part of the window
+        (a tab built after start-up)."""
+        frames = [self.outer] + [t for n, t in self._made.items() if n != "live"]
+        for frame in frames:
+            if part is None or str(frame).startswith(str(part) + "."):
+                for col, width in enumerate((510, 475)):
+                    frame.columnconfigure(col, minsize=round(width * scale))
+        stack: List[tk.Misc] = [part or self]
         while stack:                                         # wrapped text keeps the same number of words a line
             w = stack.pop()
             stack.extend(w.winfo_children())
@@ -442,7 +445,7 @@ class ShellMixin(AppBase):
 
     def set_busy(self, busy: bool):
         """Busy cursor while either tab is working; each tab's Stop button is on only while that tab runs."""
-        for tab in self._tabs():
+        for tab in (self, *self.built_tabs()):
             running = bool(getattr(tab, "running", False))
             if running and not getattr(tab, "_was_running", False):
                 tab.q.reset()                          # a new run: an earlier Stop no longer applies
@@ -453,7 +456,7 @@ class ShellMixin(AppBase):
                     btn.state(["!disabled"] if running and not tab.q.stopping else ["disabled"])
                 except tk.TclError:
                     pass
-        busy = busy or self.running or self.stats_tab.running or self.tt_tab.running or self.live_tab.running
+        busy = busy or self.running or any(t.running for t in self.built_tabs())
         try:
             self.configure(cursor="watch" if busy else "")
             if busy:
@@ -522,7 +525,7 @@ class ShellMixin(AppBase):
     def _on_close(self, ask: bool = True):
         """Close the app: asks first about a run in progress and unsaved Settings tables (unless `ask` is False,
         e.g. when an update is installed), stops every run and its helper processes, saves the settings."""
-        busy = self.running or self.stats_tab.running or self.tt_tab.running or self.live_tab.running
+        busy = self.running or any(t.running for t in self.built_tabs())
         if ask and busy and not messagebox.askyesno(
                 APP_NAME, "A run is still in progress and its output will not be saved.\n\nClose anyway?", parent=self):
             return
@@ -535,20 +538,24 @@ class ShellMixin(AppBase):
                 pass
             if settings_dialog._OPEN.get("win") is not None:
                 return
-        for tab in (self, self.stats_tab, self.tt_tab, self.live_tab):     # stop every run at its next step
+        for tab in (self, *self.built_tabs()):                  # stop every run at its next step
             stop = getattr(getattr(tab, "q", None), "stop", None)
             if stop:
                 stop()
         from rstools.pools import stop_all
         stop_all()                              # helper processes end now, not after their queued jobs
         self.pump.wait(3.0)                     # a save being stopped removes its temporary file
-        for save in (self.live_window._save_place, self.save_app_settings):   # one failing never skips the other
+        live = self._made.get("live")
+        for save in (live.window._save_place if live else None, self.save_app_settings):   # one failing never
+            if save is None:                                                                # skips the other
+                continue
             try:
                 save()
             except Exception:
                 errorlog.write(traceback.format_exc())
         self.pump.stop()
-        self.live_tab.stop()                    # saves its confirmations
+        if live:
+            live.stop()                         # saves its confirmations
         self._cancel_jobs()
         self.destroy()
 

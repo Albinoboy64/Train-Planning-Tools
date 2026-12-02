@@ -25,6 +25,7 @@ class ScrollPage(ttk.Frame):
         self._win = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
         self.canvas.bind("<Configure>", self._fit)
         self.body.bind("<Configure>", self._fit)
+        self.bind("<Map>", self._fit, add="+")       # shown: the scrollbar decided at the size it is shown at
         pages = self.winfo_toplevel().__dict__.setdefault("_scroll_pages", [])
         if not pages:                       # one wheel handler for every page: it finds the page under the mouse
             for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -46,6 +47,8 @@ class ScrollPage(ttk.Frame):
             widget = widget.master
 
     def _fit(self, _e=None):
+        if not self.winfo_ismapped():
+            return          # a page not shown (or not yet: its canvas is 1 pixel high): decided when it is
         width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
         need = self.body.winfo_reqheight()
         self.canvas.itemconfigure(self._win, width=width, height=max(height, need))

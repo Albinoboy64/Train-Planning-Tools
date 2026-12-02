@@ -147,7 +147,7 @@ class SavedMixin(DialogsMixin):
         names, stations, locations, recent files); colours, options, operator choices and saved settings are kept
         (see rstools.remembered). False if a run is going on or the question is answered No."""
         from rstools import remembered
-        if self.running or self.stats_tab.running or self.tt_tab.running or self.live_tab.running:
+        if self.running or any(t.running for t in self.built_tabs()):
             messagebox.showinfo(APP_NAME, "Wait for the run to finish (or stop it) before clearing.", parent=self)
             return False
         if ask and not messagebox.askyesno(APP_NAME, remembered.question(), parent=self):

@@ -10,6 +10,37 @@ from .options import Options
 
 
 class AppBase(tk.Tk):
+    # Stats Pack, Timing Tools and Live View are built the first time they are needed (shown, or asked for by any
+    # code through these properties): start-up builds only the tab shown (gui.App._make_tab).
+    _made: dict
+
+    def _make_tab(self, name: str) -> Any:
+        raise NotImplementedError
+
+    def _built(self, name: str) -> Any:
+        made = self.__dict__.get("_made") or {}
+        return made[name] if name in made else self._make_tab(name)
+
+    @property
+    def stats_tab(self) -> Any:
+        return self._built("stats")
+
+    @property
+    def tt_tab(self) -> Any:
+        return self._built("timing")
+
+    @property
+    def live_tab(self) -> Any:
+        return self._built("live")
+
+    @property
+    def live_window(self) -> Any:
+        return self._built("live").window
+
+    def built_tabs(self) -> list:
+        """The tabs built so far, besides Stock Tools (for work that need not build the others)."""
+        return list((self.__dict__.get("_made") or {}).values())
+
     auto_update_var: Any
     available_days: Any
     berth_add: Any
@@ -78,8 +109,6 @@ class AppBase(tk.Tk):
     _last_util: Any
     links_var: Any
     live_page: Any
-    live_tab: Any
-    live_window: Any
     log: Any
     _logo: Any
     _logo_label: Any
@@ -135,7 +164,6 @@ class AppBase(tk.Tk):
     show_old_cbs: Any
     size_var: Any
     stats_page: Any
-    stats_tab: Any
     status: Any
     status_bar: Any
     status_dir: Any
@@ -149,7 +177,6 @@ class AppBase(tk.Tk):
     _theme_id: Any
     theme_var: Any
     tt_page: Any
-    tt_tab: Any
     ui_scale: Any
     upd: Any
     upd_browse: Any

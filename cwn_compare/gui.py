@@ -8,6 +8,7 @@ import os
 import queue
 import threading
 import tkinter as tk
+from typing import Any
 from tkinter import messagebox, ttk
 
 from rstools import branding, errorlog, theme, updater, widgets
@@ -56,6 +57,12 @@ class App(StockToolsMixin):
         logical_height = self.winfo_screenheight() / self.dpi_scale       # e.g. a 4K laptop at 200%: 1080
         self.compact = forced == "1" or (forced != "0" and logical_height < theme.COMPACT_BELOW)
         self._build()
+        # a saved place: the window opens at its old size, so only the tab shown is needed now (the others are
+        # built just after the window shows); the first time, every tab is measured for the window's size
+        shown = self._TAB_ORDER[self.opts.last_tab - 1] if 0 < self.opts.last_tab <= len(self._TAB_ORDER) else ""
+        for name in self._TAB_ORDER:
+            if name == shown or not self.opts.window:
+                self._make_tab(name)
         from rstools import icons
         icons.watch_buttons(self)                              # every button's icon before the window is sized
         self._size_columns(self.ui_scale)
@@ -67,9 +74,7 @@ class App(StockToolsMixin):
             self._head.configure(padding=(12, 2, 12, 0))
             self._head.__dict__.pop("_base_gaps", None)          # the compact padding is the one to scale
             theme.scale_spacing(self._head, self.ui_scale)
-            self.live_tab.notes.configure(height=3)
-            self.live_tab.listv.configure(height=4)            # Live View fits a 1366 x 768 laptop (LOW-138)
-            self.live_tab.detail.configure(height=4)
+            self._compact_live(self._made.get("live"))
         self._set_minsize()
         self._fit_to_screen()
         pages = (None, self.stats_page, self.tt_page, self.live_page)
@@ -94,7 +99,8 @@ class App(StockToolsMixin):
         self.opts.theme = self.opts.theme if self.opts.theme in theme.MODES else "system"
         theme.recolour(self, self.palette)          # the styles were set before the widgets were built
         self.theme_var.set(self.opts.theme)
-        self.live_tab.retheme(self.palette)
+        if "live" in self._made:
+            self._made["live"].retheme(self.palette)
         self.pump.add(self.q, self._poll, lambda: self.running)
         # Windows' light / dark setting: checked when the window is switched back to, and once a minute
         self._theme_id = self.after(60000, self._follow_windows_theme)
@@ -115,8 +121,10 @@ class App(StockToolsMixin):
         self.bindtags(("TPTMain",) + self.bindtags())
         self.update_idletasks()
         branding.close_splash()                                  # the packaged exe's 'Starting...' picture
+        self._ready = True                                       # a tab built from now on is set up by _make_tab
         self.deiconify()
         theme.title_bar(self, self.palette["name"] != "light")      # dark title bar before the first paint
+        self._rest_id = self.after(150, self._make_rest)
 
     # ------------------------------------------------------------------ UI
     def _build(self):
@@ -145,30 +153,93 @@ class App(StockToolsMixin):
         outer = self.outer = cwn_page.body
         outer.configure(padding=(12, 8, 12, 10))
         self.notebook.add(cwn_page, text="Stock Tools")
-        from rstools.statspack.gui_tab import StatsPackTab
-        self.stats_tab = StatsPackTab(stats_page.body, self)
-        self.stats_tab.pack(fill="both", expand=True)
+        # the other tabs' pages now, their content when first needed (_make_tab): at start-up only the tab shown
         self.stats_page = stats_page
         self.notebook.add(stats_page, text="Stats Pack")
-        from rstools.timetable.gui_tab import TimetableTab
         tt_page = self.tt_page = ScrollPage(self.notebook)
-        self.tt_tab = TimetableTab(tt_page.body, self)
-        self.tt_tab.pack(fill="both", expand=True)
         self.notebook.add(tt_page, text="Timing Tools")
-        from rstools.live.gui_tab import LiveTab
         live_page = self.live_page = ScrollPage(self.notebook)
-        self.live_tab = LiveTab(live_page.body, self)
-        self.live_tab.pack(fill="both", expand=True)
-        from rstools.live.popout import LiveWindow
-        self.live_window = self.live_tab.window = LiveWindow(self, self.live_tab.out_holder, self.live_tab)
         self.notebook.add(live_page, text="Live View")
+        self._pages = {"stats": stats_page, "timing": tt_page, "live": live_page}
+        self._made = {}
         self.notebook.bind("<<NotebookTabChanged>>", lambda _e: widgets.close_popups(), add="+")
+        self.notebook.bind("<<NotebookTabChanged>>", lambda _e: self._make_shown_tab(), add="+")
         from rstools import icons
         for page, name in ((cwn_page, "stock"), (stats_page, "stats"), (tt_page, "timing"), (live_page, "live")):
             self.notebook.tab(page, image=(icons.image(self, name, "muted"), "selected", icons.image(self, name)),
                               compound="left", text=" " + self.notebook.tab(page, "text").strip() + " ")
         self.after(3000, self._prewarm_displays)
         self._build_stock(outer)
+
+    _TAB_ORDER = ("stats", "timing", "live")            # notebook pages 1, 2 and 3
+
+    def _make_tab(self, name: str):
+        """Build a tab's content (Stats Pack, Timing Tools or Live View) the first time it is needed. One built after
+        start-up is set up as start-up sets up the others: column widths and wrapping for the text size, drag and
+        drop, the compact layout and the theme's colours."""
+        made = self.__dict__.setdefault("_made", {})
+        if name in made:
+            return made[name]
+        page = self._pages[name]
+        tab: Any
+        if name == "stats":
+            from rstools.statspack.gui_tab import StatsPackTab
+            tab = StatsPackTab(page.body, self)
+        elif name == "timing":
+            from rstools.timetable.gui_tab import TimetableTab
+            tab = TimetableTab(page.body, self)
+        else:
+            from rstools.live.gui_tab import LiveTab
+            tab = LiveTab(page.body, self)
+        tab.pack(fill="both", expand=True)
+        made[name] = tab
+        if name == "live":
+            from rstools.live.popout import LiveWindow
+            tab.window = LiveWindow(self, tab.out_holder, tab)
+        if self.__dict__.get("_ready"):
+            self._size_columns(self.ui_scale, page)
+            if getattr(self, "_dnd_on", False):
+                tab.enable_drag_and_drop(self._dnd)
+            if self.compact:
+                theme.set_compact(page, True)
+                self._compact_live(tab if name == "live" else None)
+            theme.recolour_part(page, self.palette)
+            if name == "live":
+                tab.retheme(self.palette)
+            self.after_idle(self._grow_for_tabs)
+        return tab
+
+    def _compact_live(self, live):
+        if live is not None:
+            live.notes.configure(height=3)
+            live.listv.configure(height=4)            # Live View fits a 1366 x 768 laptop (LOW-138)
+            live.detail.configure(height=4)
+
+    def _make_shown_tab(self):
+        try:
+            i = self.notebook.index("current")
+        except tk.TclError:
+            return
+        if 0 < i <= len(self._TAB_ORDER):
+            self._make_tab(self._TAB_ORDER[i - 1])
+
+    def _make_rest(self):
+        """Just after the window shows: build the tabs not built yet, one at a time (the window stays usable)."""
+        for name in self._TAB_ORDER:
+            if name not in self._made:
+                self._make_tab(name)
+                self._rest_id = self.after(1, self._make_rest)
+                return
+        self._rest_id = ""
+
+    def _grow_for_tabs(self):
+        """A tab built after start-up that needs more room than the window has (a larger text size since last
+        time): the window grows to show it, as it would have at start-up."""
+        try:
+            if self.state() == "normal":
+                self._fit_to_screen(grow_only=True)
+        except tk.TclError:
+            pass
 
 
 def main():

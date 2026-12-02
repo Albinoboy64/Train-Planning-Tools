@@ -658,9 +658,8 @@ class StockToolsMixin(BerthingMixin):
                 register(child, section)
         register(outer)
         self._dnd_on = True
-        self.stats_tab.enable_drag_and_drop(self._dnd)
-        self.tt_tab.enable_drag_and_drop(self._dnd)
-        self.live_tab.enable_drag_and_drop(self._dnd)
+        for tab in self.built_tabs():                 # a tab built later takes drops once built (gui.App._make_tab)
+            tab.enable_drag_and_drop(self._dnd)
 
     def _on_drop(self, event, target, section=None):
         """Files dropped on a box replace what it holds; dropped elsewhere, each goes to an empty box that takes

@@ -681,6 +681,11 @@ def recolour(root: tk.Tk, p: dict):
     _dark_title_bar(root, p.get("name") != "light")
 
 
+def recolour_part(widget, p: dict):
+    """Colour the plain tk widgets in one part of the window (a tab built after the theme was applied)."""
+    _recolour(widget, p)
+
+
 def apply_sizes(root: tk.Tk):
     """Only what depends on the display's scaling and the text size (a move to a display with other scaling):
     tick boxes, radio buttons, drop-down arrows, scrollbars and icons. Colours are left as they are."""
