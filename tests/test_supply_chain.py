@@ -183,9 +183,10 @@ def _python_on_path(tmp_path):
     folder.mkdir(exist_ok=True)
     if sys.platform.startswith("win"):
         (folder / "python.bat").write_text(f'@"{sys.executable}" %*\n')
-    else:
-        (folder / "python").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
-        (folder / "python").chmod(0o755)
+    # bash finds a script with no extension (on Windows too, where it never runs a .bat by its bare name and would
+    # otherwise find the Microsoft Store's python alias when that comes first on PATH)
+    (folder / "python").write_text(f'#!/bin/sh\nexec "{sys.executable.replace(os.sep, "/")}" "$@"\n')
+    (folder / "python").chmod(0o755)
     return str(folder)
 
 
