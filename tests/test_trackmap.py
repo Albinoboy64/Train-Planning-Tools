@@ -669,6 +669,26 @@ def test_maps_read_by_an_older_version_are_read_again_or_asked_for(world):
     assert refresh_outdated() == ([], [name])                    # not known where: the user is asked for it
 
 
+
+def test_only_the_books_of_a_family_whose_reading_changed_are_read_again(world, monkeypatch):
+    """Each kept map notes its drawing family and that family's FAMILY_FORMAT: a change to one family's reading reads
+    only its books again (not every book, as a change to FORMAT does); several books are read again at once."""
+    from rstools.trackmap import engine, pdfmap
+    name = pdfmap.import_map(str(world / "map.pdf"))
+    family = pdfmap._read_as(name)[2]
+    assert family in pdfmap.FAMILY_FORMAT and pdfmap.outdated_maps() == []
+    others = {f: n for f, n in pdfmap.FAMILY_FORMAT.items() if f != family}
+    monkeypatch.setattr(pdfmap, "FAMILY_FORMAT", dict(others, **{family: pdfmap.FAMILY_FORMAT[family]}))
+    for f in others:
+        pdfmap.FAMILY_FORMAT[f] += 1                            # another family's reading changed: not this book
+    assert pdfmap.outdated_maps() == []
+    pdfmap.FAMILY_FORMAT[family] += 1                           # its own family's: read again
+    assert pdfmap.outdated_maps() == [(name, os.path.abspath(str(world / "map.pdf")))]
+    seen = []
+    assert engine.refresh_outdated(progress=lambda f, m: seen.append(m)) == ([name], [])
+    assert pdfmap.outdated_maps() == [] and pdfmap._read_as(name)[3] == pdfmap.FAMILY_FORMAT[family]
+    assert any("again" in m for m in seen)
+
 def test_the_window_asks_for_maps_an_older_version_read(world):
     tk = pytest.importorskip("tkinter")
     import gzip
@@ -1697,7 +1717,7 @@ def test_regenerate_reads_every_map_again_and_names_a_moved_pdf(world):
     seen = []
     done, missing, failed = engine.regenerate_maps(lambda f, m: seen.append((f, m)))
     assert done == [first] and missing == [second] and failed == []
-    assert seen[0][1].startswith(f"Reading {first} again (1 of 1)") and seen[-1] == (1.0, "Done")
+    assert seen[0][1].startswith(f"Reading {first} again") and seen[-1] == (1.0, "Done")
     assert [f for f, _m in seen] == sorted(f for f, _m in seen)
 
 

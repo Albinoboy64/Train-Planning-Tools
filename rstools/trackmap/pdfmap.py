@@ -37,7 +37,7 @@ MIN_TRACK = 12.0                     # points: shorter lines are symbols (signal
 BOUNDARY_TEXT = 3.2                  # names this small, one over the other: a control boundary's workstations
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 27                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 28                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -69,7 +69,8 @@ FORMAT = 27                          # how kept maps are read: older ones are re
                                      # arrows left out; 25: the strip books' red
                                      # platform blocks read as platforms; 26: brackets at
                                      # the page's side and small closed line symbols left out;
-                                     # 27: green lines passing over the lines left out)
+                                     # 27: green lines passing over the lines left out;
+                                     # 28: each map notes its family's FAMILY_FORMAT)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -1895,6 +1896,10 @@ def _read_all(pdf_path: str) -> List[dict]:
 
 
 THIN, SHADED = "thin_style", "shaded_left_out"
+# How each drawing family's books are read: a change to the reading of one family's books only (a rule in its
+# FAMILY_RULES) adds one to its number, so only those books are read again; a change to every book's adds to FORMAT.
+FAMILY_FORMAT: Dict[str, int] = {"track bands": 1, "line bands": 1, "thin lines": 1, "strip": 1}
+FAMILY_FORMAT_KEY = "family_format"
 RULES = "rules"                     # (kept with each page: the style rules used on it, and how many times)
 FAMILY = "family"                   # (kept with each page: its book's drawing family, book_family)
 
@@ -2145,15 +2150,17 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
 def _write_map(name: str, pdf_path: str, pages: List[dict]) -> None:
     from rstools.fsutil import atomic_path
     path = os.path.join(store_dir(), name + ".json.gz")
+    family = next((str(p[FAMILY]) for p in pages if p.get(FAMILY)), "")
     try:
         with atomic_path(path) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
             json.dump({"source": os.path.basename(pdf_path), "path": os.path.abspath(pdf_path), "format": FORMAT,
-                       "pages": pages}, fh, separators=(",", ":"))
+                       FAMILY: family, FAMILY_FORMAT_KEY: FAMILY_FORMAT.get(family, 0), "pages": pages}, fh,
+                      separators=(",", ":"))
     except OSError as exc:
         raise TrackMapError(f"The track map '{name}' could not be kept in the data folder ({exc}).")
     with _LOAD_LOCK:
         _LOADED.pop(path, None)
-    _write_info(path, (FORMAT, os.path.abspath(pdf_path)))
+    _write_info(path, (FORMAT, os.path.abspath(pdf_path), family, FAMILY_FORMAT.get(family, 0)))
 
 
 # --------------------------------------------------------------------------- maps trimmed to the pages in use
@@ -2231,7 +2238,8 @@ NOT_A_MAP = "lengths.json.gz"           # the TPR lengths, kept beside the maps 
 KEEP_LOADED = 16                         # maps kept read in memory (the ones opened most recently): more than a
                                          # set of books, as a search reads every one (7 books with room for 6 read
                                          # each from disk on every search); about 15 MB each
-_LOADED: "OrderedDict[str, Tuple[Tuple[float, int], List[MapPage], Tuple[int, str]]]" = OrderedDict()
+Info = Tuple[int, str, str, int]         # how a kept map was read: FORMAT, its PDF, its family, FAMILY_FORMAT
+_LOADED: "OrderedDict[str, Tuple[Tuple[float, int], List[MapPage], Info]]" = OrderedDict()
 _LOAD_LOCK = threading.Lock()
 
 
@@ -2243,13 +2251,20 @@ def load_map(name: str) -> List[MapPage]:
 def map_source(name: str) -> Tuple[int, str]:
     """(how the kept map was read: FORMAT then, the PDF it was read from - '' when not known). Read from the small
     note kept beside the map, so the map itself is only read when the note is missing or older than the map."""
+    return _read_as(name)[:2]
+
+
+def _read_as(name: str) -> Info:
+    """How the kept map was read (Info), from its small note where that is up to date, else from the map."""
     path = os.path.join(store_dir(), name + ".json.gz")
     from rstools.fsutil import read_json
     try:
         note = read_json(_info_path(path))
         if (isinstance(note, dict) and note.get("stamp") == _stamp(path) and isinstance(note.get("format"), int)
                 and isinstance(note.get("path"), str)):
-            return note["format"], note["path"]
+            family, ffmt = note.get(FAMILY), note.get(FAMILY_FORMAT_KEY)
+            return (note["format"], note["path"], family if isinstance(family, str) else "",
+                    ffmt if isinstance(ffmt, int) else 0)
     except (OSError, ValueError):
         pass
     return _load(name)[1]
@@ -2264,24 +2279,26 @@ def _stamp(path: str) -> List[int]:
     return [st.st_mtime_ns, st.st_size]
 
 
-def _write_info(path: str, info: Tuple[int, str]) -> None:
+def _write_info(path: str, info: Info) -> None:
     from rstools.fsutil import write_json
     try:
-        write_json(_info_path(path), {"format": info[0], "path": info[1], "stamp": _stamp(path)})
+        write_json(_info_path(path), {"format": info[0], "path": info[1], FAMILY: info[2],
+                                      FAMILY_FORMAT_KEY: info[3], "stamp": _stamp(path)})
     except OSError:
         pass                                 # only a quicker way to read the map's format; the map still opens
 
 
 def outdated_maps() -> List[Tuple[str, str]]:
     """The kept maps read by an older version of the app (they may miss track), with their PDF ('' when not
-    known)."""
+    known): read before FORMAT, or before their drawing family's FAMILY_FORMAT (a change for one family reads only
+    its books again)."""
     out = []
     for name in stored_maps():
         try:
-            fmt, src = map_source(name)
+            fmt, src, family, ffmt = _read_as(name)
         except TrackMapError:
             continue
-        if fmt < FORMAT:
+        if fmt < FORMAT or ffmt < FAMILY_FORMAT.get(family, 0):
             out.append((name, src))
     return out
 
@@ -2299,7 +2316,7 @@ def _read_capped(path: str) -> dict:
     return json.loads(raw.decode("utf-8"))
 
 
-def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
+def _load(name: str) -> Tuple[List[MapPage], Info]:
     from rstools import limits
     path = os.path.join(store_dir(), name + ".json.gz")
     try:
@@ -2322,7 +2339,8 @@ def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
             mine = fixes.get(" ".join(page.title.split()).casefold())
             if mine:
                 page.tracks = apply(page.tracks, mine, Track)
-        info = (int(data.get("format") or 1), str(data.get("path") or ""))
+        info = (int(data.get("format") or 1), str(data.get("path") or ""), str(data.get(FAMILY) or ""),
+                int(data.get(FAMILY_FORMAT_KEY) or 0))
     except (OSError, ValueError, EOFError) as exc:
         raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")
     except (KeyError, TypeError, AttributeError, IndexError) as exc:

@@ -734,7 +734,7 @@ def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None
     afresh. Returns (the maps read again, those whose PDF is no longer where it was - drop it again, those whose
     PDF could not be read; each in the error log)."""
     from rstools import errorlog, filecache
-    from .pdfmap import import_map, map_source, stored_maps
+    from .pdfmap import map_source, stored_maps
     todo: List[Tuple[str, str]] = []
     missing: List[str] = []
     for name in stored_maps():
@@ -748,20 +748,52 @@ def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None
             missing.append(name)
     done: List[str] = []
     failed: List[str] = []
-    for i, (name, src) in enumerate(todo):
-        def part(f: float, i: int = i, name: str = name):
-            progress((i + f) / len(todo), f"Reading {name} again ({i + 1} of {len(todo)})...")
-        part(0.0)
-        with _ADD_LOCK:
-            try:
-                done.append(import_map(src, progress=part))     # (the PDF renamed since: kept under its new name)
-            except (TrackMapError, OSError) as exc:
-                errorlog.write(f"Track map '{name}' could not be read again from {src}: {exc}")
+    with _ADD_LOCK:
+        for name, src, got in _read_books(todo, progress):
+            if isinstance(got, str):
+                done.append(got)                                # (the PDF renamed since: kept under its new name)
+            else:
+                errorlog.write(f"Track map '{name}' could not be read again from {src}: {got}")
                 failed.append(name)
     filecache.clear()
     _CACHE.clear()
     progress(1.0, "Done")
     return done, missing, failed
+
+
+BOOKS_AT_ONCE = 3                        # books read again side by side (their helpers shared: pdfmap._readers)
+
+
+def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str], None]
+                ) -> List[Tuple[str, str, object]]:
+    """Read each (map name, PDF) again, a few books at once, with progress(fraction, message) over them all:
+    (name, PDF, the map's name as kept - or the error that stopped it) for each, in order."""
+    from concurrent.futures import ThreadPoolExecutor
+    from .pdfmap import import_map
+    if not todo:
+        return []
+    parts = [0.0] * len(todo)
+    lock = threading.Lock()
+
+    def one(k: int) -> object:
+        name, src = todo[k]
+
+        def part(f: float) -> None:
+            with lock:
+                parts[k] = f
+                ready, busy = sum(1 for x in parts if x >= 1), sum(1 for x in parts if 0 < x < 1)
+                progress(sum(parts) / len(todo), f"Reading {len(todo)} track maps again ({ready} done, {busy} under "
+                         "way)..." if len(todo) > 1 else f"Reading {name} again...")
+        part(0.0)
+        try:
+            return import_map(src, progress=part)
+        except (TrackMapError, OSError) as exc:
+            return exc
+        finally:
+            part(1.0)
+    with ThreadPoolExecutor(max_workers=min(BOOKS_AT_ONCE, len(todo))) as pool:
+        got = list(pool.map(one, range(len(todo))))
+    return [(n, src, g) for (n, src), g in zip(todo, got)]
 
 
 def refresh_outdated(names: Optional[Iterable[str]] = None,
@@ -771,32 +803,27 @@ def refresh_outdated(names: Optional[Iterable[str]] = None,
     be read is remembered and not tried again until its PDF changes; the others are still read."""
     from rstools import errorlog
     from rstools.fsutil import write_json
-    from .pdfmap import import_map, outdated_maps, store_dir
+    from .pdfmap import outdated_maps, store_dir
     wanted = None if names is None else set(names)
     retry = {n for n, _s in can_refresh()}
     failed = _failed()
     before = dict(failed)
-    done, left = [], []
+    done: List[str] = []
     todo = [(n, s) for n, s in outdated_maps() if (wanted is None or n in wanted) and n in retry]
-    for name, src in outdated_maps():
-        if (wanted is None or name in wanted) and name in retry:
-            i = next(k for k, (n, _s) in enumerate(todo) if n == name)
-
-            def part(f: float, i: int = i, name: str = name):
-                progress((i + f) / len(todo), f"Reading {name} again ({i + 1} of {len(todo)})...")
-            with _ADD_LOCK:
+    left = [n for n, _s in outdated_maps() if (n, _s) not in todo and (wanted is None or n in wanted)]
+    with _ADD_LOCK:
+        for name, src, got in _read_books(todo, progress):
+            if got == name:
+                done.append(name)
+                failed.pop(name, None)
+                continue
+            if not isinstance(got, str):
+                errorlog.write(f"Track map '{name}' could not be read again from {src}: {got}")
                 try:
-                    if import_map(src, progress=part) == name:
-                        done.append(name)
-                        failed.pop(name, None)
-                        continue
-                except (TrackMapError, OSError) as exc:
-                    errorlog.write(f"Track map '{name}' could not be read again from {src}: {exc}")
-                    try:
-                        failed[name] = [src, *_pdf_stamp(src)]
-                    except OSError:
-                        pass
-        left.append(name)
+                    failed[name] = [src, *_pdf_stamp(src)]
+                except OSError:
+                    pass
+            left.append(name)
     if failed != before:
         write_json(os.path.join(store_dir(), FAILED_FILE), failed)
     return done, left
