@@ -60,16 +60,21 @@ def test_a_trimmed_map_keeps_its_pages_when_read_again_and_all_come_back(world):
 
 
 def test_the_trim_keeps_the_pages_the_trains_use_their_neighbours_and_one_copy(world):
-    """BRIGHTON (where the XML's trains call) is drawn on pages 1 and 2 the same: one copy is kept. Page 3 is kept
-    as the next page (trains run off the edge there); page 4 names nowhere the trains go and is dropped."""
+    """BRIGHTON (where the XML's trains call) is drawn the same in two books: one copy is kept (drawn twice in one
+    book, its copy is not even read). Page 2 is kept as the next page (trains run off the edge there); page 3 names
+    nowhere the trains go and is dropped."""
     from rstools.trackmap.pdfmap import import_map, load_map
     from rstools.trackmap.trim import apply_trim, plan_trim, trimmed_maps, untrim_all
-    make_book(str(world / "book.pdf"), [("BRIGHTON", 0), ("BRIGHTON", 0), ("ELSEWHERE", 7), ("FARAWAY", 13)])
-    name = import_map(str(world / "book.pdf"))
+    make_book(str(world / "book.pdf"), [("BRIGHTON", 0), ("ELSEWHERE", 7), ("FARAWAY", 13)])
+    make_book(str(world / "other.pdf"), [("BRIGHTON", 0)])
+    make_book(str(world / "twice.pdf"), [("BRIGHTON", 0), ("BRIGHTON", 0)])
+    name, other = import_map(str(world / "book.pdf")), import_map(str(world / "other.pdf"))
+    assert [p.index for p in load_map(import_map(str(world / "twice.pdf")))] == [0]
     plan = plan_trim(str(world / "plan.xml"))
     keep = plan.keep[name]
-    assert plan.copies == 1 and len(keep & {0, 1}) == 1 and 2 in keep and 3 not in keep
-    assert apply_trim(plan) and trimmed_maps() == [name]
+    assert plan.copies >= 1 and 1 in keep and 2 not in keep
+    assert (0 in keep) != (0 in plan.keep[other])
+    assert apply_trim(plan) and name in trimmed_maps()
     assert len(load_map(name)) == len(keep)
     done, problems = untrim_all()
-    assert done == [name] and not problems and len(load_map(name)) == 4
+    assert name in done and not problems and len(load_map(name)) == 3
