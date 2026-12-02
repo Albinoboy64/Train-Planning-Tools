@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.51** - Track map: trim the maps to the pages the trains use; a VPT box; more track joined
+* **Track map view - Trim maps...** (beside *Regenerate maps...*): keeps only the pages the XML's (and the VPT's) trains use, with the next page each way, and one copy of pages two books draw the same; it says how many pages it keeps before it trims. Every page comes back with *Include all pages again* (the book's PDF is read again). With the Week 37 XML and its VPT: 500 of 914 pages kept, the kept maps 3.9 -> 2.9 MB, and every place found as before.
+* **Track map view - VPT (optional)**: a box for the running-lines VPT under the Attune XML; a VPT in the same folder as the XML is used by itself unless you choose another.
+* **Track map view - more of the track joined**: Waddon to West Croydon, Preston Park to Hassocks through Clayton Tunnel, Coulsdon Town to Kingswood, and Sutton (now on its own page, not Streatham's). Train legs following the drawn track: 10,179 -> 10,433; legs with no way along the track: 740 -> 430; legs joined only by turning back: 145 -> 76. Kept maps are read again.
+
 **3.42.50** - Track map: every place the May 27 XML uses found; more of the network joined
 * **Track map view - places found**: Letchworth EMU Sidings, Stewarts Lane Berthing Sidings 1 and 2, Streatham Hill Up Siding and Shed Siding (two stretches of one drawn line), Beckenham Junction's bay platform, Ashford International, Newhaven Marine, St Leonards Railway Engineering's shed, Coldham Lane Down Goods Loop, and all ten of Bedford's roads (Jowett Sidings, the Run Round Siding and the North sidings are on the WCML book's page). With all seven real books kept: 225 of 225 roads used by the May 27 SNGX XML found, 369 of 381 for Week 37 (9 of the rest are drawn on another page, listed beside the map).
 * **Track map view - a unit at a place the XML gives no platform for** (West Worthing, Polegate, Newhaven Harbour) goes on the platform of the line its train runs in on; a place no map draws (Stewarts Lane Jn) is marked beside a neighbour its trains call at; a junction with no platform is placed by its own name (Highbury Vale Jn).

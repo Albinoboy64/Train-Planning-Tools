@@ -205,6 +205,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.61** - Track map: more routes put right, smoother Play, tidier names
+* **Track map view - more wrong routes put right**: Queens Road Peckham's platforms are on the South London lines (the axle counter band drawn between them was read as a line, so trains ran on to Peckham Rye and back); trains from South Croydon's platform 5 take the crossover towards Purley Oaks, and trains from Kensington Olympia's platform loop leave straight towards Shepherd's Bush, instead of running past and coming back. The other books in use (Anglia, East Midlands, LNE, LNW) showed no trains on the wrong line.
+* **Track map view - smoother Play**: playing moves the day on by the time that has really passed, so a busy page no longer plays slower than the speed chosen, and draws up to 25 pictures a second when the PC keeps up (Victoria: frames typically 12 ms, 9 in 10 within 17 ms). Dragging the time slider draws once for the moves waiting rather than once for each.
+* **Track map view - tidier**: where a book writes two names over each other only the larger is written (a line's or platform's name always is); the Page box names each book shortly ('Kent'), so the page's name and how much of the place it shows are no longer cut off; following a train on to a place no page shows keeps the map where it was instead of blanking it.
+* **For developers**: unused code removed (`pdfmap.page_count`, `mapnames.picked_by_hand`, the Stats Pack engine's `TASKS`).
+
 **3.42.60** - Track map: trains on their right lines at Victoria and beyond; smoother Play
 * **Track map view - Victoria**: Southern trains no longer cross to the Chatham (South Eastern) lines or run across the station: the book's *To Battersea Pier Jn* pointer is the Eastern side's junction, so the Central side's lines (by *To Battersea Park*) are now known to reach the Central side's Battersea Pier Jn too, *London Victoria (C)* is found on the Central side, and a train leaves by the edge its next timing points lead toward. The platform 8 services (2I13, 2B36...) are shown at platform 8 and cross to the Brighton lines.
 * **Track map view - the VPT's line codes and the timing points en route**: a line code naming a route (DBF, the Down Brighton Fast) keeps a train off another route's line of the same name beside it (the Down Chatham Fast); a junction named some way from its lines (Pouparts Jn, Battersea Pier Jn) is put on the line the train is booked on; a lone timing point on a page (Balcombe Tunnel Jn) takes its booked line too. The Attune XML gives no line codes; with a VPT of the same timetable its trains take the VPT's.
@@ -249,11 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.52** - Track map: the last known gaps in the drawn track joined
 * **Track map view - more of the track joined**: the Wessex book's curves drawn in blue or grey pieces (pages 51, 53 and 78) are read as running lines; a name written inside another name's brackets no longer places that station (Sussex 44); a train's options are no longer another station's platforms (Sussex 34); and a train's stops that have no platform in the XML are chosen together, so it keeps to one line through them (Penshurst, Sussex 62). Legs with no way along the drawn track: 430 -> 164; legs joined only by turning back: 76 -> 60. Kept maps are read again.
-
-**3.42.51** - Track map: trim the maps to the pages the trains use; a VPT box; more track joined
-* **Track map view - Trim maps...** (beside *Regenerate maps...*): keeps only the pages the XML's (and the VPT's) trains use, with the next page each way, and one copy of pages two books draw the same; it says how many pages it keeps before it trims. Every page comes back with *Include all pages again* (the book's PDF is read again). With the Week 37 XML and its VPT: 500 of 914 pages kept, the kept maps 3.9 -> 2.9 MB, and every place found as before.
-* **Track map view - VPT (optional)**: a box for the running-lines VPT under the Attune XML; a VPT in the same folder as the XML is used by itself unless you choose another.
-* **Track map view - more of the track joined**: Waddon to West Croydon, Preston Park to Hassocks through Clayton Tunnel, Coulsdon Town to Kingswood, and Sutton (now on its own page, not Streatham's). Train legs following the drawn track: 10,179 -> 10,433; legs with no way along the track: 740 -> 430; legs joined only by turning back: 145 -> 76. Kept maps are read again.
 
 ## Command line (optional)
 
