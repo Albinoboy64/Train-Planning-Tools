@@ -205,6 +205,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.59** - Track map: quicker re-reads, smoother trains, the WCML book's lines
+* **Track map view - quicker after an update**: only the books whose way of reading changed are read again (each book notes its drawing style), up to three at once. A page drawn twice in its own book (the East Midlands and LNE books' track-circuit copies) is read once: the East Midlands book now keeps half the data and memory.
+* **Track map view - the WCML book**: its plain lines, drawn as thin black bands, are read, so most of Euston and Willesden's West London lines are now drawn, and Mitre Bridge Jn - Willesden No7 follows the track (the VPT's legs with no way along the drawn track: 57 -> 19, each left a train turning back at one station). Kept maps are read again.
+* **Track map view - smoother and clearer**: the trains' bars are drawn smoothly once the map is still; lines the book draws dashed or dotted are drawn dashed; zoomed well out, the smaller names are left out until you zoom in.
+* **For developers**: one synthetic book in each drawing style is read end to end by the tests, so a change for one book cannot quietly change another's.
+
 **3.42.58** - Track map: each page once, the last strays gone, Welwyn's sidings found
 * **Track map view - each page once**: the books repeat many pages (the East Midlands and LNE books draw most pages a second time with their track circuits numbered, the Kent and Sussex books share 16 pages, Sussex and Wessex 5): the Page box now lists one copy of each - the one showing most of the place, else the one whose lines read best joined and least cluttered. Trim maps... drops the same copies.
 * **Track map view - the last strays**: bridge marks, level and footpath crossings and other railways passing overhead (Wessex), the brackets at a page's side the lines leave at, Norwood's carriage washer, and the arrows from RRV boxes with three lines of text are no longer drawn as track.
@@ -246,10 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - places found**: Letchworth EMU Sidings, Stewarts Lane Berthing Sidings 1 and 2, Streatham Hill Up Siding and Shed Siding (two stretches of one drawn line), Beckenham Junction's bay platform, Ashford International, Newhaven Marine, St Leonards Railway Engineering's shed, Coldham Lane Down Goods Loop, and all ten of Bedford's roads (Jowett Sidings, the Run Round Siding and the North sidings are on the WCML book's page). With all seven real books kept: 225 of 225 roads used by the May 27 SNGX XML found, 369 of 381 for Week 37 (9 of the rest are drawn on another page, listed beside the map).
 * **Track map view - a unit at a place the XML gives no platform for** (West Worthing, Polegate, Newhaven Harbour) goes on the platform of the line its train runs in on; a place no map draws (Stewarts Lane Jn) is marked beside a neighbour its trains call at; a junction with no platform is placed by its own name (Highbury Vale Jn).
 * **Track map view - more of the track joined**: Streatham Common to Streatham North Jn, Fratton to Hilsea, Ewell East to Epsom, Portsmouth Harbour and West Croydon to Waddon; the WCML book's dotted sidings and names written one word per line are read. Train legs following the drawn track: 9,591 -> 10,179; legs joined only by turning back: 316 -> 145. Kept maps are read again.
-
-**3.42.49** - Faster checks and releases
-* **For developers - quicker test runs, with no windows on the screen**: `python packaging/run_tests.py` runs the tests spread over the PC's cores and, on Windows, on a private desktop of their own, so the windows the tests open never appear or take the keyboard while you work (`--visible` shows them, `--serial` runs one at a time). The whole suite takes about 1.5 minutes instead of 6. Two track map window tests that counted on an idle PC now wait for what they check.
-* **For developers - quicker releases**: when a branch build has already checked, built and smoke-tested a commit and `main` is moved on to that same commit, `main`'s run publishes that exe (after checking it against the build's checksums) instead of checking and building it all again. The test jobs run in parallel and package downloads are cached (still checked against their pinned hashes). A release came out about 21 minutes after a push; the second half of that is now about a minute.
 
 ## Command line (optional)
 

@@ -69,11 +69,12 @@ def test_the_trim_keeps_the_pages_the_trains_use_their_neighbours_and_one_copy(w
     make_book(str(world / "other.pdf"), [("BRIGHTON", 0)])
     make_book(str(world / "twice.pdf"), [("BRIGHTON", 0), ("BRIGHTON", 0)])
     name, other = import_map(str(world / "book.pdf")), import_map(str(world / "other.pdf"))
-    assert [p.index for p in load_map(import_map(str(world / "twice.pdf")))] == [0]
+    twice = import_map(str(world / "twice.pdf"))
+    assert [p.index for p in load_map(twice)] == [0]
     plan = plan_trim(str(world / "plan.xml"))
     keep = plan.keep[name]
-    assert plan.copies >= 1 and 1 in keep and 2 not in keep
-    assert (0 in keep) != (0 in plan.keep[other])
+    assert plan.copies == 2 and 1 in keep and 2 not in keep
+    assert sum(0 in plan.keep[n] for n in (name, other, twice)) == 1      # one copy of BRIGHTON, in any book
     assert apply_trim(plan) and name in trimmed_maps()
     assert len(load_map(name)) == len(keep)
     done, problems = untrim_all()

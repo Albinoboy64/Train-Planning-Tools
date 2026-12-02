@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.49** - Faster checks and releases
+* **For developers - quicker test runs, with no windows on the screen**: `python packaging/run_tests.py` runs the tests spread over the PC's cores and, on Windows, on a private desktop of their own, so the windows the tests open never appear or take the keyboard while you work (`--visible` shows them, `--serial` runs one at a time). The whole suite takes about 1.5 minutes instead of 6. Two track map window tests that counted on an idle PC now wait for what they check.
+* **For developers - quicker releases**: when a branch build has already checked, built and smoke-tested a commit and `main` is moved on to that same commit, `main`'s run publishes that exe (after checking it against the build's checksums) instead of checking and building it all again. The test jobs run in parallel and package downloads are cached (still checked against their pinned hashes). A release came out about 21 minutes after a push; the second half of that is now about a minute.
+
 **3.42.48** - Track map: trains run on and off the page; running lines from a VPT
 * **Track map view - trains run to and from the page's edges**: with *Trains between stations* ticked, a train whose next stop is on another page is now drawn running from its platform along its line to the edge it leaves by (the page's *To Battersea Park, See 2*, or in the strip books the side its next page lies beyond), for up to two and a half minutes; one arriving runs in from the edge it comes by, and one passing over the page is drawn crossing it. Victoria's page went from one train moving all day to up to five at once.
 * **Track map view - Running lines (VPT)...** (beside *Other operators' files*): choose a VPT of the same timetable as the XML (a GTR VPT) and the XML's trains take its timing points, platforms and line codes, so they keep to the lines they are booked on. Checked with the May 27 XML: all 2,421 trains matched; at Clapham Junction trains on a line other than booked fell from 1,134 to 185 of 2,481 positions, at Three Bridges from 59 to 1.
