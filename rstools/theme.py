@@ -30,20 +30,34 @@ PALETTES = {
               "select": "#CCE4F7", "disabled": "#A0A0A0", "warn": "#9C5700", "error": "#C00000",
               "ok": "#0B6A0B", "tip": "#FFFFE1", "trough": "#E1E1E1",
               "d_changed": "#FFF2CC", "d_added": "#E2EFDA", "d_removed": "#F8D7DA", "d_issue": "#FCE4D6",
-              "d_muted": "#8A8A8A"},
+              "d_muted": "#8A8A8A",
+              # Windows 11 controls (drawn by _controls): button face, edge, hover and pressed, a text box's
+              # hover and bottom line, the accent button's hover and pressed, scrollbar thumbs, cards
+              "control": "#FDFDFD", "control_edge": "#CFCFCF", "control_hover": "#F4F4F4",
+              "control_press": "#EBEBEB", "field_hover": "#FAFAFA", "input_line": "#8A8A8A",
+              "accent_hover": "#1A75C2", "accent_press": "#3C86C6", "thumb": "#A0A0A0", "thumb_hot": "#6E6E6E",
+              "card": "#FBFBFB", "card_edge": "#E2E2E2"},
     "dark": {"bg": "#202020", "panel": "#2B2B2B", "fg": "#F0F0F0", "muted": "#ABABAB", "field": "#1A1A1A",
              "border": "#4A4A4A", "accent": "#4CC2FF", "accent_fg": "#000000", "hover": "#3A3A3A",
              "select": "#1F4E79", "disabled": "#6E6E6E", "warn": "#FFB454", "error": "#FF7B72",
              "ok": "#7EE787", "tip": "#2D2D30", "trough": "#2E2E2E",
              "d_changed": "#4D4119", "d_added": "#1F3D24", "d_removed": "#4A1F24", "d_issue": "#4D2E17",
-             "d_muted": "#7E7E7E"},
+             "d_muted": "#7E7E7E",
+             "control": "#2D2D2D", "control_edge": "#404040", "control_hover": "#363636",
+             "control_press": "#272727", "field_hover": "#212121", "input_line": "#9A9A9A",
+             "accent_hover": "#47B1E8", "accent_press": "#42A1D2", "thumb": "#8A8A8A", "thumb_hot": "#C5C5C5",
+             "card": "#2B2B2B", "card_edge": "#3A3A3A"},
     # Windows 'High Contrast Black' colours: white on black, yellow links and focus, cyan selection
     "contrast": {"bg": "#000000", "panel": "#000000", "fg": "#FFFFFF", "muted": "#FFFFFF", "field": "#000000",
                  "border": "#FFFFFF", "accent": "#FFFF00", "accent_fg": "#000000", "hover": "#1A1A1A",
                  "select": "#1AEBFF", "select_fg": "#000000", "disabled": "#3FF23F", "warn": "#FFFF00",
                  "error": "#FF8080", "ok": "#3FF23F", "tip": "#000000", "trough": "#000000",
                  "d_changed": "#4D4100", "d_added": "#003D14", "d_removed": "#5C0011", "d_issue": "#5C2E00",
-                 "d_muted": "#C0C0C0"},
+                 "d_muted": "#C0C0C0",
+                 "control": "#000000", "control_edge": "#FFFFFF", "control_hover": "#1A1A1A",
+                 "control_press": "#1AEBFF", "field_hover": "#000000", "input_line": "#FFFFFF",
+                 "accent_hover": "#FFFF00", "accent_press": "#1AEBFF", "thumb": "#FFFFFF", "thumb_hot": "#FFFF00",
+                 "card": "#000000", "card_edge": "#FFFFFF"},
 }
 _UI_FAMILIES = ("Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Noto Sans", "DejaVu Sans")
 _MONO_FAMILIES = ("Cascadia Mono", "Consolas", "Menlo", "Noto Sans Mono", "DejaVu Sans Mono")
@@ -468,6 +482,53 @@ def resolve(mode: str) -> str:
     return mode if mode in PALETTES else "light"
 
 
+def _luminance(colour: str) -> float:
+    def lin(c: float) -> float:
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb(colour)
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def contrast_ratio(a: str, b: str) -> float:
+    """The WCAG contrast ratio of two colours (1 to 21)."""
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def _mix(a: str, b: str, t: float) -> str:
+    (ar, ag, ab), (br, bg, bb) = rgb(a), rgb(b)
+    return "#%02X%02X%02X" % (round(ar + (br - ar) * t), round(ag + (bg - ag) * t), round(ab + (bb - ab) * t))
+
+
+def windows_accent() -> str:
+    """The accent colour chosen in Windows' settings ('#RRGGBB'), or '' (not Windows, or not set)."""
+    if not sys.platform.startswith("win"):
+        return ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as key:
+            value, _kind = winreg.QueryValueEx(key, "AccentColor")
+        value = int(value)
+        return "#%02X%02X%02X" % (value & 0xFF, (value >> 8) & 0xFF, (value >> 16) & 0xFF)     # stored ABGR
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
+def accent_for(colour: str, p: dict) -> Dict[str, str]:
+    """Windows' accent colour fitted to a palette: darkened (light theme) or lightened (dark) until text and the
+    window background stand out against it, with its own hover and pressed shades and a readable text colour."""
+    toward = "#000000" if p["name"] == "light" else "#FFFFFF"
+    acc = colour
+    for step in range(1, 11):
+        if contrast_ratio(acc, p["bg"]) >= 3.0:
+            break
+        acc = _mix(colour, toward, step / 10)
+    fg = "#000000" if contrast_ratio(acc, "#000000") >= contrast_ratio(acc, "#FFFFFF") else "#FFFFFF"
+    return {"accent": acc, "accent_fg": fg, "accent_hover": _mix(acc, p["bg"], 0.1),
+            "accent_press": _mix(acc, p["bg"], 0.2)}
+
+
 def title_bar(root: tk.Tk, dark: bool):
     """Windows: a dark or light title bar to match the theme."""
     _dark_title_bar(root, dark)
@@ -485,7 +546,11 @@ def _dark_title_bar(root: tk.Tk, dark: bool):
             if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value),
                                                           ctypes.sizeof(value)) == 0:
                 break
-    except Exception:
+        bg = CURRENT.get("bg") if CURRENT.get("name") in ("light", "dark") else None
+        r, g, b = rgb(bg) if bg else (0, 0, 0)
+        caption = ctypes.c_uint(r | g << 8 | b << 16 if bg else 0xFFFFFFFF)   # DWMWA_COLOR_DEFAULT: Windows' own
+        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), ctypes.sizeof(caption))  # DWMWA_CAPTION_COLOR,
+    except Exception:                                   # Windows 11 (older Windows ignores it)
         pass
 
 
@@ -499,6 +564,8 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     name = resolve(mode)
     p = dict(PALETTES[name], name=name)
     p.setdefault("select_fg", p["fg"])
+    if mode == "system" and name != "contrast" and (own := windows_accent()):
+        p.update(accent_for(own, p))            # following Windows: its accent colour too
     CURRENT.clear()
     CURRENT.update(p)
     hc = name == "contrast"
@@ -531,12 +598,14 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("TEntry", fieldbackground=p["field"], foreground=p["fg"], bordercolor=p["border"],
                     padding=2)
     style.map("TEntry", bordercolor=[("focus", p["accent"])], fieldbackground=[("disabled", p["bg"])])
-    style.configure("TCombobox", fieldbackground=p["field"], foreground=p["fg"], background=p["panel"],
-                    arrowcolor=p["fg"], bordercolor=p["border"], padding=2)
+    style.configure("TCombobox", fieldbackground=p["field"], foreground=p["fg"], background=p["field"],
+                    arrowcolor=p["muted"], bordercolor=p["field"], lightcolor=p["field"], darkcolor=p["field"],
+                    padding=2)
     style.map("TCombobox", fieldbackground=[("readonly", p["field"]), ("disabled", p["bg"])],
               foreground=[("readonly", p["fg"]), ("disabled", p["disabled"])],
               selectbackground=[("readonly", p["field"])], selectforeground=[("readonly", p["fg"])],
-              bordercolor=[("focus", p["accent"])])
+              background=[("disabled", p["bg"]), ("hover", p["field_hover"])],
+              arrowcolor=[("disabled", p["disabled"])])
     layouts = root.__dict__.setdefault("_layouts", set())
     if "Suggest.TCombobox" not in layouts:
         # a box with suggestions as you type (or a recent-files list): no drop-down arrow
@@ -549,8 +618,7 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("TNotebook.Tab", background=p["panel"], foreground=p["muted"], padding=(14, 5),
                     bordercolor=p["border"])
     style.map("TNotebook.Tab", background=[("selected", p["select"] if hc else p["bg"])],
-              foreground=[("selected", p["select_fg"] if hc else p["fg"])],
-              expand=[("selected", (0, 2, 0, 0))])
+              foreground=[("selected", p["select_fg"] if hc else p["fg"])], expand=[])
     # sliders (the track map's and the route pane's time): an accent grip on an edged trough, so it can be seen
     # and grabbed in every mode (before, the grip was the window colour: #202020 on #2E2E2E in dark mode)
     style.configure("TScale", background=p["accent"], lightcolor=p["accent"], darkcolor=p["accent"],
@@ -626,6 +694,7 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("TRadiobutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     try:
         _indicators(root, style, p, k)
+        _controls(root, style, p, k)
     except tk.TclError:             # an old Tk without PNG images: the theme's own (fixed-width) marks
         pass
     style.configure("TCombobox", arrowsize=round(14 * k))
@@ -646,10 +715,15 @@ _SWAP = (("TCheckbutton", "Checkbutton.indicator", "TPT.Checkbutton.indicator"),
 
 def _png(w: int, h: int, px: List[Tuple[int, int, int, int]]) -> str:
     """An RGBA image as base64 PNG data (Tk 8.6 reads PNG, transparency included)."""
+    return _png_rows(w, h, [bytes(c for pix in px[y * w:(y + 1) * w] for c in pix) for y in range(h)])
+
+
+def _png_rows(w: int, h: int, rows: List[bytes]) -> str:
+    """_png from rows of RGBA bytes."""
     import base64
     import struct
     import zlib
-    raw = b"".join(b"\x00" + bytes(c for pix in px[y * w:(y + 1) * w] for c in pix) for y in range(h))
+    raw = b"".join(b"\x00" + row for row in rows)
 
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
@@ -780,6 +854,7 @@ def prewarm(root, dpis: Sequence[int]):
         size, gap = _indicator_size(k)
         for _name, kind, on, box, line, mark in _indicator_specs(p):
             indicator_image(kind, on, size, gap, box, line, mark or box)
+        prewarm_controls(dict(p, name=p.get("name", "light")), k)
         icons.prewarm(root, k, p)
 
 
@@ -808,6 +883,291 @@ def _indicators(root, style: ttk.Style, p: dict, k: float):
         for cls, old, new in _SWAP:
             if cls in saved:
                 saved[cls] = _swap_element(saved[cls], old, new)
+
+
+# --------------------------------------------------------------------------- #
+# Windows 11 controls: buttons, text boxes, tabs, scrollbars, sliders and progress bars drawn as images for the
+# display's scaling and text size, in the theme's colours (the clam theme's own are square and fixed-width)
+# --------------------------------------------------------------------------- #
+@lru_cache(maxsize=1024)
+def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge_w: float = 0.0, line: str = "",
+                  line_w: float = 0.0, inset_x: float = 0.0, inset_y: float = 0.0, top_only: bool = False,
+                  dot: str = "", dot_r: float = 0.0, behind: str = "") -> str:
+    """A w x h rounded rectangle, anti-aliased, transparent outside it: `fill` inside an `edge` outline edge_w
+    wide, an optional `line` along its bottom line_w high (a Windows 11 text box's focus line, the chosen tab's
+    bar) and an optional `dot` in the middle (a slider's grip). inset_x / inset_y leave transparent margins (a
+    thin scrollbar thumb in a wider bar); top_only rounds the top corners only (a tab). PNG data.
+
+    `behind`: the colour the image sits on. Its see-through pixels are mixed with it, so the image is solid: Tk
+    draws an image with see-through pixels several times slower, and every control is redrawn often.
+
+    Only the corners are worked out pixel by pixel: the straight middle is the same in every column (and row), so
+    a small core is drawn and its middle column and row are repeated (the same pixels, many times faster)."""
+    import math
+    args = (radius, fill, edge, edge_w, line, line_w, inset_x, inset_y, top_only, dot, dot_r)
+    ex = math.ceil(radius + edge_w + inset_x) + 2
+    ey = math.ceil(radius + edge_w + inset_y + line_w) + 2
+    cw = w if dot or w <= 2 * ex + 1 else 2 * ex + 1
+    ch = h if dot or h <= 2 * ey + 1 else 2 * ey + 1
+    core = _rounded_pixels(cw, ch, *args)
+    if behind:
+        br, bg_, bb = rgb(behind)
+        core = [(round(r * a / 255 + br * (1 - a / 255)), round(g * a / 255 + bg_ * (1 - a / 255)),
+                 round(b * a / 255 + bb * (1 - a / 255)), 255) for r, g, b, a in core]
+    rows = [bytes(c for pix in core[y * cw:(y + 1) * cw] for c in pix) for y in range(ch)]
+    if cw < w:
+        a, b = 4 * ex, 4 * (ex + 1)
+        rows = [row[:a] + row[a:b] * (w - 2 * ex) + row[b:] for row in rows]
+    if ch < h:
+        rows = rows[:ey] + [rows[ey]] * (h - 2 * ey) + rows[ey + 1:]
+    return _png_rows(w, h, rows)
+
+
+def _rounded_pixels(w: int, h: int, radius: float, fill: str, edge: str, edge_w: float, line: str, line_w: float,
+                    inset_x: float, inset_y: float, top_only: bool, dot: str,
+                    dot_r: float) -> List[Tuple[int, int, int, int]]:
+    """rounded_image's pixels, each one worked out (RGBA, row by row)."""
+    import math
+    cx, cy = w / 2, h / 2
+    hx, hy = w / 2 - inset_x, h / 2 - inset_y
+
+    def cover(d: float) -> float:
+        return min(1.0, max(0.0, 0.5 - d))
+
+    def shape(x: float, y: float, inset: float = 0.0) -> float:
+        r = max(0.0, (0.0 if top_only and y > cy else radius) - inset)
+        qx, qy = abs(x - cx) - (hx - inset - r), abs(y - cy) - (hy - inset - r)
+        return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
+
+    bottom = h - inset_y
+    layers = []
+    if edge and edge_w:
+        layers.append((rgb(edge), lambda x, y: cover(shape(x, y))))
+    layers.append((rgb(fill), lambda x, y: cover(shape(x, y, edge_w if edge else 0.0))))
+    if line and line_w:
+        layers.append((rgb(line), lambda x, y: min(cover(shape(x, y)), cover((bottom - line_w) - y))))
+    if dot and dot_r:
+        layers.append((rgb(dot), lambda x, y: cover(math.hypot(x - cx, y - cy) - dot_r)))
+    px: List[Tuple[int, int, int, int]] = []
+    for yi in range(h):
+        for xi in range(w):
+            x, y = xi + 0.5, yi + 0.5
+            r = g = b = a = 0.0                             # premultiplied, painted bottom to top
+            for (lr, lg, lb), cov in layers:
+                f = cov(x, y)
+                if f:
+                    r, g, b, a = lr * f + r * (1 - f), lg * f + g * (1 - f), lb * f + b * (1 - f), f + a * (1 - f)
+            px.append((round(r / a), round(g / a), round(b / a), round(a * 255)) if a else (0, 0, 0, 0))
+    return px
+
+
+# the plain middle of each drawn image, in pixels: ttk stretches an image element by tiling its middle, so a wide
+# middle keeps that to a few copies (a 2-pixel middle made every text box hundreds of tiles, redrawn on each change,
+# and the window's redraws many times slower)
+_MID = 48
+
+
+def _control_sizes(k: float, hc: bool) -> Dict[str, Any]:
+    """The drawn controls' measures (pixels) at scaling k: corner radius, outline, the 9-slice image side and
+    border, and the bar, thumb and grip sizes."""
+    r = 0.0 if hc else 4 * k
+    edge = 2.0 if hc else max(1.0, round(k))
+    border = int(r) + int(edge) + 2
+    return {"r": r, "edge": edge, "side": 2 * border + _MID, "border": border,
+            "line": max(1.0, round(k)), "focus_line": max(2.0, round(2 * k)),
+            "bar": max(8, round(12 * k)), "thumb": max(4.0, round(6 * k)), "thumb_hot": max(6.0, round(8 * k)),
+            "track": max(4, round(4 * k)), "grip": max(14, round(18 * k)), "pbar": max(4, round(6 * k))}
+
+
+def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
+    """Each drawn control image: name -> rounded_image arguments."""
+    s, r, e = z["side"], z["r"], z["edge"]
+    hc = p["name"] == "contrast"
+    c, ce = p["control"], p["control_edge"]
+    out: Dict[str, Tuple] = {
+        "btn": (s, s, r, c, ce, e),
+        "btn_hover": (s, s, r, p["control_hover"], ce, e),
+        "btn_press": (s, s, r, p["control_press"], ce, e),
+        "btn_focus": (s, s, r, c, p["accent"], max(e, 2.0 if hc else e)),
+        "btn_dis": (s, s, r, p["bg"], p["border"] if hc else ce, e),
+        "run": (s, s, r, p["accent"], p["accent"], e),
+        "run_hover": (s, s, r, p["accent_hover"], p["accent_hover"], e),
+        "run_press": (s, s, r, p["select"] if hc else p["accent_press"], p["accent"], e),
+        "run_dis": (s, s, r, p["control"], ce, e),
+        "field": (s, s, r, p["field"], ce, e, p["input_line"], z["line"]),
+        "field_hover": (s, s, r, p["field_hover"], ce, e, p["input_line"], z["line"]),
+        "field_focus": (s, s, r, p["field"], ce if not hc else p["accent"], e, p["accent"], z["focus_line"]),
+        "field_dis": (s, s, r, p["bg"], ce, e),
+        "tab": (s, s, r, p["bg"], p["bg"], e, "", 0.0, 0.0, 0.0, True),
+        "tab_hover": (s, s, r, p["control_hover"], p["control_hover"], e, "", 0.0, 0.0, 0.0, True),
+        "tab_sel": (s, s, r, p["select"] if hc else p["bg"], p["border"] if hc else p["bg"], e,
+                    p["accent"], z["focus_line"] + 1, 0.0, 0.0, True),
+    }
+    bar, grip = z["bar"], z["grip"]
+    for way in ("v", "h"):
+        for state, width, colour in (("", z["thumb"], p["thumb"]), ("_hot", z["thumb_hot"], p["thumb_hot"])):
+            across = (bar - width) / 2
+            long = 2 * (bar // 2) + _MID
+            w, h = (bar, long) if way == "v" else (long, bar)
+            out[f"{way}thumb{state}"] = (w, h, width / 2, colour, "", 0.0, "", 0.0,
+                                         across if way == "v" else 1.0, 1.0 if way == "v" else across)
+    t = z["track"]
+    out["track"] = (2 * (t // 2 + 1) + _MID, t, t / 2, p["trough"], p["border"] if hc else "", e if hc else 0.0)
+    out["grip"] = (grip, grip, grip / 2, p["control"], ce, e, "", 0.0, 0.0, 0.0, False, p["accent"], grip * 0.22)
+    out["grip_hot"] = (grip, grip, grip / 2, p["control"], ce, e, "", 0.0, 0.0, 0.0, False, p["accent"], grip * 0.3)
+    out["grip_dis"] = (grip, grip, grip / 2, p["bg"], ce, e, "", 0.0, 0.0, 0.0, False, p["disabled"], grip * 0.22)
+    pb = z["pbar"]
+    out["ptrough"] = (2 * (pb // 2 + 1) + _MID, pb, pb / 2, p["trough"], p["border"] if hc else "", e if hc else 0.0)
+    out["pbar"] = (2 * (pb // 2 + 1) + _MID, pb, pb / 2, p["accent"])
+    return out
+
+
+# each drawn element's kind -> the end of its name, as clam names that part (ttk finds a slider's grip, a scrollbar's
+# thumb and a progress bar's bar by these endings, so the drawn ones keep them)
+_PARTS = {"button": "Button.border", "run": "Run.border", "field": "Entry.field", "combo": "Combobox.field",
+          "tab": "Notebook.tab", "vthumb": "Vertical.Scrollbar.thumb", "hthumb": "Horizontal.Scrollbar.thumb",
+          "track": "Horizontal.Scale.trough", "grip": "Horizontal.Scale.slider",
+          "ptrough": "Horizontal.Progressbar.trough", "pbar": "Horizontal.Progressbar.pbar"}
+# (layout to change, the drawn element's kind): it replaces clam's part of that name (or a drawn one of another size)
+_CONTROL_SWAPS = (("TButton", "button"), ("TEntry", "field"), ("TCombobox", "combo"), ("Suggest.TCombobox", "combo"),
+                  ("TNotebook.Tab", "tab"))
+
+
+def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dict[str, Any]) -> Dict[str, str]:
+    """The drawn elements for scaling z (made once per size: an element's 9-slice border is fixed when it is
+    made), by kind. The images are the same for every size: they are redrawn in place."""
+    b, pad = z["border"], int(z["edge"])
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    have = set(style.element_names())
+    names = {kind: f"{tag}.{part}" for kind, part in _PARTS.items()}
+
+    def make(kind, *args, **kw):
+        # an image element asks for its image's whole size: ask only for the rounded ends (the wide middle
+        # is for drawing, see _MID), so no control grows
+        if kind in ("vthumb", "hthumb"):
+            kw.setdefault("width", z["bar"] if kind == "vthumb" else 2 * half)
+            kw.setdefault("height", 2 * half if kind == "vthumb" else z["bar"])
+        elif kind in ("track", "ptrough", "pbar"):
+            kw.setdefault("width", 2 * (z["track" if kind == "track" else "pbar"] // 2 + 1))
+        elif kind != "grip":
+            kw.setdefault("width", 2 * b)
+            kw.setdefault("height", 2 * b)
+        if names[kind] not in have:
+            style.element_create(names[kind], "image", *args, **kw)
+    i = images
+    half = z["bar"] // 2
+    make("button", i["btn"], ("disabled", i["btn_dis"]), ("pressed", i["btn_press"]), ("active", i["btn_hover"]),
+         ("focus", i["btn_focus"]), border=b, padding=pad, sticky="nsew")
+    make("run", i["run"], ("disabled", i["run_dis"]), ("pressed", i["run_press"]), ("active", i["run_hover"]),
+         border=b, padding=pad, sticky="nsew")
+    for kind in ("field", "combo"):
+        make(kind, i["field"], ("disabled", i["field_dis"]), ("focus", i["field_focus"]),
+             ("hover", i["field_hover"]), border=b, padding=pad, sticky="nsew")
+    make("tab", i["tab"], ("selected", i["tab_sel"]), ("active", i["tab_hover"]), border=b, padding=pad,
+         sticky="nsew")
+    make("vthumb", i["vthumb"], ("pressed", i["vthumb_hot"]), ("active", i["vthumb_hot"]),
+         border=(0, half, 0, half), padding=0, sticky="nsew")
+    make("hthumb", i["hthumb"], ("pressed", i["hthumb_hot"]), ("active", i["hthumb_hot"]),
+         border=(half, 0, half, 0), padding=0, sticky="nsew")
+    t, pb = z["track"] // 2 + 1, z["pbar"] // 2 + 1
+    make("track", i["track"], border=(t, 0, t, 0), padding=0, sticky="ew")
+    make("grip", i["grip"], ("disabled", i["grip_dis"]), ("pressed", i["grip_hot"]), ("active", i["grip_hot"]),
+         padding=0, sticky="")
+    make("ptrough", i["ptrough"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
+    make("pbar", i["pbar"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
+    return names
+
+
+def _swap_prefix(layout, part: str, new: str):
+    """A layout with clam's part `part`, or a drawn one of the same part made for another scaling, as `new`."""
+    out = []
+    for name, opts in layout or []:
+        opts = dict(opts)
+        if "children" in opts:
+            opts["children"] = _swap_prefix(opts["children"], part, new)
+        drawn = name.startswith("TPT") and name.endswith("." + part)
+        if name == part or drawn:
+            opts.pop("border", None)        # clam's border flag hides a drawn element's children (the text)
+            name = new
+        out.append((name, opts))
+    return out
+
+
+def _arrow_inside(layout):
+    """A drop-down box's layout with its arrow inside the drawn field (clam puts it beside the field)."""
+    arrows = [(n, o) for n, o in layout if n.endswith("downarrow")]
+    out = []
+    for name, opts in layout:
+        if name.endswith("downarrow"):
+            continue
+        if arrows and name.startswith("TPT") and name.endswith(".Combobox.field"):
+            opts = dict(opts, children=arrows + [c for c in opts.get("children", [])
+                                                  if not c[0].endswith("downarrow")])
+        out.append((name, opts))
+    return out
+
+
+def _controls(root, style: ttk.Style, p: dict, k: float):
+    """Buttons, text boxes, drop-down boxes, tabs, scrollbars, sliders and progress bars drawn at the display's
+    scaling in the theme's colours. Each layout keeps its own parts (focus outline, padding, text), so every
+    widget works as before; only how its frame is drawn changes."""
+    hc = p["name"] == "contrast"
+    z = _control_sizes(k, hc)
+    images = root.__dict__.setdefault("_control_images", {})
+    specs = _control_specs(p, z)
+    key = (p["name"], p["accent"], tuple(sorted(z.items())))
+    if root.__dict__.get("_control_key") != key:
+        for name, args in specs.items():
+            img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
+            img.configure(data=rounded_image(*args, behind=_behind(name, p)), format="png")
+        root._control_key = key
+    names = _control_elements(style, images, z)
+    saved = root.__dict__.get("_focus_layouts", {}).get(style.theme_use(), {})
+    for cls, kind in _CONTROL_SWAPS:
+        if cls == "Suggest.TCombobox" and cls not in root.__dict__.get("_layouts", set()):
+            continue
+        def swap(layout, kind=kind):
+            new = _swap_prefix(layout, _PARTS[kind], names[kind])
+            return _arrow_inside(new) if kind == "combo" else new
+        style.layout(cls, swap(style.layout(cls)))
+        if cls in saved:                    # the focus-outline switch restores these layouts
+            saved[cls] = swap(saved[cls])
+    run = [(names["run"] if n == names["button"] else n, o)
+           for n, o in _swap_prefix(saved.get("TButton") or style.layout("TButton"), _PARTS["button"],
+                                    names["button"])]
+    style.layout("Run.TButton", run if root.__dict__.get("_focus_shown", True) else _strip_focus(run))
+    if "Run.TButton" in saved:
+        saved["Run.TButton"] = run
+    layouts: Dict[str, Any] = {
+        f"{way}.TScrollbar": [(f"{way}.Scrollbar.trough", {"sticky": "nswe", "children": [
+            (names[thumb], {"expand": "1", "sticky": "nswe"})]})]          # a thin thumb, no arrows
+        for way, thumb in (("Vertical", "vthumb"), ("Horizontal", "hthumb"))}
+    layouts["Horizontal.TScale"] = [("Horizontal.Scale.focus", {"sticky": "nswe", "children": [
+        (names["track"], {"sticky": "nswe", "children": [(names["grip"], {"side": "left", "sticky": ""})]})]})]
+    layouts["Horizontal.TProgressbar"] = [(names["ptrough"], {"sticky": "nswe", "children": [
+        (names["pbar"], {"side": "left", "sticky": "ns"})]})]
+    for cls, layout in layouts.items():
+        style.layout(cls, layout)
+    style.configure("Horizontal.TProgressbar", thickness=z["pbar"], background=p["bg"])   # seen at round ends
+    # the drawn grip carries the accent; behind it the slider shows the window colour (TScale's accent background
+    # stays for clam's own look, used when the drawn controls cannot be made)
+    style.configure("Horizontal.TScale", background=p["bg"], sliderlength=z["grip"])
+    style.map("Horizontal.TScale", background=[("disabled", p["bg"]), ("!disabled", p["bg"])])
+    for way in ("Vertical", "Horizontal"):
+        style.configure(f"{way}.TScrollbar", troughcolor=p["bg"], bordercolor=p["bg"], lightcolor=p["bg"],
+                        darkcolor=p["bg"])
+
+
+def prewarm_controls(p: dict, k: float):
+    """Draw the controls' images for scaling k ahead of time (they are cached)."""
+    for name, args in _control_specs(p, _control_sizes(k, p["name"] == "contrast")).items():
+        rounded_image(*args, behind=_behind(name, p))
+
+
+def _behind(name: str, p: dict) -> str:
+    """The colour behind a drawn control image: the window's for most, the trough's for a progress bar's bar; a
+    slider's grip sits over its track, so it keeps see-through corners (it is small)."""
+    return "" if name.startswith("grip") else p["trough"] if name == "pbar" else p["bg"]
 
 
 def style_text(widget: tk.Text, p: dict):
@@ -850,7 +1210,7 @@ def _recolour(widget, p: dict):
 # --------------------------------------------------------------------------- #
 # keyboard focus cues, as Windows draws them
 # --------------------------------------------------------------------------- #
-_FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton")
+_FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton", "Run.TButton")
 
 
 def _strip_focus(layout):

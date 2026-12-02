@@ -1,0 +1,134 @@
+"""Pictures of the app's window for checking a change to its look: each tab (and each Timing Tools task group) in
+each theme, at 100% and 150% display scaling, saved as PNGs and put together on one contact sheet per scaling.
+
+    python packaging/ui_snapshots.py OUT_FOLDER [--label before]
+
+Runs on a private desktop of its own (as packaging/run_tests.py does), so no window shows on the screen, and with a
+settings folder of its own, so your own settings are not touched. The pictures are taken with Windows' PrintWindow,
+which draws the window even where it cannot be seen. OUT_FOLDER must be outside the repository (the pictures show
+nothing private, but they are not part of the source). Windows only."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import tempfile
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+MODES = ("light", "dark", "contrast")
+DPIS = (96, 144)
+
+
+def grab(root):
+    """The window (frame included) as a PIL image, drawn by Windows' PrintWindow (PW_RENDERFULLCONTENT)."""
+    import ctypes
+    from ctypes import wintypes as W
+    from PIL import Image
+    u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
+    root.update()
+    hwnd = int(root.wm_frame(), 16)
+    rect = W.RECT()
+    u32.GetWindowRect(hwnd, ctypes.byref(rect))
+    w, h = rect.right - rect.left, rect.bottom - rect.top
+    screen = u32.GetDC(None)
+    dc = g32.CreateCompatibleDC(screen)
+    bmp = g32.CreateCompatibleBitmap(screen, w, h)
+    g32.SelectObject(dc, bmp)
+    u32.PrintWindow(hwnd, dc, 2)
+
+    class BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [("biSize", W.DWORD), ("biWidth", W.LONG), ("biHeight", W.LONG), ("biPlanes", W.WORD),
+                    ("biBitCount", W.WORD), ("biCompression", W.DWORD), ("biSizeImage", W.DWORD),
+                    ("biXPelsPerMeter", W.LONG), ("biYPelsPerMeter", W.LONG), ("biClrUsed", W.DWORD),
+                    ("biClrImportant", W.DWORD)]
+    info = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+    buf = ctypes.create_string_buffer(w * h * 4)
+    g32.GetDIBits(dc, bmp, 0, h, buf, ctypes.byref(info), 0)
+    g32.DeleteObject(bmp)
+    g32.DeleteDC(dc)
+    u32.ReleaseDC(None, screen)
+    return Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1)
+
+
+def views(app):
+    """(name, show) for each view pictured: the four tabs, and each Timing Tools task group's first task."""
+    from rstools.timetable import gui_tab as tg
+
+    def tab(i, set_mode=None):
+        def show():
+            app.notebook.select(i)
+            if set_mode:
+                set_mode()
+            app.update()
+        return show
+
+    def tt(mode):
+        def set_mode():
+            app.tt_tab.mode.set(mode)
+            app.tt_tab._mode_changed()
+        return set_mode
+    out = [("1 Stock Tools", tab(0)), ("2 Stats Pack", tab(1))]
+    out += [(f"3 Timing Tools - {m}", tab(2, tt(m))) for m in (list(tg.MODE_TEXT)[:1] + [tg.ASSOC])]
+    out.append(("4 Live View", tab(3)))
+    return out
+
+
+def snapshots(out: str, label: str) -> int:
+    from PIL import Image
+    from cwn_compare import gui
+    gui.App._startup_update_check = lambda self: None          # type: ignore[method-assign]
+    app = gui.App()
+    app.geometry("1280x820+0+0")
+    shots = []
+    try:
+        for dpi in DPIS:
+            gui.theme.window_dpi = lambda root, dpi=dpi: dpi    # type: ignore[assignment]
+            app.dpi_changed(dpi)
+            app.update()
+            for mode in MODES:
+                app.apply_theme(mode)
+                for name, show in views(app):
+                    show()
+                    img = grab(app)
+                    path = os.path.join(out, f"{label} {dpi * 100 // 96}% {mode} {name}.png")
+                    img.save(path)
+                    shots.append((dpi, path, img))
+    finally:
+        app._on_close(ask=False)
+    for dpi in DPIS:                                           # one contact sheet per scaling: modes across
+        mine = [img for d, _p, img in shots if d == dpi]
+        per = len(mine) // len(MODES)
+        w = max(i.width for i in mine)
+        h = max(i.height for i in mine)
+        sheet = Image.new("RGB", (w * len(MODES) // 2, h * per // 2), "white")
+        for n, img in enumerate(mine):
+            col, row = divmod(n, per)
+            sheet.paste(img.resize((img.width // 2, img.height // 2)), (col * w // 2, row * h // 2))
+        sheet.save(os.path.join(out, f"{label} {dpi * 100 // 96}% sheet.png"))
+    print(f"{len(shots)} pictures in {out}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("out")
+    ap.add_argument("--label", default="now")
+    ap.add_argument("--here", action="store_true", help=argparse.SUPPRESS)   # set when already on the desktop
+    a = ap.parse_args(argv)
+    out = os.path.abspath(a.out)
+    if os.path.commonpath([out, ROOT]) == ROOT:
+        ap.error("the folder must be outside the repository")
+    os.makedirs(out, exist_ok=True)
+    if not sys.platform.startswith("win"):
+        ap.error("Windows only")
+    if not a.here:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from run_tests import run_hidden
+        return run_hidden([sys.executable, os.path.abspath(__file__), out, "--label", a.label, "--here"], cwd=ROOT)
+    os.environ["LOCALAPPDATA"] = os.environ["HOME"] = tempfile.mkdtemp(prefix="tpt-snap-")   # own settings
+    sys.path.insert(0, ROOT)
+    return snapshots(out, a.label)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

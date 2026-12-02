@@ -204,6 +204,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.83** - A modern Windows 11 look (part 1 of 5): buttons, boxes, tabs, scrollbars and sliders
+* **New look for the controls**: buttons, text boxes, drop-down lists and tabs have rounded corners and Windows 11 colours, drawn sharp at every display scaling and text size. A text box shows an accent line along its bottom while you type in it, the chosen tab has an accent bar, the Run button is a filled accent button, scrollbars are thin with no arrows, and sliders and progress bars have rounded tracks with a round grip. Dark mode and high contrast keep their own colours; high contrast keeps square corners and thick edges.
+* **Follows Windows**: with *Settings > Theme > Follow Windows*, the app uses the accent colour chosen in Windows (made darker or lighter until it stands out), and on Windows 11 the title bar takes the window's colour.
+* **No slower**: the window opens about 0.1 s later than before. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.82** - Associations: filters on the lists; clearer wording
 * **Associations and RSIDs check**: every list at the front (Changes, RSID issues, Short dwells, Cross-check, Tracker issues) has filters, so its new rows, a tab or a station can be picked out. The summary and the Changes tab now say "back from the Removed tab" (was "back from grey"), and rows taken from a hand-made tracker's greyed rows say "Greyed out on the base tracker (...)".
 
@@ -235,10 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.74** - Associations: a removed association is greyed for one timetable only
 * **Associations and RSIDs check**: an association found removed is greyed on the output for that timetable only. The next run (with that output as its base) leaves it out, so the tracker holds only what runs now and what has just gone. An earlier run's output still shows it.
-
-**3.42.73** - Associations and RSIDs check
-* **New: Timing Tools > Associations - Check associations and RSIDs against the tracker.** Give it the associations tracker (the SX, SO and Sun tabs and the SN RSID Plan) and the new timetable's Attune XML and VPT. It finds every en-route passenger attach and detach in the XML's unit diagrams (the ATTTT / DETTT marks are a cross-check) and lists what to do in TPS: new associations, removed ones, changed ones (through train and portion swapped, attach now detach, a new partner, other days, a date indicator changed by a retiming across midnight), renumbered ones, ones greyed on the tracker but back, and timing-only changes. It checks the RSIDs of those trains against the SN RSID Plan (missing, wrong portion 1 / 2, the two trains differing, first and second digits, the tracker's digits, duplicates, RSIDs left on trains with no attach or detach) and lists the splits whose portion needs more than TPS's one-minute starting dwell. The output is the tracker in its own layout with everything flagged and the lists at the front; it is the base for the next timetable. Also in Live View, and on the command line (`associations --base --xml --vpt`). See *Help > User guide > Timing Tools > Associations and RSIDs*.
-* **Checked on real timetables**: the May 26 tracker against the May 26 XML and VPT, then the Dec 26 timetable against that output.
 
 ## Command line (optional)
 
