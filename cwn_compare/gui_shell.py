@@ -475,7 +475,7 @@ class ShellMixin(AppBase):
 
     # ------------------------------------------------------------ status bar (the last result, whichever tab)
     def _build_status_bar(self):
-        bar = self.status_bar = ttk.Frame(self, padding=(12, 3, 12, 4))
+        bar = self.status_bar = ttk.Frame(self, padding=(12, 4, 12, 4))
         bar.pack(side="bottom", fill="x")
         ttk.Separator(self, orient="horizontal").pack(side="bottom", fill="x")
         bar.columnconfigure(0, weight=1)

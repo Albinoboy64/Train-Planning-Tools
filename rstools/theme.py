@@ -614,7 +614,12 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
                     for el, opts in layout if not el.endswith("downarrow")]
         style.layout("Suggest.TCombobox", no_arrow(style.layout("TCombobox")))
         layouts.add("Suggest.TCombobox")
-    style.configure("TNotebook", background=p["bg"], bordercolor=p["border"], tabmargins=(4, 4, 4, 0))
+    # no box round the tabs' pages (the chosen tab's accent bar and the section cards set them apart), except in
+    # high contrast; dividers in the card edge's quieter colour
+    edge = p["border"] if hc else p["bg"]
+    style.configure("TNotebook", background=p["bg"], bordercolor=edge, lightcolor=edge, darkcolor=edge,
+                    tabmargins=(4, 4, 4, 0))
+    style.configure("TSeparator", background=p["border"] if hc else p["card_edge"])
     style.configure("TNotebook.Tab", background=p["panel"], foreground=p["muted"], padding=(14, 5),
                     bordercolor=p["border"])
     style.map("TNotebook.Tab", background=[("selected", p["select"] if hc else p["bg"])],
@@ -981,7 +986,8 @@ def _control_sizes(k: float, hc: bool) -> Dict[str, Any]:
     return {"r": r, "edge": edge, "side": 2 * border + _MID, "border": border,
             "line": max(1.0, round(k)), "focus_line": max(2.0, round(2 * k)),
             "bar": max(8, round(12 * k)), "thumb": max(4.0, round(6 * k)), "thumb_hot": max(6.0, round(8 * k)),
-            "track": max(4, round(4 * k)), "grip": max(14, round(18 * k)), "pbar": max(4, round(6 * k))}
+            "track": max(4, round(4 * k)), "grip": max(14, round(18 * k)), "pbar": max(4, round(6 * k)),
+            "card_r": 0.0 if hc else 6 * k, "card_border": int(0.0 if hc else 6 * k) + int(edge) + 2}
 
 
 def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
@@ -1024,6 +1030,8 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
     pb = z["pbar"]
     out["ptrough"] = (2 * (pb // 2 + 1) + _MID, pb, pb / 2, p["trough"], p["border"] if hc else "", e if hc else 0.0)
     out["pbar"] = (2 * (pb // 2 + 1) + _MID, pb, pb / 2, p["accent"])
+    cs = 2 * z["card_border"] + _MID           # a section (ttk.Labelframe): an outlined card in the window colour,
+    out["card"] = (cs, cs, z["card_r"], p["bg"], p["card_edge"], e)     # so what is in it keeps its colours
     return out
 
 
@@ -1032,10 +1040,11 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
 _PARTS = {"button": "Button.border", "run": "Run.border", "field": "Entry.field", "combo": "Combobox.field",
           "tab": "Notebook.tab", "vthumb": "Vertical.Scrollbar.thumb", "hthumb": "Horizontal.Scrollbar.thumb",
           "track": "Horizontal.Scale.trough", "grip": "Horizontal.Scale.slider",
-          "ptrough": "Horizontal.Progressbar.trough", "pbar": "Horizontal.Progressbar.pbar"}
+          "ptrough": "Horizontal.Progressbar.trough", "pbar": "Horizontal.Progressbar.pbar",
+          "card": "Labelframe.border"}
 # (layout to change, the drawn element's kind): it replaces clam's part of that name (or a drawn one of another size)
 _CONTROL_SWAPS = (("TButton", "button"), ("TEntry", "field"), ("TCombobox", "combo"), ("Suggest.TCombobox", "combo"),
-                  ("TNotebook.Tab", "tab"))
+                  ("TNotebook.Tab", "tab"), ("TLabelframe", "card"))
 
 
 def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dict[str, Any]) -> Dict[str, str]:
@@ -1054,6 +1063,9 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
             kw.setdefault("height", 2 * half if kind == "vthumb" else z["bar"])
         elif kind in ("track", "ptrough", "pbar"):
             kw.setdefault("width", 2 * (z["track" if kind == "track" else "pbar"] // 2 + 1))
+        elif kind == "card":
+            kw.setdefault("width", 2 * z["card_border"])
+            kw.setdefault("height", 2 * z["card_border"])
         elif kind != "grip":
             kw.setdefault("width", 2 * b)
             kw.setdefault("height", 2 * b)
@@ -1080,6 +1092,7 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
          padding=0, sticky="")
     make("ptrough", i["ptrough"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
     make("pbar", i["pbar"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
+    make("card", i["card"], border=z["card_border"], padding=int(z["edge"]), sticky="nsew")
     return names
 
 
@@ -1153,6 +1166,8 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
         (names["pbar"], {"side": "left", "sticky": "ns"})]})]
     for cls, layout in layouts.items():
         style.layout(cls, layout)
+    # sections: the title above the card, as Windows 11's settings pages show a group's name
+    style.configure("TLabelframe", labeloutside=True, labelmargins=(0, 0, 0, max(2, round(4 * k))))
     style.configure("Horizontal.TProgressbar", thickness=z["pbar"], background=p["bg"])   # seen at round ends
     # the drawn grip carries the accent; behind it the slider shows the window colour (TScale's accent background
     # stays for clam's own look, used when the drawn controls cannot be made)

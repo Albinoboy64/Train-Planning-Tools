@@ -77,6 +77,9 @@ def snapshots(out: str, label: str) -> int:
     from PIL import Image
     from cwn_compare import gui
     gui.App._startup_update_check = lambda self: None          # type: ignore[method-assign]
+    # the window-move watcher asks the displays for their scaling: they must agree with the scaling pictured, or it
+    # rescales the window back to the real display's (as the tests fake them too)
+    gui.theme.displays = lambda: []                            # type: ignore[assignment]
     app = gui.App()
     app.geometry("1280x820+0+0")
     shots = []
