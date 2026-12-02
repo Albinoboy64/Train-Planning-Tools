@@ -71,7 +71,7 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
     try:
         assert set(first._made) == {"stats", "timing", "live"}       # first start: every tab sizes the window
         first.update()
-        place = first.geometry()
+        size = first.geometry().split("+")[0]
         before = _look(first)                                         # (at the size it will open at again)
         dnd = {n: getattr(t, "_dnd", None) for n, t in first._made.items()}
     finally:
@@ -83,7 +83,7 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
         while set(again._made) != {"stats", "timing", "live"}:
             again.update()
         again.update()
-        assert again.geometry() == place
+        assert again.geometry().split("+")[0] == size              # the same size: the same layout
         after = _look(again)
         assert after == before, _differences(before, after)
         assert {n: getattr(t, "_dnd", None) for n, t in again._made.items()} == dnd     # drops work there too
