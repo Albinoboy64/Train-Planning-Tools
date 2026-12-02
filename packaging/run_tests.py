@@ -34,8 +34,9 @@ def workers() -> int:
 
 def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]]:
     """The python -m pytest runs for the arguments given (or `-q tests`): in parallel unless -n is given or serial,
-    and then the tests marked `focus` (they send key presses, which another process's new window could take) on
-    their own, adding to the same coverage data. With -m given, or serial, one run exactly as asked."""
+    and then the tests marked `focus` (they send key presses, which another process's new window could take) or
+    `alone` (they time the window, which other windows being drawn would slow) on their own, adding to the same
+    coverage data. With -m given, or serial, one run exactly as asked."""
     rest = list(args) or ["-q", "tests"]
     base = [sys.executable, "-m", "pytest"]
     if serial or "-m" in rest:
@@ -52,7 +53,7 @@ def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]
     parallel = rest if alone != rest else rest + ["-n", str(workers())]
     if any(a == "--cov" or a.startswith("--cov=") for a in rest):
         alone.append("--cov-append")
-    return [base + parallel + ["-m", "not focus"], base + alone + ["-m", "focus"]]
+    return [base + parallel + ["-m", "not focus and not alone"], base + alone + ["-m", "focus or alone"]]
 
 
 NO_TESTS = 5                                # pytest's exit code when the selection has no tests

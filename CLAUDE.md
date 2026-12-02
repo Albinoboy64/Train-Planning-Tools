@@ -9,7 +9,7 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
-- **Run the full suite only when it is useful** (about 1.5 minutes with `run_tests.py`, 6 minutes one test at a time):
+- **Run the full suite only when it is useful** (about 2 minutes with `run_tests.py`, 6 minutes one test at a time):
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
     needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
     the version number or the set of tracked files changed.
@@ -22,6 +22,13 @@
     below about 1.5 minutes. `run_tests.py` uses one worker per logical core, at most 10 (`MOST_WORKERS`, the
     fastest measured on the owner's 8-core / 16-thread PC: 4 workers 117-129 s, 10 94-100 s, 16 104-111 s). A test that
     passes alone but fails only in the parallel run is a real fault to find, not one to rerun.
+  - Tests marked `focus` (key presses) or `alone` (they time the window) run one at a time after the parallel ones.
+    A test still running after 5 minutes is stuck: `tests/conftest.py` prints its stack and ends its worker, so it
+    fails instead of holding the run (`TPT_STUCK_AFTER` sets the limit, for checking that).
+  - Start-up builds only the tab shown when the window's place is saved (`gui.App._make_tab`; `stats_tab`,
+    `tt_tab`, `live_tab` and `live_window` are properties that build their tab). Code that only needs the tabs
+    built so far uses `built_tabs()`. A tab built late must come out as at start-up (`tests/test_startup.py`).
+    The exe (one file) opens in about 1.4 s; a folder build would take about 0.9 s (measured 2026-12-02, 3.42.84).
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller

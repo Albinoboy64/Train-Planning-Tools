@@ -55,8 +55,18 @@ def _look(app) -> dict:
     return out
 
 
-@pytest.mark.parametrize("compact", [False, True])
-def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch, compact):
+def _differences(before: dict, after: dict) -> str:
+    out = []
+    for name in before:
+        if len(before[name]) != len(after[name]):
+            out.append(f"{name}: {len(before[name])} widgets, then {len(after[name])}")
+        out += [f"{name} #{i}: {a} -> {b}" for i, (a, b) in enumerate(zip(before[name], after[name])) if a != b][:4]
+    return "\n".join(out)
+
+
+def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch):
+    """In the compact layout, which a tab built late takes every step for (the normal layout skips one)."""
+    compact = True
     first = _app(tmp_path, monkeypatch, compact)
     try:
         assert set(first._made) == {"stats", "timing", "live"}       # first start: every tab sizes the window
@@ -74,34 +84,28 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
             again.update()
         again.update()
         assert again.geometry() == place
-        assert _look(again) == before
+        after = _look(again)
+        assert after == before, _differences(before, after)
         assert {n: getattr(t, "_dnd", None) for n, t in again._made.items()} == dnd     # drops work there too
     finally:
         again._on_close(ask=False)
 
 
-def test_choosing_a_tab_builds_it_at_once(tmp_path, monkeypatch):
-    _close_shown(_app(tmp_path, monkeypatch, False))
-    app = _app(tmp_path, monkeypatch, False)
-    try:
-        app.after_cancel(app._rest_id)                                # (not left to the timer)
-        assert app._made == {}
-        app.notebook.select(3)
-        app.update()
-        assert set(app._made) == {"live"} and app.live_page.body.winfo_children()
-        assert app.tt_tab is app._made["timing"]                      # asked for in code: built then
-        assert not app.running and not any(t.running for t in app.built_tabs())
-    finally:
-        app._on_close(ask=False)
-
-
-def test_the_last_tab_shown_is_built_before_the_window_opens(tmp_path, monkeypatch):
+def test_the_last_tab_comes_first_and_a_chosen_tab_at_once(tmp_path, monkeypatch):
     first = _app(tmp_path, monkeypatch, False)
     first.notebook.select(2)
     _close_shown(first)                                               # remembers Timing Tools
     app = _app(tmp_path, monkeypatch, False)
     try:
-        assert set(app._made) == {"timing"}
+        assert set(app._made) == {"timing"}                           # built before the window opens
         assert app.notebook.index("current") == 2
+        # every start-up timer cancelled: on a busy machine the window takes over 4 s to build, and the tidy-up
+        # then due reads every tab's output folder (building them, as the timer here would)
+        app._cancel_jobs()
+        app.notebook.select(3)
+        app.update()
+        assert set(app._made) == {"timing", "live"} and app.live_page.body.winfo_children()
+        assert app.stats_tab is app._made["stats"]                    # asked for in code: built then
+        assert not app.running and not any(t.running for t in app.built_tabs())
     finally:
         app._on_close(ask=False)

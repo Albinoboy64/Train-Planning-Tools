@@ -135,7 +135,8 @@ def test_control_images_are_solid_over_the_window_colour():
 
 
 def _window_work_time(tmp_path, monkeypatch, drawn: bool) -> float:
-    """The shortest of three: two theme switches and a rescale there and back, every tab built, all redrawn."""
+    """Two theme switches and a rescale there and back, every tab built and shown, all redrawn (one round: the
+    limit leaves room for a busy machine, and the slowdown it is for was 36 times)."""
     import time
     tk = pytest.importorskip("tkinter")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / ("d" if drawn else "c")))
@@ -155,23 +156,21 @@ def _window_work_time(tmp_path, monkeypatch, drawn: bool) -> float:
         for name in app._TAB_ORDER:
             app._make_tab(name)
         app.update()
-        best = float("inf")
-        for _ in range(3):
-            t = time.perf_counter()
-            for mode in ("dark", "light"):
-                app.apply_theme(mode)
-                for i in range(4):
-                    app.notebook.select(i)
-                    app.update()
-            for dpi in (144, 96):
-                app.dpi_changed(dpi)
+        t = time.perf_counter()
+        for mode in ("dark", "light"):
+            app.apply_theme(mode)
+            for i in range(4):
+                app.notebook.select(i)
                 app.update()
-            best = min(best, time.perf_counter() - t)
-        return best
+        for dpi in (144, 96):
+            app.dpi_changed(dpi)
+            app.update()
+        return time.perf_counter() - t
     finally:
         app._on_close(ask=False)
 
 
+@pytest.mark.alone
 def test_the_drawn_look_keeps_the_window_quick(tmp_path, monkeypatch):
     """Redrawing the window with the drawn controls takes at most about twice as long as with clam's own: 3.42.83's
     first draft took 36 times as long (each box painted as hundreds of tiny tiles) and stalled the tests for an hour."""

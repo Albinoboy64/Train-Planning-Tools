@@ -100,11 +100,11 @@ def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
     spec.loader.exec_module(rt)
     py = [sys.executable, "-m", "pytest"]
     assert 1 <= rt.workers() <= rt.MOST_WORKERS
-    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", str(rt.workers()), "-m", "not focus"],
-                                      py + ["-q", "tests", "-m", "focus"]]
+    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", str(rt.workers()), "-m", "not focus and not alone"],
+                                      py + ["-q", "tests", "-m", "focus or alone"]]
     cov = rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"])
-    assert cov[0] == py + ["-q", "tests", "--cov", "-n", "4", "-m", "not focus"]
-    assert cov[1] == py + ["-q", "tests", "--cov", "--cov-append", "-m", "focus"]        # one process
+    assert cov[0] == py + ["-q", "tests", "--cov", "-n", "4", "-m", "not focus and not alone"]
+    assert cov[1] == py + ["-q", "tests", "--cov", "--cov-append", "-m", "focus or alone"]        # one process
     assert rt.pytest_commands(["tests/test_x.py"], serial=True) == [py + ["tests/test_x.py"]]
     assert rt.pytest_commands(["-m", "slow"]) == [py + ["-m", "slow"]]
     assert rt.combined([0, 0]) == 0 and rt.combined([0, 5]) == 0 and rt.combined([5, 0]) == 0
