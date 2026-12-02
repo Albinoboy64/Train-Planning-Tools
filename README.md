@@ -205,6 +205,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.65** - User guide: siding lengths from the berthing chart
+* **User guide**: the track map section now says a siding's length comes from the TPR, else the built-in berthing chart's capacity (tied to the XML by the berth list), else its name on the map.
+
 **3.42.64** - Track map: siding lengths from the berthing chart
 * **Track map view - siding lengths from the berthing chart**: with no TPR added, a siding's or platform's length now comes from the built-in SNGX berthing chart's capacity (tied to the XML's roads by the berth list in Settings), so trains are drawn to scale in 15 of the 18 sidings the May 27 XML uses (Streatham Hill's Up Sidings: an 8-car set fills an 8-car road short of its points, two-thirds of a 12-car road). The TPR's length still wins; a siding neither gives a length for takes it from its name on the map ('8 CARS', which 3.42.63 read but then lost). A train too long for its road says where the length came from.
 
@@ -252,10 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map view - tidier**: Fit to place and Whole page are beside the time slider (they were cut off on smaller windows), the Page box widens to show a page's whole title, and the pointer shows what a click does: a hand over a train, a cross while picking a road's track, busy while a place is found.
 * **Safer**: the track map's small notes in the data folder (trimmed pages, hand-picked tracks and others) are refused when far larger than any real one, instead of read whatever their size.
 * **Updated**: ReportLab 5.1.3 (and coverage 7.18.0 for the tests).
-
-**3.42.55** - Track map: each book read by its own drawing style's rules
-* **Track map view - book profiles**: each track diagram book is read as one drawing style (lines drawn as bands like the WCML book, lines as thin bands like Wessex, thin lines like Sussex and Kent, or strip diagrams like the East Midlands, LNE and Anglia books), found from its own pages, so a new edition or another region's book is placed the same way. A way of reading a drawing made for one style is no longer used on another's pages, where it misread them: Anglia's level crossings are no longer read as short tracks (15 pages), and Slade Green Depot's shed outlines (Kent 82) and the overview maps' dotted lines are no longer read as track. No place or train route changed. Kept maps are read again.
-* **For developers**: the reader notes on each page which of its named style rules it used, and `trackmap_check.py` shows them beside each page that changed.
 
 ## Command line (optional)
 
