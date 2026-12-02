@@ -448,7 +448,7 @@ def log_box(parent, **grid) -> tk.Text:
     f.columnconfigure(0, weight=1)
     f.rowconfigure(0, weight=1)
     text = tk.Text(f, height=4, wrap="word", font="TkFixedFont", state="disabled", relief="flat", borderwidth=1,
-                   highlightthickness=1)
+                   highlightthickness=1, padx=6, pady=4)
     text.grid(row=0, column=0, sticky="nsew")
     sb = ttk.Scrollbar(f, orient="vertical", command=text.yview)
     sb.grid(row=0, column=1, sticky="ns")
@@ -461,6 +461,65 @@ def log_box(parent, **grid) -> tk.Text:
     text.insert("end", LOG_HINT, "hint")
     text.configure(state="disabled")
     return text
+
+
+STRIPE, HOVER = "stripe", "hover"           # a table's shaded rows and the row under the pointer
+
+
+def table_look(tree: ttk.Treeview) -> ttk.Treeview:
+    """Shade the row under the pointer of a table (its rows shaded every other one by `stripe_tag` or `restripe`,
+    and both colours set by `table_colours`). Open or closed rows shade the rows below them again."""
+    shown: List[str] = []
+
+    def leave(_e=None):
+        for iid in shown:
+            if tree.exists(iid):
+                tree.item(iid, tags=[t for t in tree.item(iid, "tags") if t != HOVER])
+        shown.clear()
+
+    def motion(e):
+        iid = tree.identify_row(e.y)
+        if shown and shown[0] == iid:
+            return
+        leave()
+        if iid:
+            tree.item(iid, tags=[*tree.item(iid, "tags"), HOVER])
+            shown.append(iid)
+    tree.bind("<Motion>", motion, add="+")
+    tree.bind("<Leave>", leave, add="+")
+    def again():
+        if tree.winfo_exists():
+            restripe(tree)
+    for seq in ("<<TreeviewOpen>>", "<<TreeviewClose>>"):         # sent before the row opens or closes
+        tree.bind(seq, lambda _e: tree.after_idle(again), add="+")
+    return tree
+
+
+def table_colours(tree: ttk.Treeview, p: dict) -> None:
+    """The hover and shaded-row colours of a table. Tk 9 shows the colour of the tag made first, so call this
+    after the table's own row colours (a changed or added row keeps its colour) and before any row is filled."""
+    tree.tag_configure(HOVER, background=p.get("row_hover", p["hover"]))
+    tree.tag_configure(STRIPE, background=p.get("row_alt", p["field"]))
+
+
+def stripe_tag(index: int) -> tuple:
+    """The tag for a flat table's row at `index` (0 first): every other row shaded."""
+    return (STRIPE,) if index % 2 else ()
+
+
+def restripe(tree: ttk.Treeview) -> None:
+    """Shade every other row as shown, the rows under an open row included; other tags are kept."""
+    n = 0
+
+    def walk(parent: str):
+        nonlocal n
+        for iid in tree.get_children(parent):
+            tags = [t for t in tree.item(iid, "tags") if t != STRIPE] + ([STRIPE] if n % 2 else [])
+            tree.item(iid, tags=tags)
+            n += 1
+            if tree.item(iid, "open"):
+                walk(iid)
+    walk("")
 
 
 def debounce(widget, name: str, ms: int, fn: Callable[[], None]):
@@ -548,12 +607,19 @@ class TaskBox(ttk.Combobox):
             self.set(text)
 
 
+def box_of(widget):
+    """The entry box a widget stands for: the box itself, or the box a grey hint (Placeholder) is drawn in, so a
+    file dropped on the hint goes to its box."""
+    hint = getattr(widget, "_placeholder", None)
+    return hint.entry if hint is not None else widget
+
+
 class Placeholder:
     """Greyed text inside an empty entry box (e.g. the name an output gets when the box is left blank); it goes as
     soon as anything is typed. configure(text=...) changes it, so it can stand in for a hint label."""
 
-    def __init__(self, entry, text: str = ""):
-        self.entry, self.text = entry, text
+    def __init__(self, entry, text: str = "", fill: bool = True):
+        self.entry, self.text, self.fill = entry, text, fill            # fill=False: only as wide as the text
         self.label = tk.Label(entry, text="", anchor="w", borderwidth=0, padx=0, pady=0, cursor="xterm")
         self.label._placeholder = self         # type: ignore[attr-defined]  # recoloured with the theme
         self.label.bind("<Button-1>", lambda _e: self.entry.focus_set())
@@ -584,6 +650,9 @@ class Placeholder:
             p = theme.CURRENT or theme.PALETTES["light"]
             self.label.configure(text=self.text, background=p["field"], foreground=p.get("muted", "#777777"),
                                  font=self.entry.cget("font") or "TkDefaultFont")
-            self.label.place(x=4, rely=0.5, anchor="w", relwidth=1.0, width=-8)
+            if self.fill:
+                self.label.place(x=4, rely=0.5, anchor="w", relwidth=1.0, width=-8)
+            else:                                   # (a drop-down's arrow stays in sight)
+                self.label.place(x=4, rely=0.5, anchor="w", relwidth="", width="")
         except tk.TclError:
             pass

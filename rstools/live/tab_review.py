@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 from tkinter import filedialog, messagebox
 
 from rstools.naming import plural
+from rstools.widgets import restripe, stripe_tag
 
 from .tab_map import MapMixin
 from . import listing
@@ -62,8 +63,8 @@ class ReviewMixin(MapMixin):
         if gen != self._fill_gen or not self.winfo_exists():
             return                                       # a newer fill has started
         end = min(start + LIST_BATCH, len(rows))
-        for it in rows[start:end]:
-            tags = (it.state,) + (("fresh",) if it.key in self.fresh else ())
+        for at, it in enumerate(rows[start:end], start):
+            tags = (it.state,) + (("fresh",) if it.key in self.fresh else ()) + stripe_tag(at)
             self.listv.insert("", "end", iid=it.key, values=(self._tick(it.key), it.group,
                                                              ("* " if it.key in self.fresh else "") + it.label,
                                                              it.status), tags=tags)
@@ -234,6 +235,7 @@ class ReviewMixin(MapMixin):
         if only and it.rows and not shown:
             self.detail.insert("", "end", values=marked(["(every row is the same on both sides)"], width, SAME),
                                tags=("muted",))
+        restripe(self.detail)
         self._item_notes = it.notes or ([it.status] if it.state != SAME else ["No differences."])
         self._set_notes(self._item_notes)
         if self.route_var.get():

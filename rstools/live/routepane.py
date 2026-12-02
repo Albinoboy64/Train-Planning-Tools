@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 from typing import Any, Optional
 
-from rstools.widgets import Tooltip
+from rstools.widgets import HOVER, Tooltip, stripe_tag, table_colours, table_look
 
 COLUMNS = (("loc", "Location", 240), ("arr", "Arr", 64), ("dep", "Dep / pass", 84), ("plat", "Plat", 52),
            ("line", "Line", 60), ("path", "Path", 60), ("note", "", 200))
@@ -109,6 +109,7 @@ class RoutePane(ttk.Frame):
         body.rowconfigure(0, weight=1)
         self.table = ttk.Treeview(body, columns=[c for c, _t, _w in COLUMNS], show="headings", height=6,
                                   selectmode="browse")
+        table_look(self.table)
         for col, text, width in COLUMNS:
             self.table.heading(col, text=text)
             self.table.column(col, width=width, minwidth=40, stretch=col == "note", anchor="w")
@@ -152,6 +153,8 @@ class RoutePane(ttk.Frame):
         self.table.tag_configure("past", foreground=p.get("muted") or "#8A8A8A")
         self.table.tag_configure("now", background=p.get("d_changed") or "#FFE8C2")
         self.table.tag_configure("junction", foreground=JUNCTION)
+        if p:
+            table_colours(self.table, p)
         self._draw_strip()
 
     # ------------------------------------------------------------------ which XML, which train
@@ -338,7 +341,7 @@ class RoutePane(ttk.Frame):
             self.table.insert("", "end", iid=str(i), values=(p.name, mark + _hhmm(arr) if arr is not None else "",
                                                              mark + _hhmm(dep) if dep is not None else "",
                                                              p.plat, p.line, p.path, ", ".join(note)),
-                              tags=("junction",) if p.junction else ())
+                              tags=(("junction",) if p.junction else ()) + stripe_tag(i))
 
     def _at(self, t: int):
         """Show the train at t: the time, the slider, the strip, the rows passed and the row it is at."""
@@ -360,7 +363,8 @@ class RoutePane(ttk.Frame):
                 tags.append("now")
             elif i < w.index or w.state == "after" or (w.state == "moving" and i <= w.index):
                 tags.append("past")
-            self.table.item(str(i), tags=tuple(tags))
+            hover = [HOVER] if HOVER in self.table.item(str(i), "tags") else []
+            self.table.item(str(i), tags=(*tags, *stripe_tag(i), *hover))
         if self.live_var.get() or w.state in ("at", "moving"):
             self.table.see(str(min(w.next, len(r.points) - 1)))
         jn = r.junctions()

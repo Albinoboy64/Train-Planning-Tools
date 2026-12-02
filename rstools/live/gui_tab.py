@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Tuple
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, icons
-from rstools.widgets import FAILED
+from rstools.widgets import FAILED, box_of
 from rstools.naming import file_label, plural
 
 from .tab_review import ReviewMixin
@@ -167,7 +167,8 @@ class LiveTab(ReviewMixin):
     def _add_drop_target(self, widget):
         if not self._dnd or isinstance(widget, (tk.Text, ttk.Treeview)):
             return
-        key = next((k for k, row in self.rows.items() if widget in row), None)       # a box's whole row
+        box = box_of(widget)
+        key = next((k for k, row in self.rows.items() if box in row), None)          # a box's whole row
         try:
             widget.drop_target_register(self._dnd)
             widget.dnd_bind("<<Drop>>", lambda e, k=key: self._on_drop(e, k))

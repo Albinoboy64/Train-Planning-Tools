@@ -13,8 +13,8 @@ from typing import Dict
 from rstools import theme, widgets
 from rstools.branding import APP_NAME
 from rstools.naming import plural
-from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, day_buttons, debounce,
-                             local_folder_box, log_box)
+from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, box_of, day_buttons,
+                             debounce, local_folder_box, log_box)
 
 from .compare import CATEGORIES
 from .days import DAY_LABELS
@@ -136,7 +136,7 @@ class StockToolsMixin(BerthingMixin):
 
         # --- utilities: day variants in order (a CWN) and station working books (an Attune XML)
         uf = self.util_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
-        uf.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        uf.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         uf.columnconfigure(1, weight=1)
         self.util_lbl = ttk.Label(uf, text="CWN:")
         self.util_lbl.grid(row=1, column=0, sticky="w", pady=(6, 0))
@@ -152,7 +152,7 @@ class StockToolsMixin(BerthingMixin):
 
         # --- output
         of = self.out_frame = ttk.LabelFrame(left, text="2. Output", padding=8)
-        of.grid(row=4, column=0, sticky="ew", pady=(6, 0))
+        of.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         of.columnconfigure(1, weight=1)
         self.out_type = tk.StringVar(value="full")
         type_lbl = ttk.Label(of, text="Output type:")
@@ -648,7 +648,7 @@ class StockToolsMixin(BerthingMixin):
                 section = "util"
             elif widget is self.berth_frame:
                 section = "berth"
-            target = rows.get(widget)
+            target = rows.get(box_of(widget))
             try:
                 widget.drop_target_register(self._dnd)
                 widget.dnd_bind("<<Drop>>", lambda e, t=target, sec=section: self._on_drop(e, t, sec))

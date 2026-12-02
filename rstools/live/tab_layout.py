@@ -6,7 +6,7 @@ import tkinter as tk
 from typing import Any, cast
 from tkinter import ttk
 
-from rstools.widgets import Progress, TaskBox, Tooltip, day_buttons
+from rstools.widgets import Progress, TaskBox, Tooltip, day_buttons, table_colours, table_look
 
 from .tab_base import LiveBase
 from .model import ADDED, CHANGED, ISSUE, REMOVED
@@ -228,6 +228,7 @@ class LayoutMixin(LiveBase):
         self.search.trace_add("write", lambda *_a: self._search_soon())
         self.listv = ttk.Treeview(left, columns=("ok", "group", "train", "status"), show="headings",
                                   selectmode="browse", height=6)
+        table_look(self.listv)
         for col, text in (("ok", TICK), ("group", "Section / tab"), ("train", "Train"), ("status", "Status")):
             self.listv.heading(col, text=text)
             self.listv.column(col, anchor="center" if col == "ok" else "w", stretch=col == "status")
@@ -267,7 +268,7 @@ class LayoutMixin(LiveBase):
         right.rowconfigure(1, weight=1)
         self.head = ttk.Label(right, text="", style="Head.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
-        self.detail = ttk.Treeview(right, show="headings", selectmode="browse", height=6)
+        self.detail = table_look(ttk.Treeview(right, show="headings", selectmode="browse", height=6))
         self.detail.grid(row=1, column=0, sticky="nsew")
         self.detail.bind("<<TreeviewSelect>>", lambda _e: self._row_picked())
         self.detail.bind("<ButtonRelease-1>", self._detail_click, add="+")
@@ -421,11 +422,12 @@ class LayoutMixin(LiveBase):
             tv.tag_configure(REMOVED, background=p["d_removed"])
             tv.tag_configure(ISSUE, background=p["d_issue"])
             tv.tag_configure("muted", foreground=p["d_muted"])
+            table_colours(tv, p)                         # after the difference colours, which show over them
         self.listv.tag_configure("fresh", font="AppBold")
         self.detail.tag_configure("dhead", font="AppBold")
         # the clicked row, right across; configured last so it shows over the difference colours
         self.detail.tag_configure("picked", background=p["select"], foreground=p["select_fg"])
-        self.notes.configure(background=p["field"], foreground=p["fg"], highlightbackground=p["border"],
+        self.notes.configure(background=p["field"], foreground=p["fg"], highlightbackground=p["card_edge"],
                              highlightcolor=p["accent"], insertbackground=p["fg"])
         for state, key in ((CHANGED, "d_changed"), (ADDED, "d_added"), (REMOVED, "d_removed"), (ISSUE, "d_issue")):
             self._swatches[state].configure(background=p[key], highlightbackground=p["border"])

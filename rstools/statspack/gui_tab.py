@@ -13,7 +13,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme
 from rstools.autocomplete import Suggest
-from rstools.widgets import FAILED, READY, STOPPED, Progress, TaskBox, Tooltip, day_buttons, debounce, \
+from rstools.widgets import FAILED, READY, STOPPED, Progress, box_of, TaskBox, Tooltip, day_buttons, debounce, \
     Placeholder, duration, local_folder_box, log_box
 from rstools.branding import APP_NAME
 from rstools.naming import file_label, plural
@@ -138,7 +138,7 @@ class StatsPackTab(ttk.Frame):
         self.mode.trace_add("write", lambda *_a: self._task_shown())
         self._task_shown()                      # the task chosen at the start is shown in the box
         opt = self.opt_frame = ttk.LabelFrame(left, text="2. Options", padding=8)
-        opt.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        opt.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         uf = self.units_frame = ttk.Frame(opt)
         uf.grid(row=0, column=0, sticky="w")
         self.unit_vars = {k: tk.BooleanVar(value=True) for k in UNIT_REPORTS}
@@ -178,7 +178,7 @@ class StatsPackTab(ttk.Frame):
         # 1. input
         ff = self.in_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
         opt.lift(ff)                    # the Tab key goes through Input before Options, as they are shown
-        ff.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        ff.grid(row=1, column=0, sticky="ew", pady=(8, 0))
         ff.columnconfigure(1, weight=1)
         self.vars = {k: tk.StringVar() for k in ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")}
         self.file_rows: Dict[str, tuple] = {}
@@ -198,7 +198,7 @@ class StatsPackTab(ttk.Frame):
 
         # 3. output
         of = self.out_frame = ttk.LabelFrame(left, text="3. Output", padding=8)
-        of.grid(row=3, column=0, sticky="ew", pady=(6, 0))
+        of.grid(row=3, column=0, sticky="ew", pady=(8, 0))
         of.columnconfigure(1, weight=1)
         self.output = tk.StringVar(value="totals_days")
         self.output_radios = []
@@ -323,7 +323,8 @@ class StatsPackTab(ttk.Frame):
     def _add_drop_target(self, widget):
         if not self._dnd or isinstance(widget, tk.Text):
             return
-        entry_key = next((k for k, row in self.file_rows.items() if widget in row), None)    # a box's whole row
+        box = box_of(widget)
+        entry_key = next((k for k, row in self.file_rows.items() if box in row), None)       # a box's whole row
         try:
             widget.drop_target_register(self._dnd)
             widget.dnd_bind("<<Drop>>", lambda e, k=entry_key: self._on_drop(e, k))

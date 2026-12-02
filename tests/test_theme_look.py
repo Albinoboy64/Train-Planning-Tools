@@ -178,3 +178,56 @@ def test_the_drawn_look_keeps_the_window_quick(tmp_path, monkeypatch):
     monkeypatch.undo()
     drawn = _window_work_time(tmp_path, monkeypatch, drawn=True)
     assert drawn < 2.5 * clam + 0.5, (drawn, clam)
+
+
+def test_tables_shade_every_other_row_and_the_row_under_the_pointer(tk_root):
+    import tkinter as tk
+    from tkinter import ttk
+    from rstools import widgets
+    top = tk.Toplevel(tk_root)
+    tree = widgets.table_look(ttk.Treeview(top, columns=("a",), show="headings", height=8))
+    tree.pack()
+    tree.tag_configure("changed", background="#FFF2CC")          # a table's own colours first, then the shading
+    widgets.table_colours(tree, dict(theme.PALETTES["light"], name="light"))
+    rows = [tree.insert("", "end", values=(i,), tags=("changed",) + widgets.stripe_tag(i)) for i in range(4)]
+    assert [widgets.STRIPE in tree.item(r, "tags") for r in rows] == [False, True, False, True]
+    assert all("changed" in tree.item(r, "tags") for r in rows)                  # their own tags kept
+    head = tree.insert("", 0, values=("details",), open=False)
+    for i in range(2):
+        tree.insert(head, "end", values=(i,))
+    widgets.restripe(tree)                                       # as shown: the closed row's own rows not counted
+    shaded = [r for r in tree.get_children("") if widgets.STRIPE in tree.item(r, "tags")]
+    assert shaded == [rows[0], rows[2]]
+    tree.item(head, open=True)
+    widgets.restripe(tree)
+    order = [head, *tree.get_children(head), *rows]
+    assert [widgets.STRIPE in tree.item(r, "tags") for r in order] == [False, True, False, True, False, True, False]
+    for _ in range(100):
+        top.update()
+        if tree.bbox(rows[1]):
+            break
+    y = tree.bbox(rows[1])[1] + 2
+    tree.event_generate("<Motion>", x=5, y=y)
+    assert tree.tag_has(widgets.HOVER) == (rows[1],)
+    tree.event_generate("<Motion>", x=5, y=tree.bbox(rows[2])[1] + 2)
+    assert tree.tag_has(widgets.HOVER) == (rows[2],)               # only the row under the pointer
+    tree.event_generate("<Leave>")
+    assert tree.tag_has(widgets.HOVER) == ()
+    top.destroy()
+
+
+def test_a_file_box_says_files_can_be_dropped_and_takes_a_drop_on_the_hint(tk_root):
+    import tkinter as tk
+    from types import SimpleNamespace
+    from cwn_compare.gui_shell import ShellMixin
+    from rstools import widgets
+    var = tk.StringVar(tk_root)
+    for dnd, hinted in (("DND_Files", True), ("", False)):
+        app = SimpleNamespace(_dnd=dnd, recent=lambda kind, exts: [])
+        box = ShellMixin.file_box(app, tk_root, var, "cwn")       # type: ignore[arg-type]
+        hints = [w for w in box.winfo_children() if getattr(w, "_placeholder", None) is not None]
+        assert bool(hints) == hinted
+        for hint in hints:
+            assert hint._placeholder.text == "Drop a file here"
+            assert widgets.box_of(hint) is box and widgets.box_of(box) is box
+        box.destroy()

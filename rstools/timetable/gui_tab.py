@@ -10,7 +10,7 @@ from typing import Any, Dict
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme, icons
-from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, debounce,
+from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, box_of, Progress, TaskBox, Tooltip, debounce,
                              duration, local_folder_box, log_box)
 from rstools.branding import APP_NAME, settings_dir
 from rstools.naming import file_label, output_stem, plural
@@ -196,7 +196,7 @@ class TimetableTab(ttk.Frame):
                   justify="left").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         of = ttk.LabelFrame(left, text="2. Output", padding=8)
-        of.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        of.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         of.columnconfigure(1, weight=1)
         ttk.Label(of, text="Save to folder:").grid(row=0, column=0, sticky="w")
         self.out_dir = tk.StringVar()
@@ -256,7 +256,8 @@ class TimetableTab(ttk.Frame):
         if not self._dnd or isinstance(widget, tk.Text):
             return
         util = util or widget is self.util_frame
-        key = next((k for k, row in self.rows.items() if widget in row), None)       # a box's whole row
+        box = box_of(widget)
+        key = next((k for k, row in self.rows.items() if box in row), None)          # a box's whole row
         try:
             widget.drop_target_register(self._dnd)
             widget.dnd_bind("<<Drop>>", lambda e, k=key, u=util: self._on_drop(e, k, u))

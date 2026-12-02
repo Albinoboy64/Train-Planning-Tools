@@ -32,11 +32,12 @@ PALETTES = {
               "d_changed": "#FFF2CC", "d_added": "#E2EFDA", "d_removed": "#F8D7DA", "d_issue": "#FCE4D6",
               "d_muted": "#8A8A8A",
               # Windows 11 controls (drawn by _controls): button face, edge, hover and pressed, a text box's
-              # hover and bottom line, the accent button's hover and pressed, scrollbar thumbs, cards
+              # hover and bottom line, the accent button's hover and pressed, scrollbar thumbs, cards, and
+              # a table's shaded rows and the row under the pointer
               "control": "#FDFDFD", "control_edge": "#CFCFCF", "control_hover": "#F4F4F4",
               "control_press": "#EBEBEB", "field_hover": "#FAFAFA", "input_line": "#8A8A8A",
               "accent_hover": "#1A75C2", "accent_press": "#3C86C6", "thumb": "#A0A0A0", "thumb_hot": "#6E6E6E",
-              "card": "#FBFBFB", "card_edge": "#E2E2E2"},
+              "card": "#FBFBFB", "card_edge": "#E2E2E2", "row_alt": "#F7F7F7", "row_hover": "#EDEDED"},
     "dark": {"bg": "#202020", "panel": "#2B2B2B", "fg": "#F0F0F0", "muted": "#ABABAB", "field": "#1A1A1A",
              "border": "#4A4A4A", "accent": "#4CC2FF", "accent_fg": "#000000", "hover": "#3A3A3A",
              "select": "#1F4E79", "disabled": "#6E6E6E", "warn": "#FFB454", "error": "#FF7B72",
@@ -46,7 +47,7 @@ PALETTES = {
              "control": "#2D2D2D", "control_edge": "#404040", "control_hover": "#363636",
              "control_press": "#272727", "field_hover": "#212121", "input_line": "#9A9A9A",
              "accent_hover": "#47B1E8", "accent_press": "#42A1D2", "thumb": "#8A8A8A", "thumb_hot": "#C5C5C5",
-             "card": "#2B2B2B", "card_edge": "#3A3A3A"},
+             "card": "#2B2B2B", "card_edge": "#3A3A3A", "row_alt": "#212121", "row_hover": "#2E2E2E"},
     # Windows 'High Contrast Black' colours: white on black, yellow links and focus, cyan selection
     "contrast": {"bg": "#000000", "panel": "#000000", "fg": "#FFFFFF", "muted": "#FFFFFF", "field": "#000000",
                  "border": "#FFFFFF", "accent": "#FFFF00", "accent_fg": "#000000", "hover": "#1A1A1A",
@@ -57,7 +58,7 @@ PALETTES = {
                  "control": "#000000", "control_edge": "#FFFFFF", "control_hover": "#1A1A1A",
                  "control_press": "#1AEBFF", "field_hover": "#000000", "input_line": "#FFFFFF",
                  "accent_hover": "#FFFF00", "accent_press": "#1AEBFF", "thumb": "#FFFFFF", "thumb_hot": "#FFFF00",
-                 "card": "#000000", "card_edge": "#FFFFFF"},
+                 "card": "#000000", "card_edge": "#FFFFFF", "row_alt": "#000000", "row_hover": "#1A1A1A"},
 }
 _UI_FAMILIES = ("Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Noto Sans", "DejaVu Sans")
 _MONO_FAMILIES = ("Cascadia Mono", "Consolas", "Menlo", "Noto Sans Mono", "DejaVu Sans Mono")
@@ -1194,7 +1195,8 @@ def style_text(widget: tk.Text, p: dict):
     widget.configure(background=p["field"], foreground=p["fg"], insertbackground=p["fg"],
                      selectbackground=p["select"], selectforeground=p["select_fg"],
                      highlightthickness=2 if p.get("name") == "contrast" else 1,
-                     highlightbackground=p["border"], highlightcolor=p["accent"], relief="flat", borderwidth=0)
+                     highlightbackground=p.get("card_edge", p["border"]), highlightcolor=p["accent"], relief="flat",
+                     borderwidth=0)                 # a log or notes box: the soft edge of a card
     widget.tag_configure("warn", foreground=p["warn"])
     widget.tag_configure("error", foreground=p["error"])
     widget.tag_configure("ok", foreground=p["ok"])
