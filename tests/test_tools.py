@@ -136,17 +136,17 @@ def test_stop_keeps_a_pair_finishing_as_it_comes_and_ends_the_rest(monkeypatch, 
     helper processes here)."""
     import queue
     import threading
-    import time
     from concurrent.futures import ThreadPoolExecutor
     from types import SimpleNamespace as NS
     from cwn_compare import batch
     from rstools.cancel import Cancelled
     release = threading.Event()
+    stopped = threading.Event()
 
     def fake_one(job, _limits, i):
         out = tmp_path / f"{job.output_name}.xlsx"
-        if i == 1:
-            time.sleep(0.15)                     # finishing just after Stop
+        if i == 1:                               # finishing just after Stop (waits for it: no race with a slow PC)
+            stopped.wait(5)
         out.write_text("cwn")
         if i == 2:
             release.wait(5)                      # saved, but still going when Stop comes
@@ -158,6 +158,7 @@ def test_stop_keeps_a_pair_finishing_as_it_comes_and_ends_the_rest(monkeypatch, 
     seen = []
 
     def stop(_f, _m):
+        stopped.set()
         raise Cancelled()
     try:
         with pytest.raises(Cancelled):
