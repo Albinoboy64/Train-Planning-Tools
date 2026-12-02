@@ -982,9 +982,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "timetable only: the next run leaves them out, and an earlier run's output still shows them) and a "
              'Check (this run) '
              "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
-             'RSID issues, Short dwells, Cross-check and Tracker issues are at the front. That workbook is the'
-             " base for the next timetable. Trains starting in the small hours are filed as the tracker does "
-             '(Tuesday to Saturday mornings under SX, the night before).'),
+             'RSID issues, Short dwells, Cross-check and Tracker issues are at the front. A train whose start '
+             "time differs from the base's has the new time in the Time column, bold on blue, and Time was ... "
+             'in the check column. That workbook is the base for the next timetable; any earlier output (or '
+             'the original tracker) can be the base instead, to compare with an older timetable. Trains '
+             'starting in the small hours are filed as the tracker does (Tuesday to Saturday mornings under SX, '
+             'the night before).'),
             ('• Live View has the same check (Timing Tools > Check associations and RSIDs against the '
              'tracker). Command line:'),
             (' TrainPlanningTools.exe associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 '

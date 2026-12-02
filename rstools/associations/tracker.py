@@ -259,9 +259,11 @@ class OutRow:
     dwell_bad: bool = False
     extra: Dict[str, str] = field(default_factory=dict)
     order: Tuple = ()
+    time_was: str = ""          # the base's time when this run's differs (the new time is highlighted)
 
 
-FILLS = {"new": "FFC6EFCE", "changed": "FFFFEB9C", "removed": "FFF2F2F2", "rsid": "FFFFC7CE", "dwell": "FFFFD8A8"}
+FILLS = {"new": "FFC6EFCE", "changed": "FFFFEB9C", "removed": "FFF2F2F2", "rsid": "FFFFC7CE", "dwell": "FFFFD8A8",
+         "time": "FFBDD7EE"}
 
 
 def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[str], List[List[str]]]],
@@ -299,10 +301,14 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
             if o.rsid_bad:
                 for c in range(1, 7):
                     ws.cell(r, c).fill = PatternFill("solid", fgColor=FILLS["rsid"])
-            if o.dwell_bad:
+            if o.time_was:                       # retimed: the new time highlighted, the old one beside it
+                ws.cell(r, 9).fill = PatternFill("solid", fgColor=FILLS["time"])
+                ws.cell(r, 9).font = Font(bold=True)
+            elif o.dwell_bad:
                 ws.cell(r, 9).fill = PatternFill("solid", fgColor=FILLS["dwell"])
-            if o.flags:
-                ws.cell(r, CHECK_COL, "; ".join(o.flags)).alignment = Alignment(wrap_text=False)
+            flags = ([f"Time was {o.time_was}"] if o.time_was else []) + o.flags
+            if flags:
+                ws.cell(r, CHECK_COL, "; ".join(flags)).alignment = Alignment(wrap_text=False)
             for i, h in enumerate(EXTRA):
                 if o.extra.get(h):
                     ws.cell(r, EXTRA_COL + i, o.extra[h])

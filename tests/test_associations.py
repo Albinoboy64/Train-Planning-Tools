@@ -388,3 +388,21 @@ def test_a_return_working_is_not_an_association(tmp_path):
                        move("1B02XX", "JUNCTN", "13:05:00", "LONDON", "13:40:00")])
     write_xml(x, trains, [d2])
     assert find(x).assocs == []
+
+
+def test_a_new_start_time_is_highlighted_with_the_old_one_beside_it(tmp_path):
+    """The tracker says 1B01 starts 06.48; the timetable says 06.50: the time column has 06.50, highlighted, and
+    the check column says what it was. An unchanged time (written 0700 on the tracker) is left alone."""
+    from openpyxl import load_workbook
+    from rstools.associations import engine
+    from rstools.associations.tracker import FILLS
+    rows = list(WORLD_ROWS)
+    rows[0] = ("1301", "1", "1A01", "X", "0700", "ORI", "VIC", "JUN", "MO", "MAIN")
+    rows[1] = ("1301", "2", "1B01", "1A01", "06.48", "BRA", "JUN", "JUN", "MO", "ATT")
+    base, x, v = files(tmp_path, rows)
+    ws = load_workbook(engine.run(base, x, v, str(tmp_path / "out")).path)["SX"]
+    by_hc = {(ws.cell(r, 7).value, ws.cell(r, 14).value): r for r in range(2, ws.max_row + 1)}
+    att, main = by_hc[("1B01", "ATT")], by_hc[("1A01", "MAIN")]
+    assert ws.cell(att, 9).value == "06.50" and ws.cell(att, 9).fill.fgColor.rgb == FILLS["time"]
+    assert ws.cell(att, 16).value.startswith("Time was 06.48")
+    assert ws.cell(main, 9).fill.fgColor.rgb != FILLS["time"] and not ws.cell(main, 16).value

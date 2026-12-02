@@ -90,7 +90,12 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
     style: Dict[int, str] = {}
     for c in changes:
         if c.entry is not None:
-            flags.setdefault(id(c.entry), []).append(c.kind + (f": {c.text}" if c.text else ""))
+            text = c.text
+            if c.kind == "Timing":              # a new start time is shown in the time column ('Time was ...')
+                text = "; ".join(t for t in c.text.split("; ") if " starts " not in t)
+                if not text:
+                    continue
+            flags.setdefault(id(c.entry), []).append(c.kind + (f": {text}" if text else ""))
             if c.kind in ("New", "Back"):
                 style[id(c.entry)] = "new"
             elif c.kind in ("Changed", "Renumbered") and style.get(id(c.entry)) != "new":
@@ -122,6 +127,8 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
                               extra)
         if b is not None:
             used_rows.update({id(b.part), id(b.main)})
+            main.time_was = _was(b.main.time if b.main else "", main.time)
+            part.time_was = _was(b.part.time, part.time)
         key = _order(trk, e.loc, rs, a.through_time)
         main.order, part.order = key + (0,), key + (1,)
         out += [main, part]
@@ -144,6 +151,11 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
             out.append(o)
     out.sort(key=lambda o: (check.TABS.index(o.tab) if o.tab in check.TABS else 9, o.order))
     return out
+
+
+def _was(old: str, new: str) -> str:
+    """The base's time when it differs from this run's (as written on the tracker), else ''."""
+    return old if old and new and not check._near(old, new, 0) else ""
 
 
 def _start(h, fallback: str) -> str:

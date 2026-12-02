@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.77** - Associations: retimed trains highlighted on the tracker
+* **Associations and RSIDs check**: where a train's start time differs from the base tracker's, the Time column shows the new time, highlighted (bold, blue), and the check column beside it says what it was ('Time was 09.04'). Any earlier output can be the base, not only the last one.
+
 **3.42.76** - Associations: return workings left out
 * **Associations and RSIDs check**: a return working is no longer taken for an association. That is a portion leaving back along the line the joined train came in on, or coming in along the line it leaves on (the stock turning back, as at Eastbourne). Only the six Eastbourne cases were affected; the tracker's own associations are unchanged.
 
@@ -235,10 +238,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.68** - Quicker releases
 * **Builds**: the exe is now built and smoke-tested while the checks and tests run, instead of after them; it is still released, and merged into `main`, only once every check and test has passed. A release now takes about 7 minutes from push to download.
 * **Track map view - fix**: a view joining two pages could, rarely, show another pair's joined page after the maps were read again (it recognised its pages by where they were in memory, which a new page can reuse).
-
-**3.42.67** - Your own track map corrections; the licence notices beside the exe
-* **Track map view - your own corrections**: a `map_fixes.csv` in the app's data folder adds your own corrections to the track diagram books (a line drawn short, a join the drawing leaves out, a stray line to remove) to the built-in list, and they are used as soon as the file is saved, without waiting for a release. The columns are described in the user guide.
-* **Release zip**: the third-party licence notices (as shown in *Help > About*) are now also a file, `THIRD_PARTY_NOTICES.txt`, beside the exe.
 
 ## Command line (optional)
 
