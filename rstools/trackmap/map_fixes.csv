@@ -1,3 +1,6 @@
-Book,Page,Fix,Points,What was wrong
+Book,Page,Fix,Points,What was wrong,Name
 Kent,Kent 57,running,692 236 692 256,"Peckham Rye (Kent 57): the Down and Up South London stop at the green break line at 692 and carry on as the purple band from (692, 246), joined only by the break line"
 Sussex,Sussex 30,running,692 236 692 256,"Peckham Rye (Sussex 30, the same drawing as Kent 57): the Down and Up South London stop at the green break line and carry on as the purple band"
+Kent,Kent 1,exit,811 351,"Victoria (Kent 1): the pointer 'To Battersea Pier Jn' marks the Eastern side's junction; the Central side's lines, which leave by 'To Battersea Park', reach the Central side's Battersea Pier Jn (BATRSPJ, a timing point of Southern's trains), so those were drawn over the link to the Chatham lines",Battersea Pier Jn
+Sussex,Sussex 1,exit,790 265,"Victoria (Sussex 1): the pointer 'To Battersea Pier Jn' marks the Eastern side's junction; the Central side's lines, which leave by 'To Battersea Park', reach the Central side's Battersea Pier Jn (BATRSPJ, a timing point of Southern's trains), so those were drawn over the link to the Chatham lines",Battersea Pier Jn
+Sussex,Sussex 5,running,510 217.4 520 218.6 528 220.6 533 221.8 544 223.6 554.3 228.2,"Balham Jn (Sussex 5): the 316 points curve from the Down Brighton Slow onto the Down Brighton Slow towards Streatham Common, drawn over the axle counter band and stopping short of its line, is not read, so the slow line trains were drawn over the fast lines",

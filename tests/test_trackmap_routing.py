@@ -1,0 +1,164 @@
+"""Track map routing: a train kept to its route's lines (the Brighton lines, not the Chatham lines beside them),
+leaving by the exit its timing points en route lead toward, a station drawn as two sides found on the side the XML
+names, and a junction put on the line the train is booked on. Synthetic pages only."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+
+
+def test_line_names_and_codes_give_the_route_letter():
+    from rstools.trackmap.running import code_line, other_line
+    from rstools.trackmap.scene import label_line, route_of
+    assert label_line("DOWN BRIGHTON FAST") == ("Down", "Fast") and route_of(label_line("DOWN BRIGHTON FAST")) == "B"
+    assert route_of(label_line("UP CHATHAM SLOW")) == "C"
+    for text in ("UP FAST", "DOWN SLOW LINE", "UP MAIN"):
+        assert route_of(label_line(text)) == "", text
+    assert code_line("DBF") == ("Down", "Fast") and route_of(code_line("DBF")) == "B"
+    assert route_of(code_line("SL")) == "" and route_of(code_line("UML")) == ""
+    assert other_line(code_line("DBF"), label_line("DOWN CHATHAM FAST"))
+    assert not other_line(code_line("DBF"), label_line("DOWN BRIGHTON FAST"))
+    assert not other_line(code_line("DBF"), label_line("DOWN FAST"))          # no route written: the same line
+    assert {code_line("DBF"): 1}[("Down", "Fast")] == 1                         # kept and compared as the pair
+
+
+def _two_routes():
+    """One line in from the left splitting into the Down Chatham Fast (top) and Down Brighton Fast (bottom), joining
+    again on the right; both as long as each other."""
+    tracks = [Track("running", [(0.0, 115.0), (100.0, 115.0)]),
+              Track("points", [(100.0, 115.0), (130.0, 100.0)]), Track("points", [(100.0, 115.0), (130.0, 130.0)]),
+              Track("running", [(130.0, 100.0), (470.0, 100.0)]), Track("running", [(130.0, 130.0), (470.0, 130.0)]),
+              Track("points", [(470.0, 100.0), (500.0, 115.0)]), Track("points", [(470.0, 130.0), (500.0, 115.0)]),
+              Track("running", [(500.0, 115.0), (600.0, 115.0)])]
+    labels = [Label("DOWN CHATHAM FAST", 300, 94, 6), Label("DOWN BRIGHTON FAST", 300, 136, 6)]
+    return MapPage(0, 700, 300, "Routes 1", tracks, labels)
+
+
+def test_a_train_booked_on_one_routes_line_keeps_off_the_other_routes_line_alongside():
+    """Victoria: the Down Brighton Fast and the Down Chatham Fast are both a Down Fast; the VPT's 'DBF' keeps the
+    train on the Brighton line, 'DCF' on the Chatham."""
+    from rstools.trackmap.running import TrackGraph, code_line
+    g = TrackGraph(_two_routes())
+    a, b = (20.0, 115.0), (580.0, 115.0)
+    assert all(y == 130.0 for x, y in g.path(a, b, code_line("DBF")) if 130 <= x <= 470)
+    assert all(y == 100.0 for x, y in g.path(a, b, code_line("DCF")) if 130 <= x <= 470)
+    assert g.line_between((200.0, 130.0), (300.0, 130.0)) == ("Down", "Fast")
+
+
+def _victoria(aliases=()):
+    """A terminus on the left whose line splits into two running off the right: the top by a pointer to Battersea
+    Pier Jn, the bottom by one to Battersea Park."""
+    tracks = [Track("running", [(60.0, 200.0), (300.0, 200.0)]),
+              Track("running", [(300.0, 200.0), (400.0, 100.0), (780.0, 100.0)]),
+              Track("running", [(300.0, 200.0), (400.0, 300.0), (780.0, 300.0)])]
+    labels = [Label("VICTORIA", 100, 150, 9), Label("Plat 1", 100, 195, 4.4),
+              Label("To", 810, 90, 4.4), Label("Battersea Pier Jn", 810, 100, 4.4), Label("See 2", 810, 113, 4.5),
+              Label("To", 810, 290, 4.4), Label("Battersea Park", 810, 300, 4.4), Label("See 2", 810, 313, 4.5)]
+    page = MapPage(5, 842, 595, "Kent 1", tracks, labels)
+    page.aliases = list(aliases)
+    return page
+
+
+def test_a_fixes_exit_row_names_a_pointer_and_the_train_leaves_by_the_exit_its_points_lead_toward(tmp_path):
+    """Victoria (Kent 1, Sussex 1): the pointer 'Battersea Pier Jn' is the Eastern side's junction; the Central
+    side's lines leave by 'Battersea Park' and lead to a Battersea Pier Jn too (a fixes 'exit' row). A train whose
+    next point is Battersea Pier Jn and the one after Battersea Park leaves by the Battersea Park exit (the TIPLOCs
+    en route); one going on to Brixton (beyond neither) keeps the pointer that names the junction."""
+    from rstools.trackmap import fixes
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph
+    path = tmp_path / "fixes.csv"
+    path.write_text("Book,Page,Fix,Points,What was wrong,Name\n"
+                    'Kent,Kent 1,exit,810 295,"the Central side\'s junction",Battersea Pier Jn\n'
+                    "Kent,Kent 1,exit,810 295,no name\n", encoding="utf-8")
+    got = fixes.for_book("Kent Track Diagrams.pdf", str(path))["kent 1"]
+    assert [(f.kind, f.name) for f in got] == [("exit", "Battersea Pier Jn")]
+    assert fixes.apply([], got, Track) == []                                   # (no track drawn)
+    page = _victoria(fixes.aliases(got))
+    places = Places(page, TrackGraph(page))
+    named = sorted(sorted(e.names) for e in places.exits())
+    assert any("battersea park" in n and any(x.startswith("battersea pier") for x in n) for n in named)
+
+    def leaving(*after):
+        pts = [Point("VICTRIC", "Victoria", None, 3600, "1")] + [Point(t, n, None, 3600 + 60 * k, "", stops=False)
+                                                                 for k, (t, n) in enumerate(after, 1)]
+        got = places.edge_run(Route("1A01XX", "", "", {0}, pts), 0, None, None)
+        assert got is not None
+        return got[0][-1][1]
+    assert leaving(("BATRSPJ", "Battersea Pier Jn"), ("BATRSEA", "Battersea Park")) == 300.0
+    assert leaving(("BATRSPJ", "Battersea Pier Jn"), ("BRIXTON", "Brixton")) == 100.0
+
+
+def test_a_station_drawn_as_two_sides_is_found_on_the_side_the_xml_names():
+    """Kent 1 writes 'VICTORIA' by 'SOUTH EASTERN SIDE' and again by 'SOUTH CENTRAL SIDE': 'London Victoria (C)' is
+    the Central side's, '(E)' the Eastern's."""
+    from rstools.trackmap.scene import anchor_of
+    labels = [Label("VICTORIA", 200, 100, 9), Label("SOUTH EASTERN SIDE", 330, 100, 6),
+              Label("VICTORIA", 200, 400, 9), Label("SOUTH CENTRAL SIDE", 330, 400, 6)]
+    page = MapPage(0, 842, 595, "Kent 1", [], labels)
+    assert anchor_of(page, "London Victoria (C)") == (200, 400)
+    assert anchor_of(page, "London Victoria (E)") == (200, 100)
+
+
+def test_a_junction_is_put_on_its_booked_line_a_little_beyond_the_nearer_lines():
+    """Pouparts Jn (Sussex 3): its name is written by the Up Fast and the Longhedge curve, 103 pt from the Down
+    Slow; a train booked on the Down Slow passes it there, not on the line nearest the name."""
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph
+    slow = Track("running", [(0.0, 200.0), (800.0, 200.0)])
+    fast = Track("running", [(0.0, 300.0), (800.0, 300.0)])
+    over = [Track("points", [(150.0, 200.0), (190.0, 300.0)]), Track("points", [(600.0, 300.0), (640.0, 200.0)])]
+    page = MapPage(9, 842, 595, "Sussex 3", [slow, fast] + over,
+                   [Label("DOWN SLOW", 600, 195, 4.5), Label("UP FAST", 600, 295, 4.5),
+                    Label("Pouparts Jn", 400, 320, 7), Label("BATTERSEA PARK", 60, 150, 9),
+                    Label("Plat 1", 60, 205, 4.4), Label("WANDSWORTH ROAD", 750, 150, 9),
+                    Label("Plat 1", 750, 205, 4.4)])
+    places = Places(page, TrackGraph(page))
+    pts = [Point("BATTSPK", "Battersea Park", None, 0, "1", line="DS"),
+           Point("POUPJN", "Pouparts Jn", None, 120, "", stops=False, line="DS"),
+           Point("WANDRD", "Wandsworth Road", 240, None, "1")]
+    assert [round(p[1]) for p in places.route_points(Route("2B04XX", "", "", {0}, pts))] == [200, 200, 200]
+
+
+def test_a_short_step_back_inside_a_line_is_smoothed_so_trains_run_through_it():
+    """Balham Jn (Sussex 5): the Down Brighton Slow is drawn in two strokes meeting 1.2 pt back from each other, a
+    kink no train could run through; the network takes its middle."""
+    from rstools.trackmap.running import TrackGraph
+    page = MapPage(0, 842, 595, "", [Track("running", [(554.3, 228.2), (561.4, 231.8), (560.5, 232.6),
+                                                       (756.3, 426.5)])], [])
+    assert len(TrackGraph(page)._run((556.0, 229.0), (700.0, 371.0))) >= 2
+
+
+def test_a_lone_timing_point_on_a_page_is_put_on_the_line_it_is_booked_on():
+    """Balcombe Tunnel Jn (Sussex 20), the only point of an empty train on the page, booked on the slow ('SL'):
+    put on the slow line near its name, not the fast line nearest it."""
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph
+    page = MapPage(0, 842, 595, "Sussex 20", [Track("running", [(0.0, 100.0), (800.0, 100.0)]),
+                                              Track("running", [(0.0, 150.0), (800.0, 150.0)])],
+                   [Label("DOWN FAST", 600, 95, 4.5), Label("DOWN SLOW", 600, 145, 4.5),
+                    Label("Balcombe Tunnel Jn", 300, 60, 7)])
+    places = Places(page, TrackGraph(page))
+    pts = [Point("BLCMBE", "Balcombe", None, 0, "1", line="SL"),
+           Point("BLCMTNJ", "Balcombe Tunnel Jn", None, 120, "", stops=False, line="SL"),
+           Point("THBDGS", "Three Bridges", 240, None, "3")]
+    assert places.route_points(Route("5B07XX", "", "", {0}, pts))[1][1] == 150.0
+
+
+def test_a_crossover_drawn_upright_is_never_taken_back_the_way_the_train_came():
+    """Two lines joined by a crossover drawn straight down (two bends of 90 degrees, each one a train may take):
+    a train runs over it on to the line beyond, but never over it and back the way it came (the two bends turn
+    it right round), even where that is the only way the tracks give."""
+    from rstools.trackmap.running import TrackGraph, _turns_round
+    tracks = [Track("running", [(0.0, 100.0), (300.0, 100.0)]), Track("running", [(0.0, 120.0), (600.0, 120.0)]),
+              Track("points", [(300.0, 100.0), (300.0, 120.0)])]
+    g = TrackGraph(MapPage(0, 842, 595, "", tracks, []))
+    on = g._run((50.0, 100.0), (550.0, 120.0))
+    assert on and on[0] == (50.0, 100.0) and on[-1] == (550.0, 120.0)
+    assert g._run((50.0, 100.0), (250.0, 120.0)) == []                      # over the crossover and back: never
+    assert g._search((50.0, 100.0), (250.0, 120.0), 2000)                   # (the tracks do join them)
+    assert _turns_round([(50.0, 100.0), (300.0, 100.0), (300.0, 120.0), (250.0, 120.0)])
+    assert not _turns_round([(50.0, 100.0), (300.0, 100.0), (300.0, 120.0), (550.0, 120.0)])
+    assert not _turns_round([(50.0, 100.0), (300.0, 100.0), (300.0, 101.5), (250.0, 101.5)])   # (a band's edges)

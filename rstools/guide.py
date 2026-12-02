@@ -1186,7 +1186,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'The lines are named from the names the map writes beside them (UP FAST, DOWN '
              'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
              "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
-             'map names that line. The Attune XML gives no running lines, so its trains take the shortest way a'
+             'map names that line, and to its route\'s lines where the code names a route (DBF, the Down '
+             'Brighton Fast, is never drawn on the Down Chatham Fast beside it). A train leaving the page goes '
+             'by the edge its next timing points lead toward, so at Victoria a Southern train bound for '
+             'Battersea Pier Jn and Battersea Park leaves by the Central side\'s lines. '
+             'The Attune XML gives no running lines, so its trains take the shortest way a'
              ' train can run between their timing points - unless there is a VPT of the same timetable (a GTR '
              'VPT). It is optional: the VPT box under the Attune XML takes it (Browse..., or type its path), and '
              "a VPT kept in the same folder as the XML is used by itself (the one with the XML's name, else the "

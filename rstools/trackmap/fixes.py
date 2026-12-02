@@ -4,8 +4,10 @@ as a copy of any part of the drawing. Each row of map_fixes.csv names the book (
 (its title as read, 'Kent 57'), the fix and its points, and says what was wrong.
 
 Fixes: 'running' or 'siding' adds a line of that kind through the points; 'remove' takes out every track lying
-wholly inside the box the points span. Applied as a kept map is loaded (pdfmap._load), so a new fix needs no book
-read again."""
+wholly inside the box the points span; 'exit' says the lines leaving the page by the pointer at the point also lead
+to the place in the Name column (a pointer naming one of two places of one name: Victoria's 'Battersea Pier Jn' is
+the Eastern side's, the Central side's lines leave by 'Battersea Park'). Applied as a kept map is loaded
+(pdfmap._load), so a new fix needs no book read again."""
 from __future__ import annotations
 
 import functools
@@ -15,8 +17,8 @@ from typing import Dict, List, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXES = os.path.join(HERE, "map_fixes.csv")
-COLUMNS = ("Book", "Page", "Fix", "Points", "What was wrong")
-KINDS = ("running", "siding", "remove")
+COLUMNS = ("Book", "Page", "Fix", "Points", "What was wrong", "Name")
+KINDS = ("running", "siding", "remove", "exit")
 MAX_POINTS = 50
 
 Point = Tuple[float, float]
@@ -29,11 +31,12 @@ class Fix:
     kind: str                       # running, siding or remove
     pts: Tuple[Point, ...]
     note: str
+    name: str = ""                  # ('exit': the place its lines also lead to)
 
 
-def _points(text: str) -> Tuple[Point, ...]:
+def _points(text: str, least: int = 2) -> Tuple[Point, ...]:
     nums = [float(v) for v in text.replace(",", " ").split()]
-    if len(nums) % 2 or not 4 <= len(nums) <= 2 * MAX_POINTS or any(not abs(v) < 1e5 for v in nums):
+    if len(nums) % 2 or not 2 * least <= len(nums) <= 2 * MAX_POINTS or any(not abs(v) < 1e5 for v in nums):
         raise ValueError(text)
     return tuple(zip(nums[0::2], nums[1::2]))
 
@@ -50,12 +53,13 @@ def all_fixes(path: str = FIXES) -> Tuple[Fix, ...]:
     for r in rows:
         kind = r.get("Fix", "").strip().lower()
         book, page = r.get("Book", "").strip().lower(), " ".join(r.get("Page", "").split()).casefold()
+        name = r.get("Name", "").strip()
         try:
-            pts = _points(r.get("Points", ""))
+            pts = _points(r.get("Points", ""), 1 if kind == "exit" else 2)
         except ValueError:
             continue
-        if kind in KINDS and book and page:
-            out.append(Fix(book, page, kind, pts, r.get("What was wrong", "")))
+        if kind in KINDS and book and page and (name or kind != "exit"):
+            out.append(Fix(book, page, kind, pts, r.get("What was wrong", ""), name))
     return tuple(out)
 
 
@@ -72,6 +76,8 @@ def for_book(source: str, path: str = FIXES) -> Dict[str, List[Fix]]:
 def apply(tracks: list, fixes: List[Fix], make) -> list:
     """The page's tracks (pdfmap.Track: kind, pts) with its fixes made; `make(kind, pts)` makes a track."""
     for f in fixes:
+        if f.kind == "exit":
+            continue                    # (exits: aliases)
         if f.kind == "remove":
             x0, x1 = min(p[0] for p in f.pts), max(p[0] for p in f.pts)
             y0, y1 = min(p[1] for p in f.pts), max(p[1] for p in f.pts)
@@ -79,3 +85,8 @@ def apply(tracks: list, fixes: List[Fix], make) -> list:
         else:
             tracks = tracks + [make(f.kind, list(f.pts))]
     return tracks
+
+
+def aliases(fixes: List[Fix]) -> List[Tuple[Point, str]]:
+    """The page's exit fixes: (the pointer's place, the place its lines also lead to)."""
+    return [(f.pts[0], f.name) for f in fixes if f.kind == "exit"]

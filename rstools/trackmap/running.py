@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .pdfmap import STABLING_TAIL, MapPage, mileage_axes, norm_place, place_variants
-from .scene import AREA, _PLAT, Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
+from .scene import (AREA, _PLAT, Line, Road, RouteLine, _along, _length, _pointer, anchor_of, label_line, named_at,
+                    own_platforms, route_of)
 
 Point = Tuple[float, float]
 JOIN = 2.5                          # two drawn tracks this close at an end are joined (points, crossings)
@@ -43,6 +44,9 @@ def _cells(a: Point, b: Point, pad: float):
 EDGE = 50.0                         # how far off the page a drawn track may run (anything further is cut back)
 PATHS_KEPT = 5000                   # ways along the tracks remembered per page
 MAX_TURN = 110.0                    # degrees: a train never turns more than this at a node (no reversing at points)
+TURN_TOTAL = 150.0                  # ... nor more than this in all within TURN_REACH (two bends of a steep crossover)
+TURN_REACH = 28.0                   # (page points)
+TURN_MIDDLE = 6.0                   # ... the bends at least this far apart (a crossover's stroke, not a band's edge)
 LINE_REACH = 12.0                   # a line's name ('UP FAST') is written at most this far from its track
 OTHER_LINE = 4.0                    # the cost of running on a line named otherwise than the one the train is booked on
 CONNECT_STEPS = (0.0, 5.5, 6.0, 6.5, 7.0)   # ... or, where that pairs more lines, these many times its height
@@ -52,17 +56,42 @@ CROSS_STEP = 8.0                    # ... stopping at most this short of each li
 CROSS_LINE = 60.0                   # ... a running line at least this long
 
 def code_line(code: str) -> Line:
-    """The line a VPT's line code names (rstools.timetable.s4lines.parse_code): ('Down', 'Fast') for 'DBF'."""
+    """The line a VPT's line code names (rstools.timetable.s4lines.parse_code): ('Down', 'Fast') for 'DBF', with
+    its route's letter ('B': the Brighton lines) where the code gives one - a direction, a route letter and Fast or
+    Slow (RouteLine)."""
     from rstools.timetable.s4lines import parse_code
-    return parse_code(code)
+    got = parse_code(code)
+    c = (code or "").strip().upper()
+    route = c[1] if len(c) == 3 and c.isalpha() and c[0] in "DU" and c[2] in "FS" else ""
+    return RouteLine(got[0], got[1], route)
 
 
 def other_line(want: Line, have: Line) -> bool:
-    """A track named `have` is not the line `want`: their directions or kinds differ where both say."""
-    return bool((want[0] and have[0] and want[0] != have[0]) or (want[1] and have[1] and want[1] != have[1]))
+    """A track named `have` is not the line `want`: their directions, kinds or routes (RouteLine: the Brighton and
+    Chatham lines at Victoria) differ where both say."""
+    a, b = route_of(want), route_of(have)
+    return bool((want[0] and have[0] and want[0] != have[0]) or (want[1] and have[1] and want[1] != have[1])
+                or (a and b and a != b))
 
 
 KINK = 2.0                          # a line's first or last stretch this short, turning sharply, is its drawn thickness
+
+
+def _turns_round(way: Sequence[Point]) -> bool:
+    """A way that turns more than TURN_TOTAL degrees in all within TURN_REACH, over bends at least TURN_MIDDLE
+    apart (TrackGraph._run): a train going back the way it came."""
+    cos_total = math.cos(math.radians(TURN_TOTAL))
+    segs = [(b[0] - a[0], b[1] - a[1], math.dist(a, b)) for a, b in zip(way, way[1:]) if math.dist(a, b) >= 1.0]
+    for i, (sx, sy, seg) in enumerate(segs):
+        between = 0.0
+        for j in range(i - 1, -1, -1):
+            px, py, length = segs[j]
+            if between >= TURN_REACH:
+                break
+            if between >= TURN_MIDDLE and (px * sx + py * sy) / (length * seg) < cos_total:
+                return True
+            between += length
+    return False
 
 
 def _unkinked(pts: List[Point]) -> List[Point]:
@@ -76,6 +105,13 @@ def _unkinked(pts: List[Point]) -> List[Point]:
         pts = pts[1:]
     while len(pts) >= 3 and math.dist(pts[-1], pts[-2]) < KINK and sharp(pts[-3], pts[-2], pts[-1]):
         pts = pts[:-1]
+    i = 1                                   # a short step back inside it (the Down Brighton Slow leaving Balham Jn,
+    while i < len(pts) - 2:                 # Sussex 5: 1.2 pt back where two strokes meet): its middle
+        a, b = pts[i], pts[i + 1]
+        if math.dist(a, b) < KINK and sharp(pts[i - 1], a, b) and sharp(a, b, pts[i + 2]):
+            pts = pts[:i] + [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)] + pts[i + 2:]
+        else:
+            i += 1
     return pts
 
 
@@ -158,7 +194,7 @@ class TrackGraph:
         for k, (i, j) in enumerate(self.edges):
             for c in _cells(self.nodes[i], self.nodes[j], 0.0):
                 self._grid.setdefault(c, []).append(k)
-        self._paths: Dict[Tuple[Point, Point, Line], List[Point]] = {}
+        self._paths: Dict[Tuple[Point, Point, Line, str], List[Point]] = {}
         self.jumps: Dict[int, Tuple[int, Tuple[float, float]]] = {}   # node -> (its pair, the way in from there)
         heads = {li for li, pts in enumerate(lines) if self.kinds[li] == "points" and _arrowhead(pts)}
         arrows = {n for k, ij in enumerate(self.edges) if self.edge_line[k] in heads for n in ij}   # their nodes
@@ -223,6 +259,16 @@ class TrackGraph:
         self.adj[j].append((i, d))
         self.edges.append((i, j))
         self.edge_line.append(line)
+
+    def line_between(self, a: Point, b: Point) -> Line:
+        """The name of the line a stretch of a way runs on: from the edge between its two nodes where it is one
+        (a way found along the tracks is made of them; looked up at once), else the line at its middle (line_at)."""
+        na, nb = self._ids.get((round(a[0] * 2), round(a[1] * 2))), self._ids.get((round(b[0] * 2), round(b[1] * 2)))
+        if na is not None and nb is not None:
+            k = self._pair.get((na, nb))
+            if k is not None:
+                return self.names.get(self.edge_line[k], ("", ""))
+        return self.line_at(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
 
     def line_at(self, p: Point) -> Line:
         """The name of the line the point p lies on (('', '') where none is written, or p is on no track)."""
@@ -312,7 +358,7 @@ class TrackGraph:
         turning back at a set of points or a junction - and, given the line it is booked on (`line`, from a VPT's
         line code), keeping to the tracks named that line where the page names them; straight from one to the
         other when the tracks do not join them (or the way round is far longer than the gap)."""
-        key = (p, q, line)
+        key = (p, q, line, route_of(line))
         if key in self._paths:
             return self._paths[key]
         far = 4 * math.dist(p, q) + 150
@@ -397,8 +443,19 @@ class TrackGraph:
     def _run(self, p: Point, q: Point, longest: float = math.inf, line: Line = ("", "")) -> List[Point]:
         """The shortest way a train can run from p to q along the tracks: the search is over (node, the node it came
         from), and a step is allowed only when it turns at most MAX_TURN degrees from the last stretch at least a
-        point long, so never back through a set of points or a junction. Given `line`, tracks the page names as
-        another line cost OTHER_LINE times their length. [] when there is no such way no longer than `longest`."""
+        point long, so never back through a set of points or a junction, nor right round over two sharp bends
+        (TURN_TOTAL within TURN_REACH: a crossover drawn steep or upright). Given `line`, tracks the page names as
+        another line cost OTHER_LINE times their length. [] when there is no such way no longer than `longest`.
+        (The search keeps one way into each node; where the way it kept there turned too much to go on, the way
+        found without the second rule is taken if it never turns right round: Queens Road Peckham, Kent 57.)"""
+        way = self._run_once(p, q, longest, line, True)
+        if not way:
+            way = self._run_once(p, q, longest, line, False)
+            if way and _turns_round(way):
+                return []
+        return way
+
+    def _run_once(self, p: Point, q: Point, longest: float, line: Line, whole: bool) -> List[Point]:
         got = self._ends(p, q)
         if got is None:
             return []
@@ -422,6 +479,7 @@ class TrackGraph:
                 li = self.edge_line[k] if k is not None else -1
             return w * OTHER_LINE if other_line(line, self.names.get(li, ("", ""))) else w
         cos_max = math.cos(math.radians(MAX_TURN))
+        cos_total = math.cos(math.radians(TURN_TOTAL))
         longest = max(longest, self.far)
 
         def left(b: Point) -> float:
@@ -429,7 +487,8 @@ class TrackGraph:
         first = (start, start)
         dist: Dict[Tuple[int, int], float] = {first: 0.0}
         head: Dict[Tuple[int, int], Tuple[float, float]] = {first: (0.0, 0.0)}
-        back: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        recent: Dict[Tuple[int, int], Tuple[Tuple[float, float, float], ...]] = {first: ()}   # (length, heading)
+        back: Dict[Tuple[int, int], Tuple[int, int]] = {}                     # of the stretches TURN_REACH back
         heap = [(left(p), first)]
         end: Optional[Tuple[int, int]] = None
         while heap:
@@ -453,11 +512,33 @@ class TrackGraph:
                 jumped = n >= 0 and self.jumps.get(n, (-9, (0.0, 0.0)))[0] == m
                 if not jumped and seg >= 1.0 and (hx or hy) and (hx * sx + hy * sy) / seg < cos_max:
                     continue                         # back through a set of points: a train cannot
+                was = recent[st]
+                if jumped:
+                    now: Tuple[Tuple[float, float, float], ...] = ()
+                elif seg >= 1.0 and whole:
+                    ux, uy = sx / seg, sy / seg
+                    between, back_round = 0.0, False
+                    for length, px, py in reversed(was):
+                        if between >= TURN_MIDDLE and px * ux + py * uy < cos_total:
+                            back_round = True
+                            break
+                        between += length
+                    if back_round:
+                        continue                     # turned right round in a few points: two sharp bends of a
+                    now, run = ((seg, ux, uy),), 0.0     # crossover drawn steep or upright, taken back the way
+                    for e in reversed(was):              # it came
+                        if run >= TURN_REACH:
+                            break
+                        now = (e,) + now
+                        run += e[0]
+                else:
+                    now = was
                 ns = (m, n)
                 nd = d + (0.0 if jumped else cost(n, m, w))
                 if nd < dist.get(ns, math.inf):
                     dist[ns] = nd
                     head[ns] = self.jumps[n][1] if jumped else (sx / seg, sy / seg) if seg >= 1.0 else (hx, hy)
+                    recent[ns] = now
                     back[ns] = st
                     heapq.heappush(heap, (nd + (0.0 if m == goal else left(b)), ns))
         if end is None:
@@ -997,11 +1078,16 @@ def _line_names(page: MapPage, lines: Sequence[Sequence[Point]], kinds: Sequence
 
 EXIT_REACH = 120.0                  # a line's loose end this near a pointer ('To / Battersea Park / See 2') leads there
 EDGE_SIDE = 60.0                    # a strip book's line ending this near the page's side runs on to the next page
+SIDE_EXIT_REACH = 200.0             # a line running off the page's side goes with a pointer on that side this near
 EDGE_TIME = 150                     # seconds: a train leaving the page is drawn on it at most this long (and arriving)
 NAMED_REACH = 100.0                 # a timing point named by a label (a junction's) may be on any line this near it
+JUNCTION_REACH = 150.0              # and a junction's on a named line this near that no nearer line is
 EDGE_POINTS = 12                    # timing points looked along for where a train leaves (or came from)
 _CODE = re.compile(r"^[A-Z]{2,5}\d{0,3}$")      # a line's code ('VTB1', 'BTH1'), a signal or box code
 _SEE_PAGE = re.compile(r"(?i)^\s*see\s+(?:page\s+)?(\d+)")
+
+
+ALIAS_REACH = 15.0                  # a fixes 'exit' row's point this near a pointer names that pointer
 
 
 @dataclass
@@ -1034,6 +1120,7 @@ class Places:
         self._book_index: Optional[Dict[str, set]] = None
         self._toward: Dict[Tuple[str, str], List[int]] = {}
         self._ways: Dict[Tuple[int, int, int], Tuple[object, Optional[Tuple[List[Point], int, int]]]] = {}
+        self._way_memo: Dict[tuple, Optional[List[Point]]] = {}     # (the ways to and from exits found: _way)
         self._hits: Dict[Tuple[str, str], List[Exit]] = {}
         self._titled: Optional[Dict[str, int]] = None
 
@@ -1058,13 +1145,23 @@ class Places:
         out: List[Exit] = []
         if pointers:
             groups: Dict[int, List[Point]] = {}
+            w = self.page.width or 0.0
             for i in loose:
                 p = g.nodes[i]
                 d, k = min(((math.dist(p, (lb.x, lb.y)), k) for k, (lb, _n, _s) in enumerate(pointers)))
-                if d <= EXIT_REACH:
+                if d > EXIT_REACH and w and (p[0] <= EDGE_SIDE or p[0] >= w - EDGE_SIDE):
+                    side = [(math.dist(p, (lb.x, lb.y)), k) for k, (lb, _n, _s) in enumerate(pointers)
+                            if abs(lb.x - p[0]) <= EDGE_SIDE]       # a line running off the page's side beyond
+                    if side and min(side)[0] <= SIDE_EXIT_REACH:   # the reach goes with the pointer on that
+                        d, k = min(side)[0], min(side)[1]          # side (Battersea Park, Sussex 2: the
+                        d = min(d, EXIT_REACH)                     # Brighton Slows, 125 pt from 'To London
+                if d <= EXIT_REACH:                                # Victoria')
                     groups.setdefault(k, []).append(p)
             for k, ends in groups.items():
-                _lb, names, num = pointers[k]
+                lb, names, num = pointers[k]
+                also = [n for at, n in self.page.aliases if math.dist(at, (lb.x, lb.y)) <= ALIAS_REACH]
+                for n in also:                       # (a place of the same name as another pointer's: fixes 'exit')
+                    names = names | frozenset(place_variants(n))
                 out.append(Exit(names, num, "", ends))
         else:
             w = self.page.width or 0.0
@@ -1139,7 +1236,18 @@ class Places:
 
     def _way(self, a: Optional[Point], b: Optional[Point], ends: List[Point], line: Line,
              outward: bool) -> Optional[List[Point]]:
-        """The shortest train way from a to one of `ends` (outward) or from one of them to b."""
+        """The shortest train way from a to one of `ends` (outward) or from one of them to b (remembered: the trains
+        leaving one platform by one exit share it)."""
+        key = (a, b, tuple(ends), line, route_of(line), outward)
+        if key in self._way_memo:
+            return self._way_memo[key]
+        if len(self._way_memo) >= ROUTES_KEPT:
+            self._way_memo.clear()
+        self._way_memo[key] = got = self._way_found(a, b, ends, line, outward)
+        return got
+
+    def _way_found(self, a: Optional[Point], b: Optional[Point], ends: List[Point], line: Line,
+                   outward: bool) -> Optional[List[Point]]:
         best = None
         for e in ends:
             p, q = (a, e) if outward else (e, b)
@@ -1151,13 +1259,28 @@ class Places:
                 best = way
         return best
 
+    def _supported(self, a: Optional[Point], b: Optional[Point], exits: List[Exit], pts: Sequence,
+                   order: Sequence[int], line: Line, outward: bool) -> Optional[List[Point]]:
+        """The train way to (or from) the exits leading toward a timing point, those that more of its timing points
+        on the way (`order`: their indexes, nearest first) also lead toward tried first: of Victoria's two exits
+        both reaching a 'Battersea Pier Jn', the one toward its Battersea Park as well (the TIPLOCs en route)."""
+        support: Dict[int, int] = {}
+        for e in exits:
+            support[id(e)] = sum(1 for k in order if any(x is e for x in self._hit(pts[k].loc, pts[k].name)))
+        for level in sorted(set(support.values()), reverse=True):
+            ends = [p for x in exits if support[id(x)] == level for p in x.ends]
+            way = self._way(a, b, ends, line, outward)
+            if way:
+                return way
+        return None
+
     def _rank(self, way: List[Point], line: Line) -> Tuple[float, float]:
         """(how far a way runs on lines the page names as other than the one booked, its length): the way to the
         edge on the train's own line first."""
         other = 0.0
-        if line[0] or line[1]:
+        if line[0] or line[1] or route_of(line):
             for a, b in zip(way, way[1:]):
-                have = self.graph.line_at(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+                have = self.graph.line_between(a, b)
                 if have != ("", "") and other_line(line, have):
                     other += math.dist(a, b)
         return other, _length(way)
@@ -1175,15 +1298,17 @@ class Places:
         spots = self.route_points(route)
         got: Optional[Tuple[List[Point], int, int]] = None
         if i0 is not None:                           # leaving the page: by the exit towards the first of its next
-            for j, exits in self._each_toward(pts, range(i0 + 1, min(len(pts), i0 + 1 + EDGE_POINTS))):   # points
-                way = self._way(spots[i0], None, [e for x in exits for e in x.ends], _booked(pts, i0, j), True)
+            ahead = range(i0 + 1, min(len(pts), i0 + 1 + EDGE_POINTS))                              # points
+            for j, exits in self._each_toward(pts, ahead):
+                way = self._supported(spots[i0], None, exits, pts, ahead, _booked(pts, i0, j), True)
                 if way:                              # it can run to ('Battersea Pier Jn' is the Eastern side's
                     t0 = pts[i0].time                # exit at Victoria; the Central side's is Battersea Park)
                     got = (way, t0, min(pts[i0 + 1].first, t0 + EDGE_TIME))
                     break
         elif i1 is not None:                         # coming on to it
-            for j, exits in self._each_toward(pts, range(i1 - 1, max(-1, i1 - 1 - EDGE_POINTS), -1)):
-                way = self._way(None, spots[i1], [e for x in exits for e in x.ends], _booked(pts, j, i1), False)
+            behind = range(i1 - 1, max(-1, i1 - 1 - EDGE_POINTS), -1)
+            for j, exits in self._each_toward(pts, behind):
+                way = self._supported(None, spots[i1], exits, pts, behind, _booked(pts, j, i1), False)
                 if way:
                     t1 = pts[i1].first
                     got = (way, max(pts[i1 - 1].time, t1 - EDGE_TIME), t1)
@@ -1285,6 +1410,14 @@ class Places:
                 strips = is_junction(name) and bool(_axes(self.page))
                 for spot in named_at(self.page, n):              # each label naming it (a junction named for each
                     near = self.graph.on_each_line(spot, NAMED_REACH)      # pair of lines), on each line near it
+                    if is_junction(name):                       # a named line a little further off that none of
+                        have = {(*self.graph.line_at(q), route_of(self.graph.line_at(q))) for q in near}
+                        for q in self.graph.on_each_line(spot, JUNCTION_REACH):     # those is (Pouparts Jn's
+                            line = self.graph.line_at(q)        # label, 103 pt from the Down Brighton Slow it is
+                            got = (*line, route_of(line))       # booked on, Sussex 3)
+                            if any(line) and got not in have:
+                                near.append(q)
+                                have.add(got)
                     for q in near + (self._strip_lines(spot) if strips else []):   # (a strip book's: each line of
                         if all(math.dist(q, o) > 1.0 for o in out):     # its strip at its mileage, LNE 75)
                             out.append(q)                               # passes it on the line it is booked on
@@ -1367,11 +1500,16 @@ class Places:
             p = pts[chain[k]]
             if len(opts[chain[k]]) < 2 or self._by_parent(p.loc, p.name) or _stabling(p.name):
                 return 0                            # (a depot's roads, 'AR', 'DR', 'DEE', are no line of the station's)
-            legs = []
+            legs = []                               # (the legs either side; at a chain's end, the leg off the page:
+            i = chain[k]                            # Balcombe Tunnel Jn, the only point of 5B07 on Sussex 20)
             if k > 0:
-                legs.append(_booked(pts, chain[k - 1], chain[k]))
+                legs.append(_booked(pts, chain[k - 1], i))
+            elif i > 0:
+                legs.append(_booked(pts, i - 1, i))
             if k + 1 < len(chain):
-                legs.append(_booked(pts, chain[k], chain[k + 1]))
+                legs.append(_booked(pts, i, chain[k + 1]))
+            elif i + 1 < len(pts):
+                legs.append(_booked(pts, i, i + 1))
             return self._line_score(opts[chain[k]][c], legs)
         # best[c] = (score, -sum of option numbers so far, options so far)
         best: List[Tuple[int, int, List[int]]] = [(own(0, c), -c, [c]) for c in range(len(opts[chain[0]]))]

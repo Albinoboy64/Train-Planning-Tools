@@ -126,6 +126,8 @@ class MapPage:
     tracks: List[Track] = field(default_factory=list)
     labels: List[Label] = field(default_factory=list)
     codes: Dict[str, Point] = field(default_factory=dict)     # TIPLOC -> where the page names it
+    aliases: List[Tuple[Point, str]] = field(default_factory=list)  # (a pointer's place, a place its lines also lead
+    #                                                                 to: fixes 'exit')
 
     @cached_property
     def texts(self) -> List[str]:
@@ -2144,8 +2146,10 @@ def _noted(pages: List[dict], skip: Mapping[int, int]) -> List[dict]:
     return pages
 
 
-READERS_MAX = 4        # helper processes reading books at once, at most (and never more than half the cores)
-_READERS = threading.BoundedSemaphore(max(1, min(READERS_MAX, (os.cpu_count() or 2) // 2)))
+READERS_MAX = 4        # helper processes reading one book, at most ...
+READERS_ALL = 12       # ... and all the books being read, at most - and never more than half the cores, below
+#                        normal priority, so the PC stays easy to use (16 cores: 8 helpers across 3 books)
+_READERS = threading.BoundedSemaphore(max(1, min(READERS_ALL, (os.cpu_count() or 2) // 2)))
 
 
 def _readers(want: int) -> int:
@@ -2432,12 +2436,13 @@ def _load(name: str) -> Tuple[List[MapPage], Info]:
         for page in pages:                     # kept before the book's own titles were looked for (LOW-145)
             if not page.title:
                 page.title = page_title([(lb.text, lb.size) for lb in page.labels], str(data.get("source") or ""))
-        from .fixes import apply, for_book
+        from .fixes import aliases, apply, for_book
         fixes = for_book(str(data.get("source") or data.get("path") or name))
         for page in pages if fixes else ():    # the book's own faults put right (map_fixes.csv)
             mine = fixes.get(" ".join(page.title.split()).casefold())
             if mine:
                 page.tracks = apply(page.tracks, mine, Track)
+                page.aliases = aliases(mine)
         info = (int(data.get("format") or 1), str(data.get("path") or ""), str(data.get(FAMILY) or ""),
                 int(data.get(FAMILY_FORMAT_KEY) or 0))
     except (OSError, ValueError, EOFError) as exc:

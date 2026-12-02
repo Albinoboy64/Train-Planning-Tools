@@ -227,10 +227,26 @@ def anchor_of(page: MapPage, place: str, tiplocs: Sequence[str] = ()) -> Optiona
         if tip in page.codes:
             return page.codes[tip]
     best = None
+    m = re.search(r"\(\s*([A-Za-z])\s*\)", place or "")
+    side = _SIDE_WORDS.get(m.group(1).upper(), "") if m else ""
     for rank, lb in _naming(page, place):
+        rank = (_beside(page, lb, side),) + rank     # 'London Victoria (C)': the 'VICTORIA' by 'SOUTH CENTRAL SIDE'
         if best is None or rank > best[0]:
             best = (rank, lb)                       # the most particular name ('LONDON BRIDGE CTL'), then the largest
     return (best[1].x, best[1].y) if best is not None else None
+
+
+_SIDE_WORDS = {"C": "CENTRAL", "E": "EASTERN"}      # a station's side the XML names apart: London Victoria (C)
+SIDE_REACH = (250.0, 12.0)                          # its side's word written this near the name, along its line
+
+
+def _beside(page: MapPage, lb: Label, word: str) -> int:
+    """1 when the side's word ('CENTRAL') is written just along from the label (Kent 1: 'VICTORIA' 'SOUTH CENTRAL
+    SIDE'), so a station drawn as two sides is found on the right one; else 0."""
+    if not word:
+        return 0
+    return int(any(o is not lb and abs(o.y - lb.y) <= SIDE_REACH[1] and abs(o.x - lb.x) <= SIDE_REACH[0]
+                   and re.search(rf"\b{word}\b", o.text.upper()) for o in page.labels))
 
 
 def named_at(page: MapPage, place: str) -> List[Point]:
@@ -457,6 +473,27 @@ ROAD_GAP = 28.0                     # the roads of one siding are drawn within t
 ON_LINE = 2.0                       # a road's name written this near a running line is written on it
 
 Line = Tuple[str, str]              # (direction, kind): ('Up', 'Fast'); '' where not said
+
+
+class RouteLine(Tuple[str, str]):
+    """A line as (direction, kind) - compared, hashed and kept as just those two - with the first letter of its
+    route where its name or line code gives one ('B': 'DOWN BRIGHTON FAST', or a VPT's 'DBF'), so a train booked on
+    the Brighton lines is not put on the Chatham lines beside them (Victoria)."""
+    route: str
+
+    def __new__(cls, direction: str, kind: str, route: str = "") -> "RouteLine":
+        self = super().__new__(cls, (direction, kind))
+        self.route = route
+        return self
+
+
+def route_of(line: Line) -> str:
+    """A line's route letter (RouteLine), '' where not known."""
+    return getattr(line, "route", "")
+
+
+_NOT_A_ROUTE = {"LINE", "LINES", "PASS", "PASSENGER", "GOODS", "PLATFORM", "PLAT", "SPUR", "RELIEF", "FAST",
+                "SLOW", "MAIN", "LOCAL", "LOOP", "SUBURBAN"}
 _LINE_LABEL = re.compile(r"^(UP|DOWN|DN)\b(.*)$")
 _LINE_KINDS = (("FAST", "Fast"), ("SLOW", "Slow"), ("MAIN", "Main"), ("RELIEF", "Relief"), ("LOCAL", "Local"),
                ("LOOP", "Loop"), ("SUBURBAN", "Suburban"))
@@ -473,7 +510,9 @@ def label_line(text: str) -> Line:
     kind = next((k for w, k in _LINE_KINDS if re.search(rf"\b{w}\b", m.group(2))), "")
     if not kind and not re.search(r"\bLINE\b", m.group(2)):
         return "", ""
-    return ("Up" if m.group(1) == "UP" else "Down"), kind
+    first = next((w for w in m.group(2).split() if w.isalpha()), "")
+    return RouteLine("Up" if m.group(1) == "UP" else "Down", kind,
+                     first[0] if first and first not in _NOT_A_ROUTE else "")
 
 
 
