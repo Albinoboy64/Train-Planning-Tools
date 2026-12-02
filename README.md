@@ -204,6 +204,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.79** - Associations: removed associations go straight to the removed tabs
+* **Associations and RSIDs check**: an association no longer in the timetable is no longer greyed on its day tab for a timetable first. It is listed on Changes (Delete in TPS, 'Moved to the SX removed tab') and moved straight to the end of its day's removed tab, where it stays until it comes back into a timetable (then listed as Back and returned to its day tab).
+
 **3.42.78** - Associations: new notes marked; removed associations kept on their own tabs
 * **Associations and RSIDs check - what is new**: run on a base the tool wrote, every note in the check column that the base did not have (a new short dwell, RSID issue, change or retiming) is in bold dark red with its cell filled, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a *New since the base* column marking their new rows. The summary counts them.
 * **Removed associations kept**: a removed association is greyed on its day tab for the timetable it is removed in, then moved to the end of new *SX removed*, *SO removed* and *Sun removed* tabs, which keep every association removed since the first base (rows greyed on the hand-made May 26 tracker start the list). One that returns to the timetable is listed as Back and goes back to its day tab.
@@ -237,9 +240,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.70** - Track map: trains glide while playing
 * **Track map view - smooth movement**: trains on their way are drawn where they are to the part second, so they glide instead of jumping. In Real time the map now draws about 30 pictures a second while trains are moving on the page (it moved them once a second), and once a second when none are; at the faster speeds it draws a steady 60 a second (it was about 35, each moving trains on by one or two whole seconds).
-
-**3.42.69** - Quicker test runs
-* **For developers**: `packaging/run_tests.py` runs the tests in at most 10 processes (one per logical core on smaller PCs) instead of one per logical core: measured on an 8-core / 16-thread PC, 10 was the fastest (about 1.5 minutes for the whole suite) and 16 was slower, because the window tests queue for the screen drawing Windows shares between them.
 
 ## Command line (optional)
 

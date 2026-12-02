@@ -142,22 +142,22 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
         key = _order(trk, e.loc, rs, a.through_time)
         main.order, part.order = key + (0,), key + (1,)
         out += [main, part]
+    # A removed association goes straight to the end of its day's removed tab (listed on Changes), after the rows
+    # already there, which keep their order: the removed tabs build up the list of every association removed. It
+    # leaves the removed tab only if it comes back into a timetable (Back).
+    removed: List[tracker.OutRow] = []
     for c in changes:
         if c.kind == "Removed" and c.base is not None:
             b = c.base
-            first = b.main or b.part                   # the pair kept together, in its MAIN row's place
-            for r, kind in ((b.main, "MAIN"), (b.part, b.kind)):
+            for r in (b.main, b.part):
                 if r is None:
                     continue
                 used_rows.add(id(r))
-                o = _old(r, False, ["Removed: delete in TPS"] if r is b.part else [], "removed")
+                o = _old(r, False, [f"Removed: not in the {timetable} timetable"] if r is b.part else [], "")
                 o.extra["Removed from"] = timetable
-                o.order = _order(trk, first.loc, first.digits, None, first.time) + (0 if kind == "MAIN" else 1,)
-                o.was_check = was(r)
-                out.append(o)
-    # Live rows the timetable did not account for are kept and flagged. A removed association is greyed on its
-    # day tab for the timetable it is removed in; after that it is kept at the end of the day's removed tab (rows
-    # already there first, in their order), so the removed tabs build up the list of every association removed.
+                o.archived, o.was_check = True, was(r)
+                removed.append(o)
+    # live rows the timetable did not account for are kept and flagged
     archive: List[tracker.OutRow] = []
     sheets = sorted(trk.rows.items(), key=lambda kv: not kv[0].endswith(tracker.REMOVED))
     for _sheet, rs in sheets:
@@ -172,7 +172,7 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
                 continue
             if r.archived:
                 said = tracker.split_check(r.check)
-            elif r.extra.get("Removed from"):
+            elif r.extra.get("Removed from"):          # greyed on its day tab by 3.42.74 to 3.42.78
                 said = [f"Removed: not in the {r.extra['Removed from']} timetable"] if r.kind != "MAIN" else []
             else:
                 said = [f"Greyed out on {os.path.splitext(os.path.basename(trk.path))[0]}"] if r.kind != "MAIN" \
@@ -181,6 +181,9 @@ def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Cha
             o.archived, o.was_check = True, was(r)
             o.order = (len(archive),)
             archive.append(o)
+    for o in removed:
+        o.order = (len(archive),)
+        archive.append(o)
     out.sort(key=lambda o: (check.TABS.index(o.tab) if o.tab in check.TABS else 9, o.order))
     return out + archive
 
@@ -236,9 +239,10 @@ def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: 
         b = c.base
         assert b is not None
         return [b.kind, b.loc, b.through, b.portion, b.part.days, "", ""]
-    todo = {"New": "Create in TPS", "Removed": "Delete in TPS", "Back": "Create in TPS (greyed on the tracker)",
+    todo = {"New": "Create in TPS", "Removed": "Delete in TPS", "Back": "Create in TPS (back from the removed tab)",
             "Changed": "Amend in TPS", "Renumbered": "Amend in TPS (new headcodes)", "Timing": "Information only"}
-    ch = [[c.kind, todo[c.kind], c.tab] + assoc_cells(c) + [c.text] for c in changes]
+    ch = [[c.kind, todo[c.kind], c.tab] + assoc_cells(c)
+          + [c.text or (f"Moved to the {c.tab} removed tab" if c.kind == "Removed" else "")] for c in changes]
     rs = [[i.tab, i.kind, i.text] for i in rsid]
     dw = [[e.tab, e.loc, e.a.portion[:4], e.a.through[:4], e.days_text, clock(e.a.through_time),
            clock(e.a.portion_time), f"{n / 60:g}"] for e, n in dwells]

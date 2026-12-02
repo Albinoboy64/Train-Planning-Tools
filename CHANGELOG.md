@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.69** - Quicker test runs
+* **For developers**: `packaging/run_tests.py` runs the tests in at most 10 processes (one per logical core on smaller PCs) instead of one per logical core: measured on an 8-core / 16-thread PC, 10 was the fastest (about 1.5 minutes for the whole suite) and 16 was slower, because the window tests queue for the screen drawing Windows shares between them.
+
 **3.42.68** - Quicker releases
 * **Builds**: the exe is now built and smoke-tested while the checks and tests run, instead of after them; it is still released, and merged into `main`, only once every check and test has passed. A release now takes about 7 minutes from push to download.
 * **Track map view - fix**: a view joining two pages could, rarely, show another pair's joined page after the maps were read again (it recognised its pages by where they were in memory, which a new page can reuse).

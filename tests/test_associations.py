@@ -369,22 +369,20 @@ GONE = [("1301", "1", "1C01", "X", "09.00", "ORI", "VIC", "JUN", "MO", "MAIN"),
         ("1301", "2", "1D01", "1C01", "08.50", "BRA", "JUN", "JUN", "MO", "ATT")]
 
 
-def test_a_removed_association_is_greyed_once_then_kept_on_the_removed_tab(tmp_path):
-    """Removed: greyed on SX in the run that finds it gone; the next run moves it to the end of 'SX removed',
-    where every later run keeps it (once)."""
+def test_a_removed_association_goes_straight_to_the_removed_tab(tmp_path):
+    """Removed: listed on Changes and moved at once to the end of 'SX removed', where every later run keeps it
+    (once)."""
     from rstools.associations import engine
     base, x, v = files(tmp_path, WORLD_ROWS + GONE)
     first = engine.run(base, x, v, str(tmp_path / "out"))
     assert [c.kind for c in first.changes] == ["Removed"]
-    assert "1D01" in _column(first.path, "SX", 7) and _column(first.path, "SX removed", 7) == []
+    assert _column(first.path, "Changes", 11) == ["Moved to the SX removed tab"]
+    assert "1D01" not in _column(first.path, "SX", 7)
+    assert _column(first.path, "SX removed", 7) == ["1C01", "1D01"]
+    assert _column(first.path, "SX removed", 16) == [None, "Removed: not in the 2026-05-17 to 2026-12-12 timetable"]
     second = engine.run(first.path, x, v, str(tmp_path / "out"))
-    assert second.changes == [] and "1D01" not in _column(second.path, "SX", 7)
-    assert _column(second.path, "SX removed", 7) == ["1C01", "1D01"]
-    assert _column(second.path, "SX removed", 16) == [
-        None, "Removed: not in the 2026-05-17 to 2026-12-12 timetable"]
-    third = engine.run(second.path, x, v, str(tmp_path / "out"))
-    assert _column(third.path, "SX removed", 7) == ["1C01", "1D01"]
-    assert _column(third.path, "SX removed", 16) == _column(second.path, "SX removed", 16)
+    assert second.changes == [] and _column(second.path, "SX removed", 7) == ["1C01", "1D01"]
+    assert _column(second.path, "SX removed", 16) == _column(first.path, "SX removed", 16)
 
 
 def test_rows_greyed_on_a_hand_made_tracker_go_to_the_removed_tab(tmp_path):

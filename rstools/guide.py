@@ -978,14 +978,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "train's departure; Attune and TPS give one minute. A split that needs more is listed with the "
              'dwell to set.'),
             ("• Output: the tracker again, in its own layout, with this timetable's rows (new ones green, "
-             'changed ones amber, removed ones greyed with Removed: delete in TPS) and a Check (this run) '
+             'changed ones amber) and a Check (this run) '
              "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
              'RSID issues, Short dwells, Cross-check and Tracker issues are at the front.'),
-            ('• Removed associations: greyed on their day tab for the timetable they are removed in; the next '
-             "run moves them to the end of that day's removed tab (SX removed, SO removed, Sun removed), which "
-             'keeps every association removed since the first base. Rows already greyed on a hand-made tracker '
-             'go straight there. One that comes back into the timetable is listed as Back and returns to its '
-             'day tab.'),
+            ('• Removed associations: listed on Changes (Delete in TPS) and moved at once, greyed, to the end of '
+             "their day's removed tab (SX removed, SO removed, Sun removed), which keeps every association "
+             'removed since the first base. Rows greyed on a hand-made tracker go there too. One stays there '
+             'until it comes back into a timetable: it is then listed as Back and returns to its day tab.'),
             ("• New since the base: on a base the tool wrote, each note in the check column that the base's "
              'did not have (a new short dwell, RSID issue, change or retiming) is bold dark red, its cell '
              'filled pale yellow, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a '
