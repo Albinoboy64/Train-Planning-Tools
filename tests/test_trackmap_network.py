@@ -525,16 +525,46 @@ def test_a_line_further_from_one_connector_letter_than_the_paired_lines_is_left_
     assert _pairs(TrackGraph(page)) == {((33, 375), (779, 147)), ((33, 395), (779, 168))}
 
 
-def test_a_box_drawn_round_a_crossing_in_a_lines_colour_is_not_track():
-    """Kent 72: Becketts AHB crossing's frame, drawn in the magenta of a running line beside connector letter B,
-    turns square twice the same way (it doubles back); no track does. A line turning square once does not."""
-    from rstools.trackmap.running import TrackGraph, _box
+def test_frames_boundaries_strip_axes_and_connector_circles_are_not_track():
+    """Drawn in a track's colour but no track, so neither drawn nor routed over: Kent 72's frame round Becketts AHB
+    crossing (turning square twice), Sussex 91's control-area boundary (a staircase of square turns), Anglia 60's
+    dashed box corner (one square turn), the EM book's rule just above a strip's mileage ticks, and the circle
+    round a connector letter read as a platform. A slanting line, a curve and a platform box are kept."""
+    import math
+    from collections import Counter
+
+    from rstools.trackmap.pdfmap import _not_track, _square_corner
     frame = [(52.0, 487.0), (252.0, 487.0), (252.0, 414.0), (95.0, 414.0)]
-    assert _box(frame)
-    assert not _box([(52.0, 487.0), (252.0, 487.0), (252.0, 414.0)])
-    assert not _box([(52.0, 487.0), (252.0, 487.0), (252.0, 414.0), (452.0, 414.0)])     # a step, not a U
-    page = MapPage(78, 842, 595, "Kent 72", [Track("running", frame)], [])
-    assert not TrackGraph(page).nodes
+    stairs = [(815.0, 0.0), (815.0, 125.0), (705.0, 125.0), (705.0, 340.0), (405.0, 340.0)]
+    corner = [(31.0, 532.0), (809.0, 532.0), (809.0, 369.0)]
+    slant = [(52.0, 487.0), (152.0, 487.0), (182.0, 457.0), (400.0, 457.0)]
+    curve = [(500.0 + 30 * math.sin(a / 10), 300.0 - 30 * math.cos(a / 10)) for a in range(16)]
+    circle = [(400 + 9 * math.cos(a / 4), 200 + 9 * math.sin(a / 4)) for a in range(26)]
+    box = [(570.0, 100.0), (640.0, 100.0), (640.0, 112.0), (570.0, 112.0), (570.0, 100.0)]
+    assert _square_corner(frame) and _square_corner(stairs) and _square_corner(corner)
+    assert not _square_corner(slant) and not _square_corner(curve)
+    assert not _square_corner([(361.0, 196.0), (427.0, 131.0), (447.0, 154.0), (380.0, 210.0)])  # joined, Kent 57
+    red_box = [(100.0, 50.0), (180.0, 50.0), (180.0, 62.0), (100.0, 62.0), (100.0, 50.0)]
+    assert _square_corner([(100.0, 50.0), (180.0, 50.0), (180.0, 92.0)])
+    labels = [{"text": f"0{m}m", "x": x, "y": 280.0, "size": 4.4} for m, x in ((1, 41.0), (2, 420.0), (3, 799.0))]
+    labels += [{"text": "20ch", "x": x + 1, "y": 287.0, "size": 4.4} for x in (41.0, 420.0, 799.0)]
+    tracks = [{"kind": "running", "pts": frame}, {"kind": "points", "pts": stairs}, {"kind": "running", "pts": corner},
+              {"kind": "running", "pts": slant}, {"kind": "siding", "pts": curve},
+              {"kind": "running", "pts": [(42.0, 268.0), (800.0, 268.0)]},           # the strip's axis
+              {"kind": "running", "pts": [(42.0, 136.0), (800.0, 136.0)]},           # a line on the strip above
+              {"kind": "platform", "pts": circle}, {"kind": "platform", "pts": box},
+              {"kind": "points", "pts": [(p[0], p[1] + 300) for p in red_box]}]     # a red platform box: kept
+    rules: Counter = Counter()
+    _not_track(tracks, labels, rules, lambda _r: True)
+    assert [t["pts"][0] for t in tracks] == [slant[0], curve[0], (42.0, 136.0), box[0], (100.0, 350.0)]
+    assert rules == {"square_frames": 3, "mileage_axes": 1, "letter_circles": 1}
+    tracks = [{"kind": "running", "pts": frame}]
+    _not_track(tracks, labels, rules, lambda r: r != "square_frames")      # (a family without the rule keeps it)
+    assert len(tracks) == 1
+    click = [{"text": t, "x": 690.0, "y": y, "size": 12.0} for t, y in (("Click", 500.0), ("on the location to", 500.0),
+                                                                          ("visit that page", 515.0))]
+    _not_track(tracks, click, rules, lambda _r: True)          # LNE page 4: a map of the pages, its rivers and coasts
+    assert not tracks and rules["click_maps"] == 1
 
 
 def _olympia_page():
@@ -622,19 +652,17 @@ def _strip_page(extra=()):
                                                           else ("20ch", "60ch", "40ch"))):
             labels += [Label(f"0{m}", x, y, 4.4), Label(ch, x + 1, y + 7, 4.4)]
     tracks = [Track("running", [(42.0, y), (800.0, y)]) for y in (136.0, 164.0, 408.0, 436.0)]
-    tracks.append(Track("running", [(42.0, 268.0), (800.0, 268.0)]))       # the lower strip's axis, in blue
     return MapPage(60, 842, 595, "", tracks + list(extra), labels)
 
 
 def test_strips_carry_on_where_one_strips_last_mileage_is_the_nexts_first():
     """EM page 61: Blackfriars to Farringdon on the top strip carries on to St Pancras on the next with no
-    connector letter; both are marked 01m 20ch. The blue rule the lower strip's ticks hang from is no track."""
+    connector letter; both are marked 01m 20ch."""
     from rstools.trackmap.running import TrackGraph, _axes
     page = _strip_page()
     assert [(a[0][2], a[-1][2]) for a in _axes(page)] == [("0m 40ch", "1m 20ch"), ("1m 20ch", "2m 40ch")]
     g = TrackGraph(page)
     assert _pairs(g) == {((42, 408), (800, 136)), ((42, 436), (800, 164))}
-    assert not any(abs(n[1] - 268.0) < 1 for n in g.nodes)
 
 
 def test_a_short_piece_drawn_over_a_lines_end_does_not_carry_it_on():
@@ -658,3 +686,27 @@ def test_a_points_number_run_into_a_lines_name_is_read_past():
     from rstools.trackmap.scene import label_line
     assert label_line("835 UP CHATHAM SLOW") == ("Up", "Slow")
     assert label_line("1 UP SIDINGS") == ("", "")
+
+
+def test_a_fault_in_a_books_drawing_is_put_right_from_the_fixes_list(tmp_path):
+    """Peckham Rye (Kent 57): the Down and Up South London stop at a green break line and carry on as the band
+    between them, joined only by the break line (a frame, not track). The fixes list joins them for that book's page
+    only; a row that does not read is skipped; 'remove' takes out what lies inside its box."""
+    from rstools.trackmap import fixes
+    from rstools.trackmap.running import TrackGraph
+    path = tmp_path / "fixes.csv"
+    path.write_text("Book,Page,Fix,Points,What was wrong\n"
+                    'Kent,Kent 57,running,692 236 692 256,"lines joined only by a break line"\n'
+                    "Kent,Kent 57,remove,600 400 640 420,a leader line\n"
+                    "Kent,Kent 57,running,692 236,one point only\n"
+                    "Sussex,Sussex 3,running,1 1 2 2,another book\n", encoding="utf-8")
+    got = fixes.for_book("Kent Track Diagrams November 2024.pdf", str(path))
+    assert list(got) == ["kent 57"] and [f.kind for f in got["kent 57"]] == ["running", "remove"]
+    tracks = [Track("running", [(300.0, 236.0), (692.0, 236.0)]), Track("running", [(300.0, 256.0), (692.0, 256.0)]),
+              Track("running", [(692.0, 246.0), (787.0, 282.0), (787.0, 400.0)]),
+              Track("siding", [(605.0, 405.0), (635.0, 415.0)])]
+    fixed = fixes.apply(tracks, got["kent 57"], Track)
+    assert len(fixed) == 4 and fixed[-1].pts == [(692.0, 236.0), (692.0, 256.0)]
+    g = TrackGraph(MapPage(63, 842, 595, "Kent 57", fixed, []))
+    assert g._search((400.0, 236.0), (787.0, 390.0), 2000) and g._search((400.0, 256.0), (787.0, 390.0), 2000)
+    assert not fixes.for_book("Wessex Track Diagrams.pdf", str(path))

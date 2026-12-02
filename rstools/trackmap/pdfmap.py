@@ -35,7 +35,7 @@ THIN_BAND = 2.5                      # a filled shape whose every point is this 
 MIN_TRACK = 12.0                     # points: shorter lines are symbols (signals, buffer stops), not track
 FRAME = 40.0                         # a purple shape this deep both ways is a frame round part of a page, not a
                                      # platform (long and thin)
-FORMAT = 20                          # how kept maps are read: older ones are read again from their PDF when it is
+FORMAT = 21                          # how kept maps are read: older ones are read again from their PDF when it is
                                      # still where it was (2: lines told apart by colour family, not exact colour;
                                      # 4: text written in runs over each other read in order, crossover ends joined;
                                      # 5: the Wessex book's lines drawn as filled bands, and its red bays;
@@ -58,7 +58,9 @@ FORMAT = 20                          # how kept maps are read: older ones are re
                                      # the Wessex book's blue (0, 0, 255) pieces; 18: and grey (153);
                                      # 19: a stroked path of several parts read as a line each;
                                      # 20: each book read as its drawing family, by that family's
-                                     # style rules only: FAMILY_RULES)
+                                     # style rules only: FAMILY_RULES; 21: frames,
+                                     # boundaries, strip axes, connector circles and the
+                                     # lines of a map of the pages left out)
 
 
 def hue_kind(rgb: Tuple[int, int, int]) -> Optional[str]:
@@ -788,6 +790,7 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
                 if re.fullmatch(r"\d{1,2}[a-zA-Z]?", lb["text"]) and any(
                         x0 - 1 <= lb["x"] <= x1 + 1 and y0 - 1 <= lb["y"] <= y1 + 1 for x0, y0, x1, y1 in blocks):
                     lb["text"] = "Plat " + lb["text"]
+        _not_track(tracks, labels, rules, ok)
     finally:
         if own:
             pdf.close()
@@ -799,6 +802,104 @@ def read_page_layout(pdf_path: str, index: int, pdf=None, thin_book: bool = Fals
     return {"index": index, "width": round(width, 1), "height": round(height, 1), "title": title,
             "tracks": tracks, "labels": labels, "codes": codes, THIN: thin >= 20,
             SHADED: left_out, RULES: {k: v for k, v in sorted(rules.items()) if v}}
+
+
+FRAME_SIDE = 30.0                       # a line turning square, both sides this long, is a frame or a boundary
+LETTER_CIRCLE = 40.0                    # a round outline at most this wide is a connector's circle ('A')
+_MILES = re.compile(r"^(\d{1,3})m$")
+_CHAINS = re.compile(r"^(\d{1,2})ch$")
+TICK_UNDER = 10.0                       # a strip's mileage tick: 'NNm' with 'NNch' this little below it, about level
+AXIS_TICKS = 3                          # ... and a strip's axis has at least this many of them, level
+AXIS_ABOVE = 25.0                       # ... a level line this little above its ticks is the axis, not a track
+AXIS_EDGE = 15.0                        # ... drawn from about its first tick to its last
+
+
+def mileage_axes(labels: Sequence[Tuple[str, float, float]]) -> List[List[Tuple[float, float, str]]]:
+    """A strip book's page's strips, top first, each as the mileage ticks along its axis ('01m' over '20ch', level,
+    AXIS_TICKS or more): (x, y of the 'NNm', its mileage). `labels`: (text, x, y) of each label."""
+    chains = [(x, y, m.group(1)) for text, x, y in labels for m in [_CHAINS.match(text.strip())] if m]
+    ticks = []
+    for text, x, y in labels:
+        m = _MILES.match(text.strip())
+        under = [c for c in chains if abs(c[0] - x) <= 4.0 and 0.0 < c[1] - y <= TICK_UNDER] if m else []
+        if m and under:
+            ticks.append((x, y, f"{int(m.group(1))}m {int(under[0][2])}ch"))
+    rows: List[List[Tuple[float, float, str]]] = []
+    for t in sorted(ticks, key=lambda t: t[1]):
+        if rows and abs(rows[-1][0][1] - t[1]) <= 3.0:
+            rows[-1].append(t)
+        else:
+            rows.append([t])
+    return [sorted(r) for r in rows if len(r) >= AXIS_TICKS]
+
+
+def _square_corner(pts: Sequence[Point]) -> bool:
+    """A line turning square from level to upright (or back), both sides FRAME_SIDE long or more: a frame, a box
+    round a shed or a signal box's area, or the boundary between two control areas (Sussex 91, Wessex 7). Track
+    turns in curves or slants; a line joined from pieces may double back square on a slant (Peckham Rye, Kent 57),
+    never level and upright."""
+    def square(u: Point) -> bool:
+        return abs(u[1]) <= 0.05 * abs(u[0]) or abs(u[0]) <= 0.05 * abs(u[1])
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        if math.hypot(*u) >= FRAME_SIDE and math.hypot(*v) >= FRAME_SIDE and square(u) and square(v) \
+                and (abs(u[0]) > abs(u[1])) != (abs(v[0]) > abs(v[1])):
+            return True
+    return False
+
+
+def _axis(pts: Sequence[Point], axes: Sequence[List[Tuple[float, float, str]]]) -> bool:
+    """A level line drawn just above a strip's mileage ticks, from about its first tick to its last: the strip's
+    axis or frame drawn in a track's colour (the EM book's blue and orange rules between strips), not a track."""
+    ys, xs = [p[1] for p in pts], [p[0] for p in pts]
+    if not axes or max(ys) - min(ys) > 1.0:
+        return False
+    return any(0.0 < r[0][1] - ys[0] <= AXIS_ABOVE and min(xs) <= r[0][0] + AXIS_EDGE
+               and max(xs) >= r[-1][0] - AXIS_EDGE for r in axes)
+
+
+def _letter_circle(pts: Sequence[Point]) -> bool:
+    """A small round outline: the circle round a connector's letter ('A': the line carries on where the other
+    'A' is), drawn in a platform's colour on the thin-line books, not a platform."""
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    if len(pts) < 8 or min(w, h) < 4.0 or max(w, h) > LETTER_CIRCLE or max(w, h) > 1.3 * min(w, h):
+        return False
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    rs = [math.dist((cx, cy), p) for p in pts]
+    return max(rs) - min(rs) < 0.15 * max(rs)
+
+
+# 'Click on location to visit that page' (EM page 4); 'Click' 'on the location to' (LNE page 4, in two labels)
+_CLICK_MAP = re.compile(r"(?i)\bclick\s+on\s+(?:a\s+|the\s+)?location\s+to\b")
+
+
+def click_map(texts: Sequence[str]) -> bool:
+    """The page's labels say it is a map of the book's pages to click on (its lines are roads, rivers and coasts)."""
+    return bool(_CLICK_MAP.search(" ".join(texts)))
+
+
+def _not_track(tracks: List[dict], labels: Sequence[dict], rules: Counter, ok: Callable[[str], bool]) -> None:
+    """Take out what is drawn in a track's colour but is not track (style rules square_frames, mileage_axes,
+    letter_circles, click_maps), so the map drawn, the network and the places found all go without it."""
+    if ok("click_maps") and tracks and click_map([lb["text"] for lb in labels]):
+        rules["click_maps"] += len(tracks)
+        tracks.clear()
+        return
+    axes = mileage_axes([(lb["text"], lb["x"], lb["y"]) for lb in labels]) if ok("mileage_axes") else []
+    kept = []
+    for t in tracks:
+        pts = t["pts"]
+        if len(pts) >= 3 and t["kind"] in ("running", "siding", "points") and ok("square_frames") \
+                and _square_corner(pts) and _red_box(Track(t["kind"], pts)) is None:   # (not a platform box)
+            rules["square_frames"] += 1
+        elif t["kind"] == "running" and len(pts) >= 2 and _axis(pts, axes):
+            rules["mileage_axes"] += 1
+        elif t["kind"] == "platform" and ok("letter_circles") and _letter_circle(pts):
+            rules["letter_circles"] += 1
+        else:
+            kept.append(t)
+    tracks[:] = kept
 
 
 NAMED_ROAD = 40.0                        # a shorter level red line with a road's name along it is a road too
@@ -1607,24 +1708,29 @@ STYLE_RULES = (
     "yellow_lines",        # a strong yellow line with no track under it is a running line (the LNE book)
     "grey_platforms",      # a grey block with 'Platform 7' in it is a platform (the Anglia book)
     "track_bands",         # tracks drawn as filled bands and platforms as red blocks (the WCML book)
+    "square_frames",       # a line turning square is a frame or a boundary, not track (_square_corner)
+    "mileage_axes",        # a level line just above a strip's mileage ticks is its axis (the strip books)
+    "letter_circles",      # a small round outline in a platform's colour is a connector's circle ('A')
+    "click_maps",          # a map of the book's pages to click on has no track (its roads and rivers)
 )
+NOT_TRACK = frozenset({"square_frames", "mileage_axes", "letter_circles", "click_maps"})     # (every family's)
 
 # The drawing families (book_family) and the style rules each uses. A rule is left out of a family where it was
 # found to misread that family's pages, each checked against the real books (packaging/trackmap_check.py) and by
 # eye. A new rule goes into the families whose books draw that way; the check shows every page it moves.
 FAMILY_RULES: Dict[str, FrozenSet[str]] = {
     # the WCML book. Not band_links: the bands it would join are read as lines anyway
-    "track bands": frozenset({"track_bands", "dot_bars", "yellow_lines", "bars_as_lines"}),
+    "track bands": frozenset({"track_bands", "dot_bars", "yellow_lines", "bars_as_lines"}) | NOT_TRACK,
     # the Wessex book: track_bands for its provisional resignalling pages (Wessex 11's copy, 85, 86, 104...: their
     # running lines drawn as red bands). Not strip_black: it read outlines as track (Wessex 10, 83)
     "line bands": frozenset({"line_bands", "track_bands", "red_roads", "band_links", "bars_as_lines",
-                             "yellow_lines", "dotted_sidings"}),
+                             "yellow_lines", "dotted_sidings"}) | NOT_TRACK,
     # the Sussex and Kent books. Not strip_black (Slade Green Depot's shed outlines, Kent 82) or dotted_sidings
     # (dotted lines on the overview maps)
-    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines"}),
+    "thin lines": frozenset({"red_roads", "band_links", "bars_as_lines", "yellow_lines"}) | NOT_TRACK,
     # the strip books: track_bands for the LNE book's Moorgate branch, drawn as bands (LNE pages 122-123)
     "strip": frozenset({"dash_dot", "fine_dots", "dot_bars", "strip_black", "dotted_sidings", "bars_as_lines",
-                        "yellow_lines", "grey_platforms", "track_bands"}),
+                        "yellow_lines", "grey_platforms", "track_bands"}) | NOT_TRACK,
 }
 
 # A book with a rule of its family it does not use, found by a word in the PDF's name (a book under another name
@@ -1996,6 +2102,12 @@ def _load(name: str) -> Tuple[List[MapPage], Tuple[int, str]]:
         for page in pages:                     # kept before the book's own titles were looked for (LOW-145)
             if not page.title:
                 page.title = page_title([(lb.text, lb.size) for lb in page.labels], str(data.get("source") or ""))
+        from .fixes import apply, for_book
+        fixes = for_book(str(data.get("source") or data.get("path") or name))
+        for page in pages if fixes else ():    # the book's own faults put right (map_fixes.csv)
+            mine = fixes.get(" ".join(page.title.split()).casefold())
+            if mine:
+                page.tracks = apply(page.tracks, mine, Track)
         info = (int(data.get("format") or 1), str(data.get("path") or ""))
     except (OSError, ValueError, EOFError) as exc:
         raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")

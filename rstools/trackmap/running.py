@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .pdfmap import STABLING_TAIL, MapPage, norm_place, place_variants
+from .pdfmap import STABLING_TAIL, MapPage, mileage_axes, norm_place, place_variants
 from .scene import AREA, _PLAT, Line, Road, _along, _length, _pointer, anchor_of, label_line, named_at, own_platforms
 
 Point = Tuple[float, float]
@@ -90,30 +90,13 @@ def _on_page(pts: Sequence[Point], page: MapPage) -> List[Point]:
     return out
 
 
-BOX_SIDE = 30.0                     # a line turning square twice the same way, each side this long, doubles back
-
-
-def _box(pts: Sequence[Point]) -> bool:
-    """A line drawn turning square twice the same way, so it doubles back (Becketts AHB crossing's frame on Kent 72,
-    drawn in a running line's colour): a box or a boundary drawn round something, never a track."""
-    turns: List[float] = []
-    for a, b, c in zip(pts, pts[1:], pts[2:]):
-        u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
-        lu, lv = math.hypot(*u), math.hypot(*v)
-        if lu >= BOX_SIDE and lv >= BOX_SIDE and abs(u[0] * v[0] + u[1] * v[1]) < 0.1 * lu * lv:
-            turns.append(u[0] * v[1] - u[1] * v[0])
-    return any(p * q > 0 for p, q in zip(turns, turns[1:]))
-
-
 class TrackGraph:
     """The page's drawn tracks as a network: each track's line, joined where one track's end meets another track
     (a set of points or a junction), for the way along the tracks from one place to another."""
 
     def __init__(self, page: MapPage):
-        axes = _axis_heights(page)
         kept = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
-                                            if t.kind in _LINES) if len(pts) >= 2 and _length(pts) >= 3
-                and not (t.kind == "running" and (_box(pts) or _axis(pts, axes)))]
+                                            if t.kind in _LINES) if len(pts) >= 2 and _length(pts) >= 3]
         lines = [pts for _k, pts in kept]
         self.kinds = [k for k, _p in kept]
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
@@ -773,54 +756,12 @@ def _inward(nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]], 
     return nodes[max(adj[i], key=lambda mw: mw[1])[0]]
 
 
-_MILES = re.compile(r"^(\d{1,3})m$")
-_CHAINS = re.compile(r"^(\d{1,2})ch$")
-TICK_UNDER = 10.0                   # a strip's mileage tick: 'NNm' with 'NNch' this little below it, about level
-AXIS_TICKS = 3                      # ... and a strip's axis has at least this many of them, level
-AXIS_ABOVE = 25.0                   # ... a level line this little above its ticks is the axis, not a track
 STRIP_EDGE = 15.0                   # a strip's line ends this near its first or last tick's side carry on
 
 
-def _ticks(page: MapPage) -> List[Tuple[float, float, str]]:
-    """The mileage ticks of a strip book's page ('01m' over '20ch'): (x, y of the 'NNm', its mileage)."""
-    chains = [(lb.x, lb.y, m.group(1)) for lb in page.labels for m in [_CHAINS.match(lb.text.strip())] if m]
-    out = []
-    for lb in page.labels:
-        m = _MILES.match(lb.text.strip())
-        if m:
-            under = [c for c in chains if abs(c[0] - lb.x) <= 4.0 and 0.0 < c[1] - lb.y <= TICK_UNDER]
-            if under:
-                out.append((lb.x, lb.y, f"{int(m.group(1))}m {int(under[0][2])}ch"))
-    return out
-
-
 def _axes(page: MapPage) -> List[List[Tuple[float, float, str]]]:
-    """The page's strips, top first, as the ticks of each strip's mileage axis (level, AXIS_TICKS or more)."""
-    rows: List[List[Tuple[float, float, str]]] = []
-    for t in sorted(_ticks(page), key=lambda t: t[1]):
-        if rows and abs(rows[-1][0][1] - t[1]) <= 3.0:
-            rows[-1].append(t)
-        else:
-            rows.append([t])
-    return [sorted(r) for r in rows if len(r) >= AXIS_TICKS]
-
-
-def _axis_heights(page: MapPage) -> List[Tuple[float, float, float]]:
-    """(y of the ticks, the first tick's x, the last's) for each strip's axis."""
-    return [(r[0][1], r[0][0], r[-1][0]) for r in _axes(page)]
-
-
-def _axis(pts: Sequence[Point], axes: Sequence[Tuple[float, float, float]]) -> bool:
-    """A level line drawn just above a strip's mileage ticks, from about its first tick to its last: the strip's
-    axis drawn in a track's colour (the EM book's blue and orange rules between strips), not a track."""
-    if not axes:
-        return False
-    ys = [p[1] for p in pts]
-    xs = [p[0] for p in pts]
-    if max(ys) - min(ys) > 1.0:
-        return False
-    return any(0.0 < y - ys[0] <= AXIS_ABOVE and min(xs) <= x0 + STRIP_EDGE and max(xs) >= x1 - STRIP_EDGE
-               for y, x0, x1 in axes)
+    """The page's strips, top first, as the ticks of each strip's mileage axis (pdfmap.mileage_axes)."""
+    return mileage_axes([(lb.text, lb.x, lb.y) for lb in page.labels])
 
 
 def _mileage_strips(page: MapPage, nodes: Sequence[Point], adj: Sequence[Sequence[Tuple[int, float]]],
@@ -1567,7 +1508,7 @@ def _line_ends(page: MapPage, g: TrackGraph, ways: Optional[Dict[int, Point]] = 
     leave the page, or stop."""
     lines = [(t.kind, pts) for t, pts in ((t, _unkinked(_on_page(t.pts, page))) for t in page.tracks
                                           if t.kind in ("running", "siding") and t.length >= STUB)
-             if len(pts) >= 2 and not (t.kind == "running" and _box(pts))]
+             if len(pts) >= 2]
     out: List[int] = []
     for kind, pts in lines:                         # (as the network has them: a band's stub across its end off)
         if kind != "running":

@@ -16,7 +16,7 @@ from .direction import by_direction, chosen_by_direction
 from .mapnames import holding
 from .offmap import neighbours
 from .occupancy import END, Stand, place_locations, stands
-from .pdfmap import MapPage, TrackMapError, load_map
+from .pdfmap import MapPage, TrackMapError, click_map, load_map
 from .scene import Road, Scene, anchor_of, match_roads, scene
 
 
@@ -342,18 +342,15 @@ OVERVIEW_LABELS = 280                   # a page with more labels than this, and
 
 def overview(p: MapPage) -> bool:
     """The book's overview map or index page (Kent's page 3, Sussex's page 3): many names and next to no track, so
-    never the page of a place. Or a map of the book's pages to click on (the EM book's page 4: its roads and rivers
-    read as lines). Worked out once per page read (a kept map's pages are not changed)."""
+    never the page of a place. Or a map of the book's pages to click on (the EM and LNE books' page 4: its roads and
+    rivers read as lines). Worked out once per page read (a kept map's pages are not changed)."""
     got = p.__dict__.get("_overview")
     if got is None:
         lines = sum(1 for t in p.tracks if t.kind in ("running", "siding") and t.length >= 20)
-        got = (any(_CLICK_MAP.match(lb.text) for lb in p.labels)
+        got = (click_map([lb.text for lb in p.labels])
                or (len(p.labels) > OVERVIEW_LABELS and len(p.labels) > 50 * max(lines, 1)))
         p.__dict__["_overview"] = got
     return bool(got)
-
-
-_CLICK_MAP = re.compile(r"(?i)^\s*click on (?:a )?location\b")
 
 
 def warm_up(stop: Optional[threading.Event] = None) -> int:
