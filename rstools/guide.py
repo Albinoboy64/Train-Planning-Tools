@@ -1355,6 +1355,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
              'then click the track (Esc cancels). It is kept for that page of that map, in the data folder; '
              'right-click a train on it to Forget the track picked.'),
+            ('• Faults in the drawings themselves: the app ships a list of corrections to the books (a line '
+             'drawn short, a join only a break line shows). Your own go in map_fixes.csv in the data folder, '
+             'with the columns Book (a word in the PDF\'s name), Page (its title, e.g. Kent 57), Fix (running or '
+             'siding to add a line through the points, remove to take out the track inside the box they span), '
+             'Points (x y pairs on the page) and What was wrong. They are added to the built-in list and used '
+             'as soon as the file is saved.'),
             ('Where the XML gives no platform at a station the map draws two or more platforms for (West '
              'Worthing, Polegate, Newhaven Harbour), the unit is drawn on the platform of the line its train runs '
              "in on - the one the drawn track joins to the train's station before it and on to the next (or to "

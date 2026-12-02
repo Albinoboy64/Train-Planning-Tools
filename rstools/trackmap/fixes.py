@@ -7,7 +7,11 @@ Fixes: 'running' or 'siding' adds a line of that kind through the points; 'remov
 wholly inside the box the points span; 'exit' says the lines leaving the page by the pointer at the point also lead
 to the place in the Name column (a pointer naming one of two places of one name: Victoria's 'Battersea Pier Jn' is
 the Eastern side's, the Central side's lines leave by 'Battersea Park'). Applied as a kept map is loaded
-(pdfmap._load), so a new fix needs no book read again."""
+(pdfmap._load), so a new fix needs no book read again.
+
+The built-in list ships in the app; a map_fixes.csv of the same columns in the app's data folder adds the user's own
+rows to it (a fault found today is put right at once, without waiting for a release). Its rows are read when the file
+changes, and the kept maps are loaded again with them."""
 from __future__ import annotations
 
 import functools
@@ -41,9 +45,34 @@ def _points(text: str, least: int = 2) -> Tuple[Point, ...]:
     return tuple(zip(nums[0::2], nums[1::2]))
 
 
-@functools.lru_cache(maxsize=4)
+def user_path() -> str:
+    """The user's own fixes, in the app's data folder (added to the built-in list)."""
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "map_fixes.csv")
+
+
+def user_stamp() -> Tuple[str, int, int]:
+    """Which user's fixes file is in use and when it last changed (none: zeros), so loaded maps follow an edit."""
+    path = user_path()
+    try:
+        st = os.stat(path)
+    except OSError:
+        return path, 0, 0
+    return path, st.st_mtime_ns, st.st_size
+
+
 def all_fixes(path: str = FIXES) -> Tuple[Fix, ...]:
-    """Every row of the fixes list that reads correctly (a row that does not is skipped)."""
+    """Every row of the fixes list at `path` that reads correctly (a row that does not is skipped)."""
+    try:
+        st = os.stat(path)
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return ()
+    return _read(path, stamp)
+
+
+@functools.lru_cache(maxsize=8)
+def _read(path: str, _stamp: Tuple[int, int]) -> Tuple[Fix, ...]:
     from rstools import csvfile
     try:
         _cols, rows = csvfile.read(path, what="track map fixes")
@@ -63,11 +92,12 @@ def all_fixes(path: str = FIXES) -> Tuple[Fix, ...]:
     return tuple(out)
 
 
-def for_book(source: str, path: str = FIXES) -> Dict[str, List[Fix]]:
-    """The fixes for the book read from the PDF named `source`, by page title (folded)."""
+def for_book(source: str, path: str = "") -> Dict[str, List[Fix]]:
+    """The fixes for the book read from the PDF named `source`, by page title (folded): the built-in list's and the
+    user's own (or only those at `path`, when given)."""
     name = os.path.basename(source or "").lower()
     out: Dict[str, List[Fix]] = {}
-    for f in all_fixes(path):
+    for f in all_fixes(path) if path else all_fixes(FIXES) + all_fixes(user_path()):
         if f.book in name:
             out.setdefault(f.page, []).append(f)
     return out

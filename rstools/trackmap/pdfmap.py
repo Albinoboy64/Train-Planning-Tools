@@ -2333,7 +2333,7 @@ KEEP_LOADED = 16                         # maps kept read in memory (the ones op
                                          # set of books, as a search reads every one (7 books with room for 6 read
                                          # each from disk on every search); about 15 MB each
 Info = Tuple[int, str, str, int]         # how a kept map was read: FORMAT, its PDF, its family, FAMILY_FORMAT
-_LOADED: "OrderedDict[str, Tuple[Tuple[float, int], List[MapPage], Info]]" = OrderedDict()
+_LOADED: "OrderedDict[str, Tuple[Tuple[float, int, Tuple[str, int, int]], List[MapPage], Info]]" = OrderedDict()
 _LOAD_LOCK = threading.Lock()
 
 
@@ -2419,7 +2419,8 @@ def _load(name: str) -> Tuple[List[MapPage], Info]:
     path = os.path.join(store_dir(), name + ".json.gz")
     try:
         st = os.stat(path)
-        stamp = (st.st_mtime, st.st_size)
+        from .fixes import user_stamp
+        stamp = (st.st_mtime, st.st_size, user_stamp())         # (the user's own fixes edited: loaded again)
         with _LOAD_LOCK:
             hit = _LOADED.get(path)
             if hit is not None and hit[0] == stamp:

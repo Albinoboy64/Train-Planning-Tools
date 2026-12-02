@@ -735,6 +735,29 @@ def test_a_fault_in_a_books_drawing_is_put_right_from_the_fixes_list(tmp_path):
     assert not fixes.for_book("Wessex Track Diagrams.pdf", str(path))
 
 
+def test_the_users_own_fixes_are_added_to_the_built_in_ones_and_followed_when_edited():
+    """A map_fixes.csv in the data folder adds the user's rows to the built-in list, read again when it changes."""
+    import os
+
+    from rstools.trackmap import fixes
+    head = "Book,Page,Fix,Points,What was wrong\n"
+    built_in = fixes.for_book("Zzbook Track Diagrams.pdf")
+    assert not built_in                                     # (no built-in row for this synthetic book)
+    path = fixes.user_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(head + "Zzbook,Zz 1,running,0 0 10 0,a gap\n")
+    assert [f.note for f in fixes.for_book("Zzbook Track Diagrams.pdf")["zz 1"]] == ["a gap"]
+    first = fixes.user_stamp()
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(head + "Zzbook,Zz 1,running,0 0 10 0,a gap\nZzbook,Zz 1,siding,0 5 10 5,a siding left out\n")
+    os.utime(path, ns=(1, first[1] + 10**9))
+    assert fixes.user_stamp() != first                      # loaded maps are read again with the new rows
+    assert [f.kind for f in fixes.for_book("Zzbook Track Diagrams.pdf")["zz 1"]] == ["running", "siding"]
+    assert len(fixes.for_book("Kent Track Diagrams.pdf")) == len(fixes.for_book("Kent Track Diagrams.pdf",
+                                                                                   fixes.FIXES))
+
+
 def test_a_lines_gaps_where_only_its_red_dash_dot_line_is_drawn_are_filled():
     """LNE 11 draws each line as a thin red dash-dot line with each track circuit as a band over it; where no band is
     drawn only the red line shows, so Harringay's line was read in pieces. The gaps are filled at the height of
