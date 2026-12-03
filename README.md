@@ -201,6 +201,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.102** - Lighter on memory and the processor; checked for regressions
+* **No memory left behind**: Settings (File limits), the user guide, the track map, the berthing locations window and Live View in its own window each left a little behind every time they were closed (about 70 KB a round of all of them, held until the app closed). Each now tidies up after itself, and a new test opens and closes them again and again to keep it that way.
+* **Less work while nothing is happening**: the track map window checks for results 10 times a second only while it is working, and once a second otherwise. The main window already did; with nothing going on it uses no measurable processor time.
+* **Live View in its own window**: a comparison that fails is shown in a box over that window, not in the main window's message bar, which may be out of sight behind it.
+* **Help > About and Shortcuts**: chosen again, the open window comes to the front instead of a second one opening. The message bar's Show all and close also answer the Space key.
+* **Checked**: everything changed since 3.42.96 was reviewed again for regressions, security and stability; outputs are unchanged.
+
 **3.42.101** - Known issues parked for later
 * **Known issues closed**: the issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) are closed and kept under *Parked for later* in CHANGELOG.md, to come back to. Nothing in the app changes.
 
@@ -256,9 +263,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.93** - Final look pass: Live View's window title bar, Stats Pack spacing
 * **Live View's own window** (Pop out) now has the dark title bar in Dark and High contrast, like every other window.
 * **Stats Pack**: the *1. Input* section sits as close under *Task* as in the other tabs.
-
-**3.42.92** - The title bar shows the app's name only
-* **Main window**: the title bar now reads *Train Planning Tools*. The version is still shown in the header beside the name, and in Help > About.
 
 ## Command line (optional)
 

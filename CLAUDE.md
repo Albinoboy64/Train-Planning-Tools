@@ -61,6 +61,12 @@
   `table_editor`); `test_only_modules_named_as_window_code_load_tkinter` keeps it to these names. When a window
   needs a decision (for example the track map's follow and compare logic in `rstools/trackmap/follow.py`, or table
   rows in `rstools/table_rows.py`), put it in a backend module and call it from the window.
+- **Windows that open and close leave nothing behind.** Tcl holds every callback, so a variable trace or a binding
+  left on a closed window keeps it in memory until the app closes. In a window that can close (dialogs, Settings
+  pages, the guide, the track map, Live View popped out), set traces with `widgets.watch(var, owner, fn)` (removed
+  with `owner`) and remove bindings by the id `bind()` returns. Repeating timers run only while there is work (see
+  `QueuePump`, and the track map's `_spawn` / `_poll`). `tests/test_leaks.py` opens and closes these windows and
+  checks no callbacks are left.
 - **One reader or rule per thing; do not add a second copy:**
   - Attune XML trains, legs and unit diagrams: `rstools/attune_xml.py` (`records`, `UnitDiagramParser`), used by the
     station book, berthing chart and Stats Pack.

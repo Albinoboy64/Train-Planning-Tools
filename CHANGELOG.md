@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.92** - The title bar shows the app's name only
+* **Main window**: the title bar now reads *Train Planning Tools*. The version is still shown in the header beside the name, and in Help > About.
+
 **3.42.91** - Live View's two tables start level; the change types table fills its card
 * **Live View**: the train list and the details table now start at the same height, side by side, at every scaling and text size.
 * **Stock Tools**: the *3. Changes to include* table spreads across the whole card instead of leaving its right side empty.
