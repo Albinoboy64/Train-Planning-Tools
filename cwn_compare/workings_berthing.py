@@ -105,7 +105,7 @@ def _plat(text: str) -> str:
 
 def _plat_order(p: str) -> tuple:
     """Sort key for platforms: numbers in order, then any other name."""
-    return (not p.isdigit(), int(p) if p.isdigit() else 0, p)
+    return (not p.isdecimal(), int(p) if p.isdecimal() else 0, p)
 
 
 def _other_operator(unit: str, cars: str) -> bool:

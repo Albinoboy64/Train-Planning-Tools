@@ -23,7 +23,7 @@ _KIND = {"jn", "junction", "depot", "tmd", "t&rsmd", "rsmd", "t", "sidings", "si
 
 def _own_words(name: str) -> set:
     """A place's name's own words ('Stewarts Lane Jn': stewarts, lane), at least two, else empty."""
-    words = {w for w in _words(name) if w not in _KIND and w not in GENERIC and not w.isdigit()}
+    words = {w for w in _words(name) if w not in _KIND and w not in GENERIC and not w.isdecimal()}
     return words if len(words) >= 2 else set()
 
 

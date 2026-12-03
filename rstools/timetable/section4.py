@@ -949,7 +949,7 @@ def natural_key(text: str):
     """A sort key putting possession numbers (and the like) in natural order: '2' < '12' < '12A' < '12B' (numbers
     as numbers, letters in any case; keys of any mix of the two compare)."""
     parts = re.findall(r"\d+|[a-z]+", (text or "").lower())
-    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in parts]
+    return [(0, int(x), "") if x.isdecimal() else (1, 0, x) for x in parts]
 
 
 _num_key = natural_key

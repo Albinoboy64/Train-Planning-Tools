@@ -1075,7 +1075,7 @@ class TrackMapWindow(tk.Toplevel):
         """The train drawn under (x, y) on the canvas (its place in the picture), if any."""
         for item in reversed(self.canvas.find_overlapping(x - 3, y - 3, x + 3, y + 3)):
             for tag in self.canvas.gettags(item):
-                if tag.startswith("train") and tag[5:].isdigit():
+                if tag.startswith("train") and tag[5:].isdecimal():
                     return int(tag[5:])
         return None
 
@@ -1588,7 +1588,7 @@ class TrackMapWindow(tk.Toplevel):
         """Right-click on a train: follow the train it leaves as (or came in as)."""
         i = next((int(tag[5:]) for item in reversed(self.canvas.find_overlapping(event.x - 3, event.y - 3,
                                                                                   event.x + 3, event.y + 3))
-                  for tag in self.canvas.gettags(item) if tag.startswith("train") and tag[5:].isdigit()), None)
+                  for tag in self.canvas.gettags(item) if tag.startswith("train") and tag[5:].isdecimal()), None)
         menu = tk.Menu(self, tearoff=0)
         if i is not None:
             for train in self._trains_at(i):

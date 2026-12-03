@@ -55,7 +55,7 @@ def resolve_row(c: Change, blk: Optional[Block]) -> Optional[int]:
     if blk is None:
         return None
     if c.target == "unit":
-        if c.target_key.startswith("#") and c.target_key[1:].isdigit():      # a unit with no diagram number
+        if c.target_key.startswith("#") and c.target_key[1:].isdecimal():      # a unit with no diagram number
             i = int(c.target_key[1:])
             return blk.units[i].row if i < len(blk.units) else None
         for u in blk.units:

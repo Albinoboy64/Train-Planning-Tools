@@ -1131,3 +1131,39 @@ def test_a_pdf_page_pdfium_cannot_load_is_reported_in_the_readers_words(monkeypa
     monkeypatch.setattr(mod, "_read_pdf", damaged)
     with pytest.raises(getattr(mod, error), match="page that could not be read"):
         mod._read_one("book.pdf")
+
+
+def test_a_superscript_digit_is_not_a_digit_to_any_reader(tmp_path):
+    """Audit 2 (fuzz): '1¹'.isdigit() is True but int('1¹') fails, so a CIF time with a superscript digit ended the
+    reader in a ValueError. Every reader uses isdecimal() (what int() reads) now."""
+    import pathlib
+    from rstools.clock import cif_secs
+    assert cif_secs("1¹00") is None and cif_secs("0534H") == 5 * 3600 + 34 * 60 + 30
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for folder in ("rstools", "cwn_compare"):
+        for f in (root / folder).rglob("*.py"):
+            for line in f.read_text(encoding="utf-8").splitlines():   # (bytes.isdigit is ASCII only: marked '# bytes')
+                assert ".isdigit()" not in line or line.rstrip().endswith("# bytes"), (f, line)
+
+
+def test_an_xml_naming_an_encoding_that_does_not_exist_is_reported(tmp_path):
+    """Audit 2: encoding="utf-9" in a damaged Attune XML or Office part gave a LookupError (an unexpected error);
+    it is a parse error now, which every reader reports in its own words."""
+    import test_stationbook as tsb
+    from rstools import safexml
+    from rstools.errors import user_errors
+    from rstools.associations.find import find
+    from rstools.berthing.xmlread import read_xml
+    from rstools.stationbook import read_plan
+    from rstools.statspack.attune import AttuneError, parse_attune_xml
+    import xml.etree.ElementTree as ET
+    with pytest.raises(ET.ParseError):
+        safexml.fromstring(b'<?xml version="1.0" encoding="utf-9"?><a/>', "part")
+    path = tmp_path / "plan.xml"
+    tsb.write_xml(str(path))
+    text = path.read_text(encoding="utf-8")
+    text = text[text.index("?>") + 2:] if text.startswith("<?xml") else text
+    path.write_text('<?xml version="1.0" encoding="utf-9"?>' + text, encoding="utf-8")
+    for read in (read_plan, read_xml, find, parse_attune_xml):
+        with pytest.raises(user_errors() + (AttuneError,)):
+            read(str(path))

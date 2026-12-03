@@ -345,7 +345,7 @@ def _entry_rsid(e: Entry, base: Optional[BaseAssoc], digits: Dict[str, str]) -> 
             continue
         if not h.rsid:
             out.append(Issue(e.tab, "Missing", f"{name}: {train} has no RSID", e))
-        elif len(h.rsid) != 4 or not h.rsid.isdigit():
+        elif len(h.rsid) != 4 or not h.rsid.isdecimal():
             out.append(Issue(e.tab, "Wrong", f"{name}: {train}'s RSID '{h.rsid}' is not four digits", e))
         if h.portion != want:
             out.append(Issue(e.tab, "Portion", f"{name}: {train} is the {role} train, so its portion should be "
@@ -357,7 +357,7 @@ def _entry_rsid(e: Entry, base: Optional[BaseAssoc], digits: Dict[str, str]) -> 
         out.append(Issue(e.tab, "Differ", f"{name}: the two trains' RSIDs differ ({a.through[:4]} {e.th.rsid}, "
                          f"{a.portion[:4]} {e.ph.rsid})", e))
     rsid = (e.ph.rsid if e.ph else "") or (e.th.rsid if e.th else "")
-    if len(rsid) == 4 and rsid.isdigit():
+    if len(rsid) == 4 and rsid.isdecimal():
         pair = FIRST_DIGIT[e.plan_tab]
         if rsid[0] not in pair:
             out.append(Issue(e.tab, "Plan", f"{name}: RSID {rsid} starts {rsid[0]}, but {e.plan_tab} RSIDs start "

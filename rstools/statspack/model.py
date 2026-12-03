@@ -347,7 +347,7 @@ def _resolve_formations(all_diags: Dict[str, Diagram], trent: TrentData, fleet: 
 
 
 def _num(n: str):
-    digits = "".join(ch for ch in n if ch.isdigit())
+    digits = "".join(ch for ch in n if ch.isdecimal())
     return (int(digits) if digits else 0, n)
 
 

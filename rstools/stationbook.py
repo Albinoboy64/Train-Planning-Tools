@@ -1024,7 +1024,7 @@ def _short(operator: str) -> str:
 def _plat_label(plats: Optional[Set[str]]) -> str:
     if not plats:
         return ""
-    nums = sorted(int(p) for p in plats if p.isdigit())
+    nums = sorted(int(p) for p in plats if p.isdecimal())
     if nums and len(nums) == len(plats) and nums == list(range(nums[0], nums[-1] + 1)):
         return f"platforms {nums[0]}-{nums[-1]}" if len(nums) > 1 else f"platform {nums[0]}"
     return "platforms " + ", ".join(sorted(plats))

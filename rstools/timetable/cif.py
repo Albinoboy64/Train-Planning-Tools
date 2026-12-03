@@ -45,7 +45,7 @@ def _pub(text: str) -> Optional[int]:
 def _date(text: str) -> str:
     """'261213' (yymmdd) as '2026-12-13'; '' if not a date."""
     t = text.strip()
-    if len(t) != 6 or not t.isdigit():
+    if len(t) != 6 or not t.isdecimal():
         return ""
     return f"20{t[:2]}-{t[2:4]}-{t[4:]}"
 
@@ -53,7 +53,7 @@ def _date(text: str) -> str:
 def _hd_date(text: str) -> str:
     """The header's 'ddmmyy' as '20yy-mm-dd'."""
     t = text.strip()
-    if len(t) != 6 or not t.isdigit():
+    if len(t) != 6 or not t.isdecimal():
         return ""
     return f"20{t[4:]}-{t[2:4]}-{t[:2]}"
 

@@ -133,7 +133,7 @@ class Link:
 
 def _plat_key(plat: str) -> str:
     p = (plat or "").strip().upper()
-    return p[:-1] if p[:1].isdigit() and p.endswith(("F", "R", "A", "B")) and p[:-1].isdigit() else p
+    return p[:-1] if p[:1].isdecimal() and p.endswith(("F", "R", "A", "B")) and p[:-1].isdecimal() else p
 
 
 def link(found: Sequence[End]) -> List[Link]:

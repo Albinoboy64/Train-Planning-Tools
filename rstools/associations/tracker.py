@@ -425,7 +425,7 @@ def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
                  o.portion, o.hc, o.partner, o.time, o.frm, o.to, o.loc, o.days, o.kind, o.note]
         for c, v in enumerate(cells, 1):
             v = clean_cell(v)                        # text from the VPT, XML or base tracker, made safe
-            cell = ws.cell(r, c, int(v) if c <= 6 and v.isdigit() else (v or None))
+            cell = ws.cell(r, c, int(v) if c <= 6 and v.isdecimal() else (v or None))
             if not o.live:
                 cell.font = Font(italic=True, color="FF7F7F7F")
         if o.style in FILLS:

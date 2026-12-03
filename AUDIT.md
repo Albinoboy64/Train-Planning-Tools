@@ -82,6 +82,60 @@ then. Results:
 | IMP-38 | imported files | *Imported files* has no overall size limit, no clean-up of copies of files not used for a long time, and no setting to turn it off. Copies of real planning files build up in the data folder (which may be beside the exe on a USB stick). Options: a total cap with the oldest copies removed first, and a *Settings > General* switch. Size M | for owner |
 | IMP-39 | track map | A row of the user's `map_fixes.csv` that does not read (bad points, unknown fix) is skipped silently. It could be listed in the error log or the track map's notes. Size S | proposed |
 
+### Phase 2: security and file safety
+
+- **Updater** (unchanged since the first audit, read again): HTTPS only; the token goes only to GitHub's API and is
+  not sent on through the redirect; size, SHA-256, `MZ` header and Authenticode are checked; a signed copy refuses
+  an unsigned update; temp files are unique (`mkstemp`) and removed on failure; the swap puts the old exe back if it
+  fails. No new findings.
+- **Fuzzing**: a harness (kept outside the repo) ran 24 readers on mutated copies of the tests' synthetic files:
+  bytes flipped, cut, repeated or replaced inside the XML parts of Office files, with formula text, huge numbers,
+  control characters and odd encodings put in. Each case ran in a worker with a 40 s hang limit. Round 1, 400
+  cases each (8,800 in all): 2 hangs and 22 unexpected errors in 6 places, all fixed below, with regression tests
+  that fail without the fixes. Round 1 again after the fixes: none.
+- **Helper processes** (`isolate.py`, changed since the first audit): LOW-149.
+- **Supply chain**: every action pinned to a commit; workflow token read-only by default, write only for the
+  release and promote jobs; secrets only in the steps that use them; `pip-audit --strict` on the hash-pinned build
+  requirements in every build; Dependabot updates on for pip and actions; CodeQL weekly and on push with no open
+  alerts; recent runs green. Dependabot *security alerts* are switched off in the repository settings (IMP-40).
+- **Repository hygiene**: no Office, XML, PDF, VPT or CIF file was ever added outside `tests/` apart from the
+  built-in data the app ships (default lists, the Section 4 rules, the berthing layout, the timetable template,
+  map fixes and names). `.gitignore` ignores `.xml`, `.xlsx`, `.xlsm`, `.xls`, `.docx`, `.vpt`, `.cif`, `.pdf`,
+  `.csv` at any depth and the data folder.
+
+| ID | Area | Finding | Status |
+|---|---|---|---|
+| MED-36 | clock / every XML reader | `clock.unroll` added a day at a time while a time was more than 6 hours behind the one before it. A damaged Attune XML time of 40 digits (fuzz) hung the associations reader for ever; the station book, Stats Pack and others use the same function. It now counts the days in one step; 3,000 random sequences give the same results as before | fixed |
+| LOW-149 | helper processes | `isolate.Helper.all` (a track diagram book read a few pages at a time) allowed TIMEOUT x parts before a hung part was reported: a 50-part book would show "reading" for 12.5 hours. It now stops once no part has finished for TIMEOUT (15 min), as a single read does | fixed |
+| LOW-150 | Attune XML | A damaged `<coupled position>` ended the station book, berthing and Stats Pack readers in a ValueError (an unexpected error). It now reads as 0 (only the order of coupled units uses it) | fixed |
+| LOW-151 | Office files | A part whose compressed data is damaged gave a raw `zlib.error` from `fsutil.check_parts` (the Stats Pack comparison). It is now an `UnsafeFileError` ("is damaged, so it was not opened"), which every reader reports | fixed |
+| LOW-152 | timetable | A sheet openpyxl cannot read (an attribute it does not know) gave openpyxl's TypeError from the timetable reader. It is now a TimetableError | fixed |
+| LOW-153 | Section 4, TPR | A page PDFium cannot load came out of the helper as PdfiumError. Both readers now say the page could not be read and suggest saving it to a new PDF | fixed |
+| TEST-52 | tests | The every-reader tests for empty and cut-off files left out the associations XML and tracker, VPT and CIF readers. Added | fixed |
+| LOW-154 | CIF and others | Fuzz round 2 (2,000 cases each, 41,600 in all, no hangs): `'1¹'.isdigit()` is True but `int('1¹')` fails, so a CIF time with a superscript digit ended the reader in a ValueError. All 38 `.isdigit()` checks in the app now use `.isdecimal()` (what `int()` reads; the same for ordinary digits), and a test keeps it so | fixed |
+| LOW-155 | Attune XML, Office parts | An XML naming an encoding that does not exist (`encoding="utf-9"`) gave a LookupError from the station book, berthing, Stats Pack and associations readers and from the TRENT and train print readers. `attune_xml.walk` and `safexml.fromstring` now raise it as a parse error, which each reader reports in its own words | fixed |
+| IMP-40 | repository | Turn on Dependabot security alerts (Settings > Code security). `pip-audit` already checks the pins in every build, so this mostly adds an email when a new advisory appears between builds. Repository setting: owner only | for owner |
+
+### Phase 3: correctness, package by package
+
+Real files, old code against new: each tool was run on the same real files with the code of 3.42.39 (the end of
+the first audit, checked out apart) and with the current code, and the outputs compared cell by cell.
+
+| Tool, real files | Result |
+|---|---|
+| Associations: May 26 baseline tracker, Dec 26 XML and VPT | identical to the earlier run kept in the test files, on all 10 sheets. `dwell_needed` follows the owner's *Short Dwells* note (arrival no later than the through train's departure; nothing when TPS's one minute is enough) |
+| Track map: `trackmap_check.py` (7 books, 3 XMLs, 10,056 VPT legs) | no change from the last accepted result (3.42.61) |
+| Section 4 check: May 27 SNGX XML, the five 2027 EAS V4 S4 books | 20 of 619 clash rows differ: 5B99BV's time at Battersea Pier Jn is now 05:27 (was 05:04). The XML has it passing there at 05:04 into Victoria and again at 05:27 on its way to Clapham Jn (05:32), so the new time is right; this is `deb10be`'s intended fix |
+| Berthing chart: May 27 SNGX XML; blank chart | identical |
+| Station book: May 27 SNGX XML, Brighton | identical (see IMP-41) |
+
+Code read since the first audit: `associations/*`, `imported.py`, `console.py`, `isolate.py`, the batch Stop
+changes in `cwn_compare/batch.py`, the new CLI command, `vpt.headers`. No defects beyond those listed.
+
+| ID | Area | Finding | Status |
+|---|---|---|---|
+| IMP-41 | station book | `stationbook` defaults to `--book-operator TLGN`. On a Southern (SNGX) XML it saves an empty book with a warning naming 214 SNGX trains left out. It could fall back to the operator whose diagrams work the station's trains when the default finds none, or default to *All GTR*. Changes behaviour: owner's choice. Size S | for owner |
+
 ## Ideas (parked improvements)
 
 None yet.

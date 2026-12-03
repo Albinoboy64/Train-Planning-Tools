@@ -430,7 +430,8 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     from .mapnames import map_label
     from .scene import GENERIC, _words
     alias = {k: map_label(k[0], names.get(k[0], k[0]), k[1]) for k in keys}
-    own = {k: _words(a) for k, a in alias.items() if a and any(w not in GENERIC and not w.isdigit() for w in _words(a))}
+    own = {k: _words(a) for k, a in alias.items()
+           if a and any(w not in GENERIC and not w.isdecimal() for w in _words(a))}
     out = []
     cands = _candidates(maps, place, locs)[:limit]
     if own and not any(r < 2 for r, _n, _p in cands):

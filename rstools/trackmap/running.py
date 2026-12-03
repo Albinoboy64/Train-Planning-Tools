@@ -1527,7 +1527,7 @@ def _big_names(labels: Sequence, named) -> List:
     signals 'TVS1068 TVS1066' or the line codes 'HHH : FTL' beside Blackfriars' platforms on EM page 61), apart
     from it."""
     return [o for o in labels if o is not named and o.size >= 0.9 * named.size and o.text.isupper()
-            and not any(c.isdigit() for c in o.text) and any(len(w) >= 4 and w.isalpha() for w in o.text.split())
+            and not any(c.isdecimal() for c in o.text) and any(len(w) >= 4 and w.isalpha() for w in o.text.split())
             and sum(c.isalpha() for c in o.text) >= 5]                 # (not a line's code: Luton's 'UDPL', EM 24)
 
 

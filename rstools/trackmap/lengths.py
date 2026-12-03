@@ -286,9 +286,9 @@ def road_length(place: str, loc_name: str, plat: str,
         return RoadLength(metres, cars, f"Platform {p}")
     base = set(_words(min(variants or [""], key=len)))
     want = [w for w in _words(norm_place(loc_name)) if w not in base]
-    digits = re.findall(r"\d+", plat or "") or [w for w in want if w.isdigit()]       # road 'S2': '2'
-    words = [w for w in want if not w.isdigit()] + [w for w in _words(plat or "")
-                                                     if not any(c.isdigit() for c in w) and len(w) > 1]
+    digits = re.findall(r"\d+", plat or "") or [w for w in want if w.isdecimal()]       # road 'S2': '2'
+    words = [w for w in want if not w.isdecimal()] + [w for w in _words(plat or "")
+                                                     if not any(c.isdecimal() for c in w) and len(w) > 1]
     best: Optional[Tuple[float, RoadLength]] = None
     for key, st in table.items():
         if not any(key == v or key.startswith(v + " ") for v in variants):
@@ -298,7 +298,7 @@ def road_length(place: str, loc_name: str, plat: str,
             have = set(head) | set(_words(name))
             if not all(w in have for w in words):
                 continue
-            nums = [w for w in _words(name) if w.isdigit()]
+            nums = [w for w in _words(name) if w.isdecimal()]
             if digits and nums and not set(digits) & set(nums):
                 continue                             # another road of those sidings
             score = len(words) + (2 if digits and set(digits) & set(nums) else 0) - len(have - set(words)) * 0.01

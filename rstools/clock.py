@@ -42,7 +42,7 @@ def xml_secs(text: Optional[str]) -> Optional[int]:
 def cif_secs(text: str) -> Optional[int]:
     """'0534' / '0534H' (half a minute) as seconds after midnight; None if blank."""
     t = text.strip()
-    if len(t) < 4 or not t[:4].isdigit():
+    if len(t) < 4 or not t[:4].isdecimal():
         return None
     return secs_of(int(t[:2]), int(t[2:4]), t[4:5] == "H")
 

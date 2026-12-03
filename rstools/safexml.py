@@ -74,4 +74,7 @@ def fromstring(data: bytes, name: str = "XML") -> ET.Element:
         raise UnsafeXMLError(f"'{name}' is larger than any real Office file part ({len(data) // limits.MB} MB), "
                              "so it was not read")
     check_head(data[:HEAD_BYTES], name)
-    return ET.fromstring(data)
+    try:
+        return ET.fromstring(data)
+    except LookupError as exc:                # audit 2: encoding="utf-9" (damaged) is a parse error, as readers expect
+        raise ET.ParseError(f"'{name}' names an encoding that does not exist ({exc})") from None

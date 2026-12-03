@@ -350,7 +350,7 @@ def _whole_last(want: List[str], loc_name: str, words: set) -> List[str]:
     """A name the XML cut short at its length limit ('Selhurst Depot Field Sidin'): its last word as the map writes
     it in full ('siding')."""
     if not want or len((loc_name or "").strip()) < 24 or want[-1] in words or len(want[-1]) < 3 or \
-            any(c.isdigit() for c in want[-1]):
+            any(c.isdecimal() for c in want[-1]):
         return want
     full = sorted(w for w in words if w.startswith(want[-1]))
     if not full and "siding".startswith(want[-1]):
@@ -400,7 +400,7 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         named.sort(key=lambda n: math.dist((n[0].x, n[0].y), anchor))
     on_page = set().union(*(w for _lb, w in named)) if named else set()
     want = _whole_last(want, loc_name, on_page)
-    plain = [w for w in want if not any(c.isdigit() for c in w)]
+    plain = [w for w in want if not any(c.isdecimal() for c in w)]
     special = [w for w in plain if w not in GENERIC]
     tries = [want + number] if number and number[0] not in want else []
     tries += [want, plain]                          # 'Down Siding 2': 'DOWN SIDING'
@@ -415,7 +415,7 @@ def label_for(key: Tuple[str, str], loc_name: str, place: str, labels: Sequence[
         # a word of its own among it (never 'Brighton Down Siding 1' by '1 DOWN', nor 'St. Albans Centre Sidings'
         # by another place's 'Distribution Centre')
     for need in tries:
-        if not need or all(w.isdigit() for w in need) or (len(need) == 1 and need[0] in GENERIC and need != want):
+        if not need or all(w.isdecimal() for w in need) or (len(need) == 1 and need[0] in GENERIC and need != want):
             continue                                # never just '2', nor just 'siding' unless that is its name
         hits = [(lb, words) for lb, words in named if all(w in words for w in need)]
         if hits:                                    # (nearest first: min keeps the first of equals)
@@ -782,7 +782,7 @@ def match_roads(page: MapPage, keys: Sequence[Tuple[str, str]], names: Dict[str,
             span = (max(0.0, mid - 60), min(_length(pts), mid + 60))      # label (a bay's label is at its end)
         text, full = lb.text.strip().upper(), names.get(key[0], key[0]).upper()
         signal = not is_plat and ((bool(_SIGNAL.match(text)) and full.endswith(text))
-                                  or (text.isdigit() and bool(re.search(rf"\b[A-Z]{{1,3}}{text}$", full))))
+                                  or (text.isdecimal() and bool(re.search(rf"\b[A-Z]{{1,3}}{text}$", full))))
         cars, metres = (None, None) if is_plat else label_capacity(lb.text)    # (a TPR length, if any, wins)
         return Road(key, lb.text, pts, guessed, extent=span or (0.0, 0.0), platform=is_plat, drawn=drawn,
                     label_at=mid, signal=signal, track=track, cars=cars, metres=metres,

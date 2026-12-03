@@ -16,8 +16,11 @@ def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
     DOCTYPE checks of rstools.safexml. Raises ET.ParseError or OSError as iterparse does."""
     from rstools import safexml
     from rstools.fsutil import long_path
-    for event, el in ET.iterparse(safexml.check_file(long_path(path)), events=("start", "end")):
-        yield event, el.tag.rsplit("}", 1)[-1], el
+    try:
+        for event, el in ET.iterparse(safexml.check_file(long_path(path)), events=("start", "end")):
+            yield event, el.tag.rsplit("}", 1)[-1], el
+    except LookupError as exc:                # audit 2: encoding="utf-9" (damaged) is a parse error, as callers expect
+        raise ET.ParseError(f"it names an encoding that does not exist ({exc})") from None
 
 
 def secs(text: Optional[str]) -> Optional[int]:

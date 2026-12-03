@@ -69,7 +69,7 @@ def timetable_name(start: str) -> str:
 def _label(code: str) -> str:
     if not code:
         return NO_ROAD
-    if code[0].isdigit():
+    if code[0].isdecimal():
         return f"Plat {code}"
     m = re.fullmatch(r"S(\d+[A-Z]?)", code)
     return f"Siding {m.group(1) if m else code}"
@@ -83,7 +83,7 @@ def _codes(label: str) -> Tuple[str, ...]:
         return (m.group(1), m.group(1) + "F")
     m = re.fullmatch(r"Siding (\S+)", label)
     if m:
-        return ("S" + m.group(1),) if m.group(1)[0].isdigit() else (m.group(1),)
+        return ("S" + m.group(1),) if m.group(1)[0].isdecimal() else (m.group(1),)
     return ("",)
 
 
@@ -177,7 +177,7 @@ def make_sheet(name: str, tiploc: str, berthing: Berthing, fleets: Optional[Set[
     """A sheet for one location: a berth for each platform / road the stays there use (F, the front of a
     platform, goes with the platform); where none do, the `known` berths (from the berth list), else one berth
     with no road given."""
-    codes = {s.plat.upper().removesuffix("F") if s.plat[:1].isdigit() else s.plat.upper()
+    codes = {s.plat.upper().removesuffix("F") if s.plat[:1].isdecimal() else s.plat.upper()
              for s in berthing.stays if s.loc == tiploc and (fleets is None or s.fleet in fleets)}
     labels = sorted({_label(c) for c in codes}, key=_sort_key) or list(dict.fromkeys(known)) or [NO_ROAD]
     return GridSheet(name, corner=("Siding", "Capacity"), preface=[(f"{TIPLOC_LINE} {tiploc}", "")],

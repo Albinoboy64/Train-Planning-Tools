@@ -466,7 +466,7 @@ def _count(layout: Layout) -> int:
         for blk in sheet.blocks:
             for row in getattr(blk, "units", {}).values():
                 n += sum(1 for c in row[::2] if c is not None and c.text and "Berth" not in c.text
-                         and c.text.split(")")[-1].strip()[:1].isdigit())
+                         and c.text.split(")")[-1].strip()[:1].isdecimal())
     return n
 
 

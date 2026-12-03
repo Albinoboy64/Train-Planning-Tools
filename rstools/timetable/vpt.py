@@ -95,7 +95,7 @@ def _distance(text: str) -> str:
 
 
 def _date(text: str) -> str:
-    return f"{text[6:8]}/{text[4:6]}/{text[:4]}" if len(text) == 8 and text.isdigit() else ""
+    return f"{text[6:8]}/{text[4:6]}/{text[:4]}" if len(text) == 8 and text.isdecimal() else ""
 
 
 def _records(path: str):
@@ -135,7 +135,7 @@ def read_vpt(path: str) -> List[PrintTrain]:
 
 
 def _iso(text: str) -> str:
-    return f"{text[:4]}-{text[4:6]}-{text[6:8]}" if len(text) == 8 and text.isdigit() else ""
+    return f"{text[:4]}-{text[4:6]}-{text[6:8]}" if len(text) == 8 and text.isdecimal() else ""
 
 
 def read_plan(path: str):

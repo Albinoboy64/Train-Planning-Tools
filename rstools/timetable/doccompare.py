@@ -48,7 +48,7 @@ def content_tokens(text: str) -> List[str]:
 
 
 def _numeric(token: str) -> bool:
-    return any(ch.isdigit() or ch in "½+-" for ch in token)
+    return any(ch.isdecimal() or ch in "½+-" for ch in token)
 
 
 def content_key(text: str) -> str:

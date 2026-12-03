@@ -500,7 +500,7 @@ def _sheet_cells(data: bytes, sst: List[str], times: Optional[Dict[int, type]] =
                 val = sst[int(v)]
             elif t in (b"", b"n"):                        # LOW-142: t="n" (LibreOffice, openpyxl) is a number too
                 kind = times.get(int(s)) if s else None
-                val = _timed(kind, v.decode()) if kind else int(v) if v.isdigit() else _number(v.decode())
+                val = _timed(kind, v.decode()) if kind else int(v) if v.isdigit() else _number(v.decode())  # bytes
             elif t == b"b":
                 val = v == b"1"
             else:
@@ -531,7 +531,7 @@ def _sheet_cells(data: bytes, sst: List[str], times: Optional[Dict[int, type]] =
                 if t == b"s":
                     val = sst[int(raw)]
                 elif t in (None, b"n"):
-                    kind = times.get(int(attrs[b"s"])) if attrs.get(b"s", b"").isdigit() else None
+                    kind = times.get(int(attrs[b"s"])) if attrs.get(b"s", b"").isdecimal() else None
                     f = float(raw)
                     val = (_timed(kind, raw) if kind else
                            int(f) if f.is_integer() and "." not in raw and "E" not in raw.upper() else f)
@@ -559,7 +559,7 @@ def _sheet_cells_et(data: bytes, sst: List[str],
             val = "".join(x.text or "" for x in c.iter(NS + "t"))
         elif t in (None, "n") and text is not None:
             sid = c.get("s") or ""
-            kind = (times or {}).get(int(sid)) if sid.isdigit() else None
+            kind = (times or {}).get(int(sid)) if sid.isdecimal() else None
             f = float(text)
             val = _timed(kind, text) if kind else int(f) if f.is_integer() and "." not in text else f
         rows.setdefault(int(ref.group(2)), {})[_col(ref.group(1))] = val

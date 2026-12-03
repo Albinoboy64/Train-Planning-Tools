@@ -39,7 +39,7 @@ def elsewhere(choices: Sequence, here: Optional[Tuple[str, int]], key: Tuple[str
     """The best other page (index in `choices`, engine's page choices) showing a platform or road not on the page
     shown: the platform itself, or for its front or rear part ('7F', '7R') platform 7. Only F / R are folded here,
     unlike scene._base_plat ('2A' is a platform of its own on the kept maps' lists)."""
-    bare = (key[0], key[1].rstrip("FR")) if key[1][-1:] in ("F", "R") and key[1][:-1].isdigit() else key
+    bare = (key[0], key[1].rstrip("FR")) if key[1][-1:] in ("F", "R") and key[1][:-1].isdecimal() else key
     return next((j for j, c in enumerate(choices)
                  if (c.map_name, c.page.index) != here and (key in c.found or bare in c.found)), None)
 

@@ -2688,7 +2688,7 @@ def useful_label(text: str, title: str = "") -> bool:
     if len(t) > 36 or _CODE.match(t) or _JUNK.search(t):
         return False
     if re.fullmatch(r"[A-Za-z][A-Za-z ]*\s\d+[A-Za-z]?", t) and t.split()[0].istitle() and len(t.split()) == 2 \
-            and t.split()[1].isdigit():
+            and t.split()[1].isdecimal():
         return False                                # another page's title ('Sussex 18')
     letters = re.findall(r"[A-Za-z]{3,}", t)
     if not letters:

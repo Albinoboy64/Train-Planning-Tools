@@ -130,5 +130,5 @@ def _compare_notes(a: Statement, b: Statement, cmp: DocComparison):
 
     def blocks(st: Statement):
         return [(" > ".join(x for x in (n.route, n.kind, n.scope) if x), n.text, int(n.source.rsplit("p", 1)[-1])
-                 if n.source.rsplit("p", 1)[-1].isdigit() else 0, n.refs) for n in st.notes]
+                 if n.source.rsplit("p", 1)[-1].isdecimal() else 0, n.refs) for n in st.notes]
     _compare_text(blocks(a), blocks(b), cmp)
