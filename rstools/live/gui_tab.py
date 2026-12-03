@@ -24,8 +24,8 @@ from . import watch
 from .listing import detail_width
 from .model import DIFF_STATES, view
 from .specs import *  # noqa: F401,F403  (the public names of specs are kept here too)
-from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, PASSENGER_MODES, POLL_MS, PREFERRED, READY, STATS_MODES,
-                    TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join, _split)
+from .specs import (CHECK_MODES, DROP_EXTS, EMPTY_HINT, FILES, OPTIONAL, PASSENGER_MODES, POLL_MS, PREFERRED, READY,
+                    STATS_MODES, TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join, _split)
 
 
 class LiveTab(ReviewMixin):
