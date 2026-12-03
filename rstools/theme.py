@@ -710,6 +710,20 @@ def _title_bars_follow(root: tk.Tk):
     root.bind_class("Toplevel", "<Map>", shown, add="+")
 
 
+def own_window(frame: tk.Misc, shown_as_window: bool):
+    """A frame made a window of its own (`wm manage`, e.g. Live View's window) gets the theme's title bar when
+    shown and when the theme changes, as a Toplevel does; False when it goes back into its tab."""
+    frame.__dict__["_own_window"] = shown_as_window
+    if not shown_as_window or frame.__dict__.get("_own_window_bound"):
+        return
+    frame.__dict__["_own_window_bound"] = True
+
+    def shown(event):
+        if event.widget is frame and frame.__dict__.get("_own_window") and CURRENT:
+            _dark_title_bar(frame, CURRENT.get("name") != "light")
+    frame.bind("<Map>", shown, add="+")
+
+
 def recolour(root: tk.Tk, p: dict):
     """Colour the plain tk widgets (and the title bar) for the palette the ttk styles were just set for."""
     _recolour(root, p)
@@ -1279,6 +1293,8 @@ def _recolour(widget, p: dict):
         widget.configure(background=p["panel"], foreground=p["fg"], activebackground=p["select"],
                          activeforeground=p.get("select_fg", p["fg"]), selectcolor=p["fg"],
                          disabledforeground=p["disabled"], relief="flat", borderwidth=1)
+    if widget.__dict__.get("_own_window"):           # a frame shown as a window (see own_window)
+        _dark_title_bar(widget, p.get("name") != "light")
     for child in widget.winfo_children():
         _recolour(child, p)
 

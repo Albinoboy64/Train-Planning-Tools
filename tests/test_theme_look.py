@@ -127,6 +127,30 @@ def test_other_windows_get_the_themes_title_bar(tk_root, monkeypatch):
         win.destroy()
 
 
+def test_a_frame_shown_as_a_window_gets_the_themes_title_bar(tk_root, monkeypatch):
+    """Live View's window is its results frame made a window (wm manage), not a Toplevel: it too gets the dark
+    title bar when shown and when the theme changes, and no longer once it is back in its tab."""
+    import tkinter as tk
+    calls = []
+    monkeypatch.setattr(theme, "_dark_title_bar", lambda w, dark: calls.append((w, dark)))
+    theme.apply(tk_root, "dark")
+    frame = tk.Frame(tk_root)
+    try:
+        frame.tk.call("wm", "manage", frame)
+        theme.own_window(frame, True)
+        frame.update()
+        assert (frame, True) in calls
+        theme.apply(tk_root, "light")
+        assert (frame, False) in calls
+        frame.tk.call("wm", "forget", frame)
+        theme.own_window(frame, False)
+        calls.clear()
+        theme.apply(tk_root, "dark")
+        assert all(w is not frame for w, _dark in calls)
+    finally:
+        frame.destroy()
+
+
 @pytest.mark.parametrize("mode", ["light", "dark", "contrast"])
 def test_prewarm_draws_the_controls(mode):
     p = dict(theme.PALETTES[mode], name=mode)

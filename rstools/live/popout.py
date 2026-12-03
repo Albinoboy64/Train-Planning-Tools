@@ -114,9 +114,11 @@ class LiveWindow:
             self.tab.output_place(True)
             return False
         self.out = True
+        from rstools import theme
+        from rstools.theme import px                    # sizes at the chosen text size (IMP-16)
+        theme.own_window(self.holder, True)             # the theme's title bar, dark in Dark and High contrast
         w = str(self.holder)
         self.holder.tk.call("wm", "title", w, TITLE)
-        from rstools.theme import px                    # sizes at the chosen text size (IMP-16)
         self.holder.tk.call("wm", "minsize", w, px(self.holder, 640), px(self.holder, 420))
         self.holder.tk.call("wm", "geometry", w, fit_geometry(getattr(self.app.opts, "live_window", ""),
                                                               desktop_area(self.holder),
@@ -151,6 +153,8 @@ class LiveWindow:
         except tk.TclError:
             pass
         self.holder.tk.call("wm", "forget", self.holder)
+        from rstools import theme
+        theme.own_window(self.holder, False)
         for seq in ("<F11>", "<Escape>", "<F5>", "<Control-Return>", "<Control-Shift-P>", "<Control-Shift-p>",
                     "<Configure>"):
             self.holder.unbind(seq)
