@@ -114,3 +114,19 @@ def test_about_and_shortcuts_open_one_window_each(app):
         open_it()
         assert getattr(app, attr) is not first
         getattr(app, attr).destroy()
+
+
+def test_follow_is_offered_once_a_train_is_named(tk_root, monkeypatch):
+    """The track map's Follow button is greyed out until a train is picked or a headcode typed."""
+    from rstools.trackmap import window as W
+    monkeypatch.setattr(W.TrackMapWindow, "_check_outdated", lambda self: None)
+    monkeypatch.setattr(W.TrackMapWindow, "_warm_up", lambda self: None)
+    win = W.TrackMapWindow(tk_root)
+    try:
+        assert win.follow_btn.instate(["disabled"])
+        win.follow_var.set("1A23")
+        assert win.follow_btn.instate(["!disabled"])
+        win.follow_var.set("  ")
+        assert win.follow_btn.instate(["disabled"])
+    finally:
+        win._close()

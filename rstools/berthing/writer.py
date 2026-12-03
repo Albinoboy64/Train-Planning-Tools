@@ -4,6 +4,7 @@ sections) - and a Notes sheet with anything that needs checking."""
 from __future__ import annotations
 
 import datetime
+import functools
 import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -39,6 +40,7 @@ def _styles():
     return Border, Font, PatternFill, Side
 
 
+@functools.lru_cache(maxsize=None)        # one object for each look: a chart has thousands of cells (and is quicker)
 def _font(size: float = 10, bold: bool = False, colour: str = "", italic: bool = False):
     _B, Font, _P, _S = _styles()
     return Font(name=FONT, size=size, bold=bold, italic=italic, color=("FF" + colour) if colour else None)
@@ -49,6 +51,7 @@ def _fill(colour: str):
     return fill(colour)
 
 
+@functools.lru_cache(maxsize=None)
 def _border(left: str = "", right: str = "", bottom: str = "", left_colour: str = "", bottom_colour: str = "",
             top: str = ""):
     Border, _F, _P, Side = _styles()

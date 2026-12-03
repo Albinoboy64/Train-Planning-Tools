@@ -266,6 +266,7 @@ class LayoutMixin(LiveBase):
         prog.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         self.confirm_btn = ttk.Button(prog, text=f"{TICK} Confirm (Space)", command=self.toggle_confirmed)
         self.confirm_btn.grid(row=0, column=0)
+        self.confirm_btn.state(["disabled"])                 # until a train is picked (_confirm_label)
         ttk.Button(prog, text="Save progress...", command=self.save_progress).grid(row=0, column=1, padx=4)
         ttk.Button(prog, text="Load progress...", command=self.load_progress).grid(row=0, column=2)
         self.progress_lbl = ttk.Label(prog, text="", style="Small.TLabel")

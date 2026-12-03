@@ -552,6 +552,7 @@ class LiveTab(ReviewMixin):
         for cb in (*self.day_cbs, *self.day_btns):
             cb.state(["disabled"])
         self.export_btn.state(["disabled"])
+        self.confirm_btn.state(["disabled"])
         for w in (self.filter_box, self.find_entry):         # nothing to filter or find until a comparison
             w.state(["disabled"])
         self.listv.delete(*self.listv.get_children())

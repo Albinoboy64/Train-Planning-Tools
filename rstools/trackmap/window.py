@@ -395,7 +395,10 @@ class TrackMapWindow(tk.Toplevel):
         self.follow_box.pack(side="left", padx=4)
         self.follow_box.bind("<<ComboboxSelected>>", lambda _e: self._follow_picked())
         self.follow_box.bind("<Return>", lambda _e: self._follow_picked(), add="+")
-        ttk.Button(fol, text="Follow", command=self._follow_picked).pack(side="left")
+        self.follow_btn = ttk.Button(fol, text="Follow", command=self._follow_picked)
+        self.follow_btn.pack(side="left")
+        watch(self.follow_var, self, self._follow_ready)
+        self._follow_ready()
         self.stop_btn = ttk.Button(fol, text="Stop following", command=self.stop_following)
         self.stop_btn.pack(side="left", padx=4)
         self.stop_btn.state(["disabled"])
@@ -1729,6 +1732,10 @@ class TrackMapWindow(tk.Toplevel):
         """Follow a train of the XML shown (its id or headcode): the version running nearest the time shown."""
         day = self.view.day if self.view is not None else None
         self.show_train(self.xml_var.get().strip(), train, day, self.t, follow=True)
+
+    def _follow_ready(self):
+        """Follow is offered once a train is picked or a headcode typed."""
+        self.follow_btn.state(["!disabled"] if self.follow_var.get().strip() else ["disabled"])
 
     def _follow_picked(self):
         text = self.follow_var.get().strip()

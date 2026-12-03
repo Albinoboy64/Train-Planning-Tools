@@ -201,6 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.106** - Quicker berthing charts; buttons greyed out until they can be used
+* **Berthing charts are saved about 10% sooner**: each look (font, border) is made once and reused across the chart's cells instead of once per cell. The chart is byte for byte the same.
+* **Live View**: *Confirm (Space)* is greyed out until a train is picked, and again when the list is cleared.
+* **Track map view**: *Follow* is greyed out until a train is picked or a headcode typed.
+* **Checked**: start-up, page changes, task changes, theme and text-size changes, Settings and the user guide were timed, and every tool was profiled on the test files. Opening another page and changing task take under 40 ms, and the Attune XML reader already runs close to the speed of Python's own XML parser, so nothing else was worth changing.
+
 **3.42.105** - Day variants put in order keep their drop-down lists; checked for regressions
 * **Put each train's day variants in order**: data validations (drop-down lists) and conditional formats on a train's rows now move with that train when its variants change order, not only those below the trains (3.42.104). Before, they stayed on the old row numbers, so they could end up on another train. A range over every train stays one range.
 * **Command line**: `reorder --merge` now ends with how many variants were merged, as the window's message does.
@@ -260,13 +266,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Forms and windows**: a missing local output folder is offered to be made; Settings remembers its size and lists the common file limits first, with plainer names; Keyboard shortcuts and About are the app's own windows; names are asked for in the app's own box; the licences window scrolls sideways; the Live View window opens larger; the user guide's bullets hang neatly and start with the name in bold.
 * **Wording**: one name for reset buttons (*Back to built-in*), one style of name hint (*[timetable]*, *[station]*), *Highlight colour* everywhere, plural counts (*1 train*, *2 trains*), run summaries without the counts of zero, plainer berthing buttons and guide section names, a clearer GitHub token note in Settings, and *Project page on GitHub* in the Help menu.
 * **Left as they are**: the *GTR(TLGN)* and *TT* names (real output and template names), Gatwick Express red (the brand colour), the track map's small drawing labels and its three rows of controls, and Stock Tools' left column when maximised (the log fills the height).
-
-**3.42.96** - Second audit closed: F1 opens the task's section, Imported files kept tidy
-* **F1 opens the section of the task chosen**: on Stock Tools, Stats Pack and Timing Tools, F1 now opens the user guide at the section for the task picked (for example *Section 4 check*), not only the tab's chapter.
-* **Imported files kept tidy**: a copy not used for 180 days is removed, and all the copies together are kept under 2 GB (the least recently used go first; the limit can be changed under *Settings > File limits*). *Settings > General* has a new tick box to turn the copying off; copies kept before are still used.
-* **Track map fixes**: a row of your track map fixes file that cannot be read is no longer skipped silently; the track map window lists it with its line number and why.
-* **Associations tracker**: the next tracker keeps the base's formulas, drop-down lists and conditional formats, and a list or format down a day tab's column reaches the rows added. None of the real trackers used these, so no output changes today.
-* **More tests (for developers)**: synthetic tests for which way a platform's trains run on the track map, and for every task having a guide section. Dependabot security alerts are on for the repository.
 
 ## Command line (optional)
 

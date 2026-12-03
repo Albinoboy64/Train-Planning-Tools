@@ -937,3 +937,18 @@ def test_detail_columns_sized_for_most_values_not_the_longest():
     assert detail_width("Item", lengths) == 8
     assert detail_width("Detail", lengths, last=True) == 70
     assert detail_width("Item", []) == 4
+
+
+def test_confirm_is_offered_only_with_a_train_picked(tmp_path, monkeypatch):
+    """Confirm (Space) is greyed out until there is a train to confirm, and again once the list is cleared."""
+    app = _live_app(tmp_path, monkeypatch)
+    try:
+        tab = app.live_tab
+        assert tab.confirm_btn.instate(["disabled"])
+        _show(tab, {"a": [str(tmp_path / "a1.xlsx")], "b": [str(tmp_path / "a2.xlsx")]})
+        app.update()
+        assert tab.listv.selection() and tab.confirm_btn.instate(["!disabled"])
+        tab._clear()
+        assert tab.confirm_btn.instate(["disabled"])
+    finally:
+        app._on_close(ask=False)

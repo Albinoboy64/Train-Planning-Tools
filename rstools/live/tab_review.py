@@ -81,6 +81,7 @@ class ReviewMixin(MapMixin):
                 self.detail.delete(*self.detail.get_children())
                 self.show_empty("Nothing to show" if self.items else EMPTY_HINT)
                 self._set_notes([])
+                self._confirm_label()                    # nothing to confirm
         if not last:
             self.after(1, lambda: self._insert_rows(rows, end, gen, want))
 
@@ -122,6 +123,7 @@ class ReviewMixin(MapMixin):
         sel = self.listv.selection()
         done = bool(sel) and sel[0] in self.confirmed
         self.confirm_btn.configure(text="Unconfirm (Space)" if done else f"{TICK} Confirm (Space)")
+        self.confirm_btn.state(["!disabled"] if sel and sel[0] in self.items else ["disabled"])   # a train picked
 
     def _files_now(self) -> Dict[str, List[str]]:
         return {k: _split(self.vars[k].get()) for k, *_r in FILES[self.mode()] if _split(self.vars[k].get())}
