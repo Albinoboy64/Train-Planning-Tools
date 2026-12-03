@@ -206,8 +206,9 @@ class StatsPackTab(ttk.Frame):
             rb = ttk.Radiobutton(of, text=text, variable=self.output, value=val)
             rb.grid(row=i, column=0, columnspan=3, sticky="w")
             self.output_radios.append(rb)
-        self.one_day_note = ttk.Label(of, text="With one day ticked, a single-day stats pack is made.",
-                                      style="Small.TLabel")
+        self.one_day_note = theme.collapse_empty(ttk.Label(of, text="", style="Small.TLabel"))
+        for rb in self.output_radios:                # (said as a tooltip, not a line of its own)
+            Tooltip(rb, "With one day ticked, a single-day stats pack is made.")
         self.one_day_note.grid(row=3, column=0, columnspan=3, sticky="w")
         self.cmp_frame = cf = ttk.Frame(of)
         cf.grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
@@ -275,6 +276,7 @@ class StatsPackTab(ttk.Frame):
         self.op_vars = {op: tk.BooleanVar(value=True) for op in OPERATORS}
         self.fleet_frame = ttk.Frame(sel)
         self.fleet_frame.grid(row=5, column=0, sticky="w")
+        Tooltip(self.fleet_frame, "The fleets in the TRENT print chosen; those not in it are greyed out.")
         fb = ttk.Frame(sel)
         fb.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Button(fb, text="All fleets", command=lambda: self._set_fleets(True)).grid(row=0, column=0)
@@ -883,7 +885,7 @@ class StatsPackTab(ttk.Frame):
             row += (len(fleets) + FLEET_COLS - 1) // FLEET_COLS or 1
         self.fleet_vars = new_vars
         if found is None:
-            self.fleet_note.configure(text="Choose the TRENT print to see which fleets it contains.")
+            self.fleet_note.configure(text="")                  # (the fleets list's tooltip says it)
         else:
             absent = sorted(f for f, (_o, p) in self.fleet_info.items() if not p)
             self.fleet_note.configure(text=("Greyed out - not in this TRENT print: " + ", ".join(absent))

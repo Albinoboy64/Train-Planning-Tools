@@ -300,9 +300,7 @@ class LayoutMixin(LiveBase):
             sw.grid(row=0, column=at, padx=(0 if at == 0 else 10, 3))
             ttk.Label(keys, text=text, style="Small.TLabel").grid(row=0, column=at + 1)
             at += 2
-        ttk.Label(self.legend, text="Grey: not compared.   * or bold: updated by the last refresh.   "
-                                    "!: changed since confirmed.",
-                  style="Small.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 0))
+        Tooltip(keys, "Grey: not compared. * or bold: updated by the last refresh. !: changed since confirmed.")
         for widget in (self.listv, self.detail):
             widget.bind("<F3>", lambda _e: self.step(1) or "break")
             widget.bind("<Shift-F3>", lambda _e: self.step(-1) or "break")

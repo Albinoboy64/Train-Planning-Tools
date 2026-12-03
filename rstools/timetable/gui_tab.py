@@ -192,9 +192,8 @@ class TimetableTab(ttk.Frame):
             ttk.Button(af, text="Browse...", command=lambda k=key: self._browse_assoc(k)).grid(row=r, column=2,  # type: ignore[misc]
                                                                                               pady=2)
             self.as_vars[key].trace_add("write", lambda *_a: self._update_name_hint())
-        ttk.Label(af, text="The output is the tracker again, with what changed and every issue flagged: use it as "
-                           "the base for the next timetable.", style="Small.TLabel", wraplength=480,
-                  justify="left").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(af, text="Saved as an updated tracker: the base for the next timetable.", style="Small.TLabel",
+                  wraplength=480, justify="left").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         of = ttk.LabelFrame(left, text="2. Output", padding=8)
         of.grid(row=2, column=0, sticky="ew", pady=(8, 0))

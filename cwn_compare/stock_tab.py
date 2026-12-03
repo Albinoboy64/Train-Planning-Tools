@@ -939,7 +939,7 @@ class StockToolsMixin(BerthingMixin):
         if self.mode.get() in ("reorder", "station"):
             return
         if not paths:
-            self._show_days(set(), "Choose the CWNs to pick which days to check (all days by default).")
+            self._show_days(set(), "All days are checked; choose the CWNs to pick days.")
             return
         self._show_days(set(), "Reading which days the CWNs cover...")
         self.pump.start(partial(stock_jobs.cwn_days, paths, self.cwn_days, token, self.q))

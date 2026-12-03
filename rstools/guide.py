@@ -1054,8 +1054,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Appearance', [
             ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode "
-             'and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep that look whatever Windows uses; High contrast is white '
-             'on black with yellow for the focus and the main buttons, cyan for what is chosen, and green for '
+             'and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep '
+             'that look whatever Windows uses; High contrast is white on black with yellow for the focus and '
+             'the main buttons, cyan for what is chosen, and green for '
              "a control that is not available, as Windows' own High Contrast Black draws them. The hint in an "
              'empty box (Drop a file here, Downloads) is grey, or silver italics in high contrast.'),
             ('• Text size (Settings > Text size, or Settings > General): Small, Normal, Large or Extra large. '

@@ -482,7 +482,7 @@ class ShellMixin(AppBase):
         bar.pack(side="bottom", fill="x")
         ttk.Separator(self, orient="horizontal").pack(side="bottom", fill="x")
         bar.columnconfigure(0, weight=1)
-        self.status_text = ttk.Label(bar, text="Ready", style="Small.TLabel", anchor="w")
+        self.status_text = ttk.Label(bar, text=" ", style="Small.TLabel", anchor="w")   # (blank while idle)
         self.status_text.grid(row=0, column=0, sticky="ew")
         self.status_open = ttk.Label(bar, text="Open output", style="Link.TLabel", cursor="hand2")
         self.status_dir = ttk.Label(bar, text="Open folder", style="Link.TLabel", cursor="hand2")
@@ -493,7 +493,8 @@ class ShellMixin(AppBase):
         self._outputs_at = (0.0, [])
 
     def _set_status(self, text: str, style: str = "", paths=()):
-        self.status_text.configure(text=text, style=style or "Small.TLabel")
+        # blank is a space: an empty label takes no height, and the bar would jump when a message comes
+        self.status_text.configure(text=text or " ", style=style or "Small.TLabel")
         self._status_paths = [p for p in paths if p]
         for col, link in enumerate((self.status_open, self.status_dir), start=1):
             if self._status_paths:
@@ -503,7 +504,7 @@ class ShellMixin(AppBase):
 
     def _status_ready(self):
         if str(self.status_text.cget("text")) == "Working...":       # a run stopped without a result
-            self._set_status("Ready")
+            self._set_status("")
 
     def _status_done(self, title: str, message: str, ok: bool, at: float):
         when, paths = self._outputs_at

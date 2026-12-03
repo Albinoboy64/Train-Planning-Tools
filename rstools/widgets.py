@@ -442,9 +442,6 @@ def duration(seconds: float) -> str:
     return f"{m} min {s} s"
 
 
-LOG_HINT = "What the run does is shown here."
-
-
 def log_box(parent, **grid) -> tk.Text:
     """The run log of a tab, gridded with `grid`: coloured by the theme (theme.style_text), a scroll bar only
     when the text is longer than the box, and a short hint while it is empty."""
@@ -462,9 +459,6 @@ def log_box(parent, **grid) -> tk.Text:
         (sb.grid_remove if float(lo) <= 0.0 and float(hi) >= 1.0 else sb.grid)()
         sb.set(lo, hi)
     text.configure(yscrollcommand=scrolled)
-    text.configure(state="normal")
-    text.insert("end", LOG_HINT, "hint")
-    text.configure(state="disabled")
     return text
 
 

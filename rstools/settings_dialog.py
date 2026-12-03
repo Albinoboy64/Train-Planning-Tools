@@ -265,13 +265,9 @@ def _csv_page(master, app, page: str) -> ttk.Frame:
                         widths={"Found": 200, "Location": 200})
     elif page == "Track map names":
         from rstools.trackmap import mapnames
-        text = ("What the track maps call a siding or road where the XML names it differently: the XML location "
-                "(its name as the XML writes it, or its TIPLOC) and the label the map writes beside it, such as "
-                "Streatham Hill Shed - UP SIDINGS. A numbered road (S3) is then that road of the sidings the "
-                "label names; a # in the label is the road's number (NO. # ROAD: NO. 3 ROAD for road S3). The "
-                "app's own list of GTR sidings is used too, and a row here for the same location replaces it. "
-                "To put one road on a track, right-click its train in the track map view, or "
-                "click 'pick its track here' beside a road not drawn.")
+        text = ("What the track maps call a siding or road where the XML names it differently, such as "
+                "Streatham Hill Shed - UP SIDINGS. A row here replaces the app's own for the same location; the "
+                "user guide (F1) explains road numbers and how to put a road on a track.")
         ed = csv_editor(frame, mapnames.ensure_user_names, mapnames.DEFAULT_NAMES, open_path=open_path,
                         widths={"XML location": 240, "Map label": 240, "Notes": 300})
     else:
