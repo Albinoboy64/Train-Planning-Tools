@@ -337,7 +337,7 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
     from openpyxl.styles import Font, PatternFill
     from cwn_compare.loader import load_any
     from rstools.xlsave import save_workbook
-    wb = load_any(base_path)
+    wb = load_any(base_path, formulas=True)      # LOW-148: formulas kept (cached values made them their last value)
     bold = Font(bold=True)
     titles = {t[:31].lower() for t, _h, _b in extra_tabs}
     for ws in list(wb.worksheets):
@@ -406,6 +406,15 @@ def _top_view(ws) -> None:
     ws.sheet_view.selection = [Selection(pane="bottomLeft", activeCell="A2", sqref="A2")]
 
 
+def _fit_ranges(ws, last: int) -> None:
+    """A data validation or conditional format reaching the last row of the tab's old list reaches at least row
+    `last` of the list written now (LOW-148: it stayed where the old list ended, so a longer list's new rows had
+    none). One set up further down (for rows still to come) keeps its own end; one on a few rows is left alone."""
+    from cwn_compare.sheetrows import move_ranges
+    old = max(ws.max_row, 2)
+    move_ranges(ws, lambda r: r if r < old else max(r, last))
+
+
 def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
     from openpyxl.cell.rich_text import CellRichText, TextBlock
     from openpyxl.cell.text import InlineFont
@@ -413,6 +422,7 @@ def _write_rows(ws, rows: List[OutRow], check_head: str) -> None:
     from openpyxl.utils import get_column_letter
     bold = Font(bold=True)
     keep_widths = {k: v.width for k, v in ws.column_dimensions.items()}
+    _fit_ranges(ws, len(rows) + 1)
     if ws.max_row > 1:
         ws.delete_rows(2, ws.max_row)
     for c in range(CHECK_COL, EXTRA_COL + len(EXTRA) + 1):

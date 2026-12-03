@@ -552,3 +552,39 @@ def test_each_tab_opens_at_its_top_with_the_header_frozen(tmp_path):
             continue
         assert ws.sheet_view.topLeftCell is None and ws.freeze_panes == "A2", ws.title
         assert [s.activeCell for s in ws.sheet_view.selection] == ["A2"], ws.title
+
+
+# --------------------------------------------------------------------------- LOW-148: formulas and ranges kept
+def test_the_next_tracker_keeps_the_bases_formulas_validations_and_formats(tmp_path):
+    """LOW-148: the base is read with its formulas (not the values Excel last saved), and a drop-down list or
+    conditional format down a day tab's column reaches the rows the new list adds."""
+    from openpyxl import load_workbook
+    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.styles import PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from rstools.associations import engine
+    base, x, v = files(tmp_path, WORLD_ROWS[2:])
+    wb = load_workbook(base)
+    wb["SN RSID Plan"]["D1"] = "=1+1"
+    ws = wb["SX"]
+    last = ws.max_row
+    dv = DataValidation(type="list", formula1='"Yes,No"')
+    dv.add(f"M2:M{last}")
+    ws.add_data_validation(dv)
+    ws.conditional_formatting.add(f"N2:N{last}", CellIsRule(operator="equal", formula=['"Split"'],
+                                                            fill=PatternFill("solid", fgColor="FFFF00")))
+    ws.conditional_formatting.add("A1:A1", CellIsRule(operator="equal", formula=['"X"'],
+                                                      fill=PatternFill("solid", fgColor="00FF00")))
+    wb.save(base)
+    out = engine.run(base, x, v, str(tmp_path / "out"))
+    assert [c.kind for c in out.changes] == ["New"]
+    got = load_workbook(out.path)
+    assert got["SN RSID Plan"]["D1"].value == "=1+1"
+    sx = got["SX"]
+    assert sx.max_row > last
+    ends = [int(str(r).split(":")[-1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+            for d in sx.data_validations.dataValidation for r in d.sqref.ranges]
+    assert ends and min(ends) >= sx.max_row
+    formats = {str(cf.sqref) for cf in sx.conditional_formatting}
+    assert f"N2:N{sx.max_row}" in formats and "A1" in formats      # the header's own format stays on its row

@@ -38,11 +38,12 @@ def _put(ws, row: int, col: int, value):
     return cell
 
 
-def _load_native(path: Union[str, BinaryIO], read_only: bool, rich_text: bool, progress):
-    """openpyxl's load_workbook, reporting how many of the tabs have been read so far."""
+def _load_native(path: Union[str, BinaryIO], read_only: bool, rich_text: bool, progress, formulas: bool = False):
+    """openpyxl's load_workbook, reporting how many of the tabs have been read so far. `formulas`: each formula
+    cell keeps its formula (for a workbook written out again), else it reads as its last calculated value."""
     import openpyxl
     if progress is None or read_only:
-        return openpyxl.load_workbook(path, data_only=True, read_only=read_only, rich_text=rich_text)
+        return openpyxl.load_workbook(path, data_only=not formulas, read_only=read_only, rich_text=rich_text)
     from openpyxl.reader.excel import ExcelReader
 
     class Reader(ExcelReader):
@@ -60,15 +61,18 @@ def _load_native(path: Union[str, BinaryIO], read_only: bool, rich_text: bool, p
                 super().read_worksheets()
             finally:
                 self.parser.find_sheets = find
-    reader = Reader(path, read_only=False, keep_vba=False, data_only=True, keep_links=True, rich_text=rich_text)
+    reader = Reader(path, read_only=False, keep_vba=False, data_only=not formulas, keep_links=True,
+                    rich_text=rich_text)
     reader.read()
     return reader.wb
 
 
-def load_any(path: str, read_only: bool = False, rich_text: bool = False, progress=None) -> "openpyxl.Workbook":
+def load_any(path: str, read_only: bool = False, rich_text: bool = False, progress=None,
+             formulas: bool = False) -> "openpyxl.Workbook":
     """read_only=True is faster and lighter for files that are only read (close() it after use). rich_text keeps
     text formatting within cells (a comparison CWN's struck-through previous values); progress(fraction) is
-    called as each tab is read."""
+    called as each tab is read; formulas=True keeps each formula (a .xlsx or .xlsm written out again) rather than
+    its last value."""
     from rstools.fsutil import UnsafeFileError, long_path
     from rstools.limits import TooLargeError
     path = long_path(path)              # files in very deep folders
@@ -79,7 +83,7 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
         if ext in NATIVE_EXT:
             from rstools.fsutil import check_office_file
             check_office_file(path)     # refuse a 'zip bomb' before unpacking
-            wb = _load_native(path, read_only, rich_text, progress)
+            wb = _load_native(path, read_only, rich_text, progress, formulas)
             wb.template = False         # a template's content becomes an ordinary workbook: outputs are .xlsx
             return wb
         if ext == ".xls":
