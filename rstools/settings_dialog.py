@@ -174,14 +174,14 @@ class GeneralPage(ttk.Frame):
         super().__init__(master)
         from rstools import theme
         r = 0
-        ttk.Label(self, text="Theme:").grid(row=r, column=0, sticky="nw", pady=2)
+        ttk.Label(self, text="Theme:").grid(row=r, column=0, sticky="nw", pady=2, padx=(0, 12))
         tf = ttk.Frame(self)
         tf.grid(row=r, column=1, sticky="w")
         for i, (key, label) in enumerate(theme.MODES.items()):
             ttk.Radiobutton(tf, text=label, value=key, variable=app.theme_var, command=app._theme_chosen).grid(
                 row=0, column=i, sticky="w", padx=(0, 12))
         r += 1
-        ttk.Label(self, text="Text size:").grid(row=r, column=0, sticky="nw", pady=(8, 2))
+        ttk.Label(self, text="Text size:").grid(row=r, column=0, sticky="nw", pady=(8, 2), padx=(0, 12))
         sf = ttk.Frame(self)
         sf.grid(row=r, column=1, sticky="w", pady=(8, 0))
         for i, (key, (label, _scale)) in enumerate(theme.TEXT_SIZES.items()):

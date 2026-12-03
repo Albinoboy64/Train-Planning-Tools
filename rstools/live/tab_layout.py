@@ -79,6 +79,8 @@ class LayoutMixin(LiveBase):
             self.day_cbs.append(cb)
         self.day_btns = day_buttons(self.days_frame, self._pick_days, row=0, column=len(DAY_LABELS) + 1,
                                     padx=(6, 0))
+        for b in self.day_btns:                      # greyed with the day ticks until a comparison names the days
+            b.state(["disabled"])
         self.days_note = ttk.Label(self.days_frame, text="(available after Compare)", style="Small.TLabel")
         self.days_note.grid(row=0, column=len(DAY_LABELS) + 2, padx=(6, 0))
         ctl = ttk.Frame(top)
@@ -430,6 +432,8 @@ class LayoutMixin(LiveBase):
         self.notes.configure(background=p["field"], foreground=p["fg"], highlightbackground=p["card_edge"],
                              highlightcolor=p["accent"], insertbackground=p["fg"])
         for state, key in ((CHANGED, "d_changed"), (ADDED, "d_added"), (REMOVED, "d_removed"), (ISSUE, "d_issue")):
-            self._swatches[state].configure(background=p[key], highlightbackground=p["border"])
+            hc = p.get("name") == "contrast"         # high contrast: a white edge, as the dark colours are dim
+            self._swatches[state].configure(background=p[key], highlightbackground=p["fg"] if hc else p["border"],
+                                            highlightthickness=1 if hc else 0)
         if hasattr(self, "route_pane"):
             self.route_pane.retheme(p)

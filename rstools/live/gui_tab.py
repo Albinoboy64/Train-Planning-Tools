@@ -399,6 +399,8 @@ class LiveTab(ReviewMixin):
             for i, (cb, var) in enumerate(zip(self.day_cbs, self.day_vars)):
                 cb.state(["!disabled"] if i in known else ["disabled"])
                 var.set(i in known)
+            for b in self.day_btns:
+                b.state(["!disabled"] if known else ["disabled"])
             from cwn_compare.days import label
             self.days_note.configure(text=f"The CWNs cover {label(known)}. Untick days to show only trains "
                                           "running on the ticked days.")
@@ -500,7 +502,7 @@ class LiveTab(ReviewMixin):
         if hasattr(self, "progress_lbl"):
             self.progress_lbl.configure(text="")
         self._days_known = set()
-        for cb in self.day_cbs:
+        for cb in (*self.day_cbs, *self.day_btns):
             cb.state(["disabled"])
         self.export_btn.state(["disabled"])
         for w in (self.filter_box, self.find_entry):         # nothing to filter or find until a comparison

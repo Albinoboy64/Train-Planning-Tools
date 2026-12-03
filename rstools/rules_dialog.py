@@ -24,6 +24,11 @@ def _d(text: str) -> str:
     return f"{d:%d/%m/%Y}" if d else "-"
 
 
+def _count(n) -> str:
+    """A count as the rule descriptions write it: 5,848."""
+    return f"{n:,}" if isinstance(n, int) else str(n)
+
+
 class RulesPanel(ttk.Frame):
     """Settings > Rules: the rules built into the app and the Section 4 rule sets added."""
 
@@ -32,11 +37,11 @@ class RulesPanel(ttk.Frame):
         self.app = app
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
-        pad: Dict[str, Any] = dict(padx=12, pady=(10, 0))
+        pad: Dict[str, Any] = dict(pady=(10, 0))       # (lined up with the other Settings pages)
         intro = ttk.Label(self, wraplength=px(self, 600), justify="left", text=(
             "The Network Rail rules the app uses. The Section 4 check uses the rule set in use whenever no PDFs are "
             "chosen: the built-in one, unless you add newer Section 4 PDFs as a rule set (or choose another)."))
-        intro.grid(row=0, column=0, sticky="w", **pad)
+        intro.grid(row=0, column=0, sticky="w")
         bf = ttk.LabelFrame(self, text="Built into the app", padding=8)
         bf.grid(row=1, column=0, sticky="ew", **pad)
         bf.columnconfigure(0, weight=1)
@@ -90,7 +95,7 @@ class RulesPanel(ttk.Frame):
         self.status = ttk.Label(sf, text="", style="Small.TLabel", wraplength=px(self, 580), justify="left")
         self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         lf = ttk.Frame(self)
-        lf.grid(row=3, column=0, sticky="ew", padx=12, pady=(10, 0))
+        lf.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         ttk.Label(lf, text="Latest rules (Timetable Planning Rules, Engineering Access Statement):").grid(
             row=0, column=0, sticky="w")
         link = ttk.Label(lf, text=rules.RULES_URL, style="Link.TLabel", cursor="hand2")
@@ -104,7 +109,7 @@ class RulesPanel(ttk.Frame):
         for at, s in enumerate(rules.list_sets()):
             self.tree.insert("", "end", iid=s["name"], tags=stripe_tag(at), values=(
                 "Yes" if s["active"] else "", s["name"], f"{_d(s.get('from', ''))} to {_d(s.get('to', ''))}",
-                s.get("possessions", ""), ", ".join(s.get("files", [])),
+                _count(s.get("possessions", "")), ", ".join(s.get("files", [])),
                 "Built in" if s.get("built_in") else (s.get("added", "") or "").replace("T", " ")))
         if select and self.tree.exists(select):
             self.tree.selection_set(select)

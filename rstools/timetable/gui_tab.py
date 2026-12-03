@@ -127,7 +127,7 @@ class TimetableTab(ttk.Frame):
             box.bind("<FocusIn>", lambda _e: self._pick_section("compare"), add="+")
             btn = ttk.Button(mf, text="Browse...", command=lambda k=key: self._browse(k))  # type: ignore[misc]
             pad = 2
-            lab.grid(row=r, column=0, sticky="w", pady=pad)
+            lab.grid(row=r, column=0, sticky="w", padx=(0, 4), pady=pad)
             box.grid(row=r, column=1, sticky="ew", padx=4, pady=pad)
             btn.grid(row=r, column=2, pady=pad)
             self.rows[key] = (lab, box, btn)
@@ -135,7 +135,8 @@ class TimetableTab(ttk.Frame):
             clear.grid(row=r, column=3, padx=(4, 0), pady=pad)
             self.clear_btns[key] = clear
             self.vars[key].trace_add("write", lambda *_a: self._update_name_hint())
-        ttk.Button(mf, text="Swap the two files", command=self._swap).grid(row=3, column=2, pady=(2, 0))
+        ttk.Button(mf, text="Swap the two files", command=self._swap).grid(row=3, column=1, sticky="w", padx=4,
+                                                                           pady=(2, 0))   # (as Stock Tools)
         self.pax_var = tk.BooleanVar(value=False)
         self.pax_cb = ttk.Checkbutton(mf, text="Passenger times only (leave out passing and working-only times)",
                                       variable=self.pax_var)

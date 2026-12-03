@@ -121,19 +121,6 @@ def _short_book(book: str) -> str:
     return short or book
 
 
-class _StatusLine(ttk.Label):
-    """The line under the toolbar: shown only while it has something to say, so no empty row sits there."""
-
-    def configure(self, cnf=None, **kw):
-        out = super().configure(cnf, **kw)
-        text = kw.get("text", cnf.get("text") if isinstance(cnf, dict) else None)
-        if text is not None and self.winfo_manager() in ("grid", ""):
-            (self.grid if text else self.grid_remove)()
-        return out
-
-    config = configure
-
-
 class TrackMapWindow(tk.Toplevel):
     def __init__(self, app):
         self._jobs: set = set()                      # the window's after() jobs still to run (cancelled on close)
@@ -146,6 +133,8 @@ class TrackMapWindow(tk.Toplevel):
         self.app = app
         self.title(TITLE)
         self.geometry(initial_geometry(self))        # fits the screen it opens on (a 1366 x 768 laptop too)
+        from rstools import theme
+        self.configure(background=(theme.CURRENT or theme.PALETTES["light"])["bg"])   # (its edges round the map)
         from rstools.theme import px
         self.minsize(min(px(self, 900), self.winfo_screenwidth() - 40), min(px(self, 600),
                                                                            self.winfo_screenheight() - 80))
@@ -326,9 +315,10 @@ class TrackMapWindow(tk.Toplevel):
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
         self.lib.pack(side="left", padx=(8, 0))
         top.columnconfigure(3, weight=1)
-        self.status = _StatusLine(top, text="", style="Small.TLabel", wraplength=1200, justify="left")
+        from rstools import theme                      # (no empty row while it has nothing to say)
+        self.status = theme.collapse_empty(ttk.Label(top, text="", style="Small.TLabel", wraplength=1200,
+                                                     justify="left"))
         self.status.grid(row=3, column=0, columnspan=8, sticky="w", pady=(6, 0))
-        self.status.grid_remove()                      # (shown while it has something to say)
         self.regen.label = self.status
         self.old_note = ttk.Label(top, text="", foreground=OVER, wraplength=1200, justify="left")
         self.old_note.grid(row=4, column=0, columnspan=8, sticky="w", pady=(2, 0))
@@ -424,7 +414,6 @@ class TrackMapWindow(tk.Toplevel):
         self.info.pack(fill="both", expand=True)
         self.info.tag_configure("head", font="AppBold")
         self.info.tag_configure("ghostline", foreground=GHOST_LINE)
-        from rstools import theme
         self.info._after_theme = self._colour_info           # type: ignore[attr-defined]  # (theme._recolour)
         theme.style_text(self.info, theme.CURRENT or theme.PALETTES["light"])
         self._colour_info(theme.CURRENT or theme.PALETTES["light"])

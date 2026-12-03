@@ -186,7 +186,7 @@ class StatsPackTab(ttk.Frame):
             lab = ttk.Label(ff, text="")
             ent = self.app.file_box(ff, self.vars[key], _kind(key))
             btn = ttk.Button(ff, text="Browse...", command=lambda k=key: self._browse(k))  # type: ignore[misc]
-            lab.grid(row=r, column=0, sticky="w", pady=2)
+            lab.grid(row=r, column=0, sticky="w", padx=(0, 4), pady=2)
             ent.grid(row=r, column=1, sticky="ew", padx=4, pady=2)
             btn.grid(row=r, column=2, pady=2)
             self.file_rows[key] = (lab, ent, btn)
@@ -267,7 +267,8 @@ class StatsPackTab(ttk.Frame):
             self.day_vars.append(v)
             self.day_widgets.append(cb)
         self.day_widgets += day_buttons(sel, self._set_days, row=2, column=0, sticky="w", pady=(4, 0))
-        self.day_note = ttk.Label(sel, text="", style="Warn.TLabel", wraplength=440, justify="left")
+        self.day_note = theme.collapse_empty(ttk.Label(sel, text="", style="Warn.TLabel", wraplength=440,
+                                                       justify="left"))
         self.day_note.grid(row=3, column=0, sticky="w", pady=(2, 0))
 
         ttk.Label(sel, text="Operators and fleets:").grid(row=4, column=0, sticky="w", pady=(8, 0))
