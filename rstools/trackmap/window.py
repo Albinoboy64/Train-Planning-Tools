@@ -104,6 +104,17 @@ def fit_size(want, area) -> str:
     return f"{w}x{h}+{left + max(0, (right - left - w) // 2)}+{top + max(0, (bottom - top - h) // 3)}"
 
 
+def fix_notes(most: int = 3) -> List[str]:
+    """The line shown under the map list when rows of the user's map_fixes.csv were skipped (IMP-39)."""
+    from .fixes import problems, user_path
+    bad = problems()
+    if not bad:
+        return []
+    more = f"; and {len(bad) - most} more" if len(bad) > most else ""
+    return [f"{len(bad)} row{'s' if len(bad) != 1 else ''} of your track map fixes ({user_path()}) "
+            f"{'were' if len(bad) != 1 else 'was'} left out: " + "; ".join(bad[:most]) + more]
+
+
 def initial_geometry(win) -> str:
     from rstools.theme import px, screen_area
     # the main window's display (the new window has no place of its own yet: Windows' main display)
@@ -468,9 +479,13 @@ class TrackMapWindow(tk.Toplevel):
         maps, tpr = len(stored_maps()), len(stored())
         self.lib.configure(text=plural(maps, "track map") + (f", TPR lengths for {plural(tpr, 'station')}"
                                                              if tpr else ", no TPR lengths"))
+        notes = []
         if self._outdated:
-            self.old_note.configure(text="Read by an older version, so some track may be missing - drop these PDFs "
-                                         "again: " + ", ".join(self._outdated))
+            notes.append("Read by an older version, so some track may be missing - drop these PDFs again: "
+                         + ", ".join(self._outdated))
+        notes += fix_notes()
+        if notes:
+            self.old_note.configure(text="\n".join(notes))
             self.old_note.grid()
         else:
             self.old_note.grid_remove()

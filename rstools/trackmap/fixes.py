@@ -62,34 +62,63 @@ def user_stamp() -> Tuple[str, int, int]:
 
 
 def all_fixes(path: str = FIXES) -> Tuple[Fix, ...]:
-    """Every row of the fixes list at `path` that reads correctly (a row that does not is skipped)."""
+    """Every row of the fixes list at `path` that reads correctly (a row that does not is skipped: problems)."""
+    return _checked(path)[0]
+
+
+def problems(path: str = "") -> Tuple[str, ...]:
+    """Why each row of the fixes list at `path` (default: the user's own) was skipped, 'line 4: ...' (IMP-39: they
+    were skipped without a word, so a fix typed wrongly seemed to do nothing)."""
+    return _checked(path or user_path())[1]
+
+
+def _checked(path: str) -> Tuple[Tuple[Fix, ...], Tuple[str, ...]]:
     try:
         st = os.stat(path)
         stamp = (st.st_mtime_ns, st.st_size)
     except OSError:
-        return ()
+        return (), ()
     return _read(path, stamp)
 
 
+def _problem(r: Dict[str, str]) -> str:
+    """Why a row of the fixes list cannot be used ('' when it can)."""
+    kind = r.get("Fix", "").strip().lower()
+    if kind not in KINDS:
+        return f"the Fix '{r.get('Fix', '').strip()}' is not one of {', '.join(KINDS)}"
+    if not r.get("Book", "").strip() or not r.get("Page", "").strip():
+        return "the Book and Page columns are both needed"
+    if kind == "exit" and not r.get("Name", "").strip():
+        return "an exit needs the place its lines lead to in the Name column"
+    try:
+        _points(r.get("Points", ""), 1 if kind == "exit" else 2)
+    except ValueError:
+        least = "one point" if kind == "exit" else "two points"
+        return (f"the Points '{r.get('Points', '').strip()}' are not {least} or more (x y pairs, at most "
+                f"{MAX_POINTS})")
+    return ""
+
+
 @functools.lru_cache(maxsize=8)
-def _read(path: str, _stamp: Tuple[int, int]) -> Tuple[Fix, ...]:
+def _read(path: str, _stamp: Tuple[int, int]) -> Tuple[Tuple[Fix, ...], Tuple[str, ...]]:
     from rstools import csvfile
     try:
         _cols, rows = csvfile.read(path, what="track map fixes")
-    except OSError:
-        return ()
-    out = []
-    for r in rows:
-        kind = r.get("Fix", "").strip().lower()
-        book, page = r.get("Book", "").strip().lower(), " ".join(r.get("Page", "").split()).casefold()
-        name = r.get("Name", "").strip()
-        try:
-            pts = _points(r.get("Points", ""), 1 if kind == "exit" else 2)
-        except ValueError:
+    except OSError as exc:
+        return (), (f"it could not be read ({exc})",)
+    out, bad = [], []
+    for line, r in enumerate(rows, start=2):                  # (line 1: the headings)
+        if not any(str(v).strip() for v in r.values()):
+            continue                                         # a blank row: nothing to say
+        why = _problem(r)
+        if why:
+            bad.append(f"line {line}: {why}")
             continue
-        if kind in KINDS and book and page and (name or kind != "exit"):
-            out.append(Fix(book, page, kind, pts, r.get("What was wrong", ""), name))
-    return tuple(out)
+        kind = r.get("Fix", "").strip().lower()
+        out.append(Fix(r.get("Book", "").strip().lower(), " ".join(r.get("Page", "").split()).casefold(), kind,
+                       _points(r.get("Points", ""), 1 if kind == "exit" else 2), r.get("What was wrong", ""),
+                       r.get("Name", "").strip()))
+    return tuple(out), tuple(bad)
 
 
 def for_book(source: str, path: str = "") -> Dict[str, List[Fix]]:

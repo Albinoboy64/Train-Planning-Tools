@@ -735,6 +735,42 @@ def test_a_fault_in_a_books_drawing_is_put_right_from_the_fixes_list(tmp_path):
     assert not fixes.for_book("Wessex Track Diagrams.pdf", str(path))
 
 
+def test_a_fixes_row_that_does_not_read_is_listed_with_its_line_and_why(tmp_path):
+    """IMP-39: rows of the fixes list that cannot be used are skipped, and each is listed with its line and the
+    reason, so the track map window can say so (they were skipped without a word). Blank rows say nothing."""
+    from rstools.trackmap import fixes
+    path = tmp_path / "fixes.csv"
+    path.write_text("Book,Page,Fix,Points,What was wrong,Name\n"
+                    "Kent,Kent 57,running,692 236 692 256,good,\n"
+                    "Kent,Kent 57,running,692 236,one point only,\n"
+                    ",,,,,\n"
+                    "Kent,Kent 57,join,1 1 2 2,unknown fix,\n"
+                    ",Kent 57,siding,1 1 2 2,no book,\n"
+                    "Kent,Kent 57,exit,5 5,no name,\n"
+                    "Kent,Kent 57,exit,5 5,good exit,Battersea Park\n", encoding="utf-8")
+    assert [f.note for f in fixes.all_fixes(str(path))] == ["good", "good exit"]
+    bad = fixes.problems(str(path))
+    assert [b.split(":", 1)[0] for b in bad] == ["line 3", "line 5", "line 6", "line 7"]
+    assert "two points" in bad[0] and "'join'" in bad[1] and "Book and Page" in bad[2] and "Name" in bad[3]
+    assert fixes.problems(str(tmp_path / "missing.csv")) == ()
+
+
+def test_the_track_map_window_says_when_rows_of_the_users_fixes_were_left_out(monkeypatch):
+    """IMP-39: the note under the map list names the user's fixes file and the first rows left out."""
+    import pytest
+    pytest.importorskip("tkinter")
+    from rstools.trackmap import fixes, window
+    monkeypatch.setattr(fixes, "problems", lambda path="": ())
+    assert window.fix_notes() == []
+    monkeypatch.setattr(fixes, "problems", lambda path="": tuple(f"line {n}: why" for n in range(2, 7)))
+    (note,) = window.fix_notes()
+    assert note.startswith("5 rows of your track map fixes (") and fixes.user_path() in note
+    assert note.endswith("line 2: why; line 3: why; line 4: why; and 2 more")
+    monkeypatch.setattr(fixes, "problems", lambda path="": ("line 9: why",))
+    (one,) = window.fix_notes()
+    assert one.startswith("1 row of your track map fixes") and " was left out: line 9: why" in one
+
+
 def test_the_users_own_fixes_are_added_to_the_built_in_ones_and_followed_when_edited():
     """A map_fixes.csv in the data folder adds the user's rows to the built-in list, read again when it changes."""
     import os

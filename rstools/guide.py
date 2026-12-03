@@ -1432,7 +1432,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'with the columns Book (a word in the PDF\'s name), Page (its title, e.g. Kent 57), Fix (running or '
              'siding to add a line through the points, remove to take out the track inside the box they span), '
              'Points (x y pairs on the page) and What was wrong. They are added to the built-in list and used '
-             'as soon as the file is saved.'),
+             'as soon as the file is saved. A row that cannot be used (a Fix not in the list, too few points) '
+             'is left out, and the line under the map list says which, with its line in the file and why.'),
             ('Where the XML gives no platform at a station the map draws two or more platforms for (West '
              'Worthing, Polegate, Newhaven Harbour), the unit is drawn on the platform of the line its train runs '
              "in on - the one the drawn track joins to the train's station before it and on to the next (or to "
