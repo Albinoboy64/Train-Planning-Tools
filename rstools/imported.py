@@ -6,6 +6,10 @@ reading the original while it is there, and the kept copy once it is not (find).
 original changes, over its earlier copy; a file already in the data folder, and one over IMPORT_KEEP_MAX_BYTES, is
 not copied. The user may delete the folder (or any file in it) at any time: nothing else depends on it.
 
+IMP-38: a copy not used for KEEP_DAYS (neither brought in again nor read in place of its original) is removed, and
+the copies together are kept under IMPORT_TOTAL_MAX_BYTES, the least recently used removed first. Settings >
+General can turn the copying off (ENABLED); copies already kept are still found.
+
 The data folder is never on a network share (branding.settings_dir), so the copies stay on this PC."""
 from __future__ import annotations
 
@@ -17,8 +21,12 @@ import threading
 from typing import Dict, Iterable, List, Optional, Tuple
 
 FOLDER = "Imported files"
-INDEX = "imported.json"          # original (full path, as Windows compares it) -> [copy's name, size, mtime_ns]
+INDEX = "imported.json"          # original (full path, as Windows compares it) -> [copy's name, size, mtime_ns,
+                                 # last used (seconds; missing in an index from 3.42.95 or before: when copied)]
 FOLDER_FILES = 500               # files kept from one folder that was dropped or chosen (only those directly in it)
+KEEP_DAYS = 180                  # a copy not used for this long is removed
+DAY = 86400
+ENABLED = True                   # Settings > General: keep a copy of each file brought in (set by the window)
 READS = frozenset((".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".csv", ".xml", ".vpt", ".cif", ".mca",
                    ".txt", ".pdf", ".docx", ".docm", ".json"))   # a folder's files kept: only the kinds the app reads
 
@@ -72,8 +80,48 @@ def _read_index(where: str) -> Dict[str, List]:
         return {}
     if not isinstance(data, dict):
         return {}
-    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, list) and len(v) == 3
+    return {k: v[:4] for k, v in data.items() if isinstance(k, str) and isinstance(v, list) and len(v) in (3, 4)
             and isinstance(v[0], str) and os.path.basename(v[0]) == v[0] and v[0]}
+
+
+def _used(where: str, entry: List) -> float:
+    """When a copy was last used: its index entry's, else (an older index) when it was copied."""
+    if len(entry) > 3 and isinstance(entry[3], (int, float)):
+        return float(entry[3])
+    try:
+        return os.path.getmtime(os.path.join(where, entry[0]))
+    except OSError:
+        return 0.0
+
+
+def _prune(where: str, index: Dict[str, List], keep: Iterable[str] = (), now: Optional[float] = None) -> bool:
+    """Remove copies not used for KEEP_DAYS, then the least recently used until the copies fit under
+    IMPORT_TOTAL_MAX_BYTES (never those in `keep`, just copied). Entries whose copy is gone are dropped. True when
+    the index changed."""
+    import time
+    from rstools import limits
+    now = time.time() if now is None else now
+    keep = set(keep)
+    changed = False
+    sizes: Dict[str, int] = {}
+    for key, entry in list(index.items()):
+        try:
+            sizes[key] = os.path.getsize(os.path.join(where, entry[0]))
+        except OSError:
+            del index[key]                                    # removed by the user: forgotten
+            changed = True
+    for key in sorted(index, key=lambda k: _used(where, index[k])):
+        old = now - _used(where, index[key]) > KEEP_DAYS * DAY
+        if key in keep or not (old or sum(sizes.values()) > limits.get("IMPORT_TOTAL_MAX_BYTES")):
+            continue
+        try:
+            os.remove(os.path.join(where, index[key][0]))
+        except OSError:
+            continue                                          # (open elsewhere: tried again next time)
+        del index[key]
+        sizes.pop(key, None)
+        changed = True
+    return changed
 
 
 def _stamp(path: str) -> Tuple[int, int]:
@@ -85,6 +133,7 @@ def keep_now(paths: Iterable[str], base: str = "") -> List[str]:
     """Copy these files (and the files directly in these folders) into the Imported files folder of the data folder
     `base` (default: the app's) now; the copies made or refreshed. A file that cannot be copied is left out (the
     app goes on with the original)."""
+    import time
     from rstools import limits
     from rstools.branding import settings_dir
     from rstools.fsutil import unique_stem, write_json
@@ -103,6 +152,8 @@ def keep_now(paths: Iterable[str], base: str = "") -> List[str]:
         remove_stale_temps(where)                    # half copies left by an app closed mid-copy, a day old
         index = _read_index(where)
         changed = False
+        now = time.time()
+        kept: List[str] = []
         for src in todo:
             try:
                 size, mtime = _stamp(src)
@@ -110,8 +161,12 @@ def keep_now(paths: Iterable[str], base: str = "") -> List[str]:
                     continue
                 key = _key(src)
                 had = index.get(key)
-                if had and had[1:] == [size, mtime] and os.path.isfile(os.path.join(where, had[0])):
-                    continue                                    # unchanged since it was copied
+                if had and had[1:3] == [size, mtime] and os.path.isfile(os.path.join(where, had[0])):
+                    kept.append(key)                            # unchanged since it was copied: used again
+                    if now - _used(where, had) > DAY:
+                        index[key] = had[:3] + [int(now)]
+                        changed = True
+                    continue
                 if had:
                     name = had[0]                               # the earlier copy of this file is brought up to date
                 else:
@@ -120,11 +175,13 @@ def keep_now(paths: Iterable[str], base: str = "") -> List[str]:
                     name = unique_stem(where, stem, (ext,), taken=taken) + ext
                 dest = os.path.join(where, name)
                 _copy(src, dest)
-                index[key] = [name, size, mtime]
+                index[key] = [name, size, mtime, int(now)]
+                kept.append(key)
                 made.append(dest)
                 changed = True
             except OSError:
                 continue
+        changed = _prune(where, index, kept, now) or changed
         if changed:
             write_json(os.path.join(where, INDEX), index)
     return made
@@ -152,7 +209,7 @@ def keep(paths: Iterable[str]) -> None:
     """Copy these files into the Imported files folder in the background (the window carries straight on)."""
     global _worker
     todo = [p for p in paths if isinstance(p, str) and p.strip()]
-    if not todo:
+    if not todo or not ENABLED:
         return
     from rstools.branding import settings_dir
     base = settings_dir()                            # the data folder in use now, whenever the copy is made
@@ -196,10 +253,26 @@ def find(path: str) -> str:
         if had:
             copy = os.path.join(where, had[0])
             if os.path.isfile(copy):
+                _touch(where, _key(path))
                 return copy
     except OSError:
         pass
     return path
+
+
+def _touch(where: str, key: str) -> None:
+    """A kept copy read in place of its original: used now (so it is not removed as unused)."""
+    import time
+    from rstools.fsutil import write_json
+    with _lock:
+        index = _read_index(where)
+        had = index.get(key)
+        if had and time.time() - _used(where, had) > DAY:
+            index[key] = had[:3] + [int(time.time())]
+            try:
+                write_json(os.path.join(where, INDEX), index)
+            except OSError:
+                pass
 
 
 _SEP = re.compile(r"(;\s*)")

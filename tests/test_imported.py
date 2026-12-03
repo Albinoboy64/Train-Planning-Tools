@@ -160,3 +160,76 @@ def test_browse_buttons_and_drops_keep_what_they_bring_in(tmp_path, monkeypatch)
     w.dnd_bind("<<Drop>>", lambda e: "copy")
     assert w.bound(Event()) == "copy"
     assert asked == [[src], [src], [src, src]]
+
+
+# --------------------------------------------------------------------------- IMP-38: clean-up, size cap, off switch
+def _index():
+    from rstools.fsutil import read_json
+    return read_json(os.path.join(imported.folder(), imported.INDEX))
+
+
+def test_a_copy_not_used_for_half_a_year_is_removed(tmp_path):
+    """IMP-38: copies used within KEEP_DAYS stay; one not used for longer is removed the next time a file is kept.
+    Bringing a file in again counts as using its copy."""
+    import time
+    old = _file(tmp_path / "in", "old.xml", "<o/>")
+    recent = _file(tmp_path / "in", "recent.xml", "<r/>")
+    imported.keep_now([old, recent])
+    now = time.time()
+    with imported._lock:
+        index = imported._read_index(imported.folder())
+        index[imported._key(old)][3] = int(now - (imported.KEEP_DAYS + 1) * imported.DAY)
+        index[imported._key(recent)][3] = int(now - (imported.KEEP_DAYS - 1) * imported.DAY)
+        from rstools.fsutil import write_json
+        write_json(os.path.join(imported.folder(), imported.INDEX), index)
+    imported.keep_now([recent])                          # used again: kept, and its time moves on
+    assert _kept() == ["recent.xml"]
+    assert imported._key(old) not in _index()
+    assert _index()[imported._key(recent)][3] >= int(now) - 1
+    os.remove(old)
+    assert imported.find(old) == old                     # its copy is gone: the path is given back as it was
+
+
+def test_the_copies_together_stay_under_the_limit_least_recently_used_first(tmp_path):
+    """IMP-38: over IMPORT_TOTAL_MAX_BYTES, the least recently used copies are removed, never the one just kept."""
+    import time
+    files = [_file(tmp_path / "in", f"f{i}.csv", "x" * 40) for i in range(4)]
+    for i, f in enumerate(files):
+        imported.keep_now([f])
+        with imported._lock:                             # used in this order, a day apart
+            index = imported._read_index(imported.folder())
+            index[imported._key(f)][3] = int(time.time()) - (10 - i) * imported.DAY
+            from rstools.fsutil import write_json
+            write_json(os.path.join(imported.folder(), imported.INDEX), index)
+    limits.use({**limits.current(), "IMPORT_TOTAL_MAX_BYTES": 100})
+    big = _file(tmp_path / "in", "new.csv", "y" * 90)
+    imported.keep_now([big])
+    assert _kept() == ["new.csv"]                        # 90 bytes: room for nothing else
+    limits.use({**limits.current(), "IMPORT_TOTAL_MAX_BYTES": 10})
+    imported.keep_now([_file(tmp_path / "in", "huge.csv", "z" * 50)])
+    assert "huge.csv" in _kept()                         # the file just kept stays even over the limit
+
+
+def test_an_index_from_an_earlier_version_is_read_with_the_copy_time_as_last_used(tmp_path):
+    """IMP-38: an index made by 3.42.95 or before has no last-used time; the copy's own time stands for it, so an
+    upgrade does not remove every copy at once."""
+    from rstools.fsutil import write_json
+    src = _file(tmp_path / "in", "a.vpt")
+    imported.keep_now([src])
+    index = _index()
+    write_json(os.path.join(imported.folder(), imported.INDEX), {k: v[:3] for k, v in index.items()})
+    imported.keep_now([_file(tmp_path / "in", "b.vpt")])
+    assert _kept() == ["a.vpt", "b.vpt"]
+
+
+def test_copying_can_be_turned_off_and_kept_copies_are_still_found(tmp_path, monkeypatch):
+    """IMP-38: Settings > General turns the copying off (imported.ENABLED); a copy kept before is still used."""
+    src = _file(tmp_path / "in", "kept.xml")
+    imported.keep_now([src])
+    monkeypatch.setattr(imported, "ENABLED", False)
+    other = _file(tmp_path / "in", "not kept.xml")
+    imported.keep([other])
+    imported.wait()
+    assert _kept() == ["kept.xml"]
+    os.remove(src)
+    assert imported.find(src).endswith(os.path.join("Imported files", "kept.xml"))

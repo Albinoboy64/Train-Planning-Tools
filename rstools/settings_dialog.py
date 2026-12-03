@@ -192,7 +192,9 @@ class GeneralPage(ttk.Frame):
         r += 1
         checks = [("Open the output when a run finishes", app.open_var, app.save_app_settings),
                   ("Notify me when a run finishes in the background", app.notify_var, app._notify_changed),
-                  ("Show full paths in recent files", app.full_path_var, app._full_path_changed)]
+                  ("Show full paths in recent files", app.full_path_var, app._full_path_changed),
+                  ("Keep a copy of each file brought in (Imported files), so remembered files still open after "
+                   "the original is moved", app.keep_imported_var, app._keep_imported_changed)]
         for text, var, cmd in checks:
             ttk.Checkbutton(self, text=text, variable=var, command=cmd).grid(row=r, column=0, columnspan=2,
                                                                              sticky="w", pady=(8 if r == 2 else 2, 0))
@@ -538,6 +540,7 @@ def _limit_label(name: str) -> str:
             "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
             "UPDATE_MAX_BYTES": "Update download",
             "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files", "ZIP_MAX_ENTRIES": "Parts in one Office file",
+            "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",
             "OFFICE_MAX_BYTES": "Office file (Excel / Word)", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
             }.get(name, name)
 

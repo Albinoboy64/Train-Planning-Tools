@@ -195,3 +195,18 @@ def test_f1_opens_the_section_of_the_task_chosen(app):
         assert win.shown().splitlines()[0] == "Timing Tools - Associations and RSIDs"
     finally:
         win.destroy()
+
+
+def test_settings_turns_the_copying_of_imported_files_off_and_on(app):
+    """IMP-38: Settings > General > Keep a copy of each file brought in sets rstools.imported.ENABLED and is
+    remembered with the app's settings."""
+    from rstools import imported
+    assert imported.ENABLED is True and app.keep_imported_var.get() is True
+    try:
+        app.keep_imported_var.set(False)
+        app._keep_imported_changed()
+        assert imported.ENABLED is False and app.opts.keep_imported is False
+    finally:
+        app.keep_imported_var.set(True)
+        app._keep_imported_changed()
+    assert imported.ENABLED is True

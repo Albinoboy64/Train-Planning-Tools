@@ -101,6 +101,7 @@ class AppBase(tk.Tk):
     dpi_scale: Any
     _error_log_win: Any
     full_path_var: Any
+    keep_imported_var: Any
     _head: Any
     _icons: Any
     _last_berth: Any

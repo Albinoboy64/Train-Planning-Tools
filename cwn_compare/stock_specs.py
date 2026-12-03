@@ -1,8 +1,8 @@
 """The Stock Tools tab's tasks and their boxes (no window code: read by the window, Live View and tests)."""
 from .compare import CATEGORIES
 
-APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "check_updates", "github_token",
-            "notify_done", "saved",
+APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "keep_imported", "check_updates",
+            "github_token", "notify_done", "saved",
             "live_details_open", "live_passenger_only", "live_check_header", "live_check_timing",
             "live_window", "live_window_on_top", "live_layout", "live_changed_only", "live_zoom", "live_list_hidden",
             "live_mode", "live_folder")

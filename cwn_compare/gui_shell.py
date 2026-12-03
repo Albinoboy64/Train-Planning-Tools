@@ -330,6 +330,7 @@ class ShellMixin(AppBase):
         opt.add_command(label="Clear remembered inputs...", command=self.clear_remembered)
         self.notify_var = tk.BooleanVar(value=self.opts.notify_done)
         self.full_path_var = tk.BooleanVar(value=self.opts.recent_full_path)
+        self.keep_imported_var = tk.BooleanVar(value=self.opts.keep_imported)
         self.auto_update_var = tk.BooleanVar(value=self.opts.check_updates)
         bar.add("Settings", opt)
         self.bind("<Control-comma>", lambda _e: self.open_settings() or "break")
@@ -368,6 +369,12 @@ class ShellMixin(AppBase):
 
     def _full_path_changed(self):
         self.opts.recent_full_path = bool(self.full_path_var.get())
+        self.save_app_settings()
+
+    def _keep_imported_changed(self):
+        """Settings > General: copy files brought in into Imported files, or not (IMP-38)."""
+        from rstools import imported
+        self.opts.keep_imported = imported.ENABLED = bool(self.keep_imported_var.get())
         self.save_app_settings()
 
     # ------------------------------------------------------------ saved comparisons

@@ -46,6 +46,8 @@ class App(StockToolsMixin):
         self.prev_info_token = 0
         self._dnd = self._load_dnd()          # before the tabs are built, so both can take drops
         keep_chosen_files()                   # files chosen or dropped are copied into Imported files
+        from rstools import imported
+        imported.ENABLED = bool(self.opts.keep_imported)    # ... unless Settings > General says not to (IMP-38)
         self.open_var = tk.BooleanVar(value=self.opts.open_when_done)
         self.theme_var = tk.StringVar(value=self.opts.theme)
         self.size_var = tk.StringVar(value=self.opts.text_size if self.opts.text_size in theme.TEXT_SIZES
