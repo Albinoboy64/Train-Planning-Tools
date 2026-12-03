@@ -1052,6 +1052,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'unpacked), IMPORT_KEEP_MAX_BYTES (a file copied into Imported files) and UPDATE_MAX_BYTES '
              '(an update download) (whole numbers; anything else is ignored).'),
         ]),
+        ('Appearance', [
+            ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode "
+             'and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep that look whatever Windows uses; High contrast is white '
+             'on black with yellow for the focus and the main buttons, cyan for what is chosen, and green for '
+             "a control that is not available, as Windows' own High Contrast Black draws them. The hint in an "
+             'empty box (Drop a file here, Downloads) is grey, or silver italics in high contrast.'),
+            ('• Text size (Settings > Text size, or Settings > General): Small, Normal, Large or Extra large. '
+             'Ctrl++ and Ctrl+- step it up and down and Ctrl+0 goes back to Normal. Every window follows it, '
+             "Live View, the guide and the track map's Trains list included; the track maps themselves keep "
+             'their own size (zoom them with the mouse wheel).'),
+            ("• Display scaling: the app follows Windows' scaling (100%, 150%, 200% and the rest). Moved to "
+             'a display with other scaling, the window redraws itself for it. The window opens where it was '
+             'last closed, and on the screen it was on if that screen is still there.'),
+        ]),
     ]),
     ('Live View', [
         ('Live View', [

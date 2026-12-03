@@ -190,6 +190,9 @@ In the app: *Help > User guide > Live View > Track map view*.
 Still open after the code audit (complete in 3.42.39):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
+* **Screen readers**: the window is built with Tk, which gives Windows' screen readers (Narrator, NVDA, JAWS) little to read: most buttons, boxes and lists have no accessible name, and the track maps have no text other than the Trains list beside them. Every control can be reached with the keyboard (Tab, Alt+letter, F5 to run, F1 for the guide).
+* **High contrast**: the app's High contrast theme uses the colours of Windows' High Contrast Black. It does not take the colours of another contrast theme chosen in Windows (such as Desert or Dusk), and the track maps keep their own colours on a white page.
+* **High-DPI**: the app follows each display's scaling and redraws itself when moved to a display with other scaling; every window was checked at 100%, 150% and 200% and at each text size in 3.42.90. Older Windows 10 versions ignore the call that colours the title bar, so it can stay light in the dark theme there.
 * **For developers (TEST-49, believed fixed in 3.42.72)**: with Tcl/Tk 8.6 (Python 3.14.6, which the builds used until 3.42.71), a Tk window sometimes could not start in the tests because Tcl could not read its own library files from disk, about one window a build. Python 3.14.10 comes with Tcl/Tk 9, which reads its library from inside its DLL, and no window needed a second try in the local runs on it. The tests still start such a window again (up to five tries), list it at the end of the run, and fail rather than skip when it still cannot start.
 
 ## Licence
