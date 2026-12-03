@@ -218,6 +218,19 @@ def test_the_tracker_pairs_each_att_and_det_row_with_its_main_row(tmp_path):
     assert trk.issues == ["SX row 6: 'NOT USED' is not a headcode, but the row is not greyed out"]
 
 
+def test_a_tracker_time_that_is_not_a_time_is_listed(tmp_path):
+    """Audit 2: the Time column is read with clock.typed_secs, so 05.70 or 27.15 is listed as a tracker issue (it
+    was read as 06:10 or 27:15 before) while 1510 and 07:00 still read."""
+    from rstools.associations import tracker
+    assert [tracker._mins(t) for t in ("07.00", "07:00", "1510", "930", "05.70", "27.15", "x")] == \
+        [420, 420, 910, 570, None, None, None]
+    t = str(tmp_path / "t.xlsx")
+    rows = list(WORLD_ROWS)
+    rows[1] = ("1301", "2", "1B01", "1A01", "06.70", "BRA", "JUN", "JUN", "MO", "ATT")
+    write_tracker(t, rows)
+    assert tracker.read(t).issues == ["SX row 3 (1B01): Time '06.70' is not a time (00.00 to 24.00)"]
+
+
 def test_a_mistyped_headcode_pairs_with_the_main_row_above(tmp_path):
     from rstools.associations import tracker
     t = str(tmp_path / "t.xlsx")

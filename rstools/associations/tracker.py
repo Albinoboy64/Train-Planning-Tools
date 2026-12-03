@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from rstools.clock import typed_secs
 from rstools.fsutil import clean_cell
 
 TABS = ("SX", "SO", "Sun")
@@ -121,14 +122,10 @@ def _grey(cell) -> bool:
 
 
 def _mins(t: str) -> Optional[int]:
-    t = t.strip()
-    if t.isdigit() and len(t) in (3, 4):                    # 1510, as typed on some rows
-        t = f"{t[:-2]}.{t[-2:]}"
-    try:
-        h, m = t.replace(":", ".").split(".")[:2]
-        return int(h) * 60 + int(m)
-    except ValueError:
-        return None
+    """The Time column ('05.37', '05:37', '1510' as typed on some rows) as minutes after midnight; None when it is
+    not a time (05.70, 27.15)."""
+    secs = typed_secs(t)
+    return None if secs is None else secs // 60
 
 
 def _time(v) -> str:
@@ -228,6 +225,8 @@ def read(path: str) -> Tracker:
                 row.live = False                     # read as greyed out: it is not an association
             elif row.live and row.kind not in KINDS:
                 issues.append(f"{tab} row {r} ({hc}): Train Portion is '{row.kind}', not MAIN, ATT or DET")
+            if row.live and row.time and _mins(row.time) is None:
+                issues.append(f"{tab} row {r} ({hc}): Time '{row.time}' is not a time (00.00 to 24.00)")
             night = (_mins(row.time) or 0) < 5 * 60 and bool(row.time)
             if row.live and row.days and _days_tab(row.days) not in ("", tab) and not night:
                 issues.append(f"{tab} row {r} ({hc}): days '{row.days}' on the {tab} tab")
