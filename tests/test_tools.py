@@ -1147,6 +1147,21 @@ def test_window_placed_on_screen_after_a_scaling_change():
     assert place_window(-200, 100, 800, 600, 900, 700, left) == (-900, 100, 900, 700)
 
 
+def test_a_dialog_opens_over_the_main_window_on_its_display():
+    """Settings, the user guide and the other dialogs open centred over the main window, a third of the way down,
+    and inside the work area of the main window's display (audit 2: they opened at the main display's corner)."""
+    import pytest
+    pytest.importorskip("tkinter")
+    from rstools.theme import over
+    area = (0, 0, 1920, 1040)
+    assert over((400, 200, 1200, 800), (600, 400), area) == (700, 333)              # centred, a third down
+    assert over((1500, 700, 400, 300), (800, 600), area) == (1120, 400)             # kept on the display
+    left = (-1920, 0, 0, 1040)                                                      # the app on a left display
+    assert over((-1600, 100, 1200, 800), (600, 400), left) == (-1300, 233)
+    assert over((-300, 100, 1200, 800), (600, 400), left) == (-600, 233)            # not over onto the main one
+    assert over((100, 100, 300, 200), (2400, 1200), area) == (0, 0)                 # bigger than the display
+
+
 def test_rescale_waits_for_the_drag_to_end_then_fits_the_window(monkeypatch):
     """While the mouse button is held (the window still being dragged) the rescale waits; once let go it rescales
     in one step, and the window ends up fully on the screen and big enough for its content."""
@@ -1622,6 +1637,41 @@ def test_recent_files_by_name_with_missing_files_marked():
     assert [c.label for c in recent_choices(paths[:1], True, lambda p: True)] == [paths[0]]
     assert matches("uni", got) == [paths[3]] and matches("dec26", got) == [paths[1]]
     assert matches("C:\\Plans\\May", got) == [paths[0]]
+
+
+def test_a_tip_waits_for_the_mouse_to_be_on_its_widget(monkeypatch):
+    """A window opened over a button hides the mouse leaving it, so its Enter can come again when the window closes
+    with the mouse elsewhere: the tip is then not shown (audit 2: it stayed on screen). Tab still shows it."""
+    import pytest
+    tk = pytest.importorskip("tkinter")
+    from rstools import widgets
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        label = tk.Label(root, text="x")
+        label.pack()
+        root.update()
+        tip = widgets.Tooltip(label, "help")
+        over = [False]
+        monkeypatch.setattr(tip, "_pointer_over", lambda: over[0])
+        tip._schedule()
+        tip._timed()
+        assert tip.tip is None
+        over[0] = True
+        tip._schedule()
+        tip._timed()
+        assert tip.tip is not None
+        tip.hide()
+        over[0] = False
+        tip._schedule(by_key=True)
+        tip._timed()
+        assert tip.tip is not None
+        tip.hide()
+        assert not widgets._WAITING_TIPS
+    finally:
+        root.destroy()
 
 
 def test_no_tip_over_an_open_drop_down_list():

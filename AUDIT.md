@@ -130,11 +130,27 @@ the first audit, checked out apart) and with the current code, and the outputs c
 | Station book: May 27 SNGX XML, Brighton | identical (see IMP-41) |
 
 Code read since the first audit: `associations/*`, `imported.py`, `console.py`, `isolate.py`, the batch Stop
-changes in `cwn_compare/batch.py`, the new CLI command, `vpt.headers`. No defects beyond those listed.
+changes in `cwn_compare/batch.py`, the new CLI command, `vpt.headers`, `live/adapters.associations` (duplicate item keys are numbered by `live/model.py`), the station book's empty-sheet notes, `attune_xml` diagram stops, the new track map modules (`join`, `trim`, `copies`, `fixes`, `mapnames`, `raster`, `direction`, `otherops`, `offmap`, `operators`: settings lists through `csvfile`, user files through `settings_dir` and `write_json`, no file reads of their own) and the Windows calls in `theme.py` (typed prototypes, every failure caught). The track map's behaviour was checked on the real books by `trackmap_check.py` (no change) rather than read line by line. Stats Pack could not be run on real data (no TRENT print in the test files); its changes since 3.42.39 are 18 lines and its synthetic tests pass. No defects beyond those listed.
 
 | ID | Area | Finding | Status |
 |---|---|---|---|
 | IMP-41 | station book | `stationbook` defaults to `--book-operator TLGN`. On a Southern (SNGX) XML it saves an empty book with a warning naming 214 SNGX trains left out. It could fall back to the operator whose diagrams work the station's trains when the default finds none, or default to *All GTR*. Changes behaviour: owner's choice. Size S | for owner |
+
+### Phase 4: the window
+
+The exe built by `build_windows.bat` (every smoke test and the SBOM check passed) was run on the owner's PC and
+driven by hand: the Section 4 check on the May 27 SNGX XML (1.2 s, a clear summary), the user guide (F1, Esc),
+Settings, the Light, Dark and High contrast themes, Extra large text (every tab still fits), the Stats Pack and Live
+View tabs, and the track map window with the Sussex book, the XML and its VPT (found beside the XML), drawing the
+trains standing at Brighton at 08:00. In High contrast, disabled controls are green, as Windows draws them, and the
+track map stays white like the printed diagrams.
+
+| ID | Area | Finding | Status |
+|---|---|---|---|
+| LOW-156 | `build_windows.bat` | A second local build stopped at the smoke tests: the PDF writer (rightly) never overwrites `smoke\p1.pdf` left by the first. The release build starts clean, so only local builds hit it. The smoke folder is now emptied first | fixed |
+| LOW-157 | Settings, user guide, error log, licences, berthing locations, updates | Each opened at the top-left corner of the main display, not over the app (on two displays, often on the other one). `theme.place_over` now opens each centred over the main window, kept on its display; the track map window sizes itself to the main window's display | fixed |
+| LOW-158 | tooltips | A window opened over a button hides the mouse leaving it, so when the window closed with the mouse elsewhere the button's tip appeared and stayed (seen on *Track map view...* after closing the track map). A tip shown for the mouse now checks the mouse is on its widget | fixed |
+| IMP-42 | user guide | F1 opens the tab's chapter (*Timing Tools*); the guide also has a section for each task (*Section 4 check*). F1 could open the chosen task's section. Needs a task-to-section table kept with the guide. Size S | for owner |
 
 ## Ideas (parked improvements)
 

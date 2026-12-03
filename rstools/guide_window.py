@@ -7,6 +7,7 @@ from tkinter import ttk
 from typing import Dict, Optional, Tuple
 
 from rstools.branding import APP_NAME
+from rstools.theme import place_over
 
 from . import guide
 
@@ -49,6 +50,7 @@ class GuideWindow(tk.Toplevel):
         self.bind("<Escape>", lambda _e: self.destroy())
         self.show_chapter(chapter)
         entry.focus_set()
+        place_over(self, master)
 
     def _fill(self):
         """The chapters and sections, only those that mention the word looked for (if any)."""

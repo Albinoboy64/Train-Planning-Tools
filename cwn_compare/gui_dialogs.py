@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from rstools import errorlog, updater
 from rstools.branding import APP_NAME
+from rstools.theme import place_over
 from rstools.update_dialog import UpdateDialog
 
 from . import __version__
@@ -183,6 +184,7 @@ class DialogsMixin(ShellMixin):
         win.rowconfigure(1, weight=1)
         win.bind("<Escape>", lambda _e: win.destroy())
         show()
+        place_over(win, self)
         self._error_log_win = win
 
     def _licences(self):
@@ -207,3 +209,4 @@ class DialogsMixin(ShellMixin):
         win.columnconfigure(0, weight=1)
         win.rowconfigure(0, weight=1)
         win.bind("<Escape>", lambda _e: win.destroy())
+        place_over(win, self)

@@ -21,6 +21,9 @@ python packaging/run_tests.py -q tests --cov --cov-report=term || goto :failed
 python packaging\make_version_file.py version_info.txt || goto :failed
 python packaging\make_notices.py build\notices\THIRD_PARTY_NOTICES.txt || goto :failed
 pyinstaller --noconfirm packaging\TrainPlanningTools.spec || goto :failed
+REM the smoke folder holds only what these tests make: start it empty, as the release build does (a second local
+REM build otherwise stopped, as the PDF writer never overwrites a file)
+if exist smoke rmdir /s /q smoke
 REM smoke test: the built exe compares two small CWNs (as the release build does)
 python -c "import sys, os; sys.path.insert(0, 'tests'); import test_compare as t; d = os.path.abspath('smoke'); os.makedirs(d, exist_ok=True); t.make(os.path.join(d, 'a.xlsx'), t.BTN_ORIG, t.VIC_ORIG); b, v = t._upd_rows(); t.make(os.path.join(d, 'b.xlsx'), b, v)" || goto :failed
 if exist smoke\smoke.xlsx del smoke\smoke.xlsx

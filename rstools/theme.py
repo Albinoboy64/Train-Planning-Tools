@@ -351,6 +351,38 @@ def place_window(x: int, y: int, w: int, h: int, need_w: int, need_h: int, area,
 Area = Tuple[int, int, int, int]
 
 
+def over(box: Area, size: Tuple[int, int], area: Area, frame: int = 40) -> Tuple[int, int]:
+    """Where a dialog of `size` goes over its main window `box` (x, y, width, height): centred across it, a third
+    of the way down, and kept inside the work area `area` (left, top, right, bottom); `frame` leaves room for the
+    title bar and border."""
+    x0, y0, bw, bh = box
+    w, h = size
+    left, top, right, bottom = area
+    x = x0 + (bw - w) // 2
+    y = y0 + max(0, (bh - h) // 3)
+    return max(left, min(x, right - w)), max(top, min(y, bottom - h - frame))
+
+
+def place_over(win, master, size: Optional[Tuple[int, int]] = None):
+    """Show a new dialog or window over the main window, on the display the main window is on (audit 2: Windows
+    put each one at the top-left of the main display, even with the app on another). `size` when the window was
+    given one (else the size its content asks for). Call it once the window is built: it is hidden while it is
+    measured, so it never shows at the corner first. A main window not shown (minimised or hidden) is left alone."""
+    try:
+        top = master.winfo_toplevel()
+        if not top.winfo_viewable():
+            return
+        win.withdraw()
+        win.update_idletasks()
+        w, h = size or (win.winfo_reqwidth(), win.winfo_reqheight())
+        box = (top.winfo_rootx(), top.winfo_rooty(), top.winfo_width(), top.winfo_height())
+        x, y = over(box, (w, h), screen_area(top))
+        win.geometry(f"+{x}+{y}")
+        win.deiconify()
+    except tk.TclError:
+        pass
+
+
 def pick_display(point: Tuple[int, int], displays: Sequence[Tuple[Area, int]]) -> Optional[Tuple[Area, int]]:
     """The (work area, dpi) of the display a point is on, else the nearest one (None if there are none). The
     centre of a window decides which display it is on, so a window sticking out over two displays is not

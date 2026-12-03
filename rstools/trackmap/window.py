@@ -106,7 +106,9 @@ def fit_size(want, area) -> str:
 
 def initial_geometry(win) -> str:
     from rstools.theme import px, screen_area
-    return fit_size((px(win, WINDOW_SIZE[0]), px(win, WINDOW_SIZE[1])), screen_area(win))
+    # the main window's display (the new window has no place of its own yet: Windows' main display)
+    main = getattr(win, "master", None) or win
+    return fit_size((px(win, WINDOW_SIZE[0]), px(win, WINDOW_SIZE[1])), screen_area(main))
 
 
 def _opts(app):

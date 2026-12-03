@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from rstools.branding import APP_NAME
 from rstools import icons, theme
-from rstools.theme import px
+from rstools.theme import place_over, px
 from rstools.widgets import ScrollPage, table_colours, table_look
 
 TITLE = f"{APP_NAME} - Settings"
@@ -82,6 +82,7 @@ class SettingsWindow(tk.Toplevel):
             help_text.attach(self)
         except Exception:
             pass
+        place_over(self, app, (px(self, 1000), px(self, 660)))
 
     # ------------------------------------------------------------------ pages
     def show(self, page: str = "General", **kw):

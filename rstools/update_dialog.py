@@ -55,6 +55,7 @@ class UpdateDialog(tk.Toplevel):
         self.bind("<Escape>", lambda _e: self.destroy())
         self._poll_id = self.after(100, self._poll)
         self.bind("<Destroy>", self._stop, add="+")
+        theme.place_over(self, app)
         if release:
             self._found(release)
         else:

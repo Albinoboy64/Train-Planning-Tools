@@ -157,6 +157,21 @@ class Tooltip:
         widget.bind("<FocusOut>", self.hide, add="+")
 
     _press_at = -1e9
+    _by_key = False
+
+    def _pointer_over(self) -> bool:
+        """The mouse is on the widget (or a part of it). A window opened over the widget hides the mouse leaving
+        it, so its Enter can come again when that window closes with the mouse elsewhere (audit 2: a tip then
+        stayed on screen until the mouse came back to its widget)."""
+        try:
+            under = self.widget.winfo_containing(*self.widget.winfo_pointerxy())
+        except (tk.TclError, KeyError):
+            return False
+        while under is not None:
+            if under is self.widget:
+                return True
+            under = under.master
+        return False
 
     def _pressed(self, _e=None):
         self._press_at = time.monotonic()
@@ -168,11 +183,12 @@ class Tooltip:
             return
         if time.monotonic() - self._press_at < 0.5:        # focus from a click: no tip
             return
-        self._schedule()
+        self._schedule(by_key=True)
 
-    def _schedule(self, _e=None):
+    def _schedule(self, _e=None, by_key: bool = False):
         self._cancel()
-        self._after = self.widget.after(self.delay, self.show)
+        self._by_key = by_key
+        self._after = self.widget.after(self.delay, self._timed)
         _WAITING_TIPS.add(self)
 
     def _cancel(self):
@@ -183,6 +199,13 @@ class Tooltip:
             except tk.TclError:
                 pass
             self._after = None
+
+    def _timed(self):
+        """The delay is over: shown if the mouse is still on the widget (or the keyboard brought it there)."""
+        self._after = None
+        _WAITING_TIPS.discard(self)
+        if self._by_key or self._pointer_over():
+            self.show()
 
     def show(self, _e=None):
         self._after = None

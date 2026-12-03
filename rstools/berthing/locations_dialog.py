@@ -9,7 +9,7 @@ from tkinter import messagebox, ttk
 from typing import Any, Callable, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
-from rstools.theme import px
+from rstools.theme import place_over, px
 
 from . import auto
 
@@ -76,6 +76,7 @@ class LocationsDialog(tk.Toplevel):
         ttk.Button(bar, text="Cancel", command=self.destroy).grid(row=0, column=3)
         self.bind("<Escape>", lambda _e: self.destroy())
         self._draw()
+        place_over(self, app)
         self.after_idle(self._grab)
 
     def _grab(self, tries: int = 40):

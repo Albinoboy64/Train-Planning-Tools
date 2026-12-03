@@ -406,7 +406,7 @@ def test_tooltips_show_for_the_keyboard_not_after_a_click(tk_root, monkeypatch):
     b.pack()
     tip = Tooltip(b, "help")
     planned = []
-    monkeypatch.setattr(tip, "_schedule", lambda _e=None: planned.append(1))
+    monkeypatch.setattr(tip, "_schedule", lambda _e=None, by_key=False: planned.append(1))
     tip._focused(types.SimpleNamespace(widget=b))
     assert planned == [1]                                      # reached with Tab
     tip._pressed()
