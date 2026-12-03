@@ -619,6 +619,7 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
         p.update(accent_for(own, p))            # following Windows: its accent colour too
     # the bar beside the chosen Settings page: the accent, but black on high contrast's cyan selection
     p["nav_mark"] = p["select_fg"] if name == "contrast" else p["accent"]
+    p.update(rail_colours(p))
     CURRENT.clear()
     CURRENT.update(p)
     hc = name == "contrast"
@@ -660,6 +661,19 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
               background=[("disabled", p["bg"]), ("hover", p["field_hover"])],
               arrowcolor=[("disabled", p["disabled"])])
     layouts = root.__dict__.setdefault("_layouts", set())
+    # the tools list down the left of the main window (a slim rail, as Windows 11 apps show their sections): each
+    # tool a toggle with its icon over its name, the one shown shaded with the accent bar beside it
+    style.configure("Rail.TRadiobutton", background=p["bg"], foreground=p["fg"], font="AppSmall", anchor="center",
+                    justify="center", borderwidth=0, relief="flat")
+    style.map("Rail.TRadiobutton", background=[("selected", p["rail_sel"]), ("active", p["rail_hover"])],
+              foreground=[("selected", p["rail_sel_fg"])])
+    style.configure("RailPill.TFrame", background=p["nav_mark"])
+    if "Rail.TRadiobutton" not in layouts:
+        style.layout("Rail.TRadiobutton", [("Rail.border", {"sticky": "nswe", "children": [
+            ("Radiobutton.padding", {"sticky": "nswe", "children": [
+                ("Radiobutton.focus", {"sticky": "nswe", "children": [
+                    ("Radiobutton.label", {"sticky": "nswe"})]})]})]})])
+        layouts.add("Rail.TRadiobutton")
     if "Suggest.TCombobox" not in layouts:
         # a box with suggestions as you type (or a recent-files list): no drop-down arrow
         def no_arrow(layout):
@@ -675,6 +689,11 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("TSeparator", background=p["border"] if hc else p["card_edge"])
     style.configure("TNotebook.Tab", background=p["panel"], foreground=p["muted"], padding=(14, 5),
                     bordercolor=p["border"])
+    # the main window's pages: the tools list down the left chooses them, so they have no tabs of their own
+    style.configure("Pages.TNotebook", tabmargins=0, borderwidth=0)
+    if "Pages.TNotebook.Tab" not in layouts:
+        style.layout("Pages.TNotebook.Tab", [])
+        layouts.add("Pages.TNotebook.Tab")
     style.map("TNotebook.Tab", background=[("selected", p["select"] if hc else p["bg"])],
               foreground=[("selected", p["select_fg"] if hc else p["fg"])], expand=[])
     # sliders (the track map's and the route pane's time): an accent grip on an edged trough, so it can be seen
@@ -791,6 +810,7 @@ def _sizes(root, style: ttk.Style, p: dict):
     k = getattr(root, "ui_scale", 1.0)
     style.configure("Treeview", rowheight=row_height(root))
     style.configure("Nav.Treeview", rowheight=row_height(root) + round(10 * k))
+    style.configure("Rail.TRadiobutton", padding=(round(10 * k), round(8 * k), round(10 * k), round(7 * k)))
     style.configure("TCheckbutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     style.configure("TRadiobutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     try:
@@ -1052,11 +1072,19 @@ def _control_sizes(k: float, hc: bool) -> Dict[str, Any]:
             "card_r": 0.0 if hc else 6 * k, "card_border": int(0.0 if hc else 6 * k) + int(edge) + 2}
 
 
+def rail_colours(p: dict) -> Dict[str, str]:
+    """The tools list down the left of the main window: a pointed-at tool, the one shown and its text."""
+    hc = p.get("name") == "contrast"
+    return {"rail_hover": _mix(p["bg"], p["hover"], 0.55), "rail_sel": p["select"] if hc else p["hover"],
+            "rail_sel_fg": (p.get("select_fg") or p["fg"]) if hc else p["fg"]}
+
+
 def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
     """Each drawn control image: name -> rounded_image arguments."""
     s, r, e = z["side"], z["r"], z["edge"]
     hc = p["name"] == "contrast"
     c, ce = p["control"], p["control_edge"]
+    rail = rail_colours(p)
     out: Dict[str, Tuple] = {
         "btn": (s, s, r, c, ce, e),
         "btn_hover": (s, s, r, p["control_hover"], ce, e),
@@ -1077,6 +1105,9 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
         "tab_hover": (s, s, r, p["control_hover"], p["control_hover"], e, "", 0.0, 0.0, 0.0, True),
         "tab_sel": (s, s, r, p["select"] if hc else p["bg"], p["border"] if hc else p["bg"], e,
                     p["accent"], z["focus_line"] + 1, 0.0, 0.0, True),
+        "rail": (s, s, r, p["bg"]),
+        "rail_hover": (s, s, r, rail["rail_hover"], p["border"] if hc else "", e if hc else 0.0),
+        "rail_sel": (s, s, r, rail["rail_sel"]),
     }
     bar, grip = z["bar"], z["grip"]
     for way in ("v", "h"):
@@ -1105,10 +1136,10 @@ _PARTS = {"button": "Button.border", "run": "Run.border", "field": "Entry.field"
           "tab": "Notebook.tab", "vthumb": "Vertical.Scrollbar.thumb", "hthumb": "Horizontal.Scrollbar.thumb",
           "track": "Horizontal.Scale.trough", "grip": "Horizontal.Scale.slider",
           "ptrough": "Horizontal.Progressbar.trough", "pbar": "Horizontal.Progressbar.pbar",
-          "card": "Labelframe.border"}
+          "card": "Labelframe.border", "rail": "Rail.border"}
 # (layout to change, the drawn element's kind): it replaces clam's part of that name (or a drawn one of another size)
 _CONTROL_SWAPS = (("TButton", "button"), ("TEntry", "field"), ("TCombobox", "combo"), ("Suggest.TCombobox", "combo"),
-                  ("TNotebook.Tab", "tab"), ("TLabelframe", "card"))
+                  ("TNotebook.Tab", "tab"), ("TLabelframe", "card"), ("Rail.TRadiobutton", "rail"))
 
 
 def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dict[str, Any]) -> Dict[str, str]:
@@ -1157,6 +1188,8 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
     make("ptrough", i["ptrough"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
     make("pbar", i["pbar"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
     make("card", i["card"], border=z["card_border"], padding=int(z["edge"]), sticky="nsew")
+    make("rail", i["rail"], ("selected", i["rail_sel"]), ("active", i["rail_hover"]), border=b, padding=0,
+         sticky="nsew")
     return names
 
 
@@ -1313,7 +1346,8 @@ def _recolour(widget, p: dict):
 # --------------------------------------------------------------------------- #
 # keyboard focus cues, as Windows draws them
 # --------------------------------------------------------------------------- #
-_FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton", "Run.TButton", "Accent.TButton")
+_FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton", "Run.TButton", "Accent.TButton",
+                  "Rail.TRadiobutton")
 
 
 def _strip_focus(layout):

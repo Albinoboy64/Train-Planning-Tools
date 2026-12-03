@@ -293,6 +293,25 @@ def test_live_view_empty_panes_say_what_to_do(app):
     assert live.empty.winfo_manager() == "place" and live.head.cget("text") == ""
 
 
+def test_the_tools_list_down_the_left_shows_each_page(app):
+    """The tools are chosen from a list down the left (the notebook's own tabs are hidden); the list follows the
+    page shown however it was chosen, and the chosen tool has the accent bar beside it."""
+    from tkinter import ttk
+    assert [name for name, _o in ttk.Style(app).layout("Pages.TNotebook.Tab")] in ([], ["null"])   # no tab
+    assert [item.cget("text") for item in app.rail_items] == ["Stock Tools", "Stats Pack", "Timing Tools",
+                                                             "Live View"]
+    app.rail_items[2].invoke()                          # a click
+    app.update_idletasks()
+    assert app.notebook.index("current") == 2
+    assert str(app._rail_pill.place_info().get("in")) == str(app.rail_items[2])
+    app.notebook.select(3)                              # any other way (Ctrl+Tab, the last session's tool)
+    app.update()
+    assert app._page_var.get() == 3 and str(app._rail_pill.place_info().get("in")) == str(app.rail_items[3])
+    app.show_page(0)
+    assert app.notebook.index("current") == 0 and app.rail_items[0].instate(["selected"])
+    assert app._needed_size()[0] > app.rail.winfo_reqwidth() + app.outer.winfo_reqwidth()   # room for the list
+
+
 def test_a_sideways_scrollbar_shows_only_when_needed(tk_root):
     """A sideways scrollbar under a table is hidden while every column fits and shown when one does not."""
     from tkinter import ttk

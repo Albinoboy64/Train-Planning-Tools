@@ -17,6 +17,9 @@ class AppBase(tk.Tk):
     def _make_tab(self, name: str) -> Any:
         raise NotImplementedError
 
+    def show_page(self, index: int) -> None:
+        raise NotImplementedError
+
     def _built(self, name: str) -> Any:
         made = self.__dict__.get("_made") or {}
         return made[name] if name in made else self._make_tab(name)
@@ -101,6 +104,7 @@ class AppBase(tk.Tk):
     dpi_scale: Any
     _error_log_win: Any
     full_path_var: Any
+    rail: Any
     keep_imported_var: Any
     _head: Any
     _icons: Any

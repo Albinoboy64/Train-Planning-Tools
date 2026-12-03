@@ -79,7 +79,7 @@ class ShellMixin(AppBase):
     def _needed_size(self):
         """The window size that shows a whole tab without scrolling (after the layout is up to date)."""
         bodies = [self.outer] + [t for n, t in self._made.items() if n != "live"]     # those built so far
-        width = max(b.winfo_reqwidth() for b in bodies) + 40
+        width = max(b.winfo_reqwidth() for b in bodies) + 40 + self.rail.winfo_reqwidth()     # the tools list too
         chrome = self.winfo_reqheight() - self.notebook.winfo_reqheight() + 40     # header, tabs, status bar
         height = max(b.winfo_reqheight() for b in bodies) + chrome
         return width, height
@@ -356,7 +356,7 @@ class ShellMixin(AppBase):
         bar.pack(fill="x", before=self._head)
 
     def _next_tab(self, step: int):
-        self.notebook.select((self.notebook.index("current") + step) % len(self.notebook.tabs()))
+        self.show_page((self.notebook.index("current") + step) % len(self.notebook.tabs()))
         return "break"
 
     def notify_done(self, title: str, message: str, ok: bool = True):
