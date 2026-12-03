@@ -738,3 +738,47 @@ class Placeholder:
                 self.label.place(x=4, rely=0.5, anchor="w", relwidth="", width="")
         except tk.TclError:
             pass
+
+
+def ask_text(parent, title: str, prompt: str, initial: str = "", width: int = 44) -> Optional[str]:
+    """A themed one-line text question (Tk's own `simpledialog` is a white box with grey buttons in the dark theme:
+    UI audit UI-10). The text typed, or None when cancelled. Modal over `parent`, which it opens over."""
+    from rstools import theme
+    top = parent.winfo_toplevel()
+    p = getattr(top, "palette", None) or getattr(parent._root(), "palette", None) or theme.PALETTES["light"]
+    win = tk.Toplevel(parent, background=p["bg"])
+    win.withdraw()
+    win.title(title)
+    win.transient(top)
+    win.resizable(False, False)
+    body = ttk.Frame(win, padding=14)
+    body.pack(fill="both", expand=True)
+    body.columnconfigure(0, weight=1)
+    ttk.Label(body, text=prompt, wraplength=theme.px(body, 420), justify="left").grid(row=0, column=0, sticky="w")
+    var = tk.StringVar(value=initial)
+    entry = ttk.Entry(body, textvariable=var, width=width)
+    entry.grid(row=1, column=0, sticky="ew", pady=(6, 12))
+    answer: List[Optional[str]] = [None]
+
+    def done(ok: bool):
+        answer[0] = var.get() if ok else None
+        win.destroy()
+    buttons = ttk.Frame(body)
+    buttons.grid(row=2, column=0, sticky="e")
+    ttk.Button(buttons, text="OK", style="Accent.TButton", command=lambda: done(True)).grid(row=0, column=0)
+    ttk.Button(buttons, text="Cancel", command=lambda: done(False)).grid(row=0, column=1, padx=(6, 0))
+    win.bind("<Return>", lambda _e: done(True))
+    win.bind("<KP_Enter>", lambda _e: done(True))
+    win.bind("<Escape>", lambda _e: done(False))
+    win.protocol("WM_DELETE_WINDOW", lambda: done(False))
+    theme.place_over(win, parent)
+    win.deiconify()
+    entry.focus_set()
+    entry.select_range(0, "end")
+    entry.icursor("end")
+    try:
+        win.grab_set()
+    except tk.TclError:                       # another window holds the grab: still usable, just not modal
+        pass
+    win.wait_window()
+    return answer[0]

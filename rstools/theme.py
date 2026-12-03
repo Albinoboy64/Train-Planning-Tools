@@ -614,6 +614,7 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     name = resolve(mode)
     p = dict(PALETTES[name], name=name)
     p.setdefault("select_fg", p["fg"])
+    p["link"] = p["accent"]                     # links keep the theme's own blue: a red accent reads as an error (B9)
     if mode == "system" and name != "contrast" and (own := windows_accent()):
         p.update(accent_for(own, p))            # following Windows: its accent colour too
     # the bar beside the chosen Settings page: the accent, but black on high contrast's cyan selection
@@ -709,7 +710,7 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
                     foreground=p["select_fg"] if hc else p["fg"], padding=(8, 3))
     style.configure("Head.TLabel", font="AppHead")
     style.configure("Title.TLabel", font="AppTitle")
-    style.configure("Link.TLabel", foreground=p["accent"], font="AppLink")
+    style.configure("Link.TLabel", foreground=p.get("link", p["accent"]), font="AppLink")
     style.configure("Small.TLabel", foreground=p["muted"], font="AppSmall")
     style.configure("Caption.TLabel", foreground=p["muted"], font="AppSmall")
     style.map("Caption.TLabel", foreground=[("focus", p["accent"])])      # a caption reached with Tab
@@ -1463,7 +1464,8 @@ def _caption(widget, caption: str):
         if "text" in kw:
             hover.text = str(kw.pop("text") or "")
             kw["text"] = caption if hover.text else ""
-            kw["image"] = icons.image(widget, "info", "accent", 0.9) if hover.text else ""
+            # grey, as the caption: in the accent (red for some Windows accents) it read as a warning (B8)
+            kw["image"] = icons.image(widget, "info", "muted", 0.9) if hover.text else ""
         return real(cnf, **kw) if (cnf is not None or kw) else real()
     full = str(widget.cget("text"))
     widget.configure = widget.config = configure        # this label only

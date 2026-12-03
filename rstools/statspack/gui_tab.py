@@ -31,9 +31,10 @@ from .seats import shown
 TITLE = f"{APP_NAME} - Stats Pack"
 # the name each task's output gets when the name box is left blank, before its files are chosen (UI-4: every task
 # showed the stats pack's)
-NAME_EXAMPLES = {"create": "e.g. Stats pack for DEC26", "mileage": "e.g. DEC26 Mileage January 2027",
-                 "plans": "e.g. DEC26 vs MAY27", "packs": "from the two packs' names",
-                 "units": "e.g. Unit report for DEC26", "seats": "e.g. Capacity 1A DEC26"}
+# the name each task's output gets, with [the parts the files fill in] (one style on every tab: B5)
+NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable] Mileage [period]",
+                 "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
+                 "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
 EXT = {"xml": ".xml", "trent": ".docx", "pack": ".xlsx"}
 FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],

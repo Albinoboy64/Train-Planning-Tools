@@ -71,10 +71,10 @@ class NotesPanel(ttk.Frame):
         self.state_lbl.grid(row=6, column=0, columnspan=3, sticky="w", pady=(6, 0))
         bf = ttk.Frame(self)
         bf.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(8, 0))
-        for i, (text, cmd) in enumerate((("Save", self._save), ("Remove notes", self._remove),
-                                         ("Back to built-in", self._reset),
-                                         ("Copy from previous timetable", self._copy))):
-            ttk.Button(bf, text=text, command=cmd, style="Accent.TButton" if i == 0 else "TButton").grid(
+        for i, (text, cmd) in enumerate((("Copy from previous timetable", self._copy),
+                                         ("Remove notes", self._remove), ("Back to built-in", self._reset),
+                                         ("Save", self._save))):     # Save last, as on the other pages (B4)
+            ttk.Button(bf, text=text, command=cmd, style="Accent.TButton" if text == "Save" else "TButton").grid(
                 row=0, column=i, padx=(0, 6))                  # Save: the main button
         self._operator()
 

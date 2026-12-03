@@ -12,8 +12,8 @@ TIPS = {
     # ---------------------------------------------------------------- shared
     "Clear remembered inputs...": "Empty every box the app filled in from earlier runs, on every tab: files, "
         "recent-file lists, output folders and names, stations, platforms, berthing locations left out or added, "
-        "service groups, corridors and dates. Colours, options, operator choices, saved settings (Load/Save) and "
-        "everything in Settings are kept.",
+        "service groups, corridors and dates. Colours, options, operator choices, saved settings (Saved settings "
+        "menu) and everything in Settings are kept.",
     "Add...": "Add files to this box. Files already in it are kept, so files from different folders can be used "
               "together.",
     "Leave out trains only in the first file (the original or reference)": "Leave out trains (or rows) found "
@@ -78,7 +78,8 @@ TIPS = {
     "Output type:": "Full CWN with changes highlighted and noted: the whole updated CWN with changes "
                     "highlighted, previous values struck through and notes added. New or changed items "
                     "highlighted only: without the previous values. ACWN: only the amended trains.",
-    "Colour for new amendments:": "Colour for this round's changes - choose one not used by earlier rounds.",
+    "Highlight colour:": "The colour the changes are filled with. For a new round, choose one not used by "
+                         "earlier rounds.",
     "Create change report as": "Also write a change report listing every change by type, location and train.",
     "Days to check:": "Untick days to check and output only the trains running on the ticked days. Days the "
                       "chosen CWNs do not cover are greyed out.",
@@ -127,12 +128,10 @@ TIPS = {
                      "and next five timetables.",
     "Make from XML...": "Find every place the chart's units berth overnight in an Attune XML (not depots), with a "
                         "berth for each platform or road used; check the rows, add capacities, then Save.",
-    "Back to default": "Forget your saved locations: SNGX goes back to the app's built-in list, TLGN to taking its "
-                       "locations from each XML.",
     "Open berth list in Excel": "The list that links each SNGX berth to its TIPLOC and platform or road codes, for "
                                 "big changes.",
     "Open in Excel": "Open this list in Excel for big changes; the rows are read again when you come back.",
-    "Back to built-in": "Put back the app's built-in rows (press Save to keep them).",
+    "Back to built-in": "Put back the app's built-in rows or values (press Save to keep them).",
     "Berthing locations...": "Settings > Berthing locations: the sheets and berths each chart starts from (SNGX, "
                              "or TLGN's set made from an XML), their capacities, TIPLOCs and platform codes.",
     "Create a stats pack": "Build the rolling stock stats pack for the chosen days from an Attune XML and its "

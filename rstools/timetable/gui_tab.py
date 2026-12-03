@@ -136,8 +136,8 @@ class TimetableTab(ttk.Frame):
             clear.grid(row=r, column=3, padx=(4, 0), pady=pad)
             self.clear_btns[key] = clear
             self.vars[key].trace_add("write", lambda *_a: self._update_name_hint())
-        ttk.Button(mf, text="Swap the two files", command=self._swap).grid(row=3, column=1, sticky="w", padx=4,
-                                                                           pady=(2, 0))   # (as Stock Tools)
+        self.swap_btn = ttk.Button(mf, text="Swap the two files", command=self._swap)     # (as Stock Tools)
+        self.swap_btn.grid(row=3, column=1, sticky="w", padx=4, pady=(2, 0))
         self.pax_var = tk.BooleanVar(value=False)
         self.pax_cb = ttk.Checkbutton(mf, text="Passenger times only (leave out passing and working-only times)",
                                       variable=self.pax_var)
@@ -460,6 +460,8 @@ class TimetableTab(ttk.Frame):
             if current and not all(p.lower().endswith(EXTS[cmp][side]) for p in split_paths(current)):
                 self.vars[key].set("")
         (self.pax_cb.grid if cmp == "prints" else self.pax_cb.grid_remove)()
+        if mode not in SPECIAL and cmp in ("print_tt", "list_tt"):   # different kinds of file: no swapping (B3)
+            self.swap_btn.grid_remove()
         (self.hl_cb.grid if cmp in ("s4docs", "tprs") else self.hl_cb.grid_remove)()
         self.run_btn.configure(text="Check Section 4" if util else "Check associations" if mode == ASSOC
                                else MODE_TEXT[cmp][1])
@@ -494,7 +496,7 @@ class TimetableTab(ttk.Frame):
             hint = "[reference] vs [timetable] Consolidated TT Comparison"
         else:
             name = default_name(mode, split_paths(self.vars["a"].get()), split_paths(self.vars["b"].get()))
-            hint = name or "today's date and 'original vs updated'"
+            hint = name or "[today's date] [first file] vs [second file]"
         self.name_hint.configure(text=hint)
 
     def _browse(self, key):

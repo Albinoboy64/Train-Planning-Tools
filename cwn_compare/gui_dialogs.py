@@ -25,7 +25,7 @@ class DialogsMixin(ShellMixin):
                 ("F3, Shift+F3", "Live View: next or previous difference"),
                 ("Ctrl+Shift+P", "Live View in its own window, and back"), ("F11", "Live View window: full screen"),
                 ("Ctrl++, Ctrl+-, Ctrl+0", "larger, smaller or normal text"),
-                ("Ctrl+,", "Settings"), ("Alt+S, Alt+L, Alt+H", "the Settings, Load/Save and Help menus"),
+                ("Ctrl+,", "Settings"), ("Alt+S, Alt+A, Alt+H", "the Settings, Saved settings and Help menus"),
                 ("F1", "user guide"))
         messagebox.showinfo(f"{APP_NAME} - Shortcuts and drag and drop",
                             "\n".join(f"{k}:  {what}" for k, what in keys)
@@ -122,9 +122,31 @@ class DialogsMixin(ShellMixin):
         return ""
 
     def _about(self):
-        messagebox.showinfo(f"About {APP_NAME}",
-                            f"{APP_NAME} v{__version__}\n\nStock Tools, Stats Pack, Timing Tools and Live View for GTR "
-                            f"Train Planning.\n\nhttps://github.com/{updater.REPO}", parent=self)
+        """The version, what the app is, and its project page as a link (B10)."""
+        import webbrowser
+        win = tk.Toplevel(self, background=self.palette["bg"])
+        win.withdraw()
+        win.title(f"About {APP_NAME}")
+        win.transient(self)
+        win.resizable(False, False)
+        body = ttk.Frame(win, padding=16)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text=f"{APP_NAME} v{__version__}", style="Head.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(body, text="Stock Tools, Stats Pack, Timing Tools and Live View for GTR Train Planning.").grid(
+            row=1, column=0, sticky="w", pady=(6, 10))
+        url = f"https://github.com/{updater.REPO}"
+        link = ttk.Label(body, text=url, style="Link.TLabel", cursor="hand2", takefocus=True)
+        link.grid(row=2, column=0, sticky="w")
+        for seq in ("<Button-1>", "<space>"):
+            link.bind(seq, lambda _e: webbrowser.open(url))
+        ok = ttk.Button(body, text="OK", style="Accent.TButton", command=win.destroy)
+        ok.grid(row=3, column=0, sticky="e", pady=(14, 0))
+        win.bind("<Escape>", lambda _e: win.destroy())
+        win.bind("<Return>", lambda _e: win.destroy())
+        place_over(win, self)
+        win.deiconify()
+        ok.focus_set()
+        self.about_win = win
 
     def _open_error_log(self):
         """The log of unexpected errors, to send with a support request: previewed with file paths, user and
@@ -211,15 +233,18 @@ class DialogsMixin(ShellMixin):
         win = tk.Toplevel(self, background=self.palette["bg"])     # no light strips in dark mode
         win.title(f"{APP_NAME} - Third-party software and licences")
         win.transient(self)
-        box = tk.Text(win, wrap="word", width=100, height=34, relief="flat", padx=10, pady=8,
+        # the notices are laid out line by line already: wrapped again by the box they broke raggedly (UI-9)
+        box = tk.Text(win, wrap="none", width=112, height=34, relief="flat", padx=10, pady=8,
                       background=self.palette["field"], foreground=self.palette["fg"])
         sb = ttk.Scrollbar(win, orient="vertical", command=box.yview)
-        box.configure(yscrollcommand=sb.set)
+        hsb = ttk.Scrollbar(win, orient="horizontal", command=box.xview)
+        box.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
         box.insert("1.0", text)
         box.configure(state="disabled")
         box.grid(row=0, column=0, sticky="nsew")
         sb.grid(row=0, column=1, sticky="ns")
-        ttk.Button(win, text="Close", command=win.destroy).grid(row=1, column=0, columnspan=2, pady=6)
+        hsb.grid(row=1, column=0, sticky="ew")
+        ttk.Button(win, text="Close", command=win.destroy).grid(row=2, column=0, columnspan=2, pady=6)
         win.columnconfigure(0, weight=1)
         win.rowconfigure(0, weight=1)
         win.bind("<Escape>", lambda _e: win.destroy())

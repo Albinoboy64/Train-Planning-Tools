@@ -1,10 +1,10 @@
-"""Load/Save: settings saved by name for each tab, and clearing remembered inputs (a mixin of `gui.App`)."""
+"""Saved settings: settings saved by name for each tab, and clearing remembered inputs (a mixin of `gui.App`)."""
 from __future__ import annotations
 
 import os
 import tkinter as tk
 import traceback
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox
 
 from rstools import errorlog, theme, widgets
 from rstools.branding import APP_NAME
@@ -32,10 +32,12 @@ class SavedMixin(DialogsMixin):
         idx = self.notebook.index("current")
         m.add_command(label=f"Save {TAB_NAMES[idx]} settings as...", command=self._save_settings_as)
         here = self._saved(idx)                  # this tab's settings in the menu itself, the other tabs' below
-        if here:
-            m.add_separator()
-            for key, name in here:
-                m.add_cascade(label=name, menu=self._saved_item_menu(m, key))
+        m.add_separator()                        # under the tab's own name, so it is clear whose they are (B14)
+        m.add_command(label=f"{TAB_NAMES[idx]} (this tab)", state="disabled")
+        for key, name in here:
+            m.add_cascade(label=name, menu=self._saved_item_menu(m, key))
+        if not here:
+            m.add_command(label="No saved settings", state="disabled")
         m.add_separator()
         for tab, tab_name in enumerate(TAB_NAMES):
             if tab == idx:
@@ -45,8 +47,8 @@ class SavedMixin(DialogsMixin):
             for key, name in items:
                 sub.add_cascade(label=name, menu=self._saved_item_menu(sub, key))
             if not items:
-                sub.add_command(label="(none saved yet)", state="disabled")
-            m.add_cascade(label=f"{tab_name} ({len(items)})", menu=sub)
+                sub.add_command(label="No saved settings", state="disabled")
+            m.add_cascade(label=tab_name if items else f"{tab_name} (none saved)", menu=sub)
         theme.apply_menu(m, self.palette)
 
     def _saved_item_menu(self, parent, key) -> tk.Menu:
@@ -60,7 +62,7 @@ class SavedMixin(DialogsMixin):
         return one
 
     def _ask_name(self, title: str, prompt: str, initial: str = "") -> str:
-        name = simpledialog.askstring(title, prompt, initialvalue=initial, parent=self)
+        name = widgets.ask_text(self, title, prompt, initial)          # themed (UI-10)
         return " ".join((name or "").split())[:60]
 
     def _save_settings_as(self, replace: str = ""):
@@ -122,7 +124,7 @@ class SavedMixin(DialogsMixin):
             tab.set_state(state)
         except Exception as exc:                     # a damaged entry must not break the app
             messagebox.showerror(APP_NAME, f"The saved settings '{name}' could not be loaded ({exc}).\n\n"
-                                           "Save the settings again, or delete them from Load/Save.", parent=self)
+                                           "Save the settings again, or delete them from Saved settings.", parent=self)
             return
         missing = [p for p in tab.files_in_state(state) if not os.path.exists(p)]
         if missing:

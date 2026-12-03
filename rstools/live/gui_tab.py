@@ -21,6 +21,7 @@ from rstools.naming import file_label, plural
 
 from .tab_review import ReviewMixin
 from . import watch
+from .listing import detail_width
 from .model import DIFF_STATES, view
 from .specs import *  # noqa: F401,F403  (the public names of specs are kept here too)
 from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, PASSENGER_MODES, POLL_MS, PREFERRED, READY, STATS_MODES,
@@ -417,13 +418,14 @@ class LiveTab(ReviewMixin):
                                        + (f" {len(self.confirmed)} confirmed earlier (restored)." if self.confirmed
                                           else ""))
         cols = list(res.columns)
-        widths = [len(c) for c in cols]                 # columns sized to what they hold
+        seen: List[List[int]] = [[] for _c in cols]     # columns sized to what they hold
         step = max(1, len(res.items) // 400)           # a spread of up to ~400 items is enough to size by
         for it in res.items[::step]:
             for row in it.rows:
                 cap = 24 if row.state == "muted" else 200      # long train details (operator name...) may be
                 for i, cell in enumerate(row.cells[:len(cols)]):   # cut short rather than widen every column
-                    widths[i] = max(widths[i], min(cap, len(str(cell))))
+                    seen[i].append(min(cap, len(str(cell))))
+        widths = [detail_width(c, s, last=i == len(cols) - 1) for i, (c, s) in enumerate(zip(cols, seen))]
         names = [f"c{i}" for i in range(len(cols))]
         # the change mark (~ + - ?) is the last value but shown first, so colour is not the only cue (IMP-15)
         self.detail.configure(columns=names + ["mark"], displaycolumns=["mark"] + names)
@@ -498,7 +500,7 @@ class LiveTab(ReviewMixin):
         self._result_files = {}
         self._ticks_for, self._save_loaded = ("", {}), False
         if hasattr(self, "days_note"):
-            self.days_note.configure(text="(available after Compare)")
+            self.days_note.configure(text="Days can be picked after Compare.")
         if hasattr(self, "progress_lbl"):
             self.progress_lbl.configure(text="")
         self._days_known = set()

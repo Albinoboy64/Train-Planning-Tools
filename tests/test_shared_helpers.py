@@ -48,7 +48,7 @@ def test_the_window_hint_shows_an_ltp_and_stp_charts_name(app):
     app._mode_changed()
     app.berth_vars["berth_make"][0].set("ltp.xml ; stp.xml")
     app._update_name_hint()
-    assert app.name_hint.label.cget("text") == "Berthing Chart <timetable> STP"
+    assert app.name_hint.label.cget("text") == "Berthing Chart [timetable] STP"
 
 
 def test_one_colour_name_and_one_path_splitter():

@@ -343,7 +343,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Berthing locations (Settings > Berthing locations, or Berthing locations... on the main screen) '
              'are the sheets and berths each chart starts from, shown as rows of Sheet / Berth / Capacity / '
              "TIPLOC / Codes. SNGX starts from the app's built-in layout; change rows and Save to keep your "
-             'own (Back to default returns to the built-in one). TLGN has no built-in set: press Make from '
+             'own (Back to built-in returns to the built-in one). TLGN has no built-in set: press Make from '
              'XML..., choose a TLGN Attune XML, and every place TLGN units berth overnight (not depots) is '
              'listed with a berth for each platform or road used, the locations of one station or siding '
              "together on one sheet (a Location each, as on SNGX's charts); add capacities, rename or remove "
@@ -1005,10 +1005,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [
-            ("• Load/Save menu (Alt+L): Save ... settings as... stores the current tab's files and options "
+            ("• Saved settings menu (Alt+A): Save ... settings as... stores the current tab's files and options "
              'under a name, e.g. DEC26 Brighton CWN or AM peak seats. Each tab keeps its own list, with as '
              'many saved settings as you like. The settings saved for the tab you are on are listed straight '
-             'under it (click one to load it). Every tab also has a sub-menu listing its saved settings, where'
+             'under its name (click one to load it). Every tab also has a sub-menu listing its saved settings, where'
              ' each one can be loaded, loaded and run, replaced with the current settings, renamed or deleted '
              '(the files themselves are never touched). If a file has been moved or deleted, the settings are '
              'loaded but not run, and the missing files are listed. Settings saved by earlier versions are '
@@ -1042,7 +1042,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is refused with a message saying so. XML with a document type declaration (<!DOCTYPE / <!ENTITY,'
              ' never in Attune or Office files), in an Attune XML or in any part of an Excel or Word file, is '
              'refused too, so it cannot expand or pull in other files. If a genuine file is ever refused, '
-             'raise its limit in Settings > File limits (sizes in MB); Back to default undoes it. The limits '
+             'raise its limit in Settings > File limits (sizes in MB); Back to built-in undoes it. The limits '
              'are kept in limits.json in the data folder, which can also be edited by hand, e.g. '
              '{"XML_MAX_BYTES": 8589934592}: the names are XML_MAX_BYTES, XML_PART_MAX_BYTES, VPT_MAX_BYTES, '
              'CIF_MAX_BYTES, PDF_MAX_BYTES, PDF_MAX_PAGES, TRACKMAP_MAX_BYTES (a track map kept from a diagram'

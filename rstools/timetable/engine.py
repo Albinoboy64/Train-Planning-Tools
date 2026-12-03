@@ -20,7 +20,7 @@ from multiprocessing import get_context
 from typing import Any, Callable, List, Optional, Sequence
 
 from rstools.docexport import ext_for
-from rstools.naming import clip, compare_name
+from rstools.naming import clip, compare_name, plural
 
 MODES = ("timetables", "print_tt", "list_tt", "prints", "lists", "s4docs", "tprs")
 PARALLEL_BYTES = 4 * 1024 * 1024        # below this, starting helper processes costs more than it saves
@@ -359,7 +359,8 @@ def _cmp_docs(mode, first, second, p, lg):
                 doc.deleted += r.deleted
                 doc.files.append(path)
                 doc.warnings += r.warnings
-                lg(f"{os.path.basename(path)}: {len(r.tables)} table(s), {len(r.paragraphs)} paragraph(s)")
+                lg(f"{os.path.basename(path)}: {plural(len(r.tables), 'table')}, "
+                   f"{plural(len(r.paragraphs), 'paragraph')}")
             sides.append(doc)
     if s4 and (not sides[0].possessions or not sides[1].possessions):
         raise TimetableRunError("No Section 4 possessions were found on one side. Use Network Rail's Engineering "
@@ -411,7 +412,7 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
     if prints:
         atrains = [t for r in results[:-1] for t in r]
         for path, r in zip(base_paths, results[:-1]):
-            lg(f"{os.path.basename(path)}: {len(r)} train(s), {sum(t.public for t in r)} with public times")
+            lg(f"{os.path.basename(path)}: {plural(len(r), 'train')}, {sum(t.public for t in r)} with public times")
         learn_tiplocs(atrains)
         trains, notes = trains_from_prints(atrains, working)
         from .attune_print import skipped_note

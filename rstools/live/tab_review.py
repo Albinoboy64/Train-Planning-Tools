@@ -217,7 +217,7 @@ class ReviewMixin(MapMixin):
         self.detail.delete(*self.detail.get_children())
         if it is None:
             return
-        self.head.configure(text=f"{it.label} - {it.status} ({it.group})")
+        self.head.configure(text=f"{it.label} ({it.group}): {it.status}")
         self._rows, self._details_iid = {}, ""
         only = self.changed_only.get()
         shown = [r for r in it.rows if not only or r.state not in (SAME, "muted")]
@@ -236,7 +236,9 @@ class ReviewMixin(MapMixin):
             self.detail.insert("", "end", values=marked(["(every row is the same on both sides)"], width, SAME),
                                tags=("muted",))
         restripe(self.detail)
-        self._item_notes = it.notes or ([it.status] if it.state != SAME else ["No differences."])
+        # the status is in the list and the heading already: the notes box keeps only what they don't say (C5)
+        notes = [n for n in (it.notes or []) if n.strip() != it.status.strip()]
+        self._item_notes = notes or (["No differences."] if it.state == SAME else [])
         self._set_notes(self._item_notes)
         if self.route_var.get():
             self.route_pane.show_item(it)

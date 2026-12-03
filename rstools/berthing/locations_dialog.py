@@ -70,7 +70,11 @@ class LocationsDialog(tk.Toplevel):
         ttk.Button(tools, text="Add", command=self._add).grid(row=1, column=2, sticky="w", pady=(6, 0))
         bar = ttk.Frame(self, padding=(12, 10, 12, 10))
         bar.grid(row=3, column=0, columnspan=2, sticky="ew")
-        ttk.Button(bar, text="Back to default", command=self._reset).grid(row=0, column=0)
+        reset = ttk.Button(bar, text="Back to built-in", command=self._reset)
+        reset.grid(row=0, column=0)
+        reset._has_tip = True                                           # type: ignore[attr-defined]
+        from rstools.widgets import Tooltip
+        Tooltip(reset, "Tick the usual locations again and take off any you added.")
         bar.columnconfigure(1, weight=1)
         ttk.Button(bar, text="OK", style="Accent.TButton", command=self._ok).grid(row=0, column=2, padx=(0, 6))
         ttk.Button(bar, text="Cancel", command=self.destroy).grid(row=0, column=3)

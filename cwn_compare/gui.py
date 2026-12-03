@@ -1,5 +1,5 @@
 """Train Planning Tools window (tkinter). The window is put together from mixins: `gui_shell` (frame, sizes,
-menus, status bar, closing), `gui_saved` (Load/Save), `gui_dialogs` (Help, updates) and the Stock Tools tab
+menus, status bar, closing), `gui_saved` (Saved settings), `gui_dialogs` (Help, updates) and the Stock Tools tab
 (`stock_tab`, `stock_berth`, `stock_book`); the tab's runs are `stock_jobs` and its drops `stock_drop`, neither
 using tkinter. The names they define are kept here as well."""
 from __future__ import annotations

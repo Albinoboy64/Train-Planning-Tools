@@ -2,7 +2,7 @@
 `tab_review`). The next or previous difference is `model.step_target`."""
 from __future__ import annotations
 
-from typing import Dict, Iterable, Iterator, Set
+from typing import Dict, Iterable, Iterator, Sequence, Set
 
 from .specs import FILTERS, TICK
 
@@ -47,3 +47,15 @@ def progress_text(keys: Iterable[str], confirmed: Dict[str, str], reopened: Set[
     if reopened:
         text += f"; {len(reopened)} changed since confirmed (!)"
     return text
+
+
+def detail_width(heading: str, lengths: Sequence[int], last: bool = False) -> int:
+    """How many characters wide a detail column is made: wide enough for nine values in ten of those `lengths`
+    (the longest value only for the last column, which takes the pane's spare width anyway), and never narrower
+    than its heading. One long value no longer pushes the columns after it across the pane (UI audit C5); a
+    value cut short shows in full in the notes box when its row is picked."""
+    if not lengths:
+        return len(heading)
+    ordered = sorted(lengths)
+    typical = ordered[-1] if last else ordered[min(len(ordered) - 1, (len(ordered) * 9) // 10)]
+    return max(len(heading), typical)

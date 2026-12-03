@@ -190,7 +190,8 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         m_old = baseline_model(meta, opts.original)
         if cumulative:
             prev_changes, rounds = _history(meta, opts.original)
-            lg(f"Previous comparison contains {len(rounds)} round(s) and {len(prev_changes)} change(s)")
+            lg(f"Previous comparison contains {plural(len(rounds), 'round')} and "
+               f"{plural(len(prev_changes), 'change')}")
             if opts.colour.upper()[-6:] in {r["colour"].upper()[-6:] for r in rounds}:
                 lg("WARNING: the highlight colour chosen is already used by a previous round - "
                    "new changes will not be distinguishable. Consider choosing another colour.")
@@ -301,10 +302,10 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     all_changes = kept_prev + changes
     left_out = Counter(c.category for c in changes
                        if not opts.cat(c.category, "cwn") and not opts.cat(c.category, "report"))
-    lg(f"Round {this_round}: {len(changes)} change(s) found"
+    lg(f"Round {this_round}: {plural(len(changes), 'change')} found"
        + (f" ({sum(left_out.values())} left out, as asked: "
           + ", ".join(f"{CATEGORY_LABELS.get(k, k)} {v}" for k, v in left_out.items()) + ")" if left_out else "")
-       + (f"; {len(kept_prev)} earlier change(s) carried forward" if cumulative else ""))
+       + (f"; {plural(len(kept_prev), 'earlier change')} carried forward" if cumulative else ""))
 
     # ---- output CWN
     p(0.7, "Writing output CWN...")

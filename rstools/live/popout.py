@@ -21,7 +21,7 @@ from rstools.branding import APP_NAME  # noqa: E402
 
 TITLE = f"{APP_NAME} - Live View"
 MIN_VISIBLE = (160, 60)                # px of the window that must be on a screen for a saved place to be used
-DEFAULT_SIZE = (1200, 760)
+DEFAULT_SIZE = (1500, 920)             # the list, details, notes and buttons in sight (UI-8)
 GEOMETRY = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")     # as 'wm geometry' gives it: '1200x800+-1920+0'
 
 

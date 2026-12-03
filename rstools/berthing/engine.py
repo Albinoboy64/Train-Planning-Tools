@@ -50,7 +50,7 @@ WITH_REPORT = (".xlsx", " - Change Report.xlsx")       # a chart and its change 
 def default_name(mode: str, files: Sequence[str], operator: str = "SNGX", issue: str = "", timetable: str = "") -> str:
     """The name a berthing run saves under when none is typed; the window shows the same as its hint (IMP-22).
     mode: 'make' (files: the XMLs), 'blank', 'round' (files[0]: the chart) or 'compare' (the two charts);
-    timetable: the XML's ('<timetable>' in the window, before it is read), or for a blank chart the one typed."""
+    timetable: the XML's ('[timetable]' in the window, before it is read), or for a blank chart the one typed."""
     prefix = "" if operator == "SNGX" else operator + " "
     tail = f" {issue}" if issue else ""
     if mode == "make":

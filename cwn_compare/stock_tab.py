@@ -127,7 +127,7 @@ class StockToolsMixin(BerthingMixin):
         self.upd_entry.grid(row=2, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.upd_browse = ttk.Button(mf, text="Browse...", command=lambda: self._browse(self.upd, False))
         self.upd_browse.grid(row=2, column=2, pady=(6, 0))
-        self.swap_btn = ttk.Button(mf, text="Swap original and updated", command=self._swap)
+        self.swap_btn = ttk.Button(mf, text="Swap the two files", command=self._swap)
         self.swap_btn.grid(row=3, column=1, sticky="w", padx=4, pady=(6, 0))
         self.prev_info = theme.collapse_empty(ttk.Label(mf, text="", style="Small.TLabel", wraplength=430,
                                                         justify="left"))
@@ -470,12 +470,12 @@ class StockToolsMixin(BerthingMixin):
         if self.mode.get() == "station":
             v = {k: x.get().strip() for k, x in self.book_vars.items()}
             if ";" in v["list"] or (v["list"] and v["station"]):
-                self.name_hint.configure(text="several stations: each book is named after its station")
+                self.name_hint.configure(text="[operator] [timetable] Station Working Book - [each station]")
                 return
             from rstools.stationbook import BOOK_OPERATORS
             v["operator"] = BOOK_OPERATORS[self._book_group_key()][0]
             name = (f"{v['operator'] + ' ' if v['operator'] else ''}{v['timetable'] + ' ' if v['timetable'] else ''}"
-                    f"Station Working Book - {v['station'] or v['list'] or 'station'}")
+                    f"Station Working Book - {v['station'] or v['list'] or '[station]'}")
             self.name_hint.configure(text=name)
             return
         mode = self.mode.get()
@@ -485,9 +485,9 @@ class StockToolsMixin(BerthingMixin):
             files = self._berth_paths(mode)
             issue, op = self.berth_issue.get().strip(), self.berth_operator.get()
             if mode == "berth_make":
-                name = berth_name("make", split_paths(files[0]), op, issue, "<timetable>")
+                name = berth_name("make", split_paths(files[0]), op, issue, "[timetable]")
             elif mode == "berth_blank":
-                when = "<timetable>" if files[0] else self.berth_timetable.get().strip()
+                when = "[timetable]" if files[0] else self.berth_timetable.get().strip()
                 name = berth_name("blank", [], op, issue, when)
             elif mode == "berth_round":
                 name = berth_name("round", files[:1], issue=issue)
@@ -508,7 +508,7 @@ class StockToolsMixin(BerthingMixin):
             self.name_hint.configure(text=name)
             return
         if self.mode.get() == "batch":
-            self.name_hint.configure(text="each pair is named after its two CWNs")
+            self.name_hint.configure(text="[today's date] [original] vs [updated], for each pair")
             return
         name = default_name(self.orig.get().strip().strip('"'), self.upd.get().strip().strip('"'))
         self.name_hint.configure(text=name)
@@ -611,8 +611,6 @@ class StockToolsMixin(BerthingMixin):
         for box in (self.orig_entry, self.upd_entry):        # UI-2: the batch takes folders
             if getattr(box, "drop_hint", None) is not None:
                 box.drop_hint.configure(text="Drop a folder here" if batch else "Drop a file here")
-        self.colour_lbl.configure(text="Colour for new amendments:" if mode in ("cumulative", "berth_round")
-                                  else "Highlight colour:")
         if mode == "cumulative":
             self.swap_btn.grid_remove()
             self._read_prev_info()
@@ -945,7 +943,7 @@ class StockToolsMixin(BerthingMixin):
         if self.mode.get() in ("reorder", "station"):
             return
         if not paths:
-            self._show_days(set(), "All days are checked; choose the CWNs to pick days.")
+            self._show_days(set(), "Days can be picked once both CWNs are chosen (all days are checked until then).")
             return
         self._show_days(set(), "Reading which days the CWNs cover...")
         self.pump.start(partial(stock_jobs.cwn_days, paths, self.cwn_days, token, self.q))

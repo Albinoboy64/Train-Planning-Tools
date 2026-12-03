@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from rstools.branding import APP_NAME
 from rstools import icons, theme
 from rstools.theme import place_over, px
-from rstools.widgets import ScrollPage, table_colours, table_look
+from rstools.widgets import ScrollPage, Tooltip, table_colours, table_look
 
 TITLE = f"{APP_NAME} - Settings"
 PAGES = ("General", "Updates", "Fleet data", "Depots", "Stabling locations", "Corridors", "Berthing locations",
@@ -218,15 +218,16 @@ class UpdatesPage(ttk.Frame):
                         command=app._auto_update_changed).grid(row=0, column=0, columnspan=3, sticky="w")
         ttk.Button(self, text="Check for updates now...", command=app.check_for_updates).grid(
             row=1, column=0, sticky="w", pady=(8, 0))
-        ttk.Label(self, text="GitHub access token:").grid(row=2, column=0, sticky="w", pady=(16, 0))
+        ttk.Label(self, text="GitHub access token (optional):").grid(row=2, column=0, sticky="w", pady=(16, 0))
         self.token = tk.StringVar(value=updater.unprotect(app.opts.github_token))
         ttk.Entry(self, textvariable=self.token, show="*", width=48).grid(row=2, column=1, sticky="w", padx=4,
                                                                           pady=(16, 0))
         ttk.Button(self, text="Save token", style="Accent.TButton", command=self._save).grid(row=2, column=2,
                                                                                          pady=(16, 0))
-        ttk.Label(self, text=f"Only needed while the GitHub repository is private: a fine-grained token with "
-                             f"read-only 'Contents' access to {updater.REPO}. Stored encrypted for your Windows "
-                             "login; leave blank and save to remove it.", style="Small.TLabel",
+        ttk.Label(self, text=f"Not needed for updates from the public project page. Add one only for a private copy of "
+                             f"the repository: a fine-grained token with read-only 'Contents' access to "
+                             f"{updater.REPO}. Stored encrypted for your Windows login; leave blank and save to "
+                             "remove it.", style="Small.TLabel",
                   wraplength=px(self, 560), justify="left").grid(row=3, column=0, columnspan=3, sticky="w",
                                                                  pady=(4, 0))
         self.status = ttk.Label(self, text="", style="Small.TLabel")
@@ -256,12 +257,15 @@ def _csv_page(master, app, page: str) -> ttk.Frame:
     elif page == "Depots":
         from rstools.statspack import units
         text = ("The depots (TIPLOC, the depot each belongs to and its operator), for unit reports and charts. "
-                "Sidings, yards and stations where units stable are under Stabling locations.")
+                "The TIPLOC column holds the location as the XML gives it: a TIPLOC, or a name such as Hornsey "
+                "E.M.U.D. where the XML has no TIPLOC. Sidings, yards and stations where units stable are under "
+                "Stabling locations.")
         ed = csv_editor(frame, units.ensure_user_depots, units.DEFAULT_DEPOTS, open_path=open_path)
     elif page == "Stabling locations":
         from rstools.statspack import stabling
         text = ("Where units stable overnight that is not a depot: sidings, yards and stations. These never count "
-                "as a depot, even when the name says 'Shed'. A place found in a run's XML or TRENT print that is "
+                "as a depot, even when the name says 'Shed'. The TIPLOC column holds the location as the XML "
+                "gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or TRENT print that is "
                 "in neither list is added here automatically (with the file and date it was found in); change "
                 "or remove rows as you like.")
         ed = csv_editor(frame, stabling.ensure_user_stabling, stabling.DEFAULT_STABLING, open_path=open_path,
@@ -312,13 +316,17 @@ class BerthingPage(ttk.Frame):
         bar.grid(row=2, column=0, sticky="w", pady=(6, 6))
         self.make_btn = ttk.Button(bar, text="Make from XML...", command=self._make)
         self.make_btn.grid(row=0, column=0, padx=(0, 6))
-        ttk.Button(bar, text="Back to default", command=self._reset).grid(row=0, column=1, padx=(0, 6))
+        # one reset on this page (UI-11): it forgets the saved set, so the table's own (unsaved) one is left out
+        reset = ttk.Button(bar, text="Back to built-in", command=self._reset)
+        reset.grid(row=0, column=1, padx=(0, 6))
+        reset._has_tip = True                                           # type: ignore[attr-defined]
+        Tooltip(reset, "Forget your saved locations: SNGX goes back to the app's built-in list, TLGN to taking "
+                       "its locations from each XML.")
         ttk.Button(bar, text="Open berth list in Excel", command=self._berth_list).grid(row=0, column=2)
         cols = [Column("Sheet", 170), Column("Location", 190), Column("Berth", 160), Column("Capacity", 80),
                 Column("TIPLOC", 90), Column("Codes", 100)]
         self._source = ""
-        self.editor = TableEditor(self, cols, load=self._rows, save=self._save, default=self._default,
-                                  on_saved=self._saved)
+        self.editor = TableEditor(self, cols, load=self._rows, save=self._save, on_saved=self._saved)
         self.editor.grid(row=3, column=0, sticky="nsew")
         self._operator()
 
@@ -330,10 +338,6 @@ class BerthingPage(ttk.Frame):
     def _rows(self):
         from rstools.berthing import sets
         return sets.rows(self.op.get())
-
-    def _default(self):
-        from rstools.berthing import sets
-        return sets.rows(self.op.get(), builtin=True)
 
     def _save(self, rows) -> bool:
         from rstools.berthing import sets
@@ -371,13 +375,15 @@ class BerthingPage(ttk.Frame):
     def _describe(self):
         from rstools.berthing import sets
         op = self.op.get()
+        from rstools.naming import plain_file_name, plural
         i = sets.info(op)
+        counts = f"{plural(i['sheets'], 'sheet')}, {plural(i['berths'], 'berth')}"     # (B11)
         if i["saved"]:
-            text = (f"Your {op} locations: {i['sheets']} sheet(s), {i['berths']} berth(s), from {i['source']} "
+            text = (f"Your {op} locations: {counts}, from {plain_file_name(i['source'])} "
                     f"({i['made']}). Every {op} chart starts from these; 'Choose locations...' on a chart leaves "
                     "some out or adds others.")
         elif op == "SNGX":
-            text = (f"The app's built-in SNGX locations: {i['sheets']} sheet(s), {i['berths']} berth(s). Change "
+            text = (f"The app's built-in SNGX locations: {counts}. Change "
                     "them here and Save to keep your own.")
         else:
             text = ("TLGN has no location set yet, so each TLGN chart takes its locations from its XML. Press "
@@ -435,8 +441,9 @@ class BerthingPage(ttk.Frame):
         self.editor._fill()
         self.editor._set_dirty(True)
         self._source = ", ".join(os.path.basename(p) for p in paths)
-        self.info_lbl.configure(text=f"{len(sheets)} location(s) found in {self._source}. Add capacities, rename or "
-                                 "remove rows as needed, then press Save.")
+        from rstools.naming import plural
+        self.info_lbl.configure(text=f"{plural(len(sheets), 'location')} found in {self._source}. Add capacities, "
+                                     "rename or remove rows as needed, then press Save.")
 
     def _reset(self):
         from rstools.berthing import sets
@@ -484,7 +491,7 @@ class LimitsPage(ttk.Frame):
         bar.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.save_button = ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save)
         self.save_button.grid(row=0, column=0, padx=(0, 6))
-        ttk.Button(bar, text="Back to defaults", command=self._reset).grid(row=0, column=1)
+        ttk.Button(bar, text="Back to built-in", command=self._reset).grid(row=0, column=1)
         self.status = ttk.Label(self, text="", style="Small.TLabel")
         self.status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.dirty = False
@@ -514,7 +521,7 @@ class LimitsPage(ttk.Frame):
         for name, v in self.vars.items():
             v.set(_show(limits.DEFAULTS[name], _is_mb(name)))
         self.dirty = True
-        self.status.configure(text="Back to the defaults - press Save to keep them.")
+        self.status.configure(text="Back to the built-in limits - press Save to keep them.")
 
 
 def _is_mb(name: str) -> bool:

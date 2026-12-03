@@ -47,19 +47,22 @@ def _open_path(path: str, parent=None):
 
 
 class MenuBar(ttk.Frame):
-    """A menu bar of themed labels that open drop-down menus (Alt+S / Alt+L / Alt+H, or a click)."""
+    """A menu bar of themed labels that open drop-down menus (Alt+S / Alt+A / Alt+H, or a click)."""
 
     def __init__(self, master):
         super().__init__(master, style="Bar.TFrame", padding=(2, 1))
         self._items = []
 
-    def add(self, label: str, menu: tk.Menu):
-        item = ttk.Label(self, text=label, style="Bar.TLabel", underline=0, takefocus=False)
+    def add(self, label: str, menu: tk.Menu, key: int = 0, also: tuple = ()):
+        """A menu, opened by a click or Alt with its underlined letter (`key`: its place in the label), or Alt with
+        any letter in `also` (a menu's older letter, kept when it was renamed)."""
+        item = ttk.Label(self, text=label, style="Bar.TLabel", underline=key, takefocus=False)
         item.pack(side="left")
         item.bind("<Button-1>", lambda _e: self.open(item, menu))
         item.bind("<Enter>", lambda _e: item.configure(style="BarHot.TLabel"))
         item.bind("<Leave>", lambda _e: item.configure(style="Bar.TLabel"))
-        self.winfo_toplevel().bind(f"<Alt-{label[0].lower()}>", lambda _e: self.open(item, menu) or "break")
+        for letter in (label[key].lower(),) + tuple(also):
+            self.winfo_toplevel().bind(f"<Alt-{letter}>", lambda _e: self.open(item, menu) or "break")
         self._items.append((item, menu))
 
     @staticmethod
@@ -300,7 +303,8 @@ class ShellMixin(AppBase):
 
     # ------------------------------------------------------------ menu bar
     def _build_menu(self):
-        """Settings / Load/Save / Help bar, drawn with themed widgets (a native Windows menu bar ignores the theme)."""
+        """Settings / Saved settings / Help bar, drawn with themed widgets (a native Windows menu bar ignores the
+        theme)."""
         bar = MenuBar(self)
         opt = tk.Menu(bar, tearoff=False)
         opt.add_command(label="Settings...", accelerator="Ctrl+,", command=lambda: self.open_settings())
@@ -336,11 +340,11 @@ class ShellMixin(AppBase):
         self.bind("<Control-comma>", lambda _e: self.open_settings() or "break")
         self.saved_menu = tk.Menu(bar, tearoff=False, postcommand=self._fill_saved_menu)
         self._fill_saved_menu()
-        bar.add("Load/Save", self.saved_menu)
+        bar.add("Saved settings", self.saved_menu, key=1, also=("l",))      # once 'Load/Save' (Alt+L): B14
         help_menu = tk.Menu(bar, tearoff=False)
         help_menu.add_command(label="User guide", accelerator="F1", command=self.open_guide)
-        help_menu.add_command(label="User guide on GitHub (README)",
-                              command=lambda: webbrowser.open(f"https://github.com/{updater.REPO}#readme"))
+        help_menu.add_command(label="Project page on GitHub",
+                              command=lambda: webbrowser.open(f"https://github.com/{updater.REPO}"))
         help_menu.add_command(label="Shortcuts and drag and drop", command=self._shortcuts)
         help_menu.add_separator()
         help_menu.add_command(label="Check for updates...", command=self.check_for_updates)

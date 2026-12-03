@@ -83,7 +83,7 @@ class LayoutMixin(LiveBase):
                                     padx=(6, 0))
         for b in self.day_btns:                      # greyed with the day ticks until a comparison names the days
             b.state(["disabled"])
-        self.days_note = ttk.Label(self.days_frame, text="(available after Compare)", style="Small.TLabel")
+        self.days_note = ttk.Label(self.days_frame, text="Days can be picked after Compare.", style="Small.TLabel")
         self.days_note.grid(row=0, column=len(DAY_LABELS) + 2, padx=(6, 0))
         ctl = ttk.Frame(top)
         ctl.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 4))
@@ -272,6 +272,8 @@ class LayoutMixin(LiveBase):
         right.rowconfigure(1, weight=1)
         self.head = ttk.Label(right, text="", style="Head.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
+        right.bind("<Configure>", lambda e: self.head.configure(wraplength=max(e.width - 16, 200)), add="+")
 
         def level(_e=None):
             """The Show / Find row and the details' heading row kept the same height: the tables start level."""

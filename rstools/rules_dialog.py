@@ -8,7 +8,7 @@ import webbrowser
 from typing import Any, Dict
 from datetime import date
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from rstools import rules
 from rstools.branding import APP_NAME
@@ -63,10 +63,11 @@ class RulesPanel(ttk.Frame):
                                                               else ""),
                       wraplength=px(self, 580), justify="left").grid(row=len(rules.BUILT_IN), column=0, sticky="w")
         from rstools.berthing.layout import default_info
+        from rstools.naming import plain_file_name
         lay = default_info()
         if lay is not None:
             ttk.Label(bf, text=f"Berthing chart layout - used for a new berthing chart when no chart is chosen to take "
-                               f"the layout from: {lay['sheets']} sheets, from {lay['source']}.",
+                               f"the layout from: {lay['sheets']} sheets, from {plain_file_name(lay['source'])}.",
                       wraplength=px(self, 580), justify="left").grid(row=len(rules.BUILT_IN) + 1, column=0, sticky="w")
         sf = ttk.LabelFrame(self, text="Section 4 rule sets", padding=8)
         sf.grid(row=2, column=0, sticky="nsew", **pad)
@@ -98,8 +99,10 @@ class RulesPanel(ttk.Frame):
         lf.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         ttk.Label(lf, text="Latest rules (Timetable Planning Rules, Engineering Access Statement):").grid(
             row=0, column=0, sticky="w")
-        link = ttk.Label(lf, text=rules.RULES_URL, style="Link.TLabel", cursor="hand2")
-        link.grid(row=1, column=0, sticky="w")
+        link = ttk.Label(lf, text="Network Rail's operational rules page", style="Link.TLabel", cursor="hand2")
+        link.grid(row=1, column=0, sticky="w")                 # short link text; the address in its tip (B9)
+        from rstools.widgets import Tooltip
+        Tooltip(link, rules.RULES_URL)
         link.bind("<Button-1>", lambda _e: webbrowser.open(rules.RULES_URL))
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
         self._fill()
@@ -129,8 +132,9 @@ class RulesPanel(ttk.Frame):
                                            filetypes=[("PDF", "*.pdf"), ("All files", "*.*")])
         if not pdfs:
             return
-        name = simpledialog.askstring("Rule set name", "Name for this rule set (e.g. EAS 2028 v1):", parent=self,
-                                      initialvalue=os.path.splitext(os.path.basename(pdfs[0]))[0][:40])
+        from rstools.widgets import ask_text
+        name = ask_text(self, "Rule set name", "Name for this rule set (e.g. EAS 2028 v1):",
+                        os.path.splitext(os.path.basename(pdfs[0]))[0][:40])
         if not name or not name.strip():
             return
         stored = rules.stored_name(name)                  # the name it is kept under ('/' and the like replaced)

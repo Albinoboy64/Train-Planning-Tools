@@ -440,7 +440,7 @@ def test_live_window_geometry_falls_back_when_off_screen():
     assert fit_geometry("1200x800+-1900+10", desk, (1366, 768)) == "1200x800+-1900+10"    # on the left monitor
     assert fit_geometry("1200x800+100+50", desk, (1366, 768)) == "1200x800+100+50"
     default = fit_geometry("", desk, (1366, 768))
-    assert default == "1200x688+83+26"
+    assert default == "1326x688+20+26"                   # the default size, cut to fit the screen
     assert fit_geometry("1200x800+-1900+10", (0, 0, 1366, 768), (1366, 768)) == default   # that monitor is gone
     assert fit_geometry("1200x800+5000+10", desk, (1366, 768)) == default
     assert fit_geometry("100x80+10+10", desk, (1366, 768)) == default                     # too small to use
@@ -926,3 +926,14 @@ def test_live_export_type_name_and_labels_and_repeated_keys(tmp_path):
     export(out, res, res.items, "All", "")
     ws = openpyxl.load_workbook(out)["Trains Listed"]
     assert ws.cell(2, 3).value == "Paired (check by eye)"
+
+
+def test_detail_columns_sized_for_most_values_not_the_longest():
+    """UI audit C5: one long value no longer widens its column (and pushes the next one across the pane); the
+    last column, which takes the spare width anyway, still fits its longest value."""
+    from rstools.live.listing import detail_width
+    lengths = [8] * 28 + [60, 70]
+    assert detail_width("Timetable", lengths) == 9                     # the heading is the widest of the rest
+    assert detail_width("Item", lengths) == 8
+    assert detail_width("Detail", lengths, last=True) == 70
+    assert detail_width("Item", []) == 4
