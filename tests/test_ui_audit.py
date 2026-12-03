@@ -29,6 +29,34 @@ def test_run_end_box_only_when_the_app_is_in_the_background(monkeypatch):
     assert shown == ["warn", "info"]
 
 
+def test_warnings_and_failures_go_in_the_message_bar_while_the_app_is_in_front(app, monkeypatch):
+    """A run that ends with warnings, or fails, while the user is looking at the app shows in the message bar
+    over the tools (no box to close); in the background it is still a box, seen on coming back."""
+    from tkinter import messagebox
+    from rstools import notify
+    shown = []
+    for kind in ("showinfo", "showwarning", "showerror"):
+        monkeypatch.setattr(messagebox, kind, lambda *a, kind=kind, **k: shown.append(kind))
+    monkeypatch.setattr(notify, "BOX_ONLY_IN_BACKGROUND", True)
+    monkeypatch.setattr(notify, "app_in_front", lambda _root: True)
+    notify.finished_box(app, "Train Planning Tools - Stats Pack", "Saved.\nOne day had no trains.", warn=True)
+    app.update_idletasks()
+    assert shown == [] and app.banner.shown()
+    assert app.banner.title.cget("text") == "Stats Pack finished with warnings"
+    assert app.banner.cget("style") == "BannerWarn.TFrame" and not app.banner.more.winfo_manager()
+    notify.failed_box(app, "Train Planning Tools", "\n".join(f"line {i}" for i in range(20)))
+    app.update_idletasks()
+    assert shown == [] and app.banner.title.cget("text") == "Failed"
+    assert app.banner.cget("style") == "BannerError.TFrame" and app.banner.more.winfo_manager() == "grid"
+    assert str(app.banner.text.cget("text")).endswith("...")        # the first lines; Show all has the rest
+    app.banner.hide()
+    assert not app.banner.shown()
+    monkeypatch.setattr(notify, "app_in_front", lambda _root: False)
+    notify.failed_box(app, "Train Planning Tools", "boom")
+    notify.finished_box(app, "T", "careful", warn=True)
+    assert shown == ["showerror", "showwarning"] and not app.banner.shown()
+
+
 def test_file_names_read_as_words():
     """B9: Settings shows where a layout came from as words, not as a raw file name."""
     from rstools.naming import plain_file_name

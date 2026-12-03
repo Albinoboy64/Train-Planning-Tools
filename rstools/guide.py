@@ -1061,6 +1061,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• The tools: Stock Tools, Stats Pack, Timing Tools and Live View are listed down the left of the '
              'window; click one to show it. Ctrl+1 to Ctrl+4 show them too, and Ctrl+Tab moves to the next. '
              'The app opens on the tool you last used.'),
+            ('• When a run ends with warnings, or fails, while you are using the app, a message bar across the '
+             'top of the window says so (amber for warnings, red for a failure), with Show all for a long '
+             'message; close it with its cross. If the app was in the background, a box says it instead, so '
+             'you see it when you come back.'),
             ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode "
              'and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep '
              'that look whatever Windows uses; High contrast is white on black with yellow for the focus and '

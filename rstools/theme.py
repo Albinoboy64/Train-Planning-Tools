@@ -729,6 +729,17 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
                     foreground=p["select_fg"] if hc else p["fg"], padding=(8, 3))
     style.configure("Head.TLabel", font="AppHead")
     style.configure("HeadHint.TLabel", font="AppHead", foreground=p["muted"])   # a heading that only says what to do
+    # a message bar over the tools (a run that ended with warnings or failed, as Windows 11's InfoBar): tinted with
+    # its kind's colour, with an edge in it
+    for kind, key in (("Warn", "warn"), ("Error", "error"), ("Ok", "ok")):
+        tint = p["bg"] if hc else _mix(p["bg"], p[key], 0.12)
+        edge_c = p[key] if hc else _mix(p["bg"], p[key], 0.35)
+        style.configure(f"Banner{kind}.TFrame", background=tint, bordercolor=edge_c, lightcolor=edge_c,
+                        darkcolor=edge_c, relief="solid", borderwidth=1)
+        style.configure(f"Banner{kind}.TLabel", background=tint, foreground=p["fg"])
+        style.configure(f"Banner{kind}Title.TLabel", background=tint, foreground=p["fg"], font="AppBold")
+        style.configure(f"Banner{kind}Link.TLabel", background=tint, foreground=p["link"], font="AppLink")
+        style.map(f"Banner{kind}Link.TLabel", foreground=[("focus", p["accent"])])
     style.configure("Empty.TFrame", background=p["field"])                      # an empty table's own message
     style.configure("Empty.TLabel", background=p["field"], foreground=p["muted"])
     style.configure("Title.TLabel", font="AppTitle")

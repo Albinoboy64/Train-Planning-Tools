@@ -12,7 +12,7 @@ from typing import Dict
 
 from rstools import theme, widgets
 from rstools.branding import APP_NAME
-from rstools.notify import finished_box
+from rstools.notify import failed_box, finished_box
 from rstools.naming import plural
 from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, box_of, day_buttons,
                              folder_ready,
@@ -1229,4 +1229,4 @@ class StockToolsMixin(BerthingMixin):
         self._finish("failed")
         self._append_log("ERROR: " + text)
         self.notify_done(f"{self._run_task} failed", (text.splitlines() or ["Failed"])[0], False)
-        messagebox.showerror(APP_NAME, text[:1500], parent=self)
+        failed_box(self, APP_NAME, text, parent=self)

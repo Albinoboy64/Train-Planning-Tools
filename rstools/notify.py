@@ -18,12 +18,37 @@ def app_in_front(root: tk.Tk) -> bool:
 
 
 def finished_box(root, title: str, text: str, parent=None, warn: bool = False) -> None:
-    """The message at the end of a run (UI audit C2): only when the app is not in front, since the log, the status
-    bar and the corner notice say the same; one with a warning is always shown."""
+    """The message at the end of a run (UI audit C2): a box only when the app is not in front, since the log, the
+    status bar and the corner notice say the same. One with a warning, while the app is in front, is shown in the
+    window's message bar instead of a box that has to be closed first (a box where the window has no bar)."""
     from tkinter import messagebox
-    if not warn and BOX_ONLY_IN_BACKGROUND and app_in_front(root):
+    in_front = BOX_ONLY_IN_BACKGROUND and app_in_front(root)
+    if not warn and in_front:
+        return
+    banner = getattr(root, "banner", None)
+    if warn and in_front and banner is not None:
+        banner.show(_bar_title(title, "finished with warnings"), text, "warn")
         return
     (messagebox.showwarning if warn else messagebox.showinfo)(title, text, parent=parent or root)
+
+
+def failed_box(root, title: str, text: str, parent=None) -> None:
+    """A run that failed: in the window's message bar while the app is in front (the log has the rest), else a
+    box, so it is seen on coming back to the app."""
+    from tkinter import messagebox
+    banner = getattr(root, "banner", None)
+    if BOX_ONLY_IN_BACKGROUND and banner is not None and app_in_front(root):
+        banner.show(_bar_title(title, "failed"), text[:1500], "error")
+        return
+    messagebox.showerror(title, text[:1500], parent=parent or root)
+
+
+def _bar_title(title: str, what: str) -> str:
+    """'Train Planning Tools - Stats Pack' -> 'Stats Pack finished with warnings'; the app's own name alone ->
+    'Finished with warnings'."""
+    from rstools.branding import APP_NAME
+    tool = title.replace(APP_NAME, "").strip(" -")
+    return f"{tool} {what}" if tool else what[:1].upper() + what[1:]
 
 
 def flash_taskbar(root: tk.Tk):

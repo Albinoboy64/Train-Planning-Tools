@@ -14,7 +14,7 @@ from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, box_of, Progre
                              folder_ready,
                              duration, local_folder_box, log_box)
 from rstools.branding import APP_NAME, settings_dir
-from rstools.notify import finished_box
+from rstools.notify import failed_box, finished_box
 from rstools.naming import file_label, output_stem, plural
 from rstools.fsutil import output_folder, write_json
 
@@ -901,6 +901,6 @@ class TimetableTab(ttk.Frame):
                     self._finish(False)
                     self._append("ERROR: " + item[1], "error")
                     self.app.notify_done("Timing Tools failed", (item[1].splitlines() or ["Failed"])[0], False)
-                    messagebox.showerror(TITLE, item[1][:1500], parent=self)
+                    failed_box(self.app, TITLE, item[1], parent=self)
         except queue.Empty:
             pass

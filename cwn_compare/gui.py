@@ -157,6 +157,7 @@ class App(StockToolsMixin):
         self.rail.pack(side="left", fill="y")
         self.notebook = ttk.Notebook(main, style="Pages.TNotebook", takefocus=False)
         self.notebook.pack(side="left", fill="both", expand=True)
+        self.banner = widgets.Banner(self, before=main)      # how a run ended, when there is more to say
         cwn_page, stats_page = ScrollPage(self.notebook), ScrollPage(self.notebook)
         outer = self.outer = cwn_page.body
         outer.configure(padding=(12, 8, 12, 12))

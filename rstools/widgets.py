@@ -593,6 +593,70 @@ def restripe(tree: ttk.Treeview) -> None:
     walk("")
 
 
+class Banner(ttk.Frame):
+    """A message bar across the window (Windows 11's InfoBar): how a run ended, with its warnings, in the window
+    rather than in a message box that has to be closed before anything else can be done. Tinted by its kind
+    ('warn', 'error' or 'ok'), a few lines long ('Show all' gives the whole text), and closed with its cross
+    (or replaced by the next message). Packed above `before` when shown, out of the layout when not."""
+
+    LINES = 6                                   # lines shown in the bar; longer messages get 'Show all'
+    KINDS = {"warn": ("Warn", "warning"), "error": ("Error", "error"), "ok": ("Ok", "success")}
+
+    def __init__(self, master, before):
+        super().__init__(master, padding=(12, 8, 8, 8))
+        from rstools import theme
+        self._before = before
+        self._full = ""
+        self._title_text = ""
+        self.columnconfigure(1, weight=1)
+        self.icon = ttk.Label(self)
+        self.icon.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 10), pady=(1, 0))
+        self.title = ttk.Label(self, text="")
+        self.title.grid(row=0, column=1, sticky="w")
+        self.text = ttk.Label(self, text="", justify="left", wraplength=theme.px(self, 900))
+        self.text.grid(row=1, column=1, sticky="w", pady=(2, 0))
+        self.more = ttk.Label(self, text="Show all", cursor="hand2", takefocus=True)
+        self.more.bind("<Button-1>", lambda _e: self.show_all())
+        self.more.bind("<Return>", lambda _e: self.show_all())
+        self.close_btn = ttk.Label(self, cursor="hand2", takefocus=True)
+        self.close_btn.grid(row=0, column=2, rowspan=2, sticky="ne", padx=(8, 0))
+        self.close_btn.bind("<Button-1>", lambda _e: self.hide())
+        self.close_btn.bind("<Return>", lambda _e: self.hide())
+        Tooltip(self.close_btn, "Close this message")
+        self.bind("<Configure>", lambda e: self.text.configure(wraplength=max(e.width - theme.px(self, 90), 200)),
+                  add="+")
+
+    def show(self, title: str, text: str, kind: str = "warn"):
+        from rstools import icons
+        look, icon = self.KINDS.get(kind, self.KINDS["warn"])
+        self._full, self._title_text = text, title
+        lines = text.strip().splitlines()
+        short = "\n".join(lines[:self.LINES]) + ("\n..." if len(lines) > self.LINES else "")
+        self.configure(style=f"Banner{look}.TFrame")
+        self.icon.configure(image=icons.image(self, icon, kind if kind != "ok" else "ok", 1.3),
+                            style=f"Banner{look}.TLabel")
+        self.title.configure(text=title, style=f"Banner{look}Title.TLabel")
+        self.text.configure(text=short, style=f"Banner{look}.TLabel")
+        self.close_btn.configure(image=icons.image(self, "clear"), style=f"Banner{look}.TLabel")
+        self.more.configure(style=f"Banner{look}Link.TLabel")
+        if len(lines) > self.LINES:
+            self.more.grid(row=2, column=1, sticky="w", pady=(4, 0))
+        else:
+            self.more.grid_remove()
+        if not self.winfo_manager():
+            self.pack(fill="x", padx=12, pady=(6, 2), before=self._before)
+
+    def hide(self):
+        self.pack_forget()
+
+    def shown(self) -> bool:
+        return bool(self.winfo_manager())
+
+    def show_all(self):
+        from tkinter import messagebox
+        messagebox.showinfo(self._title_text, self._full, parent=self.winfo_toplevel())
+
+
 def autohide(bar: ttk.Scrollbar) -> Callable[[str, str], None]:
     """A scroll command for a gridded scrollbar that hides the bar while everything fits and shows it again when
     something does not (use it only where hiding the bar cannot change what fits the other way, e.g. a sideways

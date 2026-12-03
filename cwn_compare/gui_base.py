@@ -105,6 +105,7 @@ class AppBase(tk.Tk):
     _error_log_win: Any
     full_path_var: Any
     rail: Any
+    banner: Any
     keep_imported_var: Any
     _head: Any
     _icons: Any

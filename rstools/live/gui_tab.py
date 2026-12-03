@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Tuple
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, icons
+from rstools.notify import failed_box
 from rstools.widgets import FAILED, box_of
 from rstools.naming import file_label, plural
 
@@ -647,7 +648,7 @@ class LiveTab(ReviewMixin):
                     else:
                         self.status.configure(text=FAILED)
                         self.app.notify_done("Live View failed", (msg.splitlines() or ["Failed"])[0], False)
-                        messagebox.showerror(TITLE, msg[:1500], parent=self)
+                        failed_box(self.app, TITLE, msg, parent=self)
         except queue.Empty:
             pass
 

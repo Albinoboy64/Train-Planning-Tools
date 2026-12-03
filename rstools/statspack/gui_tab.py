@@ -16,7 +16,7 @@ from rstools.autocomplete import Suggest
 from rstools.widgets import FAILED, READY, STOPPED, Progress, box_of, TaskBox, Tooltip, day_buttons, debounce, \
     Placeholder, duration, folder_ready, local_folder_box, log_box
 from rstools.branding import APP_NAME
-from rstools.notify import finished_box
+from rstools.notify import failed_box, finished_box
 from rstools.naming import file_label, plural
 from rstools.fsutil import write_json
 
@@ -1306,6 +1306,6 @@ class StatsPackTab(ttk.Frame):
                     self._finish(False)
                     self._append("ERROR: " + item[1], "error")
                     self.app.notify_done("Stats Pack failed", (item[1].splitlines() or ["Failed"])[0], False)
-                    messagebox.showerror(TITLE, item[1][:1500], parent=self)
+                    failed_box(self.app, TITLE, item[1], parent=self)
         except queue.Empty:
             pass
