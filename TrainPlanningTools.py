@@ -958,9 +958,12 @@ def selftest_cli(argv):
     try:
         from tkinterdnd2 import TkinterDnD
         version = TkinterDnD._require(root)
-        print(f"Window OK: Tcl/Tk {root.tk.call('info', 'patchlevel')}, drag and drop (tkdnd {version})")
+        from rstools import icons, theme             # the window's icons and controls are SVG drawn by Tk
+        tk.PhotoImage(master=root, data=icons.draw("info", 16, "#000000"), format=theme.IMAGE_FORMAT)
+        print(f"Window OK: Tcl/Tk {root.tk.call('info', 'patchlevel')}, drag and drop (tkdnd {version}), "
+              "SVG images")
     except Exception as exc:
-        print("ERROR: drag and drop could not be loaded:", exc)
+        print("ERROR: the window could not be set up (drag and drop or SVG images):", exc)
         sys.exit(1)
     finally:
         root.destroy()

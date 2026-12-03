@@ -2,7 +2,7 @@
 
 # Train Planning Tools
 
-A portable Windows desktop app for GTR train planning (formerly *Rolling Stock Tools* and *CWN Compare*). It has four tabs:
+A portable Windows desktop app for GTR train planning (formerly *Rolling Stock Tools* and *CWN Compare*). It has four tools, listed down the left of its window:
 
 * **Stock Tools** compares two **Carriage Working Notices (CWNs)**, puts a multi-day CWN's day variants in order ([see below](#putting-day-variants-in-order)) and makes **TRACS-RS style station working books** from an Attune XML ([see below](#station-working-book-tracs-rs-layout)). A comparison produces:
   1. **A comparison CWN.** This is the updated CWN with every amendment highlighted in a colour you choose. Tabs that contain changes are highlighted too.
@@ -207,6 +207,14 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.99** - A more modern window: tools down the left, a message bar, quicker page changes
+* **Tools down the left**: Stock Tools, Stats Pack, Timing Tools and Live View are listed down the left of the window, each with its icon over its name, the one shown shaded with a bar beside it, as Windows 11 apps list their sections. Ctrl+1 to Ctrl+4, Ctrl+Tab and opening on the last tool used work as before. The window is a little wider to make room for the list.
+* **Quicker page changes**: the window is painted once when the new page is in place, not piece by piece (about 40% quicker, and no half-drawn page).
+* **A message bar instead of a box**: a run that ends with warnings, or fails, while you are using the app is shown in a bar across the top of the window (amber or red, with Show all for a long message and a cross to close it), so nothing has to be closed before you carry on. In the background a box is still shown, as before.
+* **Live View**: before a comparison the details table shows the Live View icon and what to do in its middle; the sideways scrollbar under it shows only when a column does not fit.
+* **Icons and controls drawn by Tk**: icons, tick boxes, buttons and boxes are SVG drawings that Tk draws itself. They look the same (all 372 images were compared), with a little less work at start-up.
+* **Looked at and left as they are**: Windows' own notifications (Tk cannot tell when one is clicked, so it could not bring the app forward as the corner notice does), and building the hidden option sections later (they cost nothing when a page is changed).
+
 **3.42.98** - Regression check and polish after the window review
 * **Regression check**: every command-line task was run on the real test files with 3.42.96 and this version: the outputs are the same apart from stored times, and the logs differ only in the wording below.
 * **Stats Pack at 150% and wider**: the fleet tick boxes no longer drop out of sight when the window is made wider or larger text is used; the two columns now share the width evenly.
@@ -263,10 +271,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Quieter help text**: Stats Pack's two grey lines and the second line of Live View's colour key are now tooltips. The associations and Track map names notes are shorter (the details are in the user guide). The run log starts empty, and the status bar is blank while nothing is running. The line under Stock Tools' days is reworded.
 * **Tidier spacing**: no empty line under the track map's toolbar or above Stats Pack's fleets. The Rules page lines up with the other Settings pages and writes 5,848. Labels keep a gap to their boxes, and Timing Tools' *Swap the two files* sits where Stock Tools' Swap does. Live View's day buttons are greyed with the day ticks until you press Compare.
 * **User guide**: a new *Appearance* section (theme, text size, display scaling). The README's *Known issues* now covers screen readers, high contrast and high-DPI. Every field, shortcut and output is as it was.
-
-**3.42.89** - A modern Windows 11 look: Settings page list and a quieter track map toolbar
-* **Settings**: the pages are listed as Windows 11's settings list them, with taller rows; the chosen page is shaded with an accent bar at its left.
-* **Track map window**: *Coverage report*, *Regenerate maps...* and *Trim maps* are now in one *Maps* menu button beside *Add PDFs...*; an entry is greyed while its work runs, as its button was. What the VPT box and *Follow a train* are for is now shown as a tooltip on the box instead of a line beside it; the line still says what the VPT did and which train is being followed. The user guide names the new places.
 
 ## Command line (optional)
 

@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.89** - A modern Windows 11 look: Settings page list and a quieter track map toolbar
+* **Settings**: the pages are listed as Windows 11's settings list them, with taller rows; the chosen page is shaded with an accent bar at its left.
+* **Track map window**: *Coverage report*, *Regenerate maps...* and *Trim maps* are now in one *Maps* menu button beside *Add PDFs...*; an entry is greyed while its work runs, as its button was. What the VPT box and *Follow a train* are for is now shown as a tooltip on the box instead of a line beside it; the line still says what the VPT did and which train is being followed. The user guide names the new places.
+
 **3.42.88** - A modern Windows 11 look (part 4 of 5): dialogs and the track map window
 * **Dialogs**: each window's main button (Save in Settings, OK, Download and install) is a filled accent button, and the tables in Settings and the Section 4 rule sets list shade every other row and the row under the pointer, in the theme in use.
 * **Right icons**: Open settings folder shows a folder, Open release page shows a link arrow, and Download and install no longer shows a Play triangle.
