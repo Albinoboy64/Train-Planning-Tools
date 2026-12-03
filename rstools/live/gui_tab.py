@@ -132,7 +132,7 @@ class LiveTab(ReviewMixin):
         try:
             if mode == "cwn" and app.mode.get() == "compare":
                 return {"a": app.orig.get(), "b": app.upd.get()}
-            tt = app.__dict__.get("_made", {}).get("tt")
+            tt = app.__dict__.get("_made", {}).get("timing")
             if tt is None:
                 return {}
             if mode == "associations":

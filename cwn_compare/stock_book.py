@@ -6,13 +6,13 @@ import os
 import tkinter as tk
 from functools import partial
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from rstools import theme
 from rstools.autocomplete import Suggest
 from rstools.branding import APP_NAME
 from rstools.naming import plural
-from rstools.widgets import Tooltip
+from rstools.widgets import Placeholder, Tooltip
 
 from . import stock_jobs
 from .options import Options
@@ -32,43 +32,67 @@ class StationBookMixin(SavedMixin):
         self.book_group = tk.StringVar(value=BOOK_GROUPS[0][1])
         self.book_hidden_ops: List[str] = []          # merged operators left out of the book (unticked)
         self._book_ops: List[str] = []
-        rows = (("station", "Station:"), ("platforms", "Platforms (optional):"), ("list", "Several stations:"),
-                ("group", "Operator:"), ("timetable", "Timetable:"), ("services", "Services (blank: the operator's):"),
-                ("label", "Sheet name:"), ("merge", "Other operators (optional):"),
-                ("ops", "Other operators shown:"))
-        w: Any
-        for r, (key, text) in enumerate(rows):
-            ttk.Label(sb, text=text).grid(row=r, column=0, sticky="w", pady=1)
-            if key == "station":
-                self.book_station_box = w = ttk.Combobox(sb, textvariable=self.book_vars[key],
-                                                         style="Suggest.TCombobox")
-                Suggest(w, lambda: self._book_stations)
-                ttk.Button(sb, text="Add to list", command=self._add_book_station).grid(row=r, column=2,
-                                                                                        padx=(4, 0), pady=1)
-            elif key == "group":
-                w = ttk.Combobox(sb, textvariable=self.book_group, state="readonly",
-                                 values=[label for _k, label in BOOK_GROUPS])
-                w.bind("<<ComboboxSelected>>", lambda _e: self._book_group_changed())
-            elif key == "ops":
-                self.book_ops_button = w = ttk.Menubutton(sb, text="(none added)")
-                self.book_ops_menu = tk.Menu(w, tearoff=False)
-                w.configure(menu=self.book_ops_menu)
-                self.book_ops_vars: Dict[str, tk.BooleanVar] = {}
-                Tooltip(w, "Tick the other operators whose trains are shown in the book. The list comes from the "
-                           "operators found in the other operators' files.")
-            else:
-                w = ttk.Entry(sb, textvariable=self.book_vars[key])
-                if key == "list":
-                    ttk.Button(sb, text="Clear", command=lambda: self.book_vars["list"].set("")).grid(
-                        row=r, column=2, sticky="ew", padx=(4, 0), pady=1)
-                elif key == "merge":
-                    ttk.Button(sb, text="Add...", command=self._add_book_merge).grid(
-                        row=r, column=2, sticky="ew", padx=(4, 0), pady=1)
-                    Tooltip(w, "Other operators' files: their trains at the station are merged into the book, "
-                               "marked with the operator. Attune XML is preferred (it has the unit diagrams, so it "
-                               "gives the stock); a VPT export or an Attune Single Train Report (F3) print, PDF or "
-                               "Word, also works but the stock is blank. Separate several with ';'.")
-            w.grid(row=r, column=1, sticky="ew", padx=(4, 0), pady=1)
+        # UI audit C9: one list of the stations to make (Add / Remove / Clear) and one group for the other
+        # operators (their files, Add / Remove, and which operators are shown). The settings behind the boxes are
+        # the same as before (a ';' list of stations, a ';' list of files), so saved settings, the command line and
+        # the books made are unchanged.
+        def label(r: int, text: str):
+            ttk.Label(sb, text=text).grid(row=r, column=0, sticky="nw" if r in (2, 7) else "w", pady=1)
+        label(0, "Station:")
+        self.book_station_box = ttk.Combobox(sb, textvariable=self.book_vars["station"], style="Suggest.TCombobox")
+        Suggest(self.book_station_box, lambda: self._book_stations)
+        self.book_station_box.grid(row=0, column=1, sticky="ew", padx=(4, 0), pady=1)
+        add = ttk.Button(sb, text="Add to list", command=self._add_book_station)
+        add.grid(row=0, column=2, sticky="ew", padx=(4, 0), pady=1)
+        label(1, "Platforms (optional):")
+        ttk.Entry(sb, textvariable=self.book_vars["platforms"]).grid(row=1, column=1, sticky="ew", padx=(4, 0),
+                                                                    pady=1)
+        label(2, "Stations to make:")
+        self.book_list_box = self._book_listbox(sb, 2, self.book_vars["list"], short=False)
+        lb = ttk.Frame(sb)
+        lb.grid(row=2, column=2, sticky="new", padx=(4, 0), pady=1)
+        lb.columnconfigure(0, weight=1)
+        ttk.Button(lb, text="Remove", command=lambda: self._book_remove(self.book_list_box, "list")).grid(
+            row=0, column=0, sticky="ew")
+        ttk.Button(lb, text="Clear", command=lambda: self.book_vars["list"].set("")).grid(row=1, column=0,
+                                                                                       sticky="ew", pady=(2, 0))
+        label(3, "Operator:")
+        w = ttk.Combobox(sb, textvariable=self.book_group, state="readonly",
+                         values=[lab for _k, lab in BOOK_GROUPS])
+        w.bind("<<ComboboxSelected>>", lambda _e: self._book_group_changed())
+        w.grid(row=3, column=1, sticky="ew", padx=(4, 0), pady=1)
+        label(4, "Timetable:")
+        ttk.Entry(sb, textvariable=self.book_vars["timetable"]).grid(row=4, column=1, sticky="ew", padx=(4, 0),
+                                                                    pady=1)
+        label(5, "Services line:")
+        services = ttk.Entry(sb, textvariable=self.book_vars["services"])
+        services.grid(row=5, column=1, sticky="ew", padx=(4, 0), pady=1)
+        self.book_services_hint = Placeholder(services)        # the operator's own line, used when left blank
+        self.book_group.trace_add("write", lambda *_a: self._show_services_default())
+        self._show_services_default()
+        label(6, "Sheet name:")
+        ttk.Entry(sb, textvariable=self.book_vars["label"]).grid(row=6, column=1, sticky="ew", padx=(4, 0), pady=1)
+        label(7, "Other operators (optional):")
+        self.book_merge_box = self._book_listbox(sb, 7, self.book_vars["merge"], short=True)
+        mb = ttk.Frame(sb)
+        mb.grid(row=7, column=2, sticky="new", padx=(4, 0), pady=1)
+        mb.columnconfigure(0, weight=1)
+        ttk.Button(mb, text="Add...", command=self._add_book_merge).grid(row=0, column=0, sticky="ew")
+        ttk.Button(mb, text="Remove", command=lambda: self._book_remove(self.book_merge_box, "merge")).grid(
+            row=1, column=0, sticky="ew", pady=(2, 0))
+        Tooltip(self.book_merge_box, "Other operators' files: their trains at the station are merged into the book, "
+                                     "marked with the operator. Attune XML is preferred (it has the unit diagrams, "
+                                     "so it gives the stock); a VPT export or an Attune Single Train Report (F3) "
+                                     "print, PDF or Word, also works but the stock is blank. Add... or drop files.")
+        label(8, "Operators shown:")
+        self.book_ops_button = ttk.Menubutton(sb, text="(none added)")
+        self.book_ops_menu = tk.Menu(self.book_ops_button, tearoff=False)
+        self.book_ops_button.configure(menu=self.book_ops_menu)
+        self.book_ops_vars: Dict[str, tk.BooleanVar] = {}
+        Tooltip(self.book_ops_button, "Tick the other operators whose trains are shown in the book. The list comes "
+                                      "from the operators found in the other operators' files.")
+        self.book_ops_button.grid(row=8, column=1, sticky="w", padx=(4, 0), pady=1)
+        rows = range(9)
         df = ttk.Frame(sb)
         df.grid(row=len(rows), column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(df, text="Sheets:").grid(row=0, column=0, padx=(0, 6))
@@ -88,6 +112,39 @@ class StationBookMixin(SavedMixin):
         self.book_vars["merge"].trace_add("write", lambda *_a: self._book_merge_changed())
         sb.grid_remove()
 
+    def _book_listbox(self, parent, row: int, var: tk.StringVar, short: bool) -> tk.Listbox:
+        """A list of the ';'-separated entries of `var` (file names only when `short`), kept in step with it."""
+        frame = ttk.Frame(parent)
+        frame.grid(row=row, column=1, sticky="ew", padx=(4, 0), pady=1)
+        frame.columnconfigure(0, weight=1)
+        p = getattr(self, "palette", None) or theme.PALETTES["light"]
+        box = tk.Listbox(frame, height=3, selectmode="extended", activestyle="none", exportselection=False,
+                         relief="flat", borderwidth=1, highlightthickness=1, background=p["field"],
+                         foreground=p["fg"], selectbackground=p["select"],
+                         selectforeground=p.get("select_fg", p["fg"]), highlightbackground=p["bg"])
+        box.grid(row=0, column=0, sticky="ew")
+        sb = ttk.Scrollbar(frame, orient="vertical", command=box.yview)
+        sb.grid(row=0, column=1, sticky="ns")
+        box.configure(yscrollcommand=sb.set)
+
+        def fill(*_a):
+            box.delete(0, "end")
+            for entry in _entries(var.get()):
+                box.insert("end", os.path.basename(entry.strip('"')) if short else entry)
+        var.trace_add("write", fill)
+        fill()
+        key = "merge" if short else "list"
+        box.bind("<Delete>", lambda _e: self._book_remove(box, key))
+        return box
+
+    def _book_remove(self, box: tk.Listbox, key: str):
+        """Take the entries picked in a list out of it (the setting behind it changes with them)."""
+        picked = set(box.curselection())
+        if not picked:
+            return
+        kept = [e for i, e in enumerate(_entries(self.book_vars[key].get())) if i not in picked]
+        self.book_vars[key].set("; ".join(kept))
+
     def _book_group_key(self) -> str:
         """'TLGN' / 'SNGX' / 'GTR' for the operator chosen."""
         label = self.book_group.get()
@@ -98,7 +155,14 @@ class StationBookMixin(SavedMixin):
         from rstools.stationbook import BOOK_OPERATORS
         if self.book_vars["services"].get().strip() in {v[1] for v in BOOK_OPERATORS.values() if v[1]}:
             self.book_vars["services"].set("")
+        self._show_services_default()
         self._update_name_hint()
+
+    def _show_services_default(self):
+        """The operator's own services line, greyed in the empty box: what the book uses when it is left blank."""
+        from rstools.stationbook import BOOK_OPERATORS
+        default = BOOK_OPERATORS.get(self._book_group_key(), ("", ""))[1]
+        self.book_services_hint.configure(text=default or "(none)")
 
     def _book_merge_changed(self):
         """Read the operators of the other operators' files (in the background, once typing stops)."""
@@ -246,3 +310,8 @@ class StationBookMixin(SavedMixin):
         self.status.configure(text="Making the station working book...")
         self.pump.start(partial(stock_jobs.station_books, o, entries, merge, others, self.q))
         self.pump.kick()
+
+
+def _entries(text: str) -> List[str]:
+    """The entries of a ';'-separated list (stations, or files), in order."""
+    return [e.strip() for e in text.split(";") if e.strip()]

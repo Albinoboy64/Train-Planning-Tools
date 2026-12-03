@@ -194,8 +194,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "All GTR book; the run's messages list any left out, and say how many trains there are the other "
              "operator's (an SNGX XML read for a TLGN book, say). Command line: --book-operator TLGN|SNGX|GTR "
              '(default TLGN).'),
-            ('• Timetable for the page header and file name, e.g. Dec23 (filled in from the XML), and Services'
-             " for the header (blank: the operator's, e.g. Thameslink and Great Northern services only)."),
+            ('• Timetable for the page header and file name, e.g. Dec23 (filled in from the XML), and the '
+             "Services line for the header (left blank, the operator's own, shown greyed in the box, e.g. "
+             'Thameslink and Great Northern services only).'),
             ('• Sheet name, e.g. London Bridge LL (default: the station and the operator in brackets, e.g. '
              'London Kings Cross (TLGN)), and which sheets: SX, SO, Su.'),
             ('• Other operators (optional): one or more files from other operators - an Attune XML (preferred:'
@@ -207,14 +208,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Their trains calling at the station are merged into the book, each marked with its operator '
              'under the stock (e.g. [XC]); a train or diagram ID the book already has is renamed ID/OPERATOR. '
              'The files must cover the same dates. Command line: --merge OTHER.xml|.vpt|.cif|F3.pdf [...].'),
-            ('• Other operators shown: tick which of the operators found in those files are shown (all by '
-             'default; one ticked off stays off for files added later). Command line: --other-operators XC,SE '
-             '(needs --merge).'),
-            ('• Several stations at once: pick a station (and any platforms) and press Add to list, or type '
-             'them separated by ; with platforms in brackets, e.g. London Kings Cross; London Bridge [10-15]; '
-             'Cambridge. Each station gets its own book (named after the station), made on several CPU cores '
-             'at once; a station that cannot be found is reported and the others are still made. Command line:'
-             ' --station "London Kings Cross; Cambridge".'),
+            ('• Operators shown: tick which of the operators found in those files are shown (all by '
+             'default; one ticked off stays off for files added later). Add... adds files to the list and Remove'
+             ' takes off the ones picked. Command line: --other-operators XC,SE (needs --merge).'),
+            ('• Several stations at once: pick a station (and any platforms) and press Add to list; each one '
+             'goes into Stations to make (Remove takes off the ones picked, Clear empties it). Each station gets '
+             'its own book (named after the station), made on several CPU cores at once; a station that cannot '
+             'be found is reported and the others are still made. With the list empty, one book is made for the'
+             ' station chosen. Command line: --station "London Kings Cross; Cambridge".'),
             ('The book has the TRACS-RS layout: one row per train leaving the station, in departure order by '
              "stock day (as in the CWN): each day starts with the first train of that day's unit diagrams, and"
              " a train worked after midnight by the previous day's diagram is at the end of that previous day,"

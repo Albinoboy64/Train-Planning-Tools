@@ -57,9 +57,10 @@ TIPS = {
                  "Great Northern), SNGX (Southern and Gatwick Express) or All GTR. Each train's operator comes from "
                  "the depot of the unit diagrams working it (SNGX: BI, SU, SL; TLGN: HE, TB).",
     "Timetable:": "For the page header and file name, e.g. Dec23. Filled in from the XML's start date.",
-    "Services (blank: the operator's):": "For the page header. Blank: the operator's, e.g. 'Thameslink and Great "
-                                         "Northern services only' or 'Southern and Gatwick Express services only'.",
-    "Other operators shown:": "Tick which of the other operators found in those files are shown in the book.",
+    "Services line:": "The line under the page header saying whose services the book shows. Left blank, the "
+                      "operator's own line is used (shown greyed in the box), e.g. 'Thameslink and Great Northern "
+                      "services only'.",
+    "Operators shown:": "Tick which of the other operators found in their files are shown in the book.",
     "Sheet name:": "The start of each sheet's name, before SX / SO / Su. Blank: the station and operator, e.g. "
                    "'London Kings Cross (TLGN)'.",
     "SX": "A sheet for Monday to Friday. Trains that differ by day get a row for each version, marked e.g. "
@@ -142,9 +143,9 @@ TIPS = {
     "Fuel check (171s)": "Follow each diesel unit (171/7, 171/8) through the week and check it is fuelled at least "
                          "every 48 hours; units that are not are listed first. Always covers the ticked days "
                          "together, even when 'Show each day separately' is chosen.",
-    "Several stations:": "Make a book for each of several stations in one run. Pick a "
-                         "station (and platforms) and press Add to list, or type them separated by ';' with "
-                         "platforms in brackets, e.g. London Kings Cross; London Bridge [10-15]; Cambridge.",
+    "Stations to make:": "A book is made for each station in the list, in one run. Pick a station (and any "
+                         "platforms) above and press Add to list; Remove takes off the stations picked. With the "
+                         "list empty, one book is made for the station above.",
     "Attune XML (optional):": "The Attune diagram export (.xml) of the plan. Unit reports can be made from the "
                               "TRENT print alone: the XML adds next-day workings for SNGX diagrams.",
     "TRENT VL29 print(s):": "The TRENT VehicleLayout29 print (saved as Word), from the same plan as the XML. "

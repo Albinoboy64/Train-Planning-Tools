@@ -113,3 +113,84 @@ def test_links_keep_the_theme_blue_under_a_red_windows_accent(tk_root, monkeypat
     monkeypatch.setattr(theme, "resolve", lambda _mode: "light")
     p = theme.apply(tk_root, "system")
     assert p["link"] == theme.PALETTES["light"]["accent"] and p["accent"] != p["link"]
+
+
+def test_live_view_list_marks_changes_with_a_block_not_a_row(app, tmp_path):
+    """C4: each listed item has a block in its change colour; the rows themselves are not filled."""
+    from rstools.live.model import LiveItem, LiveResult, LiveRow
+    tab = app.live_tab
+    tab.mode_box.show("cwn")
+    tab._mode_changed()
+    files = {"a": [str(tmp_path / "a.xlsx")], "b": [str(tmp_path / "b.xlsx")]}
+    for k, v in files.items():                            # the result belongs to the files in the boxes
+        tab.vars[k].set(v[0])
+    items = [LiveItem("k1", "G", "K1", "changed", "Time changed", [LiveRow(["Time", "0500", "0510"], "changed")]),
+             LiveItem("k2", "G", "K2", "same", "Same", [LiveRow(["Time", "0500", "0500"], "same")])]
+    tab._loaded("cwn", LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, files)
+    tab.filter_box.set("All")
+    tab._fill_list()
+    import time
+    end = time.monotonic() + 10                           # the list is filled in batches
+    while time.monotonic() < end and len(tab.listv.get_children()) < 2:
+        tab.update()
+    assert tab.listv.item("k1", "image") and not tab.listv.item("k2", "image")
+    assert not tab.listv.tag_configure("changed", "background")          # no fill on the list's rows
+    assert tab.detail.tag_configure("changed", "background")             # the details keep theirs
+
+
+def test_live_view_options_follow_the_task(app, tmp_path):
+    """C6: the associations check shows no pairing options (and leaves no blank row); C7: its empty boxes take
+    the files just used for the same check on Timing Tools."""
+    tt = app.tt_tab
+    for key, name in (("base", "tracker.xlsx"), ("xml", "plan.xml"), ("vpt", "plan.vpt")):
+        tt.as_vars[key].set(str(tmp_path / name))
+    tab = app.live_tab
+    tab.mode_box.show("associations")
+    tab._mode_changed()
+    tab.update_idletasks()
+    assert not tab.ignore_cb.grid_info() and not tab.check_cb.grid_info() and not tab.opts_frame.grid_info()
+    assert tab.vars["a"].get().endswith("tracker.xlsx") and tab.vars["xa"].get().endswith("plan.xml")
+    assert tab.vars["xb"].get().endswith("plan.vpt")
+    tab.mode_box.show("timetables")
+    tab._mode_changed()
+    assert tab.ignore_cb.grid_info() and tab.check_cb.grid_info() and tab.opts_frame.grid_info()
+
+
+def test_stats_pack_hides_the_days_card_for_two_packs(app):
+    """C8: comparing two stats packs has no days, operators or fleets to choose: the card is hidden and the
+    cards after it are numbered on; mileage says why its days are greyed."""
+    tab = app.stats_tab
+    tab.mode.set("packs")
+    tab._mode_changed()
+    assert not tab.sel_frame.winfo_manager() and tab.run_frame.cget("text").endswith("Run")
+    assert not tab.run_frame.cget("text").startswith("5.")
+    tab.mode.set("mileage")
+    tab._mode_changed()
+    assert tab.sel_frame.winfo_manager() and "every date in the period" in tab.day_note.cget("text")
+
+
+def test_station_book_lists_change_the_same_settings(app, tmp_path):
+    """C9: the station list and the other operators' list show the ';' settings behind them (unchanged, so saved
+    settings and the command line read them as before); Remove takes off the picked entries."""
+    app._set_mode("station")
+    v = app.book_vars
+    for station, plats in (("Brighton", ""), ("Lewes", "1-2"), ("Hove", "")):
+        v["station"].set(station)
+        v["platforms"].set(plats)
+        app._add_book_station()
+    assert v["list"].get() == "Brighton; Lewes [1-2]; Hove"
+    assert app.book_list_box.get(0, "end") == ("Brighton", "Lewes [1-2]", "Hove")
+    app.book_list_box.selection_set(1)
+    app._book_remove(app.book_list_box, "list")
+    assert v["list"].get() == "Brighton; Hove"
+    other = tmp_path / "XC trains.vpt"
+    v["merge"].set(f"{tmp_path / 'a.xml'}; {other}")
+    assert app.book_merge_box.get(0, "end") == ("a.xml", "XC trains.vpt")
+    app.book_merge_box.selection_set(0)
+    app._book_remove(app.book_merge_box, "merge")
+    assert v["merge"].get() == str(other)
+    # the services line left blank: the operator's own is shown greyed
+    from rstools.stationbook import BOOK_OPERATORS
+    from cwn_compare.stock_specs import BOOK_GROUPS
+    app.book_group.set(dict(BOOK_GROUPS)["SNGX"])
+    assert app.book_services_hint.cget("text") == BOOK_OPERATORS["SNGX"][1]
