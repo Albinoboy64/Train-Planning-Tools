@@ -207,6 +207,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.94** - Every window's title starts with the app's name
+* **Window titles**: Settings, the error log, the licences window and a berthing chart's locations now read *Train Planning Tools - ...*, like the user guide, the track map view and Live View's window, so each is easy to pick out on the taskbar.
+
 **3.42.93** - Final look pass: Live View's window title bar, Stats Pack spacing
 * **Live View's own window** (Pop out) now has the dark title bar in Dark and High contrast, like every other window.
 * **Stats Pack**: the *1. Input* section sits as close under *Task* as in the other tabs.
@@ -248,10 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.85** - The window opens in the same place each time
 * **Fixed: the window could creep across a small screen**: the first time, or when its last place was no longer on screen, the window was placed by Windows, and on a small screen (such as a 1366 x 768 laptop) Windows could put it partly under the taskbar. That place was then not used at the next start, so each start opened the window further down and to the right. The app now places it in the middle of the screen itself, and it opens in the same place every time after that.
-
-**3.42.84** - Opens almost twice as fast
-* **Quicker to open**: the window now opens with only the tab you last used ready; the other tabs are built just after it appears, or straight away when you choose one. From the second start on, the window is ready in about 1 second instead of about 1.9 on a typical PC. Every tab works and looks exactly as before.
-* **Steadier tests (for developers)**: a test stuck for 5 minutes now fails with its stack shown instead of holding up the whole run, and a new test checks that redrawing the window with the new look stays quick.
 
 ## Command line (optional)
 
