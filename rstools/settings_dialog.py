@@ -41,7 +41,7 @@ class SettingsWindow(tk.Toplevel):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
-        self.title("Settings")
+        self.title(TITLE)
         self.transient(app)
         palette = getattr(app, "palette", None)
         if palette:

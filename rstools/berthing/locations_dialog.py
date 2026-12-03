@@ -24,7 +24,7 @@ class LocationsDialog(tk.Toplevel):
         self.app, self.operator, self.rows, self.find = app, operator, rows, find
         self.result: Optional[Tuple[List[str], List[str]]] = None
         self.vars: List[tk.BooleanVar] = []
-        self.title(f"Locations on the {operator} berthing chart")
+        self.title(f"{APP_NAME} - Locations on the {operator} berthing chart")
         self.transient(app)
         palette = getattr(app, "palette", None)
         if palette:

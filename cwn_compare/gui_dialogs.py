@@ -121,7 +121,7 @@ class DialogsMixin(ShellMixin):
                                            f"saved to:\n{path}", parent=self)
             return
         win = tk.Toplevel(self, background=self.palette["bg"])     # no light strips in dark mode
-        win.title("Error log")
+        win.title(f"{APP_NAME} - Error log")
         win.transient(self)
         hide = {k: tk.BooleanVar(value=True) for k in ("paths", "user", "content")}
         ticks = ttk.Frame(win, padding=(10, 8, 10, 0))
@@ -193,7 +193,7 @@ class DialogsMixin(ShellMixin):
         except OSError:
             text = "The licence notices could not be found. See the project page on GitHub."
         win = tk.Toplevel(self, background=self.palette["bg"])     # no light strips in dark mode
-        win.title("Third-party software and licences")
+        win.title(f"{APP_NAME} - Third-party software and licences")
         win.transient(self)
         box = tk.Text(win, wrap="word", width=100, height=34, relief="flat", padx=10, pady=8,
                       background=self.palette["field"], foreground=self.palette["fg"])
