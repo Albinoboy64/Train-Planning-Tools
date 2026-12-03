@@ -207,6 +207,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.92** - The title bar shows the app's name only
+* **Main window**: the title bar now reads *Train Planning Tools*. The version is still shown in the header beside the name, and in Help > About.
+
 **3.42.91** - Live View's two tables start level; the change types table fills its card
 * **Live View**: the train list and the details table now start at the same height, side by side, at every scaling and text size.
 * **Stock Tools**: the *3. Changes to include* table spreads across the whole card instead of leaving its right side empty.
@@ -250,9 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **New look for the controls**: buttons, text boxes, drop-down lists and tabs have rounded corners and Windows 11 colours, drawn sharp at every display scaling and text size. A text box shows an accent line along its bottom while you type in it, the chosen tab has an accent bar, the Run button is a filled accent button, scrollbars are thin with no arrows, and sliders and progress bars have rounded tracks with a round grip. Dark mode and high contrast keep their own colours; high contrast keeps square corners and thick edges.
 * **Follows Windows**: with *Settings > Theme > Follow Windows*, the app uses the accent colour chosen in Windows (made darker or lighter until it stands out), and on Windows 11 the title bar takes the window's colour.
 * **No slower**: the window opens about 0.1 s later than before. Nothing else changes: every field, shortcut and output is as it was.
-
-**3.42.82** - Associations: filters on the lists; clearer wording
-* **Associations and RSIDs check**: every list at the front (Changes, RSID issues, Short dwells, Cross-check, Tracker issues) has filters, so its new rows, a tab or a station can be picked out. The summary and the Changes tab now say "back from the Removed tab" (was "back from grey"), and rows taken from a hand-made tracker's greyed rows say "Greyed out on the base tracker (...)".
 
 ## Command line (optional)
 

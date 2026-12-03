@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.82** - Associations: filters on the lists; clearer wording
+* **Associations and RSIDs check**: every list at the front (Changes, RSID issues, Short dwells, Cross-check, Tracker issues) has filters, so its new rows, a tab or a station can be picked out. The summary and the Changes tab now say "back from the Removed tab" (was "back from grey"), and rows taken from a hand-made tracker's greyed rows say "Greyed out on the base tracker (...)".
+
 **3.42.81** - Associations: opens at the top in LibreOffice; fewer false alarms
 * **Associations and RSIDs check - fix**: the output no longer opens in LibreOffice with its frozen header far below the data. Each tab kept the base tracker's own view (the row it was scrolled to and the cell selected, which could be past the rows written now). Every tab now opens at its top with the header row frozen, and only the first tab is selected.
 * **Fewer false alarms**: when the two trains of an association swap roles (as at Redhill in Dec 26), each train's start time is compared with its own old time instead of the other train's, so they are no longer reported as retimed. The two trains of one association sharing an RSID with blank portions are no longer also reported as a duplicate RSID (the blank portions are still listed).
