@@ -207,6 +207,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.91** - Live View's two tables start level; the change types table fills its card
+* **Live View**: the train list and the details table now start at the same height, side by side, at every scaling and text size.
+* **Stock Tools**: the *3. Changes to include* table spreads across the whole card instead of leaving its right side empty.
+
 **3.42.90** - A modern Windows 11 look (part 5 of 5): checked at every scaling and text size
 * **Fixed: Settings > File limits hid its Save button**: the limits were taller than the window, which cut off *Save* and *Back to defaults* unless the window was made bigger. They now scroll, and Save stays in view.
 * **Every window follows the theme**: Settings, the user guide, the update window, Live View's own window and the track map now get the dark title bar in Dark and High contrast. The track map's Trains list and the edges round the map follow the theme too.
@@ -249,11 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.82** - Associations: filters on the lists; clearer wording
 * **Associations and RSIDs check**: every list at the front (Changes, RSID issues, Short dwells, Cross-check, Tracker issues) has filters, so its new rows, a tab or a station can be picked out. The summary and the Changes tab now say "back from the Removed tab" (was "back from grey"), and rows taken from a hand-made tracker's greyed rows say "Greyed out on the base tracker (...)".
-
-**3.42.81** - Associations: opens at the top in LibreOffice; fewer false alarms
-* **Associations and RSIDs check - fix**: the output no longer opens in LibreOffice with its frozen header far below the data. Each tab kept the base tracker's own view (the row it was scrolled to and the cell selected, which could be past the rows written now). Every tab now opens at its top with the header row frozen, and only the first tab is selected.
-* **Fewer false alarms**: when the two trains of an association swap roles (as at Redhill in Dec 26), each train's start time is compared with its own old time instead of the other train's, so they are no longer reported as retimed. The two trains of one association sharing an RSID with blank portions are no longer also reported as a duplicate RSID (the blank portions are still listed).
-* **Safer output**: every cell written from the VPT or XML has the characters an Excel file cannot hold taken out.
 
 ## Command line (optional)
 

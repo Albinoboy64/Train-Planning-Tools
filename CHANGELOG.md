@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.81** - Associations: opens at the top in LibreOffice; fewer false alarms
+* **Associations and RSIDs check - fix**: the output no longer opens in LibreOffice with its frozen header far below the data. Each tab kept the base tracker's own view (the row it was scrolled to and the cell selected, which could be past the rows written now). Every tab now opens at its top with the header row frozen, and only the first tab is selected.
+* **Fewer false alarms**: when the two trains of an association swap roles (as at Redhill in Dec 26), each train's start time is compared with its own old time instead of the other train's, so they are no longer reported as retimed. The two trains of one association sharing an RSID with blank portions are no longer also reported as a duplicate RSID (the blank portions are still listed).
+* **Safer output**: every cell written from the VPT or XML has the characters an Excel file cannot hold taken out.
+
 **3.42.80** - Associations: one Removed tab
 * **Associations and RSIDs check**: the removed associations of all three days are now kept on one *Removed* tab instead of *SX removed*, *SO removed* and *Sun removed*. Each row remembers its day tab (in a hidden column), so it returns to the right tab if it comes back. A base made by 3.42.78 or 3.42.79 is read as before and its three tabs are combined.
 
