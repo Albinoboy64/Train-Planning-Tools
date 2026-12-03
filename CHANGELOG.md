@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.87** - A modern Windows 11 look (part 3 of 5): tables, file boxes and logs
+* **Easier to read tables**: Live View's train list, its detail table and the train route table shade every other row, and the row under the pointer. Changed, added and removed rows keep their colours, and the chosen row is always shown as chosen.
+* **Drop hint**: an empty file box says *Drop a file here* (where drag and drop works); a file dropped on the hint goes into that box.
+* **Softer log boxes and more room between sections**: the run log and Live View's notes have a soft edge and a little space round the text, and the sections in each tab are a little further apart. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.86** - A modern Windows 11 look (part 2 of 5): sections drawn as cards
 * **Sections as cards**: each numbered section in the tabs and dialogs is drawn as a rounded card with a soft edge, its title above it, instead of a grooved box with the title cut into its line. High contrast keeps square, thick edges.
 * **A cleaner frame**: the box drawn round each tab's page is gone (kept in high contrast), dividers are quieter, and the spacing round the header, the pages and the status bar is even. Nothing else changes: every field, shortcut and output is as it was.

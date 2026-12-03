@@ -278,7 +278,7 @@ class LayoutMixin(LiveBase):
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
         right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))
-                                             if self.head.cget("text") else None), add="+")
+                                             if self.head.cget("text") not in ("", EMPTY_HINT) else None), add="+")
 
         def level(_e=None):
             """The Show / Find row and the details' heading row kept the same height: the tables start level."""
