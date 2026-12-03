@@ -1,5 +1,5 @@
 """The associations found in a timetable, set out by day tab, compared with the base tracker, and checked: RSIDs
-and split dwells (see docs/superpowers/specs/2026-12-02-associations-design.md)."""
+and split dwells."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
