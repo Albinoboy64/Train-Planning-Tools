@@ -178,7 +178,7 @@ class StatsPackTab(ttk.Frame):
         # 1. input
         ff = self.in_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
         opt.lift(ff)                    # the Tab key goes through Input before Options, as they are shown
-        ff.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        ff.grid(row=1, column=0, sticky="ew")
         ff.columnconfigure(1, weight=1)
         self.vars = {k: tk.StringVar() for k in ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")}
         self.file_rows: Dict[str, tuple] = {}
