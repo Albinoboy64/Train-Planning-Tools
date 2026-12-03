@@ -207,6 +207,15 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.95** - Second full audit: damaged files reported plainly, dialogs open over the app
+* **Damaged files never hang or crash a reader**: a damaged Attune XML time could make the station book, Stats Pack, berthing or associations reader run for ever; a time or number with a superscript digit, an XML naming an encoding that does not exist, a damaged coupled-unit position, a damaged part of an Excel or Word file, a timetable sheet Excel itself could not read and a PDF page the reader cannot load each ended a run with an unexpected error. Each is now reported as a plain message naming the file.
+* **A stuck track diagram read stops sooner**: a book read a few pages at a time is stopped once no part has finished for 15 minutes, rather than 15 minutes for each part.
+* **Imported files**: dropping a folder copies only the kinds of file the app reads (Excel, CSV, XML, VPT, CIF, text, PDF, Word, JSON), not everything in it. A file chosen on its own is still kept, whatever its kind.
+* **Associations**: a tracker row whose Time is not a time (05.70, 27.15) is listed as an issue instead of being read as another time.
+* **Dialogs open over the app**: Settings, the user guide, the error log, the licences, a berthing chart's locations and the update window open centred over the main window, on its display, rather than at the corner of the main display. The track map window sizes itself to the main window's display.
+* **No stuck tooltips**: a button's tip no longer stays on screen after a window that covered it closes.
+* **For developers**: `build_windows.bat` finds Python 3.14 through the `py` launcher when `python` is not on the PATH, and runs again without clearing its smoke-test folder by hand. Two new tests keep window code and backend apart and every number check digit-safe. The `docs/superpowers` notes are removed. The timings in `CLAUDE.md` are updated.
+
 **3.42.94** - Every window's title starts with the app's name
 * **Window titles**: Settings, the error log, the licences window and a berthing chart's locations now read *Train Planning Tools - ...*, like the user guide, the track map view and Live View's window, so each is easy to pick out on the taskbar.
 
@@ -248,9 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.86** - A modern Windows 11 look (part 2 of 5): sections drawn as cards
 * **Sections as cards**: each numbered section in the tabs and dialogs is drawn as a rounded card with a soft edge, its title above it, instead of a grooved box with the title cut into its line. High contrast keeps square, thick edges.
 * **A cleaner frame**: the box drawn round each tab's page is gone (kept in high contrast), dividers are quieter, and the spacing round the header, the pages and the status bar is even. Nothing else changes: every field, shortcut and output is as it was.
-
-**3.42.85** - The window opens in the same place each time
-* **Fixed: the window could creep across a small screen**: the first time, or when its last place was no longer on screen, the window was placed by Windows, and on a small screen (such as a 1366 x 768 laptop) Windows could put it partly under the taskbar. That place was then not used at the next start, so each start opened the window further down and to the right. The app now places it in the middle of the screen itself, and it opens in the same place every time after that.
 
 ## Command line (optional)
 
