@@ -207,6 +207,14 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.98** - Regression check and polish after the window review
+* **Regression check**: every command-line task was run on the real test files with 3.42.96 and this version: the outputs are the same apart from stored times, and the logs differ only in the wording below.
+* **Stats Pack at 150% and wider**: the fleet tick boxes no longer drop out of sight when the window is made wider or larger text is used; the two columns now share the width evenly.
+* **Plural counts everywhere**: the logs and the command line say *1 train*, *3 cells*, *2 differences* instead of *train(s)*, and a station book error that applies to one station only now reads as a sentence.
+* **Track map window**: a VPT dropped on the window goes into the VPT box (it was refused), both file boxes show the *Drop a file here* hint, and an empty library says *No track maps*.
+* **Smaller touches**: the change types' reset button is also *Back to built-in*; Live View's empty-pane hint is grey, so it no longer reads as a heading; the station book's lists have an edge like the boxes round them, in the accent colour when in use.
+* **For developers**: the window snapshot tool waits for each window to settle before taking its picture.
+
 **3.42.97** - Window and wording review: clearer forms, messages and Live View
 * **Changed: when a run ends**: the *Finished* box now shows only when the app is in the background (the status line and the Windows notice say it anyway). A run that ended with warnings or errors always shows a box, with the warning icon, not the information one. The progress bar empties when a run ends.
 * **Changed: the Load/Save menu is now *Saved settings*** (Alt+A; Alt+L still works). It lists the current tab's saved settings as *(this tab)* and says when a tab has none.
@@ -259,12 +267,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.89** - A modern Windows 11 look: Settings page list and a quieter track map toolbar
 * **Settings**: the pages are listed as Windows 11's settings list them, with taller rows; the chosen page is shaded with an accent bar at its left.
 * **Track map window**: *Coverage report*, *Regenerate maps...* and *Trim maps* are now in one *Maps* menu button beside *Add PDFs...*; an entry is greyed while its work runs, as its button was. What the VPT box and *Follow a train* are for is now shown as a tooltip on the box instead of a line beside it; the line still says what the VPT did and which train is being followed. The user guide names the new places.
-
-**3.42.88** - A modern Windows 11 look (part 4 of 5): dialogs and the track map window
-* **Dialogs**: each window's main button (Save in Settings, OK, Download and install) is a filled accent button, and the tables in Settings and the Section 4 rule sets list shade every other row and the row under the pointer, in the theme in use.
-* **Right icons**: Open settings folder shows a folder, Open release page shows a link arrow, and Download and install no longer shows a Play triangle.
-* **Track map window**: the time controls are drawn icons (step back, Play or Pause, step forward, each with a tooltip naming its key), the window's edges match the main window, and the hint for an empty map is shown once, on the map, instead of also in the line above.
-* **Quieter notice**: the corner notice when a run finishes no longer starts with a heavy tick or cross; its green or red title says how the run went. Nothing else changes: every field, shortcut and output is as it was.
 
 ## Command line (optional)
 

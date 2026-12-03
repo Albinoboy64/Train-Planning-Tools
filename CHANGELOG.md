@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.88** - A modern Windows 11 look (part 4 of 5): dialogs and the track map window
+* **Dialogs**: each window's main button (Save in Settings, OK, Download and install) is a filled accent button, and the tables in Settings and the Section 4 rule sets list shade every other row and the row under the pointer, in the theme in use.
+* **Right icons**: Open settings folder shows a folder, Open release page shows a link arrow, and Download and install no longer shows a Play triangle.
+* **Track map window**: the time controls are drawn icons (step back, Play or Pause, step forward, each with a tooltip naming its key), the window's edges match the main window, and the hint for an empty map is shown once, on the map, instead of also in the line above.
+* **Quieter notice**: the corner notice when a run finishes no longer starts with a heavy tick or cross; its green or red title says how the run went. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.87** - A modern Windows 11 look (part 3 of 5): tables, file boxes and logs
 * **Easier to read tables**: Live View's train list, its detail table and the train route table shade every other row, and the row under the pointer. Changed, added and removed rows keep their colours, and the chosen row is always shown as chosen.
 * **Drop hint**: an empty file box says *Drop a file here* (where drag and drop works); a file dropped on the hint goes into that box.
