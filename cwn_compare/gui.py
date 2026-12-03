@@ -33,7 +33,7 @@ class App(StockToolsMixin):
         self.dpi = theme.window_dpi(self)                     # this display's scaling (96 = 100%)
         self.dpi_scale = self.dpi / theme.BASE_DPI
         self.tk.call("tk", "scaling", self.dpi / 72.0)        # fonts are in points: sized for this display
-        self.title(f"{APP_NAME} v{__version__}")
+        self.title(APP_NAME)                                  # the version is shown in the header
         self._set_icon()
         self.opts = Options.load()
         from rstools.cancel import StopQueue
