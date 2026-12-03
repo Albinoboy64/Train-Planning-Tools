@@ -187,14 +187,7 @@ In the app: *Help > User guide > Live View > Track map view*.
 
 ## Known issues
 
-Still open after the second code audit (complete in 3.42.96):
-
-* **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
-* **Screen readers**: the window is built with Tk, which gives Windows' screen readers (Narrator, NVDA, JAWS) little to read: most buttons, boxes and lists have no accessible name, and the track maps have no text other than the Trains list beside them. Every control can be reached with the keyboard (Tab, Alt+letter, F5 to run, F1 for the guide).
-* **High contrast**: the app's High contrast theme uses the colours of Windows' High Contrast Black. It does not take the colours of another contrast theme chosen in Windows (such as Desert or Dusk), and the track maps keep their own colours on a white page.
-* **High-DPI**: the app follows each display's scaling and redraws itself when moved to a display with other scaling; every window was checked at 100%, 150% and 200% and at each text size in 3.42.90. Older Windows 10 versions ignore the call that colours the title bar, so it can stay light in the dark theme there.
-* **One-file exe**: the app is a single exe that unpacks itself into a temporary folder each time it opens (about 1.4 s to the window). A folder build would open in about 0.9 s and unpack nothing, but it would be shared as a zip, could open more slowly from a network share, and needs a changeover for the updater in copies already out; it is left as it is for now.
-* **For developers (TEST-49, believed fixed in 3.42.72)**: with Tcl/Tk 8.6 (Python 3.14.6, which the builds used until 3.42.71), a Tk window sometimes could not start in the tests because Tcl could not read its own library files from disk, about one window a build. Python 3.14.10 comes with Tcl/Tk 9, which reads its library from inside its DLL, and no window needed a second try in the local runs on it. The tests still start such a window again (up to five tries), list it at the end of the run, and fail rather than skip when it still cannot start.
+None open. The issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) were closed on 3 December 2026 and are kept under *Parked for later* in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md#parked-for-later), to come back to.
 
 ## Licence
 
@@ -207,6 +200,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**3.42.101** - Known issues parked for later
+* **Known issues closed**: the issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) are closed and kept under *Parked for later* in CHANGELOG.md, to come back to. Nothing in the app changes.
 
 **3.42.100** - Live View's own window points to where its files are chosen
 * **Live View in its own window**: before a comparison its empty table now says to choose the files in the main window (where the file boxes stay), instead of "above". In the tab it still says "above".
@@ -263,10 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.92** - The title bar shows the app's name only
 * **Main window**: the title bar now reads *Train Planning Tools*. The version is still shown in the header beside the name, and in Help > About.
-
-**3.42.91** - Live View's two tables start level; the change types table fills its card
-* **Live View**: the train list and the details table now start at the same height, side by side, at every scaling and text size.
-* **Stock Tools**: the *3. Changes to include* table spreads across the whole card instead of leaving its right side empty.
 
 ## Command line (optional)
 

@@ -79,8 +79,10 @@
 - **User guide:** the walkthroughs live in `rstools/guide.py` (Help > User guide, F1 opens the current tab's
   section). The README keeps only setup, the command line, *Known issues* and the version history. Document a new
   feature in the guide; document a new flag in the README.
-- **Known issues:** items deliberately left open (signing, a console exe, accessibility and high-DPI gaps, the TEST-49
-  Tcl start-up flake in GUI tests) are listed in the README's *Known issues*. Update that list when you fix or add one.
+- **Known issues:** the README's *Known issues* lists what is open now (none since 3.42.100). Items the owner closed
+  to come back to later (signing, screen readers, other high-contrast themes, older Windows 10 high-DPI, the TEST-49
+  test start-up fault, the one-file exe) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
+  on them unless the owner asks. Update the right list when you fix, add or park one.
 - **CLI subcommands (`TrainPlanningTools.py`):**
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.
   - Validate invalid flag combinations up front before reading large input files.
