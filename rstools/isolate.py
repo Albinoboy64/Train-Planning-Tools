@@ -61,17 +61,19 @@ class Helper:
                 if done is not None:
                     done(i, out[-1])
             return out
-        from concurrent.futures import as_completed
+        from concurrent.futures import FIRST_COMPLETED, wait
         futures = {self._submit(fn, args): i for i, args in enumerate(calls)}
         results: List[object] = [None] * len(calls)
-        try:
-            for future in as_completed(futures, timeout=TIMEOUT * max(1, len(calls))):
+        pending = set(futures)
+        while pending:                                # stopped when no call has finished for TIMEOUT (audit 2:
+            finished, pending = wait(pending, timeout=TIMEOUT, return_when=FIRST_COMPLETED)   # not TIMEOUT x calls)
+            if not finished:
+                raise ReaderCrashed(f"{self.name} took too long to read, so it was stopped.")
+            for future in sorted(finished, key=futures.__getitem__):
                 i = futures[future]
                 results[i] = self._result(future)
                 if done is not None:
                     done(i, results[i])
-        except TimeoutError:
-            raise ReaderCrashed(f"{self.name} took too long to read, so it was stopped.") from None
         return results
 
     def _submit(self, fn: Callable, args: tuple):
