@@ -407,11 +407,33 @@ def test_tooltips_show_for_the_keyboard_not_after_a_click(tk_root, monkeypatch):
     tip = Tooltip(b, "help")
     planned = []
     monkeypatch.setattr(tip, "_schedule", lambda _e=None, by_key=False: planned.append(1))
+    from rstools import widgets
+    widgets._tab_pressed()
     tip._focused(types.SimpleNamespace(widget=b))
     assert planned == [1]                                      # reached with Tab
     tip._pressed()
     tip._focused(types.SimpleNamespace(widget=b))
     assert planned == [1]                                      # focus from a click: no tip
+
+
+def test_focus_coming_back_without_tab_shows_no_tip(tk_root, monkeypatch):
+    """UI-1: focus that returns to a box when a drop-down list, a dialog or the minimised window closes is not the
+    keyboard reaching it, so no tip (one stayed over the next field until focus moved on); typing hides a tip."""
+    from tkinter import ttk
+    from rstools import widgets
+    b = ttk.Entry(tk_root)
+    b.pack()
+    tip = widgets.Tooltip(b, "help")
+    planned = []
+    monkeypatch.setattr(tip, "_schedule", lambda _e=None, by_key=False: planned.append(1))
+    monkeypatch.setattr(widgets, "_TAB_AT", [time.monotonic() - 5])
+    tip._focused(types.SimpleNamespace(widget=b))
+    assert planned == []
+    hidden = []
+    monkeypatch.setattr(tip, "hide", lambda _e=None: hidden.append(1))
+    tip._key(types.SimpleNamespace(keysym="a"))
+    tip._key(types.SimpleNamespace(keysym="Tab"))
+    assert hidden == [1]
 
 
 def test_the_locations_dialog_is_modal(tk_root):

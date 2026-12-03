@@ -80,6 +80,26 @@ class ScrollPage(ttk.Frame):
 _OPEN_POPUPS: set = set()          # drop-down lists open now (suggestion lists, combobox popdowns)
 _SHOWN_TIPS: list = []             # tooltips on screen now
 _WAITING_TIPS: set = set()         # tooltips about to show (the mouse is resting on their widget)
+_TAB_AT = [-1e9]                   # when Tab (or Shift+Tab) was last pressed: focus that follows it shows the tip
+_TAB_WATCHED: set = set()          # the Tk interpreters whose Tab presses are timed
+KEY_TIP_MS = 8000                  # a tip shown for the keyboard goes after this long
+
+
+def _tab_pressed(_e=None):
+    _TAB_AT[0] = time.monotonic()
+
+
+def _watch_tab(widget) -> None:
+    """Time each Tab press in this widget's window (once per Tk interpreter)."""
+    try:
+        key = str(widget.tk)
+        if key in _TAB_WATCHED:
+            return
+        for seq in ("<KeyPress-Tab>", "<Shift-KeyPress-Tab>", "<<PrevWindow>>", "<<NextWindow>>"):
+            widget.bind_all(seq, _tab_pressed, add="+")
+        _TAB_WATCHED.add(key)
+    except tk.TclError:
+        pass
 
 
 def close_popups() -> None:
@@ -155,6 +175,8 @@ class Tooltip:
         widget.bind("<Destroy>", self.hide, add="+")       # no pending tip left to fire after the widget goes
         widget.bind("<FocusIn>", self._focused, add="+")   # reached with Tab: the same help as for the mouse
         widget.bind("<FocusOut>", self.hide, add="+")
+        widget.bind("<KeyPress>", self._key, add="+")      # typing in the box: the tip goes
+        _watch_tab(widget)
 
     _press_at = -1e9
     _by_key = False
@@ -183,7 +205,15 @@ class Tooltip:
             return
         if time.monotonic() - self._press_at < 0.5:        # focus from a click: no tip
             return
+        # UI-1: only focus that Tab brought here. Focus also comes back when a drop-down list, a dialog or the
+        # minimised window closes; a tip shown then stayed on screen, over the next field, until focus moved on
+        if time.monotonic() - _TAB_AT[0] > 0.5:
+            return
         self._schedule(by_key=True)
+
+    def _key(self, event=None):
+        if getattr(event, "keysym", "") not in ("Tab", "ISO_Left_Tab"):
+            self.hide()
 
     def _schedule(self, _e=None, by_key: bool = False):
         self._cancel()
@@ -241,6 +271,9 @@ class Tooltip:
                 y = self.widget.winfo_rooty() - h - 4
             self.tip.wm_geometry(f"+{x}+{y}")
             _SHOWN_TIPS.append(self)
+            if self._by_key and not self._pointer_over():  # not one the mouse can take away: it goes by itself
+                tip = self.tip
+                self.widget.after(KEY_TIP_MS, lambda: self.tip is tip and self.hide())
         except tk.TclError:
             self.tip = None
 
@@ -436,9 +469,23 @@ class Progress:
         if msg:
             self.message(msg)
 
+    EMPTY_AFTER_MS = 700
+
     def finish(self, ok: bool = True):
+        """The run ended: the bar fills (when it went well), then empties a moment later (UI audit C3: a full bar
+        left in the accent colour, red for many users, read as a failure); the line beside it says how it went."""
         if ok:
             self.set(1.0)
+        started = self.started
+
+        def empty():
+            if self.started == started:               # no new run has begun meanwhile
+                self.value = 0.0
+                self._draw(0.0)
+        try:
+            self.bar.after(self.EMPTY_AFTER_MS, empty)
+        except (tk.TclError, AttributeError):
+            pass
 
     def took(self) -> str:
         """'Finished in 3.2 s' (or '2 min 5 s'): how long the run took since begin()."""
@@ -608,7 +655,17 @@ class TaskBox(ttk.Combobox):
             for mode, label in tasks:
                 self.lines.append((self.INDENT * bool(group) + label, mode, mode))
         kw.setdefault("state", "readonly")
+        kw.setdefault("height", len(self.lines))      # UI audit C1: every task in sight, no scrolling
         super().__init__(master, values=[t for t, _m, _f in self.lines], **kw)
+        try:                                          # Home and End in the open list, as in Windows' own lists
+            pop = self.tk.call("ttk::combobox::PopdownWindow", self)
+            lb = f"{pop}.f.l"
+            self.tk.call("bind", lb, "<Home>", f"{lb} selection clear 0 end; {lb} activate 0; "
+                                               f"{lb} selection set 0; {lb} see 0; break")
+            self.tk.call("bind", lb, "<End>", f"{lb} selection clear 0 end; {lb} activate end; "
+                                              f"{lb} selection set end; {lb} see end; break")
+        except tk.TclError:
+            pass
 
     @property
     def tasks(self) -> list:

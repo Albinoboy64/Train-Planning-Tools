@@ -45,6 +45,8 @@ class LayoutMixin(LiveBase):
         top.columnconfigure(1, weight=1)
         ttk.Label(top, text="Task:", font="AppBold").grid(row=0, column=0, sticky="w")
         self.mode_box = TaskBox(top, MODE_GROUPS, width=52)
+        from rstools.help_text import LIVE_TASK_TIPS
+        self.mode_box.tips = LIVE_TASK_TIPS                         # type: ignore[attr-defined]
         self.mode_names = {m: lab for m, lab in self.mode_box.tasks}
         last = getattr(self.app.opts, "live_mode", "") or "cwn"
         self.mode_box.show(last if last in FILES else "cwn")        # the task used last time

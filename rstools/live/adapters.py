@@ -15,7 +15,7 @@ from rstools.errors import LiveError
 
 MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the order of that tab's own list
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
-                     ("cwn_round", "Add a new round to a comparison CWN"),
+                     ("cwn_round", "Add a new round to an earlier comparison"),
                      ("berthing", "Compare two berthing charts"),
                      ("berth_round", "Add changes to a berthing chart (two timetables)")]),
     ("Stats Pack", [("sp_plans", "Compare two plans (XML + TRENT print each)"),

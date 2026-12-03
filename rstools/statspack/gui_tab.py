@@ -16,6 +16,7 @@ from rstools.autocomplete import Suggest
 from rstools.widgets import FAILED, READY, STOPPED, Progress, box_of, TaskBox, Tooltip, day_buttons, debounce, \
     Placeholder, duration, local_folder_box, log_box
 from rstools.branding import APP_NAME
+from rstools.notify import finished_box
 from rstools.naming import file_label, plural
 from rstools.fsutil import write_json
 
@@ -28,6 +29,11 @@ from .model import OPERATOR_DEPOTS, OPERATORS, OTHER, operator_of
 from .seats import shown
 
 TITLE = f"{APP_NAME} - Stats Pack"
+# the name each task's output gets when the name box is left blank, before its files are chosen (UI-4: every task
+# showed the stats pack's)
+NAME_EXAMPLES = {"create": "e.g. Stats pack for DEC26", "mileage": "e.g. DEC26 Mileage January 2027",
+                 "plans": "e.g. DEC26 vs MAY27", "packs": "from the two packs' names",
+                 "units": "e.g. Unit report for DEC26", "seats": "e.g. Capacity 1A DEC26"}
 EXT = {"xml": ".xml", "trent": ".docx", "pack": ".xlsx"}
 FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],
@@ -691,8 +697,7 @@ class StatsPackTab(ttk.Frame):
                 name = plans_name(self._prints[0], self._prints[1], get["xml_a"], get["xml_b"], ticked)
         except Exception:
             name = None
-        self.name_hint.configure(text=name or ("from the two packs' names" if mode == "packs" else
-                                               "e.g. Stats pack for DEC26"))
+        self.name_hint.configure(text=name or NAME_EXAMPLES.get(mode, NAME_EXAMPLES["create"]))
 
     def _browse(self, key):
         cur = self.vars[key].get().strip() or self.vars.get(key.replace("_b", "_a"), tk.StringVar()).get().strip()
@@ -1261,7 +1266,8 @@ class StatsPackTab(ttk.Frame):
                         self._append("WARNING: " + long_warn, "warn")
                         note += f"\n\n{long_warn}"
                     self.app.notify_done("Stats Pack finished", summary)
-                    messagebox.showinfo(TITLE, f"{summary}\n\n" + "\n".join(outs) + note, parent=self)
+                    finished_box(self.app, TITLE, f"{summary}\n\n" + "\n".join(outs) + note, parent=self,
+                                 warn=bool(note))
                 elif kind == "stopped":
                     self._finish(False)
                     self.status.configure(text=STOPPED)

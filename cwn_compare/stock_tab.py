@@ -12,6 +12,7 @@ from typing import Dict
 
 from rstools import theme, widgets
 from rstools.branding import APP_NAME
+from rstools.notify import finished_box
 from rstools.naming import plural
 from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, box_of, day_buttons,
                              debounce, local_folder_box, log_box)
@@ -607,6 +608,9 @@ class StockToolsMixin(BerthingMixin):
         if station:
             self._read_book_xml()
         self.upd_lbl.configure(text="Updated CWN folder:" if batch else "Updated CWN:")
+        for box in (self.orig_entry, self.upd_entry):        # UI-2: the batch takes folders
+            if getattr(box, "drop_hint", None) is not None:
+                box.drop_hint.configure(text="Drop a folder here" if batch else "Drop a file here")
         self.colour_lbl.configure(text="Colour for new amendments:" if mode in ("cumulative", "berth_round")
                                   else "Highlight colour:")
         if mode == "cumulative":
@@ -1122,8 +1126,7 @@ class StockToolsMixin(BerthingMixin):
         warn = excel_warning([r["cwn"], r.get("report")])
         if warn:
             self._append_log("WARNING: " + warn)
-        (messagebox.showwarning if warn else messagebox.showinfo)(
-            APP_NAME, stock_jobs.comparison_message(r, warn), parent=self)
+        finished_box(self, APP_NAME, stock_jobs.comparison_message(r, warn), warn=bool(warn))
 
     def _book_done(self, path: str, warnings, summary: str):
         self._finish()
@@ -1135,9 +1138,8 @@ class StockToolsMixin(BerthingMixin):
         self._append_log(summary)
         self.notify_done(f"{self._run_task} finished", summary)
         self.open_outputs([path])
-        (messagebox.showwarning if warnings else messagebox.showinfo)(
-            APP_NAME, f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]),
-            parent=self)
+        finished_box(self, APP_NAME, f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]),
+                     warn=bool(warnings))
 
     def _berth_done(self, res):
         self._finish()
@@ -1154,8 +1156,8 @@ class StockToolsMixin(BerthingMixin):
         from rstools.fsutil import excel_warning
         warn = excel_warning([res.chart, res.report])
         notes = list(res.warnings) + ([warn] if warn else [])
-        (messagebox.showwarning if notes else messagebox.showinfo)(
-            APP_NAME, stock_jobs.chart_message(res.summary, res.chart, res.report, notes), parent=self)
+        finished_box(self, APP_NAME, stock_jobs.chart_message(res.summary, res.chart, res.report, notes),
+                     warn=bool(notes))
 
     def _books_done(self, results):
         self._finish()
@@ -1172,9 +1174,8 @@ class StockToolsMixin(BerthingMixin):
         text = f"{plural(len(made), 'station working book')} made."
         self.notify_done(f"{self._run_task} finished", text)
         self.open_outputs([r[1] for r in made])
-        (messagebox.showwarning if failed else messagebox.showinfo)(
-            APP_NAME, text + (f"\n\nSaved in: {os.path.dirname(made[0][1])}" if made else "")
-            + "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6]), parent=self)
+        finished_box(self, APP_NAME, text + (f"\n\nSaved in: {os.path.dirname(made[0][1])}" if made else "")
+                     + "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6]), warn=bool(failed))
 
     def _reorder_done(self, res: dict):
         self._finish()
@@ -1192,8 +1193,7 @@ class StockToolsMixin(BerthingMixin):
             warn = excel_warning([path])
             notes += [warn] if warn else []
             text += f"\n\nSaved: {path}"
-        (messagebox.showwarning if notes else messagebox.showinfo)(
-            APP_NAME, text + "".join(f"\n\n{w}" for w in notes[:5]), parent=self)
+        finished_box(self, APP_NAME, text + "".join(f"\n\n{w}" for w in notes[:5]), warn=bool(notes))
 
     def _batch_one(self, n: int, total: int, a: str, b: str, res, err):
         self.progress.set(n / total)
@@ -1223,7 +1223,7 @@ class StockToolsMixin(BerthingMixin):
         self.notify_done(f"{self._run_task} finished", summary, not failed)
         if results:
             self.open_outputs([os.path.dirname(results[0]["cwn"])])
-        (messagebox.showwarning if failed or warn else messagebox.showinfo)(APP_NAME, summary, parent=self)
+        finished_box(self, APP_NAME, summary, warn=bool(failed or warn))
 
     def _stopped(self):
         self._finish("stopped")

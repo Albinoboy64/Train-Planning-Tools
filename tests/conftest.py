@@ -132,6 +132,11 @@ def _private_folders(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", _blocked)
     import http.client
     monkeypatch.setattr(http.client.HTTPConnection, "connect", _blocked)
+    try:                                    # each run's closing message is shown, whether or not the window has focus
+        from rstools import notify
+        monkeypatch.setattr(notify, "BOX_ONLY_IN_BACKGROUND", False)
+    except ImportError:
+        pass
     _reset_caches()
     try:
         yield folder

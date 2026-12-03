@@ -13,6 +13,7 @@ from rstools import errorlog, theme, icons
 from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, box_of, Progress, TaskBox, Tooltip, debounce,
                              duration, local_folder_box, log_box)
 from rstools.branding import APP_NAME, settings_dir
+from rstools.notify import finished_box
 from rstools.naming import file_label, output_stem, plural
 from rstools.fsutil import output_folder, write_json
 
@@ -863,7 +864,7 @@ class TimetableTab(ttk.Frame):
                         self._append("WARNING: " + long_warn, "warn")
                         note += f"\n\n{long_warn}"
                     self.app.notify_done("Timing Tools finished", summary)
-                    messagebox.showinfo(TITLE, f"{summary}\n\n{res.path}{note}", parent=self)
+                    finished_box(self.app, TITLE, f"{summary}\n\n{res.path}{note}", parent=self, warn=bool(note))
                 elif item[0] == "s4done":
                     _k, path, lines, summary, nwarn, start = item
                     self._finish(True)
@@ -877,22 +878,21 @@ class TimetableTab(ttk.Frame):
                     self.dir_btn.state(["!disabled"])
                     self.app.open_outputs(self.outputs)
                     self.app.notify_done("Section 4 check finished", summary)
-                    messagebox.showinfo(TITLE, f"{summary}\n\n{path}"
-                                        + (f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else ""),
-                                        parent=self)
+                    finished_box(self.app, TITLE, f"{summary}\n\n{path}"
+                                 + (f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else ""),
+                                 parent=self, warn=bool(nwarn))
                     self.app.rules_reminder(start)
                 elif item[0] == "asdone":
                     _k, path, summary, issues = item
                     self._finish(True)
                     self.progress.finish()
                     self.outputs = [path]
-                    self._append(summary, "ok")
-                    self._append(f"Saved: {path}", "ok")
+                    self._append(summary, "ok")           # (the check's own log already said where it saved: UI-3)
                     self.open_btn.state(["!disabled"])
                     self.dir_btn.state(["!disabled"])
                     self.app.open_outputs(self.outputs)
                     self.app.notify_done("Associations check finished", summary)
-                    messagebox.showinfo(TITLE, f"{summary}\n\n{path}", parent=self)
+                    finished_box(self.app, TITLE, f"{summary}\n\n{path}", parent=self)
                 elif item[0] == "stopped":
                     self._finish(False)
                     self.status.configure(text=STOPPED)

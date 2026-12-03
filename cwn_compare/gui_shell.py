@@ -446,7 +446,7 @@ class ShellMixin(AppBase):
         Suggest(box, lambda: self.recent(kind, tuple(exts()) if exts else ()), paths=True)
         if getattr(self, "_dnd", ""):                   # drops work: say so while the box is empty
             from rstools.widgets import Placeholder
-            Placeholder(box, "Drop a file here", fill=False)
+            box.drop_hint = Placeholder(box, "Drop a file here", fill=False)   # type: ignore[attr-defined]
         return box
 
     # ------------------------------------------------------------ window

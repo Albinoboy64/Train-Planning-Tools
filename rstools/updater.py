@@ -125,11 +125,27 @@ def latest_release(token: str = "") -> Release:
             raise UpdateError("GitHub's reply gave a download address outside this app's releases, so it was "
                               "not used.")
         return Release(version=str(data.get("tag_name") or "").lstrip("vV"), tag=str(data.get("tag_name") or ""),
-                       notes=str(data.get("body") or "").strip(), page=_safe_page(data.get("html_url")),
+                       notes=whats_new(str(data.get("body") or "")), page=_safe_page(data.get("html_url")),
                        asset_api=str(asset["url"]), asset_size=int(asset.get("size") or 0),
                        digest=str(asset.get("digest") or ""))
     except (AttributeError, KeyError, TypeError, ValueError):     # not the reply GitHub normally sends
         raise UpdateError("GitHub's reply about the latest release could not be read - please try again later.")
+
+
+def whats_new(body: str) -> str:
+    """The part of a release's notes about that version, as plain text (UI-6): its 'What's new' section when the
+    notes have one (the app's introduction and the checksum before it are for the release page), without the
+    markdown marks (bold, italics, code) that the update window would show as they are."""
+    text = body.replace("\r\n", "\n").strip()
+    m = re.search(r"^#+\s*What's new[^\n]*\n", text, re.M | re.I)
+    if m:
+        text = text[m.end():].strip()
+    text = re.sub(r"^#+\s*", "", text, flags=re.M)                 # headings
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)                    # bold
+    text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", text)   # italics
+    text = re.sub(r"`([^`]*)`", r"\1", text)                        # code
+    text = re.sub(r"^\* ", "\u2022 ", text, flags=re.M)            # list bullets
+    return text
 
 
 def _safe_page(url) -> str:

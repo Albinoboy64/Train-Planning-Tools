@@ -1,12 +1,13 @@
 """Tell the user a run has finished when the app is in the background: the taskbar button flashes and a
 small notice appears in the bottom-right corner of the screen (click it to bring the app to the front).
-Nothing is shown while the app is in front - the usual message box is enough then."""
+Nothing is shown while the app is in front: the log and the status bar say it then."""
 from __future__ import annotations
 
 import sys
 import tkinter as tk
 
 SHOW_MS = 9000
+BOX_ONLY_IN_BACKGROUND = True      # the message box at the end of a run (the tests turn it off, to see each box)
 
 
 def app_in_front(root: tk.Tk) -> bool:
@@ -14,6 +15,15 @@ def app_in_front(root: tk.Tk) -> bool:
         return root.focus_displayof() is not None and root.state() != "iconic"
     except (tk.TclError, KeyError):
         return False
+
+
+def finished_box(root, title: str, text: str, parent=None, warn: bool = False) -> None:
+    """The message at the end of a run (UI audit C2): only when the app is not in front, since the log, the status
+    bar and the corner notice say the same; one with a warning is always shown."""
+    from tkinter import messagebox
+    if not warn and BOX_ONLY_IN_BACKGROUND and app_in_front(root):
+        return
+    (messagebox.showwarning if warn else messagebox.showinfo)(title, text, parent=parent or root)
 
 
 def flash_taskbar(root: tk.Tk):

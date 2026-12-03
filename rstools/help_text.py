@@ -219,6 +219,33 @@ TIPS = {
 }
 
 
+# Live View's tasks: what each one shows (the reports' own help said what file they save, and Live View saves none)
+LIVE_TASK_TIPS = {
+    "cwn": "Show every train of two CWNs (or platform workings) side by side, with each change listed. Nothing is "
+           "saved: Stock Tools makes the highlighted CWN and the report.",
+    "cwn_round": "Show what changed between a comparison CWN made earlier by this app and a newer CWN, train by "
+                 "train.",
+    "berthing": "Show each berth of two berthing charts side by side, with every unit or time that differs.",
+    "berth_round": "Show what a round of changes (the original and updated XML) would change on a berthing chart.",
+    "sp_plans": "Show what differs between two plans (each an Attune XML and its TRENT print), as the stats pack "
+                "comparison would list it.",
+    "sp_packs": "Show what differs between two stats pack files, tab by tab.",
+    "units": "Show what differs between the unit reports of two plans (washes, CETs, depot returns, captive units, "
+             "fuel).",
+    "capacity": "Show what differs between the capacity reports of two plans, using the Stats Pack tab's choices.",
+    "timetables": "Show each train of the GTR timetable beside Network Rail's, with every difference listed.",
+    "print_tt": "Show each train of a timetable beside its train print, with every difference listed.",
+    "list_tt": "Show each train of a timetable beside its row in an Attune train list, with every difference listed.",
+    "prints": "Show each train of two sets of train prints (or VPT exports) side by side, with every difference.",
+    "lists": "Show each train of two Attune train lists side by side, with every difference listed.",
+    "s4check": "List each train that runs through a Section 4 possession, with the possession beside it.",
+    "s4docs": "Show what changed between two sets of Section 4 documents, possession by possession.",
+    "tprs": "Show what changed between two sets of Timetable Planning Rules, rule by rule.",
+    "associations": "List each change to associations and RSIDs since the tracker, as the check's tracker would, "
+                    "without saving it.",
+}
+
+
 def lookup(text: str) -> Optional[str]:
     key = " ".join(str(text or "").split())
     if key in TIPS:
@@ -239,7 +266,8 @@ class _TextTip(Tooltip):
         try:
             source = self.source if self.source is not None else _label_for(self.widget)
             if isinstance(source, TaskBox):          # a task list: the help of the task chosen
-                self.text = lookup(source.get()) or ""
+                own = getattr(source, "tips", None) or {}          # its own help (Live View's: UI-5)
+                self.text = own.get(source.picked() or "") or lookup(source.get()) or ""
             else:
                 self.text = (lookup(source.cget("text")) or "") if source is not None else ""
         except tk.TclError:
