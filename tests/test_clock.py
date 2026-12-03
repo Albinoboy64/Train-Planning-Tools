@@ -63,6 +63,41 @@ def test_the_diagrams_of_a_day_are_picked_one_way():
             assert all(day in x.days for x in picked) and len({x.key for x in picked}) == len(picked)
 
 
+def _unroll_a_day_at_a_time(values, public=None):
+    """clock.unroll as it was before audit 2 (a day added at a time), to check the counted days against."""
+    out, base, last = [], 0, None
+    for i, v in enumerate(values):
+        if v is None:
+            out.append(None)
+            continue
+        v += base
+        shown = public is not None and public(i)
+        while last is not None and v < last - 6 * 3600:
+            v += 86400
+            if not shown:
+                base += 86400
+        out.append(v)
+        if not shown:
+            last = v
+    return out
+
+
+def test_unroll_counts_the_days_and_a_damaged_time_cannot_hang_it():
+    """Audit 2: a damaged Attune XML time of 40 digits hung the associations reader (a day added at a time). The
+    days are counted now, with the same results as before."""
+    import random
+    import time
+    from rstools.clock import unroll, unroll_calls
+    rnd = random.Random(7)
+    for _ in range(3000):
+        vals = [None if rnd.random() < 0.15 else rnd.randrange(-3 * 86400, 5 * 86400) for _ in range(rnd.randint(0, 9))]
+        assert unroll(vals) == _unroll_a_day_at_a_time(vals)
+        assert unroll_calls(vals) == _unroll_a_day_at_a_time(vals, lambda i: i % 2 == 1)
+    started = time.monotonic()
+    assert unroll([10 ** 40, 0, 60])[1] >= 10 ** 40 - 6 * 3600
+    assert time.monotonic() - started < 1
+
+
 def test_a_public_time_before_midnight_does_not_move_the_train_a_day(tmp_path):
     """IMP-04 (a defect found): a train working at 00:00:30 with a public time of 23:59 had the rest of its calls a
     day later in the station book, CIF and F3 print readers (00:30 read as 24:30); only working times move the day

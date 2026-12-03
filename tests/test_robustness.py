@@ -711,14 +711,27 @@ def hostile_and_cut(tmp_path):
 
     def docx(path):
         ts.write_docx(path, ts.plan_lines())
+    import test_associations as ta
+    import others_fixture as of
+    from rstools.associations.find import AssociationsError, find
+    from rstools.associations.tracker import TrackerError
+    from rstools.associations.tracker import read as read_tracker
+    from rstools.timetable import vpt
+    from rstools.timetable.cif import CifError
+    from rstools.timetable.cif import read_plan as read_cif
     return {
         "xml": (tsb.write_xml, ".xml", [("stationbook", read_plan, StationBookError),
                                         ("statspack", parse_attune_xml, AttuneError),
-                                        ("berthing", read_xml, BerthingError)]),
+                                        ("berthing", read_xml, BerthingError),
+                                        ("associations", find, AssociationsError)]),
         "xlsx": (xlsx, ".xlsx", [("CWN", load_any, LoadError), ("timetable", read_timetable, TimetableError),
                                  ("train list", read_train_list, TrainListError),
                                  ("berthing chart", read_chart, BerthingError),
-                                 ("stats pack", read_pack, PackReadError)]),
+                                 ("stats pack", read_pack, PackReadError),
+                                 ("associations tracker", read_tracker, TrackerError)]),
+        # audit 2 (TEST-52): the VPT and CIF readers (a cut-off text file may be read as far as it goes)
+        "vpt": (ta.write_vpt, ".vpt", [("VPT", vpt.read_vpt, PrintError), ("VPT headers", vpt.headers, PrintError)]),
+        "cif": (of.southeastern_cif, ".cif", [("CIF", read_cif, CifError)]),
         "docx": (docx, ".docx", [("TRENT print", parse_vehicle_layout, TrentFormatError),
                                  ("train print", read_print, PrintError)]),
         "pdf": (lambda p: tt.write_s4_pdf(p, tt.S4_ROWS, notes=tt.S4_NOTES), ".pdf",
@@ -755,7 +768,7 @@ def test_cut_off_files_never_end_in_a_traceback(tmp_path):
             except error as exc:
                 assert str(exc), (kind, name)
             else:
-                assert kind == "pdf", f"{name} read a cut-off {kind} file without complaint"
+                assert kind in ("pdf", "vpt", "cif"), f"{name} read a cut-off {kind} file without complaint"
         assert sorted(os.listdir(tmp_path)) == before, kind               # nothing was written or left behind
 
 
@@ -1040,3 +1053,81 @@ def test_leaving_out_an_unread_tab_never_changes_the_models_given():
     assert set(old2.sheets) == {"MON"} and len(warnings) == 1
     assert set(old.sheets) == {"SAT", "MON"}                 # the cached original still has its Saturday tab
     assert leave_out_unread(old, CWNModel({"MON": mon}, []))[0] is old      # nothing left out: no copy needed
+
+
+# --------------------------------------------------------------------------- audit 2: the fuzz run's finds
+def test_a_damaged_coupled_position_is_read_as_no_position(tmp_path):
+    """Audit 2: <coupled position="-"> ended the station book, berthing and Stats Pack readers in a ValueError (an
+    unexpected error); only the order of coupled units uses it, so it now reads as 0."""
+    import test_stationbook as tsb
+    from rstools.berthing.xmlread import read_xml
+    from rstools.stationbook import read_plan
+    from rstools.statspack.attune import parse_attune_xml
+    path = tmp_path / "plan.xml"
+    tsb.write_xml(str(path))
+    text = path.read_text(encoding="utf-8")
+    assert '<coupled position="1">' in text
+    path.write_text(text.replace('<coupled position="1">', '<coupled position="-">', 1), encoding="utf-8")
+    from rstools.errors import user_errors
+    from rstools.statspack.attune import AttuneError
+    for read in (read_plan, read_xml, parse_attune_xml):
+        try:
+            read(str(path))
+        except user_errors() + (AttuneError,):
+            pass                                     # (berthing wants trains this XML lacks): its own words
+
+
+def test_an_office_part_that_will_not_unpack_is_reported_as_damaged(tmp_path):
+    """Audit 2: a part whose compressed data is damaged gave a raw zlib error from fsutil.check_parts (the Stats
+    Pack comparison showed it as an unexpected error); it is an UnsafeFileError, an OSError every reader reports."""
+    from rstools import fsutil
+    from rstools.statspack.compare import PackReadError, read_pack
+    good = make_zip(tmp_path / "pack.xlsx", {"[Content_Types].xml": "<Types/>" * 200,
+                                             "xl/workbook.xml": "<workbook>" + "<sheet/>" * 500 + "</workbook>"})
+    data = bytearray(Path(good).read_bytes())
+    at = data.index(b"xl/workbook.xml") + len("xl/workbook.xml") + 4      # into that part's compressed data
+    data[at:at + 8] = b"\xff" * 8
+    bad = tmp_path / "bad.xlsx"
+    bad.write_bytes(bytes(data))
+    with pytest.raises(fsutil.UnsafeFileError, match="damaged"):
+        fsutil.check_office_file(str(bad))
+    with pytest.raises(PackReadError):
+        read_pack(str(bad))
+
+
+def test_a_timetable_sheet_openpyxl_cannot_read_is_reported(tmp_path):
+    """Audit 2: a sheet view with an attribute openpyxl does not know (a damaged sheet) gave openpyxl's TypeError
+    from the timetable reader; it is a TimetableError now."""
+    import test_compare as tc
+    from rstools.timetable.parse import TimetableError, read_timetable
+    src = tmp_path / "tt.xlsx"
+    tc.make(str(src), tc.BTN_ORIG, tc.VIC_ORIG)
+    out = tmp_path / "bad.xlsx"
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info)
+            if info.filename.startswith("xl/worksheets/sheet"):
+                text = data.decode("utf-8")
+                text = text.replace("<sheetView ", '<sheetView><selection bogus="1"/></sheetView><sheetView ', 1) \
+                    if "<sheetView " in text else text.replace("<sheetData", '<sheetViews><sheetView workbookViewId='
+                                                               '"0"><selection bogus="1"/></sheetView></sheetViews>'
+                                                               '<sheetData', 1)
+                data = text.encode("utf-8")
+            zout.writestr(info, data)
+    with pytest.raises(TimetableError):
+        read_timetable(str(out))
+
+
+@pytest.mark.parametrize("module, error", [("section4", "Section4Error"), ("tpr", "TPRError")])
+def test_a_pdf_page_pdfium_cannot_load_is_reported_in_the_readers_words(monkeypatch, module, error):
+    """Audit 2: PDFium's 'Failed to load page' came out of the Section 4 and TPR helpers as PdfiumError (an
+    unexpected error); it is the reader's own error now."""
+    import importlib
+    import pypdfium2 as pdfium
+    mod = importlib.import_module(f"rstools.timetable.{module}")
+
+    def damaged(_path, _into):
+        raise pdfium.PdfiumError("Failed to load page.")
+    monkeypatch.setattr(mod, "_read_pdf", damaged)
+    with pytest.raises(getattr(mod, error), match="page that could not be read"):
+        mod._read_one("book.pdf")

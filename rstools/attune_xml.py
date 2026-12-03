@@ -87,6 +87,15 @@ def diagram_key(depot: str, number: str) -> str:
 _UPPER = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
+def _position(text: Optional[str]) -> int:
+    """A <coupled> block's position (only its order is used); 0 when missing or not a number (audit 2: a damaged
+    one ended the station book, berthing and Stats Pack readers in an unexpected error)."""
+    try:
+        return int((text or "0").strip())
+    except ValueError:
+        return 0
+
+
 class UnitDiagramParser:
     """Reads the <unitDiagram> elements of an Attune XML from the walk() events it is given (start / end), so one
     reading of the file can also collect trains and locations. feed() returns a RawDiagram when one ends."""
@@ -117,7 +126,7 @@ class UnitDiagramParser:
                 self._coupled = []
             elif tag == "coupled":
                 self._depth += 1
-                self._cpos, self._cdepot, self._cnum = int(el.get("position", "0") or 0), "", ""
+                self._cpos, self._cdepot, self._cnum = _position(el.get("position")), "", ""
             elif tag == "diagStatic":
                 self._static = True
                 self.cur.static_loc = el.get("loc", "") or self.cur.static_loc

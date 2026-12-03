@@ -186,7 +186,12 @@ def _read_one(path: str, limit_values=None) -> Statement:
     from rstools import limits
     limits.use(limit_values)                     # the same limits as the app (a helper process starts afresh)
     one = Statement()
-    _read_pdf(path, one)
+    import pypdfium2 as pdfium
+    try:
+        _read_pdf(path, one)
+    except pdfium.PdfiumError as exc:            # audit 2: a damaged page, said in the reader's own words
+        raise Section4Error(f"'{os.path.basename(path)}' has a page that could not be read ({exc}). It may be "
+                            "damaged: try saving or printing it to a new PDF.")
     return one
 
 

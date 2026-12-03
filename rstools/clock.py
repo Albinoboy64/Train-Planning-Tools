@@ -140,10 +140,11 @@ def unroll(values: List[Optional[int]], public: Optional[Callable[[int], bool]] 
             continue
         v += base
         shown = public is not None and public(i)
-        while last is not None and v < last - 6 * 3600:
-            v += DAY_SECONDS
-            if not shown:
-                base += DAY_SECONDS
+        if last is not None and v < last - 6 * 3600:
+            days = -(-(last - 6 * 3600 - v) // DAY_SECONDS)   # the fewest whole days that bring it level (audit 2:
+            v += days * DAY_SECONDS                          # counted, not added a day at a time, so a damaged time
+            if not shown:                                    # of 40 digits cannot hang the reader)
+                base += days * DAY_SECONDS
         out.append(v)
         if not shown:
             last = v

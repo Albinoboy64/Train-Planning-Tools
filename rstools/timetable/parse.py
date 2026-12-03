@@ -193,8 +193,10 @@ def read_timetable(path: str) -> Timetable:
                     seen.append(item)
     except TimetableError:
         raise
-    except (ET.ParseError, zipfile.BadZipFile, zlib.error, KeyError, ValueError, EOFError, OSError) as exc:
-        # a damaged sheet inside the workbook (bad XML, a cut-off or corrupt part)
+    except (ET.ParseError, zipfile.BadZipFile, zlib.error, KeyError, ValueError, EOFError, OSError, TypeError,
+            AttributeError, IndexError) as exc:
+        # a damaged sheet inside the workbook (bad XML, a cut-off or corrupt part; openpyxl gives TypeError for an
+        # attribute it does not know, audit 2)
         raise TimetableError(f"'{os.path.basename(path)}' looks damaged and could not be read ({exc}). Open it in "
                              "Excel, save it and try again.")
     finally:

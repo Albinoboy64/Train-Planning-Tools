@@ -376,13 +376,19 @@ def check_parts(z):
     """check_zip, then the start of every XML part is checked for a document type declaration (DOCTYPE /
     ENTITY), which real Office files never have (rstools.safexml), before any reader unpacks the file: openpyxl
     parses the parts itself. Only the first 64 KB of each part is unpacked for this."""
+    import zipfile
+    import zlib
     from rstools import safexml
     check_zip(z)
     for info in z.infolist():
         if not info.filename.lower().endswith(_XML_PARTS) or info.is_dir():
             continue
-        with z.open(info) as fh:
-            head = fh.read(safexml.HEAD_BYTES)
+        try:
+            with z.open(info) as fh:
+                head = fh.read(safexml.HEAD_BYTES)
+        except (zlib.error, zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as exc:
+            raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' is damaged, so it was not opened "
+                                  f"({info.filename}: {exc}).") from None     # audit 2: a raw zlib error before
         try:
             safexml.check_head(head, f"{os.path.basename(str(z.filename))}: {info.filename}")
         except safexml.UnsafeXMLError as exc:
