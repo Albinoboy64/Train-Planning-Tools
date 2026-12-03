@@ -1869,7 +1869,7 @@ def test_load_and_run_runs_a_station_book_or_berthing_preset_with_leftover_days(
     xml = tmp_path / "t.xml"
     xml.write_text("<x/>", encoding="utf-8")
     ran = []
-    monkeypatch.setattr(app, "run", lambda: ran.append(True))
+    monkeypatch.setattr(type(app), "run", lambda self: ran.append(True))
     app.opts.saved["k"] = {"tab": 0, "name": "k", "state": {"mode": "station", "original": str(xml), "days": [1, 2]}}
     app._load_saved("k", True)
     assert wait_until(app, lambda: ran == [True], 3)

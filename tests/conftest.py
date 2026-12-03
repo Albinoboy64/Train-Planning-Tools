@@ -24,6 +24,7 @@ def real_downloads_dir():
 
 
 _MADE_TK: list = []                          # a Tk window was made during this test
+_COLLECT_NEXT: list = []                      # ...so the next test collects its leftovers first
 TK_RETRIES: list = []                        # (test, error) for each window that started only on a later try
 
 # TEST-49: on Windows, about one full run in two, a new window failed because Tcl could not read one of its own
@@ -138,15 +139,21 @@ def _private_folders(tmp_path_factory, monkeypatch):
     except ImportError:
         pass
     _reset_caches()
+    if _COLLECT_NEXT:                       # what the last window test let go of after its own collection (below)
+        _COLLECT_NEXT.clear()
+        gc.collect()
     try:
         yield folder
     finally:
         _reset_caches()
         # a window a test made and closed is freed here, on the main thread: freed later by the garbage collector
-        # on a helper thread (a track map read, say), Tcl stops the whole process ("Tcl_Panic")
+        # on a helper thread (a track map read, or the compare engine's process pool), Tcl stops the whole process
+        # ("Tcl_Panic") or its variables fail in a later test ("main thread is not in main loop"). pytest and
+        # monkeypatch let go of the test's objects only after this, so the next test collects again first.
         if _MADE_TK:
             _MADE_TK.clear()
             gc.collect()
+            _COLLECT_NEXT.append(1)
 
 
 def _reset_caches():
