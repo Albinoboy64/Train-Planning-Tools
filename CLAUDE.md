@@ -72,6 +72,15 @@
   with `owner`) and remove bindings by the id `bind()` returns. Repeating timers run only while there is work (see
   `QueuePump`, and the track map's `_spawn` / `_poll`). `tests/test_leaks.py` opens and closes these windows and
   checks no callbacks are left.
+- **Scrolling works with a touchpad too.** Tk 9 on Windows sends a precision touchpad's two-finger scroll as
+  `<TouchpadScroll>`, not `<MouseWheel>`: wherever the app binds the wheel, bind `<TouchpadScroll>` as well
+  (`widgets.touchpad_deltas`, `scroll_by_pixels`). `tests/test_audit.py` checks a page scrolls and a drop-down's
+  choice does not change.
+- **Widgets cost time to make.** A ttk widget takes about 1.9 ms to create on Windows (measured 2026-12-03, in
+  Tk's own code: the same in Tk 8.6 and 9, any theme), a classic Tk widget about 0.02 ms. The window's start-up
+  is mostly this, so keep the widget count down in what start-up builds. In output writers, give many cells the
+  same look by setting it on one cell and copying its `_style` (as `xlstyle.add_sheet`, `report._table` and the
+  station book do): setting fonts, borders and fills cell by cell is the slowest part of a save.
 - **One reader or rule per thing; do not add a second copy:**
   - Attune XML trains, legs and unit diagrams: `rstools/attune_xml.py` (`records`, `UnitDiagramParser`), used by the
     station book, berthing chart and Stats Pack.

@@ -2,6 +2,16 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.97** - Window and wording review: clearer forms, messages and Live View
+* **Changed: when a run ends**: the *Finished* box now shows only when the app is in the background (the status line and the Windows notice say it anyway). A run that ended with warnings or errors always shows a box, with the warning icon, not the information one. The progress bar empties when a run ends.
+* **Changed: the Load/Save menu is now *Saved settings*** (Alt+A; Alt+L still works). It lists the current tab's saved settings as *(this tab)* and says when a tab has none.
+* **Station book form**: one station box with *Add to list*, a list of the stations to make with Remove and Clear, the operator's own services line shown greyed until you type one, and the other operators' files as a list by name. The settings behind it are unchanged: saved settings and the command line work as before, and a before and after check on the real test files made the same books.
+* **Live View**: a coloured block beside each train shows its kind of change, instead of colouring the whole row; the selected train's name, group and status head the details; the detail columns are sized for most values, not the longest one; options a task does not use are hidden; files already chosen on Stock Tools or Timing Tools are offered when the boxes are empty; and the empty panes say what to do.
+* **Stats Pack**: comparing two packs hides the days, operators and fleets card; mileage says why its days are greyed; the fleet tick boxes use the width of a wide window.
+* **Forms and windows**: a missing local output folder is offered to be made; Settings remembers its size and lists the common file limits first, with plainer names; Keyboard shortcuts and About are the app's own windows; names are asked for in the app's own box; the licences window scrolls sideways; the Live View window opens larger; the user guide's bullets hang neatly and start with the name in bold.
+* **Wording**: one name for reset buttons (*Back to built-in*), one style of name hint (*[timetable]*, *[station]*), *Highlight colour* everywhere, plural counts (*1 train*, *2 trains*), run summaries without the counts of zero, plainer berthing buttons and guide section names, a clearer GitHub token note in Settings, and *Project page on GitHub* in the Help menu.
+* **Left as they are**: the *GTR(TLGN)* and *TT* names (real output and template names), Gatwick Express red (the brand colour), the track map's small drawing labels and its three rows of controls, and Stock Tools' left column when maximised (the log fills the height).
+
 **3.42.96** - Second audit closed: F1 opens the task's section, Imported files kept tidy
 * **F1 opens the section of the task chosen**: on Stock Tools, Stats Pack and Timing Tools, F1 now opens the user guide at the section for the task picked (for example *Section 4 check*), not only the tab's chapter.
 * **Imported files kept tidy**: a copy not used for 180 days is removed, and all the copies together are kept under 2 GB (the least recently used go first; the limit can be changed under *Settings > File limits*). *Settings > General* has a new tick box to turn the copying off; copies kept before are still used.

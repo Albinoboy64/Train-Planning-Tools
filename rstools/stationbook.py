@@ -18,6 +18,7 @@ Passenger trains (classes 1, 2, 9) show public times as 'HH MM'; other trains sh
 from __future__ import annotations
 
 import os
+from copy import copy
 import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -613,13 +614,18 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
             cell = ws.cell(1, c, text)
             cell.font, cell.alignment, cell.border, cell.fill = normal, centre, border, head_fill
         ws.row_dimensions[1].height = 3 * LINE_HEIGHT
+        looks: dict = {}                            # each column's look, set once and copied (much quicker)
         for r, cells in enumerate(rows, start=2):
             n = 1
             for c, text in enumerate(cells, start=1):
                 cell = ws.cell(r, c, clean_cell(text))
-                cell.font = italic if c == 1 else normal
-                cell.alignment = left if c == 7 else centre
-                cell.border = border
+                if c in looks:
+                    cell._style = copy(looks[c])
+                else:
+                    cell.font = italic if c == 1 else normal
+                    cell.alignment = left if c == 7 else centre
+                    cell.border = border
+                    looks[c] = copy(cell._style)
                 n = max(n, _lines(text or "", WRAP["ABCDEFG"[c - 1]]))
             ws.row_dimensions[r].height = n * LINE_HEIGHT
         print_setup(ws, 1, gridlines=True)          # A4 landscape, one page wide, heading on every page

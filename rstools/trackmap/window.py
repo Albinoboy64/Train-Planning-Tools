@@ -19,7 +19,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
-from rstools.widgets import Placeholder, debounce, watch
+from rstools.widgets import Placeholder, debounce, touchpad_deltas, watch
 from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
@@ -449,6 +449,7 @@ class TrackMapWindow(tk.Toplevel):
         self.canvas.bind("<Configure>", lambda _e: debounce(self, "fit", 50, lambda: self._fit(keep=True)))  # once
                                                                      # a resize has stopped, not for every step of it
         self.canvas.bind("<MouseWheel>", self._wheel)
+        self.canvas.bind("<TouchpadScroll>", self._touch_zoom)     # two fingers on a laptop's touchpad
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, 1.15))
         self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.15))
         self.canvas.bind("<ButtonPress-1>", self._press)
@@ -1106,6 +1107,13 @@ class TrackMapWindow(tk.Toplevel):
 
     def _wheel(self, event):
         self._zoom_at(event.x, event.y, 1.15 if event.delta > 0 else 1 / 1.15)
+
+    def _touch_zoom(self, event):
+        """A touchpad's two-finger scroll zooms smoothly, as the wheel does notch by notch (a pinch, which Windows
+        sends the same way with Ctrl, too)."""
+        dy = touchpad_deltas(self, event)[1]
+        if dy:
+            self._zoom_at(event.x, event.y, 1.15 ** (dy / 40))      # about one notch for a wheel step's travel
 
     def _zoom_at(self, x: float, y: float, factor: float):
         if self.view is None:

@@ -11,7 +11,7 @@ from typing import Any, Callable, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
 from rstools.theme import place_over, px
-from rstools.widgets import watch
+from rstools.widgets import scroll_by_pixels, touchpad_deltas, watch
 
 from . import auto
 
@@ -55,6 +55,7 @@ class LocationsDialog(tk.Toplevel):
         self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        self.bind("<TouchpadScroll>", lambda e: scroll_by_pixels(self.canvas, -touchpad_deltas(self, e)[1]))
         tools = ttk.Frame(self, padding=(12, 6, 12, 0))
         tools.grid(row=2, column=0, columnspan=2, sticky="ew")
         tools.columnconfigure(1, weight=1)

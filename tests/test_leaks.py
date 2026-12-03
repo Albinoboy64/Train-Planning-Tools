@@ -4,9 +4,14 @@ import gc
 
 
 def _callbacks(root) -> set:
-    """The app's Python callbacks known to Tcl, less the queue reader's own rolling timer."""
-    for _ in range(3):
+    """The app's Python callbacks known to Tcl, less the queue reader's own rolling timer. Short timers (a resize
+    waited out, say) are let run first: on a busy PC one can still be waiting here, and it is not a leak (it goes
+    when it runs); a callback left behind stays."""
+    import time
+    end = time.monotonic() + 0.4
+    while time.monotonic() < end:
         root.update()
+        time.sleep(0.02)
     gc.collect()
     return {c for c in root.tk.splitlist(root.tk.call("info", "commands")) if not c.endswith("_tick")}
 
@@ -128,5 +133,25 @@ def test_follow_is_offered_once_a_train_is_named(tk_root, monkeypatch):
         assert win.follow_btn.instate(["!disabled"])
         win.follow_var.set("  ")
         assert win.follow_btn.instate(["disabled"])
+    finally:
+        win._close()
+
+
+def test_a_touchpad_zooms_the_track_map(tk_root, monkeypatch):
+    """Two fingers on a precision touchpad zoom the track map smoothly: in for fingers moving up, out for down, by
+    about one wheel notch for a wheel step's travel."""
+    from rstools.trackmap import window as W
+    monkeypatch.setattr(W.TrackMapWindow, "_check_outdated", lambda self: None)
+    monkeypatch.setattr(W.TrackMapWindow, "_warm_up", lambda self: None)
+    win = W.TrackMapWindow(tk_root)
+    try:
+        zooms = []
+        monkeypatch.setattr(win, "_zoom_at", lambda x, y, f: zooms.append(round(f, 3)))
+        tk_root.deiconify()
+        win.update()
+        for d in (40, 0xFFFF & -40, 0):
+            win.canvas.event_generate("<TouchpadScroll>", x=10, y=10, delta=d)
+        win.update()
+        assert zooms == [1.15, round(1 / 1.15, 3)]                       # (no movement: no zoom)
     finally:
         win._close()

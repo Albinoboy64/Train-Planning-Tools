@@ -6,7 +6,7 @@ import time
 from functools import partial
 import tkinter as tk
 from tkinter import ttk
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 
 class ScrollPage(ttk.Frame):
@@ -32,7 +32,8 @@ class ScrollPage(ttk.Frame):
         pages = root.__dict__.setdefault("_scroll_pages", [])
         if not root.__dict__.get("_scroll_bound"):  # one wheel handler for every page: finds the page under the mouse
             root.__dict__["_scroll_bound"] = True
-            for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            # (a precision touchpad's two-finger scroll comes as <TouchpadScroll> in Tk 9, not as the wheel)
+            for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<TouchpadScroll>"):
                 self.bind_all(seq, lambda e, pages=pages: ScrollPage._route(pages, e), add="+")
                 # the wheel over a drop-down scrolls the page: Tk's own binding would change the choice (and
                 # with it the task, clearing the files chosen) as the pointer passes over it
@@ -68,6 +69,9 @@ class ScrollPage(ttk.Frame):
         """Scroll the page under the pointer (not the log or a drop-down list)."""
         if not self.bar.winfo_ismapped() or isinstance(event.widget, (tk.Text, tk.Listbox, ttk.Treeview)):
             return
+        if is_touchpad(event):
+            scroll_by_pixels(self.canvas, -touchpad_deltas(self, event)[1])
+            return
         if getattr(event, "num", None) in (4, 5):
             step = -1 if event.num == 4 else 1
         else:
@@ -75,6 +79,25 @@ class ScrollPage(ttk.Frame):
             if sys.platform == "darwin":
                 step = -event.delta
         self.canvas.yview_scroll(step * 3, "units")
+
+
+def is_touchpad(event) -> bool:
+    """A precision touchpad's scroll (Tk 9's <TouchpadScroll>), not a mouse wheel's."""
+    return str(getattr(event, "type", "")) in ("TouchpadScroll", "39")
+
+
+def touchpad_deltas(widget, event) -> Tuple[int, int]:
+    """(across, down) of a <TouchpadScroll>, in pixels at the display's scaling (as Tk's own lists scroll)."""
+    dx, dy = (int(v) for v in widget.tk.splitlist(widget.tk.call("tk::PreciseScrollDeltas", event.delta)))
+    return (int(float(widget.tk.call("tk::ScaleNum", dx))), int(float(widget.tk.call("tk::ScaleNum", dy))))
+
+
+def scroll_by_pixels(canvas, pixels: int):
+    """Scroll a canvas down by `pixels` (a canvas itself scrolls only by units or pages)."""
+    region = canvas.cget("scrollregion").split()
+    height = float(region[3]) - float(region[1]) if len(region) == 4 else 0.0
+    if height > 0 and pixels:
+        canvas.yview_moveto(canvas.yview()[0] + pixels / height)
 
 
 _OPEN_POPUPS: set = set()          # drop-down lists open now (suggestion lists, combobox popdowns)

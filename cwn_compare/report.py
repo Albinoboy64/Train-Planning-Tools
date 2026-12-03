@@ -5,6 +5,7 @@ import datetime as _dt
 import os
 import re
 from collections import defaultdict, Counter
+from copy import copy
 from typing import Dict, List
 
 import openpyxl
@@ -39,11 +40,17 @@ def _table(ws, start_row, headers, rows, widths=None, fills=None):
         c = ws.cell(row=start_row, column=i, value=h)
         c.fill, c.font, c.border = HEAD_FILL, HEAD_FONT, BORDER
         c.alignment = Alignment(vertical="center", wrap_text=True)
-    for ri, row in enumerate(rows, start=start_row + 1):
-        for ci, v in enumerate(row, start=1):
-            c = ws.cell(row=ri, column=ci, value=clean_cell(v))
-            c.border = BORDER
-            c.alignment = Alignment(vertical="top", wrap_text=True)
+    body = None                                   # the body cells' look, made once and copied to each cell (a
+    for ri, row in enumerate(rows, start=start_row + 1):     # report can have tens of thousands; setting the border
+        for ci, v in enumerate(row, start=1):                # and alignment cell by cell took most of its time)
+            c = ws.cell(row=ri, column=ci)
+            if body is None:
+                c.border = BORDER
+                c.alignment = Alignment(vertical="top", wrap_text=True)
+                body = copy(c._style)
+            else:
+                c._style = copy(body)
+            c.value = clean_cell(v)                   # (after the look: a date sets its own number format)
         if fills and fills[ri - start_row - 1]:
             col, f = fills[ri - start_row - 1]
             ws.cell(row=ri, column=col).fill = f

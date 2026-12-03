@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.107** - Laptop touchpads scroll and zoom; quicker change reports and station books
+* **Touchpads**: on a laptop's precision touchpad, a two-finger scroll now scrolls the tab pages and the berthing locations list, and zooms the track map smoothly. Before, Windows sent these as a different kind of scroll, which the app did not pick up. A two-finger scroll over a drop-down list (such as *Task*) also no longer changes its choice: before, it could change the task and clear the files chosen, as the mouse wheel used to before it was fixed.
+* **Quicker CWN comparisons**: the change report is written about three times faster, so a large comparison (4,000 trains) finishes about 15% sooner. Station working books are written faster in the same way. The files are byte for byte the same.
+* **For developers**: `CLAUDE.md` records that each ttk widget takes about 1.9 ms to create (inside Tk itself, in Tk 8.6 and 9 alike), and that every mouse-wheel binding needs a touchpad one too. New tests cover the touchpad on pages, drop-downs and the track map.
+
 **3.42.106** - Quicker berthing charts; buttons greyed out until they can be used
 * **Berthing charts are saved about 10% sooner**: each look (font, border) is made once and reused across the chart's cells instead of once per cell. The chart is byte for byte the same.
 * **Live View**: *Confirm (Space)* is greyed out until a train is picked, and again when the list is cleared.
@@ -256,16 +261,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map window**: a VPT dropped on the window goes into the VPT box (it was refused), both file boxes show the *Drop a file here* hint, and an empty library says *No track maps*.
 * **Smaller touches**: the change types' reset button is also *Back to built-in*; Live View's empty-pane hint is grey, so it no longer reads as a heading; the station book's lists have an edge like the boxes round them, in the accent colour when in use.
 * **For developers**: the window snapshot tool waits for each window to settle before taking its picture.
-
-**3.42.97** - Window and wording review: clearer forms, messages and Live View
-* **Changed: when a run ends**: the *Finished* box now shows only when the app is in the background (the status line and the Windows notice say it anyway). A run that ended with warnings or errors always shows a box, with the warning icon, not the information one. The progress bar empties when a run ends.
-* **Changed: the Load/Save menu is now *Saved settings*** (Alt+A; Alt+L still works). It lists the current tab's saved settings as *(this tab)* and says when a tab has none.
-* **Station book form**: one station box with *Add to list*, a list of the stations to make with Remove and Clear, the operator's own services line shown greyed until you type one, and the other operators' files as a list by name. The settings behind it are unchanged: saved settings and the command line work as before, and a before and after check on the real test files made the same books.
-* **Live View**: a coloured block beside each train shows its kind of change, instead of colouring the whole row; the selected train's name, group and status head the details; the detail columns are sized for most values, not the longest one; options a task does not use are hidden; files already chosen on Stock Tools or Timing Tools are offered when the boxes are empty; and the empty panes say what to do.
-* **Stats Pack**: comparing two packs hides the days, operators and fleets card; mileage says why its days are greyed; the fleet tick boxes use the width of a wide window.
-* **Forms and windows**: a missing local output folder is offered to be made; Settings remembers its size and lists the common file limits first, with plainer names; Keyboard shortcuts and About are the app's own windows; names are asked for in the app's own box; the licences window scrolls sideways; the Live View window opens larger; the user guide's bullets hang neatly and start with the name in bold.
-* **Wording**: one name for reset buttons (*Back to built-in*), one style of name hint (*[timetable]*, *[station]*), *Highlight colour* everywhere, plural counts (*1 train*, *2 trains*), run summaries without the counts of zero, plainer berthing buttons and guide section names, a clearer GitHub token note in Settings, and *Project page on GitHub* in the Help menu.
-* **Left as they are**: the *GTR(TLGN)* and *TT* names (real output and template names), Gatwick Express red (the brand colour), the track map's small drawing labels and its three rows of controls, and Stock Tools' left column when maximised (the log fills the height).
 
 ## Command line (optional)
 
