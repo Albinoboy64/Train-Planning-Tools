@@ -162,6 +162,26 @@ def test_the_readme_points_to_the_guide_in_the_app():
     assert all(paras for _c, sections in guide.GUIDE for _s, paras in sections)
 
 
+def test_f1_has_a_guide_section_for_every_task():
+    """IMP-42: every task in the Stock Tools, Stats Pack and Timing Tools lists opens a section that is in the guide,
+    in that tab's chapter."""
+    import pytest
+    pytest.importorskip("tkinter")
+    from cwn_compare.stock_specs import STOCK_GROUPS
+    from rstools import guide
+    from rstools.statspack.gui_tab import TASK_GROUPS as STATS
+    from rstools.timetable.gui_tab import TASK_GROUPS as TIMING
+    have = {(c, s) for c, sections in guide.GUIDE for s, _p in sections}
+    for tab, groups in (("Stock Tools", STOCK_GROUPS), ("Stats Pack", STATS), ("Timing Tools", TIMING)):
+        for _group, tasks in groups:
+            for mode, _label in tasks:
+                chapter, section = guide.place_for(tab, mode)
+                assert (chapter, section) in have, (tab, mode, section)
+    assert set(guide.TASK_SECTIONS) <= {(t, m) for t, gs in (("Stock Tools", STOCK_GROUPS), ("Stats Pack", STATS),
+                                                             ("Timing Tools", TIMING)) for _g, ts in gs for m, _l in ts}
+    assert guide.place_for("Live View", "cwn") == ("Live View", None)
+
+
 def _layers():
     """{module: (path, imported modules)} for cwn_compare and rstools, and the window modules (those importing
     tkinter or tkinterdnd2 anywhere in them)."""

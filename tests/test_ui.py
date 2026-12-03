@@ -178,3 +178,20 @@ def test_f1_opens_the_guide_of_the_tab_shown(app):
     assert len(found) < len(text)                                 # (some sections left out)
     assert win.found.cget("text").endswith(("section", "sections"))
     win.destroy()
+
+
+def test_f1_opens_the_section_of_the_task_chosen(app):
+    """IMP-42: on Timing Tools with the Section 4 check chosen, F1 opens *Section 4 check*, not the chapter's start;
+    choosing another task and pressing F1 again moves the open guide to that task's section."""
+    app.notebook.select(2)                                        # Timing Tools
+    app.tt_tab.mode.set("section4")
+    app.update()
+    win = app.open_guide()
+    try:
+        assert win.shown().splitlines()[0] == "Timing Tools - Section 4 check"
+        app.tt_tab.mode.set("associations")
+        app.update()
+        assert app.open_guide() is win
+        assert win.shown().splitlines()[0] == "Timing Tools - Associations and RSIDs"
+    finally:
+        win.destroy()

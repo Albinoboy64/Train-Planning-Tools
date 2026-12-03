@@ -15,7 +15,7 @@ TITLE = f"{APP_NAME} - User guide"
 
 
 class GuideWindow(tk.Toplevel):
-    def __init__(self, master, chapter: Optional[str] = None):
+    def __init__(self, master, chapter: Optional[str] = None, section: Optional[str] = None):
         palette = getattr(master, "palette", {}) or {}
         super().__init__(master, background=palette.get("bg", "#F3F3F3"))
         self.title(TITLE)
@@ -48,7 +48,7 @@ class GuideWindow(tk.Toplevel):
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._show())
         self.find.trace_add("write", lambda *_a: self._fill())
         self.bind("<Escape>", lambda _e: self.destroy())
-        self.show_chapter(chapter)
+        self.show_chapter(chapter, section)
         entry.focus_set()
         place_over(self, master)
 
@@ -74,11 +74,15 @@ class GuideWindow(tk.Toplevel):
         if word and first:
             self.tree.selection_set(first)
 
-    def show_chapter(self, chapter: Optional[str]):
-        """Open at `chapter` (its first section), else the first one."""
-        item = next((i for i, (c, _s) in self.items.items() if c == chapter and not self.tree.parent(i)),
-                    next(iter(self.items), None))
+    def show_chapter(self, chapter: Optional[str], section: Optional[str] = None):
+        """Open at `chapter`'s `section` (IMP-42: the task chosen on the tab), else the chapter's first section,
+        else the first chapter."""
+        top = next((i for i, (c, _s) in self.items.items() if c == chapter and not self.tree.parent(i)), None)
+        item = next((i for i in (self.tree.get_children(top) if top else ())
+                     if self.items.get(i) == (chapter, section)), None) or top or next(iter(self.items), None)
         if item:
+            if self.tree.parent(item):
+                self.tree.item(self.tree.parent(item), open=True)
             self.tree.item(item, open=True)
             self.tree.selection_set(item)
             self.tree.see(item)
@@ -102,17 +106,17 @@ class GuideWindow(tk.Toplevel):
         return self.text.get("1.0", "end").strip()
 
 
-def open_guide(master, chapter: Optional[str] = None) -> GuideWindow:
-    """One guide window at a time: asking again brings it to the front at `chapter`."""
+def open_guide(master, chapter: Optional[str] = None, section: Optional[str] = None) -> GuideWindow:
+    """One guide window at a time: asking again brings it to the front at `chapter` (and `section`)."""
     win = getattr(master, "_guide_win", None)
     try:
         if win is not None and win.winfo_exists():
             win.deiconify()
             win.lift()
-            win.show_chapter(chapter)
+            win.show_chapter(chapter, section)
             return win
     except tk.TclError:
         pass
-    win = GuideWindow(master, chapter)
+    win = GuideWindow(master, chapter, section)
     master._guide_win = win
     return win

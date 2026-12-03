@@ -3,7 +3,7 @@
 here for the rest). Plain text, one paragraph a string; a paragraph starting with a bullet is a list item."""
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Stock Tools', [
@@ -1461,6 +1461,43 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
 # the tab whose chapter F1 opens
 TAB_CHAPTERS = {"Stock Tools": "Stock Tools", "Stats Pack": "Stats Pack", "Timing Tools": "Timing Tools",
                 "Live View": "Live View"}
+
+# the section F1 opens for the task chosen on a tab (IMP-42): (tab, task mode) -> section of the tab's chapter.
+# A task not listed opens the chapter's first section; tests/test_hygiene.py checks every task has a real section.
+TASK_SECTIONS = {
+    ("Stock Tools", "compare"): "Stock Tools",
+    ("Stock Tools", "batch"): "Comparing two folders of CWNs (batch)",
+    ("Stock Tools", "cumulative"): "Add a new round to an earlier comparison",
+    ("Stock Tools", "work_berth"): "Platform workings",
+    ("Stock Tools", "add_others"): "Platform workings",
+    ("Stock Tools", "reorder"): "Putting day variants in order",
+    ("Stock Tools", "berth_make"): "Berthing charts",
+    ("Stock Tools", "berth_blank"): "Berthing charts",
+    ("Stock Tools", "berth_round"): "Berthing charts",
+    ("Stock Tools", "berth_compare"): "Berthing charts",
+    ("Stock Tools", "station"): "Station Working Book (TRACS-RS layout)",
+    ("Stats Pack", "create"): "Using the Stats Pack tab",
+    ("Stats Pack", "mileage"): "Mileage for a period",
+    ("Stats Pack", "plans"): "Comparisons",
+    ("Stats Pack", "packs"): "Comparisons",
+    ("Stats Pack", "units"): "Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)",
+    ("Stats Pack", "seats"): "Capacity report",
+    ("Timing Tools", "timetables"): "Check the GTR timetable against the Network Rail timetable",
+    ("Timing Tools", "print_tt"): "Check a timetable against train prints or an Attune train list",
+    ("Timing Tools", "list_tt"): "Check a timetable against train prints or an Attune train list",
+    ("Timing Tools", "prints"): "Compare two sets of train prints (PDF or Word) or Attune VPT exports",
+    ("Timing Tools", "lists"): "Compare two Attune train list exports (Excel or CSV)",
+    ("Timing Tools", "section4"): "Section 4 check",
+    ("Timing Tools", "s4docs"): "Compare two sets of Section 4 documents (PDF)",
+    ("Timing Tools", "tprs"): "Compare two sets of Timetable Planning Rules (PDF)",
+    ("Timing Tools", "associations"): "Associations and RSIDs",
+}
+
+
+def place_for(tab: str, mode: str = "") -> Tuple[Optional[str], Optional[str]]:
+    """(chapter, section) F1 opens on `tab` with task `mode` chosen (section None: the chapter's first)."""
+    chapter = TAB_CHAPTERS.get(tab)
+    return chapter, (TASK_SECTIONS.get((tab, mode)) if chapter else None)
 
 
 def chapter_titles() -> List[str]:

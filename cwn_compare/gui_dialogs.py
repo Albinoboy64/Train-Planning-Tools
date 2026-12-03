@@ -98,14 +98,28 @@ class DialogsMixin(ShellMixin):
             self.show_rules()
 
     def open_guide(self):
-        """Help > User guide (F1): the guide in the app, at the chapter of the tab shown (IMP-27)."""
+        """Help > User guide (F1): the guide in the app, at the section for the task chosen on the tab shown
+        (IMP-27, IMP-42), else the tab's chapter."""
         from rstools import guide
         from rstools.guide_window import open_guide
         try:
             tab = TAB_NAMES[self.notebook.index("current")]
         except (tk.TclError, IndexError):
             tab = ""
-        return open_guide(self, guide.TAB_CHAPTERS.get(tab))
+        return open_guide(self, *guide.place_for(tab, self._guide_task(tab)))
+
+    def _guide_task(self, tab: str) -> str:
+        """The task chosen on the tab shown ('' for Live View, whose guide is one chapter)."""
+        try:
+            if tab == "Stock Tools":
+                return self.mode.get()
+            if tab == "Stats Pack":
+                return self.stats_tab.mode.get()
+            if tab == "Timing Tools":
+                return self.tt_tab.mode.get()
+        except (AttributeError, tk.TclError):
+            pass
+        return ""
 
     def _about(self):
         messagebox.showinfo(f"About {APP_NAME}",
