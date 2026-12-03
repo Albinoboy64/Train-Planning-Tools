@@ -124,14 +124,19 @@ def test_helpers_share_out_calls_keep_their_order_and_run_below_normal_priority(
 
 def test_a_hung_part_of_a_book_is_stopped_after_one_timeout_not_one_per_part(monkeypatch):
     """Audit 2: call.all gave a book read in parts TIMEOUT x parts before a hung part was reported (a 50-part
-    book: 12.5 hours). Now it is stopped once no part has finished for TIMEOUT."""
-    with isolate.helper("book.pdf", workers=2) as call:
-        call(_sleep, 0)                                  # both helpers started before the clock matters
-        monkeypatch.setattr(isolate, "TIMEOUT", 2)
-        started = time.monotonic()
-        with pytest.raises(isolate.ReaderCrashed, match="too long"):
+    book: 12.5 hours). Now it is stopped once no part has finished for TIMEOUT, and the error leaving the block
+    (as in pdfmap._read_book) ends the hung helper at once rather than waiting for it."""
+    started = [0.0]
+    with pytest.raises(isolate.ReaderCrashed, match="too long"):
+        with isolate.helper("book.pdf", workers=2) as call:
+            call(_sleep, 0)                              # both helpers started before the clock matters
+            monkeypatch.setattr(isolate, "TIMEOUT", 2)
+            started[0] = time.monotonic()
             call.all(_sleep, [(0.0,)] * 8 + [(60,)])
-        assert time.monotonic() - started < 10
+    assert time.monotonic() - started[0] < 10
+    deadline = time.monotonic() + 10                     # (a killed process takes a moment to be reaped)
+    while _helpers_alive() and time.monotonic() < deadline:
+        time.sleep(0.1)
     assert not _helpers_alive()
 
 

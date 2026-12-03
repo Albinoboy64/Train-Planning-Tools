@@ -288,22 +288,35 @@ def scale_spacing(widget, scale: float):
         pass
 
 
-def work_area(root):
-    """(left, top, right, bottom) of the work area (no taskbar) of the display the window is on, or None."""
-    if not sys.platform.startswith("win"):
-        return None
-    try:
+def _monitor_info():
+    """Windows' MONITORINFO structure (made once, on first use: ctypes is only loaded on Windows)."""
+    global _MONITORINFO
+    if _MONITORINFO is None:
         import ctypes
         from ctypes import wintypes
 
         class MONITORINFO(ctypes.Structure):
             _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
                         ("dwFlags", wintypes.DWORD)]
+        _MONITORINFO = MONITORINFO
+    return _MONITORINFO
+
+
+_MONITORINFO: Any = None
+
+
+def work_area(root):
+    """(left, top, right, bottom) of the work area (no taskbar) of the display the window is on, or None."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import ctypes
+
         user32 = win()[0]
         hwnd = user32.GetAncestor(root.winfo_id(), 2)
         mon = user32.MonitorFromWindow(hwnd, 2)                                      # nearest display
-        info = MONITORINFO()
-        info.cbSize = ctypes.sizeof(MONITORINFO)
+        info = _monitor_info()()
+        info.cbSize = ctypes.sizeof(info)
         if user32.GetMonitorInfoW(mon, ctypes.byref(info)):
             r = info.rcWork
             return r.left, r.top, r.right, r.bottom
@@ -407,17 +420,14 @@ def displays() -> List[Tuple[Area, int]]:
         import ctypes
         from ctypes import wintypes
 
-        class MONITORINFO(ctypes.Structure):
-            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
-                        ("dwFlags", wintypes.DWORD)]
         found: List[Tuple[Area, int]] = []
         user32, shcore, _dwm = win()
         proc = ctypes.WINFUNCTYPE(ctypes.c_int, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT),
                                   wintypes.LPARAM)
 
         def each(hmon, _hdc, _rect, _data):
-            info = MONITORINFO()
-            info.cbSize = ctypes.sizeof(MONITORINFO)
+            info = _monitor_info()()
+            info.cbSize = ctypes.sizeof(info)
             x, y = ctypes.c_uint(), ctypes.c_uint()
             if (user32.GetMonitorInfoW(hmon, ctypes.byref(info))
                     and shcore.GetDpiForMonitor(hmon, 0, ctypes.byref(x), ctypes.byref(y)) == 0):

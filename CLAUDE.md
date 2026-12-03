@@ -9,7 +9,8 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
-- **Run the full suite only when it is useful** (about 2 minutes with `run_tests.py`, 6 minutes one test at a time):
+- **Run the full suite only when it is useful** (about 4 minutes with `run_tests.py` as of 3.42.95, mostly the window
+  tests queueing for the screen):
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
     needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
     the version number or the set of tracked files changed.
@@ -19,9 +20,11 @@
   - Run the full suite once, before pushing a set of code changes. If the branch build will run it anyway and the
     only change since a green local run is prose or a version bump, the targeted tests above are enough.
   - The window tests queue for Windows' screen drawing, which a whole session shares: the full run cannot go much
-    below about 1.5 minutes. `run_tests.py` uses one worker per logical core, at most 10 (`MOST_WORKERS`, the
-    fastest measured on the owner's 8-core / 16-thread PC: 4 workers 117-129 s, 10 94-100 s, 16 104-111 s). A test that
-    passes alone but fails only in the parallel run is a real fault to find, not one to rerun.
+    below about 3.5 minutes (2026-12-03: the window tests' own time adds up to about 37 minutes; the queue is the
+    whole session's, so separate hidden desktops do not help). `run_tests.py` uses one worker per logical core, at
+    most 10 (`MOST_WORKERS`, the fastest measured on the owner's 8-core / 16-thread PC at 3.42.84: 4 workers
+    117-129 s, 10 94-100 s, 16 104-111 s). A test that passes alone but fails only in the parallel run is a real
+    fault to find, not one to rerun.
   - Tests marked `focus` (key presses) or `alone` (they time the window) run one at a time after the parallel ones.
     A test still running after 5 minutes is stuck: `tests/conftest.py` prints its stack and ends its worker, so it
     fails instead of holding the run (`TPT_STUCK_AFTER` sets the limit, for checking that).
@@ -97,7 +100,7 @@
   branch build, with the exe built while the tests run, then promote; `main` reuses the branch's exe in about 30
   seconds, so it is not tested twice). For a request with several items, work through them locally with one
   commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once
-  (`python packaging/run_tests.py`, never plain `pytest -q tests`: in parallel it takes under 2 minutes),
+  (`python packaging/run_tests.py`, never plain `pytest -q tests`: in parallel it takes about 4 minutes),
   bump the version once, write one *Version history* entry covering every item, and push at the end. Run
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.

@@ -4,13 +4,17 @@ REM Mirrors the release build (.github\workflows\build-windows.yml): Python 3.14
 REM (packaging\build-requirements.txt), lint, type-check, tests with coverage, build, smoke tests of the exe and the SBOM.
 REM One deliberate difference: the release compiles PyInstaller's bootloader from source (fewer false virus
 REM warnings), which needs a C compiler; this script uses PyInstaller's ready-made bootloader instead.
-REM Requires Python 3.14 installed for the current user (python.org installer, "Install for me only").
-python -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 14) else 1)" || (
+REM Requires Python 3.14 installed for the current user (python.org installer, "Install for me only"): `python` on
+REM PATH, or else the py launcher (which the installer puts on PATH even when Python itself is not).
+set "PY="
+python -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 14) else 1)" >nul 2>&1 && set "PY=python"
+if not defined PY py -3.14 -c "import sys" >nul 2>&1 && set "PY=py -3.14"
+if not defined PY (
     echo Python 3.14 is needed - the release is built with 3.14 and the pinned packages are for it.
     goto :failed
 )
 REM a clean environment each time, so nothing left from an earlier build changes this one
-python -m venv --clear .venv || goto :failed
+%PY% -m venv --clear .venv || goto :failed
 call .venv\Scripts\activate.bat
 python -m pip install pip==26.3 || goto :failed
 pip install --require-hashes --no-deps -r packaging\build-requirements.txt || goto :failed

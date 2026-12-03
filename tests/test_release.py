@@ -102,10 +102,12 @@ def test_python_version_is_the_same_everywhere():
     mypy = re.search(r'python_version\s*=\s*"(\d+\.\d+)"', py)
     pins = set(re.findall(r'python-version:\s*"(\d+\.\d+)(?:\.\d+)?"', wf))
     bat_ver = re.search(r"sys\.version_info\[:2\] == \((\d+), (\d+)\)", bat)
-    assert ruff and mypy and pins and bat_ver
+    launcher = set(re.findall(r"py -(\d+\.\d+)", bat))          # IMP-37: the py launcher when python is not on PATH
+    assert ruff and mypy and pins and bat_ver and launcher
     target = f"{ruff.group(1)}.{ruff.group(2)}"
     assert target == "3.14"
     assert mypy.group(1) == target and pins == {target} and f"{bat_ver.group(1)}.{bat_ver.group(2)}" == target
+    assert launcher == {target}
 
 
 def test_audit_and_build_pins_are_separate():

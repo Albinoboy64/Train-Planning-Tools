@@ -20,10 +20,9 @@ from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, List, Optional, Tuple, cast
 
 from rstools.attune_xml import RawDiagram, RawTrain, plan_type, records, secs
-from rstools.clock import clock, unroll
+from rstools.clock import DAY_SECONDS as DAY, clock, unroll
 from rstools.days import days_of_mask
 
-DAY = 86400
 PASSENGER_CLASSES = frozenset("129")        # headcode classes of passenger trains (5 is empty stock)
 LTP = frozenset({"L", "D", ""})             # plan types read: LTP and Attune's drafts of it
 MARKS = {"ATT": "ATTTT", "DET": "DETTT"}    # the diagram activity that marks each in Attune
