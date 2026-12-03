@@ -11,7 +11,8 @@ from rstools.widgets import Progress, TaskBox, Tooltip, autohide, day_buttons, t
 
 from .tab_base import LiveBase
 from .model import ADDED, CHANGED, ISSUE, REMOVED
-from .specs import (EMPTY_HINT, FILES, FILTERS, LAYOUTS, READY, TICK, ZOOM_MAX, ZOOM_MIN, _orient, _pick)
+from .specs import (EMPTY_HINT, EMPTY_HINT_OUT, FILES, FILTERS, LAYOUTS, READY, TICK, ZOOM_MAX, ZOOM_MIN,
+                    _orient, _pick)
 
 
 class _Twin:
@@ -471,6 +472,9 @@ class LayoutMixin(LiveBase):
         """The details' empty state saying `text` in the middle of the table (the heading above left blank), or
         hidden ('')."""
         if text:
+            window = getattr(self, "window", None)
+            if text == EMPTY_HINT and window is not None and window.out:
+                text = EMPTY_HINT_OUT                    # the files are not above it there
             self.head.configure(text="", style="HeadHint.TLabel")
             self.empty_text.configure(text=text)
             self.empty.place(relx=0.5, rely=0.45, anchor="center")

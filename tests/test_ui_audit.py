@@ -340,6 +340,20 @@ def test_the_tools_list_down_the_left_shows_each_page(app):
     assert app._needed_size()[0] > app.rail.winfo_reqwidth() + app.outer.winfo_reqwidth()   # room for the list
 
 
+def test_the_popped_out_live_view_says_where_the_files_are_chosen(app):
+    """In its own window the Live View's empty table points to the main window, where the file boxes stay."""
+    from rstools.live.specs import EMPTY_HINT, EMPTY_HINT_OUT
+    live, window = app.live_tab, app.live_window
+    assert window.pop_out()
+    try:
+        assert live.empty_text.cget("text") == EMPTY_HINT_OUT
+        live._clear()
+        assert live.empty_text.cget("text") == EMPTY_HINT_OUT
+    finally:
+        window.bring_back()
+    assert live.empty_text.cget("text") == EMPTY_HINT
+
+
 def test_a_sideways_scrollbar_shows_only_when_needed(tk_root):
     """A sideways scrollbar under a table is hidden while every column fits and shown when one does not."""
     from tkinter import ttk

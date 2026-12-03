@@ -7,7 +7,7 @@ from typing import Dict, Optional, Tuple
 
 from rstools import icons
 
-from .specs import FILES, TICK, _split
+from .specs import EMPTY_HINT, EMPTY_HINT_OUT, FILES, TICK, _split
 from .tab_layout import LayoutMixin
 
 
@@ -187,6 +187,8 @@ class MapMixin(LayoutMixin):
     def window_changed(self, out: bool):
         """The Live View was moved into its own window (out) or back into its tab: show the window's controls."""
         self.pop_btn.configure(text="Bring back" if out else "Pop out")
+        if self.empty.winfo_manager() and self.empty_text.cget("text") in (EMPTY_HINT, EMPTY_HINT_OUT):
+            self.show_empty(EMPTY_HINT)                 # the hint says where the files are chosen
         icons.refresh_button(self.pop_btn)          # 'Bring back' has no pop-out arrow
         if out:
             self.pop_strip.pack(side="bottom", fill="x", before=self.toolbar)

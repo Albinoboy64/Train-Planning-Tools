@@ -193,6 +193,7 @@ Still open after the second code audit (complete in 3.42.96):
 * **Screen readers**: the window is built with Tk, which gives Windows' screen readers (Narrator, NVDA, JAWS) little to read: most buttons, boxes and lists have no accessible name, and the track maps have no text other than the Trains list beside them. Every control can be reached with the keyboard (Tab, Alt+letter, F5 to run, F1 for the guide).
 * **High contrast**: the app's High contrast theme uses the colours of Windows' High Contrast Black. It does not take the colours of another contrast theme chosen in Windows (such as Desert or Dusk), and the track maps keep their own colours on a white page.
 * **High-DPI**: the app follows each display's scaling and redraws itself when moved to a display with other scaling; every window was checked at 100%, 150% and 200% and at each text size in 3.42.90. Older Windows 10 versions ignore the call that colours the title bar, so it can stay light in the dark theme there.
+* **One-file exe**: the app is a single exe that unpacks itself into a temporary folder each time it opens (about 1.4 s to the window). A folder build would open in about 0.9 s and unpack nothing, but it would be shared as a zip, could open more slowly from a network share, and needs a changeover for the updater in copies already out; it is left as it is for now.
 * **For developers (TEST-49, believed fixed in 3.42.72)**: with Tcl/Tk 8.6 (Python 3.14.6, which the builds used until 3.42.71), a Tk window sometimes could not start in the tests because Tcl could not read its own library files from disk, about one window a build. Python 3.14.10 comes with Tcl/Tk 9, which reads its library from inside its DLL, and no window needed a second try in the local runs on it. The tests still start such a window again (up to five tries), list it at the end of the run, and fail rather than skip when it still cannot start.
 
 ## Licence
@@ -206,6 +207,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**3.42.100** - Live View's own window points to where its files are chosen
+* **Live View in its own window**: before a comparison its empty table now says to choose the files in the main window (where the file boxes stay), instead of "above". In the tab it still says "above".
+* **Known issues**: the app is still one exe that unpacks itself each time it opens; a folder build would open about half a second sooner and is left for now (see *Known issues*).
 
 **3.42.99** - A more modern window: tools down the left, a message bar, quicker page changes
 * **Tools down the left**: Stock Tools, Stats Pack, Timing Tools and Live View are listed down the left of the window, each with its icon over its name, the one shown shaded with a bar beside it, as Windows 11 apps list their sections. Ctrl+1 to Ctrl+4, Ctrl+Tab and opening on the last tool used work as before. The window is a little wider to make room for the list.
@@ -262,15 +267,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.91** - Live View's two tables start level; the change types table fills its card
 * **Live View**: the train list and the details table now start at the same height, side by side, at every scaling and text size.
 * **Stock Tools**: the *3. Changes to include* table spreads across the whole card instead of leaving its right side empty.
-
-**3.42.90** - A modern Windows 11 look (part 5 of 5): checked at every scaling and text size
-* **Fixed: Settings > File limits hid its Save button**: the limits were taller than the window, which cut off *Save* and *Back to defaults* unless the window was made bigger. They now scroll, and Save stays in view.
-* **Every window follows the theme**: Settings, the user guide, the update window, Live View's own window and the track map now get the dark title bar in Dark and High contrast. The track map's Trains list and the edges round the map follow the theme too.
-* **High contrast**: the hint in an empty box (*Drop a file here*, *Downloads*) is silver italics, so it is not taken for typed text. A button that is not available has a green edge as well as green text, as Windows draws it. The bar beside the chosen Settings page shows on the cyan selection, and Live View's colour key has white edges.
-* **Larger scaling and text sizes**: icons keep a gap to their text at 150% and 200%, and boxes and buttons have more room round Large and Extra large text. The track map's Trains list and its empty-map hint follow the text size, and its operator key is no longer cut off.
-* **Quieter help text**: Stats Pack's two grey lines and the second line of Live View's colour key are now tooltips. The associations and Track map names notes are shorter (the details are in the user guide). The run log starts empty, and the status bar is blank while nothing is running. The line under Stock Tools' days is reworded.
-* **Tidier spacing**: no empty line under the track map's toolbar or above Stats Pack's fleets. The Rules page lines up with the other Settings pages and writes 5,848. Labels keep a gap to their boxes, and Timing Tools' *Swap the two files* sits where Stock Tools' Swap does. Live View's day buttons are greyed with the day ticks until you press Compare.
-* **User guide**: a new *Appearance* section (theme, text size, display scaling). The README's *Known issues* now covers screen readers, high contrast and high-DPI. Every field, shortcut and output is as it was.
 
 ## Command line (optional)
 
