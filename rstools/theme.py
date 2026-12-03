@@ -107,7 +107,7 @@ def setup_fonts(root: tk.Tk, size: str = "normal"):
         "AppNotice": (10, "bold", False), "AppNoticeSmall": (8, "normal", False),
         "AppLarge": (12, "normal", False), "AppHint": (BASE_PT, "normal", False)}
     for name, (size_pt, weight, underline) in named.items():
-        slant = "italic" if name == "AppHint" else "roman"
+        slant: Literal["roman", "italic"] = "italic" if name == "AppHint" else "roman"
         if name in font.names(root):
             font.nametofont(name, root).configure(family=FONT, size=pt(size_pt), weight=weight, underline=underline,
                                                   slant=slant)
@@ -743,6 +743,14 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("Vertical.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Horizontal.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("TScale", arrowsize=round(18 * k), sliderlength=round(16 * k))     # a grip easy to take hold of
+    style.configure("TButton", space=max(4, round(5 * k)))     # icon to text: Tk's 4 pixels would crowd at 200%
+    # the room round the text in boxes and buttons grows with a larger text size, so Extra large text does not
+    # sit against the edges (the display's scaling is already in the drawn edges)
+    text = max(1.0, k / max(getattr(root, "dpi_scale", 1.0), 0.01))
+    style.configure("TButton", padding=(round(8 * text), round(2 * text)))
+    style.configure("Run.TButton", padding=(round(14 * text), round(7 * text)))
+    style.configure("TEntry", padding=round(2 * text))
+    style.configure("TCombobox", padding=round(2 * text))
     from rstools import icons
     icons.refresh(root, p)
 
@@ -1031,15 +1039,17 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
         "btn_hover": (s, s, r, p["control_hover"], ce, e),
         "btn_press": (s, s, r, p["control_press"], ce, e),
         "btn_focus": (s, s, r, c, p["accent"], max(e, 2.0 if hc else e)),
-        "btn_dis": (s, s, r, p["bg"], p["border"] if hc else ce, e),
+        # high contrast draws a control that is not available in its green, edge and text, as Windows does, so a
+        # greyed Stop or Open output is not taken for one that works
+        "btn_dis": (s, s, r, p["bg"], p["disabled"] if hc else ce, e),
         "run": (s, s, r, p["accent"], p["accent"], e),
         "run_hover": (s, s, r, p["accent_hover"], p["accent_hover"], e),
         "run_press": (s, s, r, p["select"] if hc else p["accent_press"], p["accent"], e),
-        "run_dis": (s, s, r, p["control"], ce, e),
+        "run_dis": (s, s, r, p["control"], p["disabled"] if hc else ce, e),
         "field": (s, s, r, p["field"], ce, e, p["input_line"], z["line"]),
         "field_hover": (s, s, r, p["field_hover"], ce, e, p["input_line"], z["line"]),
         "field_focus": (s, s, r, p["field"], ce if not hc else p["accent"], e, p["accent"], z["focus_line"]),
-        "field_dis": (s, s, r, p["bg"], ce, e),
+        "field_dis": (s, s, r, p["bg"], p["disabled"] if hc else ce, e),
         "tab": (s, s, r, p["bg"], p["bg"], e, "", 0.0, 0.0, 0.0, True),
         "tab_hover": (s, s, r, p["control_hover"], p["control_hover"], e, "", 0.0, 0.0, 0.0, True),
         "tab_sel": (s, s, r, p["select"] if hc else p["bg"], p["border"] if hc else p["bg"], e,

@@ -308,3 +308,14 @@ def test_high_contrast_hints_are_set_apart_from_typed_text(tk_root):
         assert hint.label.cget("foreground").upper() == theme.PALETTES[mode]["hint"]
         assert hint.label.cget("foreground").upper() != theme.PALETTES[mode]["fg"]
     assert font.nametofont(hint.label.cget("font"), tk_root).actual("slant") == "italic"
+
+
+def test_high_contrast_draws_unavailable_controls_in_its_green():
+    """As Windows' High Contrast does: a greyed button's edge is green like its text, so it is not taken for one
+    that works; the other themes keep their soft edge."""
+    z = theme._control_sizes(1.0, True)
+    hc = theme._control_specs(dict(theme.PALETTES["contrast"], name="contrast"), z)
+    green = theme.PALETTES["contrast"]["disabled"]
+    assert hc["btn_dis"][4] == hc["run_dis"][4] == hc["field_dis"][4] == green
+    light = theme._control_specs(dict(theme.PALETTES["light"], name="light"), theme._control_sizes(1.0, False))
+    assert light["btn_dis"][4] == theme.PALETTES["light"]["control_edge"]
