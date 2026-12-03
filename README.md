@@ -201,6 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.105** - Day variants put in order keep their drop-down lists; checked for regressions
+* **Put each train's day variants in order**: data validations (drop-down lists) and conditional formats on a train's rows now move with that train when its variants change order, not only those below the trains (3.42.104). Before, they stayed on the old row numbers, so they could end up on another train. A range over every train stays one range.
+* **Command line**: `reorder --merge` now ends with how many variants were merged, as the window's message does.
+* **Saved settings**: a saved Station Book, berthing or other task no longer keeps days ticked for a comparison.
+* **Checked**: the 3.42.104 fixes were reviewed again, and every command was run with the old and new code on the test files. The outputs are the same, apart from the drop-down lists and conditional formats above.
+
 **3.42.104** - Saved settings, merged day variants and the Station Book box
 * **Saved settings > Load and run**: a Station Book or berthing preset saved while days were still unticked from an earlier comparison now runs; before, it loaded and then quietly did nothing.
 * **Put each train's day variants in order, with merging**: when merging removes rows, data validations (drop-down lists) and conditional formats below the trains now move up with their rows, as merged cells and links already did.
@@ -260,15 +266,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map fixes**: a row of your track map fixes file that cannot be read is no longer skipped silently; the track map window lists it with its line number and why.
 * **Associations tracker**: the next tracker keeps the base's formulas, drop-down lists and conditional formats, and a list or format down a day tab's column reaches the rows added. None of the real trackers used these, so no output changes today.
 * **More tests (for developers)**: synthetic tests for which way a platform's trains run on the track map, and for every task having a guide section. Dependabot security alerts are on for the repository.
-
-**3.42.95** - Second full audit: damaged files reported plainly, dialogs open over the app
-* **Damaged files never hang or crash a reader**: a damaged Attune XML time could make the station book, Stats Pack, berthing or associations reader run for ever; a time or number with a superscript digit, an XML naming an encoding that does not exist, a damaged coupled-unit position, a damaged part of an Excel or Word file, a timetable sheet Excel itself could not read and a PDF page the reader cannot load each ended a run with an unexpected error. Each is now reported as a plain message naming the file.
-* **A stuck track diagram read stops sooner**: a book read a few pages at a time is stopped once no part has finished for 15 minutes, rather than 15 minutes for each part.
-* **Imported files**: dropping a folder copies only the kinds of file the app reads (Excel, CSV, XML, VPT, CIF, text, PDF, Word, JSON), not everything in it. A file chosen on its own is still kept, whatever its kind.
-* **Associations**: a tracker row whose Time is not a time (05.70, 27.15) is listed as an issue instead of being read as another time.
-* **Dialogs open over the app**: Settings, the user guide, the error log, the licences, a berthing chart's locations and the update window open centred over the main window, on its display, rather than at the corner of the main display. The track map window sizes itself to the main window's display.
-* **No stuck tooltips**: a button's tip no longer stays on screen after a window that covered it closes.
-* **For developers**: `build_windows.bat` finds Python 3.14 through the `py` launcher when `python` is not on the PATH, and runs again without clearing its smoke-test folder by hand. Two new tests keep window code and backend apart and every number check digit-safe. The `docs/superpowers` notes are removed. The timings in `CLAUDE.md` are updated.
 
 ## Command line (optional)
 

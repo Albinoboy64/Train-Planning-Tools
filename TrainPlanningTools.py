@@ -293,9 +293,9 @@ def reorder_cli(argv):
                           rules=MergeRules(a.merge_diagrams, a.merge_berths, a.merge_berths and a.merge_berth_diagrams))
     except (ReorderError, LoadError) as exc:          # a damaged or non-CWN file: its reader's own message
         _fail(exc)
-    if res["trains"]:
-        print(f"{plural(res['trains'], 'train')} on {plural(res['tabs'], 'tab')} had their day variants put in "
-              "order.")
+    if res["trains"]:                                 # (none: the run's log already said so)
+        from cwn_compare.stock_jobs import reorder_text
+        print(reorder_text(res["trains"], res["tabs"], res.get("merged", 0)))
 
 
 def _reorder_flags(a):

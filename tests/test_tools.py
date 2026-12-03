@@ -1874,6 +1874,7 @@ def test_load_and_run_runs_a_station_book_or_berthing_preset_with_leftover_days(
     app._load_saved("k", True)
     assert wait_until(app, lambda: ran == [True], 3)
     assert not app._run_when_days_known
+    assert app.get_state()["days"] == [] and app._pending_days is None      # saved again without them
 
 
 def test_emptying_the_station_book_xml_box_forgets_the_last_xml(app):

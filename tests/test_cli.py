@@ -250,3 +250,13 @@ def test_one_close_splash(monkeypatch):
     monkeypatch.delenv("PYINSTALLER_SUPPRESS_SPLASH_SCREEN", raising=False)
     T.close_splash()
     assert os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] == "1" and branding.close_splash
+
+
+def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
+    """reorder --merge: the last line says how many variants were merged, as the window's message does."""
+    monkeypatch.setattr("cwn_compare.reorder.reorder_cwn", lambda *a, **k: {
+        "path": "x.xlsx", "trains": 4, "merged": 8, "tabs": 1, "warnings": [], "apart": []})
+    code, out, err = _run(["reorder", str(tmp_path / "a.xlsx"), "--merge"])
+    assert code in (None, 0), err
+    assert out.strip().splitlines()[-1] == ("4 trains on 1 tab had their day variants put in order; 8 variants "
+                                            "were merged into another that differs only in its days.")

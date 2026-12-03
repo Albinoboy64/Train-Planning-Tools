@@ -25,7 +25,7 @@ from .loader import FILE_TYPES, SUPPORTED_EXT
 from .meta import is_comparison_output
 from . import stock_drop, stock_jobs
 from .options import PRESET_COLOURS, Options, default_categories, default_name
-from .stock_specs import (APP_WIDE, BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, HAS_OLD, REPORT_FORMATS,
+from .stock_specs import (APP_WIDE, BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, HAS_OLD, REPORT_FORMATS,
                           STOCK_GROUPS)
 from .stock_berth import BerthingMixin
 
@@ -455,7 +455,7 @@ class StockToolsMixin(BerthingMixin):
         o.ignore_spacing = self.loose_var.get()
         o.output_dir = self.out_dir.get().strip().strip('"')
         o.output_name = self.out_name.get().strip()
-        o.days = self.chosen_days()
+        o.days = self.chosen_days() if o.mode in DAY_MODES else []      # (days left from another task: none)
         o.categories = {k: {w: bool(v.get()) for w, v in vs.items()} for k, vs in self.cat_vars.items()}
         for k in APP_WIDE:                                      # app-wide settings carried over
             setattr(o, k, getattr(self.opts, k))
@@ -893,7 +893,6 @@ class StockToolsMixin(BerthingMixin):
     def get_state(self) -> dict:
         o = self._collect()
         state = {k: v for k, v in dataclasses.asdict(o).items() if k not in APP_WIDE and k != "open_when_done"}
-        state["days"] = self.chosen_days()
         return state
 
     def set_state(self, s: dict):
@@ -911,7 +910,7 @@ class StockToolsMixin(BerthingMixin):
             self.orig.set(o.original)
             self.upd.set(o.updated)
         self.out_name.set(o.output_name)
-        self._pending_days = set(o.days) if o.days else None
+        self._pending_days = set(o.days) if o.days and o.mode in DAY_MODES else None
         self.opts = keep
 
     @staticmethod

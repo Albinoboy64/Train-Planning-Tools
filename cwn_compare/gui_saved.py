@@ -11,6 +11,7 @@ from rstools.branding import APP_NAME
 
 from .gui_shell import TAB_NAMES
 from .gui_dialogs import DialogsMixin
+from .stock_specs import DAY_MODES
 
 
 class SavedMixin(DialogsMixin):
@@ -132,7 +133,7 @@ class SavedMixin(DialogsMixin):
                                               "loaded but not run:\n\n" + "\n".join(missing[:8]), parent=self)
             return
         if run:
-            if idx == 0 and state.get("days") and state.get("mode") in ("compare", "cumulative"):   # days pick trains
+            if idx == 0 and state.get("days") and state.get("mode") in DAY_MODES:
                 self._run_when_days_known = True          # runs once the CWNs' days have been read
             else:
                 self.after(300, tab.run)

@@ -51,11 +51,37 @@ def _moved(sqref, new_row: Callable[[int], Optional[int]]) -> List[str]:
     return out
 
 
-def move_ranges(ws, new_row: Callable[[int], Optional[int]]) -> None:
+def _reordered(sqref, new_row: Callable[[int], Optional[int]], lo: int, hi: int) -> List[str]:
+    """The cell ranges of `sqref` when rows `lo` to `hi` change order: each row of a range there goes to its own
+    new place (the range is split where its rows part), rows outside stay put."""
+    out = []
+    for rng in sqref.ranges:
+        a, b = rng.min_row, rng.max_row
+        pieces = [(a, min(b, lo - 1))] if a < lo else []
+        if b > hi:
+            pieces.append((max(a, hi + 1), b))
+        rows = (new_row(r) for r in range(max(a, lo), min(b, hi) + 1))
+        pieces += [(n, n) for n in rows if n is not None]
+        joined: List[list] = []
+        for start, end in sorted(pieces):
+            if joined and start <= joined[-1][1] + 1:
+                joined[-1][1] = max(joined[-1][1], end)
+            else:
+                joined.append([start, end])
+        out += [rng.__class__(min_col=rng.min_col, max_col=rng.max_col, min_row=start, max_row=end).coord
+                for start, end in joined]
+    return out
+
+
+def move_ranges(ws, new_row: Callable[[int], Optional[int]], reordered: Optional[Tuple[int, int]] = None) -> None:
     """Data validations and conditional formats follow their rows (LOW-11). `new_row(old row)`: its new row, or
-    None if it is gone. (Formulas inside a rule are not rewritten.)"""
+    None if it is gone. `reordered` (first, last): only those rows move, each to its own place, in any order
+    (reorder.py); otherwise rows keep their order and rows put in between widen a range. (Formulas inside a rule
+    are not rewritten.)"""
+    def moved(sqref) -> List[str]:
+        return _reordered(sqref, new_row, *reordered) if reordered else _moved(sqref, new_row)
     for dv in list(ws.data_validations.dataValidation):
-        ranges = _moved(dv.sqref, new_row)
+        ranges = moved(dv.sqref)
         if ranges:
             dv.sqref = MultiCellRange(" ".join(ranges))
         else:
@@ -66,7 +92,7 @@ def move_ranges(ws, new_row: Callable[[int], Optional[int]]) -> None:
     old = [(cf.sqref, list(cf.rules)) for cf in ws.conditional_formatting]
     ws.conditional_formatting = ConditionalFormattingList()
     for sqref, rules in old:
-        ranges = _moved(sqref, new_row)
+        ranges = moved(sqref)
         for rule in rules if ranges else ():
             ws.conditional_formatting.add(" ".join(ranges), rule)
 

@@ -7,6 +7,7 @@ APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "kee
             "live_window", "live_window_on_top", "live_layout", "live_changed_only", "live_zoom", "live_list_hidden",
             "live_mode", "live_folder", "settings_window")
 REPORT_FORMATS = {"xlsx": "Excel", "pdf": "PDF", "docx": "Word"}
+DAY_MODES = ("compare", "cumulative")     # the tasks whose ticked days pick the trains checked
 HAS_OLD = {k: has_old for k, _label, has_old, _desc in CATEGORIES}
 # berthing charts: mode -> (radio button, [(file box label, kind)], run button, intro)
 BOOK_GROUPS = (("TLGN", "TLGN"), ("SNGX", "SNGX"), ("GTR", "All GTR"))     # station book operator: (key, shown)

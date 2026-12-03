@@ -440,8 +440,9 @@ def _rewrite(ws, sm: SheetModel, new_order: List[Optional[Block]],
     for rng in below:
         ws.merge_cells(start_row=rng.min_row - removed, start_column=rng.min_col,
                        end_row=rng.max_row - removed, end_column=rng.max_col)
-    if removed:                                   # data validations and conditional formats below move up too
-        move_ranges(ws, lambda r: r - removed if r > last else r)
+    if moved_at:                                  # data validations and conditional formats follow their rows
+        to = {src: first + i for i, src in enumerate(sequence) if src is not None}
+        move_ranges(ws, to.get, reordered=(first, first + len(sequence) - 1))
     blocks = sm.block_by_key()
     dvs: Dict[tuple, list] = {}
     widths: Dict[int, list] = defaultdict(list)

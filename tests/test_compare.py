@@ -1093,6 +1093,42 @@ def test_reorder_merge_moves_validations_and_formats_below_the_trains(tmp_path):
     assert [str(cf.sqref) for cf in out.conditional_formatting] == [f"Q{last}"]
 
 
+def test_reorder_moves_validations_and_formats_with_their_trains(tmp_path):
+    """Putting variants in order moves rows among the trains: a drop-down or conditional format on a train's row
+    goes with that train, and one over every train stays one range over every train."""
+    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from cwn_compare.reorder import reorder_cwn
+    d = str(tmp_path)
+    rows = [list(r) for r in BTN_ORIG]
+
+    def v(days, pl):
+        r = list(rows[2]); r[1], r[3] = days, pl; return r
+    unit = U("377/3", "BTN", "312")
+    btn = [rows[0], rows[1], v("FO", "7"), unit, v("MO", "8"), unit] + rows[3:]
+    src = os.path.join(d, "order_ranges.xlsx")
+    make(src, btn, VIC_ORIG)
+    wb = openpyxl.load_workbook(src)
+    ws = wb["BTN"]
+    mo = next(r for r in range(1, ws.max_row + 1) if ws.cell(row=r, column=2).value == "MO")
+    top, end = 3, ws.max_row
+    one = DataValidation(type="list", formula1='"7,8"')
+    one.add(f"D{mo}")
+    every = DataValidation(type="list", formula1='"Yes,No"')
+    every.add(f"Q{top}:Q{end}")
+    for dv in (one, every):
+        ws.add_data_validation(dv)
+    ws.conditional_formatting.add(f"D{mo}", CellIsRule(operator="equal", formula=['"8"'],
+                                                       fill=PatternFill("solid", fgColor="FFFF00")))
+    wb.save(src)
+    res = reorder_cwn(src, d)
+    out = openpyxl.load_workbook(res["path"])["BTN"]
+    now = next(r for r in range(1, out.max_row + 1) if out.cell(row=r, column=2).value == "MO")
+    assert now < mo                                                            # Monday's variant came first
+    assert sorted(str(v.sqref) for v in out.data_validations.dataValidation) == sorted([f"D{now}", f"Q{top}:Q{end}"])
+    assert [str(cf.sqref) for cf in out.conditional_formatting] == [f"D{now}"]
+
+
 def test_comments_and_hidden_rows_move_with_their_trains(tmp_path):
     """When a cancelled train is put back (rows move down), Excel comments and hidden rows below stay with
     their own trains."""
