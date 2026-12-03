@@ -316,7 +316,7 @@ def test_the_command_line_saves_the_next_tracker(tmp_path, capsys):
     cli.main(["associations", "--base", str(tmp_path / "assoc_base.xlsx"), "--xml", str(tmp_path / "assoc.xml"),
               "--vpt", str(tmp_path / "assoc.vpt"), "--out", str(tmp_path), "--name", "next"])
     out = capsys.readouterr().out
-    assert (tmp_path / "next.xlsx").is_file() and "1 new, 0 removed" in out
+    assert (tmp_path / "next.xlsx").is_file() and "timetable: 1 new; " in out and "0 removed" not in out
     with pytest.raises(SystemExit) as caught:
         cli.main(["associations", "--base", str(tmp_path / "assoc.xml"), "--xml", str(tmp_path / "assoc.xml"),
                   "--vpt", str(tmp_path / "assoc.vpt")])

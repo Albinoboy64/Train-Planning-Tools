@@ -11,6 +11,7 @@ from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME
 
 TITLE = f"{APP_NAME} - Live View"
 READY = "Ready - press F5 to compare"
+EMPTY_HINT = "Choose the files above and press Compare (F5)."   # the empty panes (C18)
 _XL, _PR, _LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 _PV = _PR + (".vpt",)                                   # train prints, or Attune VPT exports
 _CWN = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")

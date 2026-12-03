@@ -76,11 +76,15 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     save_output(lambda: tracker.write(base, rows, tabs, out), out, AssociationsError)
     counts = {k: sum(c.kind == k for c in changes) for k in ("New", "Removed", "Changed", "Renumbered", "Back",
                                                               "Timing")}
+    found = naming.nonzero([(counts["New"], "new"), (counts["Removed"], "removed"), (counts["Changed"], "changed"),
+                            (counts["Renumbered"], "renumbered"), (counts["Back"], "back from the Removed tab"),
+                            (counts["Timing"], "with timing changes only")], "no changes")
+    notes = naming.nonzero([(len(rsid), lambda n: "RSID issue" + "s" * (n != 1)),
+                            (len(dwells), lambda n: "short dwell" + "s" * (n != 1)),
+                            (len(got.cross_check), lambda n: "cross-check note" + "s" * (n != 1)),
+                            (len(trk.issues), lambda n: "tracker issue" + "s" * (n != 1))])
     summary = (f"{len({(e.a.kind, e.a.tiploc, e.a.through, e.a.portion) for e in ents})} associations in the "
-               f"timetable: {counts['New']} new, {counts['Removed']} removed, {counts['Changed']} changed, "
-               f"{counts['Renumbered']} renumbered, {counts['Back']} back from the Removed tab, {counts['Timing']} "
-               f"with timing changes only; {len(rsid)} RSID issues, {len(dwells)} short dwells, {len(got.cross_check)} "
-               f"cross-check notes, {len(trk.issues)} tracker issues.")
+               f"timetable: {found}" + (f"; {notes}" if notes else "") + ".")      # zeros left out (C15)
     if trk.has_checks:
         fresh = sum(bool(o.new_items()) for o in rows if not o.archived)
         listed = sum(1 for _t, h, body in tabs if h and h[-1] == tracker.NEW_HEAD for line in body if line[-1])

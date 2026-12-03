@@ -284,7 +284,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(1X50 2300 ... 1X51 0600). A round of changes uses the same files on both sides, so only the '
              "chart's own trains are compared. Include other operators' trains turns them off without emptying"
              ' the box. Command line: --others FILE ....'),
-            ('• Choose locations...: untick a sheet to leave it off the chart, or press Find berthing '
+            ('• Locations on this chart...: untick a sheet to leave it off the chart, or press Find berthing '
              'locations in the XML to list every place units berth overnight, with how many stays, and tick '
              'one to add it (a TLGN chart lists them all ticked, depots unticked). A location can also be '
              'typed by name or TIPLOC. An added location gets its own sheet, laid out from the XML like a TLGN'
@@ -317,7 +317,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'sheet, berth, capacity and note of the built-in layout (or of a chart chosen under Layout from '
              'chart) and the cover with all its notes; TLGN has a sheet for every place TLGN units berth '
              'overnight in an Attune XML if you choose one (not depots), or with no XML only the locations you'
-             ' add. Choose locations... leaves sheets off and adds any location by name or TIPLOC (found in '
+             ' add. Locations on this chart... leaves sheets off and adds any location by name or TIPLOC (found in '
              "the XML, else in the app's location list); an added location's berths come from the XML, else "
              'from the berth list (Settings > Berthing locations), else one berth with no road given. The '
              "cover's title and dates come from the XML; with no XML, type the timetable under Timetable on "
@@ -341,7 +341,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'on the first row; the latest arrival is at the top. 387/2 (Gatwick Express) are in red, 387/3 '
              '(Southern) in green, and Thameslink 700s end TLK. The depot sheet (Lovers Walk) lists each unit '
              "type's arrivals and departures in time order."),
-            ('Berthing locations (Settings > Berthing locations, or Berthing locations... on the main screen) '
+            ('Berthing locations (Settings > Berthing locations, or Edit location sets... on the main screen) '
              'are the sheets and berths each chart starts from, shown as rows of Sheet / Berth / Capacity / '
              "TIPLOC / Codes. SNGX starts from the app's built-in layout; change rows and Save to keep your "
              'own (Back to built-in returns to the built-in one). TLGN has no built-in set: press Make from '
@@ -349,7 +349,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'listed with a berth for each platform or road used, the locations of one station or siding '
              "together on one sheet (a Location each, as on SNGX's charts); add capacities, rename or remove "
              'rows, then Save. From then on every TLGN chart (and blank TLGN chart, even without an XML) uses '
-             "that set, in the same layout as SNGX's, and Choose locations... leaves some out or adds others "
+             "that set, in the same layout as SNGX's, and Locations on this chart... leaves some out or adds others "
              'for one chart. Until a TLGN set is saved, each TLGN chart takes its locations from its own XML, '
              'as before. Notes for TLGN locations are edited the same way in Settings > Berthing notes (choose'
              ' TLGN).'),
@@ -881,7 +881,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Output as for Section 4 (including the Book column and the highlighted PDFs). Command line: '
              'timetable --tpr OLD.pdf [...] --vs-tpr NEW.pdf [...] [--highlight-pdfs].'),
         ]),
-        ('Section 4 check', [
+        ('Check an Attune XML against Section 4 possessions', [
             ("• Inputs: the Attune XML of the timetable, and Network Rail's Engineering Access Statement "
              'Section 4 (Standard Possession Opportunities) PDFs for the routes it runs on (e.g. 2027 EAS V4 '
              'S4 - KS, - EC, - EMR). Add several PDFs to the box, or drop them with the XML on the Input '
@@ -948,7 +948,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Down when it reaches the first-named place first, and trains the other way are left out. Midweek'
              ' possessions available only some weeks show it (e.g. 8 weeks a year).'),
         ]),
-        ('Associations and RSIDs', [
+        ('Check associations and RSIDs against the tracker', [
             ('• What it checks: the en-route passenger attaches and detaches TPS keeps as associations (JJ / '
              'VV) - one train joining another that carries on, or one half leaving a train that runs on (as at'
              ' Haywards Heath, Horsham, Purley or Redhill). Left out: two trains that end or start together, '
@@ -1492,10 +1492,10 @@ TASK_SECTIONS = {
     ("Timing Tools", "list_tt"): "Check a timetable against train prints or an Attune train list",
     ("Timing Tools", "prints"): "Compare two sets of train prints (PDF or Word) or Attune VPT exports",
     ("Timing Tools", "lists"): "Compare two Attune train list exports (Excel or CSV)",
-    ("Timing Tools", "section4"): "Section 4 check",
+    ("Timing Tools", "section4"): "Check an Attune XML against Section 4 possessions",
     ("Timing Tools", "s4docs"): "Compare two sets of Section 4 documents (PDF)",
     ("Timing Tools", "tprs"): "Compare two sets of Timetable Planning Rules (PDF)",
-    ("Timing Tools", "associations"): "Associations and RSIDs",
+    ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
 }
 
 
@@ -1503,6 +1503,20 @@ def place_for(tab: str, mode: str = "") -> Tuple[Optional[str], Optional[str]]:
     """(chapter, section) F1 opens on `tab` with task `mode` chosen (section None: the chapter's first)."""
     chapter = TAB_CHAPTERS.get(tab)
     return chapter, (TASK_SECTIONS.get((tab, mode)) if chapter else None)
+
+
+def lead_in(paragraph: str) -> Tuple[str, str]:
+    """('BULLET Station:', ' the rest') for a bullet that starts with a short name and a colon, shown in bold by the
+    guide window (C13); ('', paragraph) for any other paragraph."""
+    if not paragraph.startswith(BULLET):
+        return "", paragraph
+    head, sep, _rest = paragraph.partition(": ")
+    if not sep or len(head) > 35 or ". " in head or head.count("(") != head.count(")"):
+        return "", paragraph
+    return head + ":", paragraph[len(head) + 1:]
+
+
+BULLET = "• "
 
 
 def chapter_titles() -> List[str]:

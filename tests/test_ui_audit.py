@@ -1,4 +1,5 @@
 """The UI audit of 3.42.96 (UI-1 to UI-11, B1 to B14, C1 to C18): what the window shows and says. Synthetic only."""
+import re
 
 
 def test_update_notes_show_only_whats_new_as_plain_text():
@@ -194,3 +195,95 @@ def test_station_book_lists_change_the_same_settings(app, tmp_path):
     from cwn_compare.stock_specs import BOOK_GROUPS
     app.book_group.set(dict(BOOK_GROUPS)["SNGX"])
     assert app.book_services_hint.cget("text") == BOOK_OPERATORS["SNGX"][1]
+
+
+def test_berthing_buttons_say_what_they_open(app):
+    """C10: the two location buttons on the berthing chart task say which locations they edit."""
+    app._set_mode("berth")
+    assert app.berth_edit_btn.cget("text") == "Edit location sets..."
+    assert app.berth_places_btn.cget("text") == "Locations on this chart..."
+
+
+def test_settings_lists_the_common_limits_first_and_keeps_its_size(app):
+    """C11: the limits page lists the common limits first, then the advanced ones; the window's size is kept."""
+    from rstools import limits
+    from rstools.settings_dialog import COMMON_LIMITS, _limit_label
+    assert set(COMMON_LIMITS) <= set(limits.DEFAULTS)
+    assert all("_" not in _limit_label(n) for n in limits.DEFAULTS)    # words, not the setting's name
+    win = app.open_settings()
+    app.update()
+    shown = win.state() == "normal"            # (the test app is hidden, so its windows may be too)
+    place = win.geometry()
+    win.close()
+    assert app.opts.settings_window == (place if shown else "")
+    assert re.fullmatch(r"\d+x\d+[+-]-?\d+[+-]-?\d+", place)
+
+
+def test_shortcuts_window_is_a_table(app):
+    """C12: Help > Keyboard shortcuts is the app's own window, keys and what they do side by side."""
+    app._shortcuts()
+    win = app.shortcuts_win
+    try:
+        texts = []
+        stack = [win]
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            if w.winfo_class() == "TLabel":
+                texts.append(w.cget("text"))
+        assert "F1" in texts and any("F5" in s for s in texts) and "Drag and drop" in texts
+    finally:
+        win.destroy()
+
+
+def test_guide_bullets_start_with_a_bold_name():
+    """C13: a bullet's short name before its colon is shown in bold; a long sentence with a colon is not."""
+    from rstools.guide import BULLET, lead_in
+    assert lead_in(BULLET + "Station: the station to make") == (BULLET + "Station:", " the station to make")
+    long = BULLET + "Choose the file that the original timetable was exported to: then press Compare"
+    assert lead_in(long) == ("", long)
+    assert lead_in("Plain text: not a bullet") == ("", "Plain text: not a bullet")
+
+
+def test_run_summaries_leave_out_zero_counts():
+    """C15: a run summary lists only the counts that are not zero."""
+    from rstools.naming import nonzero
+    assert nonzero([(3, "new"), (0, "removed"), (1, lambda n: "change" + "s" * (n != 1))]) == "3 new, 1 change"
+    assert nonzero([(0, "new")], "no changes") == "no changes"
+    assert nonzero([(1200, "added")]) == "1,200 added"
+
+
+def test_a_missing_output_folder_is_offered_to_be_made(tk_root, tmp_path, monkeypatch):
+    """C16: a missing local output folder is made when the user agrees; declining or a relative path stops."""
+    from tkinter import messagebox
+    from rstools.widgets import folder_ready
+    asked = []
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: asked.append(a) or answer[0])
+    monkeypatch.setattr(messagebox, "showwarning", lambda *a, **k: asked.append(("warn",) + a))
+    answer = [False]
+    target = tmp_path / "out" / "deeper"
+    assert not folder_ready(tk_root, "T", str(target)) and not target.exists()
+    answer[0] = True
+    assert folder_ready(tk_root, "T", str(target)) and target.is_dir()
+    assert folder_ready(tk_root, "T", "") and folder_ready(tk_root, "T", str(target))
+    asked.clear()
+    assert not folder_ready(tk_root, "T", "relative\folder") and asked[0][0] == "warn"
+
+
+def test_stats_pack_fleets_spread_across_a_wide_window(app):
+    """C17: the fleet tick boxes use the window's width (six across at least, more when it is wide)."""
+    tab = app.stats_tab
+    tab._fleet_cols_now = None
+    assert tab._fleet_cols() >= 6
+    tab._place_fleets(force=True)
+    assert tab._fleet_cols_now == tab._fleet_cols()
+
+
+def test_live_view_empty_panes_say_what_to_do(app):
+    """C18: before a comparison the Live View says what to do instead of showing blank panes."""
+    from rstools.live.specs import EMPTY_HINT
+    live = app.live_tab
+    assert live.head.cget("text") == EMPTY_HINT
+    live.head.configure(text="Brighton (1A01): changed")
+    live._clear()
+    assert live.head.cget("text") == EMPTY_HINT

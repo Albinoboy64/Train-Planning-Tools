@@ -10,7 +10,7 @@ from rstools.widgets import Progress, TaskBox, Tooltip, day_buttons, table_colou
 
 from .tab_base import LiveBase
 from .model import ADDED, CHANGED, ISSUE, REMOVED
-from .specs import (FILES, FILTERS, LAYOUTS, READY, TICK, ZOOM_MAX, ZOOM_MIN, _orient, _pick)
+from .specs import (EMPTY_HINT, FILES, FILTERS, LAYOUTS, READY, TICK, ZOOM_MAX, ZOOM_MIN, _orient, _pick)
 
 
 class _Twin:
@@ -274,7 +274,7 @@ class LayoutMixin(LiveBase):
 
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
-        self.head = ttk.Label(right, text="", style="Head.TLabel", wraplength=640, justify="left")
+        self.head = ttk.Label(right, text=EMPTY_HINT, style="Head.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
         right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))

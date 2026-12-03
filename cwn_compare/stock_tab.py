@@ -15,6 +15,7 @@ from rstools.branding import APP_NAME
 from rstools.notify import finished_box
 from rstools.naming import plural
 from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, box_of, day_buttons,
+                             folder_ready,
                              debounce, local_folder_box, log_box)
 
 from .compare import CATEGORIES
@@ -807,8 +808,7 @@ class StockToolsMixin(BerthingMixin):
         if not os.path.isfile(o.original):
             messagebox.showwarning(APP_NAME, f"This file could not be found:\n{o.original}", parent=self)
             return
-        if o.output_dir and not os.path.isdir(o.output_dir):
-            messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)
+        if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         self.add_recent("util", o.original)
         saved = dataclasses.replace(o, output_name="", days=[])
@@ -854,8 +854,7 @@ class StockToolsMixin(BerthingMixin):
         except BatchError as exc:
             messagebox.showwarning(APP_NAME, str(exc), parent=self)
             return
-        if o.output_dir and not os.path.isdir(o.output_dir):
-            messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)
+        if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         self.configure(cursor="watch")          # the folders are listed on a helper thread (a network folder is slow)
         self.pump.start(partial(stock_jobs.batch_pairs, o, self.q))
@@ -1060,8 +1059,7 @@ class StockToolsMixin(BerthingMixin):
             if not os.path.exists(p):
                 messagebox.showwarning(APP_NAME, f"This file could not be found:\n{p}", parent=self)
                 return
-        if o.output_dir and not os.path.isdir(o.output_dir):
-            messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)
+        if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         if self.available_days and not any(v.get() for i, v in enumerate(self.day_vars) if i in self.available_days):
             messagebox.showwarning(APP_NAME, "Tick at least one day to check.", parent=self)

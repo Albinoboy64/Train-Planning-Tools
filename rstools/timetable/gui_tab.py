@@ -11,6 +11,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme, icons
 from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, box_of, Progress, TaskBox, Tooltip, debounce,
+                             folder_ready,
                              duration, local_folder_box, log_box)
 from rstools.branding import APP_NAME, settings_dir
 from rstools.notify import finished_box
@@ -671,9 +672,8 @@ class TimetableTab(ttk.Frame):
             return messagebox.showwarning(TITLE, "The same file is chosen in both boxes. Choose two different "
                                                  "files.", parent=self)
         typed = self.out_dir.get().strip().strip('"')
-        if typed and not os.path.isdir(typed):           # as on the other tabs: never quietly saved elsewhere
-            return messagebox.showwarning(TITLE, f"The output folder does not exist:\n{typed}\n\nChoose a folder "
-                                                 "that exists, or leave the box empty for Downloads.", parent=self)
+        if not folder_ready(self, TITLE, typed):     # never quietly saved elsewhere; offered (C16)
+            return
         out_dir = output_folder(self.out_dir.get())
         name = output_stem(self.out_name.get())
         for key in ("a", "b"):
@@ -722,9 +722,8 @@ class TimetableTab(ttk.Frame):
                                               f"Other operators' files should be VPTs (.vpt) or Attune F3 "
                                               f"prints (.pdf / .docx):\n{p}", parent=self)
         typed = self.out_dir.get().strip().strip('"')
-        if typed and not os.path.isdir(typed):           # as on the other tabs: never quietly saved elsewhere
-            return messagebox.showwarning(TITLE, f"The output folder does not exist:\n{typed}\n\nChoose a folder "
-                                                 "that exists, or leave the box empty for Downloads.", parent=self)
+        if not folder_ready(self, TITLE, typed):     # never quietly saved elsewhere; offered (C16)
+            return
         out_dir = output_folder(self.out_dir.get())
         name = output_stem(self.out_name.get())
         self.app.add_recent("s4_xml", xml)
@@ -749,9 +748,8 @@ class TimetableTab(ttk.Frame):
                                               parent=self)
             files[key] = p
         typed = self.out_dir.get().strip().strip('"')
-        if typed and not os.path.isdir(typed):           # as on the other tabs: never quietly saved elsewhere
-            return messagebox.showwarning(TITLE, f"The output folder does not exist:\n{typed}\n\nChoose a folder "
-                                                 "that exists, or leave the box empty for Downloads.", parent=self)
+        if not folder_ready(self, TITLE, typed):     # never quietly saved elsewhere; offered (C16)
+            return
         for key, p in files.items():
             self.app.add_recent(f"as_{key}", p)
         self._save_settings()

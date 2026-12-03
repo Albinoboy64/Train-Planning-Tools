@@ -5,7 +5,7 @@ APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "kee
             "github_token", "notify_done", "saved",
             "live_details_open", "live_passenger_only", "live_check_header", "live_check_timing",
             "live_window", "live_window_on_top", "live_layout", "live_changed_only", "live_zoom", "live_list_hidden",
-            "live_mode", "live_folder")
+            "live_mode", "live_folder", "settings_window")
 REPORT_FORMATS = {"xlsx": "Excel", "pdf": "PDF", "docx": "Word"}
 HAS_OLD = {k: has_old for k, _label, has_old, _desc in CATEGORIES}
 # berthing charts: mode -> (radio button, [(file box label, kind)], run button, intro)

@@ -84,6 +84,7 @@ class Options:
     live_passenger_only: bool = False    # Live View: passing / one-sided intermediate times hidden
     live_window: str = ""            # Live View's own window: its last size and place, 'WxH+X+Y'
     live_window_on_top: bool = False     # Live View's own window: kept above other windows
+    settings_window: str = ""        # the Settings window's last size and place, 'WxH+X+Y'
     live_layout: str = "side"        # Live View results: side (list beside details) | stacked
     live_changed_only: bool = False  # Live View details: only the rows that differ
     live_zoom: int = 0               # Live View list and details: steps of text size (-2 .. 5)

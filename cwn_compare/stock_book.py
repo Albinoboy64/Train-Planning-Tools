@@ -12,7 +12,7 @@ from rstools import theme
 from rstools.autocomplete import Suggest
 from rstools.branding import APP_NAME
 from rstools.naming import plural
-from rstools.widgets import Placeholder, Tooltip
+from rstools.widgets import Placeholder, Tooltip, folder_ready
 
 from . import stock_jobs
 from .options import Options
@@ -297,8 +297,7 @@ class StationBookMixin(SavedMixin):
         if not o.book_days:
             messagebox.showwarning(APP_NAME, "Tick at least one sheet (SX, SO or Su).", parent=self)
             return
-        if o.output_dir and not os.path.isdir(o.output_dir):
-            messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)
+        if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         merge = [p.strip().strip('"') for p in o.book_merge.split(";") if p.strip()]
         others = self.book_other_operators() if merge else None

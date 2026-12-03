@@ -12,7 +12,7 @@ from rstools.widgets import restripe, stripe_tag
 from .tab_map import MapMixin
 from . import listing
 from .model import CHANGED, SAME, marked, view
-from .specs import (DIFF_FILTERS, FILES, LIST_BATCH, MAX_LIST, SEP, TICK, TITLE, _split)
+from .specs import (DIFF_FILTERS, EMPTY_HINT, FILES, LIST_BATCH, MAX_LIST, SEP, TICK, TITLE, _split)
 
 
 
@@ -79,7 +79,7 @@ class ReviewMixin(MapMixin):
                 self.listv.see(target)
             elif start == 0 and not rows:
                 self.detail.delete(*self.detail.get_children())
-                self.head.configure(text="Nothing to show" if self.items else "")
+                self.head.configure(text="Nothing to show" if self.items else EMPTY_HINT)
                 self._set_notes([])
         if not last:
             self.after(1, lambda: self._insert_rows(rows, end, gen, want))

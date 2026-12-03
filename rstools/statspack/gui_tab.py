@@ -13,6 +13,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme
 from rstools.autocomplete import Suggest
+from rstools.widgets import folder_ready
 from rstools.widgets import FAILED, READY, STOPPED, Progress, box_of, TaskBox, Tooltip, day_buttons, debounce, \
     Placeholder, duration, local_folder_box, log_box
 from rstools.branding import APP_NAME
@@ -124,6 +125,7 @@ class StatsPackTab(ttk.Frame):
     # ------------------------------------------------------------------ UI
     def _build(self):
         self.columnconfigure(0, weight=1, minsize=520)
+        self.bind("<Configure>", lambda _e: self._place_fleets(), add="+")      # (C17)
         self.columnconfigure(1, weight=1, minsize=470)
         self.rowconfigure(2, weight=1)
         left, right = ttk.Frame(self), ttk.Frame(self)
@@ -725,6 +727,29 @@ class StatsPackTab(ttk.Frame):
         if p:
             self.out_dir.set(os.path.normpath(p))
 
+    def _fleet_cols(self) -> int:
+        """How many fleets fit side by side in the card's width (at least FLEET_COLS): a wide window no longer
+        wraps them after six (C17)."""
+        boxes = [c for _cb, bs in getattr(self, "_fleet_rows", []) for c in bs]
+        if not boxes:
+            return FLEET_COLS
+        cell = max(c.winfo_reqwidth() for c in boxes) + 10
+        room = self.winfo_width() // 2 - 60      # half the tab (the card's own width would grow with them)
+        return max(FLEET_COLS, min(16, room // max(cell, 1))) if room > 0 else FLEET_COLS
+
+    def _place_fleets(self, force: bool = False):
+        cols = self._fleet_cols()
+        if not force and cols == getattr(self, "_fleet_cols_now", None):
+            return
+        self._fleet_cols_now = cols
+        row = 0
+        for cb, boxes in getattr(self, "_fleet_rows", []):
+            cb.grid(row=row, column=0, columnspan=cols, sticky="w", pady=(4 if row else 0, 0))
+            row += 1
+            for i, c in enumerate(boxes):
+                c.grid(row=row + i // cols, column=i % cols, sticky="w", padx=(18 if i % cols == 0 else 0, 10))
+            row += (len(boxes) + cols - 1) // cols or 1
+
     def edit_fleet(self):
         self.app.open_settings("Fleet data")
 
@@ -868,29 +893,28 @@ class StatsPackTab(ttk.Frame):
             w.destroy()
         self.fleet_info = {}
         new_vars = {}
-        row = 0
+        self._fleet_rows: list = []                 # (operator tick box, its fleets' tick boxes), placed by width
         for op in OPERATORS:
             fleets = sorted(groups[op], key=lambda f: (f.upper() == "MAINT", f))
             if op == OTHER and not fleets:
                 continue
             cb = ttk.Checkbutton(self.fleet_frame, text=OP_LABEL[op], variable=self.op_vars[op],
                                  command=partial(self._set_operator, op), style="Bold.TCheckbutton")
-            cb.grid(row=row, column=0, columnspan=FLEET_COLS, sticky="w", pady=(4 if row else 0, 0))
-            row += 1
-            for i, f in enumerate(fleets):
+            boxes = []
+            for f in fleets:
                 present = found is None or f in in_print
                 default = f.upper() != "MAINT" and present
                 v = self.fleet_vars.get(f) or tk.BooleanVar()
                 v.set(previous.get(f, self._saved_fleets.get(f, default)) and present)
                 c = ttk.Checkbutton(self.fleet_frame, text=f, variable=v)
-                c.grid(row=row + i // FLEET_COLS, column=i % FLEET_COLS, sticky="w", padx=(18 if i % FLEET_COLS == 0
-                                                                                      else 0, 10))
+                boxes.append(c)
                 if not present:
                     c.state(["disabled"])
                     setattr(c, "_keep_disabled", True)
                 new_vars[f] = v
                 self.fleet_info[f] = (op, present)
-            row += (len(fleets) + FLEET_COLS - 1) // FLEET_COLS or 1
+            self._fleet_rows.append((cb, boxes))
+        self._place_fleets(force=True)
         self.fleet_vars = new_vars
         if found is None:
             self.fleet_note.configure(text="")                  # (the fleets list's tooltip says it)
@@ -1142,8 +1166,8 @@ class StatsPackTab(ttk.Frame):
             if fleets is not None and not fleets:
                 return messagebox.showwarning(TITLE, "Tick at least one fleet.", parent=self)
         out_dir = self.out_dir.get().strip().strip('"')
-        if out_dir and not os.path.isdir(out_dir):
-            return messagebox.showwarning(TITLE, f"The output folder does not exist:\n{out_dir}", parent=self)
+        if not folder_ready(self, TITLE, out_dir):          # a missing one offered (C16)
+            return
         if mode in ("plans", "packs") and self.flag_var.get():
             try:
                 float(self.flag_miles.get())

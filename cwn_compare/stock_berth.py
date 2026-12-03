@@ -11,7 +11,7 @@ from typing import Callable, Dict, List
 
 from rstools.branding import APP_NAME
 from rstools.naming import plural
-from rstools.widgets import Tooltip
+from rstools.widgets import Placeholder, Tooltip, folder_ready
 
 from . import stock_jobs
 from .options import Options
@@ -40,7 +40,7 @@ class BerthingMixin(StationBookMixin):
                 box.grid(row=i + 1, column=1, sticky="ew", padx=4, pady=(6, 0))
                 box.bind("<FocusIn>", lambda _e: self._pick_section("berth"), add="+")
                 btn = ttk.Button(bf, text="Browse...", command=partial(self._browse_berth, mode, i))
-                btn.grid(row=i + 1, column=2, pady=(6, 0))
+                btn.grid(row=i + 1, column=2, sticky="e", pady=(6, 0))   # lined up with Output's Browse (C10)
                 widgets.append((lab, box, btn))
             self.berth_rows[mode] = widgets
         self.use_others = tk.BooleanVar(value=True)
@@ -55,12 +55,14 @@ class BerthingMixin(StationBookMixin):
         self.berth_issue_lbl.grid(row=6, column=0, sticky="w", pady=(6, 0))
         self.berth_issue_entry = ttk.Combobox(bf, textvariable=self.berth_issue, width=18, values=["", *ISSUES])
         self.berth_issue_entry.grid(row=6, column=1, sticky="w", padx=4, pady=(6, 0))
+        Placeholder(self.berth_issue_entry, "none, or pick a proof", fill=False)      # (C10)
         Tooltip(self.berth_issue_entry, "The line under the title on the cover: pick a proof or Final, or type your "
                                         "own. Leave it blank for none. The title is the timetable the XML is for "
                                         "(e.g. December 2026 Berthing Chart).")
         self.berth_issue_entry.bind("<FocusIn>", lambda _e: self._pick_section("berth"), add="+")
-        self.berth_edit_btn = ttk.Button(bf, text="Berthing locations...", command=self._edit_berths)
-        self.berth_edit_btn.grid(row=6, column=2, pady=(6, 0))
+        # the location sets every chart starts from (Settings), and the choice for this one chart: named apart (C10)
+        self.berth_edit_btn = ttk.Button(bf, text="Edit location sets...", command=self._edit_berths)
+        self.berth_edit_btn.grid(row=6, column=2, sticky="ew", pady=(6, 0))
         self.berth_operator = tk.StringVar(value="SNGX")
         self.berth_leave_out: Dict[str, List[str]] = {}
         self.berth_add: Dict[str, List[str]] = {}
@@ -76,8 +78,8 @@ class BerthingMixin(StationBookMixin):
                                  command=self._berth_operator_changed)
             rb.grid(row=0, column=i, sticky="w", padx=(0, 12))
             Tooltip(rb, tip)
-        self.berth_places_btn = ttk.Button(bf, text="Choose locations...", command=self._choose_locations)
-        self.berth_places_btn.grid(row=7, column=2, pady=(6, 0))
+        self.berth_places_btn = ttk.Button(bf, text="Locations on this chart...", command=self._choose_locations)
+        self.berth_places_btn.grid(row=7, column=2, sticky="ew", pady=(6, 0))
         self.berth_places_lbl = ttk.Label(bf, text="", style="Small.TLabel")
         self.berth_places_lbl.grid(row=8, column=1, columnspan=2, sticky="w", padx=4)
         self.berth_counts = tk.BooleanVar(value=False)
@@ -240,8 +242,7 @@ class BerthingMixin(StationBookMixin):
                 if not os.path.isfile(one):
                     messagebox.showwarning(APP_NAME, f"This file could not be found:\n{one}", parent=self)
                     return
-        if o.output_dir and not os.path.isdir(o.output_dir):
-            messagebox.showwarning(APP_NAME, f"The output folder does not exist:\n{o.output_dir}", parent=self)
+        if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         for path, (_l, kind) in zip(files, BERTH_MODES[mode][1]):
             for one in (p.strip() for p in path.split(";") if p.strip()):

@@ -3,11 +3,11 @@ the right, and a box to find the sections that mention a word. The text is rstoo
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 from typing import Dict, Optional, Tuple
 
 from rstools.branding import APP_NAME
-from rstools.theme import place_over
+from rstools.theme import place_over, px
 
 from . import guide
 
@@ -32,7 +32,7 @@ class GuideWindow(tk.Toplevel):
         self.found.pack(side="left", padx=(8, 0))
         ttk.Button(bar, text="Close", command=self.destroy).pack(side="right")
         self.tree = ttk.Treeview(self, show="tree", selectmode="browse", height=24)
-        self.tree.column("#0", width=420)
+        self.tree.column("#0", width=px(self, 300))        # narrower: the text has the room (C13)
         self.tree.grid(row=1, column=0, sticky="ns", padx=(10, 6), pady=(0, 10))
         self.text = tk.Text(self, wrap="word", width=90, height=34, relief="flat", padx=12, pady=8,
                             background=palette.get("field", "white"), foreground=palette.get("fg", "black"),
@@ -43,6 +43,9 @@ class GuideWindow(tk.Toplevel):
         sb.grid(row=1, column=2, sticky="ns", padx=(0, 10), pady=(0, 10))
         self.text.tag_configure("head", font="AppBold", spacing3=6)
         self.text.tag_configure("para", spacing3=8)
+        bullet = font.nametofont("TkDefaultFont", self).measure("• ")
+        self.text.tag_configure("bullet", lmargin2=bullet)       # wrapped lines start under the text, not the dot
+        self.text.tag_configure("lead", font="AppBold")         # a bullet's name ('Station:') in bold (C13)
         self.items: Dict[str, Tuple[str, str]] = {}           # tree item -> (chapter, section)
         self._fill()
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._show())
@@ -98,7 +101,11 @@ class GuideWindow(tk.Toplevel):
         self.text.delete("1.0", "end")
         self.text.insert("end", (section if section == chapter else f"{chapter} - {section}") + "\n", "head")
         for p in paras:
-            self.text.insert("end", p + "\n", "para")
+            lead, rest = guide.lead_in(p)
+            tags: Tuple[str, ...] = ("para", "bullet") if p.startswith("•") else ("para",)
+            if lead:
+                self.text.insert("end", lead, tags + ("lead",))
+            self.text.insert("end", rest + "\n", tags)
         self.text.configure(state="disabled")
         self.text.yview_moveto(0)
 

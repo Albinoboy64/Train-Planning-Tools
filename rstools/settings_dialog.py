@@ -46,7 +46,11 @@ class SettingsWindow(tk.Toplevel):
         palette = getattr(app, "palette", None)
         if palette:
             self.configure(background=palette["bg"])
-        self.geometry(f"{px(self, 1000)}x{px(self, 660)}")
+        # larger on a big screen, so the tables need no sideways scrolling, and where it was left last (C11)
+        from rstools.live.popout import _displays, desktop_area, fit_geometry
+        self.geometry(fit_geometry(getattr(app.opts, "settings_window", ""), desktop_area(self),
+                                   (self.winfo_screenwidth(), self.winfo_screenheight()),
+                                   [a for a, _dpi in _displays()], (px(self, 1280), px(self, 820))))
         self.minsize(px(self, 640), px(self, 420))
         self.columnconfigure(1, weight=1)
         self.rowconfigure(0, weight=1)
@@ -162,6 +166,12 @@ class SettingsWindow(tk.Toplevel):
                         self.show(name)
                         return
         _OPEN.pop("win", None)
+        try:                                     # its size and place, for next time (normal state only)
+            if self.state() == "normal":
+                self.app.opts.settings_window = self.geometry()
+                self.app.save_app_settings()
+        except (tk.TclError, AttributeError):
+            pass
         self.destroy()
 
     def _open_folder(self):
@@ -380,7 +390,7 @@ class BerthingPage(ttk.Frame):
         counts = f"{plural(i['sheets'], 'sheet')}, {plural(i['berths'], 'berth')}"     # (B11)
         if i["saved"]:
             text = (f"Your {op} locations: {counts}, from {plain_file_name(i['source'])} "
-                    f"({i['made']}). Every {op} chart starts from these; 'Choose locations...' on a chart leaves "
+                    f"({i['made']}). Every {op} chart starts from these; 'Locations on this chart...' leaves "
                     "some out or adds others.")
         elif op == "SNGX":
             text = (f"The app's built-in SNGX locations: {counts}. Change "
@@ -480,7 +490,14 @@ class LimitsPage(ttk.Frame):
         rows.canvas.configure(background=(theme.CURRENT or theme.PALETTES["light"])["bg"])
         rows.body.columnconfigure(3, weight=1)
         self.vars: Dict[str, tk.StringVar] = {}
-        for r, name in enumerate(limits.DEFAULTS):
+        # the files people choose first; the limits on the parts inside them, rarely changed, under Advanced (C11)
+        order: List[Optional[str]] = [n for n in limits.DEFAULTS if n in COMMON_LIMITS]
+        order += [None] + [n for n in limits.DEFAULTS if n not in COMMON_LIMITS]
+        for r, name in enumerate(order):
+            if name is None:
+                ttk.Label(rows.body, text="Advanced (rarely needed)", style="Small.TLabel").grid(
+                    row=r, column=0, columnspan=3, sticky="w", pady=(10, 2))
+                continue
             mb = _is_mb(name)
             value = limits.get(name)
             ttk.Label(rows.body, text=_limit_label(name)).grid(row=r, column=0, sticky="w", pady=1)
@@ -535,20 +552,26 @@ def _show(value: int, mb: bool) -> str:
     return str(int(v)) if v == int(v) else f"{v:.1f}"
 
 
+COMMON_LIMITS = ("XML_MAX_BYTES", "VPT_MAX_BYTES", "PDF_MAX_BYTES", "PDF_MAX_PAGES", "XLS_MAX_BYTES",
+                 "CSV_MAX_BYTES", "CIF_MAX_BYTES", "OFFICE_MAX_BYTES")
+
+
 def _limit_label(name: str) -> str:
-    return {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML part of an Office file", "VPT_MAX_BYTES": "VPT",
-            "PDF_MAX_BYTES": "PDF", "PDF_MAX_PAGES": "PDF pages", "TRACKMAP_MAX_BYTES": "Kept track map, unpacked",
-            "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
-            "CSV_MAX_BYTES": "Train list (CSV)", "ZIP_PART_LIMIT": "One part of an Office file, unpacked",
-            "ZIP_TOTAL_LIMIT": "Whole Office file, unpacked", "ZIP_RATIO_LIMIT": "Unpacked / packed size of a part",
-            "ZIP_RATIO_FROM": "Part size the ratio is checked from", "META_MAX_BYTES": "Comparison data in an output",
+    return {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Excel or Word file",
+            "VPT_MAX_BYTES": "VPT", "PDF_MAX_BYTES": "PDF", "PDF_MAX_PAGES": "PDF pages",
+            "TRACKMAP_MAX_BYTES": "Saved track map (unpacked)", "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
+            "CSV_MAX_BYTES": "Train list (CSV)", "ZIP_PART_LIMIT": "One part of an Excel or Word file (unpacked)",
+            "ZIP_TOTAL_LIMIT": "Whole Excel or Word file (unpacked)",
+            "ZIP_RATIO_LIMIT": "Times a part may grow when unpacked",
+            "ZIP_RATIO_FROM": "Smallest part checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
             "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
             "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
             "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
             "UPDATE_MAX_BYTES": "Update download",
-            "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files", "ZIP_MAX_ENTRIES": "Parts in one Office file",
+            "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
+            "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
             "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",
-            "OFFICE_MAX_BYTES": "Office file (Excel / Word)", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
+            "OFFICE_MAX_BYTES": "Excel or Word file", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
             }.get(name, name)
 
 

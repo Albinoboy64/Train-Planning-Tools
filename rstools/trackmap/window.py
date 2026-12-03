@@ -40,7 +40,7 @@ PLAY_MS = (16, 100)                 # played fast: a picture every 16 ms (60 a s
                                     # draw where that is longer (never more than half the time spent drawing), at most
                                     # 100 ms; the day moved on by the time that passed, so a slow picture never slows it
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
-        ("times", "Times", False), ("length", "Train length only", False), ("alltext", "All map text", False),
+        ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
         ("otherops", "Other operators", True))
 GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)

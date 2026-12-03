@@ -150,3 +150,12 @@ def plain_file_name(name: str) -> str:
     if ext.lower() not in (".xlsx", ".xlsm", ".xls", ".xlsb", ".xml", ".csv", ".docx", ".pdf", ".vpt", ".txt"):
         stem = base
     return " ".join(stem.replace("_", " ").split()) or name.strip()
+
+
+def nonzero(counts, none: str = "") -> str:
+    """'3 new, 1 removed' from (count, words) pairs, leaving out every count of 0 (C15: a run summary that listed
+    each zero was long and hid what happened); `none` when every count is 0. The words may be a function of the
+    count, for plurals."""
+    parts = [f"{n:,} {w(n) if callable(w) else w}" for n, w in counts if n]
+    return ", ".join(parts) or none
+

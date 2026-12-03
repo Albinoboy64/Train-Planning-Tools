@@ -1,4 +1,4 @@
-"""Berthing charts > Choose locations...: tick the locations on the chart. The layout's sheets can be unticked to
+"""Berthing charts > Locations on this chart...: tick the locations on the chart. The layout's sheets can be unticked to
 leave them off; the places units berth overnight in the XML can be ticked to add them (for TLGN, whose chart is
 laid out from the XML, they are all on it unless unticked); and any location can be typed in by name or TIPLOC."""
 from __future__ import annotations

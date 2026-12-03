@@ -6,7 +6,7 @@ import tkinter as tk
 import traceback
 from tkinter import filedialog, messagebox, ttk
 
-from rstools import errorlog, updater
+from rstools import errorlog, theme, updater
 from rstools.branding import APP_NAME
 from rstools.theme import place_over
 from rstools.update_dialog import UpdateDialog
@@ -27,12 +27,35 @@ class DialogsMixin(ShellMixin):
                 ("Ctrl++, Ctrl+-, Ctrl+0", "larger, smaller or normal text"),
                 ("Ctrl+,", "Settings"), ("Alt+S, Alt+A, Alt+H", "the Settings, Saved settings and Help menus"),
                 ("F1", "user guide"))
-        messagebox.showinfo(f"{APP_NAME} - Shortcuts and drag and drop",
-                            "\n".join(f"{k}:  {what}" for k, what in keys)
-                            + "\n\nDrag and drop: drop files anywhere on a tab and each goes to the box it belongs "
-                              "in (the older of two CWNs becomes the original); drop one on a box to replace what it "
-                              "holds. An Attune XML dropped on Stock Tools makes a station working book; a VPT adds "
-                              "another operator's trains.", parent=self)
+        # a table, keys on the left (C12), and drag and drop under it
+        win = tk.Toplevel(self, background=self.palette["bg"])
+        win.withdraw()
+        win.title(f"{APP_NAME} - Shortcuts and drag and drop")
+        win.transient(self)
+        win.resizable(False, False)
+        body = ttk.Frame(win, padding=16)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Keyboard shortcuts", style="Head.TLabel").grid(row=0, column=0, columnspan=2,
+                                                                            sticky="w", pady=(0, 6))
+        for r, (k, what) in enumerate(keys, 1):
+            ttk.Label(body, text=k, font="AppBold").grid(row=r, column=0, sticky="w", padx=(0, 18), pady=1)
+            ttk.Label(body, text=what[:1].upper() + what[1:]).grid(row=r, column=1, sticky="w", pady=1)
+        r = len(keys) + 1
+        ttk.Label(body, text="Drag and drop", style="Head.TLabel").grid(row=r, column=0, columnspan=2, sticky="w",
+                                                                       pady=(14, 6))
+        ttk.Label(body, text="Drop files anywhere on a tab and each goes to the box it belongs in (the older of two "
+                             "CWNs becomes the original); drop one on a box to replace what it holds. An Attune XML "
+                             "dropped on Stock Tools makes a station working book; a VPT adds another operator's "
+                             "trains.", wraplength=theme.px(body, 520), justify="left").grid(
+            row=r + 1, column=0, columnspan=2, sticky="w")
+        ok = ttk.Button(body, text="Close", command=win.destroy)
+        ok.grid(row=r + 2, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        for seq in ("<Escape>", "<Return>"):
+            win.bind(seq, lambda _e: win.destroy())
+        place_over(win, self)
+        win.deiconify()
+        ok.focus_set()
+        self.shortcuts_win = win
 
     def open_settings(self, page: str = "General", **kw):
         """The Settings window, on `page`."""

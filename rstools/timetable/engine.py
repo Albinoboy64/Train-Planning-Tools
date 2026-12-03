@@ -20,7 +20,7 @@ from multiprocessing import get_context
 from typing import Any, Callable, List, Optional, Sequence
 
 from rstools.docexport import ext_for
-from rstools.naming import clip, compare_name, plural
+from rstools.naming import clip, compare_name, nonzero, plural
 
 MODES = ("timetables", "print_tt", "list_tt", "prints", "lists", "s4docs", "tprs")
 PARALLEL_BYTES = 4 * 1024 * 1024        # below this, starting helper processes costs more than it saves
@@ -204,7 +204,8 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         _save(build_workbook(cmp), path)
         changed = sum(1 for pr in cmp.pairs if pr[3])
         lines = [f"{len(cmp.pairs)} train(s) paired: {changed} changed, {len(cmp.pairs) - changed} unchanged",
-                 f"{len(cmp.added)} added, {len(cmp.removed)} removed, {len(cmp.changes)} individual change(s)"]
+                 nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
+                          (len(cmp.changes), lambda n: "individual change" + "s" * (n != 1))], "no differences")]
         return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))
     if mode == "lists":
         from .trainlist import build_workbook as lists_workbook
@@ -214,7 +215,8 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         lines = [f"{len(cmp.pairs)} train(s) paired by {', '.join(cmp.key_headers)}"
                  + (f" ({cmp.retimed} retimed, paired by {', '.join(cmp.loose_headers)})" if cmp.retimed else "")
                  + f": {changed} changed",
-                 f"{len(cmp.added)} added, {len(cmp.removed)} removed, {len(cmp.changes)} changed cell(s)"]
+                 nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
+                          (len(cmp.changes), lambda n: "changed cell" + "s" * (n != 1))], "no differences")]
         return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))
     if mode in ("s4docs", "tprs"):
         from .doccompare import build_workbook as docs_workbook, summary_lines as doc_lines

@@ -108,8 +108,8 @@ TIPS = {
                        "proof or Final, or type your own. Blank: none on a new chart; a round keeps the chart's own.",
     "Chart for:": "SNGX: the built-in layout, or the layout of a chart you choose. TLGN: a sheet for every place "
                   "TLGN units berth overnight in the XML (not depots), TLGN units only.",
-    "Choose locations...": "Leave sheets off the chart, or add any location units berth at in the XML (found for "
-                           "you, or typed by name or TIPLOC).",
+    "Locations on this chart...": "Leave sheets off the chart, or add any location units berth at in the XML "
+                                  "(found for you, or typed by name or TIPLOC).",
     "Add other operators' trains to a CWN or platform workings": "Other operators' trains (from their Attune XML, a "
         "VPT or a Network Rail CIF) added in time order in grey italics, the operator code as the stock. Existing rows "
         "are not changed.",
@@ -133,7 +133,7 @@ TIPS = {
                                 "big changes.",
     "Open in Excel": "Open this list in Excel for big changes; the rows are read again when you come back.",
     "Back to built-in": "Put back the app's built-in rows or values (press Save to keep them).",
-    "Berthing locations...": "Settings > Berthing locations: the sheets and berths each chart starts from (SNGX, "
+    "Edit location sets...": "Settings > Berthing locations: the sheets and berths each chart starts from (SNGX, "
                              "or TLGN's set made from an XML), their capacities, TIPLOCs and platform codes.",
     "Create a stats pack": "Build the rolling stock stats pack for the chosen days from an Attune XML and its "
                            "TRENT diagram print.",

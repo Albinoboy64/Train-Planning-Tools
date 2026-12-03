@@ -268,8 +268,8 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
                         + ", ".join(dict.fromkeys(f"{names.get(k[0], k[0])}{' ' + k[1] if k[1] else ''}" for k in off)))
     counted = sorted({r.label for r in roads.values() if r.counted})
     if counted:
-        warnings.append("Road numbers not written on the map, so counted across from the running line (road 1 "
-                        "nearest it; check against the map): " + ", ".join(counted))
+        warnings.append("Roads numbered from the running line (road 1 nearest; the map has no numbers): "
+                        + ", ".join(counted))
     split = sorted({f"{names.get(s.loc, s.loc)} {s.plat} (leaves from {s.leaves_from})" for s in found
                     if s.leaves_from and not s.passing})
     if split:
