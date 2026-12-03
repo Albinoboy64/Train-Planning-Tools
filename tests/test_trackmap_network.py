@@ -349,6 +349,49 @@ def test_only_a_stations_own_platforms_are_chosen_by_direction():
     assert not chosen_by_direction(page, "Beta Jn", "BETAJN", "Beta Jn")                # a junction
 
 
+def test_the_timing_point_nearest_a_stands_time_is_used_across_midnight():
+    """TEST-53: a route calling twice at the station: the call nearest the stand's time is taken, an arrival for a
+    unit arriving and a departure for one leaving, counting a call just after midnight as near one just before."""
+    from rstools.trackmap.direction import _point_of
+    from rstools.trackmap.route import Point, Route
+    route = Route("2T58XX", "k", "p", {0}, [Point("BETA", "Beta", 280, 300, ""), Point("ALPHA", "Alpha", 900, 900),
+                                            Point("BETA", "Beta", 49_000, 50_000, "")])
+    assert _point_of(route, "BETA", 290, True) == 0
+    assert _point_of(route, "BETA", 49_100, True) == 2
+    assert _point_of(route, "BETA", 86_350, False) == 0            # 00:05 the next day is 23:59's neighbour
+    assert _point_of(route, "GAMMA", 300, True) is None
+
+
+def _stand(loc, plat="", arrived="", leaves="", start=3600, end=7200, passing=False):
+    from rstools.trackmap.occupancy import Stand
+    return Stand("BI1", "377/4", loc, plat, start, end, arrived, leaves, ("BI1",), passing=passing)
+
+
+def test_units_with_no_platform_are_put_on_the_platform_of_their_trains_direction(monkeypatch):
+    """TEST-53: by_direction gives a unit standing at Beta (no platform in the XML) the platform its train ran in
+    on, or for a unit there from the start of the day the one its train leaves from; a unit with a platform, one
+    passing through, one at a place with fewer than two drawn platforms and one whose train is not in the XML are
+    left as they are."""
+    from rstools.trackmap import direction, route as route_mod
+    page = _two_line_page()
+    routes = {"2T58": [_stop_route([("ALPHA", "Alpha", 100, "2"), ("BETA", "Beta", 3600, "")])],
+              "2T59": [_stop_route([("BETA", "Beta", 7200, ""), ("ALPHA", "Alpha", 7600, "1")])]}
+    monkeypatch.setattr(route_mod, "routes_for",
+                        lambda _xml, headcode, _day=None, near=None: routes.get(headcode[:4], []))
+    came = _stand("BETA", arrived="2T58")
+    from_start = _stand("BETA", leaves="2T59", start=0)
+    has_plat = _stand("BETA", plat="1", arrived="2T58")
+    passing = _stand("BETA", arrived="2T58", passing=True)
+    unknown = _stand("BETA", arrived="9Z99")
+    elsewhere = _stand("GAMMA", arrived="2T58")
+    stands = [came, from_start, has_plat, passing, unknown, elsewhere]
+    names = {"ALPHA": "Alpha", "BETA": "Beta", "GAMMA": "Gamma"}
+    assert direction.by_direction(page, "Sussex", "plan.xml", 0, stands, "Beta", names) == 2
+    assert (came.plat, from_start.plat) == ("2", "1")
+    assert (has_plat.plat, passing.plat, unknown.plat, elsewhere.plat) == ("1", "", "", "")
+    assert direction.by_direction(page, "Sussex", "", 0, [_stand("BETA", arrived="2T58")], "Beta", names) == 0
+
+
 def test_a_place_no_map_draws_is_marked_beside_the_places_its_trains_run_between():
     """Stewarts Lane Jn: no page draws it. Its trains call at Battersea Pier Jn and Stewarts Lane depot either side
     (neighbours); a page drawing two of them marks it halfway along the way between; a page drawing one, at the
