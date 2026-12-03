@@ -270,6 +270,14 @@ class LayoutMixin(LiveBase):
         right.rowconfigure(1, weight=1)
         self.head = ttk.Label(right, text="", style="Head.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+
+        def level(_e=None):
+            """The Show / Find row and the details' heading row kept the same height: the tables start level."""
+            tall = max(lf.winfo_reqheight(), self.head.winfo_reqheight()) + 4
+            left.rowconfigure(0, minsize=tall)
+            right.rowconfigure(0, minsize=tall)
+        for widget in (lf, self.head):
+            widget.bind("<Configure>", level, add="+")
         self.detail = table_look(ttk.Treeview(right, show="headings", selectmode="browse", height=6))
         self.detail.grid(row=1, column=0, sticky="nsew")
         self.detail.bind("<<TreeviewSelect>>", lambda _e: self._row_picked())

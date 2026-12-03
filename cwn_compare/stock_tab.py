@@ -293,6 +293,8 @@ class StockToolsMixin(BerthingMixin):
         # --- categories
         cf = self.cats_frame = ttk.LabelFrame(right, text="3. Changes to include", padding=8)
         cf.grid(row=0, column=0, sticky="nsew")
+        for col in range(4):                            # the table spreads across the card's full width
+            cf.columnconfigure(col, weight=1)
         heads = [("Change type", ""),
                  ("Show in\nCWN", "Highlight this type of change in the output CWN. For cancelled trains: "
                                   "re-insert them struck through; untick to remove them entirely."),
