@@ -223,8 +223,11 @@ class ShellMixin(AppBase):
             #                                         when it has settled: a slow PC once kept the old position
 
     def _keep_on_screen(self):
-        """Move the window back fully onto its display if any part of it is off the edge."""
+        """Move the window back fully onto its display if any part of it is off the edge (not while it is
+        maximised, or being dragged again: a window part-way across two displays is not off the screen)."""
         try:
+            if self.state() == "zoomed" or theme.mouse_held():
+                return
             found = theme.display_of_window(self)
             area = found[0] if found else theme.screen_area(self)
             frame = (max(0, 2 * (self.winfo_rootx() - self.winfo_x())),

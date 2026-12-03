@@ -1230,6 +1230,12 @@ def test_window_partly_off_screen_is_moved_back(monkeypatch):
             w = min(1000, area[2] - area[0] - 40)
             app.geometry(f"{w}x600+{area[0] - 150}+{area[1] + 10}")        # sticking out past the left edge
             app.update()
+            held = [True]
+            monkeypatch.setattr(g.theme, "mouse_held", lambda: held[0])
+            app._keep_on_screen()                                           # being dragged: left where it is
+            app.update()
+            assert app.winfo_x() < area[0]
+            held[0] = False
             app._keep_on_screen()
             wait_until(app, lambda: app.winfo_x() >= area[0], 2)
             assert app.winfo_x() >= area[0], (app.winfo_x(), area)

@@ -640,16 +640,17 @@ class Banner(ttk.Frame):
         for seq in ("<Button-1>", "<Return>", "<space>"):
             self.close_btn.bind(seq, lambda _e: self.hide())
         Tooltip(self.close_btn, "Close this message")
-        self._wrap_for = 0                          # the width the text was last wrapped for
+        self._wrap_for = (0, 0)                     # the width and margin the text was last wrapped for
         self.bind("<Configure>", self._rewrap, add="+")
 
     def _rewrap(self, event):
         """The text wrapped to the bar's width: only when the width changed (a change of height, from the text
         itself, needs nothing)."""
-        if event.widget is self and event.width != self._wrap_for:
-            self._wrap_for = event.width
-            from rstools import theme
-            self.text.configure(wraplength=max(event.width - theme.px(self, 90), 200))
+        from rstools import theme
+        margin = theme.px(self, 90)                 # (grows with the text size)
+        if event.widget is self and (event.width, margin) != self._wrap_for:
+            self._wrap_for = (event.width, margin)
+            self.text.configure(wraplength=max(event.width - margin, 200))
 
     def show(self, title: str, text: str, kind: str = "warn"):
         from rstools import icons

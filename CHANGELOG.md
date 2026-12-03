@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.93** - Final look pass: Live View's window title bar, Stats Pack spacing
+* **Live View's own window** (Pop out) now has the dark title bar in Dark and High contrast, like every other window.
+* **Stats Pack**: the *1. Input* section sits as close under *Task* as in the other tabs.
+
 **3.42.92** - The title bar shows the app's name only
 * **Main window**: the title bar now reads *Train Planning Tools*. The version is still shown in the header beside the name, and in Help > About.
 

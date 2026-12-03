@@ -17,7 +17,7 @@ COLUMNS = (("loc", "Location", 240), ("arr", "Arr", 64), ("dep", "Dep / pass", 8
            ("line", "Line", 60), ("path", "Path", 60), ("note", "", 200))
 TRAIN = "#F08C00"
 DONE = "#1E6EDC"
-TODO = "#9AA5B8"
+AHEAD = "#9AA5B8"                    # the part of the route still to run (DONE: already run)
 JUNCTION = "#C0504D"
 LIVE_MS = 1000                      # Real time: the slider moved on once a second
 LOOKUP_MS = 250                     # a train's route is read once the selection has rested this long
@@ -395,7 +395,7 @@ class RoutePane(ttk.Frame):
         w = max(c.winfo_width(), 200)
         x0, x1, y = 16, w - 16, 30
         fg = self._fg
-        c.create_line(x0, y, x1, y, fill=TODO, width=3)
+        c.create_line(x0, y, x1, y, fill=AHEAD, width=3)
         now = max(r.start, min(r.end, self.t))
         from rstools.trackmap.operators import colour
         c.create_line(x0, y, self._x_of(now, x0, x1), y, fill=colour(self.op, DONE), width=4)
@@ -416,7 +416,7 @@ class RoutePane(ttk.Frame):
                 c.create_oval(x - rad, y - rad, x + rad, y + rad, fill="white" if not end else fg, outline=fg,
                               width=2)
             else:
-                c.create_line(x, y - 3, x, y + 3, fill=TODO)
+                c.create_line(x, y - 3, x, y + 3, fill=AHEAD)
             if not (p.stops or p.junction):
                 continue
             text = p.name if len(p.name) <= 22 else p.name[:21] + "…"

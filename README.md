@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.103** - Small fixes after a second look at 3.42.102
+* **Display scaling**: the extra on-screen check added in 3.42.102 no longer moves a window that is being dragged again or has been maximised in the moment after a scaling change.
+* **Message bar**: its text is wrapped again when the text size changes, not only when the window is resized.
+* **Tidier code**: a colour named like a reminder note is renamed; old branches already in the app were removed. Outputs are unchanged.
+
 **3.42.102** - Lighter on memory and the processor; checked for regressions
 * **No memory left behind**: Settings (File limits), the user guide, the track map, the berthing locations window and Live View in its own window each left a little behind every time they were closed (about 70 KB a round of all of them, held until the app closed). Each now tidies up after itself, and a new test opens and closes them again and again to keep it that way.
 * **Less work while nothing is happening**: the track map window checks for results 10 times a second only while it is working, and once a second otherwise. The main window already did; with nothing going on it uses no measurable processor time.
@@ -261,10 +266,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.94** - Every window's title starts with the app's name
 * **Window titles**: Settings, the error log, the licences window and a berthing chart's locations now read *Train Planning Tools - ...*, like the user guide, the track map view and Live View's window, so each is easy to pick out on the taskbar.
-
-**3.42.93** - Final look pass: Live View's window title bar, Stats Pack spacing
-* **Live View's own window** (Pop out) now has the dark title bar in Dark and High contrast, like every other window.
-* **Stats Pack**: the *1. Input* section sits as close under *Task* as in the other tabs.
 
 ## Command line (optional)
 
