@@ -18,7 +18,36 @@ def test_a_rounded_image_is_drawn_once_per_size_colour_and_scale():
     assert theme.rounded_image(14, 14, 4.0, "#FDFDFD", "#CFCFCF", 1.0) is a          # cached
     assert theme.rounded_image(14, 14, 4.0, "#F4F4F4", "#CFCFCF", 1.0) != a          # another colour
     assert theme.rounded_image(21, 21, 6.0, "#FDFDFD", "#CFCFCF", 2.0) != a          # another scale
-    assert a.startswith("iVBOR")                                         # a PNG, as base64
+    assert a.startswith("<svg") and 'width="14"' in a                     # an SVG drawing, for Tk 9 to draw
+
+
+def _pixels(root, data):
+    """(width, height, RGBA bytes) of a drawn image, as Tk draws it."""
+    import base64
+    import io
+    from PIL import Image
+    import tkinter as tk
+    img = tk.PhotoImage(master=root, data=data, format=theme.IMAGE_FORMAT)
+    png = img.tk.call(img, "data", "-format", "png")
+    im = Image.open(io.BytesIO(base64.b64decode(png) if isinstance(png, str) else png)).convert("RGBA")
+    return im.width, im.height, im.tobytes()
+
+
+def test_every_drawn_image_is_drawn_by_tk_at_its_size(tk_root):
+    """Each drawn image (controls, tick boxes, icons) is one Tk reads, at exactly the size asked for."""
+    from rstools import icons
+    p = dict(theme.PALETTES["light"], name="light")
+    for k in (1.0, 1.5):
+        for name, args in theme._control_specs(p, theme._control_sizes(k, False)).items():
+            w, h, _ = _pixels(tk_root, theme.rounded_image(*args, behind=theme._behind(name, p)))
+            assert (w, h) == (args[0], args[1]), name
+        size, gap = theme._indicator_size(k)
+        for _n, kind, on, box, line, mark in theme._indicator_specs(p):
+            assert _pixels(tk_root, theme.indicator_image(kind, on, size, gap, box, line, mark or box))[:2] == (
+                size + gap, size)
+    for name in icons.SHAPES:
+        w, h, px = _pixels(tk_root, icons.draw(name, 21, "#202020"))
+        assert (w, h) == (21, 21) and (name == "blank") == (max(px[3::4]) == 0), name
 
 
 def test_high_contrast_draws_square_thick_edges():
@@ -161,19 +190,14 @@ def test_prewarm_draws_the_controls(mode):
     assert theme.rounded_image.cache_info().hits >= info.hits + len(theme._control_specs(p, z))
 
 
-def test_control_images_are_solid_over_the_window_colour():
-    """Tk draws an image with see-through pixels several times slower: each control image is mixed with the
+def test_control_images_are_solid_over_the_window_colour(tk_root):
+    """Tk draws an image with see-through pixels several times slower: each control image is drawn over the
     colour behind it (only the slider's small grip, over its track, keeps see-through corners)."""
-    import base64
-    import zlib
     p = dict(theme.PALETTES["dark"], name="dark")
     z = theme._control_sizes(1.0, False)
     for name, args in theme._control_specs(p, z).items():
-        png = base64.b64decode(theme.rounded_image(*args, behind=theme._behind(name, p)))
-        raw = zlib.decompress(png[png.index(b"IDAT") + 4:])
-        w = args[0]
-        alphas = {raw[row * (4 * w + 1) + 1 + 4 * x + 3] for row in range(args[1]) for x in range(w)}
-        assert (alphas == {255}) != name.startswith("grip"), name
+        _w, _h, px = _pixels(tk_root, theme.rounded_image(*args, behind=theme._behind(name, p)))
+        assert (set(px[3::4]) == {255}) != name.startswith("grip"), name
 
 
 def _window_work_time(tmp_path, monkeypatch, drawn: bool) -> float:

@@ -822,29 +822,64 @@ _SWAP = (("TCheckbutton", "Checkbutton.indicator", "TPT.Checkbutton.indicator"),
          ("TRadiobutton", "Radiobutton.indicator", "TPT.Radiobutton.indicator"))
 
 
-def _png(w: int, h: int, px: List[Tuple[int, int, int, int]]) -> str:
-    """An RGBA image as base64 PNG data (Tk 8.6 reads PNG, transparency included)."""
-    return _png_rows(w, h, [bytes(c for pix in px[y * w:(y + 1) * w] for c in pix) for y in range(h)])
-
-
-def _png_rows(w: int, h: int, rows: List[bytes]) -> str:
-    """_png from rows of RGBA bytes."""
-    import base64
-    import struct
-    import zlib
-    raw = b"".join(b"\x00" + row for row in rows)
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
-    return base64.b64encode(png).decode("ascii")
-
-
 def rgb(colour: str) -> Tuple[int, int, int]:
-    """'#1F6FB2' / '1F6FB2' as (red, green, blue) 0-255 (rstools.icons uses it too)."""
+    """'#1F6FB2' / '1F6FB2' as (red, green, blue) 0-255."""
     c = colour.lstrip("#")
     return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+# --------------------------------------------------------------------------- drawn images (SVG)
+# Every drawn image (tick boxes, controls, icons) is an SVG drawing that Tk 9 turns into pixels itself (its own
+# nanosvg, in C): about ten times faster than working the pixels out in Python, so start-up, a theme change and a
+# move to a display with other scaling do not wait for it. The shapes are the same as before: rounded rectangles,
+# circles and lines, anti-aliased.
+IMAGE_FORMAT = "svg"
+
+
+def _num(v: float) -> str:
+    return f"{v:.3f}".rstrip("0").rstrip(".") or "0"
+
+
+def svg(w: float, h: float, body: str, view: str = "") -> str:
+    """An SVG drawing w x h pixels of `body` (its units are pixels, or `view`'s)."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{_num(w)}" height="{_num(h)}" '
+            f'viewBox="{view or f"0 0 {_num(w)} {_num(h)}"}">{body}</svg>')
+
+
+def _rounded_points(x0: float, y0: float, x1: float, y1: float, r: float,
+                    top_only: bool = False) -> List[Tuple[float, float]]:
+    """The outline of a rectangle with rounded corners (only the top two with top_only), as points clockwise."""
+    import math
+    r = max(0.0, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+    steps = max(3, math.ceil(r * 1.5))
+    pts: List[Tuple[float, float]] = []
+    for cx, cy, start, rad in ((x0 + r, y0 + r, math.pi, r), (x1 - r, y0 + r, 1.5 * math.pi, r),
+                               (x1 - r, y1 - r, 0.0, 0.0 if top_only else r),
+                               (x0 + r, y1 - r, 0.5 * math.pi, 0.0 if top_only else r)):
+        if rad <= 0:                                    # a square corner
+            pts.append((cx + (r if start == 0.0 else -r), cy + r))
+            continue
+        for i in range(steps + 1):
+            t = start + 0.5 * math.pi * i / steps
+            pts.append((cx + rad * math.cos(t), cy + rad * math.sin(t)))
+    return pts
+
+
+def _below(pts: List[Tuple[float, float]], top: float) -> List[Tuple[float, float]]:
+    """The part of a convex outline at or below the line y = top."""
+    out: List[Tuple[float, float]] = []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+        if ay >= top:
+            out.append((ax, ay))
+        if (ay >= top) != (by >= top):
+            t = (top - ay) / (by - ay)
+            out.append((ax + t * (bx - ax), top))
+    return out
+
+
+def _polygon(pts: List[Tuple[float, float]], fill: str) -> str:
+    return (f'<polygon points="{" ".join(f"{_num(x)},{_num(y)}" for x, y in pts)}" fill="{fill}"/>'
+            if len(pts) >= 3 else "")
 
 
 @lru_cache(maxsize=256)
@@ -852,54 +887,26 @@ def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: st
     """A tick box ('check') or radio button ('radio') `size` pixels square, anti-aliased, with `gap`
     transparent pixels to its right (the space before the text): the theme's own marks have fixed-width
     lines, which look thin and faint on a high-scaling display. Off: `box` filled, `edge` outline; on:
-    `box` filled with a `mark` tick or dot. Returned as PNG data."""
-    import math
+    `box` filled with a `mark` tick or dot. Returned as SVG (IMAGE_FORMAT)."""
     s = float(size)
     c = s / 2
     half = s / 2 - 0.5
     bw = max(1.0, s / 13)                                   # outline width (1 px at 100%)
     rad = max(1.5, s * 0.16)                                # tick box corner rounding
-
-    def cover(d: float) -> float:                           # signed distance -> pixel coverage
-        return min(1.0, max(0.0, 0.5 - d))
-
-    def shape(x: float, y: float, inset: float = 0.0) -> float:
-        if kind == "radio":
-            return math.hypot(x - c, y - c) - (half - inset)
-        r = max(0.5, rad - inset)
-        qx, qy = abs(x - c) - (half - inset - r), abs(y - c) - (half - inset - r)
-        return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
-
-    pts = [(0.25 * s, 0.53 * s), (0.43 * s, 0.71 * s), (0.76 * s, 0.32 * s)]
-    stroke = max(1.6, s * 0.14)
-
-    def tick(x: float, y: float) -> float:
-        best = 1e9
-        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-            vx, vy = bx - ax, by - ay
-            t = max(0.0, min(1.0, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)))
-            best = min(best, math.hypot(x - ax - t * vx, y - ay - t * vy))
-        return best - stroke / 2
-
-    layers = [(rgb(edge), lambda x, y: cover(shape(x, y))), (rgb(box), lambda x, y: cover(shape(x, y, bw)))]
+    if kind == "radio":
+        body = (f'<circle cx="{_num(c)}" cy="{_num(c)}" r="{_num(half)}" fill="{edge}"/>'
+                f'<circle cx="{_num(c)}" cy="{_num(c)}" r="{_num(half - bw)}" fill="{box}"/>')
+    else:
+        body = (_polygon(_rounded_points(c - half, c - half, c + half, c + half, rad), edge)
+                + _polygon(_rounded_points(c - half + bw, c - half + bw, c + half - bw, c + half - bw,
+                                           max(0.5, rad - bw)), box))
     if on and kind == "check":
-        layers.append((rgb(mark), lambda x, y: cover(tick(x, y))))
+        pts = " ".join(f"{_num(x * s)},{_num(y * s)}" for x, y in ((0.25, 0.53), (0.43, 0.71), (0.76, 0.32)))
+        body += (f'<polyline points="{pts}" fill="none" stroke="{mark}" stroke-width="{_num(max(1.6, s * 0.14))}" '
+                 'stroke-linecap="round" stroke-linejoin="round"/>')
     elif on:
-        dot = max(1.5, s * 0.2)
-        layers.append((rgb(mark), lambda x, y: cover(math.hypot(x - c, y - c) - dot)))
-    w = size + gap
-    px: List[Tuple[int, int, int, int]] = []
-    for yi in range(size):
-        for xi in range(w):
-            x, y = xi + 0.5, yi + 0.5
-            r = g = b = a = 0.0                             # premultiplied, painted bottom to top
-            if xi < size:
-                for (lr, lg, lb), cov in layers:
-                    f = cov(x, y)
-                    if f:
-                        r, g, b, a = lr * f + r * (1 - f), lg * f + g * (1 - f), lb * f + b * (1 - f), f + a * (1 - f)
-            px.append((round(r / a), round(g / a), round(b / a), round(a * 255)) if a else (0, 0, 0, 0))
-    return _png(w, size, px)
+        body += f'<circle cx="{_num(c)}" cy="{_num(c)}" r="{_num(max(1.5, s * 0.2))}" fill="{mark}"/>'
+    return svg(size + gap, size, body)
 
 
 def _swap_element(layout, old: str, new: str):
@@ -976,7 +983,8 @@ def _indicators(root, style: ttk.Style, p: dict, k: float):
     if root.__dict__.get("_indicator_key") != key:
         for name, kind, on, box, line, mark in _indicator_specs(p):
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
-            img.configure(data=indicator_image(kind, on, size, gap, box, line, mark or box), format="png")
+            img.configure(data=indicator_image(kind, on, size, gap, box, line, mark or box),
+                          format=IMAGE_FORMAT)
         root._indicator_key = key
     have = style.element_names()
     for cls, old, new in _SWAP:
@@ -1005,69 +1013,24 @@ def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge
     """A w x h rounded rectangle, anti-aliased, transparent outside it: `fill` inside an `edge` outline edge_w
     wide, an optional `line` along its bottom line_w high (a Windows 11 text box's focus line, the chosen tab's
     bar) and an optional `dot` in the middle (a slider's grip). inset_x / inset_y leave transparent margins (a
-    thin scrollbar thumb in a wider bar); top_only rounds the top corners only (a tab). PNG data.
+    thin scrollbar thumb in a wider bar); top_only rounds the top corners only (a tab). SVG (IMAGE_FORMAT).
 
-    `behind`: the colour the image sits on. Its see-through pixels are mixed with it, so the image is solid: Tk
-    draws an image with see-through pixels several times slower, and every control is redrawn often.
-
-    Only the corners are worked out pixel by pixel: the straight middle is the same in every column (and row), so
-    a small core is drawn and its middle column and row are repeated (the same pixels, many times faster)."""
-    import math
-    args = (radius, fill, edge, edge_w, line, line_w, inset_x, inset_y, top_only, dot, dot_r)
-    ex = math.ceil(radius + edge_w + inset_x) + 2
-    ey = math.ceil(radius + edge_w + inset_y + line_w) + 2
-    cw = w if dot or w <= 2 * ex + 1 else 2 * ex + 1
-    ch = h if dot or h <= 2 * ey + 1 else 2 * ey + 1
-    core = _rounded_pixels(cw, ch, *args)
-    if behind:
-        br, bg_, bb = rgb(behind)
-        core = [(round(r * a / 255 + br * (1 - a / 255)), round(g * a / 255 + bg_ * (1 - a / 255)),
-                 round(b * a / 255 + bb * (1 - a / 255)), 255) for r, g, b, a in core]
-    rows = [bytes(c for pix in core[y * cw:(y + 1) * cw] for c in pix) for y in range(ch)]
-    if cw < w:
-        a, b = 4 * ex, 4 * (ex + 1)
-        rows = [row[:a] + row[a:b] * (w - 2 * ex) + row[b:] for row in rows]
-    if ch < h:
-        rows = rows[:ey] + [rows[ey]] * (h - 2 * ey) + rows[ey + 1:]
-    return _png_rows(w, h, rows)
-
-
-def _rounded_pixels(w: int, h: int, radius: float, fill: str, edge: str, edge_w: float, line: str, line_w: float,
-                    inset_x: float, inset_y: float, top_only: bool, dot: str,
-                    dot_r: float) -> List[Tuple[int, int, int, int]]:
-    """rounded_image's pixels, each one worked out (RGBA, row by row)."""
-    import math
-    cx, cy = w / 2, h / 2
-    hx, hy = w / 2 - inset_x, h / 2 - inset_y
-
-    def cover(d: float) -> float:
-        return min(1.0, max(0.0, 0.5 - d))
-
-    def shape(x: float, y: float, inset: float = 0.0) -> float:
-        r = max(0.0, (0.0 if top_only and y > cy else radius) - inset)
-        qx, qy = abs(x - cx) - (hx - inset - r), abs(y - cy) - (hy - inset - r)
-        return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
-
-    bottom = h - inset_y
-    layers = []
+    `behind`: the colour the image sits on, painted under it, so the image is solid: Tk draws an image with
+    see-through pixels several times slower, and every control is redrawn often."""
+    x0, y0, x1, y1 = inset_x, inset_y, w - inset_x, h - inset_y
+    outline = _rounded_points(x0, y0, x1, y1, radius, top_only)
+    body = f'<rect width="{w}" height="{h}" fill="{behind}"/>' if behind else ""
     if edge and edge_w:
-        layers.append((rgb(edge), lambda x, y: cover(shape(x, y))))
-    layers.append((rgb(fill), lambda x, y: cover(shape(x, y, edge_w if edge else 0.0))))
+        body += _polygon(outline, edge)
+        body += _polygon(_rounded_points(x0 + edge_w, y0 + edge_w, x1 - edge_w, y1 - edge_w,
+                                         max(0.0, radius - edge_w), top_only), fill)
+    else:
+        body += _polygon(outline, fill)
     if line and line_w:
-        layers.append((rgb(line), lambda x, y: min(cover(shape(x, y)), cover((bottom - line_w) - y))))
+        body += _polygon(_below(outline, y1 - line_w), line)
     if dot and dot_r:
-        layers.append((rgb(dot), lambda x, y: cover(math.hypot(x - cx, y - cy) - dot_r)))
-    px: List[Tuple[int, int, int, int]] = []
-    for yi in range(h):
-        for xi in range(w):
-            x, y = xi + 0.5, yi + 0.5
-            r = g = b = a = 0.0                             # premultiplied, painted bottom to top
-            for (lr, lg, lb), cov in layers:
-                f = cov(x, y)
-                if f:
-                    r, g, b, a = lr * f + r * (1 - f), lg * f + g * (1 - f), lb * f + b * (1 - f), f + a * (1 - f)
-            px.append((round(r / a), round(g / a), round(b / a), round(a * 255)) if a else (0, 0, 0, 0))
-    return px
+        body += f'<circle cx="{_num(w / 2)}" cy="{_num(h / 2)}" r="{_num(dot_r)}" fill="{dot}"/>'
+    return svg(w, h, body)
 
 
 # the plain middle of each drawn image, in pixels: ttk stretches an image element by tiling its middle, so a wide
@@ -1238,7 +1201,7 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
     if root.__dict__.get("_control_key") != key:
         for name, args in specs.items():
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
-            img.configure(data=rounded_image(*args, behind=_behind(name, p)), format="png")
+            img.configure(data=rounded_image(*args, behind=_behind(name, p)), format=IMAGE_FORMAT)
         root._control_key = key
     names = _control_elements(style, images, z)
     saved = root.__dict__.get("_focus_layouts", {}).get(style.theme_use(), {})

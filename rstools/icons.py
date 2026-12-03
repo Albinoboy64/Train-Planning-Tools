@@ -1,136 +1,112 @@
 """Small icons for buttons, tabs and help captions, drawn in code (no image files, no third-party artwork).
 
-Each icon is a few shapes (outlines, dots, bars) rasterised with anti-aliasing at the display's scaling, in
-a colour taken from the theme in use, and saved as PNG data for Tk. The images are kept per window and
-redrawn in place when the theme or scaling changes, so every button that shows one changes at once.
+Each icon is a few shapes (outlines, dots, bars) in a unit square, written as SVG in a colour taken from the theme
+in use; Tk 9 draws it, anti-aliased, at the display's scaling. The images are kept per window and redrawn in place
+when the theme or scaling changes, so every button that shows one changes at once.
 """
 from __future__ import annotations
 
-import math
 from functools import lru_cache
 import tkinter as tk
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Dict, Sequence, Tuple
 
 Point = Tuple[float, float]
-Shape = Callable[[float, float], float]          # signed distance (in icon units, 0..1) to the shape's edge
 BASE = 14                                        # icon size in pixels at 100% scaling and normal text size
+W = 0.085                                        # outline width (about 1.4 px at 16 px)
 
 
 # --------------------------------------------------------------------------- shapes (unit square, y down)
-def _circle(cx: float, cy: float, r: float) -> Shape:
-    return lambda x, y: math.hypot(x - cx, y - cy) - r
+# Each shape is SVG with C for its colour. Outlines and lines have round ends and corners.
+def _n(v: float) -> str:
+    return f"{v:.3f}".rstrip("0").rstrip(".") or "0"
 
 
-def _ellipse(cx: float, cy: float, a: float, b: float) -> Shape:
-    return lambda x, y: (math.hypot((x - cx) / a, (y - cy) / b) - 1) * min(a, b)
+def _pts(pts: Sequence[Point]) -> str:
+    return " ".join(f"{_n(x)},{_n(y)}" for x, y in pts)
 
 
-def _box(x0: float, y0: float, x1: float, y1: float, r: float = 0.0) -> Shape:
-    cx, cy, hx, hy = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
-
-    def d(x, y):
-        qx, qy = abs(x - cx) - (hx - r), abs(y - cy) - (hy - r)
-        return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
-    return d
+def _circle(cx: float, cy: float, r: float) -> str:
+    return f'<circle cx="{_n(cx)}" cy="{_n(cy)}" r="{_n(r)}" fill="C"/>'
 
 
-def _seg_dist(x: float, y: float, a: Point, b: Point) -> float:
-    vx, vy = b[0] - a[0], b[1] - a[1]
-    t = max(0.0, min(1.0, ((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy or 1e-9)))
-    return math.hypot(x - a[0] - t * vx, y - a[1] - t * vy)
+def _ring(cx: float, cy: float, r: float, width: float = W) -> str:
+    return f'<circle cx="{_n(cx)}" cy="{_n(cy)}" r="{_n(r)}" fill="none" stroke="C" stroke-width="{_n(width)}"/>'
 
 
-def _polygon(pts: Sequence[Point]) -> Shape:
-    """Filled polygon (negative inside)."""
-    edges = list(zip(pts, list(pts[1:]) + [pts[0]]))
-
-    def d(x, y):
-        dist = min(_seg_dist(x, y, a, b) for a, b in edges)
-        inside = False
-        for (ax, ay), (bx, by) in edges:
-            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
-                inside = not inside
-        return -dist if inside else dist
-    return d
+def _oval(cx: float, cy: float, a: float, b: float, width: float = W) -> str:
+    return (f'<ellipse cx="{_n(cx)}" cy="{_n(cy)}" rx="{_n(a)}" ry="{_n(b)}" fill="none" stroke="C" '
+            f'stroke-width="{_n(width)}"/>')
 
 
-def _stroke(shape: Shape, width: float) -> Shape:
-    """The outline of a filled shape, `width` wide, centred on its edge."""
-    return lambda x, y: abs(shape(x, y)) - width / 2
+def _box(x0: float, y0: float, x1: float, y1: float, r: float = 0.0, outline: float = 0.0) -> str:
+    paint = f'fill="none" stroke="C" stroke-width="{_n(outline)}"' if outline else 'fill="C"'
+    return (f'<rect x="{_n(x0)}" y="{_n(y0)}" width="{_n(x1 - x0)}" height="{_n(y1 - y0)}" rx="{_n(r)}" '
+            f'{paint}/>')
 
 
-def _line(pts: Sequence[Point], width: float) -> Shape:
-    segs = list(zip(pts, pts[1:]))
-    return lambda x, y: min(_seg_dist(x, y, a, b) for a, b in segs) - width / 2
+def _polygon(pts: Sequence[Point], outline: float = 0.0) -> str:
+    paint = (f'fill="none" stroke="C" stroke-width="{_n(outline)}" stroke-linejoin="round"' if outline
+             else 'fill="C"')
+    return f'<polygon points="{_pts(pts)}" {paint}/>'
 
 
-def _union(*shapes: Shape) -> Shape:
-    return lambda x, y: min(s(x, y) for s in shapes)
+def _line(pts: Sequence[Point], width: float) -> str:
+    return (f'<polyline points="{_pts(pts)}" fill="none" stroke="C" stroke-width="{_n(width)}" '
+            'stroke-linecap="round" stroke-linejoin="round"/>')
 
 
-W = 0.085                                        # outline width (about 1.4 px at 16 px)
-
-SHAPES: Dict[str, Shape] = {
+SHAPES: Dict[str, str] = {
     # help: a ring with an 'i'
-    "info": _union(_stroke(_circle(0.5, 0.5, 0.40), W), _circle(0.5, 0.31, 0.065),
-                   _line([(0.5, 0.46), (0.5, 0.72)], 0.11)),
+    "info": _ring(0.5, 0.5, 0.40) + _circle(0.5, 0.31, 0.065) + _line([(0.5, 0.46), (0.5, 0.72)], 0.11),
     "run": _polygon([(0.30, 0.18), (0.30, 0.82), (0.82, 0.50)]),
-    "folder": _stroke(_polygon([(0.08, 0.24), (0.38, 0.24), (0.47, 0.34), (0.92, 0.34), (0.92, 0.80),
-                                (0.08, 0.80)]), W),
-    "file": _union(_stroke(_polygon([(0.20, 0.08), (0.58, 0.08), (0.80, 0.30), (0.80, 0.92), (0.20, 0.92)]), W),
-                   _line([(0.58, 0.08), (0.58, 0.30), (0.80, 0.30)], W),
-                   _line([(0.34, 0.55), (0.66, 0.55)], W), _line([(0.34, 0.72), (0.66, 0.72)], W)),
-    "add": _union(_line([(0.5, 0.18), (0.5, 0.82)], 0.12), _line([(0.18, 0.5), (0.82, 0.5)], 0.12)),
+    "folder": _polygon([(0.08, 0.24), (0.38, 0.24), (0.47, 0.34), (0.92, 0.34), (0.92, 0.80), (0.08, 0.80)], W),
+    "file": (_polygon([(0.20, 0.08), (0.58, 0.08), (0.80, 0.30), (0.80, 0.92), (0.20, 0.92)], W)
+             + _line([(0.58, 0.08), (0.58, 0.30), (0.80, 0.30)], W)
+             + _line([(0.34, 0.55), (0.66, 0.55)], W) + _line([(0.34, 0.72), (0.66, 0.72)], W)),
+    "add": _line([(0.5, 0.18), (0.5, 0.82)], 0.12) + _line([(0.18, 0.5), (0.82, 0.5)], 0.12),
     "stop": _box(0.24, 0.24, 0.76, 0.76, 0.06),
     # a navigation list's chosen page: a short bar at its left, as Windows 11's settings show; and nothing, to keep
     # the other pages' text in line
     "chosen": _box(0.10, 0.22, 0.30, 0.78, 0.10),
-    "blank": lambda x, y: 1.0,
-    "pause": _union(_box(0.26, 0.20, 0.42, 0.80, 0.04), _box(0.58, 0.20, 0.74, 0.80, 0.04)),
+    "blank": "",
+    "pause": _box(0.26, 0.20, 0.42, 0.80, 0.04) + _box(0.58, 0.20, 0.74, 0.80, 0.04),
     # a step back or forward in time: two arrowheads
-    "back": _union(_polygon([(0.50, 0.22), (0.50, 0.78), (0.12, 0.50)]),
-                   _polygon([(0.88, 0.22), (0.88, 0.78), (0.50, 0.50)])),
-    "forward": _union(_polygon([(0.12, 0.22), (0.12, 0.78), (0.50, 0.50)]),
-                      _polygon([(0.50, 0.22), (0.50, 0.78), (0.88, 0.50)])),
-    "clear": _union(_line([(0.24, 0.24), (0.76, 0.76)], 0.11), _line([(0.76, 0.24), (0.24, 0.76)], 0.11)),
+    "back": _polygon([(0.50, 0.22), (0.50, 0.78), (0.12, 0.50)]) + _polygon([(0.88, 0.22), (0.88, 0.78), (0.50, 0.50)]),
+    "forward": (_polygon([(0.12, 0.22), (0.12, 0.78), (0.50, 0.50)])
+                + _polygon([(0.50, 0.22), (0.50, 0.78), (0.88, 0.50)])),
+    "clear": _line([(0.24, 0.24), (0.76, 0.76)], 0.11) + _line([(0.76, 0.24), (0.24, 0.76)], 0.11),
     # two arrows, one each way
-    "swap": _union(_line([(0.14, 0.34), (0.80, 0.34)], W), _line([(0.64, 0.18), (0.82, 0.34), (0.64, 0.50)], W),
-                   _line([(0.86, 0.66), (0.20, 0.66)], W), _line([(0.36, 0.50), (0.18, 0.66), (0.36, 0.82)], W)),
+    "swap": (_line([(0.14, 0.34), (0.80, 0.34)], W) + _line([(0.64, 0.18), (0.82, 0.34), (0.64, 0.50)], W)
+             + _line([(0.86, 0.66), (0.20, 0.66)], W) + _line([(0.36, 0.50), (0.18, 0.66), (0.36, 0.82)], W)),
     # an arrow leaving a tray
-    "export": _union(_line([(0.12, 0.56), (0.12, 0.88), (0.88, 0.88), (0.88, 0.56)], W),
-                     _line([(0.5, 0.66), (0.5, 0.12)], W), _line([(0.30, 0.32), (0.5, 0.12), (0.70, 0.32)], W)),
+    "export": (_line([(0.12, 0.56), (0.12, 0.88), (0.88, 0.88), (0.88, 0.56)], W)
+               + _line([(0.5, 0.66), (0.5, 0.12)], W) + _line([(0.30, 0.32), (0.5, 0.12), (0.70, 0.32)], W)),
     # a window with an arrow out of its corner
-    "popout": _union(_line([(0.46, 0.14), (0.12, 0.14), (0.12, 0.88), (0.86, 0.88), (0.86, 0.54)], W),
-                     _line([(0.44, 0.56), (0.88, 0.12)], W), _line([(0.60, 0.12), (0.88, 0.12), (0.88, 0.40)], W)),
+    "popout": (_line([(0.46, 0.14), (0.12, 0.14), (0.12, 0.88), (0.86, 0.88), (0.86, 0.54)], W)
+               + _line([(0.44, 0.56), (0.88, 0.12)], W) + _line([(0.60, 0.12), (0.88, 0.12), (0.88, 0.40)], W)),
     # tabs: a unit (carriage), a bar chart, a clock and an eye
-    "stock": _union(_stroke(_box(0.08, 0.22, 0.92, 0.72, 0.12), W), _box(0.20, 0.34, 0.40, 0.50, 0.03),
-                    _box(0.60, 0.34, 0.80, 0.50, 0.03), _circle(0.30, 0.84, 0.075), _circle(0.70, 0.84, 0.075)),
-    "stats": _union(_box(0.12, 0.52, 0.30, 0.88, 0.03), _box(0.41, 0.30, 0.59, 0.88, 0.03),
-                    _box(0.70, 0.12, 0.88, 0.88, 0.03)),
-    "timing": _union(_stroke(_circle(0.5, 0.5, 0.40), W), _line([(0.5, 0.26), (0.5, 0.5), (0.68, 0.62)], W)),
-    "live": _union(_stroke(_ellipse(0.5, 0.5, 0.42, 0.26), W), _circle(0.5, 0.5, 0.12)),
+    "stock": (_box(0.08, 0.22, 0.92, 0.72, 0.12, W) + _box(0.20, 0.34, 0.40, 0.50, 0.03)
+              + _box(0.60, 0.34, 0.80, 0.50, 0.03) + _circle(0.30, 0.84, 0.075) + _circle(0.70, 0.84, 0.075)),
+    "stats": (_box(0.12, 0.52, 0.30, 0.88, 0.03) + _box(0.41, 0.30, 0.59, 0.88, 0.03)
+              + _box(0.70, 0.12, 0.88, 0.88, 0.03)),
+    "timing": _ring(0.5, 0.5, 0.40) + _line([(0.5, 0.26), (0.5, 0.5), (0.68, 0.62)], W),
+    "live": _oval(0.5, 0.5, 0.42, 0.26) + _circle(0.5, 0.5, 0.12),
 }
 
 
 # --------------------------------------------------------------------------- drawing
 @lru_cache(maxsize=512)
 def draw(name: str, size: int, colour: str) -> str:
-    """The icon `size` pixels square in `colour`, as PNG data (transparent background)."""
-    from rstools.theme import _png, rgb
-    shape = SHAPES[name]
-    r, g, b = rgb(colour)
-    px: List[Tuple[int, int, int, int]] = []
-    edge = 1.0 / size                           # one pixel, in icon units
-    for yi in range(size):
-        for xi in range(size):
-            d = shape((xi + 0.5) / size, (yi + 0.5) / size) / edge          # distance in pixels
-            a = min(1.0, max(0.0, 0.5 - d))
-            px.append((r, g, b, round(a * 255)))
-    return _png(size, size, px)
+    """The icon `size` pixels square in `colour`, as SVG (theme.IMAGE_FORMAT; transparent background)."""
+    from rstools.theme import svg
+    return svg(size, size, SHAPES[name].replace('"C"', f'"{colour}"'), view="0 0 1 1")
 
 
 def _store(root) -> Dict[tuple, tk.PhotoImage]:
     return root.__dict__.setdefault("_drawn_icons", {})
+
+
+IMAGE_FORMAT = "svg"                            # the same as theme.IMAGE_FORMAT
 
 
 def image(widget, name: str, role: str = "fg", scale: float = 1.0) -> tk.PhotoImage:
@@ -143,7 +119,7 @@ def image(widget, name: str, role: str = "fg", scale: float = 1.0) -> tk.PhotoIm
     if img is None:
         img = store[key] = tk.PhotoImage(master=root)
         p = theme.CURRENT or theme.PALETTES["light"]
-        img.configure(data=draw(name, _size(root, scale), p.get(role, p["fg"])), format="png")
+        img.configure(data=draw(name, _size(root, scale), p.get(role, p["fg"])), format=IMAGE_FORMAT)
     return img
 
 
@@ -171,7 +147,7 @@ def refresh(root, p: dict):
     root._drawn_icons_key = key
     for (name, role, scale), img in store.items():
         try:
-            img.configure(data=draw(name, _size(root, scale), p.get(role, p["fg"])), format="png")
+            img.configure(data=draw(name, _size(root, scale), p.get(role, p["fg"])), format=IMAGE_FORMAT)
         except tk.TclError:
             pass
 
