@@ -262,10 +262,16 @@ class StationBookMixin(SavedMixin):
         self._book_token += 1
         token = self._book_token
         if self.mode.get() != "station" or not path.lower().endswith(".xml") or not os.path.isfile(path):
+            self._forget_book_xml()                  # no XML now: the last one's stations and note go
             return
         self.book_note.configure(text="Reading the XML...")
         self.pump.start(partial(stock_jobs.book_xml, path, token, self.q))
         self.pump.kick()
+
+    def _forget_book_xml(self):
+        self._book_stations = []
+        self.book_station_box.configure(values=[])
+        self.book_note.configure(text="")
 
     def _book_xml_read(self, token, stations, timetable, days, error, start=""):
         if token != self._book_token:
@@ -273,6 +279,7 @@ class StationBookMixin(SavedMixin):
         if start:
             self.after(200, lambda: self.rules_reminder(start))
         if error:
+            self._forget_book_xml()
             self.book_note.configure(text=f"The XML could not be read: {error}")
             return
         self._book_stations = stations

@@ -132,7 +132,7 @@ class SavedMixin(DialogsMixin):
                                               "loaded but not run:\n\n" + "\n".join(missing[:8]), parent=self)
             return
         if run:
-            if idx == 0 and state.get("days") and state.get("mode") not in ("batch", "reorder"):
+            if idx == 0 and state.get("days") and state.get("mode") in ("compare", "cumulative"):   # days pick trains
                 self._run_when_days_known = True          # runs once the CWNs' days have been read
             else:
                 self.after(300, tab.run)

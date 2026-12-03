@@ -1861,3 +1861,29 @@ def test_sliders_can_be_seen_and_a_click_jumps_there(tk_root):
     scale.event_generate("<ButtonRelease-1>", x=225, y=scale.winfo_height() // 2)
     tk_root.update()
     assert 0.65 < scale.get() / (30 * 3600) < 0.85 and moved            # about three quarters along, not 1 s
+
+
+def test_load_and_run_runs_a_station_book_or_berthing_preset_with_leftover_days(app, tmp_path, monkeypatch):
+    """Saved settings > Load and run: a Station Book or berthing preset saved with days still ticked from an
+    earlier comparison runs (only the CWN comparisons wait for the CWNs' days to be read)."""
+    xml = tmp_path / "t.xml"
+    xml.write_text("<x/>", encoding="utf-8")
+    ran = []
+    monkeypatch.setattr(app, "run", lambda: ran.append(True))
+    app.opts.saved["k"] = {"tab": 0, "name": "k", "state": {"mode": "station", "original": str(xml), "days": [1, 2]}}
+    app._load_saved("k", True)
+    assert wait_until(app, lambda: ran == [True], 3)
+    assert not app._run_when_days_known
+
+
+def test_emptying_the_station_book_xml_box_forgets_the_last_xml(app):
+    """The station list and note of the XML chosen before go when the box is emptied."""
+    app.mode.set("station")
+    app.update()
+    app._book_stations = ["Brighton", "Hove"]
+    app.book_station_box.configure(values=app._book_stations)
+    app.book_note.configure(text="2 stations in the XML.")
+    app.util.set("C:/nowhere/old.xml")
+    app.util.set("")
+    assert app._book_stations == [] and app.book_note.cget("text") == ""
+    assert not app.book_station_box.cget("values")

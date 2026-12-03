@@ -1060,6 +1060,39 @@ def test_reorder_merge_with_merged_cells_below_the_trains(tmp_path):
     assert out["E3"].value == "=== see note" and out["E3"].data_type == "s"
 
 
+def test_reorder_merge_moves_validations_and_formats_below_the_trains(tmp_path):
+    """Merging variants moves the rows below up: data validations and conditional formats there move with them
+    (as rows put in move them down)."""
+    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from cwn_compare.reorder import reorder_cwn
+    d = str(tmp_path)
+    rows = [list(r) for r in BTN_ORIG]
+
+    def v(days, pl):
+        r = list(rows[2]); r[1], r[3] = days, pl; return r
+    unit = U("377/3", "BTN", "312")
+    btn = [rows[0], rows[1], v("FO", "7"), unit, v("TWThO", "8"), v("MO", "7"), unit] + rows[3:]
+    src = os.path.join(d, "merge_ranges.xlsx")
+    make(src, btn, VIC_ORIG)
+    wb = openpyxl.load_workbook(src)
+    ws = wb["BTN"]
+    last = ws.max_row
+    ws.cell(row=last + 2, column=17, value="Checked")
+    dv = DataValidation(type="list", formula1='"Yes,No"')
+    dv.add(f"Q{last + 2}")
+    ws.add_data_validation(dv)
+    ws.conditional_formatting.add(f"Q{last + 2}", CellIsRule(operator="equal", formula=['"No"'],
+                                                             fill=PatternFill("solid", fgColor="FFFF00")))
+    wb.save(src)
+    res = reorder_cwn(src, d, merge=True)
+    assert res["merged"] == 1
+    out = openpyxl.load_workbook(res["path"])["BTN"]
+    assert out.cell(row=last, column=17).value == "Checked"                     # up two rows
+    assert f"Q{last}" in [str(v.sqref) for v in out.data_validations.dataValidation]
+    assert [str(cf.sqref) for cf in out.conditional_formatting] == [f"Q{last}"]
+
+
 def test_comments_and_hidden_rows_move_with_their_trains(tmp_path):
     """When a cancelled train is put back (rows move down), Excel comments and hidden rows below stay with
     their own trains."""

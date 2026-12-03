@@ -26,6 +26,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from rstools.days import code_within, only_code as _only_code, split_code
 
 from .days import coverage, code_days
+from .sheetrows import move_ranges
 from rstools.cells import MARKER
 
 from .model import Block, SheetModel, cell_text
@@ -439,6 +440,8 @@ def _rewrite(ws, sm: SheetModel, new_order: List[Optional[Block]],
     for rng in below:
         ws.merge_cells(start_row=rng.min_row - removed, start_column=rng.min_col,
                        end_row=rng.max_row - removed, end_column=rng.max_col)
+    if removed:                                   # data validations and conditional formats below move up too
+        move_ranges(ws, lambda r: r - removed if r > last else r)
     blocks = sm.block_by_key()
     dvs: Dict[tuple, list] = {}
     widths: Dict[int, list] = defaultdict(list)

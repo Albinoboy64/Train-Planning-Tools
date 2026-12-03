@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.94** - Every window's title starts with the app's name
+* **Window titles**: Settings, the error log, the licences window and a berthing chart's locations now read *Train Planning Tools - ...*, like the user guide, the track map view and Live View's window, so each is easy to pick out on the taskbar.
+
 **3.42.93** - Final look pass: Live View's window title bar, Stats Pack spacing
 * **Live View's own window** (Pop out) now has the dark title bar in Dark and High contrast, like every other window.
 * **Stats Pack**: the *1. Input* section sits as close under *Task* as in the other tabs.
