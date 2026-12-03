@@ -63,9 +63,17 @@ def test_a_folder_gives_its_files_and_the_data_folder_is_never_copied_into_itsel
     _file(folder, "x.xlsx")
     _file(folder, "y.xlsx")
     _file(folder / "deeper", "z.xlsx")                 # only the files directly in the folder
+    _file(folder, "film.mp4")                          # audit 2: only the kinds of file the app reads
+    _file(folder, "setup.EXE")
+    _file(folder, "Plan.XML")
     own = _file(settings_dir(), "fleet.csv")
     imported.keep_now([str(folder), own, str(tmp_path / "missing.xml"), ""])
-    assert _kept() == ["x.xlsx", "y.xlsx"]
+    assert _kept() == ["Plan.XML", "x.xlsx", "y.xlsx"]
+
+
+def test_a_file_chosen_on_its_own_is_kept_whatever_its_kind(tmp_path):
+    src = _file(tmp_path / "in", "notes.dat")
+    assert [os.path.basename(p) for p in imported.keep_now([src])] == ["notes.dat"]
 
 
 def test_a_file_over_the_limit_is_not_copied(tmp_path):

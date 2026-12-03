@@ -1023,7 +1023,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Imported files: every file dropped on the app or chosen with a Browse button is also copied, in '
              "the background, into Imported files in the app's data folder (Settings > Open settings folder). "
              'The app reads the original while it is there and the copy once it has been moved or deleted, so '
-             'remembered files and track maps keep working. A changed original replaces its own copy. Delete '
+             'remembered files and track maps keep working. From a dropped folder, only the kinds of file the '
+             'app reads are copied. A changed original replaces its own copy. Delete '
              'the folder, or any file in it, whenever you like.'),
             ('• Help > Error log...: the log of unexpected errors, to send with a support request. It opens as'
              ' a preview with file paths, your user and computer names (and any email address) and text quoted'

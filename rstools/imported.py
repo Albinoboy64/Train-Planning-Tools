@@ -19,6 +19,8 @@ from typing import Dict, Iterable, List, Optional, Tuple
 FOLDER = "Imported files"
 INDEX = "imported.json"          # original (full path, as Windows compares it) -> [copy's name, size, mtime_ns]
 FOLDER_FILES = 500               # files kept from one folder that was dropped or chosen (only those directly in it)
+READS = frozenset((".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".csv", ".xml", ".vpt", ".cif", ".mca",
+                   ".txt", ".pdf", ".docx", ".docm", ".json"))   # a folder's files kept: only the kinds the app reads
 
 _lock = threading.RLock()        # one copying at a time (the index is read and written under it)
 _qlock = threading.Lock()        # the job queue and its worker: never held while copying, so the window never waits
@@ -43,7 +45,8 @@ def _inside(path: str, base: str) -> bool:
 
 
 def _files(paths: Iterable[str]) -> List[str]:
-    """The files among `paths`, a folder giving the files directly in it."""
+    """The files among `paths`, a folder giving the files directly in it that the app could read (READS: a dropped
+    Downloads folder does not copy its videos and installers)."""
     out: List[str] = []
     for p in paths:
         p = (p or "").strip().strip('"')
@@ -54,7 +57,8 @@ def _files(paths: Iterable[str]) -> List[str]:
                 names = sorted(os.listdir(p))
             except OSError:
                 continue
-            out += [f for f in (os.path.join(p, n) for n in names) if os.path.isfile(f)][:FOLDER_FILES]
+            out += [f for f in (os.path.join(p, n) for n in names)
+                    if os.path.splitext(f)[1].lower() in READS and os.path.isfile(f)][:FOLDER_FILES]
         elif os.path.isfile(p):
             out.append(p)
     return out
