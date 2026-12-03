@@ -16,10 +16,10 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, cast
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
-from rstools.widgets import Placeholder, debounce
+from rstools.widgets import Placeholder, debounce, watch
 from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
@@ -34,6 +34,7 @@ TRACK_TEXT = "#5E6A80"                           # signal and points numbers bes
 SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
 REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
 SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
+POLL_MS = (100, 1000)                # the helpers' answers read: often while one is working, else once a second
 LIVE_STEP_MS = 33                   # Real time: a picture about 30 times a second while trains move on the page
                                     # (placed to the part second, so they glide); with none moving, once a second
 PLAY_MS = (16, 100)                 # played fast: a picture every 16 ms (60 a second), or as long as one takes to
@@ -142,6 +143,8 @@ def _short_book(book: str) -> str:
 class TrackMapWindow(tk.Toplevel):
     def __init__(self, app):
         self._jobs: set = set()                      # the window's after() jobs still to run (cancelled on close)
+        self._workers: List[threading.Thread] = []   # helper threads that may still send answers
+        self._poll_job: Optional[str] = None
         self._tick_job = None                        # the next picture while playing
         self._tick_last: Optional[float] = None      # (when the last one was drawn; seconds of the day not yet
         self._tick_carry = 0.0                       # shown)
@@ -226,7 +229,7 @@ class TrackMapWindow(tk.Toplevel):
         self._vpt_job: Optional[str] = None
         self._vpt_typing = True
         self._show_vpt_path(self._vpt_path)
-        self.vpt_var.trace_add("write", lambda *_a: self._vpt_typed())
+        watch(self.vpt_var, self, self._vpt_typed)
         self._vpt_note()
         xml = getattr(opts, "trackmap_xml", "") if opts else ""
         if xml and os.path.isfile(xml):
@@ -457,7 +460,7 @@ class TrackMapWindow(tk.Toplevel):
             self.bind(key, lambda e, f=factor: None if self._typing(e) else self._zoom_at(  # type: ignore[misc]
                 self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2, f))
         self.bind("<Home>", lambda e: None if self._typing(e) else self._fit())
-        self.xml_var.trace_add("write", lambda *_a: self._xml_changed())
+        watch(self.xml_var, self, self._xml_changed)
 
     @staticmethod
     def _typing(event) -> bool:
@@ -511,7 +514,7 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # never stops the window; in the error log
                 from rstools import errorlog
                 errorlog.describe(exc)
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _refresh_outdated(self, names: List[str]):
         def work():
@@ -523,7 +526,7 @@ class TrackMapWindow(tk.Toplevel):
                 errorlog.describe(exc)
                 self.q.put(("outdated", ([], self._outdated), ""))
         self._regen_start("Reading the older track maps again from their PDFs...")
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     # ------------------------------------------------------------------ regenerating the maps
     def _ask_regenerate(self):
@@ -549,7 +552,7 @@ class TrackMapWindow(tk.Toplevel):
                 from rstools import errorlog
                 self.q.put(("regenerated", None, errorlog.describe(exc)))
         self._regen_start("Reading the track maps again...")
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _maps_menu(self):
         """The kept maps' upkeep: the coverage report, reading them again, and trimming them (or bringing every
@@ -588,7 +591,7 @@ class TrackMapWindow(tk.Toplevel):
                 from rstools import errorlog
                 self.q.put(("trim_plan", None, errorlog.describe(exc)))
         self._regen_start("Finding the pages the trains use...")
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _trim(self, plan):
         def work():
@@ -599,7 +602,7 @@ class TrackMapWindow(tk.Toplevel):
                 from rstools import errorlog
                 self.q.put(("trimmed", None, errorlog.describe(exc)))
         self._regen_start("Trimming the track maps...")
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _untrim(self):
         if not messagebox.askyesno(TITLE, "Bring back every page of the trimmed track maps, reading their PDFs "
@@ -614,7 +617,7 @@ class TrackMapWindow(tk.Toplevel):
                 from rstools import errorlog
                 self.q.put(("untrimmed", None, errorlog.describe(exc)))
         self._regen_start("Reading the trimmed track maps again...")
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _regen_start(self, msg: str):
         self.regen_btn.state(["disabled"])
@@ -696,7 +699,7 @@ class TrackMapWindow(tk.Toplevel):
                     errors.append(errorlog.describe(exc))
             from .pdfmap import outdated_maps
             self.q.put(("added", (done, errors, [n for n, _src in outdated_maps()]), ""))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _browse_xml(self):
         path = filedialog.askopenfilename(parent=self, title="Choose the Attune XML",
@@ -761,7 +764,7 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("places", (req,), errorlog.describe(exc)))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _page_index(self) -> Optional[Tuple[str, int]]:
         text = self.page_var.get()
@@ -841,7 +844,7 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("view", (req, None, None), errorlog.describe(exc)))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _coverage(self):
         """Which of the XML's stabling and turnround places the kept maps show, as a workbook."""
@@ -867,18 +870,33 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("coverage", None, errorlog.describe(exc)))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
+
+    def _spawn(self, work: Callable[[], None]) -> None:
+        """Run `work` on a helper thread; its answers (on self.q) are read often until it has finished."""
+        t = threading.Thread(target=work, daemon=True)
+        self._workers = [w for w in self._workers if w.is_alive()] + [t]
+        t.start()
+        if self._poll_job is not None:               # reading once a second: read soon instead
+            self.after_cancel(self._poll_job)
+            self._poll_job = self.after(POLL_MS[0], self._poll)
 
     def _poll(self):
+        """Read the helpers' answers: every POLL_MS[0] while a helper is working or answers are coming, otherwise
+        once a second, so an open window with nothing going on costs next to nothing."""
+        self._poll_job = None
+        working = any(w.is_alive() for w in self._workers)    # (before reading: what a finished helper sent is
+        got = False                                            # on the queue by now)
         try:
             while True:
                 kind, value, error = self.q.get_nowait()
+                got = True
                 self._handle(kind, value, error)
         except queue.Empty:
             pass
         try:
-            if self.winfo_exists():
-                self.after(100, self._poll)
+            if self.winfo_exists() and self._poll_job is None:
+                self._poll_job = self.after(POLL_MS[0] if working or got else POLL_MS[1], self._poll)
         except tk.TclError:
             pass
 
@@ -1766,7 +1784,7 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("train", None, errorlog.describe(exc)))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def follow(self, route, t: Optional[int] = None, xml: Optional[str] = None, keep: bool = True,
                day: Optional[int] = None):
@@ -1988,7 +2006,7 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("others", (req, []), errorlog.describe(exc)))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def _others_in(self, value, error: str):
         req, routes = value
@@ -2189,7 +2207,7 @@ class TrackMapWindow(tk.Toplevel):
             except Exception as exc:                 # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("train", None, errorlog.describe(exc)))
-        threading.Thread(target=work, daemon=True).start()
+        self._spawn(work)
 
     def start_compare(self, cmp, day: Optional[int] = None):
         """Show a comparison (route.Comparison) from just before the first version starts, and play it."""

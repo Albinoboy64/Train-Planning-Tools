@@ -648,7 +648,10 @@ class LiveTab(ReviewMixin):
                     else:
                         self.status.configure(text=FAILED)
                         self.app.notify_done("Live View failed", (msg.splitlines() or ["Failed"])[0], False)
-                        failed_box(self.app, TITLE, msg, parent=self)
+                        if self.window is not None and self.window.out:     # seen over its own window, not in
+                            messagebox.showerror(TITLE, msg[:1500], parent=self.window.holder)  # the main one's bar
+                        else:
+                            failed_box(self.app, TITLE, msg, parent=self)
         except queue.Empty:
             pass
 

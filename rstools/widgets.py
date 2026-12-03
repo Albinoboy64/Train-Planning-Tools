@@ -289,6 +289,23 @@ class Tooltip:
             self.tip = None
 
 
+def watch(var: tk.Variable, owner: tk.Misc, callback: Callable[[], object]) -> str:
+    """var.trace_add('write') for as long as `owner` lives: the trace is removed when `owner` is destroyed. Tcl
+    holds a trace's callback, so one left on a window that has closed keeps that window's Python side and its
+    variables in memory for as long as the app is open. Returns the trace's name."""
+    name = var.trace_add("write", lambda *_a: callback())
+    owner_name = str(owner)
+
+    def gone(event):
+        if str(event.widget) == owner_name:
+            try:
+                var.trace_remove("write", name)
+            except tk.TclError:
+                pass
+    owner.bind("<Destroy>", gone, add="+")
+    return name
+
+
 def local_folder_box(entry, var):
     """An output folder box that only takes a folder on this PC: a network or shared drive (chosen, typed or
     from saved settings) is refused, and the box is left blank, which saves to Downloads."""
@@ -616,15 +633,23 @@ class Banner(ttk.Frame):
         self.text = ttk.Label(self, text="", justify="left", wraplength=theme.px(self, 900))
         self.text.grid(row=1, column=1, sticky="w", pady=(2, 0))
         self.more = ttk.Label(self, text="Show all", cursor="hand2", takefocus=True)
-        self.more.bind("<Button-1>", lambda _e: self.show_all())
-        self.more.bind("<Return>", lambda _e: self.show_all())
+        for seq in ("<Button-1>", "<Return>", "<space>"):
+            self.more.bind(seq, lambda _e: self.show_all())
         self.close_btn = ttk.Label(self, cursor="hand2", takefocus=True)
         self.close_btn.grid(row=0, column=2, rowspan=2, sticky="ne", padx=(8, 0))
-        self.close_btn.bind("<Button-1>", lambda _e: self.hide())
-        self.close_btn.bind("<Return>", lambda _e: self.hide())
+        for seq in ("<Button-1>", "<Return>", "<space>"):
+            self.close_btn.bind(seq, lambda _e: self.hide())
         Tooltip(self.close_btn, "Close this message")
-        self.bind("<Configure>", lambda e: self.text.configure(wraplength=max(e.width - theme.px(self, 90), 200)),
-                  add="+")
+        self._wrap_for = 0                          # the width the text was last wrapped for
+        self.bind("<Configure>", self._rewrap, add="+")
+
+    def _rewrap(self, event):
+        """The text wrapped to the bar's width: only when the width changed (a change of height, from the text
+        itself, needs nothing)."""
+        if event.widget is self and event.width != self._wrap_for:
+            self._wrap_for = event.width
+            from rstools import theme
+            self.text.configure(wraplength=max(event.width - theme.px(self, 90), 200))
 
     def show(self, title: str, text: str, kind: str = "warn"):
         from rstools import icons

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from rstools.branding import APP_NAME
 from rstools import icons, theme
 from rstools.theme import place_over, px
-from rstools.widgets import ScrollPage, Tooltip, table_colours, table_look
+from rstools.widgets import ScrollPage, Tooltip, table_colours, table_look, watch
 
 TITLE = f"{APP_NAME} - Settings"
 PAGES = ("General", "Updates", "Fleet data", "Depots", "Stabling locations", "Corridors", "Berthing locations",
@@ -513,7 +513,7 @@ class LimitsPage(ttk.Frame):
         self.status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.dirty = False
         for v in self.vars.values():
-            v.trace_add("write", lambda *_a: setattr(self, "dirty", True))
+            watch(v, self, lambda: setattr(self, "dirty", True))
 
     def save(self) -> bool:
         from rstools import limits

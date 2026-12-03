@@ -8,6 +8,7 @@ from typing import Dict, Optional, Tuple
 
 from rstools.branding import APP_NAME
 from rstools.theme import place_over, px
+from rstools.widgets import watch
 
 from . import guide
 
@@ -49,7 +50,7 @@ class GuideWindow(tk.Toplevel):
         self.items: Dict[str, Tuple[str, str]] = {}           # tree item -> (chapter, section)
         self._fill()
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._show())
-        self.find.trace_add("write", lambda *_a: self._fill())
+        watch(self.find, self, self._fill)
         self.bind("<Escape>", lambda _e: self.destroy())
         self.show_chapter(chapter, section)
         entry.focus_set()

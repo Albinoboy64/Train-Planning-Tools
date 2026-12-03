@@ -4,12 +4,14 @@ laid out from the XML, they are all on it unless unticked); and any location can
 from __future__ import annotations
 
 import threading
+from functools import partial
 import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Any, Callable, List, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
 from rstools.theme import place_over, px
+from rstools.widgets import watch
 
 from . import auto
 
@@ -98,6 +100,10 @@ class LocationsDialog(tk.Toplevel):
                 except tk.TclError:
                     pass
 
+    @staticmethod
+    def _ticked(row: auto.Choice, var: tk.BooleanVar) -> None:
+        row.ticked = bool(var.get())
+
     def _bold(self):
         from tkinter import font
         if not hasattr(self, "_bold_font"):
@@ -123,8 +129,9 @@ class LocationsDialog(tk.Toplevel):
             line += 1
             for r in group:
                 var = tk.BooleanVar(value=r.ticked)
-                var.trace_add("write", lambda *_a, row=r, v=var: setattr(row, "ticked", bool(v.get())))
-                ttk.Checkbutton(self.inner, text=r.text, variable=var).grid(row=line, column=0, sticky="w", padx=(8, 0))
+                box = ttk.Checkbutton(self.inner, text=r.text, variable=var)
+                box.grid(row=line, column=0, sticky="w", padx=(8, 0))
+                watch(var, box, partial(self._ticked, r, var))      # (the trace goes with the box)
                 self.vars.append(var)
                 line += 1
 

@@ -90,6 +90,8 @@ class LiveWindow:
         self.out = False
         self.fullscreen = False
         self._seen = None
+        self._bound: List[Tuple[str, str]] = []        # (sequence, binding id) while popped out
+        self._close_cmd = ""                         # the window's close command, while popped out
         self.on_top = tk.BooleanVar(value=bool(getattr(app.opts, "live_window_on_top", False)))
         self.note = ttk.Frame(tab, padding=24)
         ttk.Label(self.note, text="The results are in their own window.", font="AppBold").grid(row=0, column=0,
@@ -127,15 +129,17 @@ class LiveWindow:
                                                               [a for a, _dpi in _displays()],
                                                               (px(self.holder, DEFAULT_SIZE[0]),
                                                                px(self.holder, DEFAULT_SIZE[1]))))
-        self.holder.tk.call("wm", "protocol", w, "WM_DELETE_WINDOW", self.holder.register(self.bring_back))
+        self._close_cmd = self.holder.register(self.bring_back)
+        self.holder.tk.call("wm", "protocol", w, "WM_DELETE_WINDOW", self._close_cmd)
         self._apply_on_top()
         keys: List[Tuple[str, Callable[[], object]]] = [
             ("<F11>", self.toggle_fullscreen), ("<Escape>", self._escape), ("<F5>", self._run),
             ("<Control-Return>", self._run), ("<Control-Shift-P>", self.bring_back),
             ("<Control-Shift-p>", self.bring_back)]
-        for seq, fn in keys:
-            self.holder.bind(seq, self._key(fn))
-        self.holder.bind("<Configure>", self._configured, add="+")
+        # each binding is kept by its id so that bring_back removes exactly these (and their commands), not the
+        # frame's other <Configure> bindings, and nothing is left behind each time the window is popped out
+        self._bound = [(seq, self.holder.bind(seq, self._key(fn), add="+")) for seq, fn in keys]
+        self._bound.append(("<Configure>", self.holder.bind("<Configure>", self._configured, add="+")))
         self.note.grid(row=3, column=0, sticky="nsew")
         self.tab.window_changed(True)
         self.show()
@@ -155,9 +159,18 @@ class LiveWindow:
         self.holder.tk.call("wm", "forget", self.holder)
         from rstools import theme
         theme.own_window(self.holder, False)
-        for seq in ("<F11>", "<Escape>", "<F5>", "<Control-Return>", "<Control-Shift-P>", "<Control-Shift-p>",
-                    "<Configure>"):
-            self.holder.unbind(seq)
+        for seq, funcid in self._bound:
+            try:
+                self.holder.unbind(seq, funcid)
+            except tk.TclError:
+                pass
+        self._bound = []
+        if self._close_cmd:
+            self.holder.deletecommand(self._close_cmd)
+            self._close_cmd = ""
+        if self._seen:
+            self.holder.after_cancel(self._seen)
+            self._seen = None
         self.out = False
         self.note.grid_remove()
         self.tab.output_place(True)

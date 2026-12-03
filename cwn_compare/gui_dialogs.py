@@ -27,7 +27,9 @@ class DialogsMixin(ShellMixin):
                 ("Ctrl++, Ctrl+-, Ctrl+0", "larger, smaller or normal text"),
                 ("Ctrl+,", "Settings"), ("Alt+S, Alt+A, Alt+H", "the Settings, Saved settings and Help menus"),
                 ("F1", "user guide"))
-        # a table, keys on the left (C12), and drag and drop under it
+        # a table, keys on the left (C12), and drag and drop under it; one window only
+        if self._raise_open("shortcuts_win"):
+            return
         win = tk.Toplevel(self, background=self.palette["bg"])
         win.withdraw()
         win.title(f"{APP_NAME} - Shortcuts and drag and drop")
@@ -56,6 +58,19 @@ class DialogsMixin(ShellMixin):
         win.deiconify()
         ok.focus_set()
         self.shortcuts_win = win
+
+    def _raise_open(self, attr: str) -> bool:
+        """The small window kept in `attr`, brought to the front if it is still open (True)."""
+        win = getattr(self, attr, None)
+        try:
+            if win is not None and win.winfo_exists():
+                win.deiconify()
+                win.lift()
+                win.focus_set()
+                return True
+        except tk.TclError:
+            pass
+        return False
 
     def open_settings(self, page: str = "General", **kw):
         """The Settings window, on `page`."""
@@ -145,8 +160,10 @@ class DialogsMixin(ShellMixin):
         return ""
 
     def _about(self):
-        """The version, what the app is, and its project page as a link (B10)."""
+        """The version, what the app is, and its project page as a link (B10); one window only."""
         import webbrowser
+        if self._raise_open("about_win"):
+            return
         win = tk.Toplevel(self, background=self.palette["bg"])
         win.withdraw()
         win.title(f"About {APP_NAME}")
