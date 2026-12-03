@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.86** - A modern Windows 11 look (part 2 of 5): sections drawn as cards
+* **Sections as cards**: each numbered section in the tabs and dialogs is drawn as a rounded card with a soft edge, its title above it, instead of a grooved box with the title cut into its line. High contrast keeps square, thick edges.
+* **A cleaner frame**: the box drawn round each tab's page is gone (kept in high contrast), dividers are quieter, and the spacing round the header, the pages and the status bar is even. Nothing else changes: every field, shortcut and output is as it was.
+
 **3.42.85** - The window opens in the same place each time
 * **Fixed: the window could creep across a small screen**: the first time, or when its last place was no longer on screen, the window was placed by Windows, and on a small screen (such as a 1366 x 768 laptop) Windows could put it partly under the taskbar. That place was then not used at the next start, so each start opened the window further down and to the right. The app now places it in the middle of the screen itself, and it opens in the same place every time after that.
 

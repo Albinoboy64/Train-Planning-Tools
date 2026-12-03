@@ -187,7 +187,7 @@ In the app: *Help > User guide > Live View > Track map view*.
 
 ## Known issues
 
-Still open after the code audit (complete in 3.42.39):
+Still open after the second code audit (complete in 3.42.96):
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
 * **Screen readers**: the window is built with Tk, which gives Windows' screen readers (Narrator, NVDA, JAWS) little to read: most buttons, boxes and lists have no accessible name, and the track maps have no text other than the Trains list beside them. Every control can be reached with the keyboard (Tab, Alt+letter, F5 to run, F1 for the guide).
@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**3.42.96** - Second audit closed: F1 opens the task's section, Imported files kept tidy
+* **F1 opens the section of the task chosen**: on Stock Tools, Stats Pack and Timing Tools, F1 now opens the user guide at the section for the task picked (for example *Section 4 check*), not only the tab's chapter.
+* **Imported files kept tidy**: a copy not used for 180 days is removed, and all the copies together are kept under 2 GB (the least recently used go first; the limit can be changed under *Settings > File limits*). *Settings > General* has a new tick box to turn the copying off; copies kept before are still used.
+* **Track map fixes**: a row of your track map fixes file that cannot be read is no longer skipped silently; the track map window lists it with its line number and why.
+* **Associations tracker**: the next tracker keeps the base's formulas, drop-down lists and conditional formats, and a list or format down a day tab's column reaches the rows added. None of the real trackers used these, so no output changes today.
+* **More tests (for developers)**: synthetic tests for which way a platform's trains run on the track map, and for every task having a guide section. Dependabot security alerts are on for the repository.
 
 **3.42.95** - Second full audit: damaged files reported plainly, dialogs open over the app
 * **Damaged files never hang or crash a reader**: a damaged Attune XML time could make the station book, Stats Pack, berthing or associations reader run for ever; a time or number with a superscript digit, an XML naming an encoding that does not exist, a damaged coupled-unit position, a damaged part of an Excel or Word file, a timetable sheet Excel itself could not read and a PDF page the reader cannot load each ended a run with an unexpected error. Each is now reported as a plain message naming the file.
@@ -253,10 +260,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Easier to read tables**: Live View's train list, its detail table and the train route table shade every other row, and the row under the pointer. Changed, added and removed rows keep their colours, and the chosen row is always shown as chosen.
 * **Drop hint**: an empty file box says *Drop a file here* (where drag and drop works); a file dropped on the hint goes into that box.
 * **Softer log boxes and more room between sections**: the run log and Live View's notes have a soft edge and a little space round the text, and the sections in each tab are a little further apart. Nothing else changes: every field, shortcut and output is as it was.
-
-**3.42.86** - A modern Windows 11 look (part 2 of 5): sections drawn as cards
-* **Sections as cards**: each numbered section in the tabs and dialogs is drawn as a rounded card with a soft edge, its title above it, instead of a grooved box with the title cut into its line. High contrast keeps square, thick edges.
-* **A cleaner frame**: the box drawn round each tab's page is gone (kept in high contrast), dividers are quieter, and the spacing round the header, the pages and the status bar is even. Nothing else changes: every field, shortcut and output is as it was.
 
 ## Command line (optional)
 
