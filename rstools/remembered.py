@@ -4,7 +4,7 @@ Each tab fills its boxes with what was used last time: files, the output folder,
 berthing chart's left-out and added locations, recent-file lists, Stats Pack's groups, stations and dates. This
 clears those back to empty (or to the app's own default where a box has one), and keeps everything that is a
 choice or a preference: the highlight colour, theme, text size, change categories, output type and format, operator
-choices, tick-box options, the task chosen, saved Load/Save settings, and the data in Settings (fleet, depots,
+choices, tick-box options, the task chosen, your Saved settings, and the data in Settings (fleet, depots,
 corridors, berthing locations and notes, rules). No file other than the settings files themselves is touched."""
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ CLEARED = ("the files chosen and the recent-file lists, the output folders and n
            "the berthing chart's issue, timetable and left-out or added locations, Stats Pack's service groups, "
            "corridors, stations, times, fleets and mileage dates, and the track map view's XML, place, running-line "
            "VPT and other operators' files")
-KEPT = ("colours, theme, text size, output options, operator choices, tick-box options, your saved settings "
-        "(Load/Save) and everything in Settings (fleet data, depots, corridors, berthing locations, notes, rules)")
+KEPT = ("colours, theme, text size, output options, operator choices, tick-box options, the Saved settings "
+        "menu's settings and everything in Settings (fleet data, depots, corridors, berthing locations, notes, rules)")
 
 
 def clear_options(opts) -> None:

@@ -219,7 +219,8 @@ class ShellMixin(AppBase):
                 pass
         if self.state() != "zoomed":
             self.after_idle(self._keep_on_screen)   # check again once painting is back on (Windows can delay
-                                                    # or adjust a move made while it was held)
+            self.after(400, self._keep_on_screen)   # or adjust a move made while it was held), and once more
+            #                                         when it has settled: a slow PC once kept the old position
 
     def _keep_on_screen(self):
         """Move the window back fully onto its display if any part of it is off the edge."""

@@ -207,6 +207,8 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Live View in its own window**: a comparison that fails is shown in a box over that window, not in the main window's message bar, which may be out of sight behind it.
 * **Help > About and Shortcuts**: chosen again, the open window comes to the front instead of a second one opening. The message bar's Show all and close also answer the Space key.
 * **Checked**: everything changed since 3.42.96 was reviewed again for regressions, security and stability; outputs are unchanged.
+* **Wording**: *Settings > Clear remembered inputs* named the *Saved settings* menu by its old name, *Load/Save*; a test now keeps old names out of the window. The app's wording rules (spelling, case, one name for each thing, counts, messages, tooltips) are written down for future changes. Text in output files is unchanged.
+* **Display scaling**: after moving to a display with other scaling, the window checks once more, a moment later, that it is wholly on the screen (on a slow PC it once kept its old place, partly off the edge).
 
 **3.42.101** - Known issues parked for later
 * **Known issues closed**: the issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) are closed and kept under *Parked for later* in CHANGELOG.md, to come back to. Nothing in the app changes.

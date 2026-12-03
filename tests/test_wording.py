@@ -178,3 +178,21 @@ def test_app_clear_remembered_inputs(monkeypatch):
             assert app.tt_tab.vars["a"].get() == ""
         finally:
             app._on_close(ask=False)
+
+
+def test_old_menu_names_are_not_shown():
+    """The Words guide in CLAUDE.md: one name for each thing. 'Load/Save' became 'Saved settings' (3.42.97) and the
+    resets 'Back to built-in'; text shown in the window uses the new names only (comments may say what was)."""
+    import io
+    import pathlib
+    import tokenize
+    old = ("Load/Save", "Back to default", "Reset to defaults")
+    root = pathlib.Path(__file__).resolve().parent.parent
+    found = []
+    for path in [root / "TrainPlanningTools.py"] + sorted((root / "rstools").rglob("*.py")) \
+            + sorted((root / "cwn_compare").rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type == tokenize.STRING and any(o in tok.string for o in old):
+                found.append(f"{path.name}:{tok.start[0]}")
+    assert not found, found

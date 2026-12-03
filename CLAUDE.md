@@ -32,6 +32,11 @@
     `tt_tab`, `live_tab` and `live_window` are properties that build their tab). Code that only needs the tabs
     built so far uses `built_tabs()`. A tab built late must come out as at start-up (`tests/test_startup.py`).
     The exe (one file) opens in about 1.4 s; a folder build would take about 0.9 s (measured 2026-12-02, 3.42.84).
+- **Pictures of the window** for checking a change to its look: `python packaging/ui_snapshots.py OUT [--label
+  before] [--dialogs]` (OUT outside the repo). It runs on a hidden desktop with its own settings folder and captures
+  each window with Windows' `PrintWindow`, so nothing on top of the app (the NVIDIA overlay, another window) shows
+  in the pictures; checked on 2026-12-03 with a window covering the app (only the title bar's active colour
+  differed). Compare two sets with `--label before` / `--label after`.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
@@ -97,6 +102,32 @@
 - **Live View parity:** expose any new comparison mode in `rstools/live/adapters.py` and `rstools/live/gui_tab.py`, using the same underlying matching engine as the reports.
 - **Portable data:** keep user-editable files, settings, rule sets, and `error.log` inside `TrainPlanningTools-data` beside the executable (via `rstools.branding.settings_dir()`), falling back to an app-local or platform-appropriate location when needed.
 
+## Words (window text, messages and outputs)
+
+Decisions made in 3.17.1, 3.37.0, 3.38.8 and the UI audit of 3.42.97; agreed by the owner on 2026-12-03. Follow
+them in new text; the README's version history has the detail.
+
+- UK English. Railway terms as the industry writes them: CWN, TRENT, Attune, VPT, TIPLOC, SNGX / TLGN, Section 4,
+  berthing chart, outberth (one word).
+- Sentence case for buttons, tabs, menus and headings (*Open berth list in Excel*); names keep their capitals.
+- One name for each thing, the same everywhere: *Saved settings* (once *Load/Save*), *Back to built-in* (every
+  reset), *Highlight colour*, *Swap the two files*, *Locations on this chart...*. Renaming one means renaming it
+  everywhere, the guide and the README included.
+- A task starts with what it does (*Compare...*, *Check...*, *Create...*, *Add...*), and its run button says the
+  same. The task name is the same on its own tab and in Live View.
+- Counts in words with the right plural (`naming.plural`: *1 train*, *2 trains*, never *train(s)*); a run summary
+  leaves out counts of 0 (`naming.nonzero`).
+- Output name hints show the parts in square brackets: *[operator] [timetable] Station Working Book - [station]*.
+- Messages say what happened, then what to do next, in plain words: no "successfully", no exclamation marks, no
+  blame, no internal names (setting keys, exception types). A file named in a sentence reads as words
+  (`naming.plain_file_name`).
+- "..." ends a button or menu item that opens a window or asks for more. "e.g." is fine in hints and tooltips.
+- Tooltips are one or two sentences. Fuller help goes in the user guide (`rstools/guide.py`), which F1 opens at the
+  task's section; the README holds setup, the command line and the version history only.
+- Text written into output files (CWNs, reports, charts, books) changes only when the owner asks: planners compare
+  outputs, and an output changed by wording alone shows up as a difference. One known exception is left as it is:
+  the CWN change *No longer runs* / *Now runs on the chosen day(s)* (`cwn_compare/compare.py`).
+
 ## Releasing (standing instruction from the owner)
 
 - Every finished change is merged into `main` and built as the app automatically, without asking: commit on the
@@ -113,6 +144,8 @@
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
 - After pushing, check the workflow run; if it fails, fix the cause and push again (never skip tests to get green).
+- Write a commit message to a file and use `git commit -F <file>` (or `-m` from Bash). Piping it to `git commit -F -`
+  from PowerShell once failed in another of the owner's apps, and the wrong commit went out.
 - This holds for a branch pushed from any account (another Claude user on a separate account included): start the
   branch from the latest `main` and bump `__version__` above `main`'s. When `main` has moved on, `promote` checks the
   merge result (ruff, mypy, pytest) before pushing it and refuses a version lower than `main`'s.
