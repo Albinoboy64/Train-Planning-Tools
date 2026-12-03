@@ -710,6 +710,8 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
                     foreground=p["select_fg"] if hc else p["fg"], padding=(8, 3))
     style.configure("Head.TLabel", font="AppHead")
     style.configure("HeadHint.TLabel", font="AppHead", foreground=p["muted"])   # a heading that only says what to do
+    style.configure("Empty.TFrame", background=p["field"])                      # an empty table's own message
+    style.configure("Empty.TLabel", background=p["field"], foreground=p["muted"])
     style.configure("Title.TLabel", font="AppTitle")
     style.configure("Link.TLabel", foreground=p.get("link", p["accent"]), font="AppLink")
     style.configure("Small.TLabel", foreground=p["muted"], font="AppSmall")

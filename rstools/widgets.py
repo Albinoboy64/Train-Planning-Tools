@@ -593,6 +593,20 @@ def restripe(tree: ttk.Treeview) -> None:
     walk("")
 
 
+def autohide(bar: ttk.Scrollbar) -> Callable[[str, str], None]:
+    """A scroll command for a gridded scrollbar that hides the bar while everything fits and shows it again when
+    something does not (use it only where hiding the bar cannot change what fits the other way, e.g. a sideways
+    bar under a table: hiding it gives the table height, never width)."""
+    def set_(first, last):
+        if float(first) <= 0.0 and float(last) >= 1.0:
+            if bar.winfo_manager():
+                bar.grid_remove()
+        elif not bar.winfo_manager():
+            bar.grid()
+        bar.set(first, last)
+    return set_
+
+
 def debounce(widget, name: str, ms: int, fn: Callable[[], None]):
     """Run fn() once, `ms` after the last of a burst of calls (e.g. each key typed in a box)."""
     jobs = widget.__dict__.setdefault("_debounce_jobs", {})

@@ -283,10 +283,27 @@ def test_live_view_empty_panes_say_what_to_do(app):
     """C18: before a comparison the Live View says what to do instead of showing blank panes."""
     from rstools.live.specs import EMPTY_HINT
     live = app.live_tab
-    assert live.head.cget("text") == EMPTY_HINT
+    app.update_idletasks()
+    assert live.empty_text.cget("text") == EMPTY_HINT and live.empty.winfo_manager() == "place"
+    assert live.head.cget("text") == ""                 # said once, in the middle of the empty table
+    live.show_empty("")
     live.head.configure(text="Brighton (1A01): changed")
+    assert not live.empty.winfo_manager()
     live._clear()
-    assert live.head.cget("text") == EMPTY_HINT
+    assert live.empty.winfo_manager() == "place" and live.head.cget("text") == ""
+
+
+def test_a_sideways_scrollbar_shows_only_when_needed(tk_root):
+    """A sideways scrollbar under a table is hidden while every column fits and shown when one does not."""
+    from tkinter import ttk
+    from rstools.widgets import autohide
+    bar = ttk.Scrollbar(tk_root, orient="horizontal")
+    bar.grid(row=0, column=0)
+    set_ = autohide(bar)
+    set_("0.0", "1.0")
+    assert not bar.winfo_manager()
+    set_("0.0", "0.5")
+    assert bar.winfo_manager() == "grid" and bar.get() == (0.0, 0.5)
 
 
 def test_counts_in_messages_read_as_words(capsys, tmp_path):

@@ -6,7 +6,8 @@ import tkinter as tk
 from typing import Any, cast
 from tkinter import ttk
 
-from rstools.widgets import Progress, TaskBox, Tooltip, day_buttons, table_colours, table_look
+from rstools import icons, theme
+from rstools.widgets import Progress, TaskBox, Tooltip, autohide, day_buttons, table_colours, table_look
 
 from .tab_base import LiveBase
 from .model import ADDED, CHANGED, ISSUE, REMOVED
@@ -274,7 +275,7 @@ class LayoutMixin(LiveBase):
 
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
-        self.head = ttk.Label(right, text=EMPTY_HINT, style="HeadHint.TLabel", wraplength=640, justify="left")
+        self.head = ttk.Label(right, text="", style="HeadHint.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
         right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))
@@ -300,7 +301,16 @@ class LayoutMixin(LiveBase):
         dsb.grid(row=1, column=1, sticky="ns")
         hsb = ttk.Scrollbar(right, orient="horizontal", command=self.detail.xview)
         hsb.grid(row=2, column=0, sticky="ew")
-        self.detail.configure(yscrollcommand=dsb.set, xscrollcommand=hsb.set)
+        self.detail.configure(yscrollcommand=dsb.set, xscrollcommand=autohide(hsb))     # shown only when needed
+        # the details before a comparison (or when nothing is left to show): an icon and what to do, in the middle
+        # of the empty table, not a line of grey text over an empty grid
+        self.empty = ttk.Frame(self.detail, style="Empty.TFrame", padding=12)
+        ttk.Label(self.empty, image=icons.image(self, "live", "muted", 3.0), style="Empty.TLabel").grid(row=0,
+                                                                                                         column=0)
+        self.empty_text = ttk.Label(self.empty, text=EMPTY_HINT, style="Empty.TLabel", justify="center",
+                                    wraplength=theme.px(self, 320))
+        self.empty_text.grid(row=1, column=0, pady=(8, 0))
+        self.show_empty(EMPTY_HINT)
         self.notes = tk.Text(right, height=4, wrap="word", font="TkFixedFont", state="disabled", relief="flat",
                              borderwidth=1, highlightthickness=1)
         self.notes.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 0))
@@ -456,6 +466,16 @@ class LayoutMixin(LiveBase):
     def mark_for(self, state: str):
         """The list's change block for an item's state ('' when it has none: the same, or not compared)."""
         return self._marks.get(state, "")
+
+    def show_empty(self, text: str):
+        """The details' empty state saying `text` in the middle of the table (the heading above left blank), or
+        hidden ('')."""
+        if text:
+            self.head.configure(text="", style="HeadHint.TLabel")
+            self.empty_text.configure(text=text)
+            self.empty.place(relx=0.5, rely=0.45, anchor="center")
+        else:
+            self.empty.place_forget()
 
     def retheme(self, p: dict):
         """Colours of the difference rows and the notes box for the current theme."""
