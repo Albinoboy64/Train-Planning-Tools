@@ -1709,6 +1709,36 @@ def test_no_tip_over_an_open_drop_down_list():
         root.destroy()
 
 
+def test_a_combobox_list_hides_tips_without_being_made_up_front():
+    """Every combobox's own list tells the tooltips when it opens and closes, and no list is made before it is
+    first opened (one class binding, not one list per box at start-up)."""
+    import pytest
+    tk = pytest.importorskip("tkinter")
+    from tkinter import ttk
+    from rstools import widgets
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        boxes = [ttk.Combobox(root, values=("a", "b")) for _ in range(3)]
+        for box in boxes:
+            box.pack()
+            widgets.guard_popdown(box)
+        root.update()
+        assert not any(root.tk.call("winfo", "exists", f"{b}.popdown") for b in boxes)
+        assert "MapPopdown" in root.bind_class("ComboboxPopdown", "<Map>")        # Tk's own binding is kept
+        assert "UnmapPopdown" in root.bind_class("ComboboxPopdown", "<Unmap>")
+        path = root.tk.call("ttk::combobox::PopdownWindow", boxes[1])
+        root.tk.call("event", "generate", path, "<Map>")
+        assert widgets.popup_open() and str(path) in widgets._OPEN_POPUPS
+        root.tk.call("event", "generate", path, "<Unmap>")
+        assert not widgets.popup_open()
+    finally:
+        widgets._OPEN_POPUPS.clear()
+        root.destroy()
+
+
 def test_long_recent_file_paths_keep_the_drive_last_folders_and_file_name():
     """A path too long for the recent-files list loses folders after the drive first; the file name stays."""
     shorten_path = naming.shorten_path

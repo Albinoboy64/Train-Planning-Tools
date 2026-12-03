@@ -64,6 +64,19 @@ def _differences(before: dict, after: dict) -> str:
     return "\n".join(out)
 
 
+def _tips(app) -> dict:
+    """For each tab built: how many of its controls show help when the mouse rests on them."""
+    out = {}
+    for name, tab in app._made.items():
+        stack, n = [tab], 0
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            n += bool(getattr(w, "_has_tip", False))
+        out[name] = n
+    return out
+
+
 def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch):
     """In the compact layout, which a tab built late takes every step for (the normal layout skips one)."""
     compact = True
@@ -74,6 +87,8 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
         size = first.geometry().split("+")[0]
         before = _look(first)                                         # (at the size it will open at again)
         dnd = {n: getattr(t, "_dnd", None) for n, t in first._made.items()}
+        tips = _tips(first)
+        assert min(tips.values()) > 40
     finally:
         _close_shown(first)
     again = _app(tmp_path, monkeypatch, compact)
@@ -87,6 +102,7 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
         after = _look(again)
         assert after == before, _differences(before, after)
         assert {n: getattr(t, "_dnd", None) for n, t in again._made.items()} == dnd     # drops work there too
+        assert _tips(again) == tips                                   # and their help shows
     finally:
         again._on_close(ask=False)
 

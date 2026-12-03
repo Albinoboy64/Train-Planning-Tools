@@ -2,6 +2,14 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.98** - Regression check and polish after the window review
+* **Regression check**: every command-line task was run on the real test files with 3.42.96 and this version: the outputs are the same apart from stored times, and the logs differ only in the wording below.
+* **Stats Pack at 150% and wider**: the fleet tick boxes no longer drop out of sight when the window is made wider or larger text is used; the two columns now share the width evenly.
+* **Plural counts everywhere**: the logs and the command line say *1 train*, *3 cells*, *2 differences* instead of *train(s)*, and a station book error that applies to one station only now reads as a sentence.
+* **Track map window**: a VPT dropped on the window goes into the VPT box (it was refused), both file boxes show the *Drop a file here* hint, and an empty library says *No track maps*.
+* **Smaller touches**: the change types' reset button is also *Back to built-in*; Live View's empty-pane hint is grey, so it no longer reads as a heading; the station book's lists have an edge like the boxes round them, in the accent colour when in use.
+* **For developers**: the window snapshot tool waits for each window to settle before taking its picture.
+
 **3.42.97** - Window and wording review: clearer forms, messages and Live View
 * **Changed: when a run ends**: the *Finished* box now shows only when the app is in the background (the status line and the Windows notice say it anyway). A run that ended with warnings or errors always shows a box, with the warning icon, not the information one. The progress bar empties when a run ends.
 * **Changed: the Load/Save menu is now *Saved settings*** (Alt+A; Alt+L still works). It lists the current tab's saved settings as *(this tab)* and says when a tab has none.

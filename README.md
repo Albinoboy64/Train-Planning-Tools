@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.108** - Help shows on every tab again; a quicker start
+* **Help over controls**: on Stats Pack, Timing Tools and Live View, resting the mouse on a control shows its help again. Since those tabs began to be built just after the window opens (from the second start on), their help had not been set up: Timing Tools and Live View showed none, and Stats Pack only on its fleet tick boxes.
+* **Quicker start**: the window opens about 0.12 s sooner. The drop-down lists of the 25 boxes on the first tab were made at start-up only so that tooltips could keep clear of them; now each list is made when it is first opened, as Tk does by itself, and a single binding keeps the tooltips clear of all of them.
+* **Checked**: security (every XML and zip read goes through the size and content guards, the dependency audit passed), helper threads (each hands its result back to the window thread), start-up time and the help on every tab. Two new tests cover the fixes.
+
 **3.42.107** - Laptop touchpads scroll and zoom; quicker change reports and station books
 * **Touchpads**: on a laptop's precision touchpad, a two-finger scroll now scrolls the tab pages and the berthing locations list, and zooms the track map smoothly. Before, Windows sent these as a different kind of scroll, which the app did not pick up. A two-finger scroll over a drop-down list (such as *Task*) also no longer changes its choice: before, it could change the task and clear the files chosen, as the mouse wheel used to before it was fixed.
 * **Quicker CWN comparisons**: the change report is written about three times faster, so a large comparison (4,000 trains) finishes about 15% sooner. Station working books are written faster in the same way. The files are byte for byte the same.
@@ -254,13 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Icons and controls drawn by Tk**: icons, tick boxes, buttons and boxes are SVG drawings that Tk draws itself. They look the same (all 372 images were compared), with a little less work at start-up.
 * **Looked at and left as they are**: Windows' own notifications (Tk cannot tell when one is clicked, so it could not bring the app forward as the corner notice does), and building the hidden option sections later (they cost nothing when a page is changed).
 
-**3.42.98** - Regression check and polish after the window review
-* **Regression check**: every command-line task was run on the real test files with 3.42.96 and this version: the outputs are the same apart from stored times, and the logs differ only in the wording below.
-* **Stats Pack at 150% and wider**: the fleet tick boxes no longer drop out of sight when the window is made wider or larger text is used; the two columns now share the width evenly.
-* **Plural counts everywhere**: the logs and the command line say *1 train*, *3 cells*, *2 differences* instead of *train(s)*, and a station book error that applies to one station only now reads as a sentence.
-* **Track map window**: a VPT dropped on the window goes into the VPT box (it was refused), both file boxes show the *Drop a file here* hint, and an empty library says *No track maps*.
-* **Smaller touches**: the change types' reset button is also *Back to built-in*; Live View's empty-pane hint is grey, so it no longer reads as a heading; the station book's lists have an edge like the boxes round them, in the accent colour when in use.
-* **For developers**: the window snapshot tool waits for each window to settle before taking its picture.
 
 ## Command line (optional)
 

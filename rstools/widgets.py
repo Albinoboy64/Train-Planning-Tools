@@ -168,17 +168,15 @@ def jump_on_click(scale: ttk.Scale) -> None:
 
 
 def guard_popdown(combo) -> None:
-    """Tell the tooltips when a combobox's own drop-down list opens and closes (see popup_opened)."""
-    if getattr(combo, "_popdown_guarded", False):
-        return
+    """Tell the tooltips when a combobox's own drop-down list opens and closes (see popup_opened). One class binding
+    per Tk interpreter covers every combobox's list (Tk makes each list, of class ComboboxPopdown, when it is first
+    opened), so no list is made before it is needed (25 at start-up took about 0.12 s)."""
     try:
-        path = combo.tk.call("ttk::combobox::PopdownWindow", combo)
-        opened = combo.register(lambda: popup_opened(path))
-        closed = combo.register(lambda: popup_closed(path))
-        combo.tk.call("bind", path, "<Map>", opened)
-        combo.tk.call("bind", path, "<Unmap>", closed)
-        combo.tk.call("bind", path, "<Destroy>", closed)
-        combo._popdown_guarded = True
+        if combo.tk.call("info", "exists", "::tpt_popdown_guarded"):
+            return
+        for seq, seen in (("<Map>", popup_opened), ("<Unmap>", popup_closed), ("<Destroy>", popup_closed)):
+            combo.bind_class("ComboboxPopdown", seq, lambda e, seen=seen: seen(e.widget), add="+")
+        combo.tk.call("set", "::tpt_popdown_guarded", 1)
     except tk.TclError:
         pass
 

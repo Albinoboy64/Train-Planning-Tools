@@ -225,7 +225,7 @@ class App(StockToolsMixin):
     def _make_tab(self, name: str):
         """Build a tab's content (Stats Pack, Timing Tools or Live View) the first time it is needed. One built after
         start-up is set up as start-up sets up the others: column widths and wrapping for the text size, drag and
-        drop, the compact layout and the theme's colours."""
+        drop, the compact layout, the theme's colours and the help shown over its controls."""
         made = self.__dict__.setdefault("_made", {})
         if name in made:
             return made[name]
@@ -255,6 +255,8 @@ class App(StockToolsMixin):
             theme.recolour_part(page, self.palette)
             if name == "live":
                 tab.retheme(self.palette)
+            from rstools.help_text import attach
+            attach(page)                              # its help when the mouse rests on a control
             self.after_idle(self._grow_for_tabs)
         return tab
 
