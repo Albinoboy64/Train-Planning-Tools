@@ -207,6 +207,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.93** - Final look pass: Live View's window title bar, Stats Pack spacing
+* **Live View's own window** (Pop out) now has the dark title bar in Dark and High contrast, like every other window.
+* **Stats Pack**: the *1. Input* section sits as close under *Task* as in the other tabs.
+
 **3.42.92** - The title bar shows the app's name only
 * **Main window**: the title bar now reads *Train Planning Tools*. The version is still shown in the header beside the name, and in Help > About.
 
@@ -248,11 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.84** - Opens almost twice as fast
 * **Quicker to open**: the window now opens with only the tab you last used ready; the other tabs are built just after it appears, or straight away when you choose one. From the second start on, the window is ready in about 1 second instead of about 1.9 on a typical PC. Every tab works and looks exactly as before.
 * **Steadier tests (for developers)**: a test stuck for 5 minutes now fails with its stack shown instead of holding up the whole run, and a new test checks that redrawing the window with the new look stays quick.
-
-**3.42.83** - A modern Windows 11 look (part 1 of 5): buttons, boxes, tabs, scrollbars and sliders
-* **New look for the controls**: buttons, text boxes, drop-down lists and tabs have rounded corners and Windows 11 colours, drawn sharp at every display scaling and text size. A text box shows an accent line along its bottom while you type in it, the chosen tab has an accent bar, the Run button is a filled accent button, scrollbars are thin with no arrows, and sliders and progress bars have rounded tracks with a round grip. Dark mode and high contrast keep their own colours; high contrast keeps square corners and thick edges.
-* **Follows Windows**: with *Settings > Theme > Follow Windows*, the app uses the accent colour chosen in Windows (made darker or lighter until it stands out), and on Windows 11 the title bar takes the window's colour.
-* **No slower**: the window opens about 0.1 s later than before. Nothing else changes: every field, shortcut and output is as it was.
 
 ## Command line (optional)
 
