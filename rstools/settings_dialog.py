@@ -265,9 +265,9 @@ def _csv_page(master, app, page: str) -> ttk.Frame:
         from rstools.statspack import stabling
         text = ("Where units stable overnight that is not a depot: sidings, yards and stations. These never count "
                 "as a depot, even when the name says 'Shed'. The TIPLOC column holds the location as the XML "
-                "gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or TRENT print that is "
-                "in neither list is added here automatically (with the file and date it was found in); change "
-                "or remove rows as you like.")
+                "gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or TRENT "
+                "print that is in neither list is added here automatically (with the file and date it was found "
+                "in); change or remove rows as you like.")
         ed = csv_editor(frame, stabling.ensure_user_stabling, stabling.DEFAULT_STABLING, open_path=open_path,
                         widths={"Found": 200, "Location": 200})
     elif page == "Track map names":

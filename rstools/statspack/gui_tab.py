@@ -620,6 +620,8 @@ class StatsPackTab(ttk.Frame):
                 lab.configure(text=shown[key])
         self.run_btn.configure(text=MODES[mode][1])
         self._set_state(self.sel_frame, mode != "packs")
+        # two stats packs are compared as they are: no days, operators or fleets to choose, so no card (C8)
+        (self.sel_frame.grid if mode != "packs" else self.sel_frame.grid_remove)()
         if mode == "mileage":                  # every date of the period is counted: the day ticks are not used
             for w in self.day_widgets:
                 w.state(["disabled"])
@@ -644,12 +646,12 @@ class StatsPackTab(ttk.Frame):
             self._read_inputs()
 
     def _number_frames(self):
-        """Number the frames shown, in order, with no gap when 'Options' is hidden."""
+        """Number the frames shown, in order, with no gap for one hidden ('Options', or the days card)."""
         frames = [(self.in_frame, "Input"), (self.opt_frame, "Options"), (self.out_frame, "Output"),
                   (self.sel_frame, "Days, operators and fleets"), (self.run_frame, "Run")]
         n = 0
         for frame, title in frames:
-            if frame is self.opt_frame and not frame.winfo_manager():
+            if frame in (self.opt_frame, self.sel_frame) and not frame.winfo_manager():
                 continue
             n += 1
             frame.configure(text=f"{n}. {title}")
@@ -907,12 +909,15 @@ class StatsPackTab(ttk.Frame):
         parts = []
         if self.mode.get() in ("packs", "mileage"):
             ticked = []
+        info = self.mode.get() == "mileage"             # why the days are greyed (C8): a note, not a warning
+        if info:
+            parts.append("Days are not chosen for mileage: every date in the period is counted.")
         for label, have in (("TRENT print", self.print_days), ("XML", self.xml_days)):
             if have is not None:
                 missing = [DAY_NAMES[d][:3] for d in ticked if d not in have]
                 if missing:
                     parts.append(f"Not in the {label}: {', '.join(missing)}")
-        self.day_note.configure(text=" · ".join(parts))
+        self.day_note.configure(text=" · ".join(parts), style="Small.TLabel" if info else "Warn.TLabel")
 
     # ------------------------------------------------------------ settings
     def _load_settings(self):

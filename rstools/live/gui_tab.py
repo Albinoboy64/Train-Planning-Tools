@@ -25,7 +25,7 @@ from .listing import detail_width
 from .model import DIFF_STATES, view
 from .specs import *  # noqa: F401,F403  (the public names of specs are kept here too)
 from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, PASSENGER_MODES, POLL_MS, PREFERRED, READY, STATS_MODES,
-                    TITLE, _TYPE_NAMES, _join, _split)
+                    TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join, _split)
 
 
 class LiveTab(ReviewMixin):
@@ -59,6 +59,7 @@ class LiveTab(ReviewMixin):
         self._again = False                      # an option changed during a refresh: refresh once more after it
         self._build()
         self._mode_changed()
+        self.bind("<Map>", lambda _e: self._borrow_files(), add="+")    # the tab shown: the files just used (C7)
         app.pump.add(self.q, self._poll, lambda: self.running)
         self._watch_id = None                # the saved-file check runs only while there is something to watch
 
@@ -116,7 +117,49 @@ class LiveTab(ReviewMixin):
         (self.pax_cb.grid if mode in PASSENGER_MODES else self.pax_cb.grid_remove)()
         for cb in (self.hdr_cb, self.tim_cb):
             (cb.grid if mode in CHECK_MODES else cb.grid_remove)()
+        paired = mode not in UNPAIRED_MODES          # C6: no pairing options where nothing is paired ...
+        for cb in (self.ignore_cb, self.check_cb):
+            (cb.grid if paired else cb.grid_remove)()
+        any_opt = paired or mode in PASSENGER_MODES or mode in CHECK_MODES
+        (self.opts_frame.grid if any_opt else self.opts_frame.grid_remove)()     # ... and no blank row left
         self._clear()
+        self._borrow_files()
+
+    def _files_elsewhere(self, mode: str) -> Dict[str, str]:
+        """The files of the same check on Stock Tools or Timing Tools (box key -> text), for a task whose boxes
+        here are empty (UI audit C7). Only tabs already built are asked (nothing is built for it)."""
+        app = self.app
+        try:
+            if mode == "cwn" and app.mode.get() == "compare":
+                return {"a": app.orig.get(), "b": app.upd.get()}
+            tt = app.__dict__.get("_made", {}).get("tt")
+            if tt is None:
+                return {}
+            if mode == "associations":
+                return {"a": tt.as_vars["base"].get(), "xa": tt.as_vars["xml"].get(), "xb": tt.as_vars["vpt"].get()}
+            if mode == "s4check":
+                v = tt.s4_vars
+                return {"xa": v["xml"].get(), "a": v["pdf"].get(), "xb": v["vpt"].get(), "tb": v["others"].get()}
+            if mode == tt._cmp_mode():
+                return {"a": tt.vars["a"].get(), "b": tt.vars["b"].get()}
+        except (AttributeError, KeyError, tk.TclError):
+            pass
+        return {}
+
+    def _borrow_files(self):
+        """Fill this task's boxes, when they are all empty, with the files the same check last used on another tab
+        (the boxes' own file types still apply). Nothing is compared until Compare is pressed."""
+        if self.running:
+            return
+        mode = self.mode()
+        keys = [k for k, *_s in FILES[mode]]
+        if any(self.vars[k].get().strip() for k in keys):
+            return
+        exts = {k: e for k, _l, e, _m in FILES[mode]}
+        for key, text in self._files_elsewhere(mode).items():
+            paths = _split(text or "")
+            if key in exts and paths and all(p.lower().endswith(exts[key]) for p in paths):
+                self.vars[key].set(text)
 
     def _files_changed(self):
         self._days_known = set()
@@ -389,7 +432,8 @@ class LiveTab(ReviewMixin):
         old = {k: it.signature() for k, it in self.items.items()} if refresh else {}
         self._result_files = dict(files or {})       # confirmations are saved against the files compared
         self.raw = res
-        self.result = res = view(res, self.ignore_var.get(), self.check_var.get())
+        paired = self.mode() not in UNPAIRED_MODES       # options not shown for the task are not applied
+        self.result = res = view(res, paired and self.ignore_var.get(), self.check_var.get() or not paired)
         self.items = {it.key: it for it in res.items}
         self._restore_progress(mode, files or {})
         self.fresh = {k for k, it in self.items.items() if refresh and old.get(k) != it.signature()}

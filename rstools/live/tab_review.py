@@ -67,7 +67,7 @@ class ReviewMixin(MapMixin):
             tags = (it.state,) + (("fresh",) if it.key in self.fresh else ()) + stripe_tag(at)
             self.listv.insert("", "end", iid=it.key, values=(self._tick(it.key), it.group,
                                                              ("* " if it.key in self.fresh else "") + it.label,
-                                                             it.status), tags=tags)
+                                                             it.status), tags=tags, image=self.mark_for(it.state))
         last = end >= len(rows)
         if start == 0 or last:
             target = want if want and self.listv.exists(want) else None
@@ -217,7 +217,9 @@ class ReviewMixin(MapMixin):
         self.detail.delete(*self.detail.get_children())
         if it is None:
             return
-        self.head.configure(text=f"{it.label} ({it.group}): {it.status}")
+        width = self.right.winfo_width()            # wrapped at the pane's width (UI-8)
+        self.head.configure(text=f"{it.label} ({it.group}): {it.status}",
+                            **({"wraplength": width - 16} if width > 216 else {}))
         self._rows, self._details_iid = {}, ""
         only = self.changed_only.get()
         shown = [r for r in it.rows if not only or r.state not in (SAME, "muted")]

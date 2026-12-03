@@ -174,8 +174,11 @@ class MapMixin(LayoutMixin):
     # ------------------------------------------------------------------ comparing
     # ------------------------------------------------------------------ own window
     def _track_map(self):
+        """The track map, showing the Attune XML compared here (the newer one) when there is one (C7)."""
         from rstools.trackmap.window import open_view
-        open_view(self.app)
+        files = self._files_now()
+        xmls = [p for k in ("xb", "xa") for p in files.get(k, []) if p.lower().endswith(".xml") and os.path.isfile(p)]
+        open_view(self.app, xml=xmls[0] if xmls else "")
 
     def toggle_window(self):
         if self.window is not None:

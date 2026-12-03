@@ -14,6 +14,7 @@ class LiveBase(ttk.Frame):
     _autosave_after: Any
     bigger_btn: Any
     changed_only: Any
+    check_cb: Any
     check_var: Any
     clear_btns: Any
     confirm_btn: Any
@@ -53,12 +54,16 @@ class LiveBase(ttk.Frame):
     listv: Any
     _live_font: Any
     main: Any
+    _marks: Any
+    _marks_side: Any
     map_btn: Any
     mode_box: Any
     mode_names: Any
     _mode_now: Any
     notes: Any
+    opts_frame: Any
     other: Any
+    _palette: Any
     out_holder: Any
     pane: Any
     pax_cb: Any
@@ -118,6 +123,8 @@ class LiveBase(ttk.Frame):
         _fill_list: Callable[..., Any]
         _find_key: Callable[..., Any]
         _keep_watching: Callable[..., Any]
+        _files_now: Callable[..., Any]
+        mark_for: Callable[..., Any]
         _list_click: Callable[..., Any]
         _list_menu: Callable[..., Any]
         _pax_changed: Callable[..., Any]

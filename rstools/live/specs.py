@@ -59,6 +59,7 @@ OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # b
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
+UNPAIRED_MODES = ("associations", "s4check")      # a check of one set of files: nothing is paired (C6)
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

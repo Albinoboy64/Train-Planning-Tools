@@ -72,17 +72,22 @@ VPT_HINT = ("Optional: keeps moving trains on their booked running lines (fast, 
             "used by itself.")   # the VPT box's tooltip
 
 
-def open_view(app) -> "TrackMapWindow":
+def open_view(app, xml: str = "") -> "TrackMapWindow":
+    """The track map window (one only), brought to the front; `xml` (the file just compared in the Live View) is
+    shown in place of the one it showed last."""
     win = _OPEN.get("win")
     if win is not None:
         try:
             win.deiconify()
             win.lift()
-            return win
         except tk.TclError:
-            pass
-    win = TrackMapWindow(app)
-    _OPEN["win"] = win
+            win = None
+    if win is None:
+        win = TrackMapWindow(app)
+        _OPEN["win"] = win
+    if xml and os.path.normcase(os.path.normpath(xml)) != os.path.normcase(os.path.normpath(
+            win.xml_var.get().strip() or ".")):
+        win.xml_var.set(os.path.normpath(xml))         # (its places are read by the trace)
     return win
 
 

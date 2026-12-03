@@ -95,7 +95,7 @@ class LayoutMixin(LiveBase):
         self.auto_var.trace_add("write", lambda *_a: self._keep_watching())
         ttk.Checkbutton(ctl, text="Refresh when a file is saved", variable=self.auto_var).grid(row=0, column=1,
                                                                                             padx=(12, 0))
-        opts = ttk.Frame(top)
+        self.opts_frame = opts = ttk.Frame(top)
         opts.grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 4))
         self.ignore_var = tk.BooleanVar(value=False)
         self.check_var = tk.BooleanVar(value=True)
@@ -103,9 +103,9 @@ class LayoutMixin(LiveBase):
                                                     "reference)", variable=self.ignore_var,
                                          command=self._view_changed)
         self.ignore_cb.grid(row=0, column=0, sticky="w")
-        ttk.Checkbutton(opts, text="Check for differences (untick to pair trains for checking by eye)",
-                        variable=self.check_var, command=self._view_changed).grid(row=0, column=1, sticky="w",
-                                                                                 padx=(16, 0))
+        self.check_cb = ttk.Checkbutton(opts, text="Check for differences (untick to pair trains for checking by "
+                                                   "eye)", variable=self.check_var, command=self._view_changed)
+        self.check_cb.grid(row=0, column=1, sticky="w", padx=(16, 0))
         self.pax_var = tk.BooleanVar(value=bool(getattr(self.app.opts, "live_passenger_only", False)))
         checks = ttk.Frame(opts)                     # second row: what is compared (shown by task)
         checks.grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
@@ -230,8 +230,12 @@ class LayoutMixin(LiveBase):
         self.find_entry = ent
         self._search_after = None
         self.search.trace_add("write", lambda *_a: self._search_soon())
-        self.listv = ttk.Treeview(left, columns=("ok", "group", "train", "status"), show="headings",
+        # the first (tree) column holds only a block in the item's change colour: plain rows read better than a
+        # list that is one block of colour when every item differs (UI audit C4)
+        self.listv = ttk.Treeview(left, columns=("ok", "group", "train", "status"), show=("tree", "headings"),
                                   selectmode="browse", height=6)
+        self.listv.heading("#0", text="")
+        self._marks: dict = {}                       # change state -> its coloured block (made by retheme)
         table_look(self.listv)
         for col, text in (("ok", TICK), ("group", "Section / tab"), ("train", "Train"), ("status", "Status")):
             self.listv.heading(col, text=text)
@@ -273,7 +277,8 @@ class LayoutMixin(LiveBase):
         self.head = ttk.Label(right, text="", style="Head.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
-        right.bind("<Configure>", lambda e: self.head.configure(wraplength=max(e.width - 16, 200)), add="+")
+        right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))
+                                             if self.head.cget("text") else None), add="+")
 
         def level(_e=None):
             """The Show / Find row and the details' heading row kept the same height: the tables start level."""
@@ -348,6 +353,10 @@ class LayoutMixin(LiveBase):
         self._apply_zoom()
         for col, width in self.LIST_WIDTHS.items():
             self.listv.column(col, width=int(px(self, width) * self.zoom_factor()))
+        side = self._mark_side()
+        self.listv.column("#0", width=side + px(self, 12), minwidth=side + px(self, 8), stretch=False)
+        if self._marks and self._marks_side != side and getattr(self, "_palette", None):
+            self._make_marks(self._palette)
         if hasattr(self, "detail"):
             self._size_detail()
         if hasattr(self, "route_pane"):
@@ -425,14 +434,39 @@ class LayoutMixin(LiveBase):
         self.app.save_app_settings()
         self._show_selected()
 
+    def _mark_side(self) -> int:
+        """The size of a change block: a little under the list's line height."""
+        from tkinter import font
+        name = "LiveText" if "LiveText" in font.names(self) else "TkDefaultFont"
+        return max(8, int(font.nametofont(name, self).metrics("linespace") * 0.7))
+
+    def _make_marks(self, p: dict):
+        """A block in each change colour, for the list's first column (C4); its rows are given them again."""
+        side = self._mark_side()
+        hc = p.get("name") == "contrast"
+        for state, key in ((CHANGED, "d_changed"), (ADDED, "d_added"), (REMOVED, "d_removed"), (ISSUE, "d_issue")):
+            img = self._marks.get(state) or tk.PhotoImage(master=self)
+            img.blank()
+            img.configure(width=side, height=side)
+            img.put(p["fg"] if hc else p["border"], to=(0, 0, side, side))      # a thin edge, so pale colours show
+            img.put(p[key], to=(1, 1, side - 1, side - 1))
+            self._marks[state] = img
+        self._marks_side = side
+
+    def mark_for(self, state: str):
+        """The list's change block for an item's state ('' when it has none: the same, or not compared)."""
+        return self._marks.get(state, "")
+
     def retheme(self, p: dict):
         """Colours of the difference rows and the notes box for the current theme."""
         self.out_holder.configure(background=p["bg"])     # the plain frame that pops out into a window
+        self._palette = p
+        self._make_marks(p)                              # the list: a coloured block, not a coloured row (C4)
+        self.detail.tag_configure(CHANGED, background=p["d_changed"])
+        self.detail.tag_configure(ADDED, background=p["d_added"])
+        self.detail.tag_configure(REMOVED, background=p["d_removed"])
+        self.detail.tag_configure(ISSUE, background=p["d_issue"])
         for tv in (self.listv, self.detail):
-            tv.tag_configure(CHANGED, background=p["d_changed"])
-            tv.tag_configure(ADDED, background=p["d_added"])
-            tv.tag_configure(REMOVED, background=p["d_removed"])
-            tv.tag_configure(ISSUE, background=p["d_issue"])
             tv.tag_configure("muted", foreground=p["d_muted"])
             table_colours(tv, p)                         # after the difference colours, which show over them
         self.listv.tag_configure("fresh", font="AppBold")

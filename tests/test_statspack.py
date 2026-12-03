@@ -1187,7 +1187,7 @@ def test_the_window_makes_mileage_for_a_month(tmp_path, monkeypatch):
         wait_until(app, lambda: not tab.running, 60)
         assert tab.outputs and os.path.basename(tab.outputs[0]) == "DEC26 Mileage January 2027.xlsx", \
             (shown, tab.log.get("1.0", "end"))
-        assert [k for k, _m in shown] == ["showinfo"]
+        assert [k for k, _m in shown] == ["showwarning"]      # one box; its run has warnings, so a warning (C2)
     finally:
         app._on_close(ask=False)
 
