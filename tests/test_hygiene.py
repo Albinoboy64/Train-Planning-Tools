@@ -209,3 +209,13 @@ def test_the_backend_never_loads_the_window_code():
              "    importlib.import_module(m)\n"
              "sys.exit(1 if [m for m in sys.modules if m.split('.')[0] in ('tkinter', '_tkinter')] else 0)\n")
     assert subprocess.run([sys.executable, "-c", probe], cwd=ROOT, timeout=300).returncode == 0
+
+
+def test_only_modules_named_as_window_code_load_tkinter():
+    """Audit 2 (TEST-51): the test above counts any module importing tkinter as window code, so a backend module
+    that started importing it would only move sides. Every one must be named as the window code is in CLAUDE.md."""
+    import re
+    _mods, window = _layers()
+    named = re.compile(r"gui.*|tab_.*|popout|routepane|stock_.*|.*_?window|.*_?dialogs?|widgets|theme|icons|notify|"
+                       r"help_text|autocomplete|table_editor")
+    assert sorted(m for m in window if not named.fullmatch(m.rsplit(".", 1)[-1])) == []

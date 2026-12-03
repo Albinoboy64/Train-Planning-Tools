@@ -54,7 +54,8 @@
   modules that never import `tkinter`, `tkinterdnd2` or a window module, not even inside a function
   (`tests/test_hygiene.py::test_the_backend_never_loads_the_window_code`). Window modules are the `gui*.py`,
   `gui_tab.py` / `tab_*.py`, `popout.py`, `routepane.py`, `stock_*.py`, `*_window.py` / `window.py` files, the
-  dialogs, and the shared widgets (`widgets`, `theme`, `icons`, `notify`, `help_text`, `autocomplete`). When a window
+  dialogs, and the shared widgets (`widgets`, `theme`, `icons`, `notify`, `help_text`, `autocomplete`,
+  `table_editor`); `test_only_modules_named_as_window_code_load_tkinter` keeps it to these names. When a window
   needs a decision (for example the track map's follow and compare logic in `rstools/trackmap/follow.py`, or table
   rows in `rstools/table_rows.py`), put it in a backend module and call it from the window.
 - **One reader or rule per thing; do not add a second copy:**

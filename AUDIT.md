@@ -54,6 +54,34 @@ gets a security regression check in Phase 2.
 | IMP-37 | packaging | `build_windows.bat` needs `python` on PATH to be 3.14. On a PC where Python 3.14 is installed but only the `py` launcher is on PATH (this one), it stops with Windows' "Python was not found" Store message, then its own message. It could fall back to `py -3.14`. Size S | proposed |
 | LOW-146 | docs | `docs/superpowers/` holds a plan and a design note written for an AI tool ("For agentic workers: REQUIRED SUB-SKILL..."). Two module docstrings in `rstools/associations` point to the design note. It is the only `docs/` folder, and the project keeps user docs in `rstools/guide.py` and the README. Owner chose to remove it. The guide already explains associations ("Associations and RSIDs"), and the docstrings now point there | fixed (not yet released) |
 
+### Phase 1: rules from `CLAUDE.md`
+
+Checked against every line added since the first audit (10,777 lines). Older code was checked against the same rules
+then. Results:
+
+| Rule | Result |
+|---|---|
+| Backend never loads window code | holds; test gap closed (TEST-51) |
+| One reader per thing | one second time reader, in `associations/tracker.py` (LOW-147); fixed |
+| Formula safety | holds: every new cell write goes through `clean_cell` |
+| XML / zip / CSV guards | holds: associations reads XML through `attune_xml.records`, the tracker through `loader.load_any`, `map_fixes.csv` through `csvfile` |
+| Limits in `limits.py` | holds (the new `IMPORT_KEEP_MAX_BYTES` and `UPDATE_MAX_BYTES` are there) |
+| Atomic, no-overwrite outputs; unique temp files | holds: `imported._copy` writes a new `temp_path` file opened `xb` and replaces |
+| Local outputs, portable data | holds |
+| Untrusted readers isolated | holds: every new PDFium call in `trackmap` runs through `isolate.run` / `isolate.helper` |
+| CLI rules | holds: `associations` checks flags before reading and raises `AssociationsError`; every subcommand has smoke tests in both the workflow and the `.bat`, and is in the README |
+| Live View parity | holds: associations is in `live/adapters.py` |
+| Version agreement | holds (`tests/test_release.py`) |
+
+| ID | Area | Finding | Status |
+|---|---|---|---|
+| TEST-51 | tests | `test_the_backend_never_loads_the_window_code` counts any module that imports tkinter as window code, so a backend module that started importing it would just change sides and still pass. New test `test_only_modules_named_as_window_code_load_tkinter` requires every tkinter importer to be named as window code; `table_editor` added to the list in `CLAUDE.md` | fixed |
+| LOW-147 | associations | `tracker._mins` read the tracker's Time column with its own parser and no range check: `05.70` was read as 06:10 and `27.15` as 27:15, both silently. It now uses `clock.typed_secs`, and a live row whose Time is not a time is listed under Tracker issues. On the five real trackers (5,194 times) both readers agree on every time | fixed |
+| MED-35 | imported files | Dropping a folder copied up to 500 files directly in it into *Imported files*, of any kind and each up to 4 GB: a Downloads folder dropped by mistake would copy its videos and installers into the data folder. Now only the kinds of file the app reads are copied from a folder; a file chosen or dropped on its own is kept as before. Guide and README updated | fixed |
+| LOW-148 | associations | `tracker.write` opens the base tracker with cached values only (`load_any`) and rewrites the day tabs' rows. A base tracker with formulas, data validations or conditional formats would lose them or have them left on the old rows. None of the five real trackers has any, so nothing is lost today | open (no impact now) |
+| IMP-38 | imported files | *Imported files* has no overall size limit, no clean-up of copies of files not used for a long time, and no setting to turn it off. Copies of real planning files build up in the data folder (which may be beside the exe on a USB stick). Options: a total cap with the oldest copies removed first, and a *Settings > General* switch. Size M | for owner |
+| IMP-39 | track map | A row of the user's `map_fixes.csv` that does not read (bad points, unknown fix) is skipped silently. It could be listed in the error log or the track map's notes. Size S | proposed |
+
 ## Ideas (parked improvements)
 
 None yet.
