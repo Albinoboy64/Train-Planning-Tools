@@ -13,9 +13,8 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme
 from rstools.autocomplete import Suggest
-from rstools.widgets import folder_ready
 from rstools.widgets import FAILED, READY, STOPPED, Progress, box_of, TaskBox, Tooltip, day_buttons, debounce, \
-    Placeholder, duration, local_folder_box, log_box
+    Placeholder, duration, folder_ready, local_folder_box, log_box
 from rstools.branding import APP_NAME
 from rstools.notify import finished_box
 from rstools.naming import file_label, plural
@@ -30,9 +29,8 @@ from .model import OPERATOR_DEPOTS, OPERATORS, OTHER, operator_of
 from .seats import shown
 
 TITLE = f"{APP_NAME} - Stats Pack"
-# the name each task's output gets when the name box is left blank, before its files are chosen (UI-4: every task
-# showed the stats pack's)
-# the name each task's output gets, with [the parts the files fill in] (one style on every tab: B5)
+# the name each task's output gets when the name box is left blank, before its files are chosen, with [the parts
+# the files fill in] (UI-4: every task showed the stats pack's; B5: one style on every tab)
 NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable] Mileage [period]",
                  "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
                  "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
@@ -124,9 +122,10 @@ class StatsPackTab(ttk.Frame):
 
     # ------------------------------------------------------------------ UI
     def _build(self):
-        self.columnconfigure(0, weight=1, minsize=520)
-        self.bind("<Configure>", lambda _e: self._place_fleets(), add="+")      # (C17)
-        self.columnconfigure(1, weight=1, minsize=470)
+        # the two columns share the width evenly, whatever they hold: the fleet tick boxes are laid out to the
+        # card's width (C17), so the card's own width must not depend on them, or each would widen the other
+        self.columnconfigure(0, weight=1, minsize=520, uniform="half")
+        self.columnconfigure(1, weight=1, minsize=470, uniform="half")
         self.rowconfigure(2, weight=1)
         left, right = ttk.Frame(self), ttk.Frame(self)
         left.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
@@ -263,6 +262,7 @@ class StatsPackTab(ttk.Frame):
 
         # 4. selection
         sel = self.sel_frame = ttk.LabelFrame(right, text="4. Days, operators and fleets", padding=8)
+        sel.bind("<Configure>", lambda _e: self._place_fleets(), add="+")      # (C17)
         sel.grid(row=0, column=0, sticky="nsew")
         sel.columnconfigure(0, weight=1)
         ttk.Label(sel, text="Diagram days:").grid(row=0, column=0, sticky="w")
@@ -734,7 +734,7 @@ class StatsPackTab(ttk.Frame):
         if not boxes:
             return FLEET_COLS
         cell = max(c.winfo_reqwidth() for c in boxes) + 10
-        room = self.winfo_width() // 2 - 60      # half the tab (the card's own width would grow with them)
+        room = self.sel_frame.winfo_width() - theme.px(self, 40) - 18      # the card less its padding and indent
         return max(FLEET_COLS, min(16, room // max(cell, 1))) if room > 0 else FLEET_COLS
 
     def _place_fleets(self, force: bool = False):

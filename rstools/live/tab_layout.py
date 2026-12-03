@@ -274,7 +274,7 @@ class LayoutMixin(LiveBase):
 
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
-        self.head = ttk.Label(right, text=EMPTY_HINT, style="Head.TLabel", wraplength=640, justify="left")
+        self.head = ttk.Label(right, text=EMPTY_HINT, style="HeadHint.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
         right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))

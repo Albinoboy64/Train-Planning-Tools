@@ -21,6 +21,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from rstools.naming import plural
+
 from .pdfgrid import Run, cluster, find_furniture, line_text, lines_of, segments, text_of_box, text_runs
 
 HEADING_SIZE = 13.5                 # body text is 10 pt; headings are 14, 15 and 16 pt
@@ -66,7 +68,7 @@ def read_tpr(paths: Sequence[str], log=lambda m: None) -> TPRDoc:
         for t in doc.tables[before[0]:]:
             t.source = os.path.basename(path)
         tables, paras = len(doc.tables) - before[0], len(doc.paragraphs) - before[1]
-        log(f"  {tables} table(s), {paras} paragraph(s)")
+        log(f"  {plural(tables, 'table')}, {plural(paras, 'paragraph')}")
         if not tables and not paras:
             doc.warnings.append(f"Nothing could be read from '{os.path.basename(path)}' (a scanned PDF?).")
     return doc

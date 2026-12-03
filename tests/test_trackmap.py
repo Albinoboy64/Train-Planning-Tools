@@ -313,9 +313,11 @@ def test_dropped_files_go_where_they_belong(world, monkeypatch):
         win = TrackMapWindow(root)
         added = []
         monkeypatch.setattr(win, "_import", lambda pdfs: added.extend(pdfs))
-        win.take_files([str(world / "plan.xml"), str(world / "map.pdf"), str(world / "notes.docx")])
+        win.take_files([str(world / "plan.xml"), str(world / "map.pdf"), str(world / "notes.docx"),
+                        str(world / "plan.vpt")])
         assert win.xml_var.get() == str(world / "plan.xml") and added == [str(world / "map.pdf")]
-        assert shown and "notes.docx" in shown[0][1]
+        assert win.vpt_var.get() == str(world / "plan.vpt")          # a VPT dropped: its running lines are used
+        assert shown and "notes.docx" in shown[0][1] and "plan.vpt" not in shown[0][1]
         win._close()
     finally:
         root.destroy()

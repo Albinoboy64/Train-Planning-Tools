@@ -555,7 +555,7 @@ class LiveTab(ReviewMixin):
             w.state(["disabled"])
         self.listv.delete(*self.listv.get_children())
         self.detail.delete(*self.detail.get_children())
-        self.head.configure(text=EMPTY_HINT)
+        self.head.configure(text=EMPTY_HINT, style="HeadHint.TLabel")
         self._set_notes([])
         self.count_lbl.configure(text="")
         if hasattr(self, "route_pane"):

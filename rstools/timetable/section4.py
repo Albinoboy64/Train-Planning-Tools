@@ -178,7 +178,7 @@ def read_statement(paths: Sequence[str], log=lambda m: None) -> Statement:
             st.warnings.append(f"No Section 4 possessions were found in '{os.path.basename(path)}'. Use Network "
                                "Rail's Engineering Access Statement Section 4 (Standard Possession Opportunities) PDF.")
         else:
-            log(f"  {found} possession row(s)")
+            log(f"  {plural(found, 'possession row')}")
     return st
 
 

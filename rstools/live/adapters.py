@@ -12,6 +12,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, cast
 
 from .model import ADDED, CHANGED, ISSUE, REMOVED, SAME, LiveItem, LiveResult, LiveRow
 from rstools.errors import LiveError
+from rstools.naming import plural
 
 MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the order of that tab's own list
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
@@ -742,10 +743,11 @@ def _berth_result(old, new, title: str, columns: List[str], none: str) -> LiveRe
         rows += [(col, 0, LiveRow([head, text, text], SAME))
                  for col, head, text in unchanged.get((norm(sheet), norm(berth)), [])]
         counts = Counter(c.kind for c in cs)
-        status = ", ".join(f"{counts[k]} {k.lower()}" for k in (B_CHANGED, B_ADDED, B_REMOVED) if counts[k])
+        status = f"{plural(len(cs), 'cell')}: " + ", ".join(f"{counts[k]} {k.lower()}" for k in (B_CHANGED, B_ADDED,
+                                                                                              B_REMOVED) if counts[k])
         place = cs[0].section                                   # the location, on a sheet that has several
         items.append(LiveItem(f"{sheet}|{berth}", f"{sheet} - {place}" if place else sheet, berth, state,
-                              f"{status} cell(s)", [r for _o, _k, r in sorted(rows, key=lambda t: (t[0], t[1]))],
+                              status, [r for _o, _k, r in sorted(rows, key=lambda t: (t[0], t[1]))],
                               [f"{c.column}: {c.kind.lower()} ({c.old or '-'} -> {c.new or '-'})" for c in cs],
                               len(items)))
     return LiveResult(title, columns, items, [] if items else [none])

@@ -344,7 +344,7 @@ class StockToolsMixin(BerthingMixin):
                         "'(via  Redhill.)' and '(via Redhill)') are not reported.")
         bf = ttk.Frame(cf)
         bf.grid(row=cat_rows + 2, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        ttk.Button(bf, text="Reset to defaults", command=self._reset_cats).grid(row=0, column=0)
+        ttk.Button(bf, text="Back to built-in", command=self._reset_cats).grid(row=0, column=0)
         ttk.Button(bf, text="Highlight only (no previous values)", command=self._highlight_only).grid(
             row=0, column=1, padx=6)
 

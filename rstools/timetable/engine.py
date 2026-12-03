@@ -60,7 +60,8 @@ def read_all(reader: Callable, paths: Sequence[str], step: Optional[Callable[[in
 
 def _reading(p, start: float, end: float):
     """A step callback moving the progress bar from `start` to `end` as files are read."""
-    return lambda done, total: p(start + (end - start) * done / max(total, 1), f"Read {done} of {total} file(s)...")
+    return lambda done, total: p(start + (end - start) * done / max(total, 1),
+                                 f"Read {done} of {plural(total, 'file')}...")
 
 
 def read_jobs(jobs: Sequence[tuple], step: Optional[Callable[[int, int], None]] = None) -> list:
@@ -203,7 +204,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         path = _out(out_dir, clip(name or default_name("prints", first, second)), fmt)
         _save(build_workbook(cmp), path)
         changed = sum(1 for pr in cmp.pairs if pr[3])
-        lines = [f"{len(cmp.pairs)} train(s) paired: {changed} changed, {len(cmp.pairs) - changed} unchanged",
+        lines = [f"{plural(len(cmp.pairs), 'train')} paired: {changed} changed, {len(cmp.pairs) - changed} unchanged",
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
                           (len(cmp.changes), lambda n: "individual change" + "s" * (n != 1))], "no differences")]
         return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))
@@ -212,7 +213,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         path = _out(out_dir, clip(name or default_name("lists", first, second)), fmt)
         _save(lists_workbook(cmp), path)
         changed = len({i for i, *_ in cmp.changes})
-        lines = [f"{len(cmp.pairs)} train(s) paired by {', '.join(cmp.key_headers)}"
+        lines = [f"{plural(len(cmp.pairs), 'train')} paired by {', '.join(cmp.key_headers)}"
                  + (f" ({cmp.retimed} retimed, paired by {', '.join(cmp.loose_headers)})" if cmp.retimed else "")
                  + f": {changed} changed",
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
@@ -268,19 +269,19 @@ def _cmp_timetables(gtr_path, nr_path, p, lg):
 def _cmp_prints(first, second, p, lg, passenger_only=False):
     from .prints import compare_prints, read_print
     p(0.05, "Reading the train prints...")
-    lg(f"Reading {len(first)} original and {len(second)} updated print file(s)")
+    lg(f"Reading {len(first)} original and {plural(len(second), 'updated print file')}")
     results = read_all(read_print, list(first) + list(second), _reading(p, 0.05, 0.6))
     orig = [t for r in results[:len(first)] for t in r]
     upd = [t for r in results[len(first):] for t in r]
     warnings = []
     for path, trains in zip(list(first) + list(second), results):
-        lg(f"{os.path.basename(path)}: {len(trains)} train(s)")
+        lg(f"{os.path.basename(path)}: {plural(len(trains), 'train')}")
         if not trains:
             warnings.append(f"{os.path.basename(path)}: no trains were recognised (no heading lines with a "
                             "headcode and a UID or the word 'Train'). Check it is a train print.")
         lost = [(t.ident or t.headcode, line) for t in trains for line in getattr(t, "skipped", [])]
         if lost:
-            warnings.append(f"{os.path.basename(path)}: {len(lost)} location line(s) could not be read (a time "
+            warnings.append(f"{os.path.basename(path)}: {plural(len(lost), 'location line')} could not be read (a time "
                             "printed on to the station name), so those calls are not compared - check them by eye "
                             "(e.g. " + "; ".join(f"{tid}: '{line}'" for tid, line in lost[:3]) + ").")
     if not orig or not upd:
@@ -348,7 +349,7 @@ def _cmp_docs(mode, first, second, p, lg):
                 st.info += r.info
                 st.files.append(path)
                 st.warnings += r.warnings
-                lg(f"{os.path.basename(path)}: {len(r.possessions)} possession row(s)")
+                lg(f"{os.path.basename(path)}: {plural(len(r.possessions), 'possession row')}")
             sides.append(st)
         else:
             doc = TPRDoc()
@@ -403,7 +404,7 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
     from .trainlist import describe, read_train_list
     prints = mode == "print_tt"
     p(0.05, "Reading the files...")
-    lg(f"Reading {len(base_paths)} base file(s) and {os.path.basename(tt_path)}")
+    lg(f"Reading {plural(len(base_paths), 'base file')} and {os.path.basename(tt_path)}")
     reader = read_attune_print if prints else read_train_list
     results = read_jobs([(reader, b) for b in base_paths] + [(read_timetable, tt_path)])
     other = results[-1]

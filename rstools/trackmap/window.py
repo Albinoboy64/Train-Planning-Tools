@@ -19,7 +19,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, cast
 
 from rstools.branding import APP_NAME
-from rstools.widgets import debounce
+from rstools.widgets import Placeholder, debounce
 from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
@@ -269,7 +269,10 @@ class TrackMapWindow(tk.Toplevel):
         top.pack(fill="x")
         ttk.Label(top, text="Attune XML:").grid(row=0, column=0, sticky="w")
         self.xml_var = tk.StringVar()
-        ttk.Entry(top, textvariable=self.xml_var, width=62).grid(row=0, column=1, columnspan=3, sticky="we", padx=4)
+        xml_box = ttk.Entry(top, textvariable=self.xml_var, width=62)
+        xml_box.grid(row=0, column=1, columnspan=3, sticky="we", padx=4)
+        if getattr(self.app, "_dnd", ""):               # the same hint as the tabs' boxes, where drops work
+            Placeholder(xml_box, "Drop a file here", fill=False)
         ttk.Button(top, text="Browse...", command=self._browse_xml).grid(row=0, column=4, sticky="w")
         ttk.Label(top, text="Day:").grid(row=0, column=5, sticky="e", padx=(12, 2))
         import datetime
@@ -289,6 +292,8 @@ class TrackMapWindow(tk.Toplevel):
         self.vpt_var = tk.StringVar()
         vpt_box = ttk.Entry(top, textvariable=self.vpt_var, width=62)
         vpt_box.grid(row=1, column=1, columnspan=3, sticky="we", padx=4, pady=(4, 0))
+        if getattr(self.app, "_dnd", ""):
+            Placeholder(vpt_box, "Drop a file here", fill=False)
         from rstools.widgets import Tooltip as _VptTip
         _VptTip(vpt_box, VPT_HINT)                       # what it is for (the line beside it says what it did)
         ttk.Button(top, text="Browse...", command=self._choose_vpt).grid(row=1, column=4, sticky="w", pady=(4, 0))
@@ -482,8 +487,8 @@ class TrackMapWindow(tk.Toplevel):
         from .lengths import stored
         from .pdfmap import stored_maps
         maps, tpr = len(stored_maps()), len(stored())
-        self.lib.configure(text=plural(maps, "track map") + (f", TPR lengths for {plural(tpr, 'station')}"
-                                                             if tpr else ", no TPR lengths"))
+        lengths = f"TPR lengths for {plural(tpr, 'station')}" if tpr else "no TPR lengths"
+        self.lib.configure(text=f"{plural(maps, 'track map') if maps else 'No track maps'}, {lengths}")
         notes = []
         if self._outdated:
             notes.append("Read by an older version, so some track may be missing - drop these PDFs again: "
@@ -651,17 +656,21 @@ class TrackMapWindow(tk.Toplevel):
         return event.action
 
     def take_files(self, paths: Sequence[str]):
-        """Files given to the window: an Attune XML is shown, PDFs are added; anything else is refused."""
+        """Files given to the window: an Attune XML is shown, a VPT gives the running lines (as if chosen), PDFs
+        are added; anything else is refused."""
         xmls = [p for p in paths if p.lower().endswith(".xml")]
+        vpts = [p for p in paths if p.lower().endswith(".vpt")]
         pdfs = [p for p in paths if p.lower().endswith(".pdf")]
-        other = [os.path.basename(p) for p in paths if p not in xmls and p not in pdfs]
+        other = [os.path.basename(p) for p in paths if p not in xmls and p not in vpts and p not in pdfs]
         if xmls:
             self.xml_var.set(xmls[-1])
+        if vpts:
+            self.vpt_var.set(vpts[-1])
         if pdfs:
             self._import(pdfs)
         if other:
-            messagebox.showinfo(TITLE, "Only track diagram or Timetable Planning Rules PDFs and the Attune XML can be "
-                                       "used here, not: " + ", ".join(other), parent=self)
+            messagebox.showinfo(TITLE, "Only track diagram or Timetable Planning Rules PDFs, the Attune XML and its "
+                                       "VPT can be used here, not: " + ", ".join(other), parent=self)
 
     def _add_pdfs(self):
         paths = filedialog.askopenfilenames(parent=self, title="Choose track diagram or Timetable Planning Rules PDFs",

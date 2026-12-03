@@ -415,7 +415,7 @@ def test_live_berthing_cells_side_by_side(tmp_path, monkeypatch):
     res = compute("berthing", {"a": [old], "b": [new]})
     assert [(i.group, i.label) for i in res.items] == [("Brighton - Plat 1", "Plat 1")]   # Hove Yard: no change
     item = res.items[0]
-    assert item.state == "changed" and item.status == "1 changed, 1 added, 1 removed cell(s)"
+    assert item.state == "changed" and item.status == "3 cells: 1 changed, 1 added, 1 removed"
     assert [(r.cells, r.state) for r in item.rows] == [
         (["FRI FINISH", "4 387 0000", "4 387 0000"], "same"),
         (["SAT START", "4 387 0510", "4 387 0520"], "changed"),

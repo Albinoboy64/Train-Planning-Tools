@@ -79,7 +79,7 @@ class ReviewMixin(MapMixin):
                 self.listv.see(target)
             elif start == 0 and not rows:
                 self.detail.delete(*self.detail.get_children())
-                self.head.configure(text="Nothing to show" if self.items else EMPTY_HINT)
+                self.head.configure(text="Nothing to show" if self.items else EMPTY_HINT, style="HeadHint.TLabel")
                 self._set_notes([])
         if not last:
             self.after(1, lambda: self._insert_rows(rows, end, gen, want))
@@ -218,7 +218,7 @@ class ReviewMixin(MapMixin):
         if it is None:
             return
         width = self.right.winfo_width()            # wrapped at the pane's width (UI-8)
-        self.head.configure(text=f"{it.label} ({it.group}): {it.status}",
+        self.head.configure(text=f"{it.label} ({it.group}): {it.status}", style="Head.TLabel",
                             **({"wraplength": width - 16} if width > 216 else {}))
         self._rows, self._details_iid = {}, ""
         only = self.changed_only.get()

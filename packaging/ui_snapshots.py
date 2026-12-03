@@ -20,6 +20,7 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 MODES = ("light", "dark", "contrast")
 DPIS = (96, 144)
+SETTLE_S = 0.4                     # how long each window is given to finish drawing before its picture is taken
 
 
 def grab(root):
@@ -27,8 +28,14 @@ def grab(root):
     import ctypes
     from ctypes import wintypes as W
     from PIL import Image
+    import time
     u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
-    root.update()
+    # let the window settle first: one update could leave a label or a box's hint still to be drawn, and the picture
+    # showed it missing although the window draws it a moment later
+    end = time.monotonic() + SETTLE_S
+    while time.monotonic() < end:
+        root.update()
+        time.sleep(0.02)
     hwnd = int(root.tk.call("wm", "frame", root), 16)      # (a frame made a window, as Live View's, included)
     rect = W.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(rect))

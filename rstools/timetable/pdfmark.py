@@ -10,6 +10,8 @@ import os
 from collections import defaultdict
 from typing import Callable, Dict, List, Tuple
 
+from rstools.naming import plural
+
 from .doccompare import ADDED, CHANGED, REMOVED, DocComparison
 
 COLOURS = {CHANGED: "FFEB3B", ADDED: "8BE08B", REMOVED: "FF8A8A"}
@@ -102,11 +104,11 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
             except Exception as exc:
                 log(f"WARNING: could not highlight {os.path.basename(src)} ({exc}).")
                 continue
-            log(f"Saved: {dest} ({n} highlight(s))")
+            log(f"Saved: {dest} ({plural(n, 'highlight')})")
             out.append(dest)
     if lost:
-        log(f"{lost} change(s) could not be placed in a PDF (rule sets saved without the PDFs, or text the reader "
-            "could not locate): they are in the Excel report only.")
+        log(f"{plural(lost, 'change')} could not be placed in a PDF (rule sets saved without the PDFs, or text the "
+            "reader could not locate): they are in the Excel report only.")
     if not out and not lost:
         log("No PDFs to highlight: nothing changed.")
     return out

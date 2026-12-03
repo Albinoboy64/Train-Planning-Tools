@@ -84,7 +84,6 @@ TIPS = {
     "Create change report as": "Also write a change report listing every change by type, location and train.",
     "Days to check:": "Untick days to check and output only the trains running on the ticked days. Days the "
                       "chosen CWNs do not cover are greyed out.",
-    "Reset to defaults": "Switch every change type back on.",
     "Highlight only (no previous values)": "Mark changes without showing the previous values struck through.",
     # ---------------------------------------------------------------- berthing charts
     "Create a berthing chart from an Attune XML": "Where each unit berths every night at the outberth platforms and "

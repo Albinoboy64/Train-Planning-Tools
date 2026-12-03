@@ -121,7 +121,10 @@ class StationBookMixin(SavedMixin):
         box = tk.Listbox(frame, height=3, selectmode="extended", activestyle="none", exportselection=False,
                          relief="flat", borderwidth=1, highlightthickness=1, background=p["field"],
                          foreground=p["fg"], selectbackground=p["select"],
-                         selectforeground=p.get("select_fg", p["fg"]), highlightbackground=p["bg"])
+                         selectforeground=p.get("select_fg", p["fg"]), highlightbackground=p["border"],
+                         highlightcolor=p["accent"])
+        # (_edged: the theme keeps its edge when the colours change)
+        box._edged = True      # type: ignore[attr-defined]
         box.grid(row=0, column=0, sticky="ew")
         sb = ttk.Scrollbar(frame, orient="vertical", command=box.yview)
         sb.grid(row=0, column=1, sticky="ns")

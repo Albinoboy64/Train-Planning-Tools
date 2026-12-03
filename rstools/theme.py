@@ -709,6 +709,7 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     style.configure("BarHot.TLabel", background=p["hover"] if name == "dark" else p["select"],
                     foreground=p["select_fg"] if hc else p["fg"], padding=(8, 3))
     style.configure("Head.TLabel", font="AppHead")
+    style.configure("HeadHint.TLabel", font="AppHead", foreground=p["muted"])   # a heading that only says what to do
     style.configure("Title.TLabel", font="AppTitle")
     style.configure("Link.TLabel", foreground=p.get("link", p["accent"]), font="AppLink")
     style.configure("Small.TLabel", foreground=p["muted"], font="AppSmall")
@@ -1327,9 +1328,11 @@ def _recolour(widget, p: dict):
         widget.configure(background=p["bg"])
         _dark_title_bar(widget, p.get("name") != "light")
     elif isinstance(widget, tk.Listbox):            # e.g. the Settings page list
+        edged = getattr(widget, "_edged", False)     # a list in a form (an edge like a box's) or a page list
         widget.configure(background=p.get("field", p["panel"]), foreground=p["fg"], selectbackground=p["select"],
-                         selectforeground=p.get("select_fg", p["fg"]), highlightbackground=p["bg"],
-                         disabledforeground=p["disabled"])
+                         selectforeground=p.get("select_fg", p["fg"]),
+                         highlightbackground=p["border"] if edged else p["bg"],
+                         highlightcolor=p["accent"] if edged else p["bg"], disabledforeground=p["disabled"])
     elif getattr(widget, "_placeholder", None) is not None:    # a grey hint inside a box (widgets.Placeholder)
         widget._placeholder._update()
     elif isinstance(widget, tk.Menu):

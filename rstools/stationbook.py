@@ -757,7 +757,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         progress(0.45 + 0.4 * n / len(day_groups), f"{station.strip()}: {dt} departures...")
         rows, no_diag = sheet_rows(builder, days)
         missing_days |= no_diag
-        log(f"{dt}: {len(rows)} row(s)")
+        log(f"{dt}: {plural(len(rows), 'row')}")
         total += len(rows)
         sheets.append((f"{label} {dt}", rows))
     vpts = [os.path.basename(p) for p in merge_xml

@@ -1274,7 +1274,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Battersea Pier Jn and Battersea Park leaves by the Central side\'s lines. '
              'The Attune XML gives no running lines, so its trains take the shortest way a'
              ' train can run between their timing points - unless there is a VPT of the same timetable (a GTR '
-             'VPT). It is optional: the VPT box under the Attune XML takes it (Browse..., or type its path), and '
+             'VPT). It is optional: the VPT box under the Attune XML takes it (Browse..., type its path, or drop '
+             'it on the window), and '
              "a VPT kept in the same folder as the XML is used by itself (the one with the XML's name, else the "
              'only one there, else the newest) unless you chose one by hand; clear the box to stop using it. '
              "Each XML train then takes the same VPT train's timing points (its passing points, platforms and "

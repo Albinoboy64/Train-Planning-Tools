@@ -287,3 +287,35 @@ def test_live_view_empty_panes_say_what_to_do(app):
     live.head.configure(text="Brighton (1A01): changed")
     live._clear()
     assert live.head.cget("text") == EMPTY_HINT
+
+
+def test_counts_in_messages_read_as_words(capsys, tmp_path):
+    """Messages count in words ('1 train', '2 trains'), not '(s)'; the command line says which option is refused."""
+    import TrainPlanningTools as cli
+    import pytest
+    with pytest.raises(SystemExit):
+        cli.main(["stationbook", "--xml", str(tmp_path / "x.xml"), "--station", "Brighton; Lewes", "--name", "n"])
+    err = capsys.readouterr().err
+    assert "--name applies to one station only" in err
+    with pytest.raises(SystemExit):
+        cli.main(["stationbook", "--xml", str(tmp_path / "x.xml"), "--station", "Brighton; Lewes", "--name", "n",
+                  "--platforms", "1"])
+    assert "--name and --platforms apply to one station only" in capsys.readouterr().err
+
+
+def test_live_view_hint_is_muted_and_a_train_heading_is_not(app):
+    """The empty panes' hint is in the muted colour; a train's heading is the normal heading."""
+    live = app.live_tab
+    assert live.head.cget("style") == "HeadHint.TLabel"
+    from tkinter import ttk
+    style = ttk.Style(app)
+    assert style.lookup("HeadHint.TLabel", "foreground") == app.palette["muted"]
+
+
+def test_station_lists_have_an_edge_in_every_theme(app):
+    """The station book's lists have the boxes' edge (not the page colour), kept when the theme changes."""
+    app._set_mode("station")
+    for mode in ("dark", "light"):
+        app.apply_theme(mode)
+        app.update_idletasks()
+        assert app.book_list_box.cget("highlightbackground").lower() == app.palette["border"].lower()

@@ -46,6 +46,8 @@ import argparse
 import os
 import sys
 
+from rstools.naming import plural
+
 # A windowed (no console) build has no stdout/stderr - avoid crashes on print(). A command shows them in the
 # console it was started from instead (main, rstools.console).
 _NO_STDOUT, _NO_STDERR = sys.stdout is None, sys.stderr is None
@@ -164,8 +166,8 @@ def cli(argv):
         bad = []
 
         def done(n, total, orig, upd, res, err):
-            print(f"[{n}/{total}] {os.path.basename(upd)}: " + (f"{res['changes']} change(s) -> {res['cwn']}" if res
-                                                               else f"ERROR {err}"))
+            print(f"[{n}/{total}] {os.path.basename(upd)}: "
+                  + (f"{plural(res['changes'], 'change')} -> {res['cwn']}" if res else f"ERROR {err}"))
             if not res:
                 bad.append(upd)
         try:
@@ -227,8 +229,9 @@ def stationbook_cli(argv):
     if len(entries) > 1:
         extra = [f for f, v in (("--name", a.name), ("--label", a.label), ("--platforms", a.platforms)) if v]
         if extra:
-            ap.error(f"{', '.join(extra)} apply to one station: with several, give platforms in the list "
-                     "('London Bridge [10-15]') and each book is named after its station")
+            verb = "applies" if len(extra) == 1 else "apply"
+            ap.error(f"{' and '.join(extra)} {verb} to one station only. With several stations, give the platforms "
+                     "in the list ('London Bridge [10-15]'); each book is named after its station.")
         try:
             results = make_books(a.xml, entries, a.out, a.operator, a.timetable, a.services, sheets, log=print,
                                  merge_xml=a.merge, book_operator=a.book_operator, other_operators=others)
@@ -291,7 +294,8 @@ def reorder_cli(argv):
     except (ReorderError, LoadError) as exc:          # a damaged or non-CWN file: its reader's own message
         _fail(exc)
     if res["trains"]:
-        print(f"{res['trains']} train(s) on {res['tabs']} tab(s) had their day variants put in order.")
+        print(f"{plural(res['trains'], 'train')} on {plural(res['tabs'], 'tab')} had their day variants put in "
+              "order.")
 
 
 def _reorder_flags(a):
@@ -420,7 +424,7 @@ def statspack_cli(argv):
         from cwn_compare import __version__ as version
         if a.old_pack or a.new_pack:
             out, n = compare_packs(a.old_pack, a.new_pack, a.out, a.name, cmp, a.format)
-            print(n, "difference(s):", out)
+            print(f"{plural(n, 'difference')}: {out}")
             return
         o = PackOptions(days=days, operators={x.strip().upper() for x in a.operators.split(",") if x.strip()},
                         fleets={x.strip() for x in a.fleets.split(",") if x.strip()} or None,
@@ -711,8 +715,8 @@ def _section4_cli(a):
                                       vpt=a.vpt or "", others=a.other_vpt)
     for w in st.warnings + res.warnings:
         print("WARNING:", w)
-    print(f"{res.trains} train(s) in a possession window; {len(res.clashes)} clash(es), {len(res.exempt)} lifted "
-          f"by the remarks, {len(res.skipped)} train(s) not checked"
+    print(f"{plural(res.trains, 'train')} in a possession window; {plural(len(res.clashes), 'clash')}, "
+          f"{len(res.exempt)} lifted by the remarks, {plural(len(res.skipped), 'train')} not checked"
           + (f"; {res.by_line} settled by the VPT's running lines" if res.by_line else ""))
     print("Saved:", path)
 
@@ -932,7 +936,7 @@ def selftest_cli(argv):
     if not pages:
         print("ERROR: the fast PDF reader (PDFium) could not read", path or "(no file given)")
         sys.exit(1)
-    print(f"PDFium OK: {len(pages)} page(s)")
+    print(f"PDFium OK: {plural(len(pages), 'page')}")
     from rstools import rules
     builtin = rules._builtin_data()
     if builtin is None:
