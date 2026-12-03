@@ -207,6 +207,15 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.90** - A modern Windows 11 look (part 5 of 5): checked at every scaling and text size
+* **Fixed: Settings > File limits hid its Save button**: the limits were taller than the window, which cut off *Save* and *Back to defaults* unless the window was made bigger. They now scroll, and Save stays in view.
+* **Every window follows the theme**: Settings, the user guide, the update window, Live View's own window and the track map now get the dark title bar in Dark and High contrast. The track map's Trains list and the edges round the map follow the theme too.
+* **High contrast**: the hint in an empty box (*Drop a file here*, *Downloads*) is silver italics, so it is not taken for typed text. A button that is not available has a green edge as well as green text, as Windows draws it. The bar beside the chosen Settings page shows on the cyan selection, and Live View's colour key has white edges.
+* **Larger scaling and text sizes**: icons keep a gap to their text at 150% and 200%, and boxes and buttons have more room round Large and Extra large text. The track map's Trains list and its empty-map hint follow the text size, and its operator key is no longer cut off.
+* **Quieter help text**: Stats Pack's two grey lines and the second line of Live View's colour key are now tooltips. The associations and Track map names notes are shorter (the details are in the user guide). The run log starts empty, and the status bar is blank while nothing is running. The line under Stock Tools' days is reworded.
+* **Tidier spacing**: no empty line under the track map's toolbar or above Stats Pack's fleets. The Rules page lines up with the other Settings pages and writes 5,848. Labels keep a gap to their boxes, and Timing Tools' *Swap the two files* sits where Stock Tools' Swap does. Live View's day buttons are greyed with the day ticks until you press Compare.
+* **User guide**: a new *Appearance* section (theme, text size, display scaling). The README's *Known issues* now covers screen readers, high contrast and high-DPI. Every field, shortcut and output is as it was.
+
 **3.42.89** - A modern Windows 11 look: Settings page list and a quieter track map toolbar
 * **Settings**: the pages are listed as Windows 11's settings list them, with taller rows; the chosen page is shaded with an accent bar at its left.
 * **Track map window**: *Coverage report*, *Regenerate maps...* and *Trim maps* are now in one *Maps* menu button beside *Add PDFs...*; an entry is greyed while its work runs, as its button was. What the VPT box and *Follow a train* are for is now shown as a tooltip on the box instead of a line beside it; the line still says what the VPT did and which train is being followed. The user guide names the new places.
@@ -245,9 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Associations and RSIDs check - fix**: the output no longer opens in LibreOffice with its frozen header far below the data. Each tab kept the base tracker's own view (the row it was scrolled to and the cell selected, which could be past the rows written now). Every tab now opens at its top with the header row frozen, and only the first tab is selected.
 * **Fewer false alarms**: when the two trains of an association swap roles (as at Redhill in Dec 26), each train's start time is compared with its own old time instead of the other train's, so they are no longer reported as retimed. The two trains of one association sharing an RSID with blank portions are no longer also reported as a duplicate RSID (the blank portions are still listed).
 * **Safer output**: every cell written from the VPT or XML has the characters an Excel file cannot hold taken out.
-
-**3.42.80** - Associations: one Removed tab
-* **Associations and RSIDs check**: the removed associations of all three days are now kept on one *Removed* tab instead of *SX removed*, *SO removed* and *Sun removed*. Each row remembers its day tab (in a hidden column), so it returns to the right tab if it comes back. A base made by 3.42.78 or 3.42.79 is read as before and its three tabs are combined.
 
 ## Command line (optional)
 

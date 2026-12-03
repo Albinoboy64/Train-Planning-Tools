@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.80** - Associations: one Removed tab
+* **Associations and RSIDs check**: the removed associations of all three days are now kept on one *Removed* tab instead of *SX removed*, *SO removed* and *Sun removed*. Each row remembers its day tab (in a hidden column), so it returns to the right tab if it comes back. A base made by 3.42.78 or 3.42.79 is read as before and its three tabs are combined.
+
 **3.42.79** - Associations: removed associations go straight to the removed tabs
 * **Associations and RSIDs check**: an association no longer in the timetable is no longer greyed on its day tab for a timetable first. It is listed on Changes (Delete in TPS, 'Moved to the SX removed tab') and moved straight to the end of its day's removed tab, where it stays until it comes back into a timetable (then listed as Back and returned to its day tab).
 
