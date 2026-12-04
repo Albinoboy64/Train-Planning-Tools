@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.105** - Day variants put in order keep their drop-down lists; checked for regressions
+* **Put each train's day variants in order**: data validations (drop-down lists) and conditional formats on a train's rows now move with that train when its variants change order, not only those below the trains (3.42.104). Before, they stayed on the old row numbers, so they could end up on another train. A range over every train stays one range.
+* **Command line**: `reorder --merge` now ends with how many variants were merged, as the window's message does.
+* **Saved settings**: a saved Station Book, berthing or other task no longer keeps days ticked for a comparison.
+* **Steadier tests (for developers)**: what a window test lets go of is now cleared away on the main thread before the next test starts. Before, it could be cleared on a helper thread during a later test, which failed one CI run with "main thread is not in main loop".
+* **Checked**: the 3.42.104 fixes were reviewed again, and every command was run with the old and new code on the test files. The outputs are the same, apart from the drop-down lists and conditional formats above.
+
 **3.42.104** - Saved settings, merged day variants and the Station Book box
 * **Saved settings > Load and run**: a Station Book or berthing preset saved while days were still unticked from an earlier comparison now runs; before, it loaded and then quietly did nothing.
 * **Put each train's day variants in order, with merging**: when merging removes rows, data validations (drop-down lists) and conditional formats below the trains now move up with their rows, as merged cells and links already did.

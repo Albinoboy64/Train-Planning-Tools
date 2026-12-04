@@ -169,3 +169,45 @@ def test_a_touchpad_zooms_the_track_map(tk_root, monkeypatch):
         assert zooms == [1.15, round(1 / 1.15, 3)]                       # (no movement: no zoom)
     finally:
         win._close()
+
+
+def test_help_measures_the_drawing_speed_and_puts_everything_back(app, monkeypatch):
+    """Help > Measure drawing speed... (for PCs where Python is not allowed): it asks first, times changing to each
+    tool and redrawing each page, shows the table in a window with Copy, and leaves the tool shown, the icons and
+    the callbacks as they were."""
+    from cwn_compare import gui_dialogs, gui_timing
+    monkeypatch.setattr(gui_timing, "ROUNDS", 1)
+    real = gui_timing.measure
+    monkeypatch.setattr(gui_timing, "measure", lambda a, rounds=1, step=None: real(a, rounds=1, step=step))
+    asked = []
+    monkeypatch.setattr(gui_dialogs.messagebox, "askokcancel", lambda *a, **k: asked.append(a) or False)
+    app.show_page(2)
+    app.update()
+    app._measure_drawing()
+    assert asked and app.notebook.index("current") == 2          # Cancel: nothing measured
+    icons = {str(w): str(w.cget("image")) for w in gui_timing._widgets(app)
+             if "image" in w.keys() and str(w.cget("image"))}
+    shown = []
+    monkeypatch.setattr(gui_dialogs.messagebox, "askokcancel", lambda *a, **k: True)
+    monkeypatch.setattr(type(app), "_show_timing", lambda self, text: shown.append(text))
+    app._measure_drawing()
+    text = shown[0]
+    for item in app.rail_items:
+        assert f"\n{item.cget('text')}" in text
+    assert "== as is" in text and "== no icons" in text and "Train Planning Tools" in text
+    assert app.notebook.index("current") == 2 and str(app.cget("cursor")) == ""
+    assert {str(w): str(w.cget("image")) for w in gui_timing._widgets(app)
+            if "image" in w.keys() and str(w.cget("image"))} == icons
+    monkeypatch.undo()
+    before = _callbacks(app)
+    for _ in range(2):
+        win = app._show_timing(text)
+        app.update()
+        bar = win.grid_slaves(row=2)[0]
+        copy, close = sorted(bar.winfo_children(), key=lambda b: b.grid_info()["column"])
+        copy.invoke()
+        assert app.clipboard_get() == text
+        close.invoke()
+        app.update()
+        assert not win.winfo_exists()
+    assert not _callbacks(app) - before

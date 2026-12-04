@@ -1036,6 +1036,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'file). Clear log empties it. The log only ever holds error details, never the contents of your '
              'XML, workbook or PDF files: a line long enough to be file contents is cut short when it is '
              'written.'),
+            ('• Help > Measure drawing speed...: times how long this PC takes to change tool and to draw each '
+             'page, for a support request about the window feeling slow. The app changes tools by itself for '
+             'about half a minute; leave the mouse and keyboard alone until the results show, then Copy them '
+             'into your message. Nothing is saved or sent.'),
             ("• File size limits: to stop a damaged or hostile file filling the PC's memory, the app refuses "
              'files far larger than any real one: an Attune XML over 4 GB, a VPT over 1 GB, a Network Rail CIF'
              ' over 2 GB, a PDF over 500 MB or 20,000 pages, an Office file over 1 GB, or one that unpacks to '

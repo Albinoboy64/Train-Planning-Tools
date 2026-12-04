@@ -203,6 +203,7 @@ class AppBase(tk.Tk):
         _fill_saved_menu: Callable[..., Any]
         _licences: Callable[..., Any]
         _open_error_log: Callable[..., Any]
+        _measure_drawing: Callable[..., Any]
         _pick_section: Callable[..., Any]
         _shortcuts: Callable[..., Any]
         _update_name_hint: Callable[..., Any]

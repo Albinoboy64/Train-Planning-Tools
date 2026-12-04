@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.115** - Measure drawing speed from the Help menu
+* **Help > Measure drawing speed...**: times how long your PC takes to change tool and to draw each page, by kind of control, with and without icons. The app changes tools by itself for about half a minute, then shows the results with a Copy button to paste into a support request. It needs nothing installed (no Python or PowerShell), and nothing is saved or sent.
+* **For developers**: `packaging/draw_timing.py` now runs the same measurement (`cwn_compare/gui_timing.py`).
+
 **3.42.114** - Quicker drawing and quicker clicks after using the keyboard
 * **Pages draw faster**: tick boxes and radio buttons are drawn as solid pictures (Windows' slow blending of see-through edges is no longer needed for the hundred or more on the pages), and boxes, buttons, cards and progress bars are filled with a few large pieces instead of hundreds of small ones. Redrawing Stock Tools takes about 45% less time in our measurements; the look is unchanged.
 * **No more pause between keyboard and mouse**: the first click after pressing Tab, and the first Tab after a click, restyled every control in the window to show or hide the focus outline (about a tenth of a second here, longer on Windows). Now only the control reached with Tab is restyled, so both happen at once.
@@ -247,13 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Live View**: *Confirm (Space)* is greyed out until a train is picked, and again when the list is cleared.
 * **Track map view**: *Follow* is greyed out until a train is picked or a headcode typed.
 * **Checked**: start-up, page changes, task changes, theme and text-size changes, Settings and the user guide were timed, and every tool was profiled on the test files. Opening another page and changing task take under 40 ms, and the Attune XML reader already runs close to the speed of Python's own XML parser, so nothing else was worth changing.
-
-**3.42.105** - Day variants put in order keep their drop-down lists; checked for regressions
-* **Put each train's day variants in order**: data validations (drop-down lists) and conditional formats on a train's rows now move with that train when its variants change order, not only those below the trains (3.42.104). Before, they stayed on the old row numbers, so they could end up on another train. A range over every train stays one range.
-* **Command line**: `reorder --merge` now ends with how many variants were merged, as the window's message does.
-* **Saved settings**: a saved Station Book, berthing or other task no longer keeps days ticked for a comparison.
-* **Steadier tests (for developers)**: what a window test lets go of is now cleared away on the main thread before the next test starts. Before, it could be cleared on a helper thread during a later test, which failed one CI run with "main thread is not in main loop".
-* **Checked**: the 3.42.104 fixes were reviewed again, and every command was run with the old and new code on the test files. The outputs are the same, apart from the drop-down lists and conditional formats above.
 
 ## Command line (optional)
 

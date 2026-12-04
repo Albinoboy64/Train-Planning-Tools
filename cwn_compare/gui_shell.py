@@ -354,6 +354,7 @@ class ShellMixin(AppBase):
         help_menu.add_command(label="Check for updates...", command=self.check_for_updates)
         help_menu.add_separator()
         help_menu.add_command(label="Error log...", command=self._open_error_log)
+        help_menu.add_command(label="Measure drawing speed...", command=self._measure_drawing)
         help_menu.add_command(label="Third-party software and licences", command=self._licences)
         help_menu.add_command(label=f"About {APP_NAME}", command=self._about)
         bar.add("Help", help_menu)

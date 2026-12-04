@@ -263,6 +263,60 @@ class DialogsMixin(ShellMixin):
         place_over(win, self)
         self._error_log_win = win
 
+    def _measure_drawing(self):
+        """Help > Measure drawing speed...: times changing tool and drawing each page on this PC (gui_timing) and
+        shows the table, to copy into a support request."""
+        from . import gui_timing
+        if self.running or any(t.running for t in self.built_tabs()):
+            messagebox.showinfo(APP_NAME, "A task is running. Measure the drawing speed once it has finished.",
+                                parent=self)
+            return
+        if not messagebox.askokcancel(
+                APP_NAME, "The app will change tools by itself for about half a minute to time how long this PC "
+                "takes to draw each page.\n\nLeave the mouse and keyboard alone until the results show.",
+                parent=self):
+            return
+        self.configure(cursor="watch")
+        try:
+            text = gui_timing.measure(self)
+        except Exception:
+            errorlog.write("Measuring the drawing speed:\n" + traceback.format_exc())
+            messagebox.showerror(APP_NAME, "The drawing speed could not be measured. The details are in "
+                                 "Help > Error log...", parent=self)
+            return
+        finally:
+            self.configure(cursor="")
+        self._show_timing(text)
+
+    def _show_timing(self, text: str):
+        win = tk.Toplevel(self, background=self.palette["bg"])
+        win.title(f"{APP_NAME} - Drawing speed")
+        win.transient(self)
+        lines = text.splitlines()
+        box = tk.Text(win, wrap="none", width=min(140, max(60, max(map(len, lines)) + 2)), height=len(lines) + 1,
+                      relief="flat", padx=10, pady=8, font="TkFixedFont",
+                      background=self.palette["field"], foreground=self.palette["fg"])
+        hsb = ttk.Scrollbar(win, orient="horizontal", command=box.xview)
+        box.configure(xscrollcommand=hsb.set)
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+        box.grid(row=0, column=0, sticky="nsew")
+        hsb.grid(row=1, column=0, sticky="ew")
+
+        def copy():
+            self.clipboard_clear()
+            self.clipboard_append(text)
+
+        bar = ttk.Frame(win)
+        bar.grid(row=2, column=0, pady=6)
+        ttk.Button(bar, text="Copy", command=copy).grid(row=0, column=0, padx=6)
+        ttk.Button(bar, text="Close", command=win.destroy).grid(row=0, column=1, padx=6)
+        win.columnconfigure(0, weight=1)
+        win.rowconfigure(0, weight=1)
+        win.bind("<Escape>", lambda _e: win.destroy())
+        place_over(win, self)
+        return win
+
     def _licences(self):
         """The open-source software the app is built with, and its licences (shipped with the app)."""
         try:
