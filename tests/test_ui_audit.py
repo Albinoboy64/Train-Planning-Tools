@@ -556,17 +556,18 @@ def test_the_change_table_is_one_control_that_works_as_the_tick_boxes_did(app):
     app.out_type.set("full")
     app.update()
     assert "show_old" not in grid.off_columns
-    grid.focus_force()
+    # the keys, through the grid's own handlers: a key press needs the window in front, which the parallel run's
+    # windows are not (a test marked focus would wait for the screen to itself)
+    assert all(grid.bind(k) for k in ("<KeyPress-space>", "<Up>", "<Down>", "<Left>", "<Right>"))
     grid.cursor = (days, 1)
-    grid.event_generate("<KeyPress-space>")
+    grid._space()
     app.update()
     assert v["DAYS"]["cwn"].get() is False
-    for key in ("Down", "Right"):
-        grid.event_generate(f"<{key}>")
+    grid._move(1, 0)
+    grid._move(0, 1)
     assert grid.cursor == (days + 1, 2) and grid.keyboard
-    grid.event_generate("<Up>")
     grid.cursor = (0, 1)
-    grid.event_generate("<Up>")
+    grid._move(-1, 0)
     assert grid.cursor == (-1, 1)                            # the headings: Space ticks the column
     tall = grid.winfo_reqheight()
     app.step_text_size(1)
