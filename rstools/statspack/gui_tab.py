@@ -13,8 +13,8 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme
 from rstools.autocomplete import Suggest
-from rstools.widgets import FAILED, READY, STOPPED, Progress, box_of, TaskBox, Tooltip, day_buttons, debounce, \
-    Placeholder, duration, folder_ready, local_folder_box, log_box
+from rstools.widgets import FAILED, READY, STOPPED, Pill, Pills, Progress, box_of, TaskBox, Tooltip, day_pills, \
+    debounce, Placeholder, duration, folder_ready, local_folder_box, log_box
 from rstools.branding import APP_NAME
 from rstools.notify import failed_box, finished_box
 from rstools.naming import file_label, plural
@@ -63,7 +63,7 @@ UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workin
 OPTIONAL = {("units", "xml_a")}         # boxes that may be left blank
 OP_LABEL = {op: f"{op} ({', '.join(deps)})" for op, deps in OPERATOR_DEPOTS.items()}
 OP_LABEL[OTHER] = "Other depots"
-FLEET_COLS = 6
+FLEET_TIP = "The fleets in the TRENT print chosen; those not in it are greyed out."
 
 
 def _mtime(path: str):
@@ -253,39 +253,30 @@ class StatsPackTab(ttk.Frame):
         fmtf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
         self.fmt_var = tk.StringVar(value="xlsx")
-        for i, (key, text) in enumerate((("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))):
-            ttk.Radiobutton(fmtf, text=text, variable=self.fmt_var, value=key,
-                            command=self._fmt_changed).grid(row=0, column=i + 1, padx=(0, 10))
+        Pills(fmtf, [Pill(text, self.fmt_var, key, command=self._fmt_changed)
+                     for key, text in (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))]).grid(row=0, column=1)
         self.fmt_hint = theme.collapse_empty(ttk.Label(of, text="", style="Small.TLabel", wraplength=480,
                                                        justify="left"))
         self.fmt_hint.grid(row=9, column=0, columnspan=3, sticky="w")
 
         # 4. selection
         sel = self.sel_frame = ttk.LabelFrame(right, text="4. Days, operators and fleets", padding=8)
-        sel.bind("<Configure>", lambda _e: self._place_fleets(), add="+")      # (C17)
         sel.grid(row=0, column=0, sticky="nsew")
         sel.columnconfigure(0, weight=1)
         ttk.Label(sel, text="Diagram days:").grid(row=0, column=0, sticky="w")
-        dayf = theme.Frame(sel)
-        dayf.grid(row=1, column=0, sticky="w")
-        self.day_vars = []
-        self.day_widgets: List[ttk.Widget] = []
-        for i, _code in enumerate(DAYS):
-            v = tk.BooleanVar(value=True)
-            cb = ttk.Checkbutton(dayf, text=DAY_NAMES[i][:3], variable=v, command=self._days_changed)
-            cb.grid(row=0, column=i, padx=(0, 8))
-            self.day_vars.append(v)
-            self.day_widgets.append(cb)
-        self.day_widgets += day_buttons(sel, self._set_days, row=2, column=0, sticky="w", pady=(4, 0))
+        self.day_vars = [tk.BooleanVar(value=True) for _code in DAYS]
+        days = day_pills(sel, self.day_vars, [DAY_NAMES[i][:3] for i in range(len(DAYS))], self._set_days,
+                         command=self._days_changed, picks_below=True)
+        days.grid(row=1, column=0, rowspan=2, sticky="w")
+        self.day_widgets: List[Pill] = days.days + days.picks
         self.day_note = theme.collapse_empty(ttk.Label(sel, text="", style="Warn.TLabel", wraplength=440,
                                                        justify="left"))
         self.day_note.grid(row=3, column=0, sticky="w", pady=(2, 0))
 
         ttk.Label(sel, text="Operators and fleets:").grid(row=4, column=0, sticky="w", pady=(8, 0))
         self.op_vars = {op: tk.BooleanVar(value=True) for op in OPERATORS}
-        self.fleet_frame = theme.Frame(sel)
-        self.fleet_frame.grid(row=5, column=0, sticky="w")
-        Tooltip(self.fleet_frame, "The fleets in the TRENT print chosen; those not in it are greyed out.")
+        self.fleet_frame = Pills(sel, wrap=True)        # an operator's chip, then its fleets' chips under it
+        self.fleet_frame.grid(row=5, column=0, sticky="ew")
         fb = theme.Frame(sel)
         fb.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Button(fb, text="All fleets", command=lambda: self._set_fleets(True)).grid(row=0, column=0)
@@ -660,9 +651,9 @@ class StatsPackTab(ttk.Frame):
 
     def _set_state(self, widget, enabled: bool):
         for child in widget.winfo_children():
-            if isinstance(child, (ttk.Checkbutton, ttk.Button, ttk.Radiobutton)):
-                if enabled and getattr(child, "_keep_disabled", False):
-                    continue
+            if isinstance(child, Pills):
+                child.set_enabled(enabled)
+            elif isinstance(child, (ttk.Checkbutton, ttk.Button, ttk.Radiobutton)):
                 child.state(["!disabled"] if enabled else ["disabled"])
             self._set_state(child, enabled)
 
@@ -726,29 +717,6 @@ class StatsPackTab(ttk.Frame):
                                     initialdir=output_folder(self.out_dir.get()))
         if p:
             self.out_dir.set(os.path.normpath(p))
-
-    def _fleet_cols(self) -> int:
-        """How many fleets fit side by side in the card's width (at least FLEET_COLS): a wide window no longer
-        wraps them after six (C17)."""
-        boxes = [c for _cb, bs in getattr(self, "_fleet_rows", []) for c in bs]
-        if not boxes:
-            return FLEET_COLS
-        cell = max(c.winfo_reqwidth() for c in boxes) + 10
-        room = self.sel_frame.winfo_width() - theme.px(self, 40) - 18      # the card less its padding and indent
-        return max(FLEET_COLS, min(16, room // max(cell, 1))) if room > 0 else FLEET_COLS
-
-    def _place_fleets(self, force: bool = False):
-        cols = self._fleet_cols()
-        if not force and cols == getattr(self, "_fleet_cols_now", None):
-            return
-        self._fleet_cols_now = cols
-        row = 0
-        for cb, boxes in getattr(self, "_fleet_rows", []):
-            cb.grid(row=row, column=0, columnspan=cols, sticky="w", pady=(4 if row else 0, 0))
-            row += 1
-            for i, c in enumerate(boxes):
-                c.grid(row=row + i // cols, column=i % cols, sticky="w", padx=(18 if i % cols == 0 else 0, 10))
-            row += (len(boxes) + cols - 1) // cols or 1
 
     def edit_fleet(self):
         self.app.open_settings("Fleet data")
@@ -889,32 +857,24 @@ class StatsPackTab(ttk.Frame):
         if key == getattr(self, "_fleet_key", None):
             return                                  # the same tick boxes: nothing is rebuilt (or flickers)
         self._fleet_key = key
-        for w in self.fleet_frame.winfo_children():
-            w.destroy()
         self.fleet_info = {}
         new_vars = {}
-        self._fleet_rows: list = []                 # (operator tick box, its fleets' tick boxes), placed by width
+        chips = []
         for op in OPERATORS:
             fleets = sorted(groups[op], key=lambda f: (f.upper() == "MAINT", f))
             if op == OTHER and not fleets:
                 continue
-            cb = ttk.Checkbutton(self.fleet_frame, text=OP_LABEL[op], variable=self.op_vars[op],
-                                 command=partial(self._set_operator, op), style="Bold.TCheckbutton")
-            boxes = []
-            for f in fleets:
+            chips.append(Pill(OP_LABEL[op], self.op_vars[op], command=partial(self._set_operator, op), bold=True,
+                              line=True, indent=0))
+            for j, f in enumerate(fleets):
                 present = found is None or f in in_print
                 default = f.upper() != "MAINT" and present
                 v = self.fleet_vars.get(f) or tk.BooleanVar()
                 v.set(previous.get(f, self._saved_fleets.get(f, default)) and present)
-                c = ttk.Checkbutton(self.fleet_frame, text=f, variable=v)
-                boxes.append(c)
-                if not present:
-                    c.state(["disabled"])
-                    setattr(c, "_keep_disabled", True)
+                chips.append(Pill(f, v, line=not j, indent=18, group="fleet", keep_off=not present, tip=FLEET_TIP))
                 new_vars[f] = v
                 self.fleet_info[f] = (op, present)
-            self._fleet_rows.append((cb, boxes))
-        self._place_fleets(force=True)
+        self.fleet_frame.set_items(chips)
         self.fleet_vars = new_vars
         if found is None:
             self.fleet_note.configure(text="")                  # (the fleets list's tooltip says it)
@@ -924,9 +884,6 @@ class StatsPackTab(ttk.Frame):
                                       if absent else "")
         if self.mode.get() == "packs":
             self._set_state(self.sel_frame, False)
-        self._add_drop_target(self.fleet_frame)
-        from rstools.help_text import attach
-        attach(self.fleet_frame)                     # the fleet tickboxes are rebuilt for each print
 
     def _update_day_note(self):
         ticked = [d for d, v in enumerate(self.day_vars) if v.get()]

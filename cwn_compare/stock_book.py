@@ -12,7 +12,7 @@ from rstools import theme
 from rstools.autocomplete import Suggest
 from rstools.branding import APP_NAME
 from rstools.naming import plural
-from rstools.widgets import Placeholder, Tooltip, folder_ready
+from rstools.widgets import Pill, Pills, Placeholder, Tooltip, folder_ready
 
 from . import stock_jobs
 from .options import Options
@@ -95,11 +95,9 @@ class StationBookMixin(SavedMixin):
         rows = range(9)
         df = theme.Frame(sb)
         df.grid(row=len(rows), column=0, columnspan=3, sticky="w", pady=(4, 0))
-        ttk.Label(df, text="Sheets:").grid(row=0, column=0, padx=(0, 6))
-        self.book_day_vars = {}
-        for i, dt in enumerate(("SX", "SO", "Su")):
-            v = self.book_day_vars[dt] = tk.BooleanVar(value=True)
-            ttk.Checkbutton(df, text=dt, variable=v).grid(row=0, column=i + 1, padx=(0, 8))
+        self.book_day_vars = {dt: tk.BooleanVar(value=True) for dt in ("SX", "SO", "Su")}
+        Pills(df, [Pill("Sheets:")] + [Pill(dt, v, group="day") for dt, v in self.book_day_vars.items()]).grid(
+            row=0, column=0)
         self.book_note = theme.collapse_empty(ttk.Label(sb, text="", style="Small.TLabel", wraplength=440,
                                                         justify="left"))
         self.book_note.grid(row=len(rows) + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))

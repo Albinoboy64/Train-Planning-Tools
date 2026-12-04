@@ -10,9 +10,8 @@ from typing import Any, Dict
 from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme, icons
-from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, box_of, Progress, TaskBox, Tooltip, debounce,
-                             folder_ready,
-                             duration, local_folder_box, log_box)
+from rstools.widgets import (FAILED, READY, STOPPED, Pill, Pills, Placeholder, box_of, Progress, TaskBox, Tooltip,
+                             debounce, folder_ready, duration, local_folder_box, log_box)
 from rstools.branding import APP_NAME, settings_dir
 from rstools.notify import failed_box, finished_box
 from rstools.naming import file_label, output_stem, plural
@@ -215,9 +214,8 @@ class TimetableTab(ttk.Frame):
         fmtf.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
         self.fmt_var = tk.StringVar(value="xlsx")
-        for i, (key, text) in enumerate((("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))):
-            ttk.Radiobutton(fmtf, text=text, variable=self.fmt_var, value=key).grid(row=0, column=i + 1,
-                                                                                  padx=(0, 10))
+        Pills(fmtf, [Pill(text, self.fmt_var, key)
+                     for key, text in (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))]).grid(row=0, column=1)
 
         rf = ttk.LabelFrame(right, text="3. Run", padding=8)
         rf.grid(row=0, column=0, sticky="nsew")

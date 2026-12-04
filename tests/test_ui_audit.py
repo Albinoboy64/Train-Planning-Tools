@@ -299,12 +299,140 @@ def test_a_missing_output_folder_is_offered_to_be_made(tk_root, tmp_path, monkey
 
 
 def test_stats_pack_fleets_spread_across_a_wide_window(app):
-    """C17: the fleet tick boxes use the window's width (six across at least, more when it is wide)."""
-    tab = app.stats_tab
-    tab._fleet_cols_now = None
-    assert tab._fleet_cols() >= 6
-    tab._place_fleets(force=True)
-    assert tab._fleet_cols_now == tab._fleet_cols()
+    """C17: the fleet chips use the card's width: as many across as fit, more lines when it is narrow, each
+    operator's chip on a line of its own with its fleets under it."""
+    import tkinter as tk
+    from rstools.widgets import Pill, Pills
+    assert isinstance(app.stats_tab.fleet_frame, Pills)
+    top = tk.Toplevel(app)
+    try:
+        v = [tk.BooleanVar(top, True) for _i in range(13)]
+        chips = Pills(top, [Pill("SNGX (BI, SU, SL)", v[0], bold=True, line=True, indent=0)]
+                      + [Pill(f"377/{i}", var, line=i == 1, indent=18, group="fleet")
+                         for i, var in enumerate(v[1:], 1)], wrap=True)
+        lines = {}
+        for width in (1200, 300):
+            chips.place(x=0, y=0, width=width)
+            top.geometry(f"{width + 20}x400")
+            top.update()
+            assert chips.winfo_width() == width
+            lines[width] = len({it.box[1] for it in chips.items})
+            assert all(it.box[2] <= width for it in chips.items)            # nothing past the edge
+            assert chips.winfo_reqheight() == max(it.box[3] for it in chips.items)
+        assert lines[1200] == 2 and lines[300] > 2
+        fleets = chips.items[1:]
+        assert len({it.box[2] - it.box[0] for it in fleets}) == 1           # the fleets' chips are one width
+        assert min(it.box[0] for it in fleets) > chips.items[0].box[0]     # under their operator, indented
+    finally:
+        top.destroy()
+
+
+def test_days_formats_and_fleets_are_pills_drawn_as_one_control(app):
+    """The day tick boxes and their All / Weekdays / Weekend / None buttons, the Excel / PDF / Word choices and
+    the fleet tick boxes are pills drawn on one control each (widgets.Pills), on the same settings: a click ticks
+    a day, chooses a format or runs a pick; greyed pills do nothing; Tab, the arrow keys and Space work them;
+    each pill has its help; a fleet not in the print stays greyed; changing the fleets leaves no traces behind."""
+    import tkinter as tk
+    from tkinter import ttk
+    from rstools import theme
+    from rstools.widgets import Pill, Pills
+    stock, stats = app, app.stats_tab
+    row = stock.day_pills
+    assert isinstance(row, Pills) and len(row.days) == 7 and len(row.picks) == 4
+    for tab in (stock, stats, app.tt_tab, app.live_tab):
+        stack = list(tab.winfo_children()) if tab is not stock else [stock.out_frame]
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            if isinstance(w, (ttk.Checkbutton, ttk.Radiobutton)):
+                assert str(w.cget("text")) not in ("Mon", "Tue", "Excel", "PDF", "Word", "SX"), str(w)
+            if isinstance(w, ttk.Button):
+                assert str(w.cget("text")) not in ("Weekdays", "Weekend"), str(w)
+
+    app.show_page(0)
+    app.update()
+
+    def click(pills, i):
+        x0, y0, x1, y1 = pills.items[i].box
+        pills.event_generate("<Motion>", x=(x0 + x1) // 2, y=(y0 + y1) // 2)
+        pills.event_generate("<Button-1>", x=(x0 + x1) // 2, y=(y0 + y1) // 2)
+        app.update()
+
+    # greyed until the CWNs name the days: a click changes nothing
+    assert all(p.instate(["disabled"]) for p in row.days + row.picks)
+    i_mon = row.items.index(row.days[0])
+    click(row, i_mon)
+    assert stock.day_vars[0].get()
+    stock._show_days({0, 1, 2, 3, 4}, "The CWNs cover MTWThFO.")
+    app.update()
+    assert not row.days[0].instate(["disabled"]) and row.days[5].instate(["disabled"])
+    click(row, i_mon)
+    assert stock.day_vars[0].get() is False
+    click(row, row.items.index(row.picks[0]))                        # All: every day the CWNs cover
+    assert [v.get() for v in stock.day_vars] == [True] * 5 + [False] * 2
+    click(row, row.items.index(row.picks[3]))                        # None
+    assert not any(v.get() for v in stock.day_vars)
+    days_w = {p.box[2] - p.box[0] for p in row.days}
+    assert len(days_w) == 1                                          # the days are one width
+    assert row.picks[0].box[1] > row.days[0].box[1] and row.picks[0].box[0] == row.days[0].box[0]
+    title = row.items[0]
+    assert title.kind == "label" and row._tip_text(0)                # 'Days to check:' keeps its help
+
+    # Excel / PDF / Word: one is chosen
+    stats_fmt = next(w for f in stats.out_frame.winfo_children() for w in f.winfo_children()
+                     if isinstance(w, Pills))
+    assert [p.label for p in stats_fmt.items] == ["Excel", "PDF", "Word"]
+    app.show_page(1)
+    app.update()
+    click(stats_fmt, 1)
+    assert stats.fmt_var.get() == "pdf" and stats.fmt_hint.cget("text")      # its command ran
+    click(stats_fmt, 0)
+    assert stats.fmt_var.get() == "xlsx" and not stats.fmt_hint.cget("text")
+
+    # the keyboard: arrows move between the pills it can use, Space works the outlined one
+    stats_fmt.cursor = 0
+    stats_fmt._move(1)
+    assert stats_fmt.cursor == 1 and stats_fmt.keyboard
+    stats_fmt._space()
+    assert stats.fmt_var.get() == "pdf"
+    stats_fmt._move(5)
+    assert stats_fmt.cursor == 2
+    assert all(stats_fmt.bind(k) for k in ("<KeyPress-space>", "<Left>", "<Right>", "<<TraverseIn>>"))
+    stats.fmt_var.set("xlsx")
+
+    # fleets: a chip each; one not in the print stays greyed when the card is enabled again
+    top = tk.Toplevel(app)
+    try:
+        on, off = tk.BooleanVar(top, True), tk.BooleanVar(top, False)
+        chips = Pills(top, [Pill("377/1", on), Pill("387/9", off, keep_off=True)])
+        chips.pack()
+        top.update()
+        traces = len(on.trace_info())
+        assert traces == 1
+        chips.set_enabled(False)
+        assert all(it.disabled for it in chips.items)
+        chips.set_enabled(True)
+        assert not chips.items[0].disabled and chips.items[1].disabled
+        chips.press(1)
+        assert off.get() is False
+        chips.press(0)
+        assert on.get() is False
+        chips.set_items([Pill("377/1", on)])
+        assert len(on.trace_info()) == 1 and not off.trace_info()     # the old pills' traces went with them
+    finally:
+        top.destroy()
+    assert not on.trace_info()
+
+    # it follows the theme and the text size
+    tall = row.winfo_reqheight()
+    app.step_text_size(1)
+    app.update()
+    assert row.winfo_reqheight() > tall
+    app.step_text_size(-1)
+    app.palette = theme.apply(app, "dark")
+    theme.recolour(app, app.palette)
+    app.update()
+    assert str(row.cget("background")) == app.palette["bg"]
 
 
 def test_live_view_empty_panes_say_what_to_do(app):

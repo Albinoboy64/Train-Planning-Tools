@@ -14,9 +14,8 @@ from rstools import theme, widgets
 from rstools.branding import APP_NAME
 from rstools.notify import failed_box, finished_box
 from rstools.naming import plural
-from rstools.widgets import (FAILED, READY, STOPPED, CheckGrid, Placeholder, Progress, TaskBox, Tooltip, box_of,
-                             day_buttons, folder_ready,
-                             debounce, local_folder_box, log_box)
+from rstools.widgets import (FAILED, READY, STOPPED, CheckGrid, Pill, Pills, Placeholder, Progress, TaskBox, Tooltip,
+                             box_of, day_pills, debounce, folder_ready, local_folder_box, log_box)
 
 from .compare import CATEGORIES
 from .days import DAY_LABELS
@@ -189,9 +188,8 @@ class StockToolsMixin(BerthingMixin):
         rep.grid(row=3, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(rep, text="Create change report as", variable=self.report_var).grid(row=0, column=0)
         self.report_fmt = tk.StringVar(value="xlsx")
-        for i, (key, label) in enumerate(REPORT_FORMATS.items(), start=1):
-            ttk.Radiobutton(rep, text=label, variable=self.report_fmt, value=key).grid(row=0, column=i,
-                                                                                     padx=(6 if i == 1 else 4, 0))
+        Pills(rep, [Pill(label, self.report_fmt, key) for key, label in REPORT_FORMATS.items()]).grid(
+            row=0, column=1, padx=(6, 0))
         self.links_var = tk.BooleanVar(value=False)
         links_cb = ttk.Checkbutton(of, text="Keep links between tabs (makes the CWN much slower to open)",
                                    variable=self.links_var)
@@ -210,19 +208,11 @@ class StockToolsMixin(BerthingMixin):
         self.name_box = ttk.Entry(of, textvariable=self.out_name)
         self.name_box.grid(row=6, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(self.name_box)      # the name the output gets if the box is left blank
-        dayf = theme.Frame(of)
-        dayf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Label(dayf, text="Days to check:").grid(row=0, column=0, padx=(0, 6))
         self.day_vars = [tk.BooleanVar(value=True) for _d in DAY_LABELS]
-        self.day_cbs = []
-        for i, lab in enumerate(DAY_LABELS):
-            cb = ttk.Checkbutton(dayf, text=lab, variable=self.day_vars[i], state="disabled")
-            cb.grid(row=0, column=i + 1, padx=(0, 4))
-            self.day_cbs.append(cb)
-        self.day_btns = day_buttons(dayf, self._pick_days, row=1, column=1, columnspan=len(DAY_LABELS) + 1,
-                                    sticky="w", pady=(2, 0))
-        for b in self.day_btns:
-            b.state(["disabled"])
+        self.day_pills = day_pills(of, self.day_vars, DAY_LABELS, self._pick_days, title="Days to check:",
+                                   picks_below=True, disabled=True)     # greyed until the CWNs name the days
+        self.day_pills.grid(row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.day_cbs, self.day_btns = self.day_pills.days, self.day_pills.picks
         self.day_note = theme.collapse_empty(ttk.Label(of, text="", style="Small.TLabel", wraplength=440,
                                                        justify="left"))
         self.day_note.grid(row=9, column=0, columnspan=3, sticky="w")
@@ -273,7 +263,7 @@ class StockToolsMixin(BerthingMixin):
             var.trace_add("write", lambda *_a: self._merge_options())
         self._merge_options()
         self._build_station_book(of)
-        self._compare_only = [type_lbl, tf, self.colour_lbl, self.colour, tabs_cb, rep, links_cb, dayf,
+        self._compare_only = [type_lbl, tf, self.colour_lbl, self.colour, tabs_cb, rep, links_cb, self.day_pills,
                               self.day_note]
         self.cwn_days: Dict[str, tuple] = {}            # path -> (mtime, days, assumed)
         self._pending_days = None                        # days to tick once known (a saved comparison)

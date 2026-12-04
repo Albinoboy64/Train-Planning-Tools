@@ -773,20 +773,6 @@ DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend",
              ("None", lambda d: False))
 
 
-def day_buttons(parent, pick: Callable[[Callable[[int], bool]], None], **grid) -> List[ttk.Button]:
-    """The All / Weekdays / Weekend / None buttons next to day tick boxes, in a frame gridded with `grid`;
-    each calls `pick(test)` with a test of a day number (0 = Monday)."""
-    from rstools import theme
-    f = theme.Frame(parent)
-    f.grid(**grid)
-    out = []
-    for i, (text, test) in enumerate(DAY_PICKS):
-        b = ttk.Button(f, text=text, width=len(text) + 2, command=partial(pick, test))
-        b.grid(row=0, column=i, padx=(0, 4))
-        out.append(b)
-    return out
-
-
 READY = "Ready - press F5 to run"
 STOPPED = "Stopped - nothing was saved"
 FAILED = "Failed - see the message"
@@ -1274,3 +1260,389 @@ class CheckGrid(tk.Canvas):
         else:
             self.off_columns.add(column)
         self._draw()
+
+
+class Pill:
+    """One pill of a Pills row. Its state() works as a ttk widget's (["disabled"] / ["!disabled"]), so code that
+    greyed a tick box or button greys a pill the same way.
+
+    kind: "toggle" (ticked or not: a BooleanVar), "choice" (one of several: var.get() == value), "action" (a
+    button: runs command) or "label" (text, as a label before the pills)."""
+
+    def __init__(self, label: str, var: Optional[tk.Variable] = None, value: Optional[str] = None,
+                 command: Optional[Callable[[], object]] = None, tip: str = "", bold: bool = False,
+                 line: bool = False, indent: Optional[int] = None, gap: int = 0, group: str = "",
+                 keep_off: bool = False):
+        self.label, self.var, self.value, self.command, self.tip = label, var, value, command, tip
+        self.bold, self.line, self.indent, self.gap, self.group = bold, line, indent, gap, group
+        self.keep_off = keep_off             # greyed for good (a fleet not in the print): enabling leaves it
+        self.disabled = keep_off
+        self.kind = ("label" if var is None and command is None else "action" if var is None
+                     else "choice" if value is not None else "toggle")
+        self.owner: Optional["Pills"] = None
+        self.box = (0, 0, 0, 0)
+
+    @property
+    def on(self) -> bool:
+        if self.kind == "toggle":
+            return bool(self.var.get()) if self.var is not None else False
+        if self.kind == "choice":
+            return self.var is not None and str(self.var.get()) == self.value
+        return False
+
+    def state(self, spec=None):
+        if spec is None:
+            return ("disabled",) if self.disabled else ()
+        for s in spec:
+            if s == "disabled":
+                self.disabled = True
+            elif s == "!disabled":
+                self.disabled = self.keep_off
+        if self.owner is not None:
+            self.owner._redraw_soon()
+        return ()
+
+    def instate(self, spec) -> bool:
+        return all(("disabled" in self.state()) != s.startswith("!") for s in spec if s.lstrip("!") == "disabled")
+
+
+class Pills(tk.Canvas):
+    """A row (or rows) of pills drawn as one control: day pills, a choice of Excel / PDF / Word, fleet chips,
+    with the quick-pick buttons and a label beside them. On Windows each control costs about 0.35 ms every time
+    its page is shown, whatever it draws; a row of seven day tick boxes and four buttons was eleven.
+
+    * a click on a pill ticks or clears it (a toggle), chooses it (a choice) or runs it (an action);
+    * the pill under the mouse is lit and has its help tip (the item's tip, or help_text's for its label);
+    * Tab comes to it and goes on; the arrow keys move between pills and Space works the one outlined.
+
+    The variables are the ones the tick boxes and radio buttons had, so settings are saved and loaded as before.
+    `wrap`: pills that do not fit the width go on to the next line (the fleets); a line starts again at the
+    item's indent (None: under the first pill after the labels)."""
+
+    days: List[Pill] = []                            # (day_pills) the day pills and the quick picks
+    picks: List[Pill] = []
+
+    def __init__(self, master, items=(), wrap: bool = False):
+        from rstools import theme
+        p = theme.CURRENT or theme.PALETTES["light"]
+        super().__init__(master, background=p["bg"], highlightthickness=0, borderwidth=0, takefocus=1,
+                         width=1, height=1)
+        self.wrap = wrap
+        self.items: List[Pill] = []
+        self.hover: Optional[int] = None
+        self.cursor: Optional[int] = None
+        self.keyboard = False
+        self._pending = ""
+        self._traces: List[Tuple[tk.Variable, str]] = []
+        self._width_laid = -1
+        self._tip = Tooltip(self, "")
+        self._tip.place = self._tip_place
+        self._tip_item: Optional[int] = None
+        theme.on_restyle(self, lambda _p: self._layout())
+        for seq, fn in (("<Configure>", self._configured), ("<Motion>", self._motion), ("<Leave>", self._left),
+                        ("<Button-1>", self._click), ("<FocusIn>", self._draw), ("<FocusOut>", self._focus_out),
+                        ("<<TraverseIn>>", self._by_keyboard), ("<KeyPress-space>", self._space),
+                        ("<Up>", lambda e: self._move(-1)), ("<Down>", lambda e: self._move(1)),
+                        ("<Left>", lambda e: self._move(-1)), ("<Right>", lambda e: self._move(1)),
+                        ("<Destroy>", self._gone)):
+            self.bind(seq, fn, add="+")
+        self.set_items(items)
+
+    # ------------------------------------------------------------ items
+    def set_items(self, items):
+        """Show these pills (the fleets change with each TRENT print): the old ones' traces go with them."""
+        self._untrace()
+        self.items = list(items)
+        seen = set()
+        for it in self.items:
+            it.owner = self
+            if it.var is not None and str(it.var) not in seen:
+                seen.add(str(it.var))
+                self._traces.append((it.var, it.var.trace_add("write", lambda *_a: self._redraw_soon())))
+        self.hover = None
+        self.cursor = None
+        self._layout()
+
+    def _untrace(self):
+        for var, name in self._traces:
+            try:
+                var.trace_remove("write", name)
+            except tk.TclError:
+                pass
+        self._traces = []
+
+    def _gone(self, event):
+        if event.widget is self:
+            self._untrace()
+
+    def _usable(self, i: int) -> bool:
+        it = self.items[i]
+        return it.kind != "label" and not it.disabled
+
+    def set_enabled(self, enabled: bool):
+        """Grey or bring back every pill, as a frame's tick boxes were set one by one (those greyed for good stay
+        greyed)."""
+        for it in self.items:
+            it.state(["!disabled"] if enabled else ["disabled"])
+
+    # ------------------------------------------------------------ measures
+    def _fonts(self):
+        import tkinter.font as tkfont
+        body = tkfont.nametofont("TkDefaultFont", self)
+        try:
+            bold = tkfont.nametofont("AppBold", self)
+        except tk.TclError:
+            bold = body
+        return body, bold
+
+    @staticmethod
+    def _palette() -> dict:
+        from rstools import theme
+        return theme.CURRENT or theme.PALETTES["light"]
+
+    def _layout(self):
+        """Each pill's width from the fonts (a group's pills share the widest), then their places."""
+        from rstools.theme import px
+        body, bold = self._fonts()
+        self._h = body.metrics("linespace") + px(self, 8)
+        self._pad = px(self, 10)
+        widths = []
+        for it in self.items:
+            text_w = (bold if it.bold else body).measure(it.label)
+            widths.append(text_w if it.kind == "label" else text_w + 2 * self._pad)
+        group_w: dict = {}
+        for it, w in zip(self.items, widths):
+            if it.group:
+                group_w[it.group] = max(group_w.get(it.group, 0), w)
+        self._widths = [group_w[it.group] if it.group else w for it, w in zip(self.items, widths)]
+        self._width_laid = -1
+        self.configure(background=self._palette()["bg"])
+        self._place()
+
+    def _place(self):
+        """Put the pills in lines: a new line where an item asks for one, or (wrap) where the next does not fit."""
+        from rstools.theme import px
+        gap, vgap = px(self, 4), px(self, 4)
+        room = self.winfo_width() if self.wrap and self.winfo_ismapped() and self.winfo_width() > 1 else 10 ** 6
+        x = y = 0
+        start = 0                                    # where the line being filled starts
+        under = None                                 # the first pill's left edge (after any labels)
+        right = 0
+        for i, (it, w) in enumerate(zip(self.items, self._widths)):
+            if i and it.line:
+                start = px(self, it.indent) if it.indent is not None else (under or 0)
+                x, y = start, y + self._h + vgap
+            elif i:
+                x += gap + px(self, it.gap)
+                if x + w > room and x > start + gap:
+                    x, y = start, y + self._h + vgap
+            it.box = (x, y, x + w, y + self._h)
+            if under is None and it.kind != "label":
+                under = x
+            right = max(right, x + w)
+            x += w
+        height = (y + self._h) if self.items else 1
+        width = (max([w + (px(self, it.indent) if it.indent else 0) for it, w in zip(self.items, self._widths)]
+                     or [1]) if self.wrap else right)
+        if int(self.cget("height")) != height or int(self.cget("width")) != width:
+            self.configure(width=width, height=height)
+        self._width_laid = self.winfo_width()
+        self._draw()
+
+    def _configured(self, _e=None):
+        if self.wrap and self.winfo_width() != self._width_laid:
+            self._place()
+        else:
+            self._draw()
+
+    # ------------------------------------------------------------ drawing
+    def _redraw_soon(self):
+        if not self._pending:
+            self._pending = self.after_idle(self._draw)
+
+    def _look(self, i: int) -> str:
+        it = self.items[i]
+        lit = i == self.hover and self._usable(i)
+        if it.kind == "action":
+            return "act_dis" if it.disabled else ("act_hot" if lit else "act")
+        on = "on" if it.on else "off"
+        return f"{on}_dis" if it.disabled else (f"{on}_hot" if lit else on)
+
+    def _image(self, w: int, look: str) -> tk.PhotoImage:
+        """The pill's picture, anti-aliased and solid (see theme.rounded_image), made once for each width and
+        look in a theme and kept on the window."""
+        from rstools import theme
+        p = self._palette()
+        root = self.nametowidget(".")
+        hc = p.get("name") == "contrast"
+        key = (p.get("name"), p["bg"], p["accent"], p["control"], p["fg"])
+        store = root.__dict__.setdefault("_pill_images", {})
+        if store.get("key") != key:
+            store.clear()
+            store["key"] = key
+        name = (w, self._h, look)
+        img = store.get(name)
+        if img is None:
+            ce = p["control_edge"]
+            edge = 2.0 if hc else 1.0
+            fill, line = {
+                "off": (p["control"], ce), "off_hot": (p["control_hover"], ce),
+                "on": (p["accent"], p["accent"]), "on_hot": (p["accent_hover"], p["accent_hover"]),
+                "off_dis": (p["bg"], p["disabled"] if hc else ce),
+                "on_dis": (p["hover"], p["disabled"] if hc else ce),
+                "act": (p["bg"], p["border"] if hc else p["bg"]), "act_hot": (p["control_hover"], ce),
+                "act_dis": (p["bg"], p["bg"]),
+            }[look]
+            radius = 0.0 if hc else self._h / 2
+            img = store[name] = tk.PhotoImage(master=root, data=theme.rounded_image(
+                w, self._h, radius, fill, line, edge, behind=p["bg"]), format=theme.IMAGE_FORMAT)
+        return img
+
+    def _text_colour(self, look: str) -> str:
+        p = self._palette()
+        if look.endswith("_dis"):
+            return p["disabled"]
+        if look in ("on", "on_hot"):
+            return p["accent_fg"]
+        if look.startswith("act"):
+            return p["link"] if "link" in p else p["accent"]
+        return p["fg"]
+
+    def _draw(self, _e=None):
+        if self._pending:
+            try:
+                self.after_cancel(self._pending)
+            except tk.TclError:
+                pass
+            self._pending = ""
+        if not self.winfo_exists():
+            return
+        p = self._palette()
+        body, bold = self._fonts()
+        self.delete("all")
+        for i, it in enumerate(self.items):
+            x0, y0, x1, y1 = it.box
+            font = bold if it.bold else body
+            mid = (y0 + y1) // 2
+            if it.kind == "label":
+                self.create_text(x0, mid, text=it.label, font=font, fill=p["fg"], anchor="w")
+                continue
+            look = self._look(i)
+            self.create_image(x0, y0, image=self._image(x1 - x0, look), anchor="nw")
+            self.create_text((x0 + x1) // 2, mid, text=it.label, font=font, fill=self._text_colour(look))
+        usable = [i for i in range(len(self.items)) if self._usable(i)]
+        self.configure(takefocus=1 if usable else 0)
+        if self.keyboard and self.cursor is not None and self.focus_get() is self:
+            x0, y0, x1, y1 = self.items[self.cursor].box
+            self.create_rectangle(x0, y0, x1 - 1, y1 - 1, outline=p["fg"], width=2)
+
+    # ------------------------------------------------------------ the mouse
+    def _hit(self, x: int, y: int) -> Optional[int]:
+        for i, it in enumerate(self.items):
+            x0, y0, x1, y1 = it.box
+            if x0 <= x < x1 and y0 <= y < y1:
+                return i
+        return None
+
+    def _tip_text(self, i: int) -> str:
+        it = self.items[i]
+        if it.tip:
+            return it.tip
+        from rstools.help_text import TIPS        # (help_text imports this module)
+        return TIPS.get(it.label, "")
+
+    def _motion(self, event):
+        hit = self._hit(event.x, event.y)
+        if hit != self.hover:
+            self.hover = hit
+            self._draw()
+        zone = hit if hit is not None and self._tip_text(hit) else None
+        if zone != self._tip_item:
+            self._tip_item = zone
+            self._tip.hide()
+            self._tip.text = "" if zone is None else self._tip_text(zone)
+            if zone is not None:
+                self._tip._schedule()
+
+    def _left(self, _e=None):
+        self._tip_item = None
+        self._tip.hide()
+        if self.hover is not None:
+            self.hover = None
+            self._draw()
+
+    def _tip_place(self) -> Tuple[int, int, int]:
+        """Under (or above) the pill the mouse (or the keyboard) is on."""
+        i = self._tip_item if self._tip_item is not None else (self.cursor or 0)
+        x0, y0, _x1, y1 = self.items[i].box if self.items else (0, 0, 0, 0)
+        return self.winfo_rootx() + x0 + 8, self.winfo_rooty() + y1 + 4, self.winfo_rooty() + y0 - 4
+
+    def _click(self, event):
+        self.keyboard = False
+        hit = self._hit(event.x, event.y)
+        if hit is not None and self._usable(hit):
+            self.cursor = hit
+            self.focus_set()
+            self.press(hit)
+        self._draw()
+
+    # ------------------------------------------------------------ working a pill
+    def press(self, i: int):
+        """Work pill i as a click does: tick or clear it, choose it, or run it, then its command."""
+        it = self.items[i]
+        if not self._usable(i):
+            return
+        if it.kind == "toggle" and it.var is not None:
+            it.var.set(not it.on)
+        elif it.kind == "choice" and it.var is not None:
+            it.var.set(it.value)
+        if it.command is not None:
+            it.command()
+        self._redraw_soon()
+
+    def _by_keyboard(self, _e=None):
+        self.keyboard = True
+        if self.cursor is None or not self._usable(self.cursor):
+            self.cursor = next((i for i in range(len(self.items)) if self._usable(i)), None)
+        self._draw()
+
+    def _focus_out(self, _e=None):
+        self._draw()
+
+    def _move(self, step: int) -> str:
+        self.keyboard = True
+        usable = [i for i in range(len(self.items)) if self._usable(i)]
+        if usable:
+            if self.cursor not in usable:
+                self.cursor = usable[0]
+            else:
+                at = usable.index(self.cursor)
+                self.cursor = usable[max(0, min(len(usable) - 1, at + step))]
+        self._draw()
+        return "break"
+
+    def _space(self, _e=None) -> str:
+        self.keyboard = True
+        if self.cursor is None:
+            self._by_keyboard()
+        if self.cursor is not None:
+            self.press(self.cursor)
+        self._draw()
+        return "break"
+
+
+def day_pills(parent, variables: List[tk.BooleanVar], labels, pick: Callable[[Callable[[int], bool]], None],
+              title: str = "", command: Optional[Callable[[], object]] = None, picks_below: bool = False,
+              disabled: bool = False) -> Pills:
+    """A row of day pills with the All / Weekdays / Weekend / None picks after them (or on the line below, under
+    the first day), and an optional label first: one control in place of up to twelve. Its items_of('day') and
+    items_of('pick') are the pills, with ttk's state(), for code that greys them."""
+    items = [Pill(title)] if title else []
+    days = [Pill(lab, var, command=command, group="day") for lab, var in zip(labels, variables)]
+    picks = [Pill(text, command=partial(pick, test), gap=(0 if j or picks_below else 6),
+                  line=(picks_below and not j)) for j, (text, test) in enumerate(DAY_PICKS)]
+    for it in days + picks:
+        it.disabled = disabled
+    row = Pills(parent, items + days + picks)
+    row.days, row.picks = days, picks
+    return row

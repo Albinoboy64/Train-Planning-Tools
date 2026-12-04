@@ -7,7 +7,7 @@ from typing import Any, cast
 from tkinter import ttk
 
 from rstools import icons, theme
-from rstools.widgets import Progress, TaskBox, Tooltip, autohide, day_buttons, table_colours, table_look
+from rstools.widgets import Progress, TaskBox, Tooltip, autohide, day_pills, table_colours, table_look
 
 from .tab_base import LiveBase
 from .model import ADDED, CHANGED, ISSUE, REMOVED
@@ -72,21 +72,15 @@ class LayoutMixin(LiveBase):
             var.trace_add("write", lambda *_a: self._files_changed())
         self.days_frame = theme.Frame(top)
         self.days_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
-        ttk.Label(self.days_frame, text="Days:").grid(row=0, column=0, padx=(0, 6))
         from cwn_compare.days import DAY_LABELS
         self.day_vars = [tk.BooleanVar(value=True) for _d in DAY_LABELS]
-        self.day_cbs = []
-        for i, day_label in enumerate(DAY_LABELS):
-            cb = ttk.Checkbutton(self.days_frame, text=day_label, variable=self.day_vars[i], state="disabled",
-                                 command=self._days_changed)
-            cb.grid(row=0, column=i + 1, padx=(0, 4))
-            self.day_cbs.append(cb)
-        self.day_btns = day_buttons(self.days_frame, self._pick_days, row=0, column=len(DAY_LABELS) + 1,
-                                    padx=(6, 0))
-        for b in self.day_btns:                      # greyed with the day ticks until a comparison names the days
-            b.state(["disabled"])
+        # greyed with their picks until a comparison names the days
+        self.day_pills = day_pills(self.days_frame, self.day_vars, DAY_LABELS, self._pick_days, title="Days:",
+                                   command=self._days_changed, disabled=True)
+        self.day_pills.grid(row=0, column=0)
+        self.day_cbs, self.day_btns = self.day_pills.days, self.day_pills.picks
         self.days_note = ttk.Label(self.days_frame, text="Days can be picked after Compare.", style="Small.TLabel")
-        self.days_note.grid(row=0, column=len(DAY_LABELS) + 2, padx=(6, 0))
+        self.days_note.grid(row=0, column=1, padx=(6, 0))
         ctl = theme.Frame(top)
         ctl.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 4))
         ctl.columnconfigure(2, weight=1)

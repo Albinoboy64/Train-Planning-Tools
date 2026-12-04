@@ -108,17 +108,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Several pairs are compared at once, one per CPU core with one core left free for the window, '
              "and only as many as fit in free memory. One file that can't be read doesn't stop the others; it "
              'is shown in the log.'),
-            '• The day tickboxes are not used for folders: every day is checked.',
+            '• The days are not used for folders: every day is checked.',
         ]),
         ('Checking only some days of the week', [
             ('Under 2. Output, Days to check lists Mon-Sun. Once both CWNs are chosen, the app reads which '
-             'days they cover and greys out the others. Untick days to check and output only the trains '
-             'running on the ticked days. For example, tick only Fri to get just the Friday trains from a '
-             'Monday-Friday CWN.'),
+             'days they cover and greys out the others. Click a day to tick or untick it (a ticked day is '
+             'filled in), and check and output only the trains running on the ticked days; All, Weekdays, '
+             'Weekend and None under them tick those days at once. For example, tick only Fri to get just '
+             'the Friday trains from a Monday-Friday CWN.'),
             ("• A train's days come from its DAYS cell: blank = every day the CWN covers, MO / FO / ThFO = "
              "those days only, MX / FSX = the CWN's days except those. The days a CWN covers come from its "
              'wording (e.g. Mondays to Fridays on the cover or above the headings), its file name (SX, SO, '
-             'Su...) and the DAYS codes used. If none of these say, the note under the tickboxes says the days'
+             'Su...) and the DAYS codes used. If none of these say, the note under the days says the days'
              ' were judged from the DAYS codes.'),
             ('• The comparison CWN then holds only those trains, the change report says which days were '
              'checked, and the default name ends with the days, e.g. ... (Fri).'),
@@ -486,7 +487,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'operators and the fleets. Days missing from the chosen TRENT print or XML are listed straight '
              'away. SNGX is diagrams from depots BI, SU and SL; TLGN is depots HE and TB (any other depot '
              'counts under the operator of its stock in the fleet data, or Other). Each operator has a row of '
-             'its fleets (SNGX: 171/7, 171/8, 377/x, 387/2, 387/3; TLGN: 379/0, 387/1, 700/0, 700/1, 717/0); '
+             'its fleets (SNGX: 171/7, 171/8, 377/x, 387/2, 387/3; TLGN: 379/0, 387/1, 700/0, 700/1, 717/0). '
+             'Click a day, operator or fleet to tick or untick it (ticked ones are filled in, and Tab, the '
+             'arrow keys and Space work them too); '
              "ticking an operator ticks its fleets. Fleets that aren't in the TRENT print are greyed out, and "
              'MAINT is unticked by default.'),
             ("Output choices - Choose one workbook with the totals for the ticked days, then every day's tabs "
