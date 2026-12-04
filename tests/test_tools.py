@@ -1632,6 +1632,16 @@ def test_painting_is_held_on_the_client_window_and_always_switched_back(monkeypa
     with theme.freeze_redraw(root, frame=False):    # a change of page: the contents only, not the title bar
         pass
     assert calls[-1] == ("redraw", 123, 0x1 | 0x4 | 0x80 | 0x100)
+    calls.clear()                                   # a change of tool: the pages and the list only, with no erase
+    pages, gone = types.SimpleNamespace(winfo_id=lambda: 7), types.SimpleNamespace(winfo_id=lambda: 1 / 0)
+    import tkinter as tk
+
+    def closed():
+        raise tk.TclError("closed")
+    gone.winfo_id = closed
+    with theme.freeze_redraw(root, frame=False, repaint=(pages, gone)):
+        pass
+    assert calls == [("send", 123, 0x000B, 0), ("send", 123, 0x000B, 1), ("redraw", 7, 0x1 | 0x80 | 0x100)]
 
 
 def test_recent_files_by_name_with_missing_files_marked():

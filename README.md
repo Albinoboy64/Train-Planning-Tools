@@ -201,6 +201,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.119** - Smaller repaint on a change of tool
+* **Quicker change of tool on Windows**: the step-by-step measurement showed that asking Windows to repaint took up to 15 ms of each change of tool, because every control in the window was sent an erase and a paint message. Now only the pages and the tools list are repainted (nothing else changes), with no erase messages, which Tk does not use. Anything else waiting to be drawn is drawn just before.
+
 **3.42.118** - Drawing speed measured step by step
 * **Help > Measure drawing speed...** now also times each step of a change of tool: closing help tips, holding the painting, choosing the page, building the tool, updating the tools list, laying the page out and asking Windows to repaint. This shows where the 20 ms or so before a page starts drawing goes on Windows.
 
@@ -240,13 +243,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Includes 3.42.109**, which was not published on its own (see the last point): saves that survive a power cut, very long cell text cut short with a note instead of a file Excel calls damaged, and stats packs saved by Excel read again. Its own entry below has the details.
 * **Drag and drop**: if it does not load when the app opens, it is now tried once more, and if it still cannot be loaded the error log (*Help > Error log*) says why. Before, a session could quietly start without drops (seen once on a busy test PC), with nothing to say what had happened. The *Browse* buttons work either way.
 * **Steadier releases (for developers)**: when a release is published, the workflow first looks for the branch build of the same commit so it can reuse its tested exe. That lookup stopped the release of 3.42.109 when GitHub's API answered with server errors (502) for several minutes. Each lookup is now tried three times, and if GitHub still does not answer, the checks and the build simply run again in full.
-
-**3.42.109** - Saves that survive a power cut; Stats Pack fixes found by stress testing
-* **Safer saves**: every output, the settings and Live View's saved progress are now written to the disk before they take their final name. Before, a power cut or crash in the moment after a save could leave an empty or damaged file in place of the output.
-* **Very long cell text**: text longer than an Excel cell can hold (32,767 characters) is now cut short with a note saying so. Before, Excel called the whole file damaged and offered to repair it.
-* **Compare two stats packs**: a pack that has been edited and saved in Excel (with a formula, or text stored in a cell) is read again; before, the comparison stopped with an unexpected error. A pack with a damaged tab now says which tab could not be read.
-* **Checked**: every change since the last audit (3.42.96) was reviewed again, and every command was run with 3.42.96 and this version on the test files. The outputs are the same apart from the intended changes. The readers were given 30,000 deliberately damaged files (the two Stats Pack faults above were found this way, and none remain), and the window was put through hundreds of page, task, theme and text-size changes with no errors and nothing left behind. Every dependency is on its latest release; the release step's GitHub action is updated to 3.0.5.
-* **Steadier tests (for developers)**: the test that checks closed windows leave nothing behind failed now and then in a full test run. The cause was found: under that load the test can last over a minute, and the app's once-a-minute check of Windows' light or dark setting then ran during it and was taken for a leak. The test now allows for it, as it already did for the app's other rolling timer.
 
 ## Command line (optional)
 

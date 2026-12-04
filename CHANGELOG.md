@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.109** - Saves that survive a power cut; Stats Pack fixes found by stress testing
+* **Safer saves**: every output, the settings and Live View's saved progress are now written to the disk before they take their final name. Before, a power cut or crash in the moment after a save could leave an empty or damaged file in place of the output.
+* **Very long cell text**: text longer than an Excel cell can hold (32,767 characters) is now cut short with a note saying so. Before, Excel called the whole file damaged and offered to repair it.
+* **Compare two stats packs**: a pack that has been edited and saved in Excel (with a formula, or text stored in a cell) is read again; before, the comparison stopped with an unexpected error. A pack with a damaged tab now says which tab could not be read.
+* **Checked**: every change since the last audit (3.42.96) was reviewed again, and every command was run with 3.42.96 and this version on the test files. The outputs are the same apart from the intended changes. The readers were given 30,000 deliberately damaged files (the two Stats Pack faults above were found this way, and none remain), and the window was put through hundreds of page, task, theme and text-size changes with no errors and nothing left behind. Every dependency is on its latest release; the release step's GitHub action is updated to 3.0.5.
+* **Steadier tests (for developers)**: the test that checks closed windows leave nothing behind failed now and then in a full test run. The cause was found: under that load the test can last over a minute, and the app's once-a-minute check of Windows' light or dark setting then ran during it and was taken for a leak. The test now allows for it, as it already did for the app's other rolling timer.
+
 **3.42.108** - Help shows on every tab again; a quicker start
 * **Help over controls**: on Stats Pack, Timing Tools and Live View, resting the mouse on a control shows its help again. Since those tabs began to be built just after the window opens (from the second start on), their help had not been set up: Timing Tools and Live View showed none, and Stats Pack only on its fleet tick boxes.
 * **Quicker start**: the window opens about 0.12 s sooner. The drop-down lists of the 25 boxes on the first tab were made at start-up only so that tooltips could keep clear of them; now each list is made when it is first opened, as Tk does by itself, and a single binding keeps the tooltips clear of all of them.

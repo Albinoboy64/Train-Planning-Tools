@@ -204,13 +204,16 @@ def window_dpi(root) -> int:
 
 
 @contextmanager
-def freeze_redraw(root, frame: bool = True):
+def freeze_redraw(root, frame: bool = True, repaint: Sequence[Any] = ()):
     """On Windows, hold the painting of the window's contents while it is rescaled and repaint the whole window once
     at the end. Painting is held on the Tk client window only, never on the top-level frame: a frame that is held
     while it is moved to another display can stay black or see-through until something repaints it. With `frame`
     False (a change of page) only the contents are repainted: the title and menu bars have not changed, and
-    repainting them would make them flash. Does nothing elsewhere, and painting is always switched back on (and
-    the window repainted) even when the rescale fails."""
+    repainting them would make them flash. With `repaint` (a change of page) only those widgets are repainted,
+    with no erase: Windows otherwise sends every control in the window an erase and a paint message (about
+    0.1 ms each on a planning workstation, 15 ms for Stock Tools), and Tk ignores the erase. The caller draws
+    whatever else was waiting first, so nothing outside them is left half-drawn. Does nothing elsewhere, and
+    painting is always switched back on (and the window repainted) even when the rescale fails."""
     client = top = 0
     if sys.platform.startswith("win"):
         try:
@@ -229,7 +232,13 @@ def freeze_redraw(root, frame: bool = True):
                 user32 = win()[0]
                 user32.SendMessageW(client, 0x000B, 1, 0)                          # WM_SETREDRAW on
                 # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME | RDW_UPDATENOW
-                if frame:
+                if repaint:                                                         # RDW_INVALIDATE | ALLCHILDREN
+                    for widget in repaint:                                          # | UPDATENOW
+                        try:
+                            user32.RedrawWindow(widget.winfo_id(), None, None, 0x1 | 0x80 | 0x100)
+                        except tk.TclError:                                         # closed meanwhile
+                            pass
+                elif frame:
                     user32.RedrawWindow(top or client, None, None, 0x1 | 0x4 | 0x80 | 0x400 | 0x100)
                 else:                                                               # the same, contents only
                     user32.RedrawWindow(client, None, None, 0x1 | 0x4 | 0x80 | 0x100)

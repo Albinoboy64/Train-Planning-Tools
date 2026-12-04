@@ -205,7 +205,9 @@ class App(StockToolsMixin):
                 self._rail_follow()
                 return
             widgets.close_popups()
-            with theme.freeze_redraw(self, frame=False):  # the title and menu bars stay as they are
+            self.update_idletasks()                     # anything waiting to be drawn is drawn while it shows
+            # only the pages and the tools list change: they alone are repainted (see freeze_redraw)
+            with theme.freeze_redraw(self, frame=False, repaint=(self.notebook, self.rail)):
                 self.notebook.select(index)
                 # now, not when the tab-changed event comes round: Tk queues that event, so it would run after the
                 # repaint, and a tool not built yet would be painted empty and then filled in piece by piece
