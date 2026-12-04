@@ -204,6 +204,7 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.111** - Tidy-up: unused code removed
 * **Tidy-up (for developers)**: removed code nothing used any more: an old list of column headings in the associations tracker, two small helpers that only the tests called, unused arguments in three internal functions and a duplicate day check. Nothing the app does or writes has changed.
 * **Checked**: nothing was left open from the last check apart from one test share on the developer's PC that needs an administrator to remove. The linter, type checker and the tests of each area touched all pass.
+* **Steadier tests (for developers)**: the touchpad scrolling test failed once on the build server because another window covered its test window; that window is now kept on top while the test runs.
 
 **3.42.110** - Includes 3.42.109; drag and drop tried again if it does not load; steadier releases
 * **Includes 3.42.109**, which was not published on its own (see the last point): saves that survive a power cut, very long cell text cut short with a note instead of a file Excel calls damaged, and stats packs saved by Excel read again. Its own entry below has the details.

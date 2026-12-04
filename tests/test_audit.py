@@ -151,11 +151,16 @@ def test_a_touchpad_scrolls_a_page():
     except tk.TclError:
         pytest.skip("no display")
     try:
-        root.geometry("300x200")
+        # the scroll goes to the page under the pointer's place on the screen, so the window must be on top there
+        # (on a test machine another window can cover it otherwise, and the scroll then finds no page)
+        root.geometry("300x200+60+60")
+        root.attributes("-topmost", True)
         page = ScrollPage(root)
         page.pack(fill="both", expand=True)
         for i in range(60):
             ttk.Label(page.body, text=f"Row {i}").pack()
+        root.update()
+        root.lift()
         root.update()
         assert page.canvas.yview()[0] == 0.0
         for _ in range(5):
