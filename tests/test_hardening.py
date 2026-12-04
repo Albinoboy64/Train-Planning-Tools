@@ -60,6 +60,32 @@ def test_a_settings_copy_is_complete_or_not_made(tmp_path):
     assert not fsutil.copy_default(str(tmp_path / "missing.csv"), str(tmp_path / "data" / "x.csv"))
 
 
+def test_a_saved_file_is_on_the_disk_before_it_takes_its_name(tmp_path, monkeypatch):
+    """Every save (replacing a file, a new output, a zip written part by part) flushes the finished temporary file
+    to the disk before it is renamed, so a power cut just after a save cannot leave a damaged file in its place."""
+    from rstools.zipw import write_zip
+    flushed = []
+    real = os.fsync
+
+    def fsync(fd):
+        flushed.append(fd)
+        real(fd)
+    monkeypatch.setattr(os, "fsync", fsync)
+    for name, save in (("a.txt", fsutil.atomic_path), ("b.txt", fsutil.atomic_new_path)):
+        target = tmp_path / name
+        with save(str(target)) as tmp:
+            Path(tmp).write_text("done", encoding="utf-8")
+            before = len(flushed)
+        assert len(flushed) == before + 1 and target.read_text(encoding="utf-8") == "done"
+    write_zip(str(tmp_path / "c.zip"), [("x.txt", b"hello")])
+    assert len(flushed) == 3 and (tmp_path / "c.zip").exists()
+    assert not [p for p in tmp_path.iterdir() if p.name not in ("a.txt", "b.txt", "c.zip")]   # no temp left
+    monkeypatch.setattr(os, "fsync", lambda fd: (_ for _ in ()).throw(OSError("not supported")))
+    with fsutil.atomic_path(str(tmp_path / "d.txt")) as tmp:          # a drive that cannot flush: saved anyway
+        Path(tmp).write_text("ok", encoding="utf-8")
+    assert (tmp_path / "d.txt").read_text(encoding="utf-8") == "ok"
+
+
 def test_too_large_settings_lists_are_not_read(tmp_path, monkeypatch):
     from rstools.statspack import fleet
     big = tmp_path / "fleet.csv"

@@ -201,6 +201,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.109** - Saves that survive a power cut; Stats Pack fixes found by stress testing
+* **Safer saves**: every output, the settings and Live View's saved progress are now written to the disk before they take their final name. Before, a power cut or crash in the moment after a save could leave an empty or damaged file in place of the output.
+* **Very long cell text**: text longer than an Excel cell can hold (32,767 characters) is now cut short with a note saying so. Before, Excel called the whole file damaged and offered to repair it.
+* **Compare two stats packs**: a pack that has been edited and saved in Excel (with a formula, or text stored in a cell) is read again; before, the comparison stopped with an unexpected error. A pack with a damaged tab now says which tab could not be read.
+* **Checked**: every change since the last audit (3.42.96) was reviewed again, and every command was run with 3.42.96 and this version on the test files. The outputs are the same apart from the intended changes. The readers were given 30,000 deliberately damaged files (the two Stats Pack faults above were found this way, and none remain), and the window was put through hundreds of page, task, theme and text-size changes with no errors and nothing left behind. Every dependency is on its latest release; the release step's GitHub action is updated to 3.0.5.
+* **Steadier tests (for developers)**: the test that checks closed windows leave nothing behind failed now and then in a full test run. The cause was found: under that load the test can last over a minute, and the app's once-a-minute check of Windows' light or dark setting then ran during it and was taken for a leak. The test now allows for it, as it already did for the app's other rolling timer.
+
 **3.42.108** - Help shows on every tab again; a quicker start
 * **Help over controls**: on Stats Pack, Timing Tools and Live View, resting the mouse on a control shows its help again. Since those tabs began to be built just after the window opens (from the second start on), their help had not been set up: Timing Tools and Live View showed none, and Stats Pack only on its fleet tick boxes.
 * **Quicker start**: the window opens about 0.12 s sooner. The drop-down lists of the 25 boxes on the first tab were made at start-up only so that tooltips could keep clear of them; now each list is made when it is first opened, as Tk does by itself, and a single binding keeps the tooltips clear of all of them.
@@ -250,15 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.100** - Live View's own window points to where its files are chosen
 * **Live View in its own window**: before a comparison its empty table now says to choose the files in the main window (where the file boxes stay), instead of "above". In the tab it still says "above".
 * **Known issues**: the app is still one exe that unpacks itself each time it opens; a folder build would open about half a second sooner and is left for now (see *Known issues*).
-
-**3.42.99** - A more modern window: tools down the left, a message bar, quicker page changes
-* **Tools down the left**: Stock Tools, Stats Pack, Timing Tools and Live View are listed down the left of the window, each with its icon over its name, the one shown shaded with a bar beside it, as Windows 11 apps list their sections. Ctrl+1 to Ctrl+4, Ctrl+Tab and opening on the last tool used work as before. The window is a little wider to make room for the list.
-* **Quicker page changes**: the window is painted once when the new page is in place, not piece by piece (about 40% quicker, and no half-drawn page).
-* **A message bar instead of a box**: a run that ends with warnings, or fails, while you are using the app is shown in a bar across the top of the window (amber or red, with Show all for a long message and a cross to close it), so nothing has to be closed before you carry on. In the background a box is still shown, as before.
-* **Live View**: before a comparison the details table shows the Live View icon and what to do in its middle; the sideways scrollbar under it shows only when a column does not fit.
-* **Icons and controls drawn by Tk**: icons, tick boxes, buttons and boxes are SVG drawings that Tk draws itself. They look the same (all 372 images were compared), with a little less work at start-up.
-* **Looked at and left as they are**: Windows' own notifications (Tk cannot tell when one is clicked, so it could not bring the app forward as the corner notice does), and building the hidden option sections later (they cost nothing when a page is changed).
-
 
 ## Command line (optional)
 

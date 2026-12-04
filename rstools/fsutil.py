@@ -206,9 +206,21 @@ def excel_warning(paths) -> str:
             "shorter 'Save to folder' (e.g. Documents or the desktop), or move the file to a shorter folder.")
 
 
+def flush_to_disk(path: str) -> None:
+    """Make sure a finished file's contents are on the disk, not only in Windows' write cache, before it is moved
+    into place: a power cut or crash just after a save then cannot leave an output that is empty or damaged under
+    its final name. A drive that cannot do this (some network shares) is left to its own caching."""
+    try:
+        with open(path, "rb+") as fh:
+            os.fsync(fh.fileno())
+    except OSError:
+        pass
+
+
 def move_new(tmp: str, final: str):
     """Move a finished temporary file to `final` only if nothing is there yet (an output is never written over,
     even when another run took the same name after unique_stem chose it): FileExistsError instead."""
+    flush_to_disk(tmp)
     if os.name == "nt":
         os.rename(tmp, final)            # Windows: refuses (FileExistsError) when `final` exists
         return
@@ -257,6 +269,7 @@ def atomic_path(path: str):
     taken = os.path.lexists(tmp)         # (a random name, so almost never) someone else's file: never removed
     try:
         yield tmp
+        flush_to_disk(tmp)
         os.replace(tmp, long_path(path))
     except BaseException:
         if not taken:
@@ -417,12 +430,20 @@ def check_office_file(path: str):
             raise UnsafeFileError(f"'{os.path.basename(path)}' is damaged, so it was not opened ({exc}).")
 
 
+MAX_CELL_TEXT = 32767                   # the longest text Excel holds in one cell
+
+
 def clean_cell(value):
     """A value safe to put in a workbook cell: strings lose the control characters Excel files cannot
-    hold (openpyxl would refuse the whole file); everything else is returned unchanged."""
+    hold (openpyxl would refuse the whole file), and text longer than a cell holds is cut short with a note
+    saying so (Excel would otherwise call the whole file damaged and 'repair' it); everything else is returned
+    unchanged."""
     if isinstance(value, str):
         from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-        return _NOT_XML.sub("", ILLEGAL_CHARACTERS_RE.sub("", value))
+        value = _NOT_XML.sub("", ILLEGAL_CHARACTERS_RE.sub("", value))
+        if len(value) > MAX_CELL_TEXT:
+            note = f" ... [cut short: {len(value):,} characters, more than an Excel cell holds]"
+            value = value[:MAX_CELL_TEXT - len(note)] + note
     return value
 
 

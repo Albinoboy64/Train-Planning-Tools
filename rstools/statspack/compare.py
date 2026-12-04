@@ -436,7 +436,7 @@ def _read_pack(z: zipfile.ZipFile, path: str) -> List[Tuple[str, Table]]:
         target = target if target.startswith("xl/") else "xl/" + target
         try:
             rows = _sheet_cells(z.read(target), sst, times)
-        except (KeyError, ET.ParseError, ValueError, IndexError) as exc:
+        except (KeyError, ET.ParseError, ValueError, IndexError, zipfile.BadZipFile, OSError) as exc:
             raise PackReadError(f"Tab '{name}' could not be read: {exc}")
         out.append((name, _to_table(base, rows)))
     if not out:
@@ -531,7 +531,7 @@ def _sheet_cells(data: bytes, sst: List[str], times: Optional[Dict[int, type]] =
                 if t == b"s":
                     val = sst[int(raw)]
                 elif t in (None, b"n"):
-                    kind = times.get(int(attrs[b"s"])) if attrs.get(b"s", b"").isdecimal() else None
+                    kind = times.get(int(attrs[b"s"])) if attrs.get(b"s", b"").isdigit() else None  # bytes
                     f = float(raw)
                     val = (_timed(kind, raw) if kind else
                            int(f) if f.is_integer() and "." not in raw and "E" not in raw.upper() else f)

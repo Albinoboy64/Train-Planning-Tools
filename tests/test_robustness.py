@@ -1095,6 +1095,32 @@ def test_an_office_part_that_will_not_unpack_is_reported_as_damaged(tmp_path):
         read_pack(str(bad))
 
 
+def test_a_stats_pack_tab_that_fails_its_checksum_is_reported(tmp_path):
+    """Found by fuzzing: a tab whose data no longer matches its checksum (a damaged copy) raised zipfile's own
+    BadZipFile from the Stats Pack reader, shown as an unexpected error; it is the reader's own message now."""
+    import zipfile
+    from rstools import fsutil
+    from rstools.statspack import xlsxw
+    from rstools.statspack.compare import PackReadError, read_pack
+    from rstools.statspack.stats import Row, Table
+    wb = xlsxw.Workbook()
+    xlsxw.render_table(wb, "Diagram Summary", "Diagram Summary",
+                       Table("Diagram Summary", [Row([f"A{i}", i, 6], "body") for i in range(4000)]))
+    made = tmp_path / "made.xlsx"
+    wb.save(str(made))
+    stored = tmp_path / "stored.xlsx"
+    with zipfile.ZipFile(made) as src, zipfile.ZipFile(stored, "w", zipfile.ZIP_STORED) as dst:
+        for item in src.infolist():
+            dst.writestr(item.filename, src.read(item.filename))
+    data = bytearray(stored.read_bytes())
+    at = data.index(b"</sheetData>")                 # a stored (uncompressed) tab: one byte of its data changed,
+    data[at - 20] = ord("7") if data[at - 20] != ord("7") else ord("8")   # past what the first safety check reads
+    bad = tmp_path / "bad.xlsx"
+    bad.write_bytes(bytes(data))
+    with pytest.raises((PackReadError, fsutil.UnsafeFileError)):
+        read_pack(str(bad))
+
+
 def test_a_timetable_sheet_openpyxl_cannot_read_is_reported(tmp_path):
     """Audit 2: a sheet view with an attribute openpyxl does not know (a damaged sheet) gave openpyxl's TypeError
     from the timetable reader; it is a TimetableError now."""

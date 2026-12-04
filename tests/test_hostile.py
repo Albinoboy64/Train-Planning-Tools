@@ -385,10 +385,14 @@ def test_exports_survive_surrogates_and_control_chars(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws["A1"] = clean_cell(ODD)
-    ws["A2"] = clean_cell(big[:32000])                               # Excel's longest cell text
+    ws["A2"] = clean_cell(big[:32767])                               # Excel's longest cell text: kept whole
+    ws["A3"] = clean_cell(big)                                       # longer: cut short, with a note
     save_workbook(wb, str(tmp_path / "out.xlsx"))
     back = openpyxl.load_workbook(tmp_path / "out.xlsx")
-    assert back.active["A1"].value == "abcdef" and len(back.active["A2"].value) == 32000
+    assert back.active["A1"].value == "abcdef" and back.active["A2"].value == big[:32767]
+    cut = back.active["A3"].value
+    assert len(cut) == 32767 and cut.startswith("x" * 30000) and cut.endswith("1,000,000 characters, more than an "
+                                                                              "Excel cell holds]")
 
 
 # --------------------------------------------------------------------------- #

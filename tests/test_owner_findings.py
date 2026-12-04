@@ -87,6 +87,17 @@ def test_a_stats_pack_sheet_of_t_n_cells_reads_numbers():
     assert _sheet_cells(data, ["text"]) == {3: {1: 5, 2: 7, 3: 2.5, 4: "text"}}
 
 
+def test_a_stats_pack_saved_by_excel_with_formulas_and_styles_reads():
+    """A sheet not in the app's own simple form (a formula, a style, text stored in the cell, as Excel and other
+    programs save) is read by the general path, with its numbers, times and text."""
+    from rstools.statspack.compare import _sheet_cells
+    from rstools.statspack.stats import Clock
+    data = (b'<worksheet><sheetData><row r="3"><c r="A3" s="2"><f>2+3</f><v>5</v></c>'
+            b'<c r="B3" s="1"><v>0.5</v></c><c r="C3" t="str"><f>"x"</f><v>x</v></c>'
+            b'<c r="D3" t="s" s="2"><v>0</v></c><c r="E3" t="b"><v>1</v></c></row></sheetData></worksheet>')
+    assert _sheet_cells(data, ["text"], {1: Clock}) == {3: {1: 5, 2: Clock(43200), 3: "x", 4: "text", 5: True}}
+
+
 # ------------------------------------------------------------------ LOW-143: a Section 4 window's first minute
 def test_a_zero_length_transit_at_a_windows_start_is_a_clash():
     from rstools.timetable.section4 import _in_window

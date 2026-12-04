@@ -4,16 +4,18 @@ import gc
 
 
 def _callbacks(root) -> set:
-    """The app's Python callbacks known to Tcl, less the queue reader's own rolling timer. Short timers (a resize
-    waited out, say) are let run first: on a busy PC one can still be waiting here, and it is not a leak (it goes
-    when it runs); a callback left behind stays."""
+    """The app's Python callbacks known to Tcl, less its rolling timers (the queue reader's, and the once-a-minute
+    check of Windows' light / dark setting, which takes a new name each time it runs: under a full parallel test
+    run this test can last over a minute). Short timers (a resize waited out, say) are let run first: on a busy PC
+    one can still be waiting here, and it is not a leak (it goes when it runs); a callback left behind stays."""
     import time
     end = time.monotonic() + 0.4
     while time.monotonic() < end:
         root.update()
         time.sleep(0.02)
     gc.collect()
-    return {c for c in root.tk.splitlist(root.tk.call("info", "commands")) if not c.endswith("_tick")}
+    rolling = ("_tick", "_follow_windows_theme")
+    return {c for c in root.tk.splitlist(root.tk.call("info", "commands")) if not c.endswith(rolling)}
 
 
 def test_a_trace_set_with_watch_goes_with_its_window(tk_root):
