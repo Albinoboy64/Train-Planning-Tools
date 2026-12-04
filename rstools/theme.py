@@ -919,11 +919,16 @@ def _polygon(pts: List[Tuple[float, float]], fill: str) -> str:
 
 
 @lru_cache(maxsize=256)
-def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: str, mark: str) -> str:
+def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: str, mark: str,
+                    behind: str = "") -> str:
     """A tick box ('check') or radio button ('radio') `size` pixels square, anti-aliased, with `gap`
     transparent pixels to its right (the space before the text): the theme's own marks have fixed-width
     lines, which look thin and faint on a high-scaling display. Off: `box` filled, `edge` outline; on:
-    `box` filled with a `mark` tick or dot. Returned as SVG (IMAGE_FORMAT)."""
+    `box` filled with a `mark` tick or dot. Returned as SVG (IMAGE_FORMAT).
+
+    `behind`: the colour the mark sits on (a tick box's own background), painted under it so the image is
+    solid: Tk on Windows draws an image with see-through edges by reading back what is under it and blending
+    it pixel by pixel, and there are over a hundred tick boxes and radio buttons on the pages."""
     s = float(size)
     c = s / 2
     half = s / 2 - 0.5
@@ -942,7 +947,8 @@ def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: st
                  'stroke-linecap="round" stroke-linejoin="round"/>')
     elif on:
         body += f'<circle cx="{_num(c)}" cy="{_num(c)}" r="{_num(max(1.5, s * 0.2))}" fill="{mark}"/>'
-    return svg(size + gap, size, body)
+    under = f'<rect width="{size + gap}" height="{size}" fill="{behind}"/>' if behind else ""
+    return svg(size + gap, size, under + body)
 
 
 def _swap_element(layout, old: str, new: str):
@@ -1005,7 +1011,7 @@ def prewarm(root, dpis: Sequence[int]):
         k = text * dpi / BASE_DPI
         size, gap = _indicator_size(k)
         for _name, kind, on, box, line, mark in _indicator_specs(p):
-            indicator_image(kind, on, size, gap, box, line, mark or box)
+            indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"])
         prewarm_controls(dict(p, name=p.get("name", "light")), k)
         icons.prewarm(root, k, p)
 
@@ -1019,7 +1025,7 @@ def _indicators(root, style: ttk.Style, p: dict, k: float):
     if root.__dict__.get("_indicator_key") != key:
         for name, kind, on, box, line, mark in _indicator_specs(p):
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
-            img.configure(data=indicator_image(kind, on, size, gap, box, line, mark or box),
+            img.configure(data=indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"]),
                           format=IMAGE_FORMAT)
         root._indicator_key = key
     have = style.element_names()
@@ -1073,6 +1079,10 @@ def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge
 # middle keeps that to a few copies (a 2-pixel middle made every text box hundreds of tiles, redrawn on each change,
 # and the window's redraws many times slower)
 _MID = 48
+# the middle of a wide control's image (a box, a button, a card), filled by repeating it: Tk draws each repeat
+# separately (on Windows a call to the system each), and a box 900 pixels wide took 19 of them for each strip of
+# its 9-slice image, a card about 300. A middle this wide fills most controls in one
+_WIDE = 512
 
 
 def _control_sizes(k: float, hc: bool) -> Dict[str, Any]:
@@ -1098,28 +1108,29 @@ def rail_colours(p: dict) -> Dict[str, str]:
 def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
     """Each drawn control image: name -> rounded_image arguments."""
     s, r, e = z["side"], z["r"], z["edge"]
+    w = s - _MID + _WIDE                        # wide, as boxes and buttons are: see _WIDE
     hc = p["name"] == "contrast"
     c, ce = p["control"], p["control_edge"]
     rail = rail_colours(p)
     out: Dict[str, Tuple] = {
-        "btn": (s, s, r, c, ce, e),
-        "btn_hover": (s, s, r, p["control_hover"], ce, e),
-        "btn_press": (s, s, r, p["control_press"], ce, e),
-        "btn_focus": (s, s, r, c, p["accent"], max(e, 2.0 if hc else e)),
+        "btn": (w, s, r, c, ce, e),
+        "btn_hover": (w, s, r, p["control_hover"], ce, e),
+        "btn_press": (w, s, r, p["control_press"], ce, e),
+        "btn_focus": (w, s, r, c, p["accent"], max(e, 2.0 if hc else e)),
         # high contrast draws a control that is not available in its green, edge and text, as Windows does, so a
         # greyed Stop or Open output is not taken for one that works
-        "btn_dis": (s, s, r, p["bg"], p["disabled"] if hc else ce, e),
-        "run": (s, s, r, p["accent"], p["accent"], e),
-        "run_hover": (s, s, r, p["accent_hover"], p["accent_hover"], e),
-        "run_press": (s, s, r, p["select"] if hc else p["accent_press"], p["accent"], e),
-        "run_dis": (s, s, r, p["control"], p["disabled"] if hc else ce, e),
-        "field": (s, s, r, p["field"], ce, e, p["input_line"], z["line"]),
-        "field_hover": (s, s, r, p["field_hover"], ce, e, p["input_line"], z["line"]),
-        "field_focus": (s, s, r, p["field"], ce if not hc else p["accent"], e, p["accent"], z["focus_line"]),
-        "field_dis": (s, s, r, p["bg"], p["disabled"] if hc else ce, e),
-        "tab": (s, s, r, p["bg"], p["bg"], e, "", 0.0, 0.0, 0.0, True),
-        "tab_hover": (s, s, r, p["control_hover"], p["control_hover"], e, "", 0.0, 0.0, 0.0, True),
-        "tab_sel": (s, s, r, p["select"] if hc else p["bg"], p["border"] if hc else p["bg"], e,
+        "btn_dis": (w, s, r, p["bg"], p["disabled"] if hc else ce, e),
+        "run": (w, s, r, p["accent"], p["accent"], e),
+        "run_hover": (w, s, r, p["accent_hover"], p["accent_hover"], e),
+        "run_press": (w, s, r, p["select"] if hc else p["accent_press"], p["accent"], e),
+        "run_dis": (w, s, r, p["control"], p["disabled"] if hc else ce, e),
+        "field": (w, s, r, p["field"], ce, e, p["input_line"], z["line"]),
+        "field_hover": (w, s, r, p["field_hover"], ce, e, p["input_line"], z["line"]),
+        "field_focus": (w, s, r, p["field"], ce if not hc else p["accent"], e, p["accent"], z["focus_line"]),
+        "field_dis": (w, s, r, p["bg"], p["disabled"] if hc else ce, e),
+        "tab": (w, s, r, p["bg"], p["bg"], e, "", 0.0, 0.0, 0.0, True),
+        "tab_hover": (w, s, r, p["control_hover"], p["control_hover"], e, "", 0.0, 0.0, 0.0, True),
+        "tab_sel": (w, s, r, p["select"] if hc else p["bg"], p["border"] if hc else p["bg"], e,
                     p["accent"], z["focus_line"] + 1, 0.0, 0.0, True),
         "rail": (s, s, r, p["bg"]),
         "rail_hover": (s, s, r, rail["rail_hover"], p["border"] if hc else "", e if hc else 0.0),
@@ -1139,9 +1150,9 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
     out["grip_hot"] = (grip, grip, grip / 2, p["control"], ce, e, "", 0.0, 0.0, 0.0, False, p["accent"], grip * 0.3)
     out["grip_dis"] = (grip, grip, grip / 2, p["bg"], ce, e, "", 0.0, 0.0, 0.0, False, p["disabled"], grip * 0.22)
     pb = z["pbar"]
-    out["ptrough"] = (2 * (pb // 2 + 1) + _MID, pb, pb / 2, p["trough"], p["border"] if hc else "", e if hc else 0.0)
-    out["pbar"] = (2 * (pb // 2 + 1) + _MID, pb, pb / 2, p["accent"])
-    cs = 2 * z["card_border"] + _MID           # a section (ttk.Labelframe): an outlined card in the window colour,
+    out["ptrough"] = (2 * (pb // 2 + 1) + _WIDE, pb, pb / 2, p["trough"], p["border"] if hc else "", e if hc else 0.0)
+    out["pbar"] = (2 * (pb // 2 + 1) + _WIDE, pb, pb / 2, p["accent"])
+    cs = 2 * z["card_border"] + _WIDE          # a section (ttk.Labelframe): an outlined card in the window colour,
     out["card"] = (cs, cs, z["card_r"], p["bg"], p["card_edge"], e)     # so what is in it keeps its colours
     return out
 

@@ -201,9 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**3.42.114** - Quicker clicks after using the keyboard
+**3.42.114** - Quicker drawing and quicker clicks after using the keyboard
+* **Pages draw faster**: tick boxes and radio buttons are drawn as solid pictures (Windows' slow blending of see-through edges is no longer needed for the hundred or more on the pages), and boxes, buttons, cards and progress bars are filled with a few large pieces instead of hundreds of small ones. Redrawing Stock Tools takes about 45% less time in our measurements; the look is unchanged.
 * **No more pause between keyboard and mouse**: the first click after pressing Tab, and the first Tab after a click, restyled every control in the window to show or hide the focus outline (about a tenth of a second here, longer on Windows). Now only the control reached with Tab is restyled, so both happen at once.
 * **Controls no longer shift**: buttons, tick boxes and radio buttons grew by 2 pixels while the keyboard was in use, which moved the controls round them. They now keep the same size, and the outline is drawn in room kept for it.
+* **Live View in its own window**: a help tip showing when Live View is popped out or brought back now closes, instead of staying where the control was.
+* **For developers**: `packaging/draw_timing.py` times how long each tool and each kind of control takes to draw on the PC it runs on.
 
 **3.42.113** - Lighter help tips
 * **Help tips set up once**: the help shown when the mouse rests on a control (over 550 of them) now shares one set of handlers instead of each control having seven of its own. The app makes about half as many internal commands when it opens and loads each tool, and setting up the tips takes about a fifth of the time. The tips look and behave as before.

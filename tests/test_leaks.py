@@ -63,6 +63,11 @@ def test_closed_windows_leave_no_callbacks_behind(app, monkeypatch):
         app.update()
         app.live_window.pop_out()
         app.update()
+        holder = str(app.live_window.holder)
+        tips = app.__dict__.get("_tpt_tips", {})
+        under = [path for path in tips if path.startswith(holder + ".")]
+        if under:                               # the mouse resting on a box: its tip waits to show (it did on
+            app.nametowidget(under[0]).event_generate("<Enter>")    # GitHub's Windows runner, 3.42.114)
         app.live_window.bring_back()
 
     for name, act in (("limits", limits), ("guide", guide), ("track map", track_map), ("popped out", popped)):

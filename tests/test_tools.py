@@ -1685,6 +1685,33 @@ def test_a_tip_waits_for_the_mouse_to_be_on_its_widget(monkeypatch):
         root.destroy()
 
 
+def test_tick_boxes_are_solid_and_wide_controls_fill_in_few_pieces():
+    """Drawing speed on Windows: tick boxes and radio buttons are drawn on their own background colour, so Tk does
+    not blend their see-through edges pixel by pixel; the wide controls' images have a wide middle, so a box or a
+    card is filled with a few copies of it, not hundreds."""
+    import pytest
+    tk = pytest.importorskip("tkinter")
+    from rstools import theme
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.ui_scale = 1.0
+        theme.apply(root, "dark")
+        for name, img in root._indicator_images.items():
+            w, h = img.width(), img.height()
+            alphas = {int(root.tk.splitlist(img.tk.call(img.name, "get", x, y, "-withalpha"))[3])
+                      for x in range(w) for y in range(h)}
+            assert alphas == {255}, name
+        images = root._control_images
+        for name in ("btn", "field", "card", "ptrough"):
+            assert images[name].width() >= theme._WIDE, name
+        assert images["card"].height() >= theme._WIDE
+    finally:
+        root.destroy()
+
+
 def test_the_focus_outline_restyles_only_the_control_reached_with_tab():
     """The focus outline shows on a control reached with Tab and goes on a click, as Windows draws it. Only that
     control is restyled: a change to the shared layouts made Tk restyle every control in the window (about 0.1 s

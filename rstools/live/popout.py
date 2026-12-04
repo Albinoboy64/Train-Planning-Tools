@@ -109,6 +109,8 @@ class LiveWindow:
         if self.out:
             self.show()
             return True
+        from rstools import widgets
+        widgets.close_popups()                          # a tip over a control that moves would stay behind
         self.tab.output_place(False)
         try:
             self.holder.tk.call("wm", "manage", self.holder)
@@ -148,6 +150,8 @@ class LiveWindow:
     def bring_back(self):
         if not self.out:
             return
+        from rstools import widgets
+        widgets.close_popups()                          # (as when popped out)
         self._save_place()
         if self.fullscreen:
             self.toggle_fullscreen()

@@ -37,6 +37,12 @@
   each window with Windows' `PrintWindow`, so nothing on top of the app (the NVIDIA overlay, another window) shows
   in the pictures; checked on 2026-12-03 with a window covering the app (only the title bar's active colour
   differed). Compare two sets with `--label before` / `--label after`.
+- **Drawing speed** on the owner's PC: `python packaging/draw_timing.py` opens the app on the real desktop and
+  times each change of tool and each page's redraw by kind of control, with and without icons. Tk on Windows draws
+  each control itself after Windows asks (a queued Expose), so a page shows piece by piece when its drawing takes
+  longer than a screen refresh. Keep drawn images solid (paint the colour behind them in: an image with see-through
+  pixels is blended pixel by pixel) and give wide 9-slice images a wide middle (`theme._WIDE`): each repeat of the
+  middle is a separate draw.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
