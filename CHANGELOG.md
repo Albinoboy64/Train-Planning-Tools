@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.106** - Quicker berthing charts; buttons greyed out until they can be used
+* **Berthing charts are saved about 10% sooner**: each look (font, border) is made once and reused across the chart's cells instead of once per cell. The chart is byte for byte the same.
+* **Live View**: *Confirm (Space)* is greyed out until a train is picked, and again when the list is cleared.
+* **Track map view**: *Follow* is greyed out until a train is picked or a headcode typed.
+* **Checked**: start-up, page changes, task changes, theme and text-size changes, Settings and the user guide were timed, and every tool was profiled on the test files. Opening another page and changing task take under 40 ms, and the Attune XML reader already runs close to the speed of Python's own XML parser, so nothing else was worth changing.
+
 **3.42.105** - Day variants put in order keep their drop-down lists; checked for regressions
 * **Put each train's day variants in order**: data validations (drop-down lists) and conditional formats on a train's rows now move with that train when its variants change order, not only those below the trains (3.42.104). Before, they stayed on the old row numbers, so they could end up on another train. A range over every train stays one range.
 * **Command line**: `reorder --merge` now ends with how many variants were merged, as the window's message does.

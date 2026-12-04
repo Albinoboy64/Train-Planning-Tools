@@ -420,3 +420,37 @@ def test_station_lists_have_an_edge_in_every_theme(app):
         app.apply_theme(mode)
         app.update_idletasks()
         assert app.book_list_box.cget("highlightbackground").lower() == app.palette["border"].lower()
+
+
+def test_buttons_and_boxes_draw_in_few_calls_and_fit_their_images(app):
+    """Drawing speed on Windows, where every image Tk draws (even an empty piece) costs about as much as a small
+    picture: the room kept for the focus outline is not drawn at all, and a button's, box's or tab's image has no
+    top strip (its top corners come with its middle, 9 drawing calls instead of 15). That needs every such control
+    to be no taller than its image, at the largest text size too, or its middle would repeat its top corners."""
+    from tkinter import ttk
+    from rstools import theme
+    style = ttk.Style(app)
+    gaps = [e for e in style.element_names() if e.startswith(theme._GAP)]
+    assert gaps
+    blank = app._focus_blank
+    assert (blank.width(), blank.height()) == (0, 0)
+    app.step_text_size(1)
+    app.step_text_size(1)
+    for name in app._TAB_ORDER:
+        app._make_tab(name)
+    app.update()
+    tall = app._control_images["btn"].height()
+    assert app._control_images["field"].height() == tall
+    seen = 0
+    for i in range(len(app.rail_items)):
+        app.show_page(i)
+        app.update()
+        stack = [app]
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            if w.winfo_class() in ("TButton", "TEntry", "TCombobox") and w.winfo_ismapped():
+                seen += 1
+                assert w.winfo_height() <= tall, (str(w), w.winfo_height(), tall)
+    assert seen > 40
+    assert max(item.winfo_height() for item in app.rail_items) <= tall

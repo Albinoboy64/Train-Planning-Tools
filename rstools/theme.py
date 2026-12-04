@@ -1085,13 +1085,23 @@ _MID = 48
 _WIDE = 512
 
 
+def _top_cut(b: int) -> Tuple[int, int, int, int]:
+    """The 9-slice border of a button's, box's or tab's image, cut in 8 pieces, not 9: no top strip, so its top
+    corners are drawn with its middle (the image is taller than the control, see _control_sizes, so its middle
+    is drawn once, from the top). ttk draws each strip of an image element with one call more than it needs (an
+    empty one: Tk 9.0's Ttk_Fill), and on Windows every call, even an empty one, costs about as much as a small
+    picture: 9 calls for a box instead of 15."""
+    return b, 0, b, b
+
+
 def _control_sizes(k: float, hc: bool) -> Dict[str, Any]:
     """The drawn controls' measures (pixels) at scaling k: corner radius, outline, the 9-slice image side and
     border, and the bar, thumb and grip sizes."""
     r = 0.0 if hc else 4 * k
     edge = 2.0 if hc else max(1.0, round(k))
     border = int(r) + int(edge) + 2
-    return {"r": r, "edge": edge, "side": 2 * border + _MID, "border": border,
+    # the image is taller than any button or box at this scaling (about 32 pixels at 100%): see _TOP_CUT
+    return {"r": r, "edge": edge, "side": 2 * border + max(_MID, round(_MID * k)), "border": border,
             "line": max(1.0, round(k)), "focus_line": max(2.0, round(2 * k)),
             "bar": max(8, round(12 * k)), "thumb": max(4.0, round(6 * k)), "thumb_hot": max(6.0, round(8 * k)),
             "track": max(4, round(4 * k)), "grip": max(14, round(18 * k)), "pbar": max(4, round(6 * k)),
@@ -1108,7 +1118,7 @@ def rail_colours(p: dict) -> Dict[str, str]:
 def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
     """Each drawn control image: name -> rounded_image arguments."""
     s, r, e = z["side"], z["r"], z["edge"]
-    w = s - _MID + _WIDE                        # wide, as boxes and buttons are: see _WIDE
+    w = 2 * z["border"] + _WIDE                 # wide, as boxes and buttons are: see _WIDE
     hc = p["name"] == "contrast"
     c, ce = p["control"], p["control_edge"]
     rail = rail_colours(p)
@@ -1132,9 +1142,9 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
         "tab_hover": (w, s, r, p["control_hover"], p["control_hover"], e, "", 0.0, 0.0, 0.0, True),
         "tab_sel": (w, s, r, p["select"] if hc else p["bg"], p["border"] if hc else p["bg"], e,
                     p["accent"], z["focus_line"] + 1, 0.0, 0.0, True),
-        "rail": (s, s, r, p["bg"]),
-        "rail_hover": (s, s, r, rail["rail_hover"], p["border"] if hc else "", e if hc else 0.0),
-        "rail_sel": (s, s, r, rail["rail_sel"]),
+        "rail": (w, s, r, p["bg"]),
+        "rail_hover": (w, s, r, rail["rail_hover"], p["border"] if hc else "", e if hc else 0.0),
+        "rail_sel": (w, s, r, rail["rail_sel"]),
     }
     bar, grip = z["bar"], z["grip"]
     for way in ("v", "h"):
@@ -1195,14 +1205,15 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
             style.element_create(names[kind], "image", *args, **kw)
     i = images
     half = z["bar"] // 2
+    cut = _top_cut(b)
     make("button", i["btn"], ("disabled", i["btn_dis"]), ("pressed", i["btn_press"]), ("active", i["btn_hover"]),
-         ("focus", i["btn_focus"]), border=b, padding=pad, sticky="nsew")
+         ("focus", i["btn_focus"]), border=cut, padding=pad, sticky="nsew")
     make("run", i["run"], ("disabled", i["run_dis"]), ("pressed", i["run_press"]), ("active", i["run_hover"]),
-         border=b, padding=pad, sticky="nsew")
+         border=cut, padding=pad, sticky="nsew")
     for kind in ("field", "combo"):
         make(kind, i["field"], ("disabled", i["field_dis"]), ("focus", i["field_focus"]),
-             ("hover", i["field_hover"]), border=b, padding=pad, sticky="nsew")
-    make("tab", i["tab"], ("selected", i["tab_sel"]), ("active", i["tab_hover"]), border=b, padding=pad,
+             ("hover", i["field_hover"]), border=cut, padding=pad, sticky="nsew")
+    make("tab", i["tab"], ("selected", i["tab_sel"]), ("active", i["tab_hover"]), border=cut, padding=pad,
          sticky="nsew")
     make("vthumb", i["vthumb"], ("pressed", i["vthumb_hot"]), ("active", i["vthumb_hot"]),
          border=(0, half, 0, half), padding=0, sticky="nsew")
@@ -1215,7 +1226,7 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
     make("ptrough", i["ptrough"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
     make("pbar", i["pbar"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
     make("card", i["card"], border=z["card_border"], padding=int(z["edge"]), sticky="nsew")
-    make("rail", i["rail"], ("selected", i["rail_sel"]), ("active", i["rail_hover"]), border=b, padding=0,
+    make("rail", i["rail"], ("selected", i["rail_sel"]), ("active", i["rail_hover"]), border=cut, padding=0,
          sticky="nsew")
     return names
 
@@ -1398,7 +1409,7 @@ def _gap_focus(root, style: ttk.Style, layout):
     size with or without its outline, so showing one never moves the controls round it."""
     blank = root.__dict__.get("_focus_blank")
     if blank is None:
-        blank = root.__dict__["_focus_blank"] = tk.PhotoImage(master=root, width=1, height=1)   # see-through
+        blank = root.__dict__["_focus_blank"] = tk.PhotoImage(master=root)    # empty: nothing to draw
     have = set(style.element_names())
 
     def rename(name):
@@ -1406,7 +1417,9 @@ def _gap_focus(root, style: ttk.Style, layout):
             return name
         if _GAP + name not in have:
             thickness = int(float(style.lookup(".", "focusthickness") or 1))      # the outline's own room
-            style.element_create(_GAP + name, "image", blank, border=thickness, sticky="")
+            # sized by its padding alone: an image with no pixels and no border is never drawn (a 1-pixel one with
+            # a border was drawn in 8 calls on every redraw of every button, tick box and radio button)
+            style.element_create(_GAP + name, "image", blank, border=0, padding=thickness, sticky="")
             have.add(_GAP + name)
         return _GAP + name
     return _rename_focus(layout, rename)

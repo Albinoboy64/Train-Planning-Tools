@@ -201,6 +201,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.116** - Buttons and tick boxes draw in fewer steps
+* **Pages draw faster on Windows**: measurements sent from a planning workstation (Help > Measure drawing speed...) showed each button taking about 1.5 ms to draw and each tick box 0.6 ms, against 0.2 ms for plain text. Most of that was drawing calls that show nothing: the room kept for the keyboard's focus outline was drawn as a blank picture in 8 calls, and Tk draws each strip of a button's or box's picture with one empty call more than it needs. The room is now left undrawn, and buttons, boxes, drop-down boxes and the tools list are drawn in 8 pieces instead of 9. A button now takes 10 drawing calls instead of 24, a tick box or radio button 2 instead of 10, and a box 9 instead of 15. The window looks exactly the same.
+
 **3.42.115** - Measure drawing speed from the Help menu
 * **Help > Measure drawing speed...**: times how long your PC takes to change tool and to draw each page, by kind of control, with and without icons. The app changes tools by itself for about half a minute, then shows the results with a Copy button to paste into a support request. It needs nothing installed (no Python or PowerShell), and nothing is saved or sent.
 * **For developers**: `packaging/draw_timing.py` now runs the same measurement (`cwn_compare/gui_timing.py`).
@@ -245,12 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Touchpads**: on a laptop's precision touchpad, a two-finger scroll now scrolls the tab pages and the berthing locations list, and zooms the track map smoothly. Before, Windows sent these as a different kind of scroll, which the app did not pick up. A two-finger scroll over a drop-down list (such as *Task*) also no longer changes its choice: before, it could change the task and clear the files chosen, as the mouse wheel used to before it was fixed.
 * **Quicker CWN comparisons**: the change report is written about three times faster, so a large comparison (4,000 trains) finishes about 15% sooner. Station working books are written faster in the same way. The files are byte for byte the same.
 * **For developers**: `CLAUDE.md` records that each ttk widget takes about 1.9 ms to create (inside Tk itself, in Tk 8.6 and 9 alike), and that every mouse-wheel binding needs a touchpad one too. New tests cover the touchpad on pages, drop-downs and the track map.
-
-**3.42.106** - Quicker berthing charts; buttons greyed out until they can be used
-* **Berthing charts are saved about 10% sooner**: each look (font, border) is made once and reused across the chart's cells instead of once per cell. The chart is byte for byte the same.
-* **Live View**: *Confirm (Space)* is greyed out until a train is picked, and again when the list is cleared.
-* **Track map view**: *Follow* is greyed out until a train is picked or a headcode typed.
-* **Checked**: start-up, page changes, task changes, theme and text-size changes, Settings and the user guide were timed, and every tool was profiled on the test files. Opening another page and changing task take under 40 ms, and the Attune XML reader already runs close to the speed of Python's own XML parser, so nothing else was worth changing.
 
 ## Command line (optional)
 
