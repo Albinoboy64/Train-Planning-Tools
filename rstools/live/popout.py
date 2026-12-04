@@ -111,6 +111,7 @@ class LiveWindow:
             return True
         from rstools import widgets
         widgets.close_popups()                          # a tip over a control that moves would stay behind
+        self._focus_out_of_holder()
         self.tab.output_place(False)
         try:
             self.holder.tk.call("wm", "manage", self.holder)
@@ -161,6 +162,7 @@ class LiveWindow:
             self.holder.tk.call("wm", "attributes", w, "-topmost", 0)
         except tk.TclError:
             pass
+        self._focus_out_of_holder()
         self.holder.tk.call("wm", "forget", self.holder)
         from rstools import theme
         theme.own_window(self.holder, False)
@@ -182,10 +184,27 @@ class LiveWindow:
         self.tab.set_display_ratio(1.0)
         self.tab.window_changed(False)
         try:
+            self.app.focus_set()                        # (see _focus_out_of_holder)
             self.app.show_page(self.app.notebook.index(self.app.live_page))   # painted once
         except (AttributeError, tk.TclError):
             pass
         widgets.close_popups()                          # and any the move itself brought up
+
+    def _focus_out_of_holder(self):
+        """Tk on Windows keeps a focus record for a frame made a window ('wm manage': the control with focus in
+        it) after 'wm forget' (Tk 9.0 does not call TkFocusJoin there, as it does on Linux). If that control later
+        had focus in the main window and was closed, Tk updated only the stale record, leaving the main window's
+        pointing at a closed control, and a later change of focus could crash the app (closing a dialog did, in
+        the tests). So the record only ever names the frame itself, which lasts as long as the app: focus is on
+        the frame when it becomes a window and when it goes back, then on the main window."""
+        try:
+            if self.out:
+                self.holder.focus_set()                 # (a window of its own: its record names the frame)
+            else:
+                self.app.focus_set()                    # nothing in the frame has focus as it becomes a window
+            self.holder.update_idletasks()
+        except tk.TclError:
+            pass
 
     def _configured(self, event):
         """The window moved or resized: if it is now on a display with other scaling, the list and details are

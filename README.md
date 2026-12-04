@@ -204,6 +204,7 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.117** - Quicker changes of tool
 * **Lighter page layout**: the 82 frames that only hold other controls are now plain frames. On Windows each one is filled in one step instead of being drawn as a picture and copied in, and each is made in about a hundredth of the time when its tool is first built. They look the same and follow the theme as before.
 * **Fewer calls when a tool is shown**: a button shown again on a change of tool no longer calls the app's code to check its icon unless its text has changed. That is about 14 calls fewer on each change of tool.
+* **A rare crash after Live View's own window**: when Live View came back from its own window, Tk on Windows kept a note of the control that had focus in it. If that control later had focus in the main window and was then removed, closing a window could crash the app (it happened twice in our tests). Focus now moves so that the note only names the Live View area itself, and it can no longer go stale.
 * **Section boxes left as they are**: drawing the outlined sections in fewer pieces would need a picture taller than the largest screen, for about half a millisecond a page.
 
 **3.42.116** - Buttons and tick boxes draw in fewer steps
