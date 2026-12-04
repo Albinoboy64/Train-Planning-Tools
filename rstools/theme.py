@@ -204,17 +204,19 @@ def window_dpi(root) -> int:
 
 
 @contextmanager
-def freeze_redraw(root):
+def freeze_redraw(root, frame: bool = True):
     """On Windows, hold the painting of the window's contents while it is rescaled and repaint the whole window once
     at the end. Painting is held on the Tk client window only, never on the top-level frame: a frame that is held
-    while it is moved to another display can stay black or see-through until something repaints it. Does nothing
-    elsewhere, and painting is always switched back on (and the window repainted) even when the rescale fails."""
-    client = frame = 0
+    while it is moved to another display can stay black or see-through until something repaints it. With `frame`
+    False (a change of page) only the contents are repainted: the title and menu bars have not changed, and
+    repainting them would make them flash. Does nothing elsewhere, and painting is always switched back on (and
+    the window repainted) even when the rescale fails."""
+    client = top = 0
     if sys.platform.startswith("win"):
         try:
             user32 = win()[0]
             client = root.winfo_id()
-            frame = user32.GetAncestor(client, 2) or 0                               # GA_ROOT: the frame
+            top = user32.GetAncestor(client, 2) or 0                                 # GA_ROOT: the frame
             if client:
                 user32.SendMessageW(client, 0x000B, 0, 0)                          # WM_SETREDRAW off
         except (AttributeError, OSError, tk.TclError):
@@ -227,7 +229,10 @@ def freeze_redraw(root):
                 user32 = win()[0]
                 user32.SendMessageW(client, 0x000B, 1, 0)                          # WM_SETREDRAW on
                 # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME | RDW_UPDATENOW
-                user32.RedrawWindow(frame or client, None, None, 0x1 | 0x4 | 0x80 | 0x400 | 0x100)
+                if frame:
+                    user32.RedrawWindow(top or client, None, None, 0x1 | 0x4 | 0x80 | 0x400 | 0x100)
+                else:                                                               # the same, contents only
+                    user32.RedrawWindow(client, None, None, 0x1 | 0x4 | 0x80 | 0x100)
             except (AttributeError, OSError):
                 pass
 

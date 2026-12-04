@@ -1627,6 +1627,11 @@ def test_painting_is_held_on_the_client_window_and_always_switched_back(monkeypa
     except ValueError:
         pass
     assert calls == [("send", 123, 0x000B, 0), ("send", 123, 0x000B, 1), ("redraw", 999)]
+    calls.clear()
+    user32.RedrawWindow = lambda hwnd, _r, _g, flags: calls.append(("redraw", hwnd, flags))
+    with theme.freeze_redraw(root, frame=False):    # a change of page: the contents only, not the title bar
+        pass
+    assert calls[-1] == ("redraw", 123, 0x1 | 0x4 | 0x80 | 0x100)
 
 
 def test_recent_files_by_name_with_missing_files_marked():

@@ -177,7 +177,7 @@ class LiveWindow:
         self.tab.set_display_ratio(1.0)
         self.tab.window_changed(False)
         try:
-            self.app.notebook.select(self.app.live_page)
+            self.app.show_page(self.app.notebook.index(self.app.live_page))   # painted once
         except (AttributeError, tk.TclError):
             pass
 

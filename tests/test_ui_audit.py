@@ -340,6 +340,29 @@ def test_the_tools_list_down_the_left_shows_each_page(app):
     assert app._needed_size()[0] > app.rail.winfo_reqwidth() + app.outer.winfo_reqwidth()   # room for the list
 
 
+def test_a_tool_not_built_yet_is_built_before_its_page_is_painted(app):
+    """A change of tool builds the tool shown while painting is held (Tk queues the tab-changed event, which would
+    build it only after the repaint: an empty page, then its controls drawn one by one). Saved settings and Live View
+    brought back from its own window change the tool the same way."""
+    app.after_cancel(app._rest_id)                      # the tools not built yet stay so
+    app.update_idletasks()
+    name, index = "timing", 2
+    if name in app._made:                               # a first start builds every tool, to size the window
+        for child in app._pages[name].body.winfo_children():
+            child.destroy()
+        del app._made[name]
+    shown = []
+    app.show_page = (lambda show: lambda i: (shown.append(i), show(i))[1])(app.show_page)
+    app.show_page(index)
+    assert name in app._made and app._pages[name].body.winfo_children()      # before any event is handled
+    assert app.notebook.index("current") == index and app._page_var.get() == index
+    app.show_page(3)
+    app.live_window.pop_out()
+    app.show_page(0)
+    app.live_window.bring_back()
+    assert shown[-1] == 3 and app.notebook.index("current") == 3
+
+
 def test_the_popped_out_live_view_says_where_the_files_are_chosen(app):
     """In its own window the Live View's empty table points to the main window, where the file boxes stay."""
     from rstools.live.specs import EMPTY_HINT, EMPTY_HINT_OUT

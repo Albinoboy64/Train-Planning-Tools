@@ -198,14 +198,19 @@ class App(StockToolsMixin):
 
     def show_page(self, index: int):
         """Show the tool `index` (0 Stock Tools to 3 Live View). On Windows the window is painted once, when the
-        page is in place, not widget by widget (about 40% quicker, and no half-drawn page)."""
+        page is in place, not widget by widget (about 40% quicker, and no half-drawn page). Every change of tool
+        comes here (the list, Ctrl+1 to 4, Ctrl+Tab, Saved settings, Live View brought back)."""
         try:
             if self.notebook.index("current") == index:
                 self._rail_follow()
                 return
-            with theme.freeze_redraw(self):
+            widgets.close_popups()
+            with theme.freeze_redraw(self, frame=False):  # the title and menu bars stay as they are
                 self.notebook.select(index)
-                self._rail_follow()                     # now, not when the tab-changed event comes round
+                # now, not when the tab-changed event comes round: Tk queues that event, so it would run after the
+                # repaint, and a tool not built yet would be painted empty and then filled in piece by piece
+                self._make_shown_tab()
+                self._rail_follow()
                 self.update_idletasks()
         except tk.TclError:
             pass

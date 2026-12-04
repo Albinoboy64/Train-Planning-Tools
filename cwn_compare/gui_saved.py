@@ -120,7 +120,7 @@ class SavedMixin(DialogsMixin):
             messagebox.showwarning(APP_NAME, f"The {TAB_NAMES[idx]} tab is busy - wait for its run to finish.",
                                    parent=self)
             return
-        self.notebook.select(idx)
+        self.show_page(idx)                          # painted once, with the tab built
         try:
             tab.set_state(state)
         except Exception as exc:                     # a damaged entry must not break the app
