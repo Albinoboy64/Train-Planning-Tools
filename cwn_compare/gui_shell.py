@@ -633,14 +633,20 @@ class ShellMixin(AppBase):
 
     # ------------------------------------------------------- drag & drop
     def _load_dnd(self) -> str:
-        """Load tkdnd (no admin rights needed); '' if drag and drop is unavailable."""
-        try:
-            from tkinterdnd2 import DND_FILES, TkinterDnD
-            TkinterDnD._require(self)
-            _keep_dropped(TkinterDnD.DnDWrapper)
-            return DND_FILES
-        except Exception:   # drag and drop unavailable - the Browse buttons still work
-            return ""
+        """Load tkdnd (no admin rights needed); '' if drag and drop is unavailable. A failed load is tried once more
+        (it once failed for one window on a busy test PC and loaded for the next), and the reason it could not be
+        loaded goes in the error log, so a session without drops can be explained."""
+        problem: Exception | None = None
+        for _attempt in range(2):
+            try:
+                from tkinterdnd2 import DND_FILES, TkinterDnD
+                TkinterDnD._require(self)
+                _keep_dropped(TkinterDnD.DnDWrapper)
+                return DND_FILES
+            except Exception as exc:   # drag and drop unavailable - the Browse buttons still work
+                problem = exc
+        errorlog.write(f"Drag and drop could not be loaded (files can still be chosen with Browse): {problem!r}")
+        return ""
 
 
 # ------------------------------------------------------- files brought in are kept (rstools.imported)

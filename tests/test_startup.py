@@ -87,6 +87,7 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
         size = first.geometry().split("+")[0]
         before = _look(first)                                         # (at the size it will open at again)
         dnd = {n: getattr(t, "_dnd", None) for n, t in first._made.items()}
+        assert first._dnd, "drag and drop did not load for the first window (see the error log)"
         tips = _tips(first)
         assert min(tips.values()) > 40
     finally:
@@ -94,6 +95,7 @@ def test_tabs_built_after_start_match_those_built_at_start(tmp_path, monkeypatch
     again = _app(tmp_path, monkeypatch, compact)
     try:
         assert again._made == {}                                      # Stock Tools shown: no other tab yet
+        assert again._dnd, "drag and drop did not load for the second window (see the error log)"
         again.update()                                                # just after the window shows
         while set(again._made) != {"stats", "timing", "live"}:
             again.update()
@@ -147,3 +149,32 @@ def test_the_window_opens_in_the_same_place_each_time_on_a_small_screen(tmp_path
         assert 0 <= x and x + w <= 1366 and 0 <= y and y + h <= 728, places[-1]       # all of it on the screen
         _close_shown(app)
     assert places[0] == places[1] == places[2], places
+
+
+def test_drag_and_drop_that_fails_to_load_is_tried_again_then_logged(tmp_path, monkeypatch):
+    """A failed tkdnd load is tried once more (it once failed for one window on a busy CI PC and loaded for the
+    next); if it still fails, the window opens without drops and the error log says why."""
+    tkinterdnd2 = pytest.importorskip("tkinterdnd2")
+    from rstools import errorlog
+    real = tkinterdnd2.TkinterDnD._require
+    calls = []
+
+    def flaky(root):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("busy")
+        return real(root)
+    monkeypatch.setattr(tkinterdnd2.TkinterDnD, "_require", flaky)
+    app = _app(tmp_path, monkeypatch, False)
+    try:
+        assert app._dnd and len(calls) == 2                       # loaded at the second try
+    finally:
+        app._on_close(ask=False)
+    calls.clear()
+    monkeypatch.setattr(tkinterdnd2.TkinterDnD, "_require", lambda root: (calls.append(1), 1 / 0))
+    app = _app(tmp_path, monkeypatch, False)
+    try:
+        assert app._dnd == "" and len(calls) == 2
+        assert "Drag and drop could not be loaded" in errorlog.read() and "ZeroDivisionError" in errorlog.read()
+    finally:
+        app._on_close(ask=False)

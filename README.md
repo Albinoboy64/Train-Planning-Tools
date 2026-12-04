@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.110** - Includes 3.42.109; drag and drop tried again if it does not load; steadier releases
+* **Includes 3.42.109**, which was not published on its own (see the last point): saves that survive a power cut, very long cell text cut short with a note instead of a file Excel calls damaged, and stats packs saved by Excel read again. Its own entry below has the details.
+* **Drag and drop**: if it does not load when the app opens, it is now tried once more, and if it still cannot be loaded the error log (*Help > Error log*) says why. Before, a session could quietly start without drops (seen once on a busy test PC), with nothing to say what had happened. The *Browse* buttons work either way.
+* **Steadier releases (for developers)**: when a release is published, the workflow first looks for the branch build of the same commit so it can reuse its tested exe. That lookup stopped the release of 3.42.109 when GitHub's API answered with server errors (502) for several minutes. Each lookup is now tried three times, and if GitHub still does not answer, the checks and the build simply run again in full.
+
 **3.42.109** - Saves that survive a power cut; Stats Pack fixes found by stress testing
 * **Safer saves**: every output, the settings and Live View's saved progress are now written to the disk before they take their final name. Before, a power cut or crash in the moment after a save could leave an empty or damaged file in place of the output.
 * **Very long cell text**: text longer than an Excel cell can hold (32,767 characters) is now cut short with a note saying so. Before, Excel called the whole file damaged and offered to repair it.
@@ -253,10 +258,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.101** - Known issues parked for later
 * **Known issues closed**: the issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) are closed and kept under *Parked for later* in CHANGELOG.md, to come back to. Nothing in the app changes.
-
-**3.42.100** - Live View's own window points to where its files are chosen
-* **Live View in its own window**: before a comparison its empty table now says to choose the files in the main window (where the file boxes stay), instead of "above". In the tab it still says "above".
-* **Known issues**: the app is still one exe that unpacks itself each time it opens; a folder build would open about half a second sooner and is left for now (see *Known issues*).
 
 ## Command line (optional)
 

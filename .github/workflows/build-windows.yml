@@ -42,14 +42,25 @@ jobs:
             echo "Not a push to main: the checks and the build run in full."
             exit 0
           fi
-          api() { gh api -H "Accept: application/vnd.github+json" "$@"; }
-          runs=$(api "repos/$GITHUB_REPOSITORY/actions/workflows/build-windows.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=50" \
-            -q ".workflow_runs[] | select(.head_branch != \"main\" and .head_sha == \"$GITHUB_SHA\" and .id != $GITHUB_RUN_ID) | .id")
+          # GitHub's API now and then answers with a server error (502): each call is tried three times, and if it
+          # still fails the checks and the build simply run in full (slower, never wrong) instead of the release failing
+          api() {
+            for try in 1 2 3; do
+              gh api -H "Accept: application/vnd.github+json" "$@" && return 0
+              sleep 10
+            done
+            return 1
+          }
+          if ! runs=$(api "repos/$GITHUB_REPOSITORY/actions/workflows/build-windows.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=50" \
+              -q ".workflow_runs[] | select(.head_branch != \"main\" and .head_sha == \"$GITHUB_SHA\" and .id != $GITHUB_RUN_ID) | .id"); then
+            echo "::warning::GitHub's API did not answer: the checks and the build run in full."
+            exit 0
+          fi
           for id in $runs; do
             built=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-              -q '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length')
+              -q '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length') || built=""
             files=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" \
-              -q '[.artifacts[] | select(.name == "TrainPlanningTools-portable" and .expired == false)] | length')
+              -q '[.artifacts[] | select(.name == "TrainPlanningTools-portable" and .expired == false)] | length') || files=""
             if [[ "$built" == "1" && "$files" == "1" ]]; then
               echo "Run $id built and smoke-tested this commit ($GITHUB_SHA): its exe is released, nothing is rebuilt."
               echo "run=$id" >> "$GITHUB_OUTPUT"
