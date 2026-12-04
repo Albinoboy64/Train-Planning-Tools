@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.104** - Saved settings, merged day variants and the Station Book box
+* **Saved settings > Load and run**: a Station Book or berthing preset saved while days were still unticked from an earlier comparison now runs; before, it loaded and then quietly did nothing.
+* **Put each train's day variants in order, with merging**: when merging removes rows, data validations (drop-down lists) and conditional formats below the trains now move up with their rows, as merged cells and links already did.
+* **Station Working Book**: emptying the XML box, or choosing an XML that can't be read, clears the last XML's station list and note.
+* **For developers**: `CONTRIBUTING.md` describes the workflow as it is now (five check jobs alongside the build, and the separate release jobs). Three new tests cover the fixes.
+
 **3.42.103** - Small fixes after a second look at 3.42.102
 * **Display scaling**: the extra on-screen check added in 3.42.102 no longer moves a window that is being dragged again or has been maximised in the moment after a scaling change.
 * **Message bar**: its text is wrapped again when the text size changes, not only when the window is resized.

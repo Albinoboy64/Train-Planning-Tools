@@ -1023,10 +1023,10 @@ def test_tick_boxes_and_radio_buttons_drawn_for_the_scaling(monkeypatch):
             small = (images["check"].width(), images["check"].height())
             assert "TPT.Checkbutton.indicator" in str(style.layout("TCheckbutton"))
             assert "TPT.Radiobutton.indicator" in str(style.layout("TRadiobutton"))
-            for show in (True, False, True):
-                theme.focus_cues(root, show)
-                assert "TPT.Checkbutton.indicator" in str(style.layout("TCheckbutton"))
-                assert "TPT.Radiobutton.indicator" in str(style.layout("TRadiobutton"))
+            theme.watch_focus_cues(root)
+            for name in ("TCheckbutton", "TRadiobutton"):
+                for layout in (style.layout(name), style.layout(theme.KEYBOARD + name)):    # mouse and keyboard
+                    assert f"TPT.{name[1:]}.indicator" in str(layout)
             root.ui_scale = 2.0
             theme.apply(root, "dark", recolour=False)
             assert images["check"].height() == 2 * small[1] and images["radio_on"].height() == 2 * small[1]
@@ -1681,6 +1681,53 @@ def test_a_tip_waits_for_the_mouse_to_be_on_its_widget(monkeypatch):
         assert tip.tip is not None
         tip.hide()
         assert not widgets._WAITING_TIPS
+    finally:
+        root.destroy()
+
+
+def test_the_focus_outline_restyles_only_the_control_reached_with_tab():
+    """The focus outline shows on a control reached with Tab and goes on a click, as Windows draws it. Only that
+    control is restyled: a change to the shared layouts made Tk restyle every control in the window (about 0.1 s
+    each time) and the outline's room moved every control by 2 pixels."""
+    import pytest
+    tk = pytest.importorskip("tkinter")
+    from tkinter import ttk
+    from rstools import theme
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.ui_scale = 1.0
+        theme.apply(root, "light")
+        theme.watch_focus_cues(root)
+        style = ttk.Style(root)
+        assert "('Button.focus'" in str(style.layout("Kbd.TButton"))           # the outline drawn
+        assert "('TPT.gap.Button.focus'" in str(style.layout("TButton"))       # its room left blank
+        controls = [ttk.Button(root, text="a"), ttk.Checkbutton(root, text="b"),
+                    ttk.Radiobutton(root, text="c", style="Rail.TRadiobutton"), ttk.Button(root, text="Run",
+                                                                                         style="Run.TButton")]
+        for c in controls:
+            c.pack()
+        root.update()
+        sizes = [(c.winfo_reqwidth(), c.winfo_reqheight()) for c in controls]
+        restyled = []
+        root.bind_class("TButton", "<<ThemeChanged>>", lambda e: restyled.append(e.widget), add="+")
+        for c in controls:
+            c.event_generate("<<TraverseIn>>")                    # Tab brought focus here
+            root.update()
+            assert str(c.cget("style")).startswith(theme.KEYBOARD) and theme.base_style(c) == (
+                str(c.cget("style"))[len(theme.KEYBOARD):])
+            assert all(str(o.cget("style"))[:4] != theme.KEYBOARD for o in controls if o is not c)
+        assert theme.base_style(controls[3]) == "Run.TButton"
+        root.event_generate("<ButtonPress-1>", x=1, y=1)           # a click: the outline goes
+        root.update()
+        assert [str(c.cget("style")) for c in controls] == ["", "", "Rail.TRadiobutton", "Run.TButton"]
+        assert [(c.winfo_reqwidth(), c.winfo_reqheight()) for c in controls] == sizes
+        assert not restyled
+        text = tk.Text(root)                                        # not a ttk control: left alone
+        text.event_generate("<<TraverseIn>>")
+        assert "_keyboard_widget" not in root.__dict__
     finally:
         root.destroy()
 

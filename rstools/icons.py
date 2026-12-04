@@ -160,10 +160,11 @@ def refresh(root, p: dict):
 # --------------------------------------------------------------------------- buttons
 def _for_button(widget) -> Tuple[str, str]:
     """(icon, colour role) a button should show from its text and style ('' for none)."""
-    if str(widget.cget("style")) == "Run.TButton":
+    from rstools.theme import base_style
+    if base_style(widget) == "Run.TButton":
         return "run", "accent_fg"
     text = str(widget.cget("text")).strip().lower()
-    role = "accent_fg" if str(widget.cget("style")) == "Accent.TButton" else "fg"
+    role = "accent_fg" if base_style(widget) == "Accent.TButton" else "fg"
     if text.startswith("browse") or (text.startswith("open") and "folder" in text):
         return "folder", role
     if text.startswith("open") and ("page" in text or "github" in text):

@@ -773,8 +773,6 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
         _recolour(root, p)
         _dark_title_bar(root, name != "light")
     _title_bars_follow(root)
-    if hasattr(root, "_focus_shown"):
-        focus_cues(root, root._focus_shown)
     return p
 
 
@@ -834,6 +832,8 @@ def _sizes(root, style: ttk.Style, p: dict):
         _controls(root, style, p, k)
     except tk.TclError:             # an old Tk without PNG images: the theme's own (fixed-width) marks
         pass
+    if root.__dict__.get("_focus_watched"):
+        focus_cues(root)            # the outlines left blank, and the keyboard styles, from the new layouts
     style.configure("TCombobox", arrowsize=round(14 * k))
     style.configure("TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Vertical.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
@@ -1267,7 +1267,7 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
            for n, o in _swap_prefix(saved.get("TButton") or style.layout("TButton"), _PARTS["button"],
                                     names["button"])]
     for accent in ("Run.TButton", "Accent.TButton"):
-        style.layout(accent, run if root.__dict__.get("_focus_shown", True) else _strip_focus(run))
+        style.layout(accent, mouse_layout(root, style, run))
         if accent in saved:
             saved[accent] = run
     layouts: Dict[str, Any] = {
@@ -1366,49 +1366,141 @@ _FOCUS_CLASSES = ("TNotebook.Tab", "TCheckbutton", "TRadiobutton", "TButton", "R
                   "Rail.TRadiobutton")
 
 
-def _strip_focus(layout):
-    """A ttk layout with every '*.focus' element (the dotted focus outline) replaced by what it contains."""
+KEYBOARD = "Kbd."                  # the prefix of a control's style while the keyboard has brought it focus
+_GAP = "TPT.gap."                  # a focus outline's room, left blank (see _gap_focus)
+# the styles given a keyboard version up front (one made later restyles every control once, see keyboard_focus)
+_KEYBOARD_STYLES = _FOCUS_CLASSES + ("Bold.TCheckbutton",)
+
+
+def _rename_focus(layout, rename):
     out = []
     for name, opts in layout or []:
         opts = dict(opts)
-        children = _strip_focus(opts.pop("children", []))
-        if name.endswith(".focus"):
-            out.extend(children)
-        else:
-            if children:
-                opts["children"] = children
-            out.append((name, opts))
+        if opts.get("children"):
+            opts["children"] = _rename_focus(opts["children"], rename)
+        out.append((rename(name), opts))
     return out
 
 
-def focus_cues(root, show: bool):
-    """Windows only draws the focus outline on tabs, tick boxes and buttons once the keyboard is used
-    (Tab), and hides it again after a mouse click. ttk always draws it, so the outline is removed from
-    the layouts while the mouse is being used and put back for keyboard users."""
+def _gap_focus(root, style: ttk.Style, layout):
+    """The layout with each focus outline replaced by a blank element of the same size: the control is the same
+    size with or without its outline, so showing one never moves the controls round it."""
+    blank = root.__dict__.get("_focus_blank")
+    if blank is None:
+        blank = root.__dict__["_focus_blank"] = tk.PhotoImage(master=root, width=1, height=1)   # see-through
+    have = set(style.element_names())
+
+    def rename(name):
+        if not name.endswith(".focus") or name.startswith(_GAP):
+            return name
+        if _GAP + name not in have:
+            thickness = int(float(style.lookup(".", "focusthickness") or 1))      # the outline's own room
+            style.element_create(_GAP + name, "image", blank, border=thickness, sticky="")
+            have.add(_GAP + name)
+        return _GAP + name
+    return _rename_focus(layout, rename)
+
+
+def _show_focus(layout):
+    return _rename_focus(layout, lambda name: name[len(_GAP):] if name.startswith(_GAP) else name)
+
+
+def mouse_layout(root, style: ttk.Style, layout):
+    """The layout a control has while it is not reached with the keyboard: with the outline's room left blank
+    where the focus outlines follow the keyboard (watch_focus_cues), else as it is."""
+    return _gap_focus(root, style, layout) if root.__dict__.get("_focus_watched") else layout
+
+
+def focus_cues(root):
+    """Windows only draws the focus outline on tabs, tick boxes and buttons when the keyboard (Tab) brought
+    focus there, never after a mouse click. ttk always draws it, so every control's outline is left blank
+    and only the control reached with Tab is switched to a keyboard style that draws it (keyboard_focus).
+    Done when the theme's layouts change (a theme, colours or scaling), when every control is restyled
+    anyway: a change of layout makes Tk restyle every control in the window, so switching all of them
+    between keyboard and mouse use took about 0.1 s each time, and moved them by the outline's 2 pixels."""
     style = ttk.Style(root)
     theme_now = style.theme_use()
     saved = root.__dict__.setdefault("_focus_layouts", {})
     if theme_now not in saved:                      # the theme's own layouts, kept to restore
         saved[theme_now] = {cls: style.layout(cls) for cls in _FOCUS_CLASSES}
+    keyboard_focus(root, None)                      # (its keyboard style is about to be made again)
     for cls, layout in saved[theme_now].items():
-        style.layout(cls, layout if show else _strip_focus(layout))
-    root._focus_shown = show
+        style.layout(cls, _gap_focus(root, style, layout))
+    made: set = set()
+    root.__dict__["_keyboard_styles"] = made
+    for name in _KEYBOARD_STYLES:
+        _keyboard_style(root, style, name, made)
+
+
+def _keyboard_style(root, style: ttk.Style, name: str, made: set) -> str:
+    """Make the keyboard version of the style `name` (its layout with the outline drawn); '' if it has none."""
+    kbd = KEYBOARD + name
+    if kbd in made:
+        return kbd
+    try:
+        layout = style.layout(name)                 # its own, or the one it falls back to
+    except tk.TclError:
+        return ""
+    shown = _show_focus(layout)
+    if shown == layout:                             # no outline in it: nothing to show
+        return ""
+    style.layout(kbd, shown)
+    made.add(kbd)
+    return kbd
+
+
+def keyboard_focus(root, widget):
+    """Give `widget` (reached with the keyboard) its focus outline, and take it away from the control that had
+    it; None takes it away only. Only these controls are restyled, not the whole window."""
+    had = root.__dict__.pop("_keyboard_widget", None)
+    if had is not None:
+        try:
+            had[0].configure(style=had[1])
+        except tk.TclError:                         # closed since
+            pass
+    if widget is None:
+        return
+    try:
+        own = str(widget.cget("style"))
+        name = own or widget.winfo_class()
+    except (tk.TclError, AttributeError):          # not a ttk control (a text box, a list)
+        return
+    if name.startswith(KEYBOARD):
+        return
+    style = ttk.Style(root)
+    made = root.__dict__.setdefault("_keyboard_styles", set())
+    # a notebook draws the outline on its tabs (its 'Name.Tab' style); a style not made up front is made now
+    tab = name.endswith("TNotebook")
+    if not _keyboard_style(root, style, name + ".Tab" if tab else name, made):
+        return
+    widget.configure(style=KEYBOARD + name)
+    root._keyboard_widget = (widget, own)
 
 
 def watch_focus_cues(root):
-    """Show focus outlines when a control is reached with the keyboard (Tk sends <<TraverseIn>> when Tab
-    or Shift+Tab moves to a control), hide them on a mouse click. Tab itself is left alone, so keyboard
+    """Show the focus outline on a control reached with the keyboard (Tk sends <<TraverseIn>> when Tab or
+    Shift+Tab moves to a control), and take it away on a mouse click. Tab itself is left alone, so keyboard
     navigation works exactly as before."""
-    def show(_e=None):
-        if not getattr(root, "_focus_shown", False):
-            focus_cues(root, True)
+    def show(event):
+        try:
+            widget = event.widget if not isinstance(event.widget, str) else root.nametowidget(event.widget)
+        except (KeyError, tk.TclError):
+            return
+        keyboard_focus(root, widget)
 
     def hide(_e=None):
-        if getattr(root, "_focus_shown", True):
-            focus_cues(root, False)
+        if "_keyboard_widget" in root.__dict__:
+            keyboard_focus(root, None)
     root.bind_all("<<TraverseIn>>", show, add="+")
     root.bind_all("<ButtonPress>", hide, add="+")
-    focus_cues(root, False)
+    root._focus_watched = True
+    focus_cues(root)
+
+
+def base_style(widget) -> str:
+    """A control's style as made, without the keyboard prefix it has while the keyboard brought it focus."""
+    name = str(widget.cget("style"))
+    return name[len(KEYBOARD):] if name.startswith(KEYBOARD) else name
 
 
 # --------------------------------------------------------------------------- compact layout (short screens)
