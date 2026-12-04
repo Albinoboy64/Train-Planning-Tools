@@ -38,7 +38,7 @@ def test_a_trace_set_with_watch_goes_with_its_window(tk_root):
 def test_closed_windows_leave_no_callbacks_behind(app, monkeypatch):
     """Settings (File limits), the user guide, the track map and Live View in its own window can be opened and
     closed again and again without leaving callbacks or traces behind (each did, before 3.42.102)."""
-    from rstools import settings_dialog
+    from rstools import settings_dialog, widgets
     from rstools.trackmap import window as tm
     monkeypatch.setattr(tm.TrackMapWindow, "_check_outdated", lambda self: None)
     monkeypatch.setattr(tm.TrackMapWindow, "_warm_up", lambda self: None)
@@ -69,13 +69,20 @@ def test_closed_windows_leave_no_callbacks_behind(app, monkeypatch):
         if under:                               # the mouse resting on a box: its tip waits to show (it did on
             app.nametowidget(under[0]).event_generate("<Enter>")    # GitHub's Windows runner, 3.42.114)
         app.live_window.bring_back()
+        assert not widgets._WAITING_TIPS and not widgets._SHOWN_TIPS     # closed: the controls have moved
+
+    def counted():
+        # a help tip waiting because the mouse rests on a control (it did on GitHub's Windows runner, wherever its
+        # pointer was) is not something left behind: closed first, as the app closes them when a window moves
+        widgets.close_popups()
+        return _callbacks(app)
 
     for name, act in (("limits", limits), ("guide", guide), ("track map", track_map), ("popped out", popped)):
         act()
-        before = _callbacks(app)
+        before = counted()
         act()
         act()
-        left = _callbacks(app) - before
+        left = counted() - before
         assert not left, (name, sorted(left))
 
 

@@ -145,6 +145,7 @@ class LiveWindow:
         self.note.grid(row=3, column=0, sticky="nsew")
         self.tab.window_changed(True)
         self.show()
+        widgets.close_popups()                          # and any the move itself brought up
         return True
 
     def bring_back(self):
@@ -184,6 +185,7 @@ class LiveWindow:
             self.app.show_page(self.app.notebook.index(self.app.live_page))   # painted once
         except (AttributeError, tk.TclError):
             pass
+        widgets.close_popups()                          # and any the move itself brought up
 
     def _configured(self, event):
         """The window moved or resized: if it is now on a display with other scaling, the list and details are
