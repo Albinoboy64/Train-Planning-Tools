@@ -288,8 +288,7 @@ class Tooltip:
             self.show()
 
     def show(self, _e=None):
-        self._after = None
-        _WAITING_TIPS.discard(self)
+        self._cancel()                                   # shown now (a click on a caption): no timer left waiting
         if self.tip or not self.text or popup_open():
             return
         try:

@@ -13,6 +13,10 @@ def _callbacks(root) -> set:
     while time.monotonic() < end:
         root.update()
         time.sleep(0.02)
+    # a help tip waiting because the mouse rests on a control (as GitHub's Windows runner's pointer can, wherever the
+    # window opens) is not something left behind: closed, as the app closes them when a window moves
+    from rstools import widgets
+    widgets.close_popups()
     gc.collect()
     rolling = ("_tick", "_follow_windows_theme")
     return {c for c in root.tk.splitlist(root.tk.call("info", "commands")) if not c.endswith(rolling)}
@@ -70,19 +74,15 @@ def test_closed_windows_leave_no_callbacks_behind(app, monkeypatch):
             app.nametowidget(under[0]).event_generate("<Enter>")    # GitHub's Windows runner, 3.42.114)
         app.live_window.bring_back()
         assert not widgets._WAITING_TIPS and not widgets._SHOWN_TIPS     # closed: the controls have moved
-
-    def counted():
-        # a help tip waiting because the mouse rests on a control (it did on GitHub's Windows runner, wherever its
-        # pointer was) is not something left behind: closed first, as the app closes them when a window moves
-        widgets.close_popups()
-        return _callbacks(app)
+        if under:                               # and the pointer arriving on a box once the window settles (it
+            app.after(100, lambda: app.nametowidget(under[0]).event_generate("<Enter>"))    # did on the runner)
 
     for name, act in (("limits", limits), ("guide", guide), ("track map", track_map), ("popped out", popped)):
         act()
-        before = counted()
+        before = _callbacks(app)
         act()
         act()
-        left = counted() - before
+        left = _callbacks(app) - before
         assert not left, (name, sorted(left))
 
 
