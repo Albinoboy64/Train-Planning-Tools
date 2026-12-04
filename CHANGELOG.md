@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.103** - Small fixes after a second look at 3.42.102
+* **Display scaling**: the extra on-screen check added in 3.42.102 no longer moves a window that is being dragged again or has been maximised in the moment after a scaling change.
+* **Message bar**: its text is wrapped again when the text size changes, not only when the window is resized.
+* **Tidier code**: a colour named like a reminder note is renamed; old branches already in the app were removed. Outputs are unchanged.
+
 **3.42.102** - Lighter on memory and the processor; checked for regressions
 * **No memory left behind**: Settings (File limits), the user guide, the track map, the berthing locations window and Live View in its own window each left a little behind every time they were closed (about 70 KB a round of all of them, held until the app closed). Each now tidies up after itself, and a new test opens and closes them again and again to keep it that way.
 * **Less work while nothing is happening**: the track map window checks for results 10 times a second only while it is working, and once a second otherwise. The main window already did; with nothing going on it uses no measurable processor time.

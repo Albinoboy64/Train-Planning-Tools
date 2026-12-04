@@ -1685,6 +1685,39 @@ def test_a_tip_waits_for_the_mouse_to_be_on_its_widget(monkeypatch):
         root.destroy()
 
 
+def test_tooltips_share_one_set_of_bindings():
+    """A tooltip binds nothing on its widget (over 500 tips once made 7 Tcl commands each at start-up): its events
+    come through one bind tag, bound once, and a tip is forgotten with its widget."""
+    import pytest
+    tk = pytest.importorskip("tkinter")
+    from rstools import widgets
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        labels = [tk.Label(root, text=str(i)) for i in range(3)]
+        for label in labels:
+            label.pack()
+        root.update()
+        tips = [widgets.Tooltip(labels[0], "help")]           # the first makes the tag's bindings
+        before = len(root.tk.call("info", "commands"))
+        tips += [widgets.Tooltip(label, "help") for label in labels[1:]]
+        assert len(root.tk.call("info", "commands")) == before                    # the others make none
+        assert all(label.bind() == () for label in labels)
+        assert labels[1].bindtags()[:2] == (str(labels[1]), widgets.TIP_TAG)
+        seen = []
+        tips[1]._schedule = lambda _e=None, by_key=False: seen.append("enter")        # type: ignore[method-assign]
+        tips[1].hide = lambda _e=None: seen.append("hide")                            # type: ignore[method-assign]
+        labels[1].event_generate("<Enter>")
+        labels[1].event_generate("<Leave>")
+        assert seen == ["enter", "hide"]
+        labels[1].destroy()
+        assert seen == ["enter", "hide", "hide"] and str(labels[1]) not in root.__dict__["_tpt_tips"]
+    finally:
+        root.destroy()
+
+
 def test_no_tip_over_an_open_drop_down_list():
     """A tooltip is hidden when a drop-down list opens and none is shown until it closes."""
     import pytest

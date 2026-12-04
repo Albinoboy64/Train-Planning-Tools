@@ -201,6 +201,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.113** - Lighter help tips
+* **Help tips set up once**: the help shown when the mouse rests on a control (over 550 of them) now shares one set of handlers instead of each control having seven of its own. The app makes about half as many internal commands when it opens and loads each tool, and setting up the tips takes about a fifth of the time. The tips look and behave as before.
+
 **3.42.112** - Smoother changes between tools
 * **Changing tool draws in one go**: a tool opened before it had finished loading in the background was shown empty and then filled in control by control. It is now loaded first and drawn once, complete. The title bar and menus no longer flash when you change tool.
 * **Saved settings and Live View**: loading saved settings for another tool, and bringing Live View back from its own window, now change tool the same smooth way as the list on the left and Ctrl+1 to 4.
@@ -250,11 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Put each train's day variants in order, with merging**: when merging removes rows, data validations (drop-down lists) and conditional formats below the trains now move up with their rows, as merged cells and links already did.
 * **Station Working Book**: emptying the XML box, or choosing an XML that can't be read, clears the last XML's station list and note.
 * **For developers**: `CONTRIBUTING.md` describes the workflow as it is now (five check jobs alongside the build, and the separate release jobs). Three new tests cover the fixes.
-
-**3.42.103** - Small fixes after a second look at 3.42.102
-* **Display scaling**: the extra on-screen check added in 3.42.102 no longer moves a window that is being dragged again or has been maximised in the moment after a scaling change.
-* **Message bar**: its text is wrapped again when the text size changes, not only when the window is resized.
-* **Tidier code**: a colour named like a reminder note is renamed; old branches already in the app were removed. Outputs are unchanged.
 
 ## Command line (optional)
 

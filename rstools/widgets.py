@@ -125,6 +125,41 @@ def _watch_tab(widget) -> None:
         pass
 
 
+# A tooltip's events reach it through one bind tag, bound once per Tk interpreter, not through seven bindings of
+# its own on its widget: the app has over 500 tips, and each binding is a Tcl command made at start-up (and kept)
+TIP_TAG = "TPTTip"
+_TIP_EVENTS = (("<Enter>", "_schedule"), ("<Leave>", "hide"), ("<ButtonPress>", "_pressed"),
+               ("<Destroy>", "hide"),          # no pending tip left to fire after the widget goes
+               ("<FocusIn>", "_focused"),       # reached with Tab: the same help as for the mouse
+               ("<FocusOut>", "hide"), ("<KeyPress>", "_key"))      # typing in the box: the tip goes
+
+
+def _tips_of(widget) -> dict:
+    """The tooltips of this widget's Tk interpreter by widget path; the widget gets the tooltips' bind tag (just
+    after its own, where its own bindings were), and the tag's bindings are made the first time."""
+    root = widget._root()
+    known: dict[str, list] | None = root.__dict__.get("_tpt_tips")
+    if known is not None:
+        tips = known
+    else:
+        tips = {}
+        root.__dict__["_tpt_tips"] = tips
+
+        def handler(method):
+            def run(event):
+                for tip in list(tips.get(str(event.widget), ())):
+                    getattr(tip, method)(event)
+                if method == "hide" and event.type == tk.EventType.Destroy:
+                    tips.pop(str(event.widget), None)           # gone with its widget
+            return run
+        for seq, method in _TIP_EVENTS:
+            root.bind_class(TIP_TAG, seq, handler(method))
+    tags = widget.bindtags()
+    if TIP_TAG not in tags:
+        widget.bindtags(tags[:1] + (TIP_TAG,) + tags[1:])
+    return tips
+
+
 def close_popups() -> None:
     """Close every suggestion list and tooltip on screen or about to show. Called when the task or tab changes,
     the saved settings are loaded or the window moves: these are windows of their own, so they would otherwise
@@ -190,13 +225,7 @@ class Tooltip:
     def __init__(self, widget, text: str, delay: int = 0):
         self.widget, self.text, self.tip, self._after = widget, text, None, None
         self.delay = delay or self.DELAY_MS
-        widget.bind("<Enter>", self._schedule, add="+")
-        widget.bind("<Leave>", self.hide, add="+")
-        widget.bind("<ButtonPress>", self._pressed, add="+")
-        widget.bind("<Destroy>", self.hide, add="+")       # no pending tip left to fire after the widget goes
-        widget.bind("<FocusIn>", self._focused, add="+")   # reached with Tab: the same help as for the mouse
-        widget.bind("<FocusOut>", self.hide, add="+")
-        widget.bind("<KeyPress>", self._key, add="+")      # typing in the box: the tip goes
+        _tips_of(widget).setdefault(str(widget), []).append(self)
         _watch_tab(widget)
 
     _press_at = -1e9
