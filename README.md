@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.120** - The change table drawn as one control
+* **Stock Tools' Changes to include** is now one table control instead of 30 tick boxes, their 15 labels and 3 lines, about 48 fewer controls on the page. Windows treats every control as a window of its own and costs each one about a third of a millisecond each time a page is shown, so changing to Stock Tools takes less time. The table looks the same, with the same settings, saved and loaded as before.
+* **Quicker to use**: click a change type's name to tick or clear its whole row, or a heading for its whole column. The row under the mouse is highlighted, and the whole cell can be clicked, not just the box. With the keyboard, Tab to the table, move with the arrow keys and press Space. The help tips on each change type and heading are kept.
+
 **3.42.119** - Smaller repaint on a change of tool
 * **Quicker change of tool on Windows**: the step-by-step measurement showed that asking Windows to repaint took up to 15 ms of each change of tool, because every control in the window was sent an erase and a paint message. Now only the pages and the tools list are repainted (nothing else changes), with no erase messages, which Tk does not use. Anything else waiting to be drawn is drawn just before.
 
@@ -238,11 +242,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Tidy-up (for developers)**: removed code nothing used any more: an old list of column headings in the associations tracker, two small helpers that only the tests called, unused arguments in three internal functions and a duplicate day check. Nothing the app does or writes has changed.
 * **Checked**: nothing was left open from the last check apart from one test share on the developer's PC that needs an administrator to remove. The linter, type checker and the tests of each area touched all pass.
 * **Steadier tests (for developers)**: the touchpad scrolling test failed once on the build server because another window covered its test window; that window is now kept on top while the test runs.
-
-**3.42.110** - Includes 3.42.109; drag and drop tried again if it does not load; steadier releases
-* **Includes 3.42.109**, which was not published on its own (see the last point): saves that survive a power cut, very long cell text cut short with a note instead of a file Excel calls damaged, and stats packs saved by Excel read again. Its own entry below has the details.
-* **Drag and drop**: if it does not load when the app opens, it is now tried once more, and if it still cannot be loaded the error log (*Help > Error log*) says why. Before, a session could quietly start without drops (seen once on a busy test PC), with nothing to say what had happened. The *Browse* buttons work either way.
-* **Steadier releases (for developers)**: when a release is published, the workflow first looks for the branch build of the same commit so it can reuse its tested exe. That lookup stopped the release of 3.42.109 when GitHub's API answered with server errors (502) for several minutes. Each lookup is now tried three times, and if GitHub still does not answer, the checks and the build simply run again in full.
 
 ## Command line (optional)
 

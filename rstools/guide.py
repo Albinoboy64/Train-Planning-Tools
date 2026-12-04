@@ -30,7 +30,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Proof 1 vs Proof 2. Keep links between tabs keeps the clickable headcode links; it's off by "
              'default because they make the file much slower to open in Excel.'),
             ('3. Changes to include - For each change type, choose whether it is shown in the CWN, whether the'
-             ' previous value / note is shown, and whether it is included in the report'),
+             ' previous value / note is shown, and whether it is included in the report. Click a change'
+             " type's name to tick or clear its whole row, or a heading to tick or clear its whole column. With"
+             ' the keyboard, Tab to the table, move with the arrow keys and press Space to tick.'),
             ('4. Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or '
              'Open folder'),
             ('Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always '

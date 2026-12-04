@@ -498,3 +498,81 @@ def test_plain_frames_follow_the_theme_and_shown_buttons_skip_python(app, monkey
     assert calls == [str(button)] * 2
     holder.destroy()
     assert not app.tk.call("info", "exists", f"::tpt_icon({button})")
+
+
+def test_the_change_table_is_one_control_that_works_as_the_tick_boxes_did(app):
+    """Stock Tools' 'Changes to include' is one drawn control (widgets.CheckGrid), not 30 tick boxes and their
+    labels (each control costs about 0.35 ms every time the page is shown, on Windows). It sets the same
+    settings: a click on a cell ticks it, on a change type its row, on a heading its column; the arrow keys and
+    Space do the same; the 'Show previous value' cells of new and cancelled trains stay unticked; the column greys
+    for 'highlighted only'; Back to built-in and loaded settings show at once; it follows the text size."""
+    from rstools import theme
+    from rstools.widgets import CheckGrid
+    from cwn_compare.stock_specs import CATEGORY_GROUPS
+    grid = app.cat_grid
+    assert isinstance(grid, CheckGrid)
+    assert not [w for w in grid.master.winfo_children() if w.winfo_class() == "TCheckbutton"
+                and not str(w.cget("text"))]                 # no unlabelled tick boxes left in the card
+    app.show_page(0)
+    app.update()
+    keys = [k for g in CATEGORY_GROUPS for k in g]
+    v = app.cat_vars
+    xs, ys = grid._xs, grid._ys
+
+    def click(r, c):
+        x = (xs[c] + xs[c + 1]) // 2 if c else xs[0] + 5
+        y = (ys[r] + grid._row_h // 2) if r >= 0 else grid._head_h // 2
+        grid.event_generate("<Button-1>", x=x, y=y)
+        app.update()
+
+    days = keys.index("DAYS")
+    grid.event_generate("<Motion>", x=xs[0] + 5, y=ys[days] + 3)        # a change type's help, under its row
+    assert grid._tip.text == grid.rows[days][2] and grid._tip._after
+    x, below, above = grid._tip_place()
+    assert below == grid.winfo_rooty() + ys[days] + grid._row_h + 4 and above < below
+    grid.event_generate("<Motion>", x=(xs[3] + xs[4]) // 2, y=3)          # a heading's
+    assert grid._tip.text == grid.columns[3][2]
+    grid.event_generate("<Leave>")
+    assert not grid._tip._after and grid.hover is None
+    click(days, 1)
+    assert v["DAYS"]["cwn"].get() is False
+    click(days, 0)                                           # the row: all ticked (one was not)
+    assert all(v["DAYS"][w].get() for w in ("cwn", "show_old", "report"))
+    click(days, 0)                                           # and all cleared
+    assert not any(v["DAYS"][w].get() for w in ("cwn", "show_old", "report"))
+    click(-1, 2)                                             # the column: all ticked, except where none can be
+    assert all(v[k]["show_old"].get() for k in keys if (k, "show_old") not in grid.fixed_off)
+    assert grid.fixed_off and not any(v[k]["show_old"].get() for k, _c in grid.fixed_off)
+    click(-1, 2)
+    assert not any(v[k]["show_old"].get() for k in keys)
+    app._reset_cats()                                        # Back to built-in shows at once
+    app.update()
+    assert v["DAYS"]["cwn"].get() and v["DAYS"]["show_old"].get()
+    app.out_type.set("highlight")                            # the column greys and cannot be changed
+    app.update()
+    assert "show_old" in grid.off_columns
+    click(days, 2)
+    assert v["DAYS"]["show_old"].get()
+    app.out_type.set("full")
+    app.update()
+    assert "show_old" not in grid.off_columns
+    grid.focus_force()
+    grid.cursor = (days, 1)
+    grid.event_generate("<KeyPress-space>")
+    app.update()
+    assert v["DAYS"]["cwn"].get() is False
+    for key in ("Down", "Right"):
+        grid.event_generate(f"<{key}>")
+    assert grid.cursor == (days + 1, 2) and grid.keyboard
+    grid.event_generate("<Up>")
+    grid.cursor = (0, 1)
+    grid.event_generate("<Up>")
+    assert grid.cursor == (-1, 1)                            # the headings: Space ticks the column
+    tall = grid.winfo_reqheight()
+    app.step_text_size(1)
+    app.update()
+    assert grid.winfo_reqheight() > tall                     # it grows with the text
+    app.palette = theme.apply(app, "dark")
+    theme.recolour(app, app.palette)
+    app.update()
+    assert str(grid.cget("background")) == app.palette["bg"]

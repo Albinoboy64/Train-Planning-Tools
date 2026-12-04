@@ -16,7 +16,7 @@ import time
 from contextlib import contextmanager
 from functools import lru_cache
 import tkinter as tk
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 from tkinter import ttk
 
 MODES = {"system": "Follow Windows", "light": "Light", "dark": "Dark", "contrast": "High contrast"}
@@ -858,6 +858,22 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("TCombobox", padding=round(2 * text))
     from rstools import icons
     icons.refresh(root, p)
+    for redo in list(root.__dict__.get("_restyle", {}).values()):
+        redo(p)
+
+
+def on_restyle(widget, redo: Callable[[dict], object]):
+    """Call `redo(palette)` after each change of theme, text size or scaling (once the tick boxes and other drawn
+    parts are redrawn), for as long as `widget` lives: for a control the app draws itself (widgets.CheckGrid)."""
+    root = widget.nametowidget(".")
+    hooks = root.__dict__.setdefault("_restyle", {})
+    name = str(widget)
+    hooks[name] = redo
+
+    def gone(event):
+        if str(event.widget) == name:
+            hooks.pop(name, None)
+    widget.bind("<Destroy>", gone, add="+")
 
 
 # --------------------------------------------------------------------------- #
@@ -1021,6 +1037,8 @@ def prewarm(root, dpis: Sequence[int]):
         size, gap = _indicator_size(k)
         for _name, kind, on, box, line, mark in _indicator_specs(p):
             indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"])
+            if kind == "check":                     # and on a highlighted row (widgets.CheckGrid)
+                indicator_image(kind, on, size, gap, box, line, mark or box, p["hover"])
         prewarm_controls(dict(p, name=p.get("name", "light")), k)
         icons.prewarm(root, k, p)
 

@@ -14,8 +14,8 @@ from rstools import theme, widgets
 from rstools.branding import APP_NAME
 from rstools.notify import failed_box, finished_box
 from rstools.naming import plural
-from rstools.widgets import (FAILED, READY, STOPPED, Placeholder, Progress, TaskBox, Tooltip, box_of, day_buttons,
-                             folder_ready,
+from rstools.widgets import (FAILED, READY, STOPPED, CheckGrid, Placeholder, Progress, TaskBox, Tooltip, box_of,
+                             day_buttons, folder_ready,
                              debounce, local_folder_box, log_box)
 
 from .compare import CATEGORIES
@@ -297,44 +297,23 @@ class StockToolsMixin(BerthingMixin):
         cf.grid(row=0, column=0, sticky="nsew")
         for col in range(4):                            # the table spreads across the card's full width
             cf.columnconfigure(col, weight=1)
-        heads = [("Change type", ""),
-                 ("Show in\nCWN", "Highlight this type of change in the output CWN. For cancelled trains: "
-                                  "re-insert them struck through; untick to remove them entirely."),
-                 ("Show previous\nvalue / note", "Show the old value struck through above the new one, and add "
-                                                 "notes (e.g. what a train used to form). Untick for highlight only."),
-                 ("Include in\nreport", "Untick to leave this type of change out of the change report.")]
-        for i, (h, help_text) in enumerate(heads):
-            head = ttk.Label(cf, text=h, font="AppBold", justify="center")
-            head.grid(row=0, column=i, padx=4, sticky="w" if i == 0 else "")
-            if help_text:
-                Tooltip(head, help_text)
-        self.cat_vars = {}
-        self.show_old_cbs = []                          # greyed out when the output is 'highlighted only'
+        heads = [("type", "Change type", ""),
+                 ("cwn", "Show in\nCWN", "Highlight this type of change in the output CWN. For cancelled trains: "
+                                         "re-insert them struck through; untick to remove them entirely."),
+                 ("show_old", "Show previous\nvalue / note", "Show the old value struck through above the new one, "
+                                                            "and add notes (e.g. what a train used to form). "
+                                                            "Untick for highlight only."),
+                 ("report", "Include in\nreport", "Untick to leave this type of change out of the change report.")]
         by_key = {c[0]: c for c in CATEGORIES}
-        r = 0
-        for g, keys in enumerate(CATEGORY_GROUPS):          # grouped, each group A-Z, a thin line between groups
-            if g:
-                r += 1
-                ttk.Separator(cf, orient="horizontal").grid(row=r, column=0, columnspan=4, sticky="ew", pady=2)
-            for key in keys:
-                _key, label, has_old, desc = by_key[key]
-                r += 1
-                name = ttk.Label(cf, text=label)
-                name.grid(row=r, column=0, sticky="w", padx=4)
-                Tooltip(name, desc)
-                vs = {}
-                for ci, what in enumerate(("cwn", "show_old", "report"), start=1):
-                    v = tk.BooleanVar(value=True)
-                    cb = ttk.Checkbutton(cf, variable=v)
-                    cb.grid(row=r, column=ci)
-                    if what == "show_old" and not has_old:
-                        cb.state(["disabled"])
-                        v.set(False)
-                    elif what == "show_old":
-                        self.show_old_cbs.append(cb)
-                    vs[what] = v
-                self.cat_vars[key] = vs
-        cat_rows = r
+        self.cat_vars = {key: {what: tk.BooleanVar(value=True) for what in ("cwn", "show_old", "report")}
+                         for keys in CATEGORY_GROUPS for key in keys}
+        # one control for the whole table (grouped, each group A-Z, a thin line between groups): a click on a
+        # change type ticks its row, on a heading its column (see widgets.CheckGrid)
+        self.cat_grid = CheckGrid(cf, heads, [[(key, by_key[key][1], by_key[key][3]) for key in keys]
+                                              for keys in CATEGORY_GROUPS], self.cat_vars,
+                                  fixed_off={(key, "show_old") for key in by_key if not by_key[key][2]})
+        self.cat_grid.grid(row=0, column=0, columnspan=4, sticky="ew")
+        cat_rows = 0
         self.out_type.trace_add("write", lambda *_a: self._out_type_changed())
         self.loose_var = tk.BooleanVar(value=True)
         loose = ttk.Checkbutton(cf, text="Ignore differences only in spacing or punctuation",
@@ -529,9 +508,7 @@ class StockToolsMixin(BerthingMixin):
 
     def _out_type_changed(self):
         """'Highlighted only' shows no previous values or notes, so that column does not apply."""
-        off = self.out_type.get() == "highlight"
-        for cb in self.show_old_cbs:
-            cb.state(["disabled"] if off else ["!disabled"])
+        self.cat_grid.set_column_enabled("show_old", self.out_type.get() != "highlight")
 
     def _highlight_only(self):
         for vs in self.cat_vars.values():

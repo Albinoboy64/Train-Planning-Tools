@@ -222,6 +222,9 @@ class Tooltip:
     DELAY_MS = 450
     tip: Optional[tk.Toplevel]
 
+    # where to show the tip, for a control with parts (widgets.CheckGrid): () -> (x, y below, y above) on screen
+    place: Optional[Callable[[], Tuple[int, int, int]]] = None
+
     def __init__(self, widget, text: str, delay: int = 0):
         self.widget, self.text, self.tip, self._after = widget, text, None, None
         self.delay = delay or self.DELAY_MS
@@ -311,13 +314,17 @@ class Tooltip:
                      pady=px(self.widget, 4)).pack()
             self.tip.update_idletasks()
             w, h = self.tip.winfo_reqwidth(), self.tip.winfo_reqheight()
-            x = self.widget.winfo_rootx() + 16
-            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+            if self.place is not None:
+                x, y, above = self.place()
+            else:
+                x = self.widget.winfo_rootx() + 16
+                y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+                above = self.widget.winfo_rooty() - 4
             from rstools.theme import screen_area
             left, _top, right, bottom = screen_area(self.widget)        # the display the window is on
             x = max(left, min(x, right - w - 8))
             if y + h > bottom - 8:                  # no room below: show above the widget
-                y = self.widget.winfo_rooty() - h - 4
+                y = above - h
             self.tip.wm_geometry(f"+{x}+{y}")
             _SHOWN_TIPS.append(self)
             if self._by_key and not self._pointer_over():  # not one the mouse can take away: it goes by itself
@@ -963,3 +970,307 @@ def folder_ready(parent, title: str, folder: str) -> bool:
         return False
     return True
 
+
+
+class CheckGrid(tk.Canvas):
+    """A table of tick boxes drawn as one control: a row for each item, a column for each choice, with the
+    column headings above. It replaces a grid of separate ttk tick boxes and labels (on Windows each control
+    costs about 0.35 ms every time its page is shown, whatever it draws), and is used as one:
+
+    * a click on a cell ticks or clears it; on a row's name, the whole row; on a heading, the whole column;
+    * the row under the mouse is highlighted; each row's name and each heading has its help tip;
+    * Tab comes to it and goes on; the arrow keys move between cells (the names and headings too) and Space
+      ticks, with the cell outlined while the keyboard is in use, as Windows outlines a control.
+
+    `variables[key][column]` are the BooleanVars it shows and sets (the same ones the tick boxes had, so saving
+    and loading settings are unchanged). Cells in `fixed_off` are always unticked and greyed, and a column can
+    be greyed as a whole (set_column_enabled)."""
+
+    def __init__(self, master, columns, groups, variables, fixed_off=()):
+        from rstools import theme
+        p = theme.CURRENT or theme.PALETTES["light"]
+        super().__init__(master, background=p["bg"], highlightthickness=0, borderwidth=0, takefocus=1)
+        self.columns = list(columns)                 # (id, heading, help) ; the first is the names' column
+        self.groups = [list(g) for g in groups]      # [(key, name, help), ...] per group
+        self.rows = [row for g in self.groups for row in g]
+        self.variables = variables
+        self.fixed_off = set(fixed_off)
+        self.off_columns: set = set()
+        self.hover: Optional[Tuple[str, int]] = None   # ("row", r) or ("head", c)
+        self.cursor = (0, 1)                          # (row, column) the keyboard is on; row -1 is the headings
+        self.keyboard = False
+        self._pending = ""
+        self._xs: List[int] = []
+        self._ys: List[int] = []
+        self._tip = Tooltip(self, "")
+        self._tip.place = self._tip_place
+        self._tip_zone: Optional[Tuple[str, int]] = None
+        for key, _name, _help in self.rows:
+            for col, _head, _h in self.columns[1:]:
+                if (key, col) in self.fixed_off:
+                    variables[key][col].set(False)
+                watch(variables[key][col], self, self._redraw_soon)
+        theme.on_restyle(self, lambda _p: self._layout())
+        for seq, fn in (("<Configure>", self._draw), ("<Motion>", self._motion), ("<Leave>", self._left),
+                        ("<Button-1>", self._click), ("<FocusIn>", self._draw), ("<FocusOut>", self._draw),
+                        ("<<TraverseIn>>", self._by_keyboard), ("<KeyPress-space>", self._space),
+                        ("<Up>", lambda e: self._move(-1, 0)), ("<Down>", lambda e: self._move(1, 0)),
+                        ("<Left>", lambda e: self._move(0, -1)), ("<Right>", lambda e: self._move(0, 1))):
+            self.bind(seq, fn, add="+")
+        self._layout()
+
+    # ------------------------------------------------------------ measures
+    def _fonts(self):
+        import tkinter.font as tkfont
+        body = tkfont.nametofont("TkDefaultFont", self)
+        try:
+            bold = tkfont.nametofont("AppBold", self)
+        except tk.TclError:
+            bold = body
+        return body, bold
+
+    def _images(self) -> dict:
+        """The theme's tick-box images, and the same drawn on the highlight colour (for the row under the mouse:
+        the images are solid, see theme.indicator_image)."""
+        from rstools import theme
+        root = self.nametowidget(".")
+        plain = root.__dict__.get("_indicator_images") or {}
+        if "check" not in plain:
+            return {}
+        key = (root.__dict__.get("_indicator_key"), self._palette()["hover"])
+        lit = root.__dict__.setdefault("_grid_images", {})
+        if root.__dict__.get("_grid_key") != key:
+            p = self._palette()
+            size = plain["check"].height()
+            gap = plain["check"].width() - size
+            for name, kind, on, box, line, mark in theme._indicator_specs(p):
+                if kind == "check":
+                    img = lit.get(name) or lit.setdefault(name, tk.PhotoImage(master=root))
+                    img.configure(data=theme.indicator_image(kind, on, size, gap, box, line, mark or box,
+                                                             p["hover"]), format=theme.IMAGE_FORMAT)
+            root._grid_key = key
+        return {"plain": plain, "lit": lit}
+
+    @staticmethod
+    def _palette() -> dict:
+        from rstools import theme
+        return theme.CURRENT or theme.PALETTES["light"]
+
+    def _layout(self, _e=None):
+        """Work out the size it asks for from the fonts and tick boxes (again after a change of text size)."""
+        from rstools.theme import px
+        body, bold = self._fonts()
+        pad = px(self, 4)
+        images = self._images()
+        box = images["plain"]["check"].height() if images else px(self, 13)
+        self._row_h = max(body.metrics("linespace"), box) + px(self, 6)
+        self._head_h = 2 * bold.metrics("linespace") + px(self, 6)
+        self._gap = px(self, 5)                      # the line between groups
+        name_w = max([body.measure(name) for _k, name, _h in self.rows] + [bold.measure(self.columns[0][1])])
+        col_w = max(max(bold.measure(line) for line in head.split("\n")) for _c, head, _h in self.columns[1:])
+        self._min = [name_w + 2 * pad] + [col_w + 2 * pad] * (len(self.columns) - 1)
+        height = self._head_h + len(self.rows) * self._row_h + (len(self.groups) - 1) * self._gap + px(self, 2)
+        self.configure(width=sum(self._min), height=height, background=self._palette()["bg"])
+        self._draw()
+
+    def _columns_x(self) -> List[int]:
+        """Each column's left edge and the right edge: the room beyond the columns' own is shared equally, as a
+        grid of columns of equal weight shares it."""
+        width = max(self.winfo_width(), sum(self._min))
+        extra = (width - sum(self._min)) / len(self._min)
+        xs, x = [], 0.0
+        for w in self._min:
+            xs.append(round(x))
+            x += w + extra
+        return xs + [round(x)]
+
+    def _rows_y(self) -> List[int]:
+        """Each row's top edge, and the bottom of the last."""
+        ys, y = [], self._head_h
+        for g, group in enumerate(self.groups):
+            if g:
+                y += self._gap
+            for _row in group:
+                ys.append(y)
+                y += self._row_h
+        return ys + [y]
+
+    # ------------------------------------------------------------ drawing
+    def _redraw_soon(self):
+        if not self._pending:
+            self._pending = self.after_idle(self._draw)
+
+    def _cell_on(self, r: int, c: int) -> bool:
+        key, col = self.rows[r][0], self.columns[c][0]
+        return bool(self.variables[key][col].get())
+
+    def _cell_enabled(self, r: int, c: int) -> bool:
+        col = self.columns[c][0]
+        return col not in self.off_columns and (self.rows[r][0], col) not in self.fixed_off
+
+    def _draw(self, _e=None):
+        if self._pending:
+            try:
+                self.after_cancel(self._pending)
+            except tk.TclError:
+                pass
+            self._pending = ""
+        from rstools.theme import px
+        p = self._palette()
+        body, bold = self._fonts()
+        images = self._images()
+        self.delete("all")
+        xs, ys = self._columns_x(), self._rows_y()
+        self._xs, self._ys = xs, ys
+        pad = px(self, 4)
+        hover = self.hover
+        if hover and hover[0] == "row":
+            r = hover[1]
+            self._rounded(0, ys[r], xs[-1], ys[r] + self._row_h, p["hover"])
+        elif hover and hover[0] == "head" and self._column_enabled(hover[1]):
+            c = hover[1]
+            self._rounded(xs[c], 0, xs[c + 1], self._head_h, p["hover"])
+        for c, (col, head, _h) in enumerate(self.columns):
+            colour = p["disabled"] if col in self.off_columns else p["fg"]
+            if c == 0:
+                self.create_text(xs[0] + pad, self._head_h // 2, text=head, font=bold, fill=colour, anchor="w")
+            else:
+                self.create_text((xs[c] + xs[c + 1]) // 2, self._head_h // 2, text=head, font=bold, fill=colour,
+                                 justify="center")
+        g_end, r = [], 0
+        for group in self.groups[:-1]:
+            r += len(group)
+            g_end.append(r)
+        for r in g_end:                                       # a thin line between groups
+            y = ys[r] - self._gap // 2 - 1
+            self.create_line(0, y, xs[-1], y, fill=p["border"])
+        for r, (_key, name, _h) in enumerate(self.rows):
+            mid = ys[r] + self._row_h // 2
+            self.create_text(xs[0] + pad, mid, text=name, font=body, fill=p["fg"], anchor="w")
+            lit = hover == ("row", r)
+            for c in range(1, len(self.columns)):
+                on, enabled = self._cell_on(r, c), self._cell_enabled(r, c)
+                name_ = ("check_on" if on else "check") if enabled else ("check_on_dis" if on else "check_off_dis")
+                if images:
+                    img = images["lit" if lit else "plain"][name_]
+                    size = img.height()
+                    self.create_image((xs[c] + xs[c + 1]) // 2 - size // 2, mid, image=img, anchor="w")
+        if self.keyboard and self.focus_get() is self:      # the keyboard's place, outlined
+            r, c = self.cursor
+            top, bottom = (0, self._head_h) if r < 0 else (ys[r], ys[r] + self._row_h)
+            left, right = (xs[c], xs[c + 1]) if r < 0 or c > 0 else (xs[0], xs[1])
+            self.create_rectangle(left + 1, top + 1, right - 2, bottom - 2, outline=p["fg"], width=2)
+
+    def _rounded(self, x0: int, y0: int, x1: int, y1: int, fill: str):
+        """A highlight with rounded corners, as Windows 11 highlights a row in a list."""
+        from rstools.theme import px
+        r = min(px(self, 4), (y1 - y0) // 2)
+        pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1, x0, y1,
+               x0, y1 - r, x0, y0 + r, x0, y0]
+        self.create_polygon(pts, smooth=True, fill=fill, outline="")
+
+    # ------------------------------------------------------------ reading the mouse
+    def _hit(self, x: int, y: int) -> Optional[Tuple[int, int]]:
+        """(row, column) under a point: row -1 the headings, column 0 the names; None between."""
+        if not self._xs:
+            return None
+        c = next((i for i in range(len(self.columns)) if self._xs[i] <= x < self._xs[i + 1]), None)
+        if c is None:
+            return None
+        if 0 <= y < self._head_h:
+            return -1, c
+        r = next((i for i in range(len(self.rows)) if self._ys[i] <= y < self._ys[i] + self._row_h), None)
+        return None if r is None else (r, c)
+
+    def _column_enabled(self, c: int) -> bool:
+        return c > 0 and self.columns[c][0] not in self.off_columns
+
+    def _motion(self, event):
+        hit = self._hit(event.x, event.y)
+        hover = None if hit is None else (("head", hit[1]) if hit[0] < 0 else ("row", hit[0]))
+        if hover != self.hover:
+            self.hover = hover
+            self._draw()
+        zone = None
+        if hit is not None and hit[0] < 0 and self.columns[hit[1]][2]:
+            zone = ("head", hit[1])
+        elif hit is not None and hit[0] >= 0 and hit[1] == 0:
+            zone = ("row", hit[0])
+        if zone != self._tip_zone:
+            self._tip_zone = zone
+            self._tip.hide()
+            self._tip.text = "" if zone is None else (self.columns[zone[1]][2] if zone[0] == "head"
+                                                      else self.rows[zone[1]][2])
+            if zone is not None:
+                self._tip._schedule()
+
+    def _left(self, _e=None):
+        self._tip_zone = None
+        self._tip.hide()
+        if self.hover is not None:
+            self.hover = None
+            self._draw()
+
+    def _tip_place(self) -> Tuple[int, int, int]:
+        """Under (or above) the row's name or the heading the mouse is on."""
+        zone = self._tip_zone or ("row", max(0, self.cursor[0]))
+        if zone[0] == "head":
+            left, top, bottom = self._xs[zone[1]], 0, self._head_h
+        else:
+            left, top, bottom = 0, self._ys[zone[1]], self._ys[zone[1]] + self._row_h
+        return self.winfo_rootx() + left + 16, self.winfo_rooty() + bottom + 4, self.winfo_rooty() + top - 4
+
+    # ------------------------------------------------------------ changing ticks
+    def _click(self, event):
+        self.keyboard = False
+        hit = self._hit(event.x, event.y)
+        if hit is not None:
+            self.cursor = hit if hit[0] >= 0 or hit[1] > 0 else (hit[0], 1)
+            self._toggle(*hit)
+        self.focus_set()
+        self._draw()
+
+    def _toggle(self, r: int, c: int):
+        """A cell; a row (column 0) or a column (row -1): all ticked, unless all were, then all cleared."""
+        if r >= 0 and c > 0:
+            cells = [(r, c)]
+        elif r >= 0:
+            cells = [(r, cc) for cc in range(1, len(self.columns))]
+        elif c > 0:
+            cells = [(rr, c) for rr in range(len(self.rows))]
+        else:
+            return
+        cells = [(rr, cc) for rr, cc in cells if self._cell_enabled(rr, cc)]
+        value = not all(self._cell_on(rr, cc) for rr, cc in cells)
+        for rr, cc in cells:
+            self.variables[self.rows[rr][0]][self.columns[cc][0]].set(value)
+
+    def _by_keyboard(self, _e=None):
+        self.keyboard = True
+        self._draw()
+
+    def _move(self, dr: int, dc: int) -> str:
+        self.keyboard = True
+        r, c = self.cursor
+        r = max(-1, min(len(self.rows) - 1, r + dr))
+        c = max(0, min(len(self.columns) - 1, c + dc))
+        if r < 0 and c == 0:                         # the names' heading does nothing: the first column instead
+            c = 1 if dc >= 0 else 0
+            r = r if c else 0
+        self.cursor = (r, c)
+        self._draw()
+        return "break"
+
+    def _space(self, _e=None) -> str:
+        self.keyboard = True
+        self._toggle(*self.cursor)
+        self._draw()
+        return "break"
+
+    def set_column_enabled(self, column: str, enabled: bool):
+        """Grey (or bring back) a whole column: its ticks are kept, and cannot be changed while it is greyed."""
+        if enabled:
+            self.off_columns.discard(column)
+        else:
+            self.off_columns.add(column)
+        self._draw()

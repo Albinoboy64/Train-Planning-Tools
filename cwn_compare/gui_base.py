@@ -167,7 +167,7 @@ class AppBase(tk.Tk):
     running: Any
     saved_menu: Any
     _scale: Any
-    show_old_cbs: Any
+    cat_grid: Any
     size_var: Any
     stats_page: Any
     status: Any
