@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.101** - Known issues parked for later
+* **Known issues closed**: the issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) are closed and kept under *Parked for later* in CHANGELOG.md, to come back to. Nothing in the app changes.
+
 **3.42.100** - Live View's own window points to where its files are chosen
 * **Live View in its own window**: before a comparison its empty table now says to choose the files in the main window (where the file boxes stay), instead of "above". In the tab it still says "above".
 * **Known issues**: the app is still one exe that unpacks itself each time it opens; a folder build would open about half a second sooner and is left for now (see *Known issues*).

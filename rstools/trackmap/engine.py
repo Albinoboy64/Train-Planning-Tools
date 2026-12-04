@@ -453,7 +453,7 @@ def choose_pages(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tupl
     choices = _one_copy(maps, [c for *_k, c in out])
     shown = [c for c in choices if c.found]
     if not shown and near and not any(c.named for c in choices):
-        shown = _beside(maps, place, keys, names, locs, near)    # drawn on no page: marked beside a neighbour
+        shown = _beside(maps, keys, names, locs, near)    # drawn on no page: marked beside a neighbour
     joined = _joined_choice(shown, place, keys, names, locs, depots, used)
     return ([joined] if joined is not None else []) + (shown or choices[:8])
 
@@ -480,7 +480,7 @@ def _one_copy(maps: Dict[str, List[MapPage]], choices: List[PageChoice]) -> List
     return out
 
 
-def _beside(maps: Dict[str, List[MapPage]], place: str, keys: Sequence[Tuple[str, str]], names: Dict[str, str],
+def _beside(maps: Dict[str, List[MapPage]], keys: Sequence[Tuple[str, str]], names: Dict[str, str],
             locs: Sequence[str], near: Mapping[str, Sequence[Tuple[str, str]]]) -> List[PageChoice]:
     """For a place no page draws or names: the pages of the places its trains call at either side that mark it
     (offmap.mark) - the surest marks first (between two neighbours drawn, then at the line leaving the page towards

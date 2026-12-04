@@ -838,7 +838,8 @@ def test_tlgn_location_set_made_from_an_xml_and_used_for_charts(data):
     (data / "tl.xml").write_text(tlgn_xml())
     assert not sets.has_set("TLGN") and sets.info("TLGN")["sheets"] == 0
     sheets = engine.make_location_set([str(data / "tl.xml")], "TLGN")
-    assert [(s.name, auto.sheet_tiploc(s), [(b.label, b.codes) for b in s.blocks]) for s in sheets] == [
+    tip = {s.name: (auto.sheet_tiplocs(s) or [("", "")])[0][0] for s in sheets}
+    assert [(s.name, tip[s.name], [(b.label, b.codes) for b in s.blocks]) for s in sheets] == [
         ("Bedford", "BEDFDM", [("Plat 3", "3;3F")]), ("STPX", "STPX", [("Siding (none given)", "")])]
     rows = [dict(r) for r in sets.rows("TLGN")]
     assert rows == []                                            # nothing saved yet

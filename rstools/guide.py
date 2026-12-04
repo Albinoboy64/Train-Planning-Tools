@@ -1527,9 +1527,5 @@ def lead_in(paragraph: str) -> Tuple[str, str]:
 BULLET = "• "
 
 
-def chapter_titles() -> List[str]:
-    return [name for name, _s in GUIDE]
-
-
 def sections(chapter: str) -> List[Tuple[str, List[str]]]:
     return next((s for name, s in GUIDE if name == chapter), [])

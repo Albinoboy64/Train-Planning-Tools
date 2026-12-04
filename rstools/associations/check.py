@@ -37,7 +37,7 @@ class Entry:
 
     @property
     def days_text(self) -> str:
-        return days_text(self.tab, self.service or self.days)
+        return days_text(self.service or self.days)
 
     @property
     def plan_tab(self) -> str:
@@ -50,7 +50,7 @@ class Entry:
         """The portion's own days, which the tracker writes on a DET row whose portion starts the next day."""
         shift = {"N": 1, "P": -1}.get(self.a.date_ind, 0)
         days = frozenset((d + shift) % 7 for d in self.days)
-        return days_text(tab_of(days), days) if tab_of(days) else self.days_text
+        return days_text(days) if tab_of(days) else self.days_text
 
 
 SMALL_HOURS = 5 * 3600              # a through train at the station before this (from its own start day) is a night one
@@ -70,7 +70,7 @@ def tab_of(days) -> str:
     return ""
 
 
-def days_text(tab: str, days: FrozenSet[int]) -> str:
+def days_text(days: FrozenSet[int]) -> str:
     """The days as the tracker writes them: SX, SO, SUN, or a code within Monday to Friday (MO, MX, ...). A
     Saturday-night train on the SO tab can run on Sunday (SUN)."""
     if days == TAB_DAYS["SO"]:
@@ -323,7 +323,7 @@ def rsid_issues(found: List[Entry], hdrs: Dict[str, List[Header]], matched: Dict
                     continue
                 if (len(h.rsid) == 4 and h.rsid[1:2] != "1") or h.portion == "2":
                     if not (h.days & TAB_DAYS[tab] & on_days.get(h.id, set())):
-                        on = days_text(tab, h.days & TAB_DAYS[tab])
+                        on = days_text(h.days & TAB_DAYS[tab])
                         out.append(Issue(tab, "Left over", f"{h.id} has RSID {h.rsid or '-'} portion "
                                          f"{h.portion or '-'} but no attach or detach on {on}"))
     return out

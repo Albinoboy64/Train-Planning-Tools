@@ -32,8 +32,6 @@ PLAN_TAB = "SN RSID Plan"
 # the second RSID digit for each station when the plan tab cannot be read
 STATION_DIGITS = {"HHE": "2", "HRH": "3", "WRH": "4", "EBN": "5", "TBD": "6", "BAA": "7", "LEW": "8", "PUR": "9",
                   "RDH": "0"}
-HEADERS = ("X", "X", "X", "X", 0, "X", "Headcode 1", "Headcode 2", "Time", "Dep", "Dest", "Location", "Days Run",
-           "Train Portion")
 CHECK_COL = 16                                  # P: what this run found
 CHECK_HEAD = "Check (this run)"
 REMOVED = "Removed"                             # the tab of the associations removed in earlier timetables
@@ -243,7 +241,7 @@ def _days_tab(days: str) -> str:
         return "Sun"
     if d == "SO":
         return "SO"
-    if d in ("SX",) or d.endswith("SX") or d.endswith("O") or d.endswith("X"):
+    if d.endswith(("O", "X")):                  # SX, MO, WO, TThO, MX, ...: the weekday tab
         return "SX"
     return ""
 

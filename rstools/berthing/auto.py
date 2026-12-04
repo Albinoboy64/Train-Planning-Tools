@@ -92,12 +92,6 @@ def _sort_key(label: str):
     return (label.startswith("Siding"), label == NO_ROAD, int(m.group(1)) if m else 0, label)
 
 
-def sheet_tiploc(sheet) -> str:
-    """The (first) TIPLOC of a sheet made from an XML, from its 'TIPLOC <code>' line; '' for a chart's own sheet."""
-    tips = sheet_tiplocs(sheet)
-    return tips[0][0] if tips else ""
-
-
 def sheet_tiplocs(sheet) -> List[Tuple[str, str]]:
     """[(TIPLOC, siding location)] from a sheet's 'TIPLOC <code>' / 'TIPLOC <code> - <location>' lines."""
     out = []

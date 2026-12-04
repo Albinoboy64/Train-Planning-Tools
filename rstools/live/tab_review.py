@@ -324,7 +324,6 @@ class ReviewMixin(MapMixin):
     def _f3(self, direction):
         if (self.winfo_ismapped() or self.out_holder.winfo_ismapped()) and self.items:    # the pop-out too
             self.step(direction)
-        return None
 
     def step(self, direction: int):
         """Select the next (or previous) train with differences in the list; every train listed when differences

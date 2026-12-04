@@ -155,10 +155,10 @@ def test_the_readme_points_to_the_guide_in_the_app():
         assert heading in readme
     pointers = re.findall(r"In the app: \*Help > User guide > ([^*]+?)\*\.", readme)
     assert len(pointers) >= 30
-    have = {(c, s) for c, sections in guide.GUIDE for s, _p in sections} | {(c,) for c in guide.chapter_titles()}
+    have = {(c, s) for c, sections in guide.GUIDE for s, _p in sections} | {(c,) for c, _s in guide.GUIDE}
     for p in pointers:
         assert tuple(p.split(" > ", 1)) in have, p
-    assert set(guide.TAB_CHAPTERS.values()) <= set(guide.chapter_titles())
+    assert set(guide.TAB_CHAPTERS.values()) <= {c for c, _s in guide.GUIDE}
     assert all(paras for _c, sections in guide.GUIDE for _s, paras in sections)
 
 

@@ -69,7 +69,7 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     trk, ents, changes, matched, rsid, dwells, got = analyse(base, xml, vpt, log)
     timetable = f"{got.dates[0]} to {got.dates[1]}" if got.dates[0] else os.path.basename(xml)
     rows = _rows(trk, ents, changes, matched, rsid, dwells, timetable)
-    tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, got.names, trk)
+    tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, trk)
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml)))
     out = os.path.join(folder, stem + ".xlsx")
@@ -233,7 +233,7 @@ def _mark_new(title: str, header: List[str], body: List[List[str]], trk: tracker
 
 
 def _lists(changes: List[check.Change], rsid: List[check.Issue], dwells, cross: List[str], issues: List[str],
-           names: Dict[str, str], trk: Optional[tracker.Tracker] = None):
+           trk: Optional[tracker.Tracker] = None):
     """The lists put at the front of the workbook: (title, header, rows). On a base the tool wrote, each list
     but the Changes (all of which are new) marks the rows that are new since the base."""
     def assoc_cells(c: check.Change):

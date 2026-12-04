@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.111** - Tidy-up: unused code removed
+* **Tidy-up (for developers)**: removed code nothing used any more: an old list of column headings in the associations tracker, two small helpers that only the tests called, unused arguments in three internal functions and a duplicate day check. Nothing the app does or writes has changed.
+* **Checked**: nothing was left open from the last check apart from one test share on the developer's PC that needs an administrator to remove. The linter, type checker and the tests of each area touched all pass.
+
 **3.42.110** - Includes 3.42.109; drag and drop tried again if it does not load; steadier releases
 * **Includes 3.42.109**, which was not published on its own (see the last point): saves that survive a power cut, very long cell text cut short with a note instead of a file Excel calls damaged, and stats packs saved by Excel read again. Its own entry below has the details.
 * **Drag and drop**: if it does not load when the app opens, it is now tried once more, and if it still cannot be loaded the error log (*Help > Error log*) says why. Before, a session could quietly start without drops (seen once on a busy test PC), with nothing to say what had happened. The *Browse* buttons work either way.
@@ -255,9 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Checked**: everything changed since 3.42.96 was reviewed again for regressions, security and stability; outputs are unchanged.
 * **Wording**: *Settings > Clear remembered inputs* named the *Saved settings* menu by its old name, *Load/Save*; a test now keeps old names out of the window. The app's wording rules (spelling, case, one name for each thing, counts, messages, tooltips) are written down for future changes. Text in output files is unchanged.
 * **Display scaling**: after moving to a display with other scaling, the window checks once more, a moment later, that it is wholly on the screen (on a slow PC it once kept its old place, partly off the edge).
-
-**3.42.101** - Known issues parked for later
-* **Known issues closed**: the issues left after the second code audit (unsigned releases, screen readers, other high-contrast themes, high-DPI on older Windows 10, the TEST-49 test start-up fault and the one-file exe) are closed and kept under *Parked for later* in CHANGELOG.md, to come back to. Nothing in the app changes.
 
 ## Command line (optional)
 

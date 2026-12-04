@@ -248,7 +248,7 @@ def _by_column(line, start: int, text: str, cols: "_Nearest", mid: float):
     return out
 
 
-def _split_values(a: int, b: int, text: str):
+def _split_values(a: int, _end: int, text: str):
     """PDFium lines: a time or dwell next to other text in one run ('10:00 TB') is its own value."""
     words, pos = [], a
     for w in text.split(" "):

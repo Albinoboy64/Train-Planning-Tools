@@ -297,8 +297,8 @@ def test_small_hours_trains_are_filed_under_the_night_before():
     from rstools.associations.check import days_text, service_days
     assert service_days(frozenset({1, 2, 3, 4, 5}), True) == {1: 0, 2: 1, 3: 2, 4: 3, 5: 4}
     assert service_days(frozenset({6}), True) == {6: 6} and service_days(frozenset({5}), False) == {5: 5}
-    assert days_text("SX", frozenset(range(5))) == "SX" and days_text("SO", frozenset({6})) == "SUN"
-    assert days_text("SX", frozenset({0})) == "MO"
+    assert days_text(frozenset(range(5))) == "SX" and days_text(frozenset({6})) == "SUN"
+    assert days_text(frozenset({0})) == "MO"
 
 
 def make_smoke(folder):
