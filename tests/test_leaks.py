@@ -195,6 +195,14 @@ def test_help_measures_the_drawing_speed_and_puts_everything_back(app, monkeypat
     for item in app.rail_items:
         assert f"\n{item.cget('text')}" in text
     assert "== as is" in text and "== no icons" in text and "Train Planning Tools" in text
+    parts = text.split("== show_page in parts")[1].splitlines()
+    assert all(f" {p} " in parts[1] + " " for p, _l in gui_timing.PARTS)
+    assert len([row for row in parts if any(row.startswith(str(i.cget("text"))) for i in app.rail_items)]) == 4
+    from rstools import theme, widgets
+    assert theme.freeze_redraw.__module__ == "rstools.theme" and widgets.close_popups.__module__ == "rstools.widgets"
+    assert "show_page" not in app.__dict__ and not {"select", "update_idletasks", "_make_shown_tab",
+                                                    "_rail_follow"} & set(app.__dict__) - {"show_page"}
+    assert "select" not in app.notebook.__dict__
     assert app.notebook.index("current") == 2 and str(app.cget("cursor")) == ""
     assert {str(w): str(w.cget("image")) for w in gui_timing._widgets(app)
             if "image" in w.keys() and str(w.cget("image"))} == icons

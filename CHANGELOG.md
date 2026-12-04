@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.108** - Help shows on every tab again; a quicker start
+* **Help over controls**: on Stats Pack, Timing Tools and Live View, resting the mouse on a control shows its help again. Since those tabs began to be built just after the window opens (from the second start on), their help had not been set up: Timing Tools and Live View showed none, and Stats Pack only on its fleet tick boxes.
+* **Quicker start**: the window opens about 0.12 s sooner. The drop-down lists of the 25 boxes on the first tab were made at start-up only so that tooltips could keep clear of them; now each list is made when it is first opened, as Tk does by itself, and a single binding keeps the tooltips clear of all of them.
+* **Checked**: security (every XML and zip read goes through the size and content guards, the dependency audit passed), helper threads (each hands its result back to the window thread), start-up time and the help on every tab. Two new tests cover the fixes.
+
 **3.42.107** - Laptop touchpads scroll and zoom; quicker change reports and station books
 * **Touchpads**: on a laptop's precision touchpad, a two-finger scroll now scrolls the tab pages and the berthing locations list, and zooms the track map smoothly. Before, Windows sent these as a different kind of scroll, which the app did not pick up. A two-finger scroll over a drop-down list (such as *Task*) also no longer changes its choice: before, it could change the task and clear the files chosen, as the mouse wheel used to before it was fixed.
 * **Quicker CWN comparisons**: the change report is written about three times faster, so a large comparison (4,000 trains) finishes about 15% sooner. Station working books are written faster in the same way. The files are byte for byte the same.

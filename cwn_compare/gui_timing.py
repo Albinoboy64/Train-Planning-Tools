@@ -4,13 +4,15 @@ time depends on the PC, its display scaling and the controls.
 
 For each tool: changing to it (the time until the change is made, and until Tk has drawn the page), and drawing it
 again by kind of control (each control asked to redraw, as Windows asks after a change of page). Then the same with
-the icons taken off the buttons and the tools list. The tool shown and the icons are put back afterwards."""
+the icons taken off the buttons and the tools list. Last, show_page itself in parts (help tips closed, painting held,
+page chosen, tool built, tools list, laid out, repaint asked). The tool shown and the icons are put back afterwards."""
 from __future__ import annotations
 
 import statistics
 import sys
 import time
-from typing import Callable, Dict, List, Optional, Tuple
+import tkinter as tk
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 ROUNDS = 10                         # each measurement is made this many times; the median is shown
 
@@ -22,8 +24,9 @@ def _flush() -> None:
         ctypes.windll.gdi32.GdiFlush()
 
 
-def _widgets(top) -> list:
-    out, stack = [], [top]
+def _widgets(top: tk.Misc) -> List[Any]:
+    out: List[Any] = []
+    stack = [top]
     while stack:
         w = stack.pop()
         stack.extend(w.winfo_children())
@@ -49,6 +52,72 @@ def _tool_changes(app, rounds: int) -> List[Tuple[List[float], List[float]]]:
             made.append(t1 - t0)
             drawn.append(time.perf_counter() - t1)
         out.append((made, drawn))
+    return out
+
+
+# show_page's parts, in the order it runs them (see gui.App.show_page)
+PARTS = (("popups", "help tips closed"), ("hold", "painting held"), ("select", "page chosen"),
+         ("build", "tool built"), ("list", "tools list"), ("layout", "laid out"), ("repaint", "repaint asked"))
+
+
+def _show_page_parts(app, rounds: int) -> List[Dict[str, List[float]]]:
+    """For each tool: {part: seconds} of show_page changing to it, timed by wrapping each step it takes (the
+    steps are put back afterwards)."""
+    from contextlib import contextmanager
+    from rstools import theme, widgets
+    now: Dict[str, float] = {}
+
+    def timed(part: str, fn: Callable) -> Callable:
+        def run(*a, **k):
+            t = time.perf_counter()
+            try:
+                return fn(*a, **k)
+            finally:
+                now[part] = now.get(part, 0.0) + time.perf_counter() - t
+        return run
+
+    real_freeze, real_popups = theme.freeze_redraw, widgets.close_popups
+
+    @contextmanager
+    def freeze(*a, **k):
+        held = real_freeze(*a, **k)
+        t = time.perf_counter()
+        held.__enter__()
+        now["hold"] = now.get("hold", 0.0) + time.perf_counter() - t
+        try:
+            yield
+        finally:
+            t = time.perf_counter()
+            held.__exit__(None, None, None)
+            now["repaint"] = now.get("repaint", 0.0) + time.perf_counter() - t
+    patched = {"select": (app.notebook, "select"), "build": (app, "_make_shown_tab"), "list": (app, "_rail_follow"),
+               "layout": (app, "update_idletasks")}
+    theme.freeze_redraw, widgets.close_popups = freeze, timed("popups", real_popups)   # type: ignore[assignment]
+    for part, (obj, name) in patched.items():
+        setattr(obj, name, timed(part, getattr(obj, name)))
+    out = []
+    try:
+        for i in range(len(app.rail_items)):
+            parts: Dict[str, List[float]] = {}
+            for _ in range(rounds):
+                app.show_page(1 if i == 0 else 0)
+                app.update()
+                _flush()
+                now.clear()
+                t = time.perf_counter()
+                app.show_page(i)
+                total = time.perf_counter() - t
+                for part, _label in PARTS:
+                    parts.setdefault(part, []).append(now.get(part, 0.0))
+                parts.setdefault("other", []).append(total - sum(now.values()))
+                parts.setdefault("total", []).append(total)
+                app.update()
+                _flush()
+            out.append(parts)
+    finally:
+        theme.freeze_redraw, widgets.close_popups = real_freeze, real_popups     # type: ignore[assignment]
+        for obj, name in patched.values():
+            obj.__dict__.pop(name, None)
     return out
 
 
@@ -124,6 +193,16 @@ def measure(app, rounds: int = ROUNDS, step: Optional[Callable[[float], None]] =
                 text = ", ".join(f"{k} {c}x {statistics.median(t) * 1000:.1f}" for k, (c, t) in parts[:6])
                 lines.append(f"{name:16s} {statistics.median(made) * 1000:9.1f} {statistics.median(drawn) * 1000:9.1f}"
                              f"   all {total:.1f}: {text}")
+        app.update()
+        steps = _show_page_parts(app, rounds)
+        names_row = "".join(f"{p:>8s}" for p, _l in PARTS)
+        lines += ["", f"== show_page in parts (median of {rounds}, milliseconds)",
+                  f"{'Change to':16s}{names_row}{'other':>8s}{'total':>8s}"]
+        for i, name in enumerate(names):
+            row = "".join(f"{statistics.median(steps[i][p]) * 1000:8.1f}" for p, _l in PARTS)
+            lines.append(f"{name:16s}{row}{statistics.median(steps[i]['other']) * 1000:8.1f}"
+                         f"{statistics.median(steps[i]['total']) * 1000:8.1f}")
+        lines.append("(" + ", ".join(f"{p}: {label}" for p, label in PARTS) + ")")
     finally:
         app.show_page(shown)
         app.update()
