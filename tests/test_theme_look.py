@@ -81,7 +81,7 @@ def test_drawn_layouts_keep_their_parts_and_states(tk_root):
         style = ttk.Style(tk_root)
         for cls, part, keep in (("TButton", "Button.border", "Button.label"),
                                 ("Run.TButton", "Run.border", "Button.label"),
-                                ("Accent.TButton", "Run.border", "Button.label"),
+                                ("Accent.TButton", "Accent.border", "Button.label"),
                                 ("TEntry", "Entry.field", "Entry.textarea"),
                                 ("TCombobox", "Combobox.field", "Combobox.textarea"),
                                 ("TNotebook.Tab", "Notebook.tab", "Notebook.label")):

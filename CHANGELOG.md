@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.112** - Smoother changes between tools
+* **Changing tool draws in one go**: a tool opened before it had finished loading in the background was shown empty and then filled in control by control. It is now loaded first and drawn once, complete. The title bar and menus no longer flash when you change tool.
+* **Saved settings and Live View**: loading saved settings for another tool, and bringing Live View back from its own window, now change tool the same smooth way as the list on the left and Ctrl+1 to 4.
+
 **3.42.111** - Tidy-up: unused code removed
 * **Tidy-up (for developers)**: removed code nothing used any more: an old list of column headings in the associations tracker, two small helpers that only the tests called, unused arguments in three internal functions and a duplicate day check. Nothing the app does or writes has changed.
 * **Checked**: nothing was left open from the last check apart from one test share on the developer's PC that needs an administrator to remove. The linter, type checker and the tests of each area touched all pass.

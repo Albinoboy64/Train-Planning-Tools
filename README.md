@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.122** - Buttons drawn in fewer pieces
+* **Quicker to draw**: every button is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge). Before, it took 9 pieces, 3 of them empty: Tk on Windows draws each piece with a call to the system that costs about the same, empty or not, and every button is redrawn each time its page is shown. That is 6 calls fewer for each button: about 66 fewer on Stock Tools and Stats Pack and 84 on Live View, and the same in Settings and every other window.
+* **Looks the same**: buttons without an icon are now 1 pixel taller, the same height as those with one, so every button of a kind is one height. The heights are worked out again for each text size, scaling and theme.
+
 **3.42.121** - Days, formats and fleets drawn as pills
 * **Fewer controls on the pages**: the day tick boxes and their All / Weekdays / Weekend / None buttons (Stock Tools, Stats Pack, Live View), the Excel / PDF / Word choices (Stock Tools' change report, Stats Pack, Timing Tools), the station book's SX / SO / Su sheets and Stats Pack's operator and fleet tick boxes are now rows of pills, each row one control. That is about 60 fewer controls across the tools (Stats Pack alone about 30, depending on the fleets in the print), and each one Windows no longer has to repaint when its page is shown.
 * **How they work**: a ticked day, fleet or the chosen format is filled in the highlight colour. Click one to tick or untick it (or to choose it); the quick picks under the days work as the buttons did, and a greyed pill cannot be changed. With the keyboard, Tab to a row, move with the arrow keys and press Space. The settings are the same ones and are saved and loaded as before. The fleets fill the card's width and wrap on to more lines when it is narrow.
@@ -237,10 +241,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.113** - Lighter help tips
 * **Help tips set up once**: the help shown when the mouse rests on a control (over 550 of them) now shares one set of handlers instead of each control having seven of its own. The app makes about half as many internal commands when it opens and loads each tool, and setting up the tips takes about a fifth of the time. The tips look and behave as before.
-
-**3.42.112** - Smoother changes between tools
-* **Changing tool draws in one go**: a tool opened before it had finished loading in the background was shown empty and then filled in control by control. It is now loaded first and drawn once, complete. The title bar and menus no longer flash when you change tool.
-* **Saved settings and Live View**: loading saved settings for another tool, and bringing Live View back from its own window, now change tool the same smooth way as the list on the left and Ctrl+1 to 4.
 
 ## Command line (optional)
 

@@ -836,6 +836,13 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("Rail.TRadiobutton", padding=(round(10 * k), round(8 * k), round(10 * k), round(7 * k)))
     style.configure("TCheckbutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     style.configure("TRadiobutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
+    style.configure("TButton", space=max(4, round(5 * k)))     # icon to text: Tk's 4 pixels would crowd at 200%
+    # (before the controls: a button's drawn image is made its height, see _exact_buttons)
+    # the room round the text in boxes and buttons grows with a larger text size, so Extra large text does not
+    # sit against the edges (the display's scaling is already in the drawn edges)
+    text = max(1.0, k / max(getattr(root, "dpi_scale", 1.0), 0.01))
+    style.configure("TButton", padding=(round(8 * text), round(2 * text)))
+    style.configure("Run.TButton", padding=(round(14 * text), round(7 * text)))
     try:
         _indicators(root, style, p, k)
         _controls(root, style, p, k)
@@ -848,12 +855,6 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("Vertical.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Horizontal.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("TScale", arrowsize=round(18 * k), sliderlength=round(16 * k))     # a grip easy to take hold of
-    style.configure("TButton", space=max(4, round(5 * k)))     # icon to text: Tk's 4 pixels would crowd at 200%
-    # the room round the text in boxes and buttons grows with a larger text size, so Extra large text does not
-    # sit against the edges (the display's scaling is already in the drawn edges)
-    text = max(1.0, k / max(getattr(root, "dpi_scale", 1.0), 0.01))
-    style.configure("TButton", padding=(round(8 * text), round(2 * text)))
-    style.configure("Run.TButton", padding=(round(14 * text), round(7 * text)))
     style.configure("TEntry", padding=round(2 * text))
     style.configure("TCombobox", padding=round(2 * text))
     from rstools import icons
@@ -1078,17 +1079,20 @@ def _indicators(root, style: ttk.Style, p: dict, k: float):
 @lru_cache(maxsize=1024)
 def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge_w: float = 0.0, line: str = "",
                   line_w: float = 0.0, inset_x: float = 0.0, inset_y: float = 0.0, top_only: bool = False,
-                  dot: str = "", dot_r: float = 0.0, behind: str = "") -> str:
+                  dot: str = "", dot_r: float = 0.0, behind: str = "", spare: int = 0) -> str:
     """A w x h rounded rectangle, anti-aliased, transparent outside it: `fill` inside an `edge` outline edge_w
     wide, an optional `line` along its bottom line_w high (a Windows 11 text box's focus line, the chosen tab's
     bar) and an optional `dot` in the middle (a slider's grip). inset_x / inset_y leave transparent margins (a
     thin scrollbar thumb in a wider bar); top_only rounds the top corners only (a tab). SVG (IMAGE_FORMAT).
 
     `behind`: the colour the image sits on, painted under it, so the image is solid: Tk draws an image with
-    see-through pixels several times slower, and every control is redrawn often."""
+    see-through pixels several times slower, and every control is redrawn often.
+
+    `spare`: rows of `behind` below the shape (a button's image one row taller than the button: see
+    _exact_buttons)."""
     x0, y0, x1, y1 = inset_x, inset_y, w - inset_x, h - inset_y
     outline = _rounded_points(x0, y0, x1, y1, radius, top_only)
-    body = f'<rect width="{w}" height="{h}" fill="{behind}"/>' if behind else ""
+    body = f'<rect width="{w}" height="{h + spare}" fill="{behind}"/>' if behind else ""
     if edge and edge_w:
         body += _polygon(outline, edge)
         body += _polygon(_rounded_points(x0 + edge_w, y0 + edge_w, x1 - edge_w, y1 - edge_w,
@@ -1099,7 +1103,7 @@ def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge
         body += _polygon(_below(outline, y1 - line_w), line)
     if dot and dot_r:
         body += f'<circle cx="{_num(w / 2)}" cy="{_num(h / 2)}" r="{_num(dot_r)}" fill="{dot}"/>'
-    return svg(w, h, body)
+    return svg(w, h + spare, body)
 
 
 # the plain middle of each drawn image, in pixels: ttk stretches an image element by tiling its middle, so a wide
@@ -1319,6 +1323,7 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
         style.layout(accent, mouse_layout(root, style, run))
         if accent in saved:
             saved[accent] = run
+    _exact_buttons(root, style, p, z, specs, names, saved)
     layouts: Dict[str, Any] = {
         f"{way}.TScrollbar": [(f"{way}.Scrollbar.trough", {"sticky": "nswe", "children": [
             (names[thumb], {"expand": "1", "sticky": "nswe"})]})]          # a thin thumb, no arrows
@@ -1339,6 +1344,76 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
     for way in ("Vertical", "Horizontal"):
         style.configure(f"{way}.TScrollbar", troughcolor=p["bg"], bordercolor=p["bg"], lightcolor=p["bg"],
                         darkcolor=p["bg"])
+
+
+# the buttons' images drawn the buttons' own height (see _exact_buttons): style -> (its images, the element's part)
+_EXACT = {"TButton": ("btn", "Button.border"), "Run.TButton": ("run", "Run.border"),
+          "Accent.TButton": ("run", "Accent.border")}
+_EXACT_STATES = {"btn": ("", "_dis", "_press", "_hover", "_focus"), "run": ("", "_dis", "_press", "_hover")}
+
+
+def button_heights(root, style: ttk.Style) -> Dict[str, int]:
+    """How tall a button of each style is (with an icon: icons are a little taller than the text), from a
+    button made and measured without being shown."""
+    from rstools import icons
+    side = icons._size(root, 1.0)
+    probe_img = tk.PhotoImage(master=root, width=side, height=side)
+    out = {}
+    try:
+        for name in _EXACT:
+            probe = ttk.Button(root, text="Xg", image=probe_img, compound="left", style=name)
+            try:
+                out[name] = max(int(probe.winfo_reqheight()), 1)
+            finally:
+                probe.destroy()
+    finally:
+        probe_img.configure(width=1, height=1)
+        del probe_img
+    return out
+
+
+def _exact_buttons(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict[str, Tuple],
+                   names: Dict[str, str], saved: Dict[str, Any]):
+    """Draw every button from an image its own height plus one spare row, cut at the sides only.
+
+    A 9-slice image cut at its bottom too took 9 drawing calls for each button on every redraw: ttk draws each
+    strip with one empty call more when the strip's picture is exactly as tall as the place it fills (Tk 9.0's
+    Ttk_Fill), and on Windows every call costs about 0.05 ms, even an empty one. Cut only at the sides, from an
+    image one row taller than the button, it is 3 calls: the left edge, the middle, the right edge. Every button
+    of a style is made the same height (the element asks for it), so the one image fits them all; the heights
+    are measured again whenever the sizes change (a text size, scaling or theme)."""
+    heights = button_heights(root, style)
+    b, pad = z["border"], int(z["edge"])
+    images = root.__dict__.setdefault("_control_images", {})
+    key = (p["name"], p["accent"], tuple(sorted(z.items())), tuple(sorted(heights.items())))
+    remake = root.__dict__.get("_exact_key") != key
+    have = set(style.element_names())
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    layouts = {}
+    for name, (kind, part) in _EXACT.items():
+        h = heights[name]
+        imgs = []
+        for state in _EXACT_STATES[kind]:
+            spec = list(specs[kind + state])
+            spec[1] = h
+            img_name = f"exact_{name}{state}"
+            img = images.get(img_name) or images.setdefault(img_name, tk.PhotoImage(master=root))
+            if remake:
+                img.configure(data=rounded_image(*spec, behind=p["bg"], spare=1), format=IMAGE_FORMAT)
+            imgs.append(img)
+        element = f"{tag}h{h}.{part}"
+        if element not in have:
+            state_imgs = [imgs[0]] + [(s, im) for s, im in zip(("disabled", "pressed", "active", "focus"), imgs[1:])]
+            style.element_create(element, "image", *state_imgs, border=(b, 0, b, 0), padding=pad,
+                                 sticky="nsew", width=2 * b, height=h)
+        base = saved.get("TButton") or style.layout("TButton")
+        layouts[name] = [(element if n == names["button"] else n, o)
+                         for n, o in _swap_prefix(base, _PARTS["button"], names["button"])]
+    root._exact_key = key
+    for name, layout in layouts.items():
+        style.layout(name, mouse_layout(root, style, layout))
+        if name in saved:
+            saved[name] = layout
 
 
 def prewarm_controls(p: dict, k: float):

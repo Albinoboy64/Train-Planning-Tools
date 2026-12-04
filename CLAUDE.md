@@ -44,7 +44,9 @@
   pixels is blended pixel by pixel) and give wide 9-slice images a wide middle (`theme._WIDE`): each repeat of the
   middle is a separate draw. Every image draw costs about 0.05 ms on Windows (even an empty one: ttk draws each
   strip of a 9-slice image with one empty call more), so buttons, boxes and tabs have no top strip
-  (`theme._top_cut`) and the focus outline's room is an empty image. A frame that only holds controls is
+  (`theme._top_cut`), buttons are drawn from an image their own height plus one spare row, cut at the sides only
+  (`theme._exact_buttons`: 3 calls; every button of a style is one height), and the focus outline's room is an
+  empty image. A frame that only holds controls is
   `theme.Frame` (a plain Tk frame in the theme colour), not `ttk.Frame`. A table of tick boxes is one
   `widgets.CheckGrid`, and a row of days, formats or fleets one `widgets.Pills` (`day_pills`), not a control each. Help > Measure drawing speed... runs the
   same measurement in the exe (`cwn_compare/gui_timing.py`), for PCs without Python.

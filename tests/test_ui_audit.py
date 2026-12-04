@@ -584,6 +584,48 @@ def test_buttons_and_boxes_draw_in_few_calls_and_fit_their_images(app):
     assert max(item.winfo_height() for item in app.rail_items) <= tall
 
 
+def test_every_button_is_drawn_from_one_image_its_own_height(app):
+    """Drawing speed: a button's image is cut at its sides only, and is one row taller than the button, so ttk
+    draws it in 3 calls (left edge, middle, right edge) instead of 9: each call costs about 0.05 ms on Windows,
+    even an empty one, and ttk adds an empty one to every strip that is exactly as tall as its place. That needs
+    every button of a style to be the same height (one with an icon, one without), at every text size; a button
+    taller than its image would repeat its edges, a shorter one would lose its bottom edge."""
+    from tkinter import ttk
+    from rstools import theme
+    style = ttk.Style(app)
+    for name in app._TAB_ORDER:
+        app._make_tab(name)
+    for step in (0, 1, 1):
+        if step:
+            app.step_text_size(step)
+        app.update()
+        images = app._control_images
+        heights = {name: images[f"exact_{name}"].height() - 1 for name in theme._EXACT}
+        assert heights == theme.button_heights(app, style)
+        for name, (_kind, part) in theme._EXACT.items():
+            element = next(n for n, _o in _flat(style.layout(name)) if n.endswith("." + part))
+            assert f"h{heights[name]}." in element
+        seen = set()
+        for i in range(len(app.rail_items)):
+            app.show_page(i)
+            app.update()
+            stack = [app]
+            while stack:
+                w = stack.pop()
+                stack.extend(w.winfo_children())
+                if w.winfo_class() == "TButton" and w.winfo_ismapped():
+                    kind = theme.base_style(w) or "TButton"
+                    assert w.winfo_height() == heights[kind], (str(w), str(w.cget("text")), w.winfo_height(), heights)
+                    seen.add(kind)
+        assert seen >= {"TButton", "Run.TButton"}
+
+
+def _flat(layout):
+    for name, opts in layout:
+        yield name, opts
+        yield from _flat(opts.get("children", []))
+
+
 def test_plain_frames_follow_the_theme_and_shown_buttons_skip_python(app, monkeypatch):
     """Drawing speed: frames that only hold controls are plain Tk frames (one fill on Windows, not a picture of the
     whole frame), in the window colour of each theme; and a button shown again (every change of tool shows a page
