@@ -1228,10 +1228,12 @@ def test_window_partly_off_screen_is_moved_back(monkeypatch):
         try:
             area = theme.screen_area(app)
             w = min(1000, area[2] - area[0] - 40)
-            app.geometry(f"{w}x600+{area[0] - 150}+{area[1] + 10}")        # sticking out past the left edge
-            app.update()
+            # held from the start: the move can count as a move to another display, whose own check, run by the
+            # update() below, moved the window back before it was looked at (GitHub's runner, 3.42.122)
             held = [True]
             monkeypatch.setattr(g.theme, "mouse_held", lambda: held[0])
+            app.geometry(f"{w}x600+{area[0] - 150}+{area[1] + 10}")        # sticking out past the left edge
+            app.update()
             app._keep_on_screen()                                           # being dragged: left where it is
             app.update()
             assert app.winfo_x() < area[0]
