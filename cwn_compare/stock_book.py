@@ -23,7 +23,7 @@ from .gui_saved import SavedMixin
 class StationBookMixin(SavedMixin):
     def _build_station_book(self, of):
         """Station Working Book options (shown instead of the comparison options)."""
-        sb = self.book_frame = ttk.Frame(of)
+        sb = self.book_frame = theme.Frame(of)
         sb.grid(row=0, column=0, rowspan=5, columnspan=3, sticky="new")
         sb.lower()                              # at the top of the frame: first for the Tab key too
         sb.columnconfigure(1, weight=1)
@@ -49,7 +49,7 @@ class StationBookMixin(SavedMixin):
                                                                     pady=1)
         label(2, "Stations to make:")
         self.book_list_box = self._book_listbox(sb, 2, self.book_vars["list"], short=False)
-        lb = ttk.Frame(sb)
+        lb = theme.Frame(sb)
         lb.grid(row=2, column=2, sticky="new", padx=(4, 0), pady=1)
         lb.columnconfigure(0, weight=1)
         ttk.Button(lb, text="Remove", command=lambda: self._book_remove(self.book_list_box, "list")).grid(
@@ -74,7 +74,7 @@ class StationBookMixin(SavedMixin):
         ttk.Entry(sb, textvariable=self.book_vars["label"]).grid(row=6, column=1, sticky="ew", padx=(4, 0), pady=1)
         label(7, "Other operators (optional):")
         self.book_merge_box = self._book_listbox(sb, 7, self.book_vars["merge"], short=True)
-        mb = ttk.Frame(sb)
+        mb = theme.Frame(sb)
         mb.grid(row=7, column=2, sticky="new", padx=(4, 0), pady=1)
         mb.columnconfigure(0, weight=1)
         ttk.Button(mb, text="Add...", command=self._add_book_merge).grid(row=0, column=0, sticky="ew")
@@ -93,7 +93,7 @@ class StationBookMixin(SavedMixin):
                                       "from the operators found in the other operators' files.")
         self.book_ops_button.grid(row=8, column=1, sticky="w", padx=(4, 0), pady=1)
         rows = range(9)
-        df = ttk.Frame(sb)
+        df = theme.Frame(sb)
         df.grid(row=len(rows), column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(df, text="Sheets:").grid(row=0, column=0, padx=(0, 6))
         self.book_day_vars = {}
@@ -114,7 +114,7 @@ class StationBookMixin(SavedMixin):
 
     def _book_listbox(self, parent, row: int, var: tk.StringVar, short: bool) -> tk.Listbox:
         """A list of the ';'-separated entries of `var` (file names only when `short`), kept in step with it."""
-        frame = ttk.Frame(parent)
+        frame = theme.Frame(parent)
         frame.grid(row=row, column=1, sticky="ew", padx=(4, 0), pady=1)
         frame.columnconfigure(0, weight=1)
         p = getattr(self, "palette", None) or theme.PALETTES["light"]

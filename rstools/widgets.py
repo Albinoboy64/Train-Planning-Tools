@@ -581,7 +581,8 @@ def duration(seconds: float) -> str:
 def log_box(parent, **grid) -> tk.Text:
     """The run log of a tab, gridded with `grid`: coloured by the theme (theme.style_text), a scroll bar only
     when the text is longer than the box, and a short hint while it is empty."""
-    f = ttk.Frame(parent)
+    from rstools import theme
+    f = theme.Frame(parent)
     f.grid(**grid)
     f.columnconfigure(0, weight=1)
     f.rowconfigure(0, weight=1)
@@ -768,7 +769,8 @@ DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend",
 def day_buttons(parent, pick: Callable[[Callable[[int], bool]], None], **grid) -> List[ttk.Button]:
     """The All / Weekdays / Weekend / None buttons next to day tick boxes, in a frame gridded with `grid`;
     each calls `pick(test)` with a test of a day number (0 = Monday)."""
-    f = ttk.Frame(parent)
+    from rstools import theme
+    f = theme.Frame(parent)
     f.grid(**grid)
     out = []
     for i, (text, test) in enumerate(DAY_PICKS):
@@ -916,7 +918,8 @@ def ask_text(parent, title: str, prompt: str, initial: str = "", width: int = 44
     def done(ok: bool):
         answer[0] = var.get() if ok else None
         win.destroy()
-    buttons = ttk.Frame(body)
+    from rstools import theme
+    buttons = theme.Frame(body)
     buttons.grid(row=2, column=0, sticky="e")
     ttk.Button(buttons, text="OK", style="Accent.TButton", command=lambda: done(True)).grid(row=0, column=0)
     ttk.Button(buttons, text="Cancel", command=lambda: done(False)).grid(row=0, column=1, padx=(6, 0))

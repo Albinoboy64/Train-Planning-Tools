@@ -9,6 +9,7 @@ from functools import partial
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Dict, List
 
+from rstools import theme
 from rstools.branding import APP_NAME
 from rstools.naming import plural
 from rstools.widgets import Placeholder, Tooltip, folder_ready
@@ -68,7 +69,7 @@ class BerthingMixin(StationBookMixin):
         self.berth_add: Dict[str, List[str]] = {}
         self.berth_op_lbl = ttk.Label(bf, text="Chart for:")
         self.berth_op_lbl.grid(row=7, column=0, sticky="w", pady=(6, 0))
-        ops = self.berth_op_frame = ttk.Frame(bf)
+        ops = self.berth_op_frame = theme.Frame(bf)
         ops.grid(row=7, column=1, sticky="w", padx=4, pady=(6, 0))
         for i, (op, tip) in enumerate((("SNGX", "Southern / Gatwick Express: the app's built-in layout, or the layout "
                                                 "of a chart you choose."),

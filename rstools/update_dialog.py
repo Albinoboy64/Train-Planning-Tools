@@ -43,7 +43,7 @@ class UpdateDialog(tk.Toplevel):
         self.notes.grid(row=2, column=0, sticky="nsew")
         self.prog = ttk.Progressbar(body, mode="indeterminate", maximum=1.0)
         self.prog.grid(row=3, column=0, sticky="ew", pady=(8, 0))
-        buttons = ttk.Frame(body)
+        buttons = theme.Frame(body)
         buttons.grid(row=4, column=0, sticky="e", pady=(10, 0))
         self.install_btn = ttk.Button(buttons, text="Download and install", style="Accent.TButton",
                                       command=self._download)

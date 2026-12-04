@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 from typing import Any, Optional
 
+from rstools import theme
 from rstools.widgets import HOVER, Tooltip, stripe_tag, table_colours, table_look
 
 COLUMNS = (("loc", "Location", 240), ("arr", "Arr", 64), ("dep", "Dep / pass", 84), ("plat", "Plat", 52),
@@ -56,7 +57,7 @@ class RoutePane(ttk.Frame):
     def _build(self):
         opts = self.tab.app.opts
         ttk.Separator(self).pack(fill="x", pady=(0, 6))
-        head = ttk.Frame(self)
+        head = theme.Frame(self)
         head.pack(fill="x")
         head.columnconfigure(1, weight=1)
         ttk.Label(head, text="Planned route", font="AppBold").grid(row=0, column=0, sticky="w")
@@ -69,7 +70,7 @@ class RoutePane(ttk.Frame):
         self.version.grid(row=0, column=2, sticky="e", padx=(8, 0))
         self.version.bind("<<ComboboxSelected>>", lambda _e: self._version_picked())
         self.version.grid_remove()
-        bar = ttk.Frame(self)
+        bar = theme.Frame(self)
         bar.pack(fill="x", pady=(4, 0))
         self.live_var = tk.BooleanVar(value=bool(getattr(opts, "live_route_live", False)))
         live = ttk.Checkbutton(bar, text="Real time", variable=self.live_var, command=self._live_toggled)
@@ -103,7 +104,7 @@ class RoutePane(ttk.Frame):
         for key, step in (("<Left>", -1), ("<Right>", 1)):       # the previous / next timing point
             self.strip.bind(key, lambda _e, s=step: self._step(s))  # type: ignore[misc]
         self.strip.bind("<Home>", lambda _e: self._at(self.route.start) if self.route is not None else None)
-        body = ttk.Frame(self)
+        body = theme.Frame(self)
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)

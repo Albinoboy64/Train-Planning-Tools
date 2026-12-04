@@ -42,7 +42,11 @@
   each control itself after Windows asks (a queued Expose), so a page shows piece by piece when its drawing takes
   longer than a screen refresh. Keep drawn images solid (paint the colour behind them in: an image with see-through
   pixels is blended pixel by pixel) and give wide 9-slice images a wide middle (`theme._WIDE`): each repeat of the
-  middle is a separate draw.
+  middle is a separate draw. Every image draw costs about 0.05 ms on Windows (even an empty one: ttk draws each
+  strip of a 9-slice image with one empty call more), so buttons, boxes and tabs have no top strip
+  (`theme._top_cut`) and the focus outline's room is an empty image. A frame that only holds controls is
+  `theme.Frame` (a plain Tk frame in the theme colour), not `ttk.Frame`. Help > Measure drawing speed... runs the
+  same measurement in the exe (`cwn_compare/gui_timing.py`), for PCs without Python.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller

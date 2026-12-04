@@ -190,6 +190,7 @@ def _decorate(event):
     w = event.widget
     try:
         text = str(w.cget("text"))
+        w.tk.call("set", f"::tpt_icon({w})", text)       # its icon is for this text (see watch_buttons)
         if getattr(w, "_icon_text", None) == text:
             return
         w._icon_text = text
@@ -221,4 +222,18 @@ def watch_buttons(root):
     """Give Run, Browse, Open and Add buttons their icon: those built already at once, any made later (dialogs)
     the first time each is shown."""
     decorate_all(root)
-    root.bind_class("TButton", "<Map>", _decorate, add="+")
+    # each time a button is shown (every change of tool shows a page of them), Tcl checks the text its icon was
+    # picked for and calls Python only when it changed: a Python call with a whole event costs more than the check
+    def shown(path: str):
+        try:
+            button = root.nametowidget(path)
+        except KeyError:                                # a button made by Tcl itself (a message box's)
+            return
+        _decorate(type("E", (), {"widget": button})())
+    name = root.register(shown)
+    root.tk.eval("proc ::tpt_icon_map {w cmd} {\n"
+                 "    if {[info exists ::tpt_icon($w)] && $::tpt_icon($w) eq [$w cget -text]} return\n"
+                 "    $cmd $w\n"
+                 "}")
+    root.tk.call("bind", "TButton", "<Map>", f"+::tpt_icon_map %W {name}")
+    root.tk.call("bind", "TButton", "<Destroy>", "+unset -nocomplain ::tpt_icon(%W)")

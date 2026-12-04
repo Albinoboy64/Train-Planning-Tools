@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Dict, List, Optional
 
+from rstools import theme
 from rstools.branding import APP_NAME
 from rstools.naming import plural
 from rstools.theme import px
@@ -31,7 +32,7 @@ class NotesPanel(ttk.Frame):
         pad: dict = dict(padx=(0, 4), pady=(8, 0))
         ttk.Label(self, text="Chart for:").grid(row=0, column=0, sticky="w", pady=(0, 0))
         self.op_var = tk.StringVar(value=operator.upper())
-        of = ttk.Frame(self)
+        of = theme.Frame(self)
         of.grid(row=0, column=1, sticky="w", padx=4)
         for i, op in enumerate(("SNGX", "TLGN")):
             ttk.Radiobutton(of, text=op, value=op, variable=self.op_var, command=self._operator).grid(
@@ -55,7 +56,7 @@ class NotesPanel(ttk.Frame):
                                                           pady=(8, 0))
         ttk.Label(self, text=f"Notes - one per line ('A{notes.SPLIT}B' for the two columns; a long note goes across "
                              "the day columns):").grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        nf = ttk.Frame(self)
+        nf = theme.Frame(self)
         nf.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(4, 0))
         nf.columnconfigure(0, weight=1)
         nf.rowconfigure(0, weight=1)
@@ -69,7 +70,7 @@ class NotesPanel(ttk.Frame):
         self.text.configure(yscrollcommand=sb.set)
         self.state_lbl = ttk.Label(self, text="", style="Small.TLabel", wraplength=px(self, 560), justify="left")
         self.state_lbl.grid(row=6, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        bf = ttk.Frame(self)
+        bf = theme.Frame(self)
         bf.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         for i, (text, cmd) in enumerate((("Copy from previous timetable", self._copy),
                                          ("Remove notes", self._remove), ("Back to built-in", self._reset),

@@ -42,7 +42,7 @@ class LayoutMixin(LiveBase):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
 
-        top = ttk.Frame(self)
+        top = theme.Frame(self)
         top.grid(row=2, column=0, sticky="ew")
         top.columnconfigure(1, weight=1)
         ttk.Label(top, text="Task:", font="AppBold").grid(row=0, column=0, sticky="w")
@@ -54,7 +54,7 @@ class LayoutMixin(LiveBase):
         self.mode_box.show(last if last in FILES else "cwn")        # the task used last time
         self.mode_box.grid(row=0, column=1, sticky="w", padx=4, pady=2)
         self.mode_box.bind("<<ComboboxSelected>>", lambda _e: self._task_picked())
-        self.files_frame = ttk.Frame(top)
+        self.files_frame = theme.Frame(top)
         self.files_frame.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.files_frame.columnconfigure(1, weight=1)
         self.vars, self.rows = {}, {}
@@ -70,7 +70,7 @@ class LayoutMixin(LiveBase):
                                               command=lambda v=var: v.set(""))  # type: ignore[misc]
         for var in self.vars.values():               # new files: days and watched files start afresh
             var.trace_add("write", lambda *_a: self._files_changed())
-        self.days_frame = ttk.Frame(top)
+        self.days_frame = theme.Frame(top)
         self.days_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
         ttk.Label(self.days_frame, text="Days:").grid(row=0, column=0, padx=(0, 6))
         from cwn_compare.days import DAY_LABELS
@@ -87,7 +87,7 @@ class LayoutMixin(LiveBase):
             b.state(["disabled"])
         self.days_note = ttk.Label(self.days_frame, text="Days can be picked after Compare.", style="Small.TLabel")
         self.days_note.grid(row=0, column=len(DAY_LABELS) + 2, padx=(6, 0))
-        ctl = ttk.Frame(top)
+        ctl = theme.Frame(top)
         ctl.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 4))
         ctl.columnconfigure(2, weight=1)
         # the same run row as the other tabs: Run | (option) | progress, stretching | Stop; the status below
@@ -97,7 +97,7 @@ class LayoutMixin(LiveBase):
         self.auto_var.trace_add("write", lambda *_a: self._keep_watching())
         ttk.Checkbutton(ctl, text="Refresh when a file is saved", variable=self.auto_var).grid(row=0, column=1,
                                                                                             padx=(12, 0))
-        self.opts_frame = opts = ttk.Frame(top)
+        self.opts_frame = opts = theme.Frame(top)
         opts.grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 4))
         self.ignore_var = tk.BooleanVar(value=False)
         self.check_var = tk.BooleanVar(value=True)
@@ -109,7 +109,7 @@ class LayoutMixin(LiveBase):
                                                    "eye)", variable=self.check_var, command=self._view_changed)
         self.check_cb.grid(row=0, column=1, sticky="w", padx=(16, 0))
         self.pax_var = tk.BooleanVar(value=bool(getattr(self.app.opts, "live_passenger_only", False)))
-        checks = ttk.Frame(opts)                     # second row: what is compared (shown by task)
+        checks = theme.Frame(opts)                     # second row: what is compared (shown by task)
         checks.grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.pax_cb = ttk.Checkbutton(checks, text="Passenger times only", variable=self.pax_var,
                                       command=self._pax_changed)
@@ -176,7 +176,7 @@ class LayoutMixin(LiveBase):
         self.bigger_btn.grid(row=0, column=6, padx=(2, 0))
         ttk.Button(tool, text="< Previous", command=lambda: self.step(-1)).grid(row=0, column=7, padx=(12, 0))
         ttk.Button(tool, text="Next >", command=lambda: self.step(1)).grid(row=0, column=8, padx=(2, 0))
-        win = ttk.Frame(tool)
+        win = theme.Frame(tool)
         win.grid(row=0, column=9, sticky="e", padx=(12, 0))
         tool.columnconfigure(9, weight=1)
         self.pop_btn = ttk.Button(win, text="Pop out", command=self.toggle_window)
@@ -217,7 +217,7 @@ class LayoutMixin(LiveBase):
 
         left.columnconfigure(0, weight=1)
         left.rowconfigure(1, weight=1)
-        lf = ttk.Frame(left)
+        lf = theme.Frame(left)
         lf.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 4))
         lf.columnconfigure(3, weight=1)
         ttk.Label(lf, text="Show:").grid(row=0, column=0)
@@ -256,13 +256,13 @@ class LayoutMixin(LiveBase):
         sb.grid(row=1, column=1, sticky="ns")
         self.listv.configure(yscrollcommand=sb.set)
         self.listv.bind("<<TreeviewSelect>>", lambda _e: (self._show_selected(), self._confirm_label()))
-        nav = ttk.Frame(left)
+        nav = theme.Frame(left)
         nav.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         self.export_btn = ttk.Button(nav, text="Export...", command=self.export, state="disabled")
         self.export_btn.grid(row=0, column=0)                 # Previous / Next are in the toolbar above
         self.count_lbl = ttk.Label(nav, text="", style="Small.TLabel")
         self.count_lbl.grid(row=0, column=1, padx=(8, 0))
-        prog = ttk.Frame(left)
+        prog = theme.Frame(left)
         prog.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         self.confirm_btn = ttk.Button(prog, text=f"{TICK} Confirm (Space)", command=self.toggle_confirmed)
         self.confirm_btn.grid(row=0, column=0)
@@ -317,9 +317,9 @@ class LayoutMixin(LiveBase):
                              borderwidth=1, highlightthickness=1)
         self.notes.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         # the key: a swatch in each difference colour of the theme in use (redrawn by retheme), then the marks
-        self.legend = ttk.Frame(right)
+        self.legend = theme.Frame(right)
         self.legend.grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        keys = ttk.Frame(self.legend)                         # the swatches on their own line, close together
+        keys = theme.Frame(self.legend)                         # the swatches on their own line, close together
         keys.grid(row=0, column=0, sticky="w")
         self._swatches = {}
         at = 0

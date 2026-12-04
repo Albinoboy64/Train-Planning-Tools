@@ -454,3 +454,47 @@ def test_buttons_and_boxes_draw_in_few_calls_and_fit_their_images(app):
                 assert w.winfo_height() <= tall, (str(w), w.winfo_height(), tall)
     assert seen > 40
     assert max(item.winfo_height() for item in app.rail_items) <= tall
+
+
+def test_plain_frames_follow_the_theme_and_shown_buttons_skip_python(app, monkeypatch):
+    """Drawing speed: frames that only hold controls are plain Tk frames (one fill on Windows, not a picture of the
+    whole frame), in the window colour of each theme; and a button shown again (every change of tool shows a page
+    of them) calls Python for its icon only when its text has changed."""
+    from tkinter import ttk
+    from rstools import icons, theme
+    for name in app._TAB_ORDER:
+        app._make_tab(name)
+    plain = []
+    stack = [app]
+    while stack:
+        w = stack.pop()
+        stack.extend(w.winfo_children())
+        if isinstance(w, theme.Frame):
+            plain.append(w)
+    assert len(plain) > 40
+    for mode in ("dark", "light"):
+        app.palette = theme.apply(app, mode)
+        theme.recolour(app, app.palette)
+        assert {str(f.cget("background")) for f in plain} == {app.palette["bg"]}
+    calls = []
+    real = icons._decorate
+    monkeypatch.setattr(icons, "_decorate", lambda e: (calls.append(str(e.widget)), real(e)))
+    app.show_page(1)
+    app.update()
+    app.show_page(0)
+    app.update()
+    assert not calls                                    # every button shown already has its icon
+    holder = theme.Frame(app)
+    button = ttk.Button(holder, text="Stop")
+    button.pack()
+    holder.place(x=0, y=0)
+    app.update()
+    assert calls == [str(button)] and str(button.cget("image"))
+    holder.place_forget()
+    app.update()
+    button.configure(text="Clear")                      # changed while hidden: its icon is picked again when shown
+    holder.place(x=0, y=0)
+    app.update()
+    assert calls == [str(button)] * 2
+    holder.destroy()
+    assert not app.tk.call("info", "exists", f"::tpt_icon({button})")

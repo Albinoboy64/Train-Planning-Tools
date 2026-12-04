@@ -100,7 +100,7 @@ class TimetableTab(ttk.Frame):
         self.columnconfigure(0, weight=1, minsize=520)
         self.columnconfigure(1, weight=1, minsize=470)
         self.rowconfigure(2, weight=1)
-        left, right = ttk.Frame(self), ttk.Frame(self)
+        left, right = theme.Frame(self), theme.Frame(self)
         left.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
         right.grid(row=2, column=1, sticky="nsew")
         left.columnconfigure(0, weight=1)
@@ -108,7 +108,7 @@ class TimetableTab(ttk.Frame):
         right.rowconfigure(0, weight=1)
 
         self.mode = tk.StringVar(value="timetables")
-        task = ttk.Frame(left)                           # the task: one drop-down; only its inputs are shown below
+        task = theme.Frame(left)                           # the task: one drop-down; only its inputs are shown below
         task.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         task.columnconfigure(1, weight=1)
         ttk.Label(task, text="Task:", font="AppBold").grid(row=0, column=0, padx=(0, 6))
@@ -211,7 +211,7 @@ class TimetableTab(ttk.Frame):
         name_box = ttk.Entry(of, textvariable=self.out_name)
         name_box.grid(row=1, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(name_box)          # the name the output gets if the box is left blank
-        fmtf = self.fmt_frame = ttk.Frame(of)
+        fmtf = self.fmt_frame = theme.Frame(of)
         fmtf.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
         self.fmt_var = tk.StringVar(value="xlsx")
@@ -223,7 +223,7 @@ class TimetableTab(ttk.Frame):
         rf.grid(row=0, column=0, sticky="nsew")
         rf.columnconfigure(0, weight=1)
         rf.rowconfigure(2, weight=1)
-        top = ttk.Frame(rf)
+        top = theme.Frame(rf)
         top.grid(row=0, column=0, sticky="ew")
         top.columnconfigure(1, weight=1)
         self.run_btn = ttk.Button(top, text="Compare timetables", style="Run.TButton", command=self.run)
@@ -237,7 +237,7 @@ class TimetableTab(ttk.Frame):
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
         self.progress = Progress(self.prog, self.status)
         self.log = log_box(rf, row=2, column=0, sticky="nsew")
-        ob = ttk.Frame(rf)
+        ob = theme.Frame(rf)
         ob.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.open_btn = ttk.Button(ob, text="Open output", state="disabled",
                                    command=lambda: self.app.open_outputs(self.outputs, force=True))

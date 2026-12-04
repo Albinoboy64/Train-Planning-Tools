@@ -85,7 +85,7 @@ class RulesPanel(ttk.Frame):
         sb = ttk.Scrollbar(sf, orient="vertical", command=self.tree.yview)
         sb.grid(row=0, column=1, sticky="ns")
         self.tree.configure(yscrollcommand=sb.set)
-        btns = ttk.Frame(sf)
+        btns = theme.Frame(sf)
         btns.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.add_btn = ttk.Button(btns, text="Add Section 4 rule set...", command=self._add)
         self.add_btn.grid(row=0, column=0)
@@ -95,7 +95,7 @@ class RulesPanel(ttk.Frame):
         self.del_btn.grid(row=0, column=2)
         self.status = ttk.Label(sf, text="", style="Small.TLabel", wraplength=px(self, 580), justify="left")
         self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        lf = ttk.Frame(self)
+        lf = theme.Frame(self)
         lf.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         ttk.Label(lf, text="Latest rules (Timetable Planning Rules, Engineering Access Statement):").grid(
             row=0, column=0, sticky="w")

@@ -127,7 +127,7 @@ class StatsPackTab(ttk.Frame):
         self.columnconfigure(0, weight=1, minsize=520, uniform="half")
         self.columnconfigure(1, weight=1, minsize=470, uniform="half")
         self.rowconfigure(2, weight=1)
-        left, right = ttk.Frame(self), ttk.Frame(self)
+        left, right = theme.Frame(self), theme.Frame(self)
         left.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
         right.grid(row=2, column=1, sticky="nsew")
         left.columnconfigure(0, weight=1)
@@ -136,7 +136,7 @@ class StatsPackTab(ttk.Frame):
 
         # the task: one drop-down; only what the chosen task needs is shown below it
         self.mode = tk.StringVar(value="create")
-        task = ttk.Frame(left)
+        task = theme.Frame(left)
         task.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         task.columnconfigure(1, weight=1)
         ttk.Label(task, text="Task:", font="AppBold").grid(row=0, column=0, padx=(0, 6))
@@ -147,7 +147,7 @@ class StatsPackTab(ttk.Frame):
         self._task_shown()                      # the task chosen at the start is shown in the box
         opt = self.opt_frame = ttk.LabelFrame(left, text="2. Options", padding=8)
         opt.grid(row=2, column=0, sticky="ew", pady=(8, 0))
-        uf = self.units_frame = ttk.Frame(opt)
+        uf = self.units_frame = theme.Frame(opt)
         uf.grid(row=0, column=0, sticky="w")
         self.unit_vars = {k: tk.BooleanVar(value=True) for k in UNIT_REPORTS}
         for i, (key, text) in enumerate((("washes", "Washes"), ("cets", "CETs"), ("fuel", "Fuel check (171s)"),
@@ -218,7 +218,7 @@ class StatsPackTab(ttk.Frame):
         for rb in self.output_radios:                # (said as a tooltip, not a line of its own)
             Tooltip(rb, "With one day ticked, a single-day stats pack is made.")
         self.one_day_note.grid(row=3, column=0, columnspan=3, sticky="w")
-        self.cmp_frame = cf = ttk.Frame(of)
+        self.cmp_frame = cf = theme.Frame(of)
         cf.grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(cf, text="Comparisons:").grid(row=0, column=0, sticky="w", padx=(0, 6))
         self.cmp_vars = {"summary": tk.BooleanVar(value=True), "changed_tabs_only": tk.BooleanVar(value=False),
@@ -227,7 +227,7 @@ class StatsPackTab(ttk.Frame):
                                          ("changed_tabs_only", "Changed tabs only"),
                                          ("changed_rows_only", "Changed rows only"))):
             ttk.Checkbutton(cf, text=text, variable=self.cmp_vars[key]).grid(row=0, column=i + 1, padx=(0, 10))
-        flag = ttk.Frame(cf)
+        flag = theme.Frame(cf)
         flag.grid(row=1, column=1, columnspan=3, sticky="w", pady=(3, 0))
         self.flag_var = tk.BooleanVar(value=True)
         self.flag_miles = tk.StringVar(value="10")
@@ -249,7 +249,7 @@ class StatsPackTab(ttk.Frame):
         name_box = ttk.Entry(of, textvariable=self.out_name)
         name_box.grid(row=6, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(name_box)          # the name the output gets if the box is left blank
-        fmtf = ttk.Frame(of)
+        fmtf = theme.Frame(of)
         fmtf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
         self.fmt_var = tk.StringVar(value="xlsx")
@@ -266,7 +266,7 @@ class StatsPackTab(ttk.Frame):
         sel.grid(row=0, column=0, sticky="nsew")
         sel.columnconfigure(0, weight=1)
         ttk.Label(sel, text="Diagram days:").grid(row=0, column=0, sticky="w")
-        dayf = ttk.Frame(sel)
+        dayf = theme.Frame(sel)
         dayf.grid(row=1, column=0, sticky="w")
         self.day_vars = []
         self.day_widgets: List[ttk.Widget] = []
@@ -283,10 +283,10 @@ class StatsPackTab(ttk.Frame):
 
         ttk.Label(sel, text="Operators and fleets:").grid(row=4, column=0, sticky="w", pady=(8, 0))
         self.op_vars = {op: tk.BooleanVar(value=True) for op in OPERATORS}
-        self.fleet_frame = ttk.Frame(sel)
+        self.fleet_frame = theme.Frame(sel)
         self.fleet_frame.grid(row=5, column=0, sticky="w")
         Tooltip(self.fleet_frame, "The fleets in the TRENT print chosen; those not in it are greyed out.")
-        fb = ttk.Frame(sel)
+        fb = theme.Frame(sel)
         fb.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Button(fb, text="All fleets", command=lambda: self._set_fleets(True)).grid(row=0, column=0)
         ttk.Button(fb, text="None", command=lambda: self._set_fleets(False)).grid(row=0, column=1, padx=4)
@@ -301,7 +301,7 @@ class StatsPackTab(ttk.Frame):
         rf.grid(row=1, column=0, sticky="nsew", pady=(8, 0))
         rf.columnconfigure(0, weight=1)
         rf.rowconfigure(2, weight=1)
-        top = ttk.Frame(rf)
+        top = theme.Frame(rf)
         top.grid(row=0, column=0, sticky="ew")
         top.columnconfigure(1, weight=1)
         self.run_btn = ttk.Button(top, text="Create stats pack", style="Run.TButton", command=self.run)
@@ -315,7 +315,7 @@ class StatsPackTab(ttk.Frame):
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
         self.progress = Progress(self.prog, self.status)
         self.log = log_box(rf, row=2, column=0, sticky="nsew")
-        ob = ttk.Frame(rf)
+        ob = theme.Frame(rf)
         ob.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.open_btn = ttk.Button(ob, text="Open output", state="disabled", command=self._open_outputs)
         self.open_btn.grid(row=0, column=0)
@@ -380,7 +380,7 @@ class StatsPackTab(ttk.Frame):
 
     def _build_mileage(self, parent, row):
         """Mileage for a period: the whole timetable, a month of it, or from one date to another."""
-        mf = self.mileage_frame = ttk.Frame(parent)
+        mf = self.mileage_frame = theme.Frame(parent)
         mf.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         self.mileage_kind = tk.StringVar(value="timetable")
         self.mileage_month = tk.StringVar()
@@ -417,7 +417,7 @@ class StatsPackTab(ttk.Frame):
         """Capacity report options: which trains (headcode group, corridor and direction, or station to station),
         day / week, an optional time window, and comparing two timetables."""
         from .seats import DIRECTIONS, JOURNEY
-        sf = self.seats_frame = ttk.Frame(parent)
+        sf = self.seats_frame = theme.Frame(parent)
         sf.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         sf.columnconfigure(1, weight=1)
         self.seat_kind = tk.StringVar(value="Service group")
@@ -442,7 +442,7 @@ class StatsPackTab(ttk.Frame):
         from rstools.widgets import Tooltip
         self._group_tip = Tooltip(self.seat_boxes["Service group"], "")
         self.corridor_dir = tk.StringVar(value="both")
-        self.corridor_dir_box = cdf = ttk.Frame(sf)               # which way along the corridor
+        self.corridor_dir_box = cdf = theme.Frame(sf)               # which way along the corridor
         cdf.grid(row=3, column=1, sticky="w", padx=(4, 0), pady=1)
         self.corridor_dir_radios = {}
         for i, k in enumerate(("forward", "reverse", "both")):
@@ -453,7 +453,7 @@ class StatsPackTab(ttk.Frame):
         self.seat_group["Corridor"].trace_add("write", lambda *_a: self._fill_corridor_dirs())
         ttk.Radiobutton(sf, text="Station to station:", variable=self.seat_kind, value=JOURNEY,
                         command=self._seat_kind_changed).grid(row=4, column=0, sticky="w")
-        jf = ttk.Frame(sf)
+        jf = theme.Frame(sf)
         jf.grid(row=4, column=1, sticky="ew", padx=(4, 0), pady=1)
         jf.columnconfigure(0, weight=1)
         jf.columnconfigure(2, weight=1)
@@ -469,10 +469,10 @@ class StatsPackTab(ttk.Frame):
             self.journey_boxes.append(box)
         ttk.Label(jf, text="to").grid(row=0, column=1, padx=4)
         self.seat_week = tk.BooleanVar(value=True)
-        pf = ttk.Frame(sf)
+        pf = theme.Frame(sf)
         pf.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.seating_var, self.standing_var = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
-        cap = ttk.Frame(pf)
+        cap = theme.Frame(pf)
         cap.grid(row=0, column=0, sticky="w", pady=(0, 2))
         ttk.Label(cap, text="Show:").grid(row=0, column=0, padx=(0, 6))
         ttk.Checkbutton(cap, text="Seating capacity", variable=self.seating_var).grid(row=0, column=1, padx=(0, 10))
@@ -482,7 +482,7 @@ class StatsPackTab(ttk.Frame):
         ttk.Radiobutton(pf, text="Each ticked day on its own", variable=self.seat_week, value=False).grid(
             row=1, column=1, sticky="w", padx=(12, 0))
         cap.grid_configure(columnspan=2)
-        wf = ttk.Frame(sf)
+        wf = theme.Frame(sf)
         wf.grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.seat_window = tk.BooleanVar(value=False)
         ttk.Checkbutton(wf, text="Only trains between", variable=self.seat_window,
@@ -493,11 +493,11 @@ class StatsPackTab(ttk.Frame):
         ttk.Label(wf, text="and").grid(row=0, column=2)
         self.seat_to_box = ttk.Entry(wf, textvariable=self.seat_to, width=6)
         self.seat_to_box.grid(row=0, column=3, padx=4)
-        af = self.seat_at_frame = ttk.Frame(sf)
+        af = self.seat_at_frame = theme.Frame(sf)
         af.grid(row=7, column=0, columnspan=2, sticky="ew", padx=(22, 0), pady=(2, 0))
         af.columnconfigure(1, weight=1)
         self.seat_dir = tk.StringVar(value="arriving")
-        self.seat_dir_box = sdf = ttk.Frame(af)
+        self.seat_dir_box = sdf = theme.Frame(af)
         sdf.grid(row=0, column=0, sticky="w")
         for i, k in enumerate(("arriving", "departing", "both")):
             ttk.Radiobutton(sdf, text=DIRECTIONS[k], variable=self.seat_dir, value=k).grid(row=0, column=i,

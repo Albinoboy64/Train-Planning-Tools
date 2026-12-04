@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.117** - Quicker changes of tool
+* **Lighter page layout**: the 82 frames that only hold other controls are now plain frames. On Windows each one is filled in one step instead of being drawn as a picture and copied in, and each is made in about a hundredth of the time when its tool is first built. They look the same and follow the theme as before.
+* **Fewer calls when a tool is shown**: a button shown again on a change of tool no longer calls the app's code to check its icon unless its text has changed. That is about 14 calls fewer on each change of tool.
+* **Section boxes left as they are**: drawing the outlined sections in fewer pieces would need a picture taller than the largest screen, for about half a millisecond a page.
+
 **3.42.116** - Buttons and tick boxes draw in fewer steps
 * **Pages draw faster on Windows**: measurements sent from a planning workstation (Help > Measure drawing speed...) showed each button taking about 1.5 ms to draw and each tick box 0.6 ms, against 0.2 ms for plain text. Most of that was drawing calls that show nothing: the room kept for the keyboard's focus outline was drawn as a blank picture in 8 calls, and Tk draws each strip of a button's or box's picture with one empty call more than it needs. The room is now left undrawn, and buttons, boxes, drop-down boxes and the tools list are drawn in 8 pieces instead of 9. A button now takes 10 drawing calls instead of 24, a tick box or radio button 2 instead of 10, and a box 9 instead of 15. The window looks exactly the same.
 
@@ -243,11 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Help over controls**: on Stats Pack, Timing Tools and Live View, resting the mouse on a control shows its help again. Since those tabs began to be built just after the window opens (from the second start on), their help had not been set up: Timing Tools and Live View showed none, and Stats Pack only on its fleet tick boxes.
 * **Quicker start**: the window opens about 0.12 s sooner. The drop-down lists of the 25 boxes on the first tab were made at start-up only so that tooltips could keep clear of them; now each list is made when it is first opened, as Tk does by itself, and a single binding keeps the tooltips clear of all of them.
 * **Checked**: security (every XML and zip read goes through the size and content guards, the dependency audit passed), helper threads (each hands its result back to the window thread), start-up time and the help on every tab. Two new tests cover the fixes.
-
-**3.42.107** - Laptop touchpads scroll and zoom; quicker change reports and station books
-* **Touchpads**: on a laptop's precision touchpad, a two-finger scroll now scrolls the tab pages and the berthing locations list, and zooms the track map smoothly. Before, Windows sent these as a different kind of scroll, which the app did not pick up. A two-finger scroll over a drop-down list (such as *Task*) also no longer changes its choice: before, it could change the task and clear the files chosen, as the mouse wheel used to before it was fixed.
-* **Quicker CWN comparisons**: the change report is written about three times faster, so a large comparison (4,000 trains) finishes about 15% sooner. Station working books are written faster in the same way. The files are byte for byte the same.
-* **For developers**: `CLAUDE.md` records that each ttk widget takes about 1.9 ms to create (inside Tk itself, in Tk 8.6 and 9 alike), and that every mouse-wheel binding needs a touchpad one too. New tests cover the touchpad on pages, drop-downs and the track map.
 
 ## Command line (optional)
 

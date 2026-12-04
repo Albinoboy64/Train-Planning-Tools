@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.107** - Laptop touchpads scroll and zoom; quicker change reports and station books
+* **Touchpads**: on a laptop's precision touchpad, a two-finger scroll now scrolls the tab pages and the berthing locations list, and zooms the track map smoothly. Before, Windows sent these as a different kind of scroll, which the app did not pick up. A two-finger scroll over a drop-down list (such as *Task*) also no longer changes its choice: before, it could change the task and clear the files chosen, as the mouse wheel used to before it was fixed.
+* **Quicker CWN comparisons**: the change report is written about three times faster, so a large comparison (4,000 trains) finishes about 15% sooner. Station working books are written faster in the same way. The files are byte for byte the same.
+* **For developers**: `CLAUDE.md` records that each ttk widget takes about 1.9 ms to create (inside Tk itself, in Tk 8.6 and 9 alike), and that every mouse-wheel binding needs a touchpad one too. New tests cover the touchpad on pages, drop-downs and the track map.
+
 **3.42.106** - Quicker berthing charts; buttons greyed out until they can be used
 * **Berthing charts are saved about 10% sooner**: each look (font, border) is made once and reused across the chart's cells instead of once per cell. The chart is byte for byte the same.
 * **Live View**: *Confirm (Space)* is greyed out until a train is picked, and again when the list is cleared.

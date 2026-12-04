@@ -72,7 +72,7 @@ class SettingsWindow(tk.Toplevel):
         self.body.rowconfigure(1, weight=1)
         self.heading = ttk.Label(self.body, text="", style="Head.TLabel")
         self.heading.grid(row=0, column=0, sticky="w", pady=(0, 8))
-        self.pages: Dict[str, ttk.Frame] = {}
+        self.pages: Dict[str, Any] = {}
         self.current = ""
         bottom = ttk.Frame(self, padding=(10, 4, 12, 10))
         bottom.grid(row=1, column=0, columnspan=2, sticky="ew")
@@ -125,7 +125,7 @@ class SettingsWindow(tk.Toplevel):
         self.current = page
         self.heading.configure(text=page)
 
-    def _make(self, page: str) -> ttk.Frame:
+    def _make(self, page: str) -> tk.Widget:
         app = self.app
         if page == "General":
             return GeneralPage(self.body, app)
@@ -186,14 +186,14 @@ class GeneralPage(ttk.Frame):
         from rstools import theme
         r = 0
         ttk.Label(self, text="Theme:").grid(row=r, column=0, sticky="nw", pady=2, padx=(0, 12))
-        tf = ttk.Frame(self)
+        tf = theme.Frame(self)
         tf.grid(row=r, column=1, sticky="w")
         for i, (key, label) in enumerate(theme.MODES.items()):
             ttk.Radiobutton(tf, text=label, value=key, variable=app.theme_var, command=app._theme_chosen).grid(
                 row=0, column=i, sticky="w", padx=(0, 12))
         r += 1
         ttk.Label(self, text="Text size:").grid(row=r, column=0, sticky="nw", pady=(8, 2), padx=(0, 12))
-        sf = ttk.Frame(self)
+        sf = theme.Frame(self)
         sf.grid(row=r, column=1, sticky="w", pady=(8, 0))
         for i, (key, (label, _scale)) in enumerate(theme.TEXT_SIZES.items()):
             ttk.Radiobutton(sf, text=label, value=key, variable=app.size_var,
@@ -251,9 +251,9 @@ class UpdatesPage(ttk.Frame):
 
 
 # ---------------------------------------------------------------------------- data lists
-def _csv_page(master, app, page: str) -> ttk.Frame:
+def _csv_page(master, app, page: str) -> tk.Widget:
     from rstools.table_editor import csv_editor
-    frame = ttk.Frame(master)
+    frame = theme.Frame(master)
     frame.columnconfigure(0, weight=1)
     frame.rowconfigure(1, weight=1)
     open_path = (lambda p: app.open_outputs([p], force=True))
@@ -313,7 +313,7 @@ class BerthingPage(ttk.Frame):
         self.app = app
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
-        top = ttk.Frame(self)
+        top = theme.Frame(self)
         top.grid(row=0, column=0, sticky="ew")
         ttk.Label(top, text="Chart for:").grid(row=0, column=0, sticky="w")
         self.op = tk.StringVar(value="SNGX")
@@ -322,7 +322,7 @@ class BerthingPage(ttk.Frame):
                 row=0, column=i + 1, padx=(8, 4))
         self.info_lbl = ttk.Label(self, text="", style="Small.TLabel", wraplength=px(self, 640), justify="left")
         self.info_lbl.grid(row=1, column=0, sticky="w", pady=(6, 0))
-        bar = ttk.Frame(self)
+        bar = theme.Frame(self)
         bar.grid(row=2, column=0, sticky="w", pady=(6, 6))
         self.make_btn = ttk.Button(bar, text="Make from XML...", command=self._make)
         self.make_btn.grid(row=0, column=0, padx=(0, 6))
@@ -504,7 +504,7 @@ class LimitsPage(ttk.Frame):
             v = self.vars[name] = tk.StringVar(value=_show(value, mb))
             ttk.Entry(rows.body, textvariable=v, width=12).grid(row=r, column=1, sticky="w", padx=(12, 4), pady=1)
             ttk.Label(rows.body, text="MB" if mb else "", style="Small.TLabel").grid(row=r, column=2, sticky="w")
-        bar = ttk.Frame(self)
+        bar = theme.Frame(self)
         bar.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.save_button = ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save)
         self.save_button.grid(row=0, column=0, padx=(0, 6))

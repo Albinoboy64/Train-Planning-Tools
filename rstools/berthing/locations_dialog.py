@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Any, Callable, List, Optional, Sequence, Tuple, cast
 
+from rstools import theme
 from rstools.branding import APP_NAME
 from rstools.theme import place_over, px
 from rstools.widgets import scroll_by_pixels, touchpad_deltas, watch
@@ -40,7 +41,7 @@ class LocationsDialog(tk.Toplevel):
                 "'Find berthing locations' lists them: untick one to leave it off, or tick a depot to add it.")
         ttk.Label(self, text=intro, wraplength=px(self, 520), justify="left").grid(
             row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(10, 6))
-        frame = ttk.Frame(self)
+        frame = theme.Frame(self)
         frame.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=12)
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)

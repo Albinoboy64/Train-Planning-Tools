@@ -149,7 +149,7 @@ class App(StockToolsMixin):
         self.update_note.bind("<Button-1>", lambda _e: self.check_for_updates(self._pending_release))
         self._pending_release = None
         self._build_status_bar()
-        main = ttk.Frame(self)
+        main = theme.Frame(self)
         main.pack(fill="both", expand=True)
         # the tools down the left, as Windows 11 apps list their sections; the pages beside them (a notebook
         # whose own tabs are hidden: Ctrl+Tab, Ctrl+1 to 4 and the saved last tab work as before)

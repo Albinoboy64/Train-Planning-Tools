@@ -307,7 +307,7 @@ class DialogsMixin(ShellMixin):
             self.clipboard_clear()
             self.clipboard_append(text)
 
-        bar = ttk.Frame(win)
+        bar = theme.Frame(win)
         bar.grid(row=2, column=0, pady=6)
         ttk.Button(bar, text="Copy", command=copy).grid(row=0, column=0, padx=6)
         ttk.Button(bar, text="Close", command=win.destroy).grid(row=0, column=1, padx=6)

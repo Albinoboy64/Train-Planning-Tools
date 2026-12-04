@@ -50,7 +50,7 @@ class TableEditor(ttk.Frame):
         self.tree.bind("<Double-1>", self._double)
         self.tree.bind("<Return>", lambda _e: self._edit_cell(self._selected(), 0))
         self.tree.bind("<Delete>", lambda _e: self._delete())
-        bar = ttk.Frame(self)
+        bar = theme.Frame(self)
         bar.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         buttons = [("Add row", self._add), ("Delete row", self._delete), ("Move up", lambda: self._move(-1)),
                    ("Move down", lambda: self._move(1))]

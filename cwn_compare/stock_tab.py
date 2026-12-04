@@ -90,17 +90,17 @@ class StockToolsMixin(BerthingMixin):
         outer.columnconfigure(1, weight=1)
         outer.rowconfigure(2, weight=1)
 
-        left = ttk.Frame(outer)
+        left = theme.Frame(outer)
         left.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
         left.columnconfigure(0, weight=1)
-        right = ttk.Frame(outer)
+        right = theme.Frame(outer)
         right.grid(row=2, column=1, sticky="nsew")
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
 
         # --- the task: one drop-down instead of a stack of radio buttons; only the chosen task's box is shown
         self.mode = tk.StringVar(value="compare")
-        task = ttk.Frame(left)
+        task = theme.Frame(left)
         task.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         task.columnconfigure(1, weight=1)
         ttk.Label(task, text="Task:", font="AppBold").grid(row=0, column=0, padx=(0, 6))
@@ -159,7 +159,7 @@ class StockToolsMixin(BerthingMixin):
         self.out_type = tk.StringVar(value="full")
         type_lbl = ttk.Label(of, text="Output type:")
         type_lbl.grid(row=0, column=0, sticky="nw")
-        tf = ttk.Frame(of)
+        tf = theme.Frame(of)
         tf.grid(row=0, column=1, columnspan=2, sticky="w")
         full_rb = ttk.Radiobutton(tf, text="Full CWN with changes highlighted and noted",
                                   variable=self.out_type, value="full")
@@ -185,7 +185,7 @@ class StockToolsMixin(BerthingMixin):
         tabs_cb = ttk.Checkbutton(of, text="Highlight tabs that contain changes", variable=self.tabs_var)
         tabs_cb.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.report_var = tk.BooleanVar(value=True)
-        rep = ttk.Frame(of)
+        rep = theme.Frame(of)
         rep.grid(row=3, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(rep, text="Create change report as", variable=self.report_var).grid(row=0, column=0)
         self.report_fmt = tk.StringVar(value="xlsx")
@@ -210,7 +210,7 @@ class StockToolsMixin(BerthingMixin):
         self.name_box = ttk.Entry(of, textvariable=self.out_name)
         self.name_box.grid(row=6, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(self.name_box)      # the name the output gets if the box is left blank
-        dayf = ttk.Frame(of)
+        dayf = theme.Frame(of)
         dayf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ttk.Label(dayf, text="Days to check:").grid(row=0, column=0, padx=(0, 6))
         self.day_vars = [tk.BooleanVar(value=True) for _d in DAY_LABELS]
@@ -227,7 +227,7 @@ class StockToolsMixin(BerthingMixin):
                                                        justify="left"))
         self.day_note.grid(row=9, column=0, columnspan=3, sticky="w")
         # reorder mode: how the variants of each train are ordered (shown instead of the comparison options)
-        self.order_frame = orf = ttk.Frame(of)
+        self.order_frame = orf = theme.Frame(of)
         orf.grid(row=0, column=0, rowspan=5, columnspan=3, sticky="nw")
         ttk.Label(orf, text="Order of each train's day variants:").grid(row=0, column=0, sticky="w")
         self.variant_order = tk.StringVar(value="day")
@@ -342,7 +342,7 @@ class StockToolsMixin(BerthingMixin):
         loose.grid(row=cat_rows + 1, column=0, columnspan=4, sticky="w", pady=(3, 0))
         Tooltip(loose, "Destinations, routing and notes that differ only in spaces or punctuation (e.g. "
                         "'(via  Redhill.)' and '(via Redhill)') are not reported.")
-        bf = ttk.Frame(cf)
+        bf = theme.Frame(cf)
         bf.grid(row=cat_rows + 2, column=0, columnspan=4, sticky="w", pady=(4, 0))
         ttk.Button(bf, text="Back to built-in", command=self._reset_cats).grid(row=0, column=0)
         ttk.Button(bf, text="Highlight only (no previous values)", command=self._highlight_only).grid(
@@ -353,7 +353,7 @@ class StockToolsMixin(BerthingMixin):
         rf.grid(row=1, column=0, sticky="nsew", pady=(8, 0))
         rf.columnconfigure(0, weight=1)
         rf.rowconfigure(2, weight=1, minsize=60)        # the log stays visible at the smallest size
-        top = ttk.Frame(rf)
+        top = theme.Frame(rf)
         top.grid(row=0, column=0, sticky="ew")
         top.columnconfigure(1, weight=1)
         self.run_btn = ttk.Button(top, text="Compare", style="Run.TButton", command=self._run)
@@ -367,7 +367,7 @@ class StockToolsMixin(BerthingMixin):
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
         self.progress = Progress(self.prog, self.status)
         self.log = log_box(rf, row=2, column=0, sticky="nsew")
-        ob = ttk.Frame(rf)
+        ob = theme.Frame(rf)
         ob.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.open_cwn = ttk.Button(ob, text="Open output", state="disabled",
                                    command=lambda: _open_path(self.result["cwn"]))

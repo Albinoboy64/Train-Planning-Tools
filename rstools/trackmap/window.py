@@ -18,6 +18,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, cast
 
+from rstools import theme
 from rstools.branding import APP_NAME
 from rstools.widgets import Placeholder, debounce, touchpad_deltas, watch
 from rstools.days import DAY_NAMES
@@ -154,7 +155,6 @@ class TrackMapWindow(tk.Toplevel):
         self.app = app
         self.title(TITLE)
         self.geometry(initial_geometry(self))        # fits the screen it opens on (a 1366 x 768 laptop too)
-        from rstools import theme
         self.configure(background=(theme.CURRENT or theme.PALETTES["light"])["bg"])   # (its edges round the map)
         from rstools.theme import px
         self.minsize(min(px(self, 900), self.winfo_screenwidth() - 40), min(px(self, 600),
@@ -285,7 +285,7 @@ class TrackMapWindow(tk.Toplevel):
         day_box.grid(row=0, column=6, sticky="w")
         day_box.bind("<<ComboboxSelected>>", lambda _e: self._day_picked())
         self.mode_var = tk.StringVar(value=DAY_MODE)
-        modes = ttk.Frame(top)
+        modes = theme.Frame(top)
         modes.grid(row=0, column=7, sticky="w", padx=(12, 0))
         for text in (DAY_MODE, NIGHT_MODE):
             ttk.Radiobutton(modes, text=text, value=text, variable=self.mode_var,
@@ -315,7 +315,7 @@ class TrackMapWindow(tk.Toplevel):
         self.page_box = ttk.Combobox(top, textvariable=self.page_var, state="readonly", width=44)
         self.page_box.grid(row=2, column=3, columnspan=2, sticky="we", padx=4, pady=(6, 0))   # (long titles)
         self.page_box.bind("<<ComboboxSelected>>", lambda _e: self._show(page=self._page_index()))
-        btns = ttk.Frame(top)
+        btns = theme.Frame(top)
         btns.grid(row=2, column=5, columnspan=3, sticky="w", padx=(12, 0), pady=(6, 0))
         ttk.Button(btns, text="Add PDFs...", command=self._add_pdfs).pack(side="left")
         # the kept maps' upkeep, in one menu: each entry is greyed while its work runs (as its button was)
@@ -341,7 +341,6 @@ class TrackMapWindow(tk.Toplevel):
         self.lib = ttk.Label(btns, text="", style="Small.TLabel")
         self.lib.pack(side="left", padx=(8, 0))
         top.columnconfigure(3, weight=1)
-        from rstools import theme                      # (no empty row while it has nothing to say)
         self.status = theme.collapse_empty(ttk.Label(top, text="", style="Small.TLabel", wraplength=1200,
                                                      justify="left"))
         self.status.grid(row=3, column=0, columnspan=8, sticky="w", pady=(6, 0))
@@ -421,12 +420,12 @@ class TrackMapWindow(tk.Toplevel):
         from .operators import COLOURS, ORDER
         from rstools.theme import px
         # the operators' colours, while they are shown: at the right of the Follow row, which has the room
-        self.legend = ttk.Frame(fol)
+        self.legend = theme.Frame(fol)
         for op in ORDER:
             tk.Frame(self.legend, background=COLOURS[op], width=px(self, 12),
                      height=px(self, 12)).pack(side="left", padx=(px(self, 12), px(self, 4)))
             ttk.Label(self.legend, text=op, style="Small.TLabel").pack(side="left")
-        self.other_legend = ttk.Frame(self.legend)  # the other operators loaded, while shown
+        self.other_legend = theme.Frame(self.legend)  # the other operators loaded, while shown
         if self.show_vars["operators"].get():
             self.legend.pack(side="right")
 
@@ -561,7 +560,6 @@ class TrackMapWindow(tk.Toplevel):
     def _maps_menu(self):
         """The kept maps' upkeep: the coverage report, reading them again, and trimming them (or bringing every
         page back). An entry whose work is running is greyed."""
-        from rstools import theme
         from .trim import trimmed_maps
         menu = tk.Menu(self, tearoff=False)
         trim = tk.Menu(menu, tearoff=False)

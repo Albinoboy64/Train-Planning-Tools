@@ -1351,8 +1351,22 @@ def apply_menu(menu, p: dict):
     _recolour(menu, p)
 
 
+class Frame(tk.Frame):
+    """A frame that only holds other controls (no padding, no style of its own): a plain Tk frame in the window
+    colour, recoloured with the theme. It fills its background in one call on Windows, where a ttk.Frame draws it
+    into a picture of its whole size and copies that in, and it is made in a hundredth of the time."""
+
+    def __init__(self, master=None, **kw):
+        kw.setdefault("background", (CURRENT or PALETTES["light"])["bg"])
+        kw.setdefault("borderwidth", 0)
+        kw.setdefault("highlightthickness", 0)
+        super().__init__(master, **kw)
+
+
 def _recolour(widget, p: dict):
-    if isinstance(widget, tk.Text):
+    if isinstance(widget, Frame):
+        widget.configure(background=p["bg"])
+    elif isinstance(widget, tk.Text):
         style_text(widget, p)
         if callable(after := getattr(widget, "_after_theme", None)):    # a box's own tags (the track map's Trains)
             after(p)
