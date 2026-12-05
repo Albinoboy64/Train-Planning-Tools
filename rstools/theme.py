@@ -1132,9 +1132,9 @@ _MID = 48
 # separately (on Windows a call to the system each), and a box 900 pixels wide took 19 of them for each strip of
 # its 9-slice image, a card about 300. A middle this wide fills most controls in one
 _WIDE = 512
-# a section card's middle: wider still, as cards are (two side by side fill a maximised window), so its three
-# bands are drawn in one piece each (see _card_rows)
-_CARD_WIDE = 1024
+# a section card's middle: wider still, as cards are (a page's Run card spans the page: about 1,270 pixels in a
+# maximised window on a 2560-pixel screen), so its three bands are drawn in one piece each (see _card_rows)
+_CARD_WIDE = 2048
 
 
 def _top_cut(b: int) -> Tuple[int, int, int, int]:
