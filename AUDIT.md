@@ -73,7 +73,25 @@ IDs carry on from earlier audits (IMP-43, TEST-54 and UX-1 are the first new one
 | BUG-9 | Theme | `theme.keyboard_focus` | nit | The control last reached with Tab kept its closed dialog in memory until the next click or Tab. | fixed (weak reference) |
 | BUG-10 | Theme | `widgets.ScrollPage` docstring | nit | `\b` in the docstring was a backspace character. | fixed |
 | IMP-44 | Theme | `theme.py` box images | nit (latent) | Box images are named by their rank among the heights in use, not by height; harmless while every box is one height (checked at every scaling, size and theme). | left (noted) |
+| BUG-11 | Section 4 check (output) | `timetable/section4.check` | high | Places are matched to the XML by name, so "Reedham Station Area" (EA1470 Norwich to Lowestoft) matched REEDHMS, Reedham in Surrey: 18 false clashes for 2P75BV / 2P77BR in the Dec 26 SNGX check. Also in 3.42.111. Reported to the owner. | fix ready, waiting for the owner's OK |
+| IMP-45 | Timetable compare (output) | `timetable/compare.py` | low | Comparing two timetable periods marks every paired train as changed, as the From / Until dates always differ (5,852 of 5,852 for May 26 against Dec 26). An option to leave the dates out would make "unchanged" useful. | for the improvements list |
+| UX-5 | Inputs | `TrainPlanningTools.py` stationbook | medium | `--station "London Bridge [10-15]"` (the form the help shows) was refused after the whole XML was read. | fixed |
+| UX-6 | Inputs | `TrainPlanningTools.py` timetable | medium | `--lists A --vs B C` dropped C silently. | fixed |
+| UX-7 | Inputs | `stock_book.py`, `stock_drop.py` | low | Station book: platforms checked only inside the run; a ";" in the platforms box split the station list; `.docm` F3 prints hidden. | fixed |
+| UX-8 | Inputs | `statspack/gui_tab.py` | low | Stats Pack refused `.xlsm` packs (Live View takes them). | fixed |
+| UX-9 | Inputs | several | low | Left for the improvements list: the station book window takes no VPT as its main file (the CLI does); the berthing round's colour defaults to yellow in the window, green on the command line; F3 prints not offered for berthing / other operators / platform workings; Stats Pack mileage month, capacity names and flag threshold checked later or less than on the command line; the same file in both boxes not refused in Stats Pack and Live View; the timetable CLI checks no file types up front. | open (improvements) |
+| UX-10 | Run messages | `timetable/engine.py`, `TrainPlanningTools.py`, `associations/engine.py` | nit | Counts without thousands separators or with the wrong plural ("5852 changed", "notes on 1 tracker rows"). | fixed |
 | DOC-1 | Wording | `live/specs.run_label`, README | low | Live View's run button says *Compare* for the two *Add...* tasks (Stock Tools says *Add round* / *Add changes to chart*); the README still says *data folder* in three places. | fixed |
+
+## Other checks
+
+- Pictures of every tab and window (light, dark, high contrast; 100 % and 150 %), 3.42.111, 3.42.128 and now:
+  against 3.42.128 the only changes are the pills (room for the focus ring, filled greyed pills) and the version.
+  The changes since 3.42.111 are the intended ones of 3.42.112-128 (pills, change table, wording, layout).
+- `trackmap_check.py check` on the real books and timetables: no change.
+- Damaged-input test: 450 randomly damaged excerpts of real XML, VPT and CIF files, each read or refused with a
+  plain message; no unexpected error.
+- Exe built locally (`build_windows.bat`): tests, SBOM check and smoke tests pass.
 
 ## Output accuracy
 
@@ -81,3 +99,5 @@ IDs carry on from earlier audits (IMP-43, TEST-54 and UX-1 are the first new one
 |---|---|---|
 | Every command-line mode with real inputs (18 runs: station books x4, berthing x6, Section 4 x2, VPT compare, associations, stats pack compare, reorder, CWN compare) | 3.42.111 against 3.42.128, cell by cell | identical |
 | Station book, Brighton and London Victoria (Dec 26 SNGX XML) | Independent reader (regex over the XML, not the app's parser): every departure per day group, and every passenger row's calling points and public times | every XML departure is in the book; 1,543 of 1,543 rows' calling points and times match. Trains just after midnight go on the previous day's sheet (by design); `N` stops are left out of public calls; arrivals with no public time are rounded up |
+| Berthing chart, SNGX built-in layout (Dec 26 SNGX XML) | Independent count of unit diagrams ending each night at each sheet's TIPLOCs (raw XML) against the units on each FINISH column (coupled units counted, units standing all day left out) | every sheet matches on all 7 nights. `MAINT` diagrams are rightly left off; Lovers Walk depot has no sheet in the traffic layout (by design) |
+| Timetable compare, May 26 VPT against Dec 26 VPT | Summary counts read back; sample of trains | correct, but every paired train counts as changed because the From / Until dates differ between timetable periods (see IMP-45) |
