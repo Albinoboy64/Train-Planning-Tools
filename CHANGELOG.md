@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.120** - The change table drawn as one control
+* **Stock Tools' Changes to include** is now one table control instead of 30 tick boxes, their 15 labels and 3 lines, about 48 fewer controls on the page. Windows treats every control as a window of its own and costs each one about a third of a millisecond each time a page is shown, so changing to Stock Tools takes less time. The table looks the same, with the same settings, saved and loaded as before.
+* **Quicker to use**: click a change type's name to tick or clear its whole row, or a heading for its whole column. The row under the mouse is highlighted, and the whole cell can be clicked, not just the box. With the keyboard, Tab to the table, move with the arrow keys and press Space. The help tips on each change type and heading are kept.
+
 **3.42.119** - Smaller repaint on a change of tool
 * **Quicker change of tool on Windows**: the step-by-step measurement showed that asking Windows to repaint took up to 15 ms of each change of tool, because every control in the window was sent an erase and a paint message. Now only the pages and the tools list are repainted (nothing else changes), with no erase messages, which Tk does not use. Anything else waiting to be drawn is drawn just before.
 

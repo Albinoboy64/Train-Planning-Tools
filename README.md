@@ -201,6 +201,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.130** - Audit fixes: inputs, run messages and the pills' layout
+* **Station book**: on the command line, one station with its platforms in brackets (*London Bridge [10-15]*, as the help shows) now works as it does in a list of stations. Before, it was refused after the whole XML had been read. In the window, the platforms are checked before the XML is read, a ";" typed in the platforms box no longer splits the station list, and F3 prints saved as *.docm* can be chosen and dropped.
+* **Timing Tools on the command line**: `--lists` with more than one file after `--vs` is refused straight away. Before, the second file was quietly left out.
+* **Stats Pack**: a stats pack saved as *.xlsm* can be chosen for *Compare two stats pack files*, as in Live View.
+* **Run messages**: counts in the timetable comparison, Section 4 and associations summaries have thousands separators and the right plural (*5,852 changed*, *notes on 1 tracker row*).
+* **Pills**: the first pill in a row lines up with the labels and boxes above it again (3.42.129 moved it 3 pixels right to make room for the focus outline).
+
 **3.42.129** - Audit fixes: the new controls, start-up and help tips
 * **Days, formats and fleets (pills)**: the outline that shows where the keyboard is now sits just outside the pill, so it can be seen in high contrast (it was drawn on the pill's own edge). A greyed pill that is ticked is now filled, so it no longer looks almost the same as a greyed one that isn't. Up and Down go to the line above or below, Shift+Tab comes in at the last pill, and moving with the keys shows each pill's help.
 * **Help tips**: after the mouse left the change table or a row of pills and came back over a plain cell or a gap, the last tip showed again under the wrong row. Moving through the change table with the keys now shows each change type's help. A tip opened with a click, Enter or Space on a caption stays open.
@@ -255,10 +262,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.121** - Days, formats and fleets drawn as pills
 * **Fewer controls on the pages**: the day tick boxes and their All / Weekdays / Weekend / None buttons (Stock Tools, Stats Pack, Live View), the Excel / PDF / Word choices (Stock Tools' change report, Stats Pack, Timing Tools), the station book's SX / SO / Su sheets and Stats Pack's operator and fleet tick boxes are now rows of pills, each row one control. That is about 60 fewer controls across the tools (Stats Pack alone about 30, depending on the fleets in the print), and each one Windows no longer has to repaint when its page is shown.
 * **How they work**: a ticked day, fleet or the chosen format is filled in the highlight colour. Click one to tick or untick it (or to choose it); the quick picks under the days work as the buttons did, and a greyed pill cannot be changed. With the keyboard, Tab to a row, move with the arrow keys and press Space. The settings are the same ones and are saved and loaded as before. The fleets fill the card's width and wrap on to more lines when it is narrow.
-
-**3.42.120** - The change table drawn as one control
-* **Stock Tools' Changes to include** is now one table control instead of 30 tick boxes, their 15 labels and 3 lines, about 48 fewer controls on the page. Windows treats every control as a window of its own and costs each one about a third of a millisecond each time a page is shown, so changing to Stock Tools takes less time. The table looks the same, with the same settings, saved and loaded as before.
-* **Quicker to use**: click a change type's name to tick or clear its whole row, or a heading for its whole column. The row under the mouse is highlighted, and the whole cell can be clicked, not just the box. With the keyboard, Tab to the table, move with the arrow keys and press Space. The help tips on each change type and heading are kept.
 
 ## Command line (optional)
 
