@@ -243,7 +243,7 @@ class StationBookMixin(SavedMixin):
         paths = filedialog.askopenfilenames(
             title="Other operators' files (Attune XML preferred; VPT, CIF or F3 print)",
             filetypes=filetypes(("Attune XML", ".xml"), ("Attune VPT export", ".vpt"),
-                                ("Network Rail CIF", ".cif", ".mca"), ("Attune F3 print", ".pdf", ".docx")),
+                                ("Network Rail CIF", ".cif", ".mca"), ("Attune F3 print", ".pdf", ".docx", ".docm")),
             parent=self)
         if not paths:
             return
@@ -256,7 +256,7 @@ class StationBookMixin(SavedMixin):
         station = self.book_vars["station"].get().strip()
         if not station:
             return
-        plats = self.book_vars["platforms"].get().strip()
+        plats = self.book_vars["platforms"].get().strip().replace(";", ",")   # ';' separates the stations
         entry = station + (f" [{plats}]" if plats else "")
         current = [e.strip() for e in self.book_vars["list"].get().split(";") if e.strip()]
         if entry not in current:
@@ -313,6 +313,13 @@ class StationBookMixin(SavedMixin):
         if not entries and not o.book_station:
             messagebox.showwarning(APP_NAME, "Choose the station (or add several to the list).", parent=self)
             return
+        from rstools.stationbook import StationBookError, parse_platforms
+        for station, plats in entries or [(o.book_station, o.book_platforms)]:
+            try:
+                parse_platforms(plats)               # before the XML is read, as on the command line
+            except StationBookError as exc:
+                messagebox.showwarning(APP_NAME, f"{station}: {exc}", parent=self)
+                return
         if not o.book_days:
             messagebox.showwarning(APP_NAME, "Tick at least one sheet (SX, SO or Su).", parent=self)
             return

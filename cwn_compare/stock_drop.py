@@ -34,7 +34,7 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
                               and all(p.lower().endswith(BERTH_TYPES) for p in paths)):
         return Drop("berth", [p for p in paths if os.path.isfile(p)])
     vpts = [p for p in paths if os.path.isfile(p) and (p.lower().endswith(".vpt") or (
-        mode == "station" and p.lower().endswith((".pdf", ".docx"))))]
+        mode == "station" and p.lower().endswith((".pdf", ".docx", ".docm"))))]
     if vpts:                                      # VPTs (and F3 prints): other operators' trains for the book
         return Drop("book_merge", vpts)
     folders = [p for p in paths if os.path.isdir(p)]

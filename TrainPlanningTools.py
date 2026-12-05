@@ -242,9 +242,17 @@ def stationbook_cli(argv):
             for w in warnings:
                 print("  WARNING:", w)
         sys.exit(1 if any(r[4] for r in results) else 0)
+    station, platforms = entries[0] if entries else (a.station, "")      # 'London Bridge [10-15]', as in a list
+    if platforms and a.platforms:
+        ap.error("Give the platforms once: in --platforms or in brackets after the station, not both.")
+    platforms = a.platforms or platforms
     try:
-        path, warnings, summary = make_book(a.xml, a.station, a.out, a.name, a.operator, a.timetable, a.services,
-                                            a.label, a.platforms, sheets, log=print, merge_xml=a.merge,
+        parse_platforms(platforms)
+    except StationBookError as exc:
+        ap.error(f"--station: {exc}")
+    try:
+        path, warnings, summary = make_book(a.xml, station, a.out, a.name, a.operator, a.timetable, a.services,
+                                            a.label, platforms, sheets, log=print, merge_xml=a.merge,
                                             book_operator=a.book_operator, other_operators=others)
     except StationBookError as exc:
         _fail(exc)
@@ -645,6 +653,8 @@ def timetable_cli(argv):
     if not second:
         ap.error("--nr is needed with --gtr, --vs with --prints / --lists, --check with --base-prints / "
                  "--base-list, and --vs-tpr with --tpr")
+    if mode == "lists" and len(second) > 1:      # one train list on each side: a second one was dropped silently
+        ap.error("--lists compares one train list with one other: give a single file after --vs")
     from rstools.fsutil import output_folder
     from rstools.timetable.engine import run
     try:

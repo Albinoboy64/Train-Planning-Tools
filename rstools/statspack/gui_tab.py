@@ -34,10 +34,10 @@ TITLE = f"{APP_NAME} - Stats Pack"
 NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable] Mileage [period]",
                  "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
                  "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
-EXT = {"xml": ".xml", "trent": ".docx", "pack": ".xlsx"}
+EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a pack saved with macros too)
 FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],
-             "pack": [("Stats pack (Excel)", "*.xlsx"), ("All files", "*.*")]}
+             "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "plans": ("Compare two plans (XML + TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
@@ -1109,7 +1109,7 @@ class StatsPackTab(ttk.Frame):
                     return messagebox.showwarning(TITLE, f"This file could not be found:\n{p}", parent=self)
                 if not p.lower().endswith(EXT[_kind(key)]):
                     return messagebox.showwarning(TITLE, f"The {file_label(label)} should be a "
-                                                         f"{EXT[_kind(key)]} file:\n{p}", parent=self)
+                                                         f"{' or '.join(EXT[_kind(key)])} file:\n{p}", parent=self)
         if mode == "mileage":
             st = self._mileage_state()
             if st["kind"] == "month" and not st["month"]:

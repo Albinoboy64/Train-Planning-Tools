@@ -347,6 +347,12 @@ def test_stationbook_cli_operator_flags(tmp_path, monkeypatch):
     code, text = run("--xml", x, "--station", "Alpha", "--sheets", "MO", "--book-operator", "tlgn", "--out",
                      str(tmp_path), "--name", "tl")
     assert code == 0 and "1 departure row on 1 sheet" in text
+    # audit 3: one station with its platforms in brackets, as the help shows for a list, works the same as a list
+    code, text = run("--xml", x, "--station", "Alpha [1-4]", "--sheets", "MO", "--book-operator", "tlgn", "--out",
+                     str(tmp_path), "--name", "tl2")
+    assert code == 0 and "1 departure row on 1 sheet" in text
+    code, text = run("--xml", x, "--station", "Alpha [1-4]", "--platforms", "2", "--out", str(tmp_path))
+    assert code == 2 and "platforms once" in text
 
 
 def test_diagram_ids_that_name_their_depot_keep_the_coupled_formation(tmp_path):

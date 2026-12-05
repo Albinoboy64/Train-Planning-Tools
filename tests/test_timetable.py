@@ -1604,3 +1604,19 @@ def test_a_hand_edited_rules_index_with_odd_values_is_still_read(monkeypatch, tm
     with open(rules._index_path(), "w", encoding="utf-8") as fh:
         json.dump({"section4": {"name": "A"}}, fh)
     assert [s["built_in"] for s in rules.list_sets()] == [True]
+
+
+def test_timetable_lists_take_one_file_each_side(tmp_path):
+    """Audit 3: --lists compares one train list with one other; a second file after --vs was dropped silently
+    (the window refuses it). It is refused before anything is read."""
+    import contextlib
+    import io
+    import TrainPlanningTools as cli
+    out, code = io.StringIO(), None
+    with contextlib.redirect_stderr(out):
+        try:
+            cli.timetable_cli(["--lists", str(tmp_path / "a.csv"), "--vs", str(tmp_path / "b.csv"),
+                               str(tmp_path / "c.csv"), "--out", str(tmp_path)])
+        except SystemExit as exc:
+            code = exc.code
+    assert code == 2 and "single file after --vs" in out.getvalue()
