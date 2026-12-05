@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.119** - Smaller repaint on a change of tool
+* **Quicker change of tool on Windows**: the step-by-step measurement showed that asking Windows to repaint took up to 15 ms of each change of tool, because every control in the window was sent an erase and a paint message. Now only the pages and the tools list are repainted (nothing else changes), with no erase messages, which Tk does not use. Anything else waiting to be drawn is drawn just before.
+
 **3.42.118** - Drawing speed measured step by step
 * **Help > Measure drawing speed...** now also times each step of a change of tool: closing help tips, holding the painting, choosing the page, building the tool, updating the tools list, laying the page out and asking Windows to repaint. This shows where the 20 ms or so before a page starts drawing goes on Windows.
 

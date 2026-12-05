@@ -201,6 +201,15 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.129** - Audit fixes: the new controls, start-up and help tips
+* **Days, formats and fleets (pills)**: the outline that shows where the keyboard is now sits just outside the pill, so it can be seen in high contrast (it was drawn on the pill's own edge). A greyed pill that is ticked is now filled, so it no longer looks almost the same as a greyed one that isn't. Up and Down go to the line above or below, Shift+Tab comes in at the last pill, and moving with the keys shows each pill's help.
+* **Help tips**: after the mouse left the change table or a row of pills and came back over a plain cell or a gap, the last tip showed again under the wrong row. Moving through the change table with the keys now shows each change type's help. A tip opened with a click, Enter or Space on a caption stays open.
+* **Start-up**: if a tool fails while it is being built just after start-up, the error is logged and the tool is built again when you choose it. Before, choosing it gave "Unexpected error" every time, and F5, Esc and *Saved settings* stopped working on every tool. One way in was a hand-edited Section 4 rule set list, which is now read safely. Esc and F5 in the first second no longer build every tool at once, and drag and drop now loads the quick way in the exe too.
+* **Windows accent colour**: with *Follow Windows*, changing only the Windows accent colour now redraws tick boxes, radio buttons, the change table and icons too, not just buttons.
+* **Help > Measure drawing speed...** can't be started twice or let F5 start a run part-way through, and closing the window while it runs no longer shows an error.
+* **Live View**: the run button says *Add round* and *Add changes to chart* for those two tasks, as on Stock Tools.
+* **Outputs unchanged**: every command-line output, run on real timetable files, matches 3.42.111 cell for cell.
+
 **3.42.128** - Quicker start, and a window that answers straight away
 * **Answers at once after opening**: the tools not shown when the app opens are now built a part at a time, each part under about 65 ms, with clicks and keys handled between the parts. Before, each tool was built in one go (0.2 to 0.3 s each), and a click in the first half-second after the window appeared waited for it. A tool chosen while it is still being built is finished straight away.
 * **Less loaded at start-up**: the web code (only *Check for updates* needs it) and Python's error-report code now load only when needed, and drag and drop is loaded without asking Windows what kind of PC it is (two queries, about 40 ms). The window shows about 0.06 s sooner, and Stats Pack's code loads in half the time.
@@ -250,9 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.120** - The change table drawn as one control
 * **Stock Tools' Changes to include** is now one table control instead of 30 tick boxes, their 15 labels and 3 lines, about 48 fewer controls on the page. Windows treats every control as a window of its own and costs each one about a third of a millisecond each time a page is shown, so changing to Stock Tools takes less time. The table looks the same, with the same settings, saved and loaded as before.
 * **Quicker to use**: click a change type's name to tick or clear its whole row, or a heading for its whole column. The row under the mouse is highlighted, and the whole cell can be clicked, not just the box. With the keyboard, Tab to the table, move with the arrow keys and press Space. The help tips on each change type and heading are kept.
-
-**3.42.119** - Smaller repaint on a change of tool
-* **Quicker change of tool on Windows**: the step-by-step measurement showed that asking Windows to repaint took up to 15 ms of each change of tool, because every control in the window was sent an erase and a paint message. Now only the pages and the tools list are repainted (nothing else changes), with no erase messages, which Tk does not use. Anything else waiting to be drawn is drawn just before.
 
 ## Command line (optional)
 
