@@ -837,12 +837,15 @@ def _sizes(root, style: ttk.Style, p: dict):
     style.configure("TCheckbutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     style.configure("TRadiobutton", indicatorsize=round(10 * k), indicatormargin=(0, 0, round(4 * k), 0))
     style.configure("TButton", space=max(4, round(5 * k)))     # icon to text: Tk's 4 pixels would crowd at 200%
-    # (before the controls: a button's drawn image is made its height, see _exact_buttons)
+    # (before the controls: a button's and a box's drawn image is made its height, see _exact_buttons and
+    # _exact_boxes)
     # the room round the text in boxes and buttons grows with a larger text size, so Extra large text does not
     # sit against the edges (the display's scaling is already in the drawn edges)
     text = max(1.0, k / max(getattr(root, "dpi_scale", 1.0), 0.01))
     style.configure("TButton", padding=(round(8 * text), round(2 * text)))
     style.configure("Run.TButton", padding=(round(14 * text), round(7 * text)))
+    style.configure("TEntry", padding=round(2 * text))
+    style.configure("TCombobox", padding=round(2 * text), arrowsize=round(14 * k))
     try:
         _indicators(root, style, p, k)
         _controls(root, style, p, k)
@@ -850,13 +853,10 @@ def _sizes(root, style: ttk.Style, p: dict):
         pass
     if root.__dict__.get("_focus_watched"):
         focus_cues(root)            # the outlines left blank, and the keyboard styles, from the new layouts
-    style.configure("TCombobox", arrowsize=round(14 * k))
     style.configure("TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Vertical.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("Horizontal.TScrollbar", arrowsize=round(14 * k), width=round(14 * k))
     style.configure("TScale", arrowsize=round(18 * k), sliderlength=round(16 * k))     # a grip easy to take hold of
-    style.configure("TEntry", padding=round(2 * text))
-    style.configure("TCombobox", padding=round(2 * text))
     from rstools import icons
     icons.refresh(root, p)
     for redo in list(root.__dict__.get("_restyle", {}).values()):
@@ -1324,6 +1324,7 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
         if accent in saved:
             saved[accent] = run
     _exact_buttons(root, style, p, z, specs, names, saved)
+    _exact_boxes(root, style, p, z, specs, names)
     layouts: Dict[str, Any] = {
         f"{way}.TScrollbar": [(f"{way}.Scrollbar.trough", {"sticky": "nswe", "children": [
             (names[thumb], {"expand": "1", "sticky": "nswe"})]})]          # a thin thumb, no arrows
@@ -1414,6 +1415,68 @@ def _exact_buttons(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Di
         style.layout(name, mouse_layout(root, style, layout))
         if name in saved:
             saved[name] = layout
+
+
+# the boxes' images drawn the boxes' own height, as the buttons' (see _exact_boxes): style -> (its kind, its part)
+_EXACT_BOXES = {"TEntry": ("field", "Entry.field"), "TCombobox": ("combo", "Combobox.field"),
+                "Suggest.TCombobox": ("combo", "Combobox.field")}
+_BOX_STATES = (("", ""), ("_dis", "disabled"), ("_focus", "focus"), ("_hover", "hover"))
+
+
+def box_heights(root, style: ttk.Style) -> Dict[str, int]:
+    """How tall a text box or drop-down box of each style is, from one made and measured without being shown."""
+    out = {}
+    for name in _EXACT_BOXES:
+        if name == "Suggest.TCombobox" and name not in root.__dict__.get("_layouts", set()):
+            continue
+        probe = (ttk.Entry if name == "TEntry" else ttk.Combobox)(root, style=name)
+        try:
+            out[name] = max(int(probe.winfo_reqheight()), 1)
+        finally:
+            probe.destroy()
+    return out
+
+
+def _exact_boxes(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict[str, Tuple],
+                 names: Dict[str, str]):
+    """Draw every text box and drop-down box from an image its own height plus one spare row, cut at the sides
+    only, as the buttons are (_exact_buttons): 3 drawing calls on each redraw instead of 9, 3 of them empty. Every
+    box of a style is the same height (the element asks for it); boxes of the same height share their images, so
+    there is usually one set. The heights are measured again whenever the sizes change."""
+    heights = box_heights(root, style)
+    b, pad = z["border"], int(z["edge"])
+    images = root.__dict__.setdefault("_control_images", {})
+    key = (p["name"], p["accent"], tuple(sorted(z.items())), tuple(sorted(heights.items())))
+    remake = root.__dict__.get("_exact_box_key") != key
+    have = set(style.element_names())
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    slots: Dict[int, list] = {}                 # height -> its images, one per state
+    for h in sorted(set(heights.values())):
+        n = len(slots)
+        imgs = slots[h] = []
+        for state, _flag in _BOX_STATES:
+            spec = list(specs["field" + state])
+            spec[1] = h
+            img_name = f"exact_box{n}{state}"
+            img = images.get(img_name) or images.setdefault(img_name, tk.PhotoImage(master=root))
+            if remake:
+                img.configure(data=rounded_image(*spec, behind=p["bg"], spare=1), format=IMAGE_FORMAT)
+            imgs.append(img)
+    root._exact_box_key = key
+    root._exact_box_heights = heights
+    for name, (kind, part) in _EXACT_BOXES.items():
+        if name not in heights:
+            continue
+        h = heights[name]
+        imgs = slots[h]
+        element = f"{tag}h{h}.{part}"
+        if element not in have:
+            state_imgs = [imgs[0]] + [(flag, im) for (_s, flag), im in zip(_BOX_STATES[1:], imgs[1:])]
+            style.element_create(element, "image", *state_imgs, border=(b, 0, b, 0), padding=pad,
+                                 sticky="nsew", width=2 * b, height=h)
+            have.add(element)
+        style.layout(name, [(element if n == names[kind] else n, o)
+                            for n, o in _swap_prefix(style.layout(name), part, names[kind])])
 
 
 def prewarm_controls(p: dict, k: float):

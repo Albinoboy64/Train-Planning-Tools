@@ -620,6 +620,41 @@ def test_every_button_is_drawn_from_one_image_its_own_height(app):
         assert seen >= {"TButton", "Run.TButton"}
 
 
+def test_every_box_is_drawn_from_one_image_its_own_height(app):
+    """Drawing speed, as for the buttons: a text box's or drop-down box's image is cut at its sides only and is one
+    row taller than the box (3 drawing calls, not 9). Every box of a style is the same height at every text size,
+    going up and back down; boxes of one height share one set of images."""
+    from tkinter import ttk
+    from rstools import theme
+    style = ttk.Style(app)
+    for name in app._TAB_ORDER:
+        app._make_tab(name)
+    for step in (0, 1, 1, -1, -1):
+        if step:
+            app.step_text_size(step)
+        app.update()
+        heights = app._exact_box_heights
+        assert heights == theme.box_heights(app, style)
+        assert set(heights) == set(theme._EXACT_BOXES)
+        assert app._control_images["exact_box0"].height() - 1 == min(heights.values())
+        for name, (_kind, part) in theme._EXACT_BOXES.items():
+            element = next(n for n, _o in _flat(style.layout(name)) if n.endswith("." + part))
+            assert f"h{heights[name]}." in element
+        seen = set()
+        for i in range(len(app.rail_items)):
+            app.show_page(i)
+            app.update()
+            stack = [app]
+            while stack:
+                w = stack.pop()
+                stack.extend(w.winfo_children())
+                if w.winfo_class() in ("TEntry", "TCombobox") and w.winfo_ismapped():
+                    kind = theme.base_style(w) or w.winfo_class()
+                    assert w.winfo_height() == heights[kind], (str(w), w.winfo_height(), heights)
+                    seen.add(kind)
+        assert seen >= {"TEntry", "TCombobox"}
+
+
 def _flat(layout):
     for name, opts in layout:
         yield name, opts

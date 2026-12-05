@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.123** - Text and drop-down boxes drawn in fewer pieces
+* **Quicker to draw**: every text box and drop-down box is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge) instead of 9, 3 of which drew nothing. That is 6 fewer calls to Windows for each box every time its page is shown: about 35 fewer a page, or roughly 2 ms on a change of tool. The same holds in Settings, the user guide, the track map and every other window.
+* **Looks the same**: the boxes keep their size and look in every theme and text size (screenshots before and after match pixel for pixel). Boxes were already one height, so nothing on the pages moves.
+
 **3.42.122** - Buttons drawn in fewer pieces
 * **Quicker to draw**: every button is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge). Before, it took 9 pieces, 3 of them empty: Tk on Windows draws each piece with a call to the system that costs about the same, empty or not, and every button is redrawn each time its page is shown. That is 6 calls fewer for each button: about 66 fewer on Stock Tools and Stats Pack and 84 on Live View, and the same in Settings and every other window.
 * **Looks the same**: buttons without an icon are now 1 pixel taller, the same height as those with one, so every button of a kind is one height. The heights are worked out again for each text size, scaling and theme.
@@ -238,9 +242,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Controls no longer shift**: buttons, tick boxes and radio buttons grew by 2 pixels while the keyboard was in use, which moved the controls round them. They now keep the same size, and the outline is drawn in room kept for it.
 * **Live View in its own window**: a help tip showing when Live View is popped out or brought back now closes, instead of staying where the control was.
 * **For developers**: `packaging/draw_timing.py` times how long each tool and each kind of control takes to draw on the PC it runs on.
-
-**3.42.113** - Lighter help tips
-* **Help tips set up once**: the help shown when the mouse rests on a control (over 550 of them) now shares one set of handlers instead of each control having seven of its own. The app makes about half as many internal commands when it opens and loads each tool, and setting up the tips takes about a fifth of the time. The tips look and behave as before.
 
 ## Command line (optional)
 

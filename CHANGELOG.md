@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.113** - Lighter help tips
+* **Help tips set up once**: the help shown when the mouse rests on a control (over 550 of them) now shares one set of handlers instead of each control having seven of its own. The app makes about half as many internal commands when it opens and loads each tool, and setting up the tips takes about a fifth of the time. The tips look and behave as before.
+
 **3.42.112** - Smoother changes between tools
 * **Changing tool draws in one go**: a tool opened before it had finished loading in the background was shown empty and then filled in control by control. It is now loaded first and drawn once, complete. The title bar and menus no longer flash when you change tool.
 * **Saved settings and Live View**: loading saved settings for another tool, and bringing Live View back from its own window, now change tool the same smooth way as the list on the left and Ctrl+1 to 4.
