@@ -693,6 +693,49 @@ def test_section_cards_are_drawn_in_three_bands(app):
         assert seen >= 8
 
 
+def test_the_tools_list_and_tick_boxes_draw_without_empty_calls(app):
+    """Drawing speed: the tools list's items are drawn from an image their own height plus a spare row (3 calls,
+    not 9, on every change of tool), and a tick box's, radio button's, progress bar's or slider grip's image is
+    one row taller than the height its element asks for, so ttk draws it in one call, not two. The spare rows are
+    never shown: every item, tick box and progress bar is the height asked for, at every text size."""
+    from tkinter import ttk
+    from rstools import theme
+    style = ttk.Style(app)
+    for name in app._TAB_ORDER:
+        app._make_tab(name)
+    for step in (0, 1, 1, -1, -1):
+        if step:
+            app.step_text_size(step)
+        app.update()
+        h = app._exact_rail_height
+        assert h == theme.rail_height(app, style)
+        assert app._control_images["exact_rail"].height() == h + 1
+        assert {item.winfo_height() for item in app.rail_items} == {h}
+        assert any(n.endswith(f"h{h}.Rail.border") for n, _o in _flat(style.layout("Rail.TRadiobutton")))
+        size, _gap = app._indicator_size
+        assert app._indicator_images["check"].height() == size + 1
+        z = theme._control_sizes(app.ui_scale, app.palette.get("name") == "contrast")
+        assert app._control_images["ptrough"].height() == z["pbar"] + 1
+        assert app._control_images["grip"].height() == z["grip"] + 1
+        seen = set()
+        for i in range(len(app.rail_items)):
+            app.show_page(i)
+            app.update()
+            stack = [app]
+            while stack:
+                w = stack.pop()
+                stack.extend(w.winfo_children())
+                if not w.winfo_ismapped():
+                    continue
+                if w.winfo_class() == "TProgressbar":
+                    assert w.winfo_height() == z["pbar"], str(w)
+                    seen.add("bar")
+                elif w.winfo_class() in ("TCheckbutton", "TRadiobutton") and not theme.base_style(w):
+                    assert w.winfo_reqheight() >= size, str(w)
+                    seen.add(w.winfo_class())
+        assert seen >= {"bar", "TCheckbutton", "TRadiobutton"}
+
+
 def _flat(layout):
     for name, opts in layout:
         yield name, opts

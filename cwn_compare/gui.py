@@ -182,7 +182,8 @@ class App(StockToolsMixin):
             label = self.notebook.tab(page, "text").strip()
             self.notebook.tab(page, image=(icons.image(self, name, "muted"), "selected", icons.image(self, name)),
                               compound="left", text=" " + label + " ")
-            look: Any = (icons.image(self, name, "fg", 1.3), "selected", icons.image(self, name, "rail_sel_fg", 1.3))
+            look: Any = (icons.image(self, name, "fg", theme.RAIL_ICON), "selected",
+                         icons.image(self, name, "rail_sel_fg", theme.RAIL_ICON))
             item = ttk.Radiobutton(self.rail, text=label, variable=self._page_var, value=i, style="Rail.TRadiobutton",
                                    image=look, compound="top",
                                    command=lambda i=i: self.show_page(i))  # type: ignore[misc]

@@ -201,6 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.124** - Tools list, tick boxes and progress bar drawn without empty steps
+* **Tools list**: each of the four tools down the left is now drawn from one picture made at its own height, in 3 pieces instead of 9, 3 of which drew nothing. The list is redrawn on every change of tool, so that is 24 fewer calls to Windows each time.
+* **Tick boxes, radio buttons, the progress bar and the track map's slider**: each piece was drawn twice, once for real and once with nothing in it, because its picture exactly filled its place. Each picture now has a spare row that Tk leaves out, so it is drawn once. That is one call fewer for each tick box and radio button and 6 fewer for the progress bar.
+* **Together**: about 30 to 40 fewer calls on each change of tool, roughly 1.5 to 2 ms on Windows.
+* **Looks the same**: screenshots of every page in light, dark and high contrast, at normal and the largest text size, in a full-width window and with the mouse over the tools list and the change table, match 3.42.123 pixel for pixel. A check with the spare rows coloured magenta found none of them shown anywhere.
+
 **3.42.123** - Boxes and section cards drawn in fewer pieces
 * **Text and drop-down boxes**: each is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge) instead of 9, 3 of which drew nothing. That is 6 fewer calls to Windows for each box every time its page is shown, about 35 fewer a page.
 * **Section cards** (the outlined boxes round *1. Input*, *2. Output* and so on): each is now drawn as three bands, its top edge, its middle and its bottom edge, in 3 pieces each. That is 9 calls for a card instead of 20, 8 of which drew nothing: about 45 fewer on Stock Tools and Stats Pack and 34 on Timing Tools. (3.42.117 left the cards as they were because one picture would have had to be taller than the screen; three bands avoid that.)
@@ -238,13 +244,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.115** - Measure drawing speed from the Help menu
 * **Help > Measure drawing speed...**: times how long your PC takes to change tool and to draw each page, by kind of control, with and without icons. The app changes tools by itself for about half a minute, then shows the results with a Copy button to paste into a support request. It needs nothing installed (no Python or PowerShell), and nothing is saved or sent.
 * **For developers**: `packaging/draw_timing.py` now runs the same measurement (`cwn_compare/gui_timing.py`).
-
-**3.42.114** - Quicker drawing and quicker clicks after using the keyboard
-* **Pages draw faster**: tick boxes and radio buttons are drawn as solid pictures (Windows' slow blending of see-through edges is no longer needed for the hundred or more on the pages), and boxes, buttons, cards and progress bars are filled with a few large pieces instead of hundreds of small ones. Redrawing Stock Tools takes about 45% less time in our measurements; the look is unchanged.
-* **No more pause between keyboard and mouse**: the first click after pressing Tab, and the first Tab after a click, restyled every control in the window to show or hide the focus outline (about a tenth of a second here, longer on Windows). Now only the control reached with Tab is restyled, so both happen at once.
-* **Controls no longer shift**: buttons, tick boxes and radio buttons grew by 2 pixels while the keyboard was in use, which moved the controls round them. They now keep the same size, and the outline is drawn in room kept for it.
-* **Live View in its own window**: a help tip showing when Live View is popped out or brought back now closes, instead of staying where the control was.
-* **For developers**: `packaging/draw_timing.py` times how long each tool and each kind of control takes to draw on the PC it runs on.
 
 ## Command line (optional)
 

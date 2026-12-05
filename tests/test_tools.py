@@ -1021,19 +1021,20 @@ def test_tick_boxes_and_radio_buttons_drawn_for_the_scaling(monkeypatch):
             theme.apply(root, "dark")
             images = root._indicator_images
             small = (images["check"].width(), images["check"].height())
-            assert "TPT.Checkbutton.indicator" in str(style.layout("TCheckbutton"))
-            assert "TPT.Radiobutton.indicator" in str(style.layout("TRadiobutton"))
+            assert ".Checkbutton.indicator" in str(style.layout("TCheckbutton"))
+            assert ".Radiobutton.indicator" in str(style.layout("TRadiobutton"))
             theme.watch_focus_cues(root)
             for name in ("TCheckbutton", "TRadiobutton"):
                 for layout in (style.layout(name), style.layout(theme.KEYBOARD + name)):    # mouse and keyboard
-                    assert f"TPT.{name[1:]}.indicator" in str(layout)
+                    assert f".{name[1:]}.indicator" in str(layout) and "'TPT" in str(layout)
             root.ui_scale = 2.0
             theme.apply(root, "dark", recolour=False)
-            assert images["check"].height() == 2 * small[1] and images["radio_on"].height() == 2 * small[1]
+            mark = small[1] - 1                         # (the image's spare row is never drawn)
+            assert images["check"].height() - 1 == 2 * mark and images["radio_on"].height() - 1 == 2 * mark
             box = ttk.Checkbutton(root, text="x")
             box.pack()
             root.update()
-            assert box.winfo_reqheight() >= 2 * small[1]
+            assert box.winfo_reqheight() >= 2 * mark
             theme.apply(root, "contrast")                 # recoloured in place: same images, new colours
             assert root._indicator_images["check"] is images["check"]
         finally:

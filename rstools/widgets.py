@@ -1016,26 +1016,27 @@ class CheckGrid(tk.Canvas):
         return body, bold
 
     def _images(self) -> dict:
-        """The theme's tick-box images, and the same drawn on the highlight colour (for the row under the mouse:
-        the images are solid, see theme.indicator_image)."""
+        """The tick-box images drawn on the window colour, and on the highlight colour (for the row under the
+        mouse: the images are solid, see theme.indicator_image), at the size of the theme's tick boxes. Drawn here
+        rather than shared with the tick boxes, whose images have a spare row the canvas would show."""
         from rstools import theme
         root = self.nametowidget(".")
-        plain = root.__dict__.get("_indicator_images") or {}
-        if "check" not in plain:
+        size_gap = root.__dict__.get("_indicator_size")
+        if not size_gap:
             return {}
-        key = (root.__dict__.get("_indicator_key"), self._palette()["hover"])
-        lit = root.__dict__.setdefault("_grid_images", {})
+        key = (root.__dict__.get("_indicator_key"), self._palette()["bg"], self._palette()["hover"])
+        store = root.__dict__.setdefault("_grid_images", {"plain": {}, "lit": {}})
         if root.__dict__.get("_grid_key") != key:
             p = self._palette()
-            size = plain["check"].height()
-            gap = plain["check"].width() - size
+            size, gap = size_gap
             for name, kind, on, box, line, mark in theme._indicator_specs(p):
                 if kind == "check":
-                    img = lit.get(name) or lit.setdefault(name, tk.PhotoImage(master=root))
-                    img.configure(data=theme.indicator_image(kind, on, size, gap, box, line, mark or box,
-                                                             p["hover"]), format=theme.IMAGE_FORMAT)
+                    for look, behind in (("plain", p["bg"]), ("lit", p["hover"])):
+                        img = store[look].get(name) or store[look].setdefault(name, tk.PhotoImage(master=root))
+                        img.configure(data=theme.indicator_image(kind, on, size, gap, box, line, mark or box,
+                                                                 behind), format=theme.IMAGE_FORMAT)
             root._grid_key = key
-        return {"plain": plain, "lit": lit}
+        return store
 
     @staticmethod
     def _palette() -> dict:

@@ -946,7 +946,7 @@ def _polygon(pts: List[Tuple[float, float]], fill: str) -> str:
 
 @lru_cache(maxsize=256)
 def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: str, mark: str,
-                    behind: str = "") -> str:
+                    behind: str = "", spare: int = 0) -> str:
     """A tick box ('check') or radio button ('radio') `size` pixels square, anti-aliased, with `gap`
     transparent pixels to its right (the space before the text): the theme's own marks have fixed-width
     lines, which look thin and faint on a high-scaling display. Off: `box` filled, `edge` outline; on:
@@ -954,7 +954,9 @@ def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: st
 
     `behind`: the colour the mark sits on (a tick box's own background), painted under it so the image is
     solid: Tk on Windows draws an image with see-through edges by reading back what is under it and blending
-    it pixel by pixel, and there are over a hundred tick boxes and radio buttons on the pages."""
+    it pixel by pixel, and there are over a hundred tick boxes and radio buttons on the pages.
+
+    `spare`: rows of `behind` below the mark, never drawn (see _indicators)."""
     s = float(size)
     c = s / 2
     half = s / 2 - 0.5
@@ -973,8 +975,8 @@ def indicator_image(kind: str, on: bool, size: int, gap: int, box: str, edge: st
                  'stroke-linecap="round" stroke-linejoin="round"/>')
     elif on:
         body += f'<circle cx="{_num(c)}" cy="{_num(c)}" r="{_num(max(1.5, s * 0.2))}" fill="{mark}"/>'
-    under = f'<rect width="{size + gap}" height="{size}" fill="{behind}"/>' if behind else ""
-    return svg(size + gap, size, under + body)
+    under = f'<rect width="{size + gap}" height="{size + spare}" fill="{behind}"/>' if behind else ""
+    return svg(size + gap, size + spare, under + body)
 
 
 def _swap_element(layout, old: str, new: str):
@@ -1037,8 +1039,9 @@ def prewarm(root, dpis: Sequence[int]):
         k = text * dpi / BASE_DPI
         size, gap = _indicator_size(k)
         for _name, kind, on, box, line, mark in _indicator_specs(p):
-            indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"])
-            if kind == "check":                     # and on a highlighted row (widgets.CheckGrid)
+            indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"], spare=1)
+            if kind == "check":                     # and widgets.CheckGrid's, on the window and a highlighted row
+                indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"])
                 indicator_image(kind, on, size, gap, box, line, mark or box, p["hover"])
         prewarm_controls(dict(p, name=p.get("name", "light")), k)
         icons.prewarm(root, k, p)
@@ -1046,30 +1049,38 @@ def prewarm(root, dpis: Sequence[int]):
 
 def _indicators(root, style: ttk.Style, p: dict, k: float):
     """Tick boxes and radio buttons drawn at the display's scaling (a tick and a dot in proportion), in the
-    theme's colours. The images are redrawn in place, so every tick box changes at once."""
+    theme's colours. The images are redrawn in place, so every tick box changes at once.
+
+    Each image is one row taller than the mark and the element asks for the mark's height only: ttk draws an
+    image in a place exactly its own height with one empty call more (Tk 9.0's Ttk_Fill), about 0.05 ms on
+    Windows, while one cut to its place's height (the spare row left out) is one call. The element is made for
+    each size, as the height it asks for is fixed when it is made."""
     size, gap = _indicator_size(k)
     images = root.__dict__.setdefault("_indicator_images", {})
     key = (p["name"], size, gap)
     if root.__dict__.get("_indicator_key") != key:
         for name, kind, on, box, line, mark in _indicator_specs(p):
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
-            img.configure(data=indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"]),
+            img.configure(data=indicator_image(kind, on, size, gap, box, line, mark or box, p["bg"], spare=1),
                           format=IMAGE_FORMAT)
         root._indicator_key = key
+    root._indicator_size = (size, gap)       # the mark's size (widgets.CheckGrid draws the same marks)
     have = style.element_names()
+    names = {}
     for cls, old, new in _SWAP:
-        if new not in have:
+        names[cls] = sized = new.replace("TPT.", f"TPT{size}_{gap}.", 1)
+        if sized not in have:
             kind = "check" if cls == "TCheckbutton" else "radio"
-            style.element_create(new, "image", images[kind],
+            style.element_create(sized, "image", images[kind],
                                  ("disabled", "selected", images[f"{kind}_on_dis"]),
                                  ("disabled", images[f"{kind}_off_dis"]), ("selected", images[f"{kind}_on"]),
-                                 sticky="")
-        style.layout(cls, _swap_element(style.layout(cls), old, new))
+                                 sticky="", height=size)
+        style.layout(cls, _swap_prefix(style.layout(cls), old, sized))
     saved = root.__dict__.get("_focus_layouts", {}).get(style.theme_use())
     if saved:                                   # the focus-outline switch restores these layouts
-        for cls, old, new in _SWAP:
+        for cls, old, _new in _SWAP:
             if cls in saved:
-                saved[cls] = _swap_element(saved[cls], old, new)
+                saved[cls] = _swap_prefix(saved[cls], old, names[cls])
 
 
 # --------------------------------------------------------------------------- #
@@ -1221,6 +1232,18 @@ def _card_rows(z: Dict[str, Any]) -> Dict[str, Tuple[int, int]]:
     return {"card_top": (0, b + 1), "card_body": (b, _WIDE), "card_bottom": (b + _WIDE, b + 1)}
 
 
+# images drawn one row taller than the place they fill, the element asking for one row less (the progress bar,
+# which is its image's height, and a slider's grip, placed at the size it asks for): ttk draws an image in a
+# place exactly its height with one empty call more (Tk 9.0's Ttk_Fill), so each piece is one call, not two
+_SPARE_ROW = ("ptrough", "pbar", "grip", "grip_hot", "grip_dis")
+
+
+def _drawn(name: str, args: Tuple, p: dict, cards: Dict[str, Tuple[int, int]]) -> str:
+    """The SVG of the drawn control image `name` (see _control_specs)."""
+    return rounded_image(*args, behind=_behind(name, p), rows=cards.get(name, (0, 0)),
+                         spare=1 if name in _SPARE_ROW else 0)
+
+
 # each drawn element's kind -> the end of its name, as clam names that part (ttk finds a slider's grip, a scrollbar's
 # thumb and a progress bar's bar by these endings, so the drawn ones keep them)
 _PARTS = {"button": "Button.border", "run": "Run.border", "field": "Entry.field", "combo": "Combobox.field",
@@ -1250,10 +1273,15 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
             kw.setdefault("height", 2 * half if kind == "vthumb" else z["bar"])
         elif kind in ("track", "ptrough", "pbar"):
             kw.setdefault("width", 2 * (z["track" if kind == "track" else "pbar"] // 2 + 1))
+            if kind != "track":
+                kw.setdefault("height", z["pbar"])          # one row less than its image (see _SPARE_ROW)
         elif kind == "card":
             kw.setdefault("width", 2 * z["card_border"])
             kw.setdefault("height", 2 * z["card_border"])
-        elif kind != "grip":
+        elif kind == "grip":
+            kw.setdefault("width", z["grip"])
+            kw.setdefault("height", z["grip"])              # (see _SPARE_ROW)
+        else:
             kw.setdefault("width", 2 * b)
             kw.setdefault("height", 2 * b)
         if names[kind] not in have:
@@ -1331,8 +1359,7 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
     if root.__dict__.get("_control_key") != key:
         for name, args in specs.items():
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
-            img.configure(data=rounded_image(*args, behind=_behind(name, p), rows=cards.get(name, (0, 0))),
-                          format=IMAGE_FORMAT)
+            img.configure(data=_drawn(name, args, p, cards), format=IMAGE_FORMAT)
         root._control_key = key
     names = _control_elements(style, images, z)
     saved = root.__dict__.get("_focus_layouts", {}).get(style.theme_use(), {})
@@ -1358,6 +1385,7 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
                                  (names["card"], {"sticky": "nswe"})])
     _exact_buttons(root, style, p, z, specs, names, saved)
     _exact_boxes(root, style, p, z, specs, names)
+    _exact_rail(root, style, p, z, specs, names, saved)
     layouts: Dict[str, Any] = {
         f"{way}.TScrollbar": [(f"{way}.Scrollbar.trough", {"sticky": "nswe", "children": [
             (names[thumb], {"expand": "1", "sticky": "nswe"})]})]          # a thin thumb, no arrows
@@ -1512,12 +1540,67 @@ def _exact_boxes(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict
                             for n, o in _swap_prefix(style.layout(name), part, names[kind])])
 
 
+RAIL_ICON = 1.3                    # the tools list's icons, this many times the size of the others
+
+
+def rail_height(root, style: ttk.Style) -> int:
+    """How tall an item of the tools list is (its icon over its name), from one made and measured unshown."""
+    from rstools import icons
+    side = icons._size(root, RAIL_ICON)
+    probe_img = tk.PhotoImage(master=root, width=side, height=side)
+    try:
+        probe = ttk.Radiobutton(root, text="Xg", image=probe_img, compound="top", style="Rail.TRadiobutton")
+        try:
+            return max(int(probe.winfo_reqheight()), 1)
+        finally:
+            probe.destroy()
+    finally:
+        probe_img.configure(width=1, height=1)
+        del probe_img
+
+
+def _exact_rail(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict[str, Tuple],
+                names: Dict[str, str], saved: Dict[str, Any]):
+    """Draw the tools list's items from an image their own height plus one spare row, cut at the sides only, as
+    the buttons are (_exact_buttons): 3 drawing calls for each item instead of 9, and the list is repainted on
+    every change of tool. Every item is the same height (the element asks for it), measured again whenever the
+    sizes change."""
+    if "Rail.TRadiobutton" not in root.__dict__.get("_layouts", set()):
+        return
+    h = rail_height(root, style)
+    b = z["border"]
+    images = root.__dict__.setdefault("_control_images", {})
+    key = (p["name"], p["accent"], tuple(sorted(z.items())), h)
+    remake = root.__dict__.get("_exact_rail_key") != key
+    imgs = []
+    for state in ("rail", "rail_sel", "rail_hover"):
+        spec = list(specs[state])
+        spec[1] = h
+        img = images.get("exact_" + state) or images.setdefault("exact_" + state, tk.PhotoImage(master=root))
+        if remake:
+            img.configure(data=rounded_image(*spec, behind=p["bg"], spare=1), format=IMAGE_FORMAT)
+        imgs.append(img)
+    root._exact_rail_key = key
+    root._exact_rail_height = h
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    element = f"{tag}h{h}.{_PARTS['rail']}"
+    if element not in style.element_names():
+        style.element_create(element, "image", imgs[0], ("selected", imgs[1]), ("active", imgs[2]),
+                             border=(b, 0, b, 0), padding=0, sticky="nsew", width=2 * b, height=h)
+    name = "Rail.TRadiobutton"
+    base = saved.get(name) or style.layout(name)
+    layout = [(element if n == names["rail"] else n, o) for n, o in _swap_prefix(base, _PARTS["rail"], names["rail"])]
+    style.layout(name, mouse_layout(root, style, layout))
+    if name in saved:
+        saved[name] = layout
+
+
 def prewarm_controls(p: dict, k: float):
     """Draw the controls' images for scaling k ahead of time (they are cached)."""
     z = _control_sizes(k, p["name"] == "contrast")
     cards = _card_rows(z)
     for name, args in _control_specs(p, z).items():
-        rounded_image(*args, behind=_behind(name, p), rows=cards.get(name, (0, 0)))
+        _drawn(name, args, p, cards)
 
 
 def _behind(name: str, p: dict) -> str:
