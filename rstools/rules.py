@@ -163,15 +163,25 @@ def _builtin_info() -> Optional[dict]:
                 built_in=True)
 
 
+def _count(value) -> int:
+    """A count from the rules index, which can be edited by hand: anything not a whole number reads as 0."""
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def list_sets() -> List[dict]:
     """The Section 4 rule sets, those added newest first, then the built-in one: name, files, possessions,
     periods, added, active, built_in. The built-in set is in use unless an added set has been chosen."""
     idx = _load_index()
     active = idx.get("active_section4", "")
     out = []
-    for s in idx.get("section4", []):
-        if isinstance(s, dict) and os.path.isfile(os.path.join(_dir(), s.get("file", ""))):
-            out.append(dict(s, active=s.get("name") == active, built_in=False))
+    sets = idx.get("section4")
+    for s in sets if isinstance(sets, list) else []:
+        if isinstance(s, dict) and isinstance(s.get("file"), str) and os.path.isfile(os.path.join(_dir(), s["file"])):
+            out.append(dict(s, name=str(s.get("name", "")), possessions=_count(s.get("possessions")),
+                            active=s.get("name") == active, built_in=False))
     out.sort(key=lambda s: s.get("added", ""), reverse=True)
     builtin = _builtin_info()
     if builtin is not None:
@@ -274,7 +284,8 @@ def remove_set(name: str):
     if name == BUILT_IN_S4:
         return
     idx = _load_index()
-    for s in idx.get("section4", []):
+    sets = idx.get("section4")
+    for s in sets if isinstance(sets, list) else []:
         if s.get("name") == name:
             try:
                 os.remove(os.path.join(_dir(), s.get("file", "")))

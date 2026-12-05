@@ -195,7 +195,6 @@ class App(StockToolsMixin):
         self.after(3000, self._prewarm_displays)
         self._build_stock(outer)
 
-    _TAB_ORDER = ("stats", "timing", "live")            # notebook pages 1, 2 and 3
 
     def show_page(self, index: int):
         """Show the tool `index` (0 Stock Tools to 3 Live View). On Windows the window is painted once, when the
@@ -236,12 +235,32 @@ class App(StockToolsMixin):
         made = self.__dict__.setdefault("_made", {})
         if name not in made:
             building = self.__dict__.get("_building")
-            steps = building[1] if building and building[0] == name else self._tab_steps(name)
-            for _step in steps:
-                pass
+            if building and building[0] == name:
+                self._building = None
+                for _step in building[1]:
+                    pass
+            if name not in made:                    # not started, or a build in steps that failed part-way (BUG-1)
+                self._discard_half_built(name)
+                try:
+                    for _step in self._tab_steps(name):
+                        pass
+                except Exception:
+                    self._discard_half_built(name)  # tried again next time, and the real error is reported
+                    raise
+            self.__dict__.get("_build_failed", set()).discard(name)
             if self.__dict__.get("_ready"):
-                self.after_idle(self._grow_for_tabs)
+                # a timer, not an idle call: show_page's update_idletasks (while painting is held) would run it,
+                # and the window's newly shown edges were then left unpainted (BUG-5)
+                self.after(1, self._grow_for_tabs)
         return made[name]
+
+    def _discard_half_built(self, name: str):
+        """What a tab's build left behind when it stopped part-way: removed, so it can be built again cleanly."""
+        try:
+            for child in self._pages[name].body.winfo_children():
+                child.destroy()
+        except tk.TclError:
+            pass
 
     def _tab_steps(self, name: str):
         """Build a tab's content, pausing (yield) between its parts: loading its code, its controls (Live View's in
@@ -304,9 +323,10 @@ class App(StockToolsMixin):
         with the window's own events (a click, a key, a redraw) handled between the parts, so it answers at once.
         A tab chosen while it is being built is finished there and then (_make_tab)."""
         made = self.__dict__.setdefault("_made", {})
+        failed = self.__dict__.setdefault("_build_failed", set())
         building = self.__dict__.get("_building")
         if building is None or building[0] in made:
-            name = next((n for n in self._TAB_ORDER if n not in made), None)
+            name = next((n for n in self._TAB_ORDER if n not in made and n not in failed), None)
             if name is None:
                 self._building = None
                 self._rest_id = ""
@@ -317,6 +337,12 @@ class App(StockToolsMixin):
             next(building[1])
         except StopIteration:
             self._building = None
+        except Exception as exc:                    # noqa: BLE001 - BUG-1: logged, and built again when chosen
+            from rstools import errorlog
+            errorlog.note_once(f"Building {building[0]} just after start-up", exc)
+            failed.add(building[0])
+            self._building = None
+            self._discard_half_built(building[0])
         # the next part once Tk has laid out this one (its layout waits for idle time, which a stream of timers
         # would hold back: the three tabs' layouts then came in one 0.6 s lump at the end)
         self._rest_id = self.after_idle(self._make_rest_soon)

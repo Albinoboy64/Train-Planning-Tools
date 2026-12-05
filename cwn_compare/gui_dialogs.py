@@ -266,6 +266,8 @@ class DialogsMixin(ShellMixin):
         """Help > Measure drawing speed...: times changing tool and drawing each page on this PC (gui_timing) and
         shows the table, to copy into a support request."""
         from . import gui_timing
+        if getattr(self, "_measuring", False):     # BUG-4: chosen again while it runs (it handles events)
+            return
         if self.running or any(t.running for t in self.built_tabs()):
             messagebox.showinfo(APP_NAME, "A run is in progress. Wait for it to finish (or stop it), then "
                                           "measure the drawing speed.",
@@ -277,16 +279,28 @@ class DialogsMixin(ShellMixin):
                 parent=self):
             return
         self.configure(cursor="watch")
+        self._measuring = True
         try:
             text = gui_timing.measure(self)
         except Exception:
+            if not self._still_open():             # closed while measuring: nothing went wrong, nothing to say
+                return
             errorlog.write("Measuring the drawing speed:\n" + errorlog.format_exc())
             messagebox.showerror(APP_NAME, "The drawing speed could not be measured. The details are in "
                                  "Help > Error log...", parent=self)
             return
         finally:
-            self.configure(cursor="")
-        self._show_timing(text)
+            self._measuring = False
+            if self._still_open():
+                self.configure(cursor="")
+        if self._still_open():
+            self._show_timing(text)
+
+    def _still_open(self) -> bool:
+        try:
+            return bool(self.winfo_exists())
+        except tk.TclError:                         # the whole window has been closed
+            return False
 
     def _show_timing(self, text: str):
         win = tk.Toplevel(self, background=self.palette["bg"])

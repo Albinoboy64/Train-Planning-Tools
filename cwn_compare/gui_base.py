@@ -13,6 +13,7 @@ class AppBase(tk.Tk):
     # Stats Pack, Timing Tools and Live View are built the first time they are needed (shown, or asked for by any
     # code through these properties): start-up builds only the tab shown (gui.App._make_tab).
     _made: dict
+    _TAB_ORDER = ("stats", "timing", "live")            # notebook pages 1, 2 and 3
 
     def _make_tab(self, name: str) -> Any:
         raise NotImplementedError

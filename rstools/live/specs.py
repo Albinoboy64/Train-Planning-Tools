@@ -16,8 +16,16 @@ EMPTY_HINT_OUT = "Choose the files in the main window and press F5."   # ...in t
 
 
 def run_label(task: str) -> str:
-    """The run button's text for a task (its wording in the list): Check for a check, else Compare."""
-    return "Check" if task.strip().startswith("Check") else "Compare"
+    """The run button's text for a task (its wording in the list): Check for a check, the same words as on Stock
+    Tools for the two tasks that add a round, else Compare."""
+    task = task.strip()
+    if task.startswith("Check"):
+        return "Check"
+    if task.startswith("Add a new round"):
+        return "Add round"
+    if task.startswith("Add a round of changes"):
+        return "Add changes to chart"
+    return "Compare"
 _XL, _PR, _LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 _PV = _PR + (".vpt",)                                   # train prints, or Attune VPT exports
 _CWN = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")

@@ -1578,3 +1578,29 @@ def test_section4_judges_the_run_between_the_ends_and_lets_stp_replace_ltp(tmp_p
                       [per], S4.parse_windows("0200 T-F to 0300 T-F"), "Down and Up BLOCKED", "", "t")
     trains = {c.train for c in S4.check(plan, S4.Statement([p])).clashes}
     assert trains == {"1D01XX"}
+
+
+def test_a_hand_edited_rules_index_with_odd_values_is_still_read(monkeypatch, tmp_path):
+    """Audit 3: Timing Tools says which rule set is in use as it is built, with the set's possession count. A
+    rules index edited by hand with a missing, empty or wordy count (or no list of sets) made that build fail."""
+    import json
+    import os
+    from rstools import rules
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    folder = rules._dir()
+    for f in ("a.json.gz", "b.json.gz", "c.json.gz"):
+        open(os.path.join(folder, f), "wb").close()
+    with open(rules._index_path(), "w", encoding="utf-8") as fh:
+        json.dump({"active_section4": "A", "section4": [
+            {"name": "A", "file": "a.json.gz", "possessions": None, "added": "3"},
+            {"name": "B", "file": "b.json.gz", "possessions": "many", "added": "2"},
+            {"name": "C", "file": "c.json.gz", "added": "1"},
+            {"name": "D", "file": 5}, "not a set"]}, fh)
+    sets = rules.list_sets()
+    assert [(s["name"], s["possessions"], s["active"]) for s in sets[:3]] == [("A", 0, True), ("B", 0, False),
+                                                                             ("C", 0, False)]
+    assert rules.active_set_info()["name"] == "A"
+    with open(rules._index_path(), "w", encoding="utf-8") as fh:
+        json.dump({"section4": {"name": "A"}}, fh)
+    assert [s["built_in"] for s in rules.list_sets()] == [True]

@@ -219,3 +219,35 @@ def test_help_measures_the_drawing_speed_and_puts_everything_back(app, monkeypat
         app.update()
         assert not win.winfo_exists()
     assert not _callbacks(app) - before
+
+
+def test_measuring_the_drawing_speed_twice_or_closing_during_it_is_safe(app, monkeypatch):
+    """BUG-4 (audit 3): the measurement handles the window's events as it goes, so Help > Measure drawing speed,
+    F5 or closing the window can come in the middle of it. A second measurement or a run doesn't start, and a
+    window closed part-way gets no error message or misleading entry in the error log."""
+    import tkinter as tk
+    from cwn_compare import gui_dialogs, gui_timing
+    from rstools import errorlog
+    asked, runs, errors = [], [], []
+    monkeypatch.setattr(gui_dialogs.messagebox, "askokcancel", lambda *a, **k: asked.append(a) or True)
+    monkeypatch.setattr(gui_dialogs.messagebox, "showerror", lambda *a, **k: errors.append(a))
+    monkeypatch.setattr(type(app), "run", lambda self: runs.append(1))
+
+    def nested(a, **_k):
+        a._measure_drawing()                      # chosen again from the menu while it runs
+        a._run_current_tab()                      # ...and F5
+        return "table"
+    monkeypatch.setattr(gui_timing, "measure", nested)
+    shown = []
+    monkeypatch.setattr(type(app), "_show_timing", lambda self, text: shown.append(text))
+    app.show_page(0)
+    app._measure_drawing()
+    assert len(asked) == 1 and shown == ["table"] and not runs and not app._measuring
+
+    def closed(a, **_k):
+        monkeypatch.setattr(type(a), "_still_open", lambda self: False)
+        raise tk.TclError('invalid command name ".!frame"')
+    monkeypatch.setattr(gui_timing, "measure", closed)
+    before = errorlog.read()
+    app._measure_drawing()
+    assert not errors and errorlog.read() == before and len(shown) == 1

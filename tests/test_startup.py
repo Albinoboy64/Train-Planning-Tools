@@ -253,3 +253,69 @@ def test_tabs_built_in_steps_can_be_chosen_part_way_and_come_out_the_same(tmp_pa
         assert after == before, _differences(before, after)
     finally:
         app._on_close(ask=False)
+
+
+def test_a_tab_whose_build_fails_part_way_is_built_again_when_chosen(tmp_path, monkeypatch):
+    """BUG-1 (audit 3): a step that raised while a tab was built in steps left its dead steps behind, so choosing
+    the tab gave "Unexpected error: 'timing'" every time, and F5, Esc and Saved settings failed on every tool. Now
+    the failure is logged, what was half-built goes, the other tabs are still built, and the tab is built afresh
+    when it is chosen; Esc and F5 look up only the tool shown."""
+    from rstools import errorlog
+    from rstools.timetable import gui_tab
+    _close_shown(_app(tmp_path, monkeypatch, False))    # a saved place: the tabs not shown are built in steps
+    real = gui_tab.TimetableTab.__init__
+    calls = []
+
+    def fails_once(self, *a, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("a bad rules index")
+        return real(self, *a, **kw)
+    monkeypatch.setattr(gui_tab.TimetableTab, "__init__", fails_once)
+    app = _app(tmp_path, monkeypatch, False)
+    try:
+        app.after_cancel(app._rest_id)
+        for _ in range(200):
+            app._make_rest()
+            if not app._rest_id:
+                break
+            app.after_cancel(app._rest_id)
+        assert app._rest_id == ""                         # the build went on to the end
+        assert set(app._made) == {"stats", "live"} and app._build_failed == {"timing"}
+        assert not app._pages["timing"].body.winfo_children()
+        assert "a bad rules index" in errorlog.read()
+        app.notebook.select(0)
+        assert app._current_tab() is app and "timing" not in app._made     # Esc / F5 build nothing else
+        assert app.tt_tab is app._made["timing"] and not app._build_failed
+        assert len(app._pages["timing"].body.winfo_children()) == 1
+    finally:
+        app._on_close(ask=False)
+
+
+def test_tkdnd_quick_load_works_with_the_exes_folders(monkeypatch):
+    """PKG-1 (audit 3): the exe keeps only tkdnd's folder for its Tcl version ('win-x64-tcl9'), so the quick load
+    (without asking Windows what machine it is) has to work when the plain 'win-x64' folder is missing."""
+    tk = pytest.importorskip("tkinter")
+    pytest.importorskip("tkinterdnd2")
+    import os
+    from tkinterdnd2 import TkinterDnD
+    from cwn_compare import gui_shell
+    if sys.platform != "win32" or int(str(tk.Tcl().call("info", "tclversion")).split(".")[0]) < 9:
+        pytest.skip("Windows with Tcl 9 only")
+    real_isdir = os.path.isdir
+    monkeypatch.setattr(os.path, "isdir", lambda p: False if str(p).rstrip(r"\/").endswith(("win-x64", "win-arm64",
+                                                                                          "win-x86"))
+                        else real_isdir(p))
+
+    def slow_path(_root):
+        raise AssertionError("tkinterdnd2's own loader (with the WMI queries) was used")
+    monkeypatch.setattr(TkinterDnD, "_require", slow_path)
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.withdraw()
+        assert gui_shell.require_tkdnd(root)
+    finally:
+        root.destroy()

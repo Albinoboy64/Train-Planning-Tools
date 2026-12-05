@@ -196,3 +196,15 @@ def test_old_menu_names_are_not_shown():
             if tok.type == tokenize.STRING and any(o in tok.string for o in old):
                 found.append(f"{path.name}:{tok.start[0]}")
     assert not found, found
+
+
+def test_live_views_run_button_says_what_the_task_does_as_on_its_own_tab():
+    """Audit 3 (DOC-1): the run button says what the task does, in the same words on its own tab and in Live
+    View: Add round / Add changes to chart for the two tasks that add a round (Live View said Compare)."""
+    from rstools.live.adapters import MODE_GROUPS
+    from rstools.live.specs import run_label
+    tasks = dict(t for _g, group in MODE_GROUPS for t in group)
+    assert run_label(tasks["cwn_round"]) == "Add round"
+    assert run_label(tasks["berth_round"]) == "Add changes to chart"
+    assert run_label(tasks["cwn"]) == "Compare"
+    assert all(run_label(t) == "Check" for t in tasks.values() if t.startswith("Check"))

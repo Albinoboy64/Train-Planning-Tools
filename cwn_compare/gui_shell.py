@@ -458,14 +458,21 @@ class ShellMixin(AppBase):
         return box
 
     # ------------------------------------------------------------ window
+    def _current_tab(self):
+        """The tool shown (built if it was not yet), and only that one: Esc or F5 in the first second after start-up
+        no longer builds every tool at once (IMP-43)."""
+        i = self.notebook.index("current")
+        return self if i == 0 else self._make_tab(self._TAB_ORDER[i - 1])
+
     def _stop_current_tab(self, _event=None):
-        tab = self._tabs()[self.notebook.index("current")]
+        tab = self._current_tab()
         if getattr(tab, "running", False):
             return tab.stop_run()
         return None
 
     def _run_current_tab(self, _event=None):
-        self._tabs()[self.notebook.index("current")].run()
+        if not getattr(self, "_measuring", False):   # (Help > Measure drawing speed is changing the tools)
+            self._current_tab().run()
         return "break"
 
     def set_busy(self, busy: bool):
@@ -662,11 +669,11 @@ def require_tkdnd(root) -> str:
     from tkinterdnd2 import TkinterDnD
     folder = _TKDND_FOLDERS.get(os.environ.get("PROCESSOR_ARCHITECTURE", "")) if sys.platform == "win32" else None
     base = os.path.join(os.path.dirname(tkinterdnd2.__file__), "tkdnd")
+    if folder is not None and int(str(root.tk.call("info", "tclversion")).split(".")[0]) >= 9 and \
+            os.path.isdir(os.path.join(base, folder + "-tcl9")):
+        folder += "-tcl9"                            # (the exe keeps only this one: PKG-1)
     if folder is None or not os.path.isdir(os.path.join(base, folder)):
         return TkinterDnD._require(root)
-    if int(str(root.tk.call("info", "tclversion")).split(".")[0]) >= 9 and \
-            os.path.isdir(os.path.join(base, folder + "-tcl9")):
-        folder += "-tcl9"
     root.tk.call("lappend", "auto_path", os.path.join(base, folder))
     try:
         version = root.tk.call("package", "require", "tkdnd")
