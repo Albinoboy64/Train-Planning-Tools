@@ -29,7 +29,9 @@ from .stock_specs import (APP_WIDE, BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, D
 from .stock_berth import BerthingMixin
 
 
-class ColourPicker(ttk.Frame):
+class ColourPicker(theme.Frame):
+    """The highlight colour: a drop-down of colours (or Custom...) and a swatch, in a plain frame."""
+
     def __init__(self, master, initial: str, **kw):
         super().__init__(master, **kw)
         self.value = initial.upper()[-6:]

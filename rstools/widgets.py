@@ -8,12 +8,16 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Callable, List, Optional, Sequence, Tuple
 
+from rstools.theme import Frame as PlainFrame
 
-class ScrollPage(ttk.Frame):
+
+class ScrollPage(PlainFrame):
     """A notebook page whose contents scroll when the window is too small to show them all,
-    and otherwise stretch to fill it (so logs and lists still grow with the window)."""
+    and otherwise stretch to fill it (so logs and lists still grow with the window). The page and the frame its
+    contents sit in are plain frames (theme.Frame), drawn in one call each; given ody_padding, the contents' frame
+    is a ttk.Frame with that padding (which grows with the scaling, see theme.scale_spacing)."""
 
-    def __init__(self, master, **kw):
+    def __init__(self, master, body_padding=None, **kw):
         super().__init__(master, **kw)
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
@@ -21,7 +25,8 @@ class ScrollPage(ttk.Frame):
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.bar.set)
-        self.body = ttk.Frame(self.canvas)
+        self.body: tk.Frame | ttk.Frame = (PlainFrame(self.canvas) if body_padding is None else
+                                           ttk.Frame(self.canvas, padding=body_padding))
         self._win = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
         self.canvas.bind("<Configure>", self._fit)
         self.body.bind("<Configure>", self._fit)

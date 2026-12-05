@@ -158,9 +158,8 @@ class App(StockToolsMixin):
         self.notebook = ttk.Notebook(main, style="Pages.TNotebook", takefocus=False)
         self.notebook.pack(side="left", fill="both", expand=True)
         self.banner = widgets.Banner(self, before=main)      # how a run ended, when there is more to say
-        cwn_page, stats_page = ScrollPage(self.notebook), ScrollPage(self.notebook)
+        cwn_page, stats_page = ScrollPage(self.notebook, body_padding=(12, 8, 12, 12)), ScrollPage(self.notebook)
         outer = self.outer = cwn_page.body
-        outer.configure(padding=(12, 8, 12, 12))
         self.notebook.add(cwn_page, text="Stock Tools")
         # the other tabs' pages now, their content when first needed (_make_tab): at start-up only the tab shown
         self.stats_page = stats_page
