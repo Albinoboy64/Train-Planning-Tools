@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.127** - Steadier tests, and two layouts checked at every text size
+* **Theme tests**: four window tests changed the theme without telling the app, so when the window got focus on a busy build PC the app went back to the Windows theme part-way through (this made the 3.42.126 build fail once). They now change it as the Theme menu does. The app itself was not affected.
+* **Drag and drop test**: the test of the app's second try at loading drag and drop no longer fails when the real load is slow on a busy PC.
+* **Layout checks**: a new test checks, at each text size, that the track map's *Follow a train* and *Show* rows start where the Attune XML box does, and that the station book's *Save to folder* and *Output name* boxes start where the book's own boxes do. Both were already right.
+
 **3.42.126** - Fewer controls in Live View, and wide cards drawn in one piece
 * **Live View's key of colours** (*~ changed*, *+ added*, *- removed or missing*, *? issue*) is now one control instead of ten (a label for each swatch and each word, in two frames). It looks exactly as before at every text size and scaling.
 * **Plain frames**: Live View's toolbar, its list and details panes and the pop-out window's status strip, the frame behind each tool's page and the highlight colour picker are now plain Tk frames, each filled in one call, instead of themed frames. Changing to Live View takes about 6 ms instead of 8 ms before Windows draws it. The other tools draw as fast as before.

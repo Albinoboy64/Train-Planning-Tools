@@ -211,7 +211,8 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
     """A location sheet. Returns where its berths are, for the front page (berthing.summary)."""
     from openpyxl.styles import Alignment
     from .summary import Berth, LocationSheet
-    rows = LocationSheet(ws.title, fix_text(sheet.name), 0, 0)
+    rows = LocationSheet(ws.title, fix_text(sheet.name), 0, 0,
+                         sections=[fix_text(n) for n in sheet.sections])
     from openpyxl.utils import get_column_letter
     from rstools.fsutil import clean_cell
     fit = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)    # a long unit shrinks, never spills
@@ -249,7 +250,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
             short, _long = _short_notes(blk)
             notes, first = _box_notes(blk), _notes_start(blk)
             cap = (blk.capacity or "").strip()
-            rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdecimal() else None))
+            rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdecimal() else None, sec))
             for off in range(height):
                 r += 1
                 if off == 0:

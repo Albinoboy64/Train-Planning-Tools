@@ -760,7 +760,7 @@ def berthing_cli(argv):
                                                  "(default: the app's built-in layout)")
     ap.add_argument("--counts", action="store_true", help="add the unit counts of each siding location")
     ap.add_argument("--summary", action="store_true",
-                    help="add a front page: each location's units leaving, arriving and there overnight every day, "
+                    help="add a front page: each siding location's units leaving, arriving and stabled every day, "
                          "sidings over capacity and units of each type against the diagrams (Excel formulas that "
                          "follow changes to the chart)")
     ap.add_argument("--chart-operator", "--operator", dest="operator", default="SNGX", type=str.upper,

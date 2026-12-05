@@ -1011,7 +1011,8 @@ def _soffice():
 
 
 def test_front_page_counts_each_location_as_formulas(data):
-    """The front page (an option): after the cover, a row per location with Out, In, Night and Full for each day,
+    """The front page (an option): after the cover, a row per siding location (a sheet can hold several: Brighton's
+    Plat 1 and Plat 7 here) with Out, In, Stabled and Full for each day,
     the units of each type against the diagrams, all as formulas over hidden columns of the location sheets, so
     they follow changes made in Excel. Only these formulas of the app's own are live: a note that looks like a
     formula stays text. The chart reads back as before (a compare with the same chart finds nothing)."""
@@ -1025,11 +1026,13 @@ def test_front_page_counts_each_location_as_formulas(data):
     assert wb.sheetnames[:2] == ["Cover", summary.SHEET_NAME]
     page = wb[summary.SHEET_NAME]
     names = [page.cell(row, 1).value for row in range(1, page.max_row + 1)]
-    assert "Brighton" in names and "All locations" in names
-    row = names.index("Brighton") + 1
+    assert "Brighton – Plat 1" in names and "Brighton – Plat 7" in names and "All siding locations" in names
+    row = names.index("Brighton – Plat 1") + 1
     assert page.cell(row, 3).data_type == "f" and "COUNTIF('Brighton'!" in page.cell(row, 3).value
     p1, p7 = row_of(wb["Brighton"], "Plat 1"), row_of(wb["Brighton"], "Plat 7")
-    assert page.cell(row, 2).value == (f"=SUM(IFERROR(--'Brighton'!B{p1},0),IFERROR(--'Brighton'!B{p7},0))")
+    assert page.cell(row, 2).value == f"=SUM(IFERROR(--'Brighton'!B{p1},0))"           # its own berths only
+    assert page.cell(row, 1).hyperlink.location == f"'Brighton'!A{p1 - 1}"            # to its place on the sheet
+    assert f"!Z{p7}:" in page.cell(row + 1, 3).value                                  # Plat 7: its own rows
     bri = wb["Brighton"]
     p1 = row_of(bri, "Plat 1")
     assert bri.cell(p1, summary.CODE_COL).data_type == "f" and bri.column_dimensions["U"].hidden
@@ -1046,9 +1049,8 @@ def test_front_page_counts_each_location_as_formulas(data):
 
 
 def test_front_page_numbers_follow_the_chart(data, tmp_path):
-    """The front page's numbers, worked out by LibreOffice (where installed): Out and In each day, Night with the
-    coupled pair and a unit standing all day, a platform over its capacity (Full, and Night over the location's
-    capacity), and a unit missing in the morning (Out not matching the night before)."""
+    """The front page's numbers, worked out by LibreOffice (where installed): Out, In and Stabled each day, with the
+    coupled pair, a platform over its capacity (Full), and nothing leaving where the units were cleared."""
     import subprocess
     soffice = _soffice()
     if soffice is None:
@@ -1077,10 +1079,10 @@ def test_front_page_numbers_follow_the_chart(data, tmp_path):
         return tuple(page.cell(rows[name], c + k).value or 0 for k in range(4))
     # Monday (0): Brighton - BI1 (4 387) leaves P1 at 05:00 and arrives 02:02 next night; BI4 (4 377) arrives at
     # P7 00:30, over its 2 cars, and leaves as a rear portion
-    out_, in_, night, full = day("Brighton", 0)
-    assert night >= 2 and full == 1 and in_ >= 2
-    # Hove Yard: the coupled pair (2 units) arrives each night and leaves each morning
-    assert day("Hove Yard", 0)[:3] == (2, 2, 2)
+    out_, in_, stabled, full = day("Brighton – Plat 7", 0)
+    assert full == 1 and in_ >= 1 and stabled == 0
+    # Hove Yard: the coupled pair (2 units) arrives each night and leaves each morning, none stays all day
+    assert day("Hove Yard", 0)[:3] == (2, 2, 0)
     assert day("Hove Yard", 6)[0] == 0                       # Sunday: nothing leaves (cleared above)
     assert page.cell(rows["Hove Yard"], 2).value == 12
 
@@ -1115,7 +1117,7 @@ def test_front_page_reads_only_berth_rows_and_never_errs(data):
     assert "RIGHT(TRIM" not in bri.cell(p1, code).value and "RIGHT(TRIM" in bri.cell(p1 + 1, code).value
     assert "ISNUMBER(-MID(" in bri.cell(p1, code).value                                # a 3-digit class
     page = wb[summary.SHEET_NAME]
-    row = next(rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value == "Brighton")
+    row = next(rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value == "Brighton – Plat 1")
     assert "IFERROR(--'Brighton'!B" in page.cell(row, 2).value
     sat_out = page.cell(row, 3 + 4 * 5).value                                           # Saturday's Out
     assert get_column_letter(code + 15) + str(p1) in sat_out                            # the end-of-week pair
@@ -1159,9 +1161,10 @@ def test_front_page_numbers_with_counts_notes_and_odd_cells(data, tmp_path):
         ws.cell(p1 + 1, 9).value = "3 car max"                             # a note in Monday FINISH
         ws.cell(p1 + 2, 9).value = "L 5 377 Berth"                          # a unit, written with a space
     edited = figures(plain.chart, odd)
-    assert all(not isinstance(v, str) or not v.startswith("#") for v in edited["Brighton"])   # no errors
-    mon_night = 3 - 2 + 4 * 0 + 2                                          # Night, Monday (columns from B)
-    assert edited["Brighton"][mon_night] == base["Brighton"][mon_night] + 1                 # only 'L 5 377'
+    assert all(not isinstance(v, str) or not v.startswith("#") for v in edited["Brighton – Plat 1"])   # no errors
+    mon_stabled = 3 - 2 + 4 * 0 + 2                                        # Stabled, Monday (columns from B)
+    p1 = "Brighton – Plat 1"
+    assert edited[p1][mon_stabled] == base[p1][mon_stabled] + 1             # only 'L 5 377 Berth'
 
 
 def test_front_page_option_in_the_window(tmp_path, monkeypatch):
@@ -1205,7 +1208,7 @@ def test_front_page_option_in_the_window(tmp_path, monkeypatch):
 
 def test_front_page_totals_types_and_quoted_sheet_names(data, tmp_path):
     """Through LibreOffice (where installed): a location sheet whose name has an apostrophe works in every formula,
-    All locations adds up each column, and the diagram table counts each unit type on the chart each night."""
+    All siding locations adds up each column, and the diagram table counts each unit type on the chart each night."""
     import re
     import subprocess
     soffice = _soffice()
@@ -1227,7 +1230,8 @@ def test_front_page_totals_types_and_quoted_sheet_names(data, tmp_path):
     assert "St John's" in rows
     locations = [rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).hyperlink]
     for c in range(3, 3 + 4 * 7):
-        assert (page.cell(rows["All locations"], c).value or 0) == sum(page.cell(rr, c).value or 0 for rr in locations)
+        total = page.cell(rows["All siding locations"], c).value or 0
+        assert total == sum(page.cell(rr, c).value or 0 for rr in locations)
     # the diagram table: each type's units on the location sheets each night (Monday night: MON FINISH, column I)
     unit = re.compile(r"^\s*L?\s*\(?\s*(\d{1,2}) (\d{3})")
     on_chart = {}
@@ -1243,3 +1247,22 @@ def test_front_page_totals_types_and_quoted_sheet_names(data, tmp_path):
     table = {page.cell(rr, 1).value: page.cell(rr, 3).value for rr in range(start + 1, page.max_row + 1)
              if page.cell(rr, 1).value}
     assert table and all(table[k] == on_chart.get(k, 0) for k in table), (table, on_chart)
+
+
+def test_front_page_lists_every_siding_location_on_a_sheet():
+    """Several siding locations can share a sheet (Streatham Hill's shed and down sidings): each is a row of its
+    own, over its own berths' rows. A name that says where it is stands alone; one that does not ('Platforms')
+    gets the sheet's name in front; a sheet with one siding location is listed by the sheet's name."""
+    from rstools.berthing.summary import Berth, LocationSheet, siding_locations
+
+    def names(title, sections, groups):
+        berths = [Berth(10 * i + 3, 10 * i + 5, 12, sec) for i, sec in enumerate(groups)]
+        rows = siding_locations(LocationSheet(title, title, 3, berths[-1].last, berths, sections))
+        return [(r.name, r.first, r.last) for r in rows]
+    assert names("Streatham Hill", ["Streatham Shed", "Streatham Dn Sdgs"], [0, 0, 1]) == [
+        ("Streatham Shed", 3, 15), ("Streatham Dn Sdgs", 23, 25)]
+    assert [n for n, _a, _b in names("Brighton", ["Platforms", "Brighton Wall Siding"], [0, 1])] == [
+        "Brighton – Platforms", "Brighton Wall Siding"]
+    assert [n for n, _a, _b in names("Three Bridges", ["Back Road", "Tilgate"], [0, 1, 1])] == [
+        "Three Bridges – Back Road", "Three Bridges – Tilgate"]
+    assert names("Hove Yard", ["Hove Yard"], [0, 0]) == [("Hove Yard", 3, 15)]

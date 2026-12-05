@@ -110,8 +110,8 @@ class BerthingMixin(StationBookMixin):
         summary_cb = self.berth_summary_cb = ttk.Checkbutton(
             bf, text="Add a front page with each location's counts", variable=self.berth_summary)
         summary_cb.grid(row=11, column=0, columnspan=3, sticky="w", pady=(2, 0))
-        Tooltip(summary_cb, "A Summary sheet after the cover: units leaving, arriving and there overnight at each "
-                            "location every day, sidings over capacity, and units of each type against the "
+        Tooltip(summary_cb, "A Summary sheet after the cover: units leaving, arriving and stabled at each "
+                            "siding location every day, sidings over capacity, and units of each type against the "
                             "diagrams. It updates as you change the chart in Excel.")
         for var in [v for vs in self.berth_vars.values() for v in vs] + [self.berth_issue, self.berth_operator,
                                                                          self.berth_timetable]:

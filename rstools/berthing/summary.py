@@ -1,6 +1,7 @@
-"""The berthing chart's front page: every location with the units leaving (Out) and arriving (In) each day and
-every unit there each night (Night), and how many of its sidings and platforms are over their capacity (Full),
-with the units of each type on the chart each night against the diagrams the XML has for that type.
+"""The berthing chart's front page: every siding location (several can share a sheet: Streatham Hill's shed and
+down sidings) with, for each day, the units leaving (Out), arriving (In) and standing there all day without
+moving (Stabled), and how many of its sidings and platforms are over their capacity (Full); then the units of
+each type on the chart each night against the diagrams the XML has for that type.
 
 Everything on it is an Excel formula over the location sheets, so it follows any change made to the chart in
 Excel. Each location sheet gets two sets of hidden columns beside its day columns: the unit text tidied
@@ -20,7 +21,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from openpyxl.utils import get_column_letter
 
 SHEET_NAME = "Summary"
-DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+PARTS = ["Out", "In", "Stabled", "Full"]
 # each weekday (0 = Monday): its START and FINISH day columns (0-based in DAY_COLUMNS), and the night before it
 START_COL = {0: 5, 1: 7, 2: 9, 3: 11, 4: 13, 5: 15, 6: 3}
 FINISH_COL = {0: 6, 1: 8, 2: 10, 3: 12, 4: 14, 5: 2, 6: 4}
@@ -39,6 +41,7 @@ class Berth:
     first: int                  # its rows on the location sheet
     last: int
     capacity: Optional[int]     # cars, where its capacity is a number
+    section: int = 0            # which siding location of the sheet it belongs to
 
 
 @dataclass
@@ -48,6 +51,25 @@ class LocationSheet:
     first: int                  # the first and last rows of its berths
     last: int
     berths: List[Berth] = field(default_factory=list)
+    sections: List[str] = field(default_factory=list)   # the names of its siding locations (one or more)
+
+
+def siding_locations(sheet: LocationSheet) -> List[LocationSheet]:
+    """A front-page row for each siding location of a sheet: Streatham Hill's tab holds 'Streatham Shed' and
+    'Streatham Dn Sdgs'. A name that does not say where it is ('Platforms') gets the sheet's name in front."""
+    out = []
+    groups = sorted({b.section for b in sheet.berths})
+    for sec in groups:
+        berths = [b for b in sheet.berths if b.section == sec]
+        own = sheet.sections[sec] if sec < len(sheet.sections) else ""
+        if len(groups) == 1 or not own:
+            name = sheet.name
+        elif sheet.name.split()[0].lower() in own.lower():
+            name = own
+        else:
+            name = f"{sheet.name} – {own}"
+        out.append(LocationSheet(sheet.title, name, berths[0].first, berths[-1].last, berths, [own]))
+    return out
 
 
 def unit_key(cars: int, cls: str) -> str:
@@ -154,67 +176,89 @@ def mark_full_berths(ws, sheet: LocationSheet):
 
 
 def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, str], int], title: str):
-    """The front page (see the module notes)."""
+    """The front page (see the module notes): a key, then a row for every siding location, then the diagrams."""
     from openpyxl.formatting.rule import CellIsRule, FormulaRule
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.worksheet.hyperlink import Hyperlink
     from rstools.fsutil import clean_cell
     bold, centre = Font(name="Calibri", size=10, bold=True), Alignment(horizontal="center", vertical="center")
     plain = Font(name="Calibri", size=10)
+    wrap = Alignment(wrap_text=True, vertical="center")
     head_fill = PatternFill("solid", fgColor="DDEBF7")
     thin = Side(style="thin", color="BFBFBF")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     over = (PatternFill("solid", fgColor=OVER_FILL), Font(color=OVER_TEXT, bold=True))
     odd = (PatternFill("solid", fgColor=ODD_FILL), Font(color=ODD_TEXT, bold=True))
     hide_zero = '0;-0;;@'
+    width = 2 + 4 * 7                                  # the visible columns: location, capacity, 4 for each day
 
-    ws["A1"] = clean_cell(f"Summary - {title}" if title else "Summary")
+    ws["A1"] = clean_cell(f"Berthing summary - {title}" if title else "Berthing summary")
     ws["A1"].font = Font(name="Calibri", size=14, bold=True)
-    notes = ["Counts for each location and day, worked out from the location sheets: they change as the chart "
-             "is changed in Excel.",
-             "Out: units leaving in the morning. In: units arriving at night. Night: every unit there overnight, "
-             "including those standing all day. Full: sidings and platforms over their capacity that night.",
-             "Red: over capacity (Night: the location's sidings and platforms together; Full: one or more of them, "
-             "also shown on its sheet). Amber Out: the number of units there in the morning is not the number there "
-             "the night before (a unit appears or vanishes, e.g. one with no next working in the XML)."]
-    for i, text in enumerate(notes, start=2):
-        ws.cell(i, 1, text).font = plain
-    top = len(notes) + 3
-    ws.cell(top, 1, "Location").font = bold
+    ws["A2"] = ("Each siding location day by day, counted from the location sheets. The counts change as the "
+                "chart is changed in Excel. Click a location to go to it.")
+    ws["A2"].font = plain
+    key = [("Out", "Units leaving in the morning.", None),
+           ("In", "Units arriving at night.", None),
+           ("Stabled", "Units there all day without moving. In + Stabled = every unit there that night.", None),
+           ("Full", "How many of its sidings and platforms are over their capacity that night.", None),
+           ("Capacity", "Cars the siding location holds, where the chart gives its sidings a number.", None),
+           ("Red", "In: with the units stabled there, more cars that night than the siding location holds. "
+                   "Full: one or more sidings or platforms over capacity (each is red on its own sheet too).", over),
+           ("Amber", "Out: a different number of units there in the morning from the night before - a unit "
+                     "appears or vanishes (e.g. one with no next working in the XML).", odd)]
+    r = 3
+    for term, text, look in key:
+        r += 1
+        t = ws.cell(r, 1, term)
+        t.font, t.alignment, t.border = bold, centre, box
+        if look is not None:
+            t.fill, t.font = look[0], look[1]
+        ws.cell(r, 2, text).font = plain
+        ws.cell(r, 2).alignment = wrap
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=width)
+        ws.row_dimensions[r].height = 15 * (1 + len(text) // 150)     # a merged cell does not grow by itself
+    top = r + 2
+    ws.cell(top, 1, "Siding location").font = bold
     ws.cell(top, 2, "Capacity (cars)").font = bold
-    parts = ["Out", "In", "Night", "Full"]
-    hidden0 = 3 + 4 * 7 + 1                       # hidden working columns: cars at night, units in the morning,
-    for d, day in enumerate(DAYS):                # units the night before
+    hidden0 = width + 2                                # hidden working columns, 3 for each day: cars that night,
+    for d, day in enumerate(DAY_NAMES):                # units there in the morning, units the night before
         c = 3 + 4 * d
         ws.cell(top, c, day).font = bold
         ws.merge_cells(start_row=top, start_column=c, end_row=top, end_column=c + 3)
-        for k, part in enumerate(parts):
+        for k, part in enumerate(PARTS):
             ws.cell(top + 1, c + k, part).font = bold
-    for c in range(1, 3 + 4 * 7):
-        for r in (top, top + 1):
-            cell = ws.cell(r, c)
-            cell.fill, cell.alignment, cell.border = head_fill, centre, box
+    for c in range(1, width + 1):
+        for rr in (top, top + 1):
+            cell = ws.cell(rr, c)
+            cell.fill, cell.alignment, cell.border = head_fill, Alignment(horizontal="center", vertical="center",
+                                                                          wrap_text=True), box
     ws.merge_cells(start_row=top, start_column=1, end_row=top + 1, end_column=1)
     ws.merge_cells(start_row=top, start_column=2, end_row=top + 1, end_column=2)
+    ws.row_dimensions[top + 1].height = 15
     r = top + 1
-    for sh in sheets:
+    rows = [loc for sh in sheets for loc in siding_locations(sh)]
+    tab_line = Side(style="medium", color="808080")
+    previous = ""
+    for loc in rows:
         r += 1
-        name = clean_cell(sh.name)
+        new_tab, previous = loc.title != previous and r > top + 2, loc.title
+        name = clean_cell(loc.name)
         a = ws.cell(r, 1, name)
         a.font = Font(name="Calibri", size=10, bold=True, color="0563C1", underline="single")
-        a.hyperlink = Hyperlink(ref=a.coordinate, location=f"{_ref(sh.title)}A1", display=name)
-        held = [b for b in sh.berths if b.capacity]           # the berths with a number for their capacity
+        a.hyperlink = Hyperlink(ref=a.coordinate, location=f"{_ref(loc.title)}A{max(1, loc.first - 1)}",
+                                display=name)
+        held = [b for b in loc.berths if b.capacity]          # the berths with a number for their capacity
 
-        def cap(b: Berth, sheet: str = _ref(sh.title)) -> str:
+        def cap(b: Berth, sheet: str = _ref(loc.title)) -> str:
             return _cap(f"{sheet}B{b.first}")
         _put(ws, r, 2, f"=SUM({','.join(cap(b) for b in held)})" if held else None).font = plain
         for d in range(7):
             c = 3 + 4 * d
-            out_rng, in_rng = _range(sh, START_COL[d]), _range(sh, FINISH_COL[d])
+            out_rng, in_rng = _range(loc, START_COL[d]), _range(loc, FINISH_COL[d])
             _put(ws, r, c, f'=COUNTIF({out_rng},"T*")')
             _put(ws, r, c + 1, f'=COUNTIF({in_rng},"T*")')
-            _put(ws, r, c + 2, f'=COUNTIF({in_rng},"?*")')
-            night = {id(b): _cars(_range(sh, FINISH_COL[d], b.first, b.last)) for b in held}
+            _put(ws, r, c + 2, f'=COUNTIF({in_rng},"B*")')          # standing all day: 'Berth' in its FINISH
+            night = {id(b): _cars(_range(loc, FINISH_COL[d], b.first, b.last)) for b in held}
             full = [f"({cap(b)}>0)*({night[id(b)]}>{cap(b)})" for b in held]
             _put(ws, r, c + 3, "=" + "+".join(full) if full else None)
             h = hidden0 + 3 * d
@@ -222,21 +266,26 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
             capped = [f"({cap(b)}>0)*{night[id(b)]}" for b in held]
             _put(ws, r, h, "=" + "+".join(capped) if capped else 0)
             _put(ws, r, h + 1, f'=COUNTIF({out_rng},"?*")')                         # there in the morning
-            _put(ws, r, h + 2, f'=COUNTIF({_range(sh, NIGHT_BEFORE[d])},"?*")')    # there the night before
+            _put(ws, r, h + 2, f'=COUNTIF({_range(loc, NIGHT_BEFORE[d])},"?*")')   # there the night before
             for k in range(4):
                 cell = ws.cell(r, c + k)
                 cell.font, cell.alignment, cell.border, cell.number_format = plain, centre, box, hide_zero
         ws.cell(r, 1).border = ws.cell(r, 2).border = box
         ws.cell(r, 2).alignment = centre
+        if new_tab:                                    # a line between the sheets' siding locations
+            for c in range(1, width + 1):
+                old = ws.cell(r, c).border
+                ws.cell(r, c).border = Border(left=old.left, right=old.right, bottom=old.bottom, top=tab_line)
     last = r
-    if sheets:
+    if rows:
         r += 1
-        ws.cell(r, 1, "All locations").font = bold
-        for c in range(2, 3 + 4 * 7):
+        ws.cell(r, 1, "All siding locations").font = bold
+        for c in range(2, width + 1):
             col = get_column_letter(c)
             cell = _put(ws, r, c, f"=SUM({col}{top + 2}:{col}{last})")
             cell.font, cell.alignment, cell.border, cell.number_format = bold, centre, box, hide_zero
-        ws.cell(r, 1).border = box
+            cell.fill = head_fill
+        ws.cell(r, 1).border, ws.cell(r, 1).fill = box, head_fill
         first_row = top + 2
         L = get_column_letter
 
@@ -245,7 +294,7 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
         for d in range(7):
             c = 3 + 4 * d
             h = hidden0 + 3 * d
-            ws.conditional_formatting.add(span(c + 2), FormulaRule(
+            ws.conditional_formatting.add(span(c + 1), FormulaRule(
                 formula=[f"AND(${L(2)}{first_row}>0,${L(h)}{first_row}>${L(2)}{first_row})"],
                 fill=over[0], font=over[1]))
             ws.conditional_formatting.add(span(c), FormulaRule(
@@ -254,37 +303,40 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
                                                                   fill=over[0], font=over[1]))
     ws.column_dimensions.group(get_column_letter(hidden0), get_column_letter(hidden0 + 3 * 7 - 1), hidden=True)
     r = _diagram_table(ws, r + 3, sheets, diagrams, bold, plain, centre, box, head_fill, over)
-    ws.column_dimensions["A"].width = 34
+    ws.column_dimensions["A"].width = 36
     ws.column_dimensions["B"].width = 10
-    for c in range(3, 3 + 4 * 7):
-        ws.column_dimensions[get_column_letter(c)].width = 6.5
+    for c in range(3, width + 1):
+        ws.column_dimensions[get_column_letter(c)].width = 7.5
     ws.freeze_panes = ws.cell(top + 2, 3)
     ws.sheet_view.showGridLines = False
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-    ws.print_area = f"A1:{get_column_letter(2 + 4 * 7)}{max(r, last)}"
+    ws.print_title_rows = f"{top}:{top + 1}"
+    ws.print_area = f"A1:{get_column_letter(width)}{max(r, last)}"
 
 
 def _diagram_table(ws, r, sheets, diagrams, bold, plain, centre, box, head_fill, over) -> int:
     """Below the locations: each unit type's units on the chart each night against its diagrams in the XML."""
     from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.styles import Alignment
     from rstools.fsutil import clean_cell
     if not diagrams:
         return r
-    ws.cell(r, 1, "Units on the chart each night against the diagrams in the XML").font = bold
-    ws.cell(r + 1, 1, "Diagrams: the most of that unit type on any day of the week. Red: more units on the chart "
-                      "that night than there are diagrams. Fewer is normal, as units at depots are not on the "
-                      "chart.").font = plain
+    ws.cell(r, 1, "Units of each type on the chart each night, against the diagrams in the XML").font = bold
+    ws.cell(r + 1, 1, "Diagrams: the most of that unit type on any one day of the week. Red: more units of the "
+                      "type on the chart that night than there are diagrams. Fewer is normal: units at depots "
+                      "are not on the chart.").font = plain
     r += 3
     ws.cell(r, 1, "Unit type").font = bold
     ws.cell(r, 2, "Diagrams").font = bold
-    for d, day in enumerate(DAYS):
+    for d, day in enumerate(DAY_NAMES):
         ws.cell(r, 3 + d, day).font = bold
     for c in range(1, 3 + 7):
         cell = ws.cell(r, c)
-        cell.fill, cell.alignment, cell.border = head_fill, centre, box
+        cell.fill, cell.border = head_fill, box
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     first = r + 1
     for (cars, cls), n in sorted(diagrams.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         r += 1

@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.137** - Berthing front page: Stabled, and a row for every siding location
+* **Stabled instead of Night**: the front page's third count is now *Stabled*, the units that stay at the location all day without moving. Night counted every unit there overnight, which In and Stabled together already give. This changes the text and figures on the Summary sheet; nothing else in the chart changes.
+* **Every siding location on its own row**: a sheet that holds more than one siding location now has a row for each, so Streatham Shed and Streatham Dn Sdgs, Bognor's platforms and sidings, or Horsham's five groups are counted and checked apart. Each name links to that siding location on its sheet, and a grey line marks where one sheet's rows end. The totals row is *All siding locations*.
+* **Clearer page**: full day names, a key that says what each count and colour means, and In (not Night) turns red when a siding location holds more cars than its sidings and platforms. The user guide, the tick box's help tip and `--summary` use the same words.
+
 **3.42.136** - Berthing front page: tidied, and checked further
 * **Tidier code** behind the front page, and the unit types and location names on it are cleaned as all other text from the inputs is. The front page itself is unchanged.
 * **More checks**: new tests cover the tick box (shown for the four tasks that save a chart, kept with the saved settings, and used when the chart is made), a location sheet whose name has an apostrophe, the *All locations* totals and the units of each type against the diagrams.
@@ -251,11 +256,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Answers at once after opening**: the tools not shown when the app opens are now built a part at a time, each part under about 65 ms, with clicks and keys handled between the parts. Before, each tool was built in one go (0.2 to 0.3 s each), and a click in the first half-second after the window appeared waited for it. A tool chosen while it is still being built is finished straight away.
 * **Less loaded at start-up**: the web code (only *Check for updates* needs it) and Python's error-report code now load only when needed, and drag and drop is loaded without asking Windows what kind of PC it is (two queries, about 40 ms). The window shows about 0.06 s sooner, and Stats Pack's code loads in half the time.
 * **Looks and works the same**: every tool built after start-up is checked against one built at start-up, including one chosen part-way through.
-
-**3.42.127** - Steadier tests, and two layouts checked at every text size
-* **Theme tests**: four window tests changed the theme without telling the app, so when the window got focus on a busy build PC the app went back to the Windows theme part-way through (this made the 3.42.126 build fail once). They now change it as the Theme menu does. The app itself was not affected.
-* **Drag and drop test**: the test of the app's second try at loading drag and drop no longer fails when the real load is slow on a busy PC.
-* **Layout checks**: a new test checks, at each text size, that the track map's *Follow a train* and *Show* rows start where the Attune XML box does, and that the station book's *Save to folder* and *Output name* boxes start where the book's own boxes do. Both were already right.
 
 ## Command line (optional)
 
