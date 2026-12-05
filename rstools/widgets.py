@@ -1513,15 +1513,17 @@ class Pills(tk.Canvas):
         """Put the pills in lines: a new line where an item asks for one, or (wrap) where the next does not fit."""
         from rstools.theme import px
         gap, vgap = px(self, 4), px(self, 4)
-        m = self._margin = px(self, 3)               # room round the pills for the keyboard's focus ring (UX-1)
+        # room above, below and to the right of the pills for the keyboard's focus ring (UX-1); none on the left,
+        # so the first pill still lines up with the labels and boxes above it (the ring is drawn just inside there)
+        m = self._margin = px(self, 3)
         room = self.winfo_width() - m if self.wrap and self.winfo_ismapped() and self.winfo_width() > 1 else 10 ** 6
-        x = y = m
-        start = m                                    # where the line being filled starts
+        x, y = 0, m
+        start = 0                                    # where the line being filled starts
         under = None                                 # the first pill's left edge (after any labels)
         right = 0
         for i, (it, w) in enumerate(zip(self.items, self._widths)):
             if i and it.line:
-                start = m + px(self, it.indent) if it.indent is not None else (under or m)
+                start = px(self, it.indent) if it.indent is not None else (under or 0)
                 x, y = start, y + self._h + vgap
             elif i:
                 x += gap + px(self, it.gap)
@@ -1534,7 +1536,7 @@ class Pills(tk.Canvas):
             x += w
         height = (y + self._h + m) if self.items else 1
         width = (max([w + (px(self, it.indent) if it.indent else 0) for it, w in zip(self.items, self._widths)]
-                     or [1]) + 2 * m if self.wrap else right + m)
+                     or [1]) + m if self.wrap else right + m)
         if int(self.cget("height")) != height or int(self.cget("width")) != width:
             self.configure(width=width, height=height)
         self._width_laid = self.winfo_width()
@@ -1629,7 +1631,7 @@ class Pills(tk.Canvas):
             # a ring just outside the pill (UX-1: drawn on the pill's own edge it could not be seen in high contrast)
             x0, y0, x1, y1 = self.items[self.cursor].box
             o = max(2, getattr(self, "_margin", 3) - 1)
-            x0, y0, x1, y1 = x0 - o, y0 - o, x1 + o - 1, y1 + o - 1
+            x0, y0, x1, y1 = max(1, x0 - o), y0 - o, x1 + o - 1, y1 + o - 1
             if p.get("name") == "contrast":
                 self.create_rectangle(x0, y0, x1, y1, outline=p["fg"], width=2)
             else:

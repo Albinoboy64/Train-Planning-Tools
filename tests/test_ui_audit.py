@@ -974,7 +974,7 @@ def test_pills_and_change_table_tips_focus_ring_and_keys(app):
             rings = [i for i in pills.find_all() if pills.type(i) in ("rectangle", "polygon")]
             assert rings, mode
             rx0, ry0, rx1, ry1 = pills.bbox(rings[-1])
-            assert rx0 < box[0] and ry0 < box[1] and rx1 > box[2] and ry1 > box[3], mode
+            assert (rx0 < box[0] or box[0] == 0) and ry0 < box[1] and rx1 > box[2] and ry1 > box[3], mode
             # (bbox reaches a pixel past what is drawn)
             assert rx0 >= -1 and ry0 >= -1 and rx1 <= pills.winfo_width() + 1 and ry1 <= pills.winfo_height() + 1
             # greyed: ticked and unticked pills are drawn differently
