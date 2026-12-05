@@ -106,6 +106,7 @@ def test_the_window_lists_other_operators_and_shows_them_on_the_legend(home, mon
         app = NS(opts=NS(trackmap_xml="", trackmap_place="", trackmap_show={}, trackmap_others=[], save=lambda: None))
         monkeypatch.setattr(w, "_opts", lambda _app: app.opts)
         win = w.TrackMapWindow(root)
+        win.day_var.set(w.DAY_NAMES[0])     # a Monday: the window starts on today, and these trains run weekdays
         assert win.others_btn.cget("text") == "Other operators' files..."
         path = _cif(str(home / "sw.cif"))
         win._set_others([path])
