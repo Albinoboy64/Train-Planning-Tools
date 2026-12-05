@@ -79,6 +79,7 @@ def test_the_live_tab_keeps_its_names():
     for name in ("LiveTab", "FILES", "FILTERS", "LIST_BATCH", "MAX_LIST", "TITLE", "READY", "messagebox",
                  "filedialog"):
         assert hasattr(gui_tab, name), name
-    for method in ("run", "_poll", "_visible", "_fill_list", "step", "toggle_confirmed", "_build", "retheme",
-                   "_list_menu", "_compare_on_map", "_watch_files", "_stamps_read", "save_progress", "export"):
+    for method in ("run", "_poll", "_visible", "_fill_list", "step", "toggle_confirmed", "init_steps",
+                   "_build_steps", "retheme", "_list_menu", "_compare_on_map", "_watch_files", "_stamps_read",
+                   "save_progress", "export"):
         assert callable(getattr(gui_tab.LiveTab, method)), method

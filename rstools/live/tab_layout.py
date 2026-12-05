@@ -38,7 +38,7 @@ class _Twin:
 
 class LayoutMixin(LiveBase):
     # ------------------------------------------------------------------ UI
-    def _build(self):
+    def _build_steps(self):
         from .adapters import MODE_GROUPS
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
@@ -86,6 +86,7 @@ class LayoutMixin(LiveBase):
         ctl = self.ctl_frame = theme.Frame(top)
         ctl.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(6, 4))
         ctl.columnconfigure(2, weight=1)
+        yield                                          # (a pause: built in steps after start-up)
         # the same run row as the other tabs: Run | (option) | progress, stretching | Stop; the status below
         self.run_btn = ttk.Button(ctl, text="Compare", style="Run.TButton", command=self.run)
         self.run_btn.grid(row=0, column=0)
@@ -134,6 +135,7 @@ class LayoutMixin(LiveBase):
         self.window = None                  # popout.LiveWindow, set by the app: the output in its own window
         self.progress = Progress(self.prog)
 
+        yield                                          # (a pause: built in steps after start-up)
         # the output (train list and details) is a frame of its own: it is what pops out into a window
         self.out_holder = tk.Frame(self)
         self.out_holder.grid(row=3, column=0, sticky="nsew")
@@ -202,6 +204,7 @@ class LayoutMixin(LiveBase):
                               "options stay here: F5 updates the window.")
         Tooltip(self.layout_box, "Side by side: the train list beside the details (wide screens). Stacked: the list "
                                  "above the details (tall or narrow windows).")
+        yield                                          # (a pause: built in steps after start-up)
         # the two panes are children of the output frame (not of the paned window), so the paned window can be
         # rebuilt the other way round without losing them
         # plain frames: the gap each side of the sash is an empty column (the list's last, the details' first)
@@ -229,6 +232,7 @@ class LayoutMixin(LiveBase):
         self.find_entry = ent
         self._search_after = None
         self.search.trace_add("write", lambda *_a: self._search_soon())
+        yield                                          # (a pause: built in steps after start-up)
         # the first (tree) column holds only a block in the item's change colour: plain rows read better than a
         # list that is one block of colour when every item differs (UI audit C4)
         self.listv = ttk.Treeview(left, columns=("ok", "group", "train", "status"), show=("tree", "headings"),
@@ -253,6 +257,7 @@ class LayoutMixin(LiveBase):
         sb.grid(row=1, column=1, sticky="ns")
         self.listv.configure(yscrollcommand=sb.set)
         self.listv.bind("<<TreeviewSelect>>", lambda _e: (self._show_selected(), self._confirm_label()))
+        yield                                          # (a pause: built in steps after start-up)
         nav = theme.Frame(left)
         nav.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         self.export_btn = ttk.Button(nav, text="Export...", command=self.export, state="disabled")
@@ -276,6 +281,7 @@ class LayoutMixin(LiveBase):
         right.rowconfigure(1, weight=1)
         self.head = ttk.Label(right, text="", style="HeadHint.TLabel", wraplength=640, justify="left")
         self.head.grid(row=0, column=1, columnspan=2, sticky="w", pady=(0, 4))
+        yield                                          # (a pause: built in steps after start-up)
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
         right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))
                                              if self.head.cget("text") not in ("", EMPTY_HINT) else None), add="+")

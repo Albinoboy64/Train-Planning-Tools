@@ -34,6 +34,12 @@ class LiveTab(ReviewMixin):
     layout, the route and track map, and the list and details are its mixins)."""
 
     def __init__(self, master, app):
+        for _step in self.init_steps(master, app):
+            pass
+
+    def init_steps(self, master, app):
+        """Build the tab, pausing (yield) between its parts: just after start-up the app builds it a part at a time
+        between other events, so the window answers at once (gui.App._make_rest)."""
         super().__init__(master, padding=(12, 8, 12, 10))
         self.app = app
         from rstools.cancel import StopQueue
@@ -58,7 +64,8 @@ class LiveTab(ReviewMixin):
         self._saver = Saver()                    # every save written in order, one at a time
         self._mode_now = ""
         self._again = False                      # an option changed during a refresh: refresh once more after it
-        self._build()
+        yield from self._build_steps()
+        yield
         self._mode_changed()
         self.bind("<Map>", lambda _e: self._borrow_files(), add="+")    # the tab shown: the files just used (C7)
         app.pump.add(self.q, self._poll, lambda: self.running)

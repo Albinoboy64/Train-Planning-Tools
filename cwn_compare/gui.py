@@ -170,6 +170,7 @@ class App(StockToolsMixin):
         self.notebook.add(live_page, text="Live View")
         self._pages = {"stats": stats_page, "timing": tt_page, "live": live_page}
         self._made = {}
+        self._building: Any = None                   # (name, steps) of the tab being built a part at a time
         self.notebook.bind("<<NotebookTabChanged>>", lambda _e: widgets.close_popups(), add="+")
         self.notebook.bind("<<NotebookTabChanged>>", lambda _e: self._make_shown_tab(), add="+")
         self.notebook.bind("<<NotebookTabChanged>>", lambda _e: self._rail_follow(), add="+")
@@ -229,24 +230,40 @@ class App(StockToolsMixin):
                                   height=theme.px(self, 18))
             self._rail_pill.lift()
 
+    _TAB_CLASSES = {"stats": ("rstools.statspack.gui_tab", "StatsPackTab"),
+                    "timing": ("rstools.timetable.gui_tab", "TimetableTab"),
+                    "live": ("rstools.live.gui_tab", "LiveTab")}
+
     def _make_tab(self, name: str):
-        """Build a tab's content (Stats Pack, Timing Tools or Live View) the first time it is needed. One built after
-        start-up is set up as start-up sets up the others: column widths and wrapping for the text size, drag and
-        drop, the compact layout, the theme's colours and the help shown over its controls."""
+        """Build a tab's content (Stats Pack, Timing Tools or Live View) the first time it is needed, all at once (or
+        the rest of it, if it was being built in steps just after start-up)."""
         made = self.__dict__.setdefault("_made", {})
-        if name in made:
-            return made[name]
+        if name not in made:
+            building = self.__dict__.get("_building")
+            steps = building[1] if building and building[0] == name else self._tab_steps(name)
+            for _step in steps:
+                pass
+            if self.__dict__.get("_ready"):
+                self.after_idle(self._grow_for_tabs)
+        return made[name]
+
+    def _tab_steps(self, name: str):
+        """Build a tab's content, pausing (yield) between its parts: loading its code, its controls (Live View's in
+        parts of their own, LiveTab.init_steps), setting it up and laying it out. One built after start-up is set up
+        as start-up sets up the others: column widths and wrapping for the text size, drag and drop, the compact
+        layout, the theme's colours and the help shown over its controls."""
+        import importlib
+        made = self.__dict__.setdefault("_made", {})
         page = self._pages[name]
-        tab: Any
-        if name == "stats":
-            from rstools.statspack.gui_tab import StatsPackTab
-            tab = StatsPackTab(page.body, self)
-        elif name == "timing":
-            from rstools.timetable.gui_tab import TimetableTab
-            tab = TimetableTab(page.body, self)
+        module, class_name = self._TAB_CLASSES[name]
+        cls = getattr(importlib.import_module(module), class_name)
+        yield
+        tab: Any = cls.__new__(cls)
+        if hasattr(tab, "init_steps"):
+            yield from tab.init_steps(page.body, self)
         else:
-            from rstools.live.gui_tab import LiveTab
-            tab = LiveTab(page.body, self)
+            tab.__init__(page.body, self)
+        yield                                       # (marked made only once it is set up: _make_tab)
         tab.pack(fill="both", expand=True)
         made[name] = tab
         if name == "live":
@@ -264,8 +281,8 @@ class App(StockToolsMixin):
                 tab.retheme(self.palette)
             from rstools.help_text import attach
             attach(page)                              # its help when the mouse rests on a control
-            self.after_idle(self._grow_for_tabs)
-        return tab
+        # (then the window grows if the tab needs more room: once a tab is chosen, or once the last is built in
+        # steps, _make_tab / _make_rest; each check lays the whole window out, about 70 ms)
 
     def _compact_live(self, live):
         if live is not None:
@@ -282,13 +299,29 @@ class App(StockToolsMixin):
             self._make_tab(self._TAB_ORDER[i - 1])
 
     def _make_rest(self):
-        """Just after the window shows: build the tabs not built yet, one at a time (the window stays usable)."""
-        for name in self._TAB_ORDER:
-            if name not in self._made:
-                self._make_tab(name)
-                self._rest_id = self.after(1, self._make_rest)
+        """Just after the window shows: build the tabs not built yet, a part at a time (about 50 ms or less each),
+        with the window's own events (a click, a key, a redraw) handled between the parts, so it answers at once.
+        A tab chosen while it is being built is finished there and then (_make_tab)."""
+        made = self.__dict__.setdefault("_made", {})
+        building = self.__dict__.get("_building")
+        if building is None or building[0] in made:
+            name = next((n for n in self._TAB_ORDER if n not in made), None)
+            if name is None:
+                self._building = None
+                self._rest_id = ""
+                self._grow_for_tabs()
                 return
-        self._rest_id = ""
+            building = self._building = (name, self._tab_steps(name))
+        try:
+            next(building[1])
+        except StopIteration:
+            self._building = None
+        # the next part once Tk has laid out this one (its layout waits for idle time, which a stream of timers
+        # would hold back: the three tabs' layouts then came in one 0.6 s lump at the end)
+        self._rest_id = self.after_idle(self._make_rest_soon)
+
+    def _make_rest_soon(self):
+        self._rest_id = self.after(1, self._make_rest)
 
     def _grow_for_tabs(self):
         """A tab built after start-up that needs more room than the window has (a larger text size since last

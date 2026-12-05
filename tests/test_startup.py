@@ -217,3 +217,39 @@ def test_tkdnd_loads_from_tkinterdnd2s_own_folder_without_asking_windows_what_ma
     finally:
         ours.destroy()
         theirs.destroy()
+
+
+def test_tabs_built_in_steps_can_be_chosen_part_way_and_come_out_the_same(tmp_path, monkeypatch):
+    """Just after start-up the tabs not shown are built a part at a time, with the window's events handled between
+    the parts. A tab chosen while it is part-built is finished there and then, and every tab comes out as one built
+    at start-up does."""
+    first = _app(tmp_path, monkeypatch, False)
+    try:
+        first.update()
+        before = _look(first)
+    finally:
+        _close_shown(first)
+    app = _app(tmp_path, monkeypatch, False)
+    try:
+        assert app._made == {}
+        app.after_cancel(app._rest_id)                    # the parts are run here, one at a time
+        parts = 0
+        while not (app._building and app._building[0] == "live" and parts > 6):
+            app._make_rest()
+            app.after_cancel(app._rest_id)
+            parts += 1
+        assert set(app._made) == {"stats", "timing"} and parts >= 6       # more than one part a tab
+        app._make_rest()                                  # Live View part-built...
+        app.after_cancel(app._rest_id)
+        assert "live" not in app._made and app.live_page.body.winfo_children()
+        app.notebook.select(3)                            # ...and chosen: finished at once
+        app.update_idletasks()
+        app._make_shown_tab()
+        assert "live" in app._made
+        app._make_rest()                                  # nothing left: the window is fitted once
+        assert app._rest_id == "" and app._building is None
+        app.update()
+        after = _look(app)
+        assert after == before, _differences(before, after)
+    finally:
+        app._on_close(ask=False)

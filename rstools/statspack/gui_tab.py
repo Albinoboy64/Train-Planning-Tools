@@ -99,6 +99,11 @@ from rstools.fsutil import split_paths as _split  # noqa: E402  (several TRENT p
 
 class StatsPackTab(ttk.Frame):
     def __init__(self, master, app):
+        for _step in self.init_steps(master, app):
+            pass
+
+    def init_steps(self, master, app):
+        """Build the tab, pausing (yield) between its parts, as LiveTab.init_steps does (gui.App._make_rest)."""
         super().__init__(master, padding=(12, 8, 12, 10))
         self.app = app
         from rstools.cancel import StopQueue
@@ -115,13 +120,13 @@ class StatsPackTab(ttk.Frame):
         self._last_dir = ""
         self._saved_fleets = {}
         self._prints = []               # TRENT print(s) read for the chosen files (for the name preview)
-        self._build()
+        yield from self._build_steps()
         self._load_settings()
         self._mode_changed()
         app.pump.add(self.q, self._poll, lambda: self.running)
 
     # ------------------------------------------------------------------ UI
-    def _build(self):
+    def _build_steps(self):
         # the two columns share the width evenly, whatever they hold: the fleet tick boxes are laid out to the
         # card's width (C17), so the card's own width must not depend on them, or each would widen the other
         self.columnconfigure(0, weight=1, minsize=520, uniform="half")
@@ -183,6 +188,7 @@ class StatsPackTab(ttk.Frame):
         self._build_seats(opt, 1)
         self._build_mileage(opt, 2)
 
+        yield                                          # (a pause: built in steps after start-up)
         # 1. input
         ff = self.in_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
         opt.lift(ff)                    # the Tab key goes through Input before Options, as they are shown
@@ -258,6 +264,7 @@ class StatsPackTab(ttk.Frame):
                                                        justify="left"))
         self.fmt_hint.grid(row=9, column=0, columnspan=3, sticky="w")
 
+        yield                                          # (a pause: built in steps after start-up)
         # 4. selection
         sel = self.sel_frame = ttk.LabelFrame(right, text="4. Days, operators and fleets", padding=8)
         sel.grid(row=0, column=0, sticky="nsew")
