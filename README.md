@@ -201,6 +201,13 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.135** - Berthing front page: audit fixes
+* **Unit counts and the front page together**: with *Show unit counts for each siding location* also ticked, the count rows under each siding location were read as units on sheets with more than one location (Brighton's platforms and Wall Siding, for example), so the front page's figures there were too high. Only the sidings' and platforms' own rows are read now.
+* **Saturday** is read from the pair of columns at the end of the week, where every Saturday departure is shown. A unit that arrived before Friday night and left on Saturday made the week-opening pair look a unit short.
+* **Capacity**: Night was red where some of a location's sidings have a note instead of a number for their capacity (Tilgate's *NO ATTACH*, for example), as their units were counted against the others' capacity. Only the sidings with a capacity are added up now, and a capacity changed to a note in Excel no longer shows an error.
+* **Reading units**: a unit written *L 5 377* (with a space after the L) is counted, a note such as *3 car max* in a day column is not, and the first row of a siding no longer takes *Berth* from the siding above it.
+* **Checked on the real charts**: the front pages of the December 2026, May 2026 and STP charts and of your May 27 charts now agree, location by location and day by day, with a count made separately from the sheets' cells. Every other output is unchanged.
+
 **3.42.134** - Berthing chart: a front page with each location's counts
 * **New option, *Add a front page with each location's counts*** (or `--summary`), for every berthing chart the app saves (new, blank, a round of changes, a comparison). A *Summary* sheet after the cover lists every location with its capacity in cars and, for each day of the week, the units leaving in the morning (Out), arriving at night (In) and there overnight (Night), and how many of its sidings and platforms are over their capacity that night (Full).
 * **Highlights**: Night is red when the location's cars are more than its sidings and platforms hold together; Full is red when one of them is over, and that siding's cells are red on its own sheet too; Out is amber when the units there in the morning are not the units that were there the night before.
@@ -250,15 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Plain frames**: Live View's toolbar, its list and details panes and the pop-out window's status strip, the frame behind each tool's page and the highlight colour picker are now plain Tk frames, each filled in one call, instead of themed frames. Changing to Live View takes about 6 ms instead of 8 ms before Windows draws it. The other tools draw as fast as before.
 * **Wide section cards**: in a full-screen window on a 2560-pixel-wide screen, the *Run* card is about 1,270 pixels wide, wider than its picture's 1,024-pixel middle, so it was drawn in two pieces. The middle is now 2,048 pixels wide.
 * **Looks the same**: screenshots of every tab and window in light, dark and high contrast at 100% and 150% scaling match 3.42.125 pixel for pixel.
-
-**3.42.125** - Consistent wording and tidier layout
-* **One name for each task**: each task has the same name on its own tab and in Live View, in the shorter form: *Check the GTR timetable against Network Rail*, *Check a timetable against train prints*, *Compare two sets of train prints or VPT exports*, *Compare two Attune train lists*, *Compare two sets of Section 4 documents*, *Compare two sets of Timetable Planning Rules*, *Compare two plans (XML + TRENT print each)* and *Add a round of changes to a berthing chart*. The file types each task takes are in its help tip. The user guide and this README use the same names.
-* **Live View**: the run button says *Check* for a check (it said *Compare* for every task), and the ready line and hints match the other tabs (*Ready - press F5 to run*). The Task, file and Days rows now start in one column.
-* **Boxes named the same everywhere**: Stock Tools' berthing boxes read *Original / Updated Attune XML(s)* and *Original / Updated berthing chart*, as in Live View. Every output name hint shows its parts in square brackets (*[CWN name] (other operators added)*).
-* **Plainer messages**: one wording for "wait until the run has finished" (there were five), *settings folder* everywhere (not *data folder*), and no "please". A file over a size limit names the limit as Settings > File limits shows it (*'PDF pages'*), not its internal name.
-* **Lined up**: on Stock Tools the output type, highlight colour and days now start where the boxes above them do. So do the station working book's *Sheets*, *Save to folder* and *Output name*. On Stats Pack and Timing Tools, *Save as* lines up the same way. In the track map, *Follow a train* and *Show* line up with the boxes above.
-* **No more jumps**: Stock Tools' one-file tasks and Stats Pack's *Compare two Stats Packs* no longer start 8 pixels lower than the other tasks. *Open folder* keeps its gap when *Open report* is hidden.
-* **Matching controls**: the station working book's *Operators shown* is a normal button, not the only unthemed drop-down button. The berthing notes box uses the app's font, not a typewriter one. On Settings > File limits, *Save* comes last, as on the other pages. The guide's section *Station working book* is in sentence case.
 
 ## Command line (optional)
 

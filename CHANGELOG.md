@@ -2,6 +2,15 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.125** - Consistent wording and tidier layout
+* **One name for each task**: each task has the same name on its own tab and in Live View, in the shorter form: *Check the GTR timetable against Network Rail*, *Check a timetable against train prints*, *Compare two sets of train prints or VPT exports*, *Compare two Attune train lists*, *Compare two sets of Section 4 documents*, *Compare two sets of Timetable Planning Rules*, *Compare two plans (XML + TRENT print each)* and *Add a round of changes to a berthing chart*. The file types each task takes are in its help tip. The user guide and this README use the same names.
+* **Live View**: the run button says *Check* for a check (it said *Compare* for every task), and the ready line and hints match the other tabs (*Ready - press F5 to run*). The Task, file and Days rows now start in one column.
+* **Boxes named the same everywhere**: Stock Tools' berthing boxes read *Original / Updated Attune XML(s)* and *Original / Updated berthing chart*, as in Live View. Every output name hint shows its parts in square brackets (*[CWN name] (other operators added)*).
+* **Plainer messages**: one wording for "wait until the run has finished" (there were five), *settings folder* everywhere (not *data folder*), and no "please". A file over a size limit names the limit as Settings > File limits shows it (*'PDF pages'*), not its internal name.
+* **Lined up**: on Stock Tools the output type, highlight colour and days now start where the boxes above them do. So do the station working book's *Sheets*, *Save to folder* and *Output name*. On Stats Pack and Timing Tools, *Save as* lines up the same way. In the track map, *Follow a train* and *Show* line up with the boxes above.
+* **No more jumps**: Stock Tools' one-file tasks and Stats Pack's *Compare two Stats Packs* no longer start 8 pixels lower than the other tasks. *Open folder* keeps its gap when *Open report* is hidden.
+* **Matching controls**: the station working book's *Operators shown* is a normal button, not the only unthemed drop-down button. The berthing notes box uses the app's font, not a typewriter one. On Settings > File limits, *Save* comes last, as on the other pages. The guide's section *Station working book* is in sentence case.
+
 **3.42.124** - Tools list, tick boxes and progress bar drawn without empty steps
 * **Tools list**: each of the four tools down the left is now drawn from one picture made at its own height, in 3 pieces instead of 9, 3 of which drew nothing. The list is redrawn on every change of tool, so that is 24 fewer calls to Windows each time.
 * **Tick boxes, radio buttons, the progress bar and the track map's slider**: each piece was drawn twice, once for real and once with nothing in it, because its picture exactly filled its place. Each picture now has a spare row that Tk leaves out, so it is drawn once. That is one call fewer for each tick box and radio button and 6 fewer for the progress bar.

@@ -1029,7 +1029,7 @@ def test_front_page_counts_each_location_as_formulas(data):
     row = names.index("Brighton") + 1
     assert page.cell(row, 3).data_type == "f" and "COUNTIF('Brighton'!" in page.cell(row, 3).value
     p1, p7 = row_of(wb["Brighton"], "Plat 1"), row_of(wb["Brighton"], "Plat 7")
-    assert page.cell(row, 2).value == f"=SUM(--'Brighton'!B{p1},--'Brighton'!B{p7})"   # the berths' capacities
+    assert page.cell(row, 2).value == (f"=SUM(IFERROR(--'Brighton'!B{p1},0),IFERROR(--'Brighton'!B{p7},0))")
     bri = wb["Brighton"]
     p1 = row_of(bri, "Plat 1")
     assert bri.cell(p1, summary.CODE_COL).data_type == "f" and bri.column_dimensions["U"].hidden
@@ -1095,3 +1095,70 @@ def test_berthing_command_line_takes_summary(data, capsys):
     cli.berthing_cli(["--compare", str(data / "cli_front.xlsx"), str(data / "chart.xlsx"), "--summary",
                       "--out", str(data), "--name", "cli_cmp"])
     assert summary.SHEET_NAME in openpyxl.load_workbook(str(data / "cli_cmp.xlsx")).sheetnames
+
+
+def test_front_page_reads_only_berth_rows_and_never_errs(data):
+    """Audit (3.42.135): with unit counts also on, the count rows under each siding location fell inside the front
+    page's range and their numbers were read as units; a capacity edited to a note gave #VALUE!; a berth's first
+    row could take 'Berth' from the berth above; Saturday was read from the week-opening pair, which leaves out
+    the stays that began before Friday night; a unit type's key goes into a formula's quotes."""
+    from openpyxl.utils import get_column_letter
+    from rstools.berthing import summary
+    r = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), "front_counts", "Proof 2",
+                        summary=True, counts=True)
+    wb = openpyxl.load_workbook(r.chart)
+    bri = wb["Brighton"]
+    code = summary.CODE_COL
+    count_rows = [rr for rr in range(1, bri.max_row + 1) if bri.cell(rr, 1).value == "Cars"]
+    assert count_rows and all(bri.cell(rr, code).value is None for rr in count_rows)   # counts never read
+    p1, p7 = row_of(bri, "Plat 1"), row_of(bri, "Plat 7")
+    assert "RIGHT(TRIM" not in bri.cell(p1, code).value and "RIGHT(TRIM" in bri.cell(p1 + 1, code).value
+    assert "ISNUMBER(-MID(" in bri.cell(p1, code).value                                # a 3-digit class
+    page = wb[summary.SHEET_NAME]
+    row = next(rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value == "Brighton")
+    assert "IFERROR(--'Brighton'!B" in page.cell(row, 2).value
+    sat_out = page.cell(row, 3 + 4 * 5).value                                           # Saturday's Out
+    assert get_column_letter(code + 15) + str(p1) in sat_out                            # the end-of-week pair
+    assert summary.unit_key(4, '3"7') == "0437" and summary.unit_key(12, "700") == "12700"
+    assert p7 > p1
+
+
+def test_front_page_numbers_with_counts_notes_and_odd_cells(data, tmp_path):
+    """The front page's numbers through LibreOffice (where installed): the same with unit counts on as off, a
+    capacity edited to a note gives no error, '3 car max' in a day column is not a unit, and 'L 5 377' is."""
+    import subprocess
+    soffice = _soffice()
+    if soffice is None:
+        pytest.skip("LibreOffice is not installed")
+    from rstools.berthing import summary
+
+    def figures(path, edit=None):
+        if edit is not None:
+            wb = openpyxl.load_workbook(path)
+            edit(wb)
+            path = str(tmp_path / ("e_" + os.path.basename(path)))
+            wb.save(path)
+        out = tmp_path / ("calc_" + os.path.splitext(os.path.basename(path))[0])
+        subprocess.run([soffice, "--headless", "--norestore", f"-env:UserInstallation={(tmp_path / 'lo').as_uri()}",
+                        "--convert-to", "xlsx", "--outdir", str(out), path], check=True, capture_output=True,
+                       timeout=180)
+        page = openpyxl.load_workbook(str(out / os.path.basename(path)), data_only=True)[summary.SHEET_NAME]
+        return {page.cell(rr, 1).value: [page.cell(rr, c).value for c in range(2, 3 + 4 * 7)]
+                for rr in range(1, page.max_row + 1) if page.cell(rr, 1).hyperlink}
+    plain = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), "f_plain", "Proof 2",
+                            summary=True)
+    counted = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), "f_counts", "Proof 2",
+                              summary=True, counts=True)
+    base = figures(plain.chart)
+    assert figures(counted.chart) == base                                  # the count rows are not units
+
+    def odd(wb):
+        ws = wb["Brighton"]
+        p1 = row_of(ws, "Plat 1")
+        ws.cell(p1, 2).value = "12 (CET)"                                  # a capacity turned into a note
+        ws.cell(p1 + 1, 9).value = "3 car max"                             # a note in Monday FINISH
+        ws.cell(p1 + 2, 9).value = "L 5 377 Berth"                          # a unit, written with a space
+    edited = figures(plain.chart, odd)
+    assert all(not isinstance(v, str) or not v.startswith("#") for v in edited["Brighton"])   # no errors
+    mon_night = 3 - 2 + 4 * 0 + 2                                          # Night, Monday (columns from B)
+    assert edited["Brighton"][mon_night] == base["Brighton"][mon_night] + 1                 # only 'L 5 377'

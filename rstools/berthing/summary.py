@@ -8,7 +8,10 @@ Excel. Each location sheet gets two sets of hidden columns beside its day column
 'Berth'), its cars (two digits) and class: 'T04377'. The second row of a coupled pair ('(4 377)') takes the
 'T' or 'B' of the row above it. The front page counts and adds up these codes.
 
-The day columns are layout.DAY_COLUMNS: the chart starts with Friday night and ends with the next Saturday."""
+The day columns are layout.DAY_COLUMNS: the chart starts with Friday night and ends with the next Saturday.
+Friday night and Saturday morning are shown twice; Saturday is read from the pair at the end of the week, the
+one where every Saturday departure is written (a stay that began before Friday night leaves only there, see
+chart.py)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -19,9 +22,9 @@ from openpyxl.utils import get_column_letter
 SHEET_NAME = "Summary"
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 # each weekday (0 = Monday): its START and FINISH day columns (0-based in DAY_COLUMNS), and the night before it
-START_COL = {0: 5, 1: 7, 2: 9, 3: 11, 4: 13, 5: 1, 6: 3}
+START_COL = {0: 5, 1: 7, 2: 9, 3: 11, 4: 13, 5: 15, 6: 3}
 FINISH_COL = {0: 6, 1: 8, 2: 10, 3: 12, 4: 14, 5: 2, 6: 4}
-NIGHT_BEFORE = {0: 4, 1: 6, 2: 8, 3: 10, 4: 12, 5: 0, 6: 2}
+NIGHT_BEFORE = {0: 4, 1: 6, 2: 8, 3: 10, 4: 12, 5: 14, 6: 2}
 FIRST_DAY_COL = 3               # the location sheets' day columns are C to R
 CODE_COL = 21                   # hidden: U onwards, a unit code for each day column
 TEXT_COL = 41                   # hidden: AO onwards, the unit text tidied
@@ -48,8 +51,9 @@ class LocationSheet:
 
 
 def unit_key(cars: int, cls: str) -> str:
-    """The code part of a unit type: '04377' for a 4-car 377 (as the hidden columns write it)."""
-    return f"{cars:02d}{cls[:3]}"
+    """The code part of a unit type: '04377' for a 4-car 377 (as the hidden columns write it). Only letters and
+    digits are kept: the key goes inside a formula's quotes."""
+    return f"{cars:02d}" + "".join(ch for ch in cls if ch.isascii() and ch.isalnum())[:3]
 
 
 def diagram_counts(xmls, fleets=None, table=None) -> Dict[Tuple[int, str], int]:
@@ -93,20 +97,28 @@ def _code(day_index: int) -> str:
 
 
 def add_helpers(ws, sheet: LocationSheet):
-    """The hidden columns that read each unit cell of a location sheet (see the module notes)."""
+    """The hidden columns that read each unit cell of a location sheet (see the module notes). Only the berths'
+    own rows get them: rows between berths (a location's banner, its unit counts) are never read as units."""
     for i in range(16):
         data, text, code = (get_column_letter(FIRST_DAY_COL + i), get_column_letter(TEXT_COL + i),
                             get_column_letter(CODE_COL + i))
-        for r in range(sheet.first, sheet.last + 1):
-            x = f"{data}{r}"
-            plain = f'SUBSTITUTE(SUBSTITUTE(TRIM({x}),"(",""),")","")'
-            _put(ws, r, TEXT_COL + i, f'=IF(LEFT({plain})="L",MID({plain},2,99),{plain})')
-            t = f"{text}{r}"
-            space = f'FIND(" ",{t}&" ")'
-            moving = (f'IF(RIGHT(TRIM({x}))=")",IF(LEFT({code}{r - 1})="B","B","T"),'
-                      f'IF(ISNUMBER(SEARCH("Berth",{x})),"B","T"))')
-            _put(ws, r, CODE_COL + i, f'=IF(ISNUMBER(-LEFT({t},{space}-1))*({space}<4),{moving}&TEXT(LEFT({t},'
-                                      f'{space}-1),"00")&MID({t},{space}+1,3),"")')
+        for b in sheet.berths:
+            for r in range(b.first, b.last + 1):
+                x = f"{data}{r}"
+                plain = f'SUBSTITUTE(SUBSTITUTE(TRIM({x}),"(",""),")","")'
+                # (trimmed again after a leading L: some charts write 'L 5 377 Berth')
+                _put(ws, r, TEXT_COL + i, f'=TRIM(IF(LEFT({plain})="L",MID({plain},2,99),{plain}))')
+                t = f"{text}{r}"
+                space = f'FIND(" ",{t}&" ")'
+                berth = f'IF(ISNUMBER(SEARCH("Berth",{x})),"B","T")'
+                # the second unit of a coupled pair takes 'moving' or 'standing' from the row above (not on a
+                # berth's first row: the row above belongs to another berth)
+                above = f'IF(LEFT({code}{r - 1})="B","B","T")'
+                moving = berth if r == b.first else f'IF(RIGHT(TRIM({x}))=")",{above},{berth})'
+                # a unit: 1 or 2 digits of cars, a space, a 3-digit class ('3 car max' is a note, not a unit)
+                cars, cls = f"LEFT({t},{space}-1)", f"MID({t},{space}+1,3)"
+                unit = f"ISNUMBER(-{cars})*({space}<4)*ISNUMBER(-{cls})"
+                _put(ws, r, CODE_COL + i, f'=IF({unit},{moving}&TEXT({cars},"00")&{cls},"")')
     ws.column_dimensions.group(get_column_letter(CODE_COL), get_column_letter(TEXT_COL + 15), hidden=True)
 
 
@@ -117,6 +129,11 @@ def _range(sheet: LocationSheet, day_index: int, first: int = 0, last: int = 0) 
 
 def _cars(rng: str) -> str:
     return f'SUMPRODUCT(--(0&MID({rng},2,2)))'
+
+
+def _cap(cell: str) -> str:
+    """A capacity cell as a number, 0 when it is blank or a note (then it is not checked), never an error."""
+    return f"IFERROR(--{cell},0)"
 
 
 def mark_full_berths(ws, sheet: LocationSheet):
@@ -130,7 +147,8 @@ def mark_full_berths(ws, sheet: LocationSheet):
             continue
         for i in sorted(set(FINISH_COL.values()) | {0}):
             data, code = get_column_letter(FIRST_DAY_COL + i), _code(i)
-            formula = f"{_cars(f'${code}${b.first}:${code}${b.last}')}>--$B${b.first}"
+            cap = _cap(f"$B${b.first}")
+            formula = f"AND({cap}>0,{_cars(f'${code}${b.first}:${code}${b.last}')}>{cap})"
             ws.conditional_formatting.add(f"{data}{b.first}:{data}{b.last}",
                                           FormulaRule(formula=[formula], fill=fill, font=font))
 
@@ -157,8 +175,8 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
              "Out: units leaving in the morning. In: units arriving at night. Night: every unit there overnight, "
              "including those standing all day. Full: sidings and platforms over their capacity that night.",
              "Red: over capacity (Night: the location's sidings and platforms together; Full: one or more of them, "
-             "also shown on its sheet). Amber Out: the units there in the morning are not the units there the "
-             "night before."]
+             "also shown on its sheet). Amber Out: the number of units there in the morning is not the number there "
+             "the night before (a unit appears or vanishes, e.g. one with no next working in the XML)."]
     for i, text in enumerate(notes, start=2):
         ws.cell(i, 1, text).font = plain
     top = len(notes) + 3
@@ -184,7 +202,7 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
         a = ws.cell(r, 1, clean_cell(sh.name))
         a.font = Font(name="Calibri", size=10, bold=True, color="0563C1", underline="single")
         a.hyperlink = Hyperlink(ref=a.coordinate, location=f"{_ref(sh.title)}A1", display=sh.name)
-        caps = [f"--{_ref(sh.title)}B{b.first}" for b in sh.berths if b.capacity]
+        caps = [_cap(f"{_ref(sh.title)}B{b.first}") for b in sh.berths if b.capacity]
         _put(ws, r, 2, f"=SUM({','.join(caps)})" if caps else None).font = plain
         for d in range(7):
             c = 3 + 4 * d
@@ -192,11 +210,15 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
             _put(ws, r, c, f'=COUNTIF({out_rng},"T*")')
             _put(ws, r, c + 1, f'=COUNTIF({in_rng},"T*")')
             _put(ws, r, c + 2, f'=COUNTIF({in_rng},"?*")')
-            full = [f"({_cars(_range(sh, FINISH_COL[d], b.first, b.last))}>--{_ref(sh.title)}B{b.first})"
+            full = [f"({_cap(_ref(sh.title) + 'B' + str(b.first))}>0)*"
+                    f"({_cars(_range(sh, FINISH_COL[d], b.first, b.last))}>{_cap(_ref(sh.title) + 'B' + str(b.first))})"
                     for b in sh.berths if b.capacity]
             _put(ws, r, c + 3, "=" + "+".join(full) if full else None)
             h = hidden0 + 3 * d
-            _put(ws, r, h, f"={_cars(in_rng)}")                                   # cars there that night
+            # cars that night on the berths with a capacity (a berth whose capacity is a note is left out of both)
+            capped = [f"({_cap(_ref(sh.title) + 'B' + str(b.first))}>0)*"
+                      f"{_cars(_range(sh, FINISH_COL[d], b.first, b.last))}" for b in sh.berths if b.capacity]
+            _put(ws, r, h, "=" + "+".join(capped) if capped else 0)
             _put(ws, r, h + 1, f'=COUNTIF({out_rng},"?*")')                         # there in the morning
             _put(ws, r, h + 2, f'=COUNTIF({_range(sh, NIGHT_BEFORE[d])},"?*")')    # there the night before
             for k in range(4):
