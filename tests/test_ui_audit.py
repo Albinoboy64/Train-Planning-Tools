@@ -375,8 +375,9 @@ def test_days_formats_and_fleets_are_pills_drawn_as_one_control(app):
     days_w = {p.box[2] - p.box[0] for p in row.days}
     assert len(days_w) == 1                                          # the days are one width
     assert row.picks[0].box[1] > row.days[0].box[1] and row.picks[0].box[0] == row.days[0].box[0]
-    title = next(w for w in stock.out_frame.grid_slaves(row=int(row.grid_info()["row"]), column=0))
-    assert title.cget("text") == "Days to check:"                   # its label, in the labels' column
+    title = next(w for w in stock.out_frame.winfo_children()
+                 if isinstance(w, ttk.Label) and w.cget("text") == "Days to check:")
+    assert title in stock._compare_only                              # its label, shown and hidden with it
 
     # Excel / PDF / Word: one is chosen
     stats_fmt = next(w for w in stats.out_frame.winfo_children() if isinstance(w, Pills))
