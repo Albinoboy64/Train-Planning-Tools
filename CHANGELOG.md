@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.116** - Buttons and tick boxes draw in fewer steps
+* **Pages draw faster on Windows**: measurements sent from a planning workstation (Help > Measure drawing speed...) showed each button taking about 1.5 ms to draw and each tick box 0.6 ms, against 0.2 ms for plain text. Most of that was drawing calls that show nothing: the room kept for the keyboard's focus outline was drawn as a blank picture in 8 calls, and Tk draws each strip of a button's or box's picture with one empty call more than it needs. The room is now left undrawn, and buttons, boxes, drop-down boxes and the tools list are drawn in 8 pieces instead of 9. A button now takes 10 drawing calls instead of 24, a tick box or radio button 2 instead of 10, and a box 9 instead of 15. The window looks exactly the same.
+
 **3.42.115** - Measure drawing speed from the Help menu
 * **Help > Measure drawing speed...**: times how long your PC takes to change tool and to draw each page, by kind of control, with and without icons. The app changes tools by itself for about half a minute, then shows the results with a Copy button to paste into a support request. It needs nothing installed (no Python or PowerShell), and nothing is saved or sent.
 * **For developers**: `packaging/draw_timing.py` now runs the same measurement (`cwn_compare/gui_timing.py`).

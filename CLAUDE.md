@@ -50,7 +50,10 @@
   the tools list is drawn as the buttons are (`theme._exact_rail`), and a tick box's, radio button's, progress bar's
   or grip's image is one row taller than the height its element asks for (one call, not two), and the focus outline's room is an
   empty image. A frame that only holds controls is
-  `theme.Frame` (a plain Tk frame in the theme colour), not `ttk.Frame`. A table of tick boxes is one
+  `theme.Frame` (a plain Tk frame in the theme colour), not `ttk.Frame`; a `ttk.Frame`'s padding becomes a grid or
+  pack gap (scaled by `theme.scale_spacing`) or an empty column sized with `theme.px` in a rescale (columns are not
+  scaled for you), and `ScrollPage(body_padding=...)` keeps a padded `ttk.Frame` only where one is needed. A key of
+  colours is one `widgets.ColourKey`. A table of tick boxes is one
   `widgets.CheckGrid`, and a row of days, formats or fleets one `widgets.Pills` (`day_pills`), not a control each. Help > Measure drawing speed... runs the
   same measurement in the exe (`cwn_compare/gui_timing.py`), for PCs without Python.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
