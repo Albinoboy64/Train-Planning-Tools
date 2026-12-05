@@ -863,3 +863,37 @@ def test_the_change_table_is_one_control_that_works_as_the_tick_boxes_did(app):
     theme.recolour(app, app.palette)
     app.update()
     assert str(grid.cget("background")) == app.palette["bg"]
+
+
+def test_live_views_key_is_one_control_the_size_of_the_labels_it_replaced(app):
+    """Drawing speed: the Live View's key of colours (~ changed, + added...) is one drawn control, not a label for
+    each swatch and each word in frames of their own, and it is laid out as those labels were, to the pixel: a Tk
+    label two characters wide with a solid border, then its words in a small ttk label 3 pixels on, the next swatch
+    10 pixels after, the gaps grown with the scaling. The gap each side of the list's sash grows with it too."""
+    import tkinter as tk
+    from tkinter import ttk
+    from rstools import theme
+    from rstools.widgets import ColourKey
+    live = app.live_tab
+    key = live.legend
+    assert isinstance(key, ColourKey) and not key.winfo_children()
+    for step, mode in ((0, "light"), (1, "contrast"), (1, "dark")):
+        if step:
+            app.step_text_size(step)
+        app.palette = theme.apply(app, mode)
+        theme.recolour(app, app.palette)
+        app.update()
+        # the labels the key replaced, laid out as they were
+        old = theme.Frame(app)
+        ring = 1 if mode == "contrast" else 0
+        for i, (_k, words) in enumerate(key.items):
+            tk.Label(old, text="", width=2, borderwidth=1, relief="solid", highlightthickness=ring).grid(
+                row=0, column=2 * i, padx=(theme.px(app, 10) if i else 0, theme.px(app, 3)))
+            ttk.Label(old, text=words, style="Small.TLabel").grid(row=0, column=2 * i + 1)
+        app.update_idletasks()
+        assert (key.winfo_reqwidth(), key.winfo_reqheight()) == (old.winfo_reqwidth(), old.winfo_reqheight())
+        old.destroy()
+        assert str(key.cget("background")) == app.palette["bg"]
+        assert key.find_withtag("all")                           # drawn
+        gap = theme.px(app, 6)
+        assert live.left.grid_columnconfigure(2)["minsize"] == live.right.grid_columnconfigure(0)["minsize"] == gap

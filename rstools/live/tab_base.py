@@ -101,7 +101,6 @@ class LiveBase(ttk.Frame):
     _started: Any
     status: Any
     stop_btn: Any
-    _swatches: Any
     _ticks_for: Any
     tim_cb: Any
     tim_var: Any

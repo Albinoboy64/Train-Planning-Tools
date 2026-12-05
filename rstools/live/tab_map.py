@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from typing import Dict, Optional, Tuple
 
-from rstools import icons
+from rstools import icons, theme
 
 from .specs import EMPTY_HINT, EMPTY_HINT_OUT, FILES, TICK, _split
 from .tab_layout import LayoutMixin
@@ -191,7 +191,8 @@ class MapMixin(LayoutMixin):
             self.show_empty(EMPTY_HINT)                 # the hint says where the files are chosen
         icons.refresh_button(self.pop_btn)          # 'Bring back' has no pop-out arrow
         if out:
-            self.pop_strip.pack(side="bottom", fill="x", before=self.toolbar)
+            self.pop_strip.pack(side="bottom", fill="x", pady=(4, 0), before=self.toolbar)
+            theme.scale_spacing(self.pop_strip, getattr(self.app, "ui_scale", 1.0))   # its gap, as the others'
         else:
             self.pop_strip.pack_forget()
         if out and self.window is not None:

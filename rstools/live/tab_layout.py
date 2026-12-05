@@ -7,7 +7,8 @@ from typing import Any, cast
 from tkinter import ttk
 
 from rstools import icons, theme
-from rstools.widgets import Progress, TaskBox, Tooltip, autohide, day_pills, table_colours, table_look
+from rstools.widgets import (ColourKey, Progress, TaskBox, Tooltip, autohide, day_pills, table_colours,
+                             table_look)
 
 from .tab_base import LiveBase
 from .model import ADDED, CHANGED, ISSUE, REMOVED
@@ -136,10 +137,10 @@ class LayoutMixin(LiveBase):
         # the output (train list and details) is a frame of its own: it is what pops out into a window
         self.out_holder = tk.Frame(self)
         self.out_holder.grid(row=3, column=0, sticky="nsew")
-        tool = self.toolbar = ttk.Frame(self.out_holder, padding=(0, 0, 0, 4))
-        tool.pack(fill="x")
+        tool = self.toolbar = theme.Frame(self.out_holder)
+        tool.pack(fill="x", pady=(0, 4))
         # popped out, the window has its own status, progress and Stop (the tab's are in the main window)
-        strip = self.pop_strip = ttk.Frame(self.out_holder, padding=(0, 4, 0, 0))
+        strip = self.pop_strip = theme.Frame(self.out_holder)
         strip.columnconfigure(0, weight=1)
         self.pop_status = ttk.Label(strip, text=READY, style="Small.TLabel")
         self.pop_status.grid(row=0, column=0, sticky="w")
@@ -203,14 +204,15 @@ class LayoutMixin(LiveBase):
                                  "above the details (tall or narrow windows).")
         # the two panes are children of the output frame (not of the paned window), so the paned window can be
         # rebuilt the other way round without losing them
-        self.left = left = ttk.Frame(self.out_holder, padding=(0, 0, 6, 0))
-        self.right = right = ttk.Frame(self.out_holder, padding=(6, 0, 0, 0))
+        # plain frames: the gap each side of the sash is an empty column (the list's last, the details' first)
+        self.left = left = theme.Frame(self.out_holder)
+        self.right = right = theme.Frame(self.out_holder)
         self.pane = ttk.Panedwindow(self.out_holder)         # replaced at once by the layout's own
         self._arrange_panes()
         from .routepane import RoutePane
         self.route_pane = RoutePane(self.out_holder, self)     # below the list and details, when ticked
 
-        left.columnconfigure(0, weight=1)
+        left.columnconfigure(0, weight=1)                       # (column 2: the gap, sized by rescale)
         left.rowconfigure(1, weight=1)
         lf = theme.Frame(left)
         lf.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 4))
@@ -270,10 +272,10 @@ class LayoutMixin(LiveBase):
                                   "saved automatically for these files; a train that changes after it was confirmed "
                                   "loses its mark and is listed under 'Changed since confirmed'.")
 
-        right.columnconfigure(0, weight=1)
+        right.columnconfigure(1, weight=1)                      # (column 0: the gap, sized by rescale)
         right.rowconfigure(1, weight=1)
         self.head = ttk.Label(right, text="", style="HeadHint.TLabel", wraplength=640, justify="left")
-        self.head.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        self.head.grid(row=0, column=1, columnspan=2, sticky="w", pady=(0, 4))
         # the heading wraps at the pane's own width, so it never runs past its edge (UI-8)
         right.bind("<Configure>", lambda e: (self.head.configure(wraplength=max(e.width - 16, 200))
                                              if self.head.cget("text") not in ("", EMPTY_HINT) else None), add="+")
@@ -286,7 +288,7 @@ class LayoutMixin(LiveBase):
         for widget in (lf, self.head):
             widget.bind("<Configure>", level, add="+")
         self.detail = table_look(ttk.Treeview(right, show="headings", selectmode="browse", height=6))
-        self.detail.grid(row=1, column=0, sticky="nsew")
+        self.detail.grid(row=1, column=1, sticky="nsew")
         self.detail.bind("<<TreeviewSelect>>", lambda _e: self._row_picked())
         self.detail.bind("<ButtonRelease-1>", self._detail_click, add="+")
         for key in ("<Return>", "<space>"):
@@ -295,9 +297,9 @@ class LayoutMixin(LiveBase):
         self._rows: dict = {}                       # detail row id -> LiveRow
         self._details_iid = ""
         dsb = ttk.Scrollbar(right, orient="vertical", command=self.detail.yview)
-        dsb.grid(row=1, column=1, sticky="ns")
+        dsb.grid(row=1, column=2, sticky="ns")
         hsb = ttk.Scrollbar(right, orient="horizontal", command=self.detail.xview)
-        hsb.grid(row=2, column=0, sticky="ew")
+        hsb.grid(row=2, column=1, sticky="ew")
         self.detail.configure(yscrollcommand=dsb.set, xscrollcommand=autohide(hsb))     # shown only when needed
         # the details before a comparison (or when nothing is left to show): an icon and what to do, in the middle
         # of the empty table, not a line of grey text over an empty grid
@@ -310,21 +312,13 @@ class LayoutMixin(LiveBase):
         self.show_empty(EMPTY_HINT)
         self.notes = tk.Text(right, height=4, wrap="word", font="TkFixedFont", state="disabled", relief="flat",
                              borderwidth=1, highlightthickness=1)
-        self.notes.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-        # the key: a swatch in each difference colour of the theme in use (redrawn by retheme), then the marks
-        self.legend = theme.Frame(right)
-        self.legend.grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        keys = theme.Frame(self.legend)                         # the swatches on their own line, close together
-        keys.grid(row=0, column=0, sticky="w")
-        self._swatches = {}
-        at = 0
-        for state, text in ((CHANGED, "~ changed"), (ADDED, "+ added"), (REMOVED, "- removed or missing"),
-                            (ISSUE, "? issue")):
-            sw = self._swatches[state] = tk.Label(keys, text="", width=2, borderwidth=1, relief="solid")
-            sw.grid(row=0, column=at, padx=(0 if at == 0 else 10, 3))
-            ttk.Label(keys, text=text, style="Small.TLabel").grid(row=0, column=at + 1)
-            at += 2
-        Tooltip(keys, "Grey: not compared. * or bold: updated by the last refresh. !: changed since confirmed.")
+        self.notes.grid(row=3, column=1, columnspan=2, sticky="ew", pady=(6, 0))
+        # the key: a swatch in each difference colour of the theme in use, then the marks (one drawn control)
+        self.legend = ColourKey(right, (("d_changed", "~ changed"), ("d_added", "+ added"),
+                                        ("d_removed", "- removed or missing"), ("d_issue", "? issue")))
+        self.legend.grid(row=4, column=1, columnspan=2, sticky="w", pady=(4, 0))
+        Tooltip(self.legend, "Grey: not compared. * or bold: updated by the last refresh. !: changed since "
+                             "confirmed.")
         for widget in (self.listv, self.detail):
             widget.bind("<F3>", lambda _e: self.step(1) or "break")
             widget.bind("<Shift-F3>", lambda _e: self.step(-1) or "break")
@@ -358,6 +352,9 @@ class LayoutMixin(LiveBase):
         """Column widths for the display's scaling and the text size (called again when either changes)."""
         from rstools.theme import px
         self._apply_zoom()
+        # the gap each side of the sash grows as other gaps do (theme.scale_spacing, which leaves columns alone)
+        self.left.columnconfigure(2, minsize=px(self, 6))
+        self.right.columnconfigure(0, minsize=px(self, 6))
         for col, width in self.LIST_WIDTHS.items():
             self.listv.column(col, width=int(px(self, width) * self.zoom_factor()))
         side = self._mark_side()
@@ -495,9 +492,5 @@ class LayoutMixin(LiveBase):
         self.detail.tag_configure("picked", background=p["select"], foreground=p["select_fg"])
         self.notes.configure(background=p["field"], foreground=p["fg"], highlightbackground=p["card_edge"],
                              highlightcolor=p["accent"], insertbackground=p["fg"])
-        for state, key in ((CHANGED, "d_changed"), (ADDED, "d_added"), (REMOVED, "d_removed"), (ISSUE, "d_issue")):
-            hc = p.get("name") == "contrast"         # high contrast: a white edge, as the dark colours are dim
-            self._swatches[state].configure(background=p[key], highlightbackground=p["fg"] if hc else p["border"],
-                                            highlightthickness=1 if hc else 0)
         if hasattr(self, "route_pane"):
             self.route_pane.retheme(p)

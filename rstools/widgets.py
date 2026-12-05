@@ -6,7 +6,7 @@ import time
 from functools import partial
 import tkinter as tk
 from tkinter import ttk
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 
 class ScrollPage(ttk.Frame):
@@ -1305,6 +1305,62 @@ class Pill:
 
     def instate(self, spec) -> bool:
         return all(("disabled" in self.state()) != s.startswith("!") for s in spec if s.lstrip("!") == "disabled")
+
+
+class ColourKey(tk.Canvas):
+    """A key of colours drawn as one control: for each item a swatch in a colour of the theme, outlined, and its
+    words in small grey text (Live View's ~ changed, + added...). It was a label for each swatch and each word
+    in a frame of their own (ten controls, each made and drawn separately); it is drawn as they were, to the
+    pixel: a swatch two digits wide, then its words 3 pixels on, the next swatch 10 pixels after them.
+
+    `items`: (palette key of the swatch's colour, words)."""
+
+    def __init__(self, master, items: Sequence[Tuple[str, str]]):
+        from rstools import theme
+        p = theme.CURRENT or theme.PALETTES["light"]
+        super().__init__(master, background=p["bg"], highlightthickness=0, borderwidth=0, takefocus=0,
+                         width=1, height=1)
+        self.items = list(items)
+        theme.on_restyle(self, lambda _p: self.draw())
+        self.draw()
+
+    def draw(self):
+        """Lay out and draw the key in the theme and text size in use."""
+        import tkinter.font as tkfont
+        from rstools import theme
+        p = theme.CURRENT or theme.PALETTES["light"]
+        body = tkfont.nametofont("TkDefaultFont", self)
+        try:
+            small = tkfont.nametofont("AppSmall", self)
+        except tk.TclError:
+            small = body
+        ring = 1 if p.get("name") == "contrast" else 0     # high contrast: a light edge, as the dark colours are dim
+        # a swatch is the size of a Tk label two characters wide with a 1-pixel solid border, as it once was: one
+        # such label (never shown; a classic Tk control is cheap to make) measures it at this scaling and text size
+        probe = tk.Label(self, text="", width=2, borderwidth=1, relief="solid", highlightthickness=0, font=body)
+        sw_w, sw_h = probe.winfo_reqwidth() + 2 * ring, probe.winfo_reqheight() + 2 * ring
+        probe.destroy()
+        # the words were a ttk label: 2 pixels of border and padding each side
+        text_h = small.metrics("linespace") + 4
+        height = max(sw_h, text_h)
+        gap, space = theme.px(self, 10), theme.px(self, 3)    # the gaps grow with the scaling, as a grid's do
+        self.delete("all")
+        self.configure(background=p["bg"])
+        x = 0
+        for i, (key, words) in enumerate(self.items):
+            x += gap if i else 0
+            top = (height - sw_h) // 2
+            if ring:
+                self.create_rectangle(x, top, x + sw_w - 1, top + sw_h - 1, outline=p["fg"], fill="")
+            self.create_rectangle(x + ring, top + ring, x + sw_w - 1 - ring, top + sw_h - 1 - ring,
+                                  outline="#000000", fill=p[key])
+            x += sw_w + space
+            words_w = small.measure(words) + 4
+            self.create_text(x + 2, (height - text_h) // 2 + 2, text=words, font=small, fill=p["muted"],
+                             anchor="nw")
+            x += words_w
+        if int(self.cget("width")) != x or int(self.cget("height")) != height:
+            self.configure(width=x, height=height)
 
 
 class Pills(tk.Canvas):
