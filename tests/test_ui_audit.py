@@ -891,3 +891,38 @@ def test_live_views_key_is_one_control_the_size_of_the_labels_it_replaced(app):
         assert key.find_withtag("all")                           # drawn
         gap = theme.px(app, 6)
         assert live.left.grid_columnconfigure(2)["minsize"] == live.right.grid_columnconfigure(0)["minsize"] == gap
+
+
+def test_rows_under_a_card_start_where_its_boxes_do_at_every_text_size(app, monkeypatch):
+    """The track map's Follow a train and Show rows start where the Attune XML box above them does, and the
+    station book's Save to folder and Output name boxes where the book's own boxes do, at each text size and after
+    a change of task (both are lined up in code, as their labels are in other frames)."""
+    import rstools.trackmap.window as W
+    monkeypatch.setattr(W.TrackMapWindow, "_warm_up", lambda self: None)
+    app.mode.set("station")
+    app._mode_changed()
+    win = W.TrackMapWindow(app)
+    try:
+        top, fol, row = win.pack_slaves()[:3]
+        book, card = app.book_frame, app.book_frame.master
+
+        def x(frame, r, c):
+            return frame.grid_slaves(row=r, column=c)[0].winfo_rootx()
+        for step in (0, 1, 1, -1, -1, -1):
+            if step:
+                app.step_text_size(step)
+            app.update()
+            win.update()
+            size = app.size_var.get()
+            xml = x(top, 0, 1)
+            assert win.follow_box.winfo_rootx() == xml, size
+            assert row.pack_slaves()[1].winfo_rootx() == xml, size          # the first Show tick box
+            assert x(card, 5, 1) == x(card, 6, 1) == x(book, 0, 1), size
+        app.mode.set("compare")
+        app._mode_changed()
+        app.mode.set("station")
+        app._mode_changed()
+        app.update()
+        assert x(card, 5, 1) == x(book, 0, 1)
+    finally:
+        win._close()

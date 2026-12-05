@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.117** - Quicker changes of tool
+* **Lighter page layout**: the 82 frames that only hold other controls are now plain frames. On Windows each one is filled in one step instead of being drawn as a picture and copied in, and each is made in about a hundredth of the time when its tool is first built. They look the same and follow the theme as before.
+* **Fewer calls when a tool is shown**: a button shown again on a change of tool no longer calls the app's code to check its icon unless its text has changed. That is about 14 calls fewer on each change of tool.
+* **A rare crash after Live View's own window**: when Live View came back from its own window, Tk on Windows kept a note of the control that had focus in it. If that control later had focus in the main window and was then removed, closing a window could crash the app (it happened twice in our tests). Focus now moves so that the note only names the Live View area itself, and it can no longer go stale.
+* **Section boxes left as they are**: drawing the outlined sections in fewer pieces would need a picture taller than the largest screen, for about half a millisecond a page.
+
 **3.42.116** - Buttons and tick boxes draw in fewer steps
 * **Pages draw faster on Windows**: measurements sent from a planning workstation (Help > Measure drawing speed...) showed each button taking about 1.5 ms to draw and each tick box 0.6 ms, against 0.2 ms for plain text. Most of that was drawing calls that show nothing: the room kept for the keyboard's focus outline was drawn as a blank picture in 8 calls, and Tk draws each strip of a button's or box's picture with one empty call more than it needs. The room is now left undrawn, and buttons, boxes, drop-down boxes and the tools list are drawn in 8 pieces instead of 9. A button now takes 10 drawing calls instead of 24, a tick box or radio button 2 instead of 10, and a box 9 instead of 15. The window looks exactly the same.
 

@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.127** - Steadier tests, and two layouts checked at every text size
+* **Theme tests**: four window tests changed the theme without telling the app, so when the window got focus on a busy build PC the app went back to the Windows theme part-way through (this made the 3.42.126 build fail once). They now change it as the Theme menu does. The app itself was not affected.
+* **Drag and drop test**: the test of the app's second try at loading drag and drop no longer fails when the real load is slow on a busy PC.
+* **Layout checks**: a new test checks, at each text size, that the track map's *Follow a train* and *Show* rows start where the Attune XML box does, and that the station book's *Save to folder* and *Output name* boxes start where the book's own boxes do. Both were already right.
+
 **3.42.126** - Fewer controls in Live View, and wide cards drawn in one piece
 * **Live View's key of colours** (*~ changed*, *+ added*, *- removed or missing*, *? issue*) is now one control instead of ten (a label for each swatch and each word, in two frames). It looks exactly as before at every text size and scaling.
 * **Plain frames**: Live View's toolbar, its list and details panes and the pop-out window's status strip, the frame behind each tool's page and the highlight colour picker are now plain Tk frames, each filled in one call, instead of themed frames. Changing to Live View takes about 6 ms instead of 8 ms before Windows draws it. The other tools draw as fast as before.
@@ -246,12 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.118** - Drawing speed measured step by step
 * **Help > Measure drawing speed...** now also times each step of a change of tool: closing help tips, holding the painting, choosing the page, building the tool, updating the tools list, laying the page out and asking Windows to repaint. This shows where the 20 ms or so before a page starts drawing goes on Windows.
-
-**3.42.117** - Quicker changes of tool
-* **Lighter page layout**: the 82 frames that only hold other controls are now plain frames. On Windows each one is filled in one step instead of being drawn as a picture and copied in, and each is made in about a hundredth of the time when its tool is first built. They look the same and follow the theme as before.
-* **Fewer calls when a tool is shown**: a button shown again on a change of tool no longer calls the app's code to check its icon unless its text has changed. That is about 14 calls fewer on each change of tool.
-* **A rare crash after Live View's own window**: when Live View came back from its own window, Tk on Windows kept a note of the control that had focus in it. If that control later had focus in the main window and was then removed, closing a window could crash the app (it happened twice in our tests). Focus now moves so that the note only names the Live View area itself, and it can no longer go stale.
-* **Section boxes left as they are**: drawing the outlined sections in fewer pieces would need a picture taller than the largest screen, for about half a millisecond a page.
 
 ## Command line (optional)
 

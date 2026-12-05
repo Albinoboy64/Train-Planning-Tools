@@ -163,6 +163,13 @@ def test_drag_and_drop_that_fails_to_load_is_tried_again_then_logged(tmp_path, m
         calls.append(1)
         if len(calls) == 1:
             raise RuntimeError("busy")
+        # the app's second try: the real load, which can itself fail once on a busy PC (the reason for the
+        # retry). What is tested here is that the app tries again, so the real load gets a few tries of its own.
+        for _ in range(4):
+            try:
+                return real(root)
+            except Exception:
+                pass
         return real(root)
     monkeypatch.setattr(tkinterdnd2.TkinterDnD, "_require", flaky)
     app = _app(tmp_path, monkeypatch, False)
