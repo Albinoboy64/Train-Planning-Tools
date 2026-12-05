@@ -201,6 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.134** - Berthing chart: a front page with each location's counts
+* **New option, *Add a front page with each location's counts*** (or `--summary`), for every berthing chart the app saves (new, blank, a round of changes, a comparison). A *Summary* sheet after the cover lists every location with its capacity in cars and, for each day of the week, the units leaving in the morning (Out), arriving at night (In) and there overnight (Night), and how many of its sidings and platforms are over their capacity that night (Full).
+* **Highlights**: Night is red when the location's cars are more than its sidings and platforms hold together; Full is red when one of them is over, and that siding's cells are red on its own sheet too; Out is amber when the units there in the morning are not the units that were there the night before.
+* **Against the diagrams**: below the locations, each unit type's units on the chart each night against the most diagrams it has on any day in the XML, red where the chart has more.
+* **Follows your changes**: the counts are Excel formulas, so they change as you change the chart in Excel. On the December 2026 chart every location's arrivals match the XML, night by night. These are the only live formulas the app writes; any other text that looks like a formula is still saved as plain text.
+
 **3.42.133** - Third code audit closed
 * **Audit closed**: the third code audit (3.42.129 to 3.42.132) is finished. What was left open, the outputs that still need real files to check them, two checks on screen and the improvements suggested, is listed under *Parked for later* in CHANGELOG.md. Nothing in the app changes in this version.
 
@@ -253,12 +259,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Lined up**: on Stock Tools the output type, highlight colour and days now start where the boxes above them do. So do the station working book's *Sheets*, *Save to folder* and *Output name*. On Stats Pack and Timing Tools, *Save as* lines up the same way. In the track map, *Follow a train* and *Show* line up with the boxes above.
 * **No more jumps**: Stock Tools' one-file tasks and Stats Pack's *Compare two Stats Packs* no longer start 8 pixels lower than the other tasks. *Open folder* keeps its gap when *Open report* is hidden.
 * **Matching controls**: the station working book's *Operators shown* is a normal button, not the only unthemed drop-down button. The berthing notes box uses the app's font, not a typewriter one. On Settings > File limits, *Save* comes last, as on the other pages. The guide's section *Station working book* is in sentence case.
-
-**3.42.124** - Tools list, tick boxes and progress bar drawn without empty steps
-* **Tools list**: each of the four tools down the left is now drawn from one picture made at its own height, in 3 pieces instead of 9, 3 of which drew nothing. The list is redrawn on every change of tool, so that is 24 fewer calls to Windows each time.
-* **Tick boxes, radio buttons, the progress bar and the track map's slider**: each piece was drawn twice, once for real and once with nothing in it, because its picture exactly filled its place. Each picture now has a spare row that Tk leaves out, so it is drawn once. That is one call fewer for each tick box and radio button and 6 fewer for the progress bar.
-* **Together**: about 30 to 40 fewer calls on each change of tool, roughly 1.5 to 2 ms on Windows.
-* **Looks the same**: screenshots of every page in light, dark and high contrast, at normal and the largest text size, in a full-width window and with the mouse over the tools list and the change table, match 3.42.123 pixel for pixel. A check with the spare rows coloured magenta found none of them shown anywhere.
 
 ## Command line (optional)
 

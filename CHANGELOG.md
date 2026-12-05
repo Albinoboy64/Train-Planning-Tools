@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.124** - Tools list, tick boxes and progress bar drawn without empty steps
+* **Tools list**: each of the four tools down the left is now drawn from one picture made at its own height, in 3 pieces instead of 9, 3 of which drew nothing. The list is redrawn on every change of tool, so that is 24 fewer calls to Windows each time.
+* **Tick boxes, radio buttons, the progress bar and the track map's slider**: each piece was drawn twice, once for real and once with nothing in it, because its picture exactly filled its place. Each picture now has a spare row that Tk leaves out, so it is drawn once. That is one call fewer for each tick box and radio button and 6 fewer for the progress bar.
+* **Together**: about 30 to 40 fewer calls on each change of tool, roughly 1.5 to 2 ms on Windows.
+* **Looks the same**: screenshots of every page in light, dark and high contrast, at normal and the largest text size, in a full-width window and with the mouse over the tools list and the change table, match 3.42.123 pixel for pixel. A check with the spare rows coloured magenta found none of them shown anywhere.
+
 **3.42.123** - Boxes and section cards drawn in fewer pieces
 * **Text and drop-down boxes**: each is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge) instead of 9, 3 of which drew nothing. That is 6 fewer calls to Windows for each box every time its page is shown, about 35 fewer a page.
 * **Section cards** (the outlined boxes round *1. Input*, *2. Output* and so on): each is now drawn as three bands, its top edge, its middle and its bottom edge, in 3 pieces each. That is 9 calls for a card instead of 20, 8 of which drew nothing: about 45 fewer on Stock Tools and Stats Pack and 34 on Timing Tools. (3.42.117 left the cards as they were because one picture would have had to be taller than the screen; three bands avoid that.)

@@ -249,7 +249,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
             short, _long = _short_notes(blk)
             notes, first = _box_notes(blk), _notes_start(blk)
             cap = (blk.capacity or "").strip()
-            rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdigit() else None))
+            rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdecimal() else None))
             for off in range(height):
                 r += 1
                 if off == 0:
