@@ -334,7 +334,6 @@ def test_days_formats_and_fleets_are_pills_drawn_as_one_control(app):
     each pill has its help; a fleet not in the print stays greyed; changing the fleets leaves no traces behind."""
     import tkinter as tk
     from tkinter import ttk
-    from rstools import theme
     from rstools.widgets import Pill, Pills
     stock, stats = app, app.stats_tab
     row = stock.day_pills
@@ -429,8 +428,7 @@ def test_days_formats_and_fleets_are_pills_drawn_as_one_control(app):
     app.update()
     assert row.winfo_reqheight() > tall
     app.step_text_size(-1)
-    app.palette = theme.apply(app, "dark")
-    theme.recolour(app, app.palette)
+    app.apply_theme("dark")
     app.update()
     assert str(row.cget("background")) == app.palette["bg"]
 
@@ -759,8 +757,7 @@ def test_plain_frames_follow_the_theme_and_shown_buttons_skip_python(app, monkey
             plain.append(w)
     assert len(plain) > 40
     for mode in ("dark", "light"):
-        app.palette = theme.apply(app, mode)
-        theme.recolour(app, app.palette)
+        app.apply_theme(mode)
         assert {str(f.cget("background")) for f in plain} == {app.palette["bg"]}
     calls = []
     real = icons._decorate
@@ -792,7 +789,6 @@ def test_the_change_table_is_one_control_that_works_as_the_tick_boxes_did(app):
     settings: a click on a cell ticks it, on a change type its row, on a heading its column; the arrow keys and
     Space do the same; the 'Show previous value' cells of new and cancelled trains stay unticked; the column greys
     for 'highlighted only'; Back to built-in and loaded settings show at once; it follows the text size."""
-    from rstools import theme
     from rstools.widgets import CheckGrid
     from cwn_compare.stock_specs import CATEGORY_GROUPS
     grid = app.cat_grid
@@ -859,8 +855,7 @@ def test_the_change_table_is_one_control_that_works_as_the_tick_boxes_did(app):
     app.step_text_size(1)
     app.update()
     assert grid.winfo_reqheight() > tall                     # it grows with the text
-    app.palette = theme.apply(app, "dark")
-    theme.recolour(app, app.palette)
+    app.apply_theme("dark")
     app.update()
     assert str(grid.cget("background")) == app.palette["bg"]
 
@@ -880,8 +875,7 @@ def test_live_views_key_is_one_control_the_size_of_the_labels_it_replaced(app):
     for step, mode in ((0, "light"), (1, "contrast"), (1, "dark")):
         if step:
             app.step_text_size(step)
-        app.palette = theme.apply(app, mode)
-        theme.recolour(app, app.palette)
+        app.apply_theme(mode)
         app.update()
         # the labels the key replaced, laid out as they were
         old = theme.Frame(app)
