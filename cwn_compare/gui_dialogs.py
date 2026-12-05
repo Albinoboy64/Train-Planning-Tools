@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
-import traceback
 from tkinter import filedialog, messagebox, ttk
 
 from rstools import errorlog, theme, updater
@@ -129,7 +128,7 @@ class DialogsMixin(ShellMixin):
         try:
             text = rules.new_timetable_reminder(start)
         except Exception:                  # only a reminder: never interrupt the run, but keep the details
-            errorlog.write(traceback.format_exc())
+            errorlog.write(errorlog.format_exc())
             return
         if text and messagebox.askyesno(f"{APP_NAME} - New timetable", text + "\n\nOpen Settings > Rules now?",
                                         parent=self):
@@ -281,7 +280,7 @@ class DialogsMixin(ShellMixin):
         try:
             text = gui_timing.measure(self)
         except Exception:
-            errorlog.write("Measuring the drawing speed:\n" + traceback.format_exc())
+            errorlog.write("Measuring the drawing speed:\n" + errorlog.format_exc())
             messagebox.showerror(APP_NAME, "The drawing speed could not be measured. The details are in "
                                  "Help > Error log...", parent=self)
             return

@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import sys
+import urllib.request
 import tempfile
 import zipfile
 
@@ -366,7 +367,7 @@ def test_updater_only_installs_verified_windows_programs(tmp_path, monkeypatch):
 
     def fake_open(self, req, timeout=None):
         return io.BytesIO(payload)
-    monkeypatch.setattr(updater.urllib.request.OpenerDirector, "open", fake_open)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", fake_open)
     rel = lambda digest="", notes="": updater.Release("9.9.9", "v9.9.9", notes, "", "https://api", len(payload),
                                                        digest)
     payload = good
@@ -438,7 +439,7 @@ def test_updater_never_hangs_on_odd_replies_or_cut_downloads(monkeypatch):
 
         def __exit__(self, *a):
             return False
-    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **k: Resp(json.dumps([1, 2]).encode()))
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Resp(json.dumps([1, 2]).encode()))
     with pytest.raises(updater.UpdateError):
         updater.latest_release()
 
@@ -449,7 +450,7 @@ def test_updater_never_hangs_on_odd_replies_or_cut_downloads(monkeypatch):
     class Opener:
         def open(self, *a, **k):
             return Cut(b"")
-    monkeypatch.setattr(updater.urllib.request, "build_opener", lambda *a: Opener())
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Opener())
     rel = updater.Release(version="9.9.9", tag="v9.9.9", notes="", page="", asset_api="https://x", asset_size=10,
                           digest="sha256:" + "0" * 64)
     with tempfile.TemporaryDirectory() as d:

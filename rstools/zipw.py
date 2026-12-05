@@ -11,7 +11,6 @@ import os
 import struct
 import time
 import zlib
-from concurrent.futures import ThreadPoolExecutor
 from typing import Iterable, List, Tuple
 
 LEVEL = 6                                     # the same compression Excel and openpyxl use
@@ -65,6 +64,7 @@ def write_zip(path: str, items: Iterable[Tuple[str, object]]):
     def pack(d) -> Tuple[int, bytes]:
         return (d.crc, d.comp) if isinstance(d, Deflated) else _deflate(d)
     if len(big) > 1 and workers() > 1:
+        from concurrent.futures import ThreadPoolExecutor     # (loaded when a big file is saved)
         with ThreadPoolExecutor(max_workers=workers()) as pool:
             packed = list(pool.map(pack, (d for _n, d in parts)))
     else:

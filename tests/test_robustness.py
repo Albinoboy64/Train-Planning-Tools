@@ -9,6 +9,7 @@ import itertools
 import os
 import sys
 import urllib.error
+import urllib.request
 import zipfile
 from concurrent.futures import Future
 from email.message import Message
@@ -398,14 +399,13 @@ class Stream:
 
 
 def serve(monkeypatch, stream=None, error=None):
-    from rstools import updater
 
     class Opener:
         def open(self, req, timeout=None):
             if error is not None:
                 raise error
             return stream
-    monkeypatch.setattr(updater.urllib.request, "build_opener", lambda *a: Opener())
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Opener())
 
 
 def sha(data):
@@ -484,7 +484,7 @@ def test_unexpected_release_replies_become_update_errors(monkeypatch):
 
     def reply(payload):
         data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-        monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **k: Reply(data))
+        monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Reply(data))
     exe = updater.ASSET
     for payload, says in (({"tag_name": "v1", "assets": []}, "no TrainPlanningTools.exe"),
                           ({"tag_name": "v1", "assets": [{"name": "o.zip", "url": "u"}]}, "no TrainPlanningTools.exe"),
@@ -511,10 +511,10 @@ def test_unexpected_release_replies_become_update_errors(monkeypatch):
     for code, says in ((404, "did not allow access"), (403, "did not allow access"), (500, "HTTP 500")):
         def boom(*a, code=code, **k):
             raise urllib.error.HTTPError("u", code, "x", Message(), None)
-        monkeypatch.setattr(updater.urllib.request, "urlopen", boom)
+        monkeypatch.setattr(urllib.request, "urlopen", boom)
         with pytest.raises(updater.UpdateError, match=says):
             updater.latest_release()
-    monkeypatch.setattr(updater.urllib.request, "urlopen",
+    monkeypatch.setattr(urllib.request, "urlopen",
                         lambda *a, **k: (_ for _ in ()).throw(urllib.error.URLError("offline")))
     with pytest.raises(updater.UpdateError, match="Could not reach GitHub"):
         updater.latest_release()

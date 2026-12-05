@@ -13,12 +13,21 @@ import os
 import re
 from functools import cache
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-from xml.sax.saxutils import escape
 
 from rstools.xlsave import ignore_text_numbers
 from rstools.zipw import write_zip
 
 from .stats import Clock, Dur, Row, Table
+
+
+def escape(text: str, entities: Optional[Dict[str, str]] = None) -> str:
+    """&, < and > as XML entities (and any `entities` given), as xml.sax.saxutils.escape does: that module would
+    load urllib, http and email with it, when this module is loaded for the Stats Pack tab."""
+    text = text.replace("&", "&amp;").replace(">", "&gt;").replace("<", "&lt;")
+    for key, value in (entities or {}).items():
+        text = text.replace(key, value)
+    return text
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

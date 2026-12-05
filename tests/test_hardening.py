@@ -118,7 +118,8 @@ def test_a_download_larger_than_expected_is_refused(tmp_path, monkeypatch):
 
     class Opener:
         def open(self, *a, **k): return Resp(b"MZ" + b"0" * 5000)
-    monkeypatch.setattr(updater.urllib.request, "build_opener", lambda *a: Opener())
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Opener())
     rel = updater.Release("9", "v9", "", "", "https://api.github.com/x", 100, "sha256:" + "0" * 64)
     with pytest.raises(updater.UpdateError, match="larger than expected"):
         updater.download(rel, str(tmp_path / "new.exe"))

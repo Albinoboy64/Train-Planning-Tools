@@ -9,7 +9,6 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
-from xml.sax.saxutils import escape as _escape
 import re as _re
 
 from .branding import APP_NAME
@@ -22,7 +21,8 @@ def escape(text) -> str:
     """Text made safe for Word / PDF markup: &, < and > escaped, and the control characters XML does
     not allow (e.g. a stray character pasted into a spreadsheet cell) dropped, so they can never make
     the document unopenable."""
-    return _escape(_BAD_XML.sub("", str(text)))
+    # (as xml.sax.saxutils.escape does it, & first; that module would load urllib, http and email with it)
+    return _BAD_XML.sub("", str(text)).replace("&", "&amp;").replace(">", "&gt;").replace("<", "&lt;")
 
 
 HEAD_FILL = "99CCFF"

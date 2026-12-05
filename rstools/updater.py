@@ -18,10 +18,11 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
-from typing import Callable, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Optional, Tuple
+
+if TYPE_CHECKING:
+    import urllib.request
 
 REPO = "Albinoboy64/Train-Planning-Tools"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -96,6 +97,7 @@ def _dpapi(data: bytes, encrypt: bool) -> bytes:
 
 # ------------------------------------------------------------------ GitHub
 def _request(url: str, token: str = "", accept: str = "application/vnd.github+json") -> urllib.request.Request:
+    import urllib.request          # (the web code, with http and email, loads only for a check: not at start-up)
     req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "TrainPlanningTools-updater",
                                                "X-GitHub-Api-Version": "2022-11-28"})
     if token:
@@ -104,6 +106,8 @@ def _request(url: str, token: str = "", accept: str = "application/vnd.github+js
 
 
 def latest_release(token: str = "") -> Release:
+    import urllib.error
+    import urllib.request
     try:
         with urllib.request.urlopen(_request(API, token), timeout=TIMEOUT) as resp:
             data = json.load(resp)
@@ -154,13 +158,14 @@ def _safe_page(url) -> str:
     return url if url.startswith("https://github.com/") else RELEASES_PAGE
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def download(rel: Release, dest: str, token: str = "", progress: Callable[[float], None] = lambda f: None) -> str:
     """Download the release's exe to `dest`, verifying its size and SHA-256 digest."""
+    import urllib.error
+    import urllib.request
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
     opener = urllib.request.build_opener(_NoRedirect)
     from rstools import limits
     req = _request(rel.asset_api, token, accept="application/octet-stream")
@@ -214,9 +219,9 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
     if sha.hexdigest() != expected:
         os.remove(tmp)
         raise UpdateError("The downloaded file did not match GitHub's checksum, so it was not used.")
-    with open(tmp, "rb") as fh:
-        if fh.read(2) != b"MZ":                    # every Windows program starts 'MZ'
-            fh.close()
+    with open(tmp, "rb") as exe:
+        if exe.read(2) != b"MZ":                   # every Windows program starts 'MZ'
+            exe.close()
             os.remove(tmp)
             raise UpdateError("The download is not a Windows program, so it was not used.")
     state = signature_state(tmp)

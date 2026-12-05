@@ -239,3 +239,18 @@ def test_only_modules_named_as_window_code_load_tkinter():
     named = re.compile(r"gui.*|tab_.*|popout|routepane|stock_.*|.*_?window|.*_?dialogs?|widgets|theme|icons|notify|"
                        r"help_text|autocomplete|table_editor")
     assert sorted(m for m in window if not named.fullmatch(m.rsplit(".", 1)[-1])) == []
+
+
+def test_start_up_does_not_load_the_web_or_error_report_code():
+    """Starting the window loads no web code (urllib, http, email: only a check for updates needs it; xml.sax.saxutils
+    loads it too) and no traceback (only an error to log needs it): about 75 ms of every start. A fresh Python, as
+    the app starts."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = ("import sys; import cwn_compare.gui; "
+            "print(sorted(m for m in ('urllib.request', 'http.client', 'email.parser', 'xml.sax.saxutils', "
+            "'traceback') if m in sys.modules))")
+    out = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {root!r}); {code}"],
+                         capture_output=True, text=True, timeout=120, cwd=root)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == "[]", out.stdout

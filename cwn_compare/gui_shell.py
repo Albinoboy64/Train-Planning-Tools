@@ -8,7 +8,6 @@ import sys
 import threading
 import time
 import tkinter as tk
-import traceback
 import webbrowser
 from tkinter import messagebox, ttk
 from typing import List
@@ -211,7 +210,7 @@ class ShellMixin(AppBase):
                     self.update_idletasks()             # lay the window out at its new size while painting is held
             self.live_tab.display_changed()             # the Live View's text follows the scaling
         except Exception:
-            errorlog.write(traceback.format_exc())
+            errorlog.write(errorlog.format_exc())
             self.dpi, self.dpi_scale = before
             try:
                 self.tk.call("tk", "scaling", before[0] / 72.0)
@@ -546,7 +545,7 @@ class ShellMixin(AppBase):
         try:
             remove_stale_temps(*folders)
         except Exception:
-            errorlog.write(traceback.format_exc())
+            errorlog.write(errorlog.format_exc())
         updater.after_start(stamp)
 
     def _on_close(self, ask: bool = True):
@@ -579,7 +578,7 @@ class ShellMixin(AppBase):
             try:
                 save()
             except Exception:
-                errorlog.write(traceback.format_exc())
+                errorlog.write(errorlog.format_exc())
         self.pump.stop()
         if live:
             live.stop()                         # saves its confirmations
@@ -601,6 +600,7 @@ class ShellMixin(AppBase):
                 pass
 
     def report_callback_exception(self, exc, val, tb):
+        import traceback
         messagebox.showerror(APP_NAME, errorlog.describe(val, "".join(traceback.format_exception(exc, val, tb))),
                              parent=self)
 
@@ -641,13 +641,39 @@ class ShellMixin(AppBase):
         for _attempt in range(2):
             try:
                 from tkinterdnd2 import DND_FILES, TkinterDnD
-                TkinterDnD._require(self)
+                require_tkdnd(self)
                 _keep_dropped(TkinterDnD.DnDWrapper)
                 return DND_FILES
             except Exception as exc:   # drag and drop unavailable - the Browse buttons still work
                 problem = exc
         errorlog.write(f"Drag and drop could not be loaded (files can still be chosen with Browse): {problem!r}")
         return ""
+
+
+_TKDND_FOLDERS = {"AMD64": "win-x64", "ARM64": "win-arm64", "x86": "win-x86"}
+
+
+def require_tkdnd(root) -> str:
+    """Load tkdnd into `root`, as tkinterdnd2's own `_require` does but without asking Windows what machine it is:
+    that (platform.system / platform.machine) runs two WMI queries, about 40 ms of every start. Windows names the
+    process's own architecture in PROCESSOR_ARCHITECTURE, which is what tkinterdnd2 uses there too. Anything else
+    (another system, an architecture without a build here) is left to tkinterdnd2."""
+    import tkinterdnd2
+    from tkinterdnd2 import TkinterDnD
+    folder = _TKDND_FOLDERS.get(os.environ.get("PROCESSOR_ARCHITECTURE", "")) if sys.platform == "win32" else None
+    base = os.path.join(os.path.dirname(tkinterdnd2.__file__), "tkdnd")
+    if folder is None or not os.path.isdir(os.path.join(base, folder)):
+        return TkinterDnD._require(root)
+    if int(str(root.tk.call("info", "tclversion")).split(".")[0]) >= 9 and \
+            os.path.isdir(os.path.join(base, folder + "-tcl9")):
+        folder += "-tcl9"
+    root.tk.call("lappend", "auto_path", os.path.join(base, folder))
+    try:
+        version = root.tk.call("package", "require", "tkdnd")
+    except tk.TclError:
+        raise RuntimeError("Unable to load tkdnd library.")      # (as tkinterdnd2 says it)
+    TkinterDnD.TkdndVersion = version
+    return version
 
 
 # ------------------------------------------------------- files brought in are kept (rstools.imported)

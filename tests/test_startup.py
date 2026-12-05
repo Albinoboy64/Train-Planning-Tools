@@ -2,6 +2,8 @@
 just after (or the moment one is chosen), and come out exactly as if built at start-up."""
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 
@@ -154,9 +156,10 @@ def test_the_window_opens_in_the_same_place_each_time_on_a_small_screen(tmp_path
 def test_drag_and_drop_that_fails_to_load_is_tried_again_then_logged(tmp_path, monkeypatch):
     """A failed tkdnd load is tried once more (it once failed for one window on a busy CI PC and loaded for the
     next); if it still fails, the window opens without drops and the error log says why."""
-    tkinterdnd2 = pytest.importorskip("tkinterdnd2")
+    pytest.importorskip("tkinterdnd2")
     from rstools import errorlog
-    real = tkinterdnd2.TkinterDnD._require
+    from cwn_compare import gui_shell
+    real = gui_shell.require_tkdnd
     calls = []
 
     def flaky(root):
@@ -171,17 +174,46 @@ def test_drag_and_drop_that_fails_to_load_is_tried_again_then_logged(tmp_path, m
             except Exception:
                 pass
         return real(root)
-    monkeypatch.setattr(tkinterdnd2.TkinterDnD, "_require", flaky)
+    monkeypatch.setattr(gui_shell, "require_tkdnd", flaky)
     app = _app(tmp_path, monkeypatch, False)
     try:
         assert app._dnd and len(calls) == 2                       # loaded at the second try
     finally:
         app._on_close(ask=False)
     calls.clear()
-    monkeypatch.setattr(tkinterdnd2.TkinterDnD, "_require", lambda root: (calls.append(1), 1 / 0))
+    monkeypatch.setattr(gui_shell, "require_tkdnd", lambda root: (calls.append(1), 1 / 0))
     app = _app(tmp_path, monkeypatch, False)
     try:
         assert app._dnd == "" and len(calls) == 2
         assert "Drag and drop could not be loaded" in errorlog.read() and "ZeroDivisionError" in errorlog.read()
     finally:
         app._on_close(ask=False)
+
+
+def test_tkdnd_loads_from_tkinterdnd2s_own_folder_without_asking_windows_what_machine_it_is(monkeypatch):
+    """Drag and drop is loaded without platform.system / platform.machine (two WMI queries, about 40 ms of every
+    start), from the same folder tkinterdnd2's own loader picks, and to the same version."""
+    tk = pytest.importorskip("tkinter")
+    pytest.importorskip("tkinterdnd2")
+    import platform
+    from tkinterdnd2 import TkinterDnD
+    from cwn_compare import gui_shell
+    try:
+        theirs, ours = tk.Tk(), tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        theirs.withdraw()
+        ours.withdraw()
+        want = TkinterDnD._require(theirs)
+        if sys.platform == "win32":
+            def asked():
+                raise AssertionError("platform was asked")
+            monkeypatch.setattr(platform, "system", asked)
+            monkeypatch.setattr(platform, "machine", asked)
+        assert gui_shell.require_tkdnd(ours) == want
+        added = [p for p in ours.tk.splitlist(ours.tk.call("set", "auto_path")) if "tkdnd" in str(p)]
+        assert added == [p for p in theirs.tk.splitlist(theirs.tk.call("set", "auto_path")) if "tkdnd" in str(p)]
+    finally:
+        ours.destroy()
+        theirs.destroy()

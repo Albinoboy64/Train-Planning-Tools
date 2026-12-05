@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
-import traceback
 from tkinter import messagebox
 
 from rstools import errorlog, theme, widgets
@@ -163,7 +162,7 @@ class SavedMixin(DialogsMixin):
             try:
                 tab.clear_inputs()
             except Exception:                   # one tab's failure must not stop the others being cleared
-                errorlog.write(traceback.format_exc())
+                errorlog.write(errorlog.format_exc())
         self.__dict__.pop("_exists", None)          # the recent files no longer listed
         self.save_app_settings()
         self._set_status("Remembered inputs cleared")

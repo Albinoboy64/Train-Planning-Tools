@@ -13,13 +13,25 @@ import errno
 import os
 import re
 import socket
-import traceback
 import threading
 from typing import List
 
 LOG_NAME = "error.log"
 LOG_LIMIT = 1024 * 1024              # keep the log small: past this only the newest half is kept
 LINE_LIMIT = 500                    # characters kept of one line: longer lines are file contents, not a traceback
+
+
+def _format(exc: BaseException) -> list:
+    """The exception's traceback, as lines. (traceback, with its colour code, is loaded only when there is an
+    error to log: not at start-up.)"""
+    import traceback
+    return traceback.format_exception(type(exc), exc, exc.__traceback__)
+
+
+def format_exc() -> str:
+    """The traceback of the exception being handled (traceback.format_exc), loaded only when needed."""
+    import traceback
+    return traceback.format_exc()
 
 
 def log_path() -> str:
@@ -89,7 +101,7 @@ def workbook_problem(path: str, exc: BaseException) -> str:
     from rstools.limits import TooLargeError
     if isinstance(exc, (UnsafeFileError, TooLargeError)):
         return str(exc)
-    write(f"Reading {path} failed:\n{''.join(traceback.format_exception(type(exc), exc, exc.__traceback__))}")
+    write(f"Reading {path} failed:\n{''.join(_format(exc))}")
     return (f"'{name}' could not be read as an Excel workbook. It may be damaged, password-protected or not an "
             f"Excel file: open it in Excel, save it again and retry. (Details: {exc})")
 
@@ -100,7 +112,7 @@ def describe(exc: BaseException, tb: str = "") -> str:
     plain = file_problem(exc)
     if plain:
         return plain
-    tb = tb or "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    tb = tb or "".join(_format(exc))
     where = write(tb)
     return f"Unexpected error: {exc}" + (f"\n\nDetails were saved to:\n{where}" if where else f"\n\n{tb}")
 
@@ -116,7 +128,7 @@ def note_once(where: str, exc: BaseException) -> None:
         return
     _NOTED.add(key)
     write(f"{where} (carried on without it):\n"
-          + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
+          + "".join(_format(exc)))
 
 
 def shorten_lines(text: str, limit: int = LINE_LIMIT) -> str:
