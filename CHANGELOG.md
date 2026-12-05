@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.115** - Measure drawing speed from the Help menu
+* **Help > Measure drawing speed...**: times how long your PC takes to change tool and to draw each page, by kind of control, with and without icons. The app changes tools by itself for about half a minute, then shows the results with a Copy button to paste into a support request. It needs nothing installed (no Python or PowerShell), and nothing is saved or sent.
+* **For developers**: `packaging/draw_timing.py` now runs the same measurement (`cwn_compare/gui_timing.py`).
+
 **3.42.114** - Quicker drawing and quicker clicks after using the keyboard
 * **Pages draw faster**: tick boxes and radio buttons are drawn as solid pictures (Windows' slow blending of see-through edges is no longer needed for the hundred or more on the pages), and boxes, buttons, cards and progress bars are filled with a few large pieces instead of hundreds of small ones. Redrawing Stock Tools takes about 45% less time in our measurements; the look is unchanged.
 * **No more pause between keyboard and mouse**: the first click after pressing Tab, and the first Tab after a click, restyled every control in the window to show or hide the focus outline (about a tenth of a second here, longer on Windows). Now only the control reached with Tab is restyled, so both happen at once.

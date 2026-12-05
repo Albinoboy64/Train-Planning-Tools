@@ -388,7 +388,8 @@ class TrackMapWindow(tk.Toplevel):
 
         fol = ttk.Frame(self, padding=(12, 0, 12, 4))
         fol.pack(fill="x")
-        ttk.Label(fol, text="Follow a train:").pack(side="left")
+        follow_lbl = ttk.Label(fol, text="Follow a train:")
+        follow_lbl.pack(side="left")
         self.follow_var = tk.StringVar()
         self.follow_box = ttk.Combobox(fol, textvariable=self.follow_var, width=46)
         self.follow_box.pack(side="left", padx=4)
@@ -411,7 +412,8 @@ class TrackMapWindow(tk.Toplevel):
         saved = dict(getattr(opts, "trackmap_show", {}) or {}) if opts else {}
         row = ttk.Frame(self, padding=(12, 0, 12, 4))
         row.pack(fill="x")
-        ttk.Label(row, text="Show:").pack(side="left")
+        show_lbl = ttk.Label(row, text="Show:")
+        show_lbl.pack(side="left")
         self.show_vars: Dict[str, tk.BooleanVar] = {}
         for key, text, default in SHOW:
             var = tk.BooleanVar(value=bool(saved.get(key, default)))
@@ -428,6 +430,19 @@ class TrackMapWindow(tk.Toplevel):
         self.other_legend = theme.Frame(self.legend)  # the other operators loaded, while shown
         if self.show_vars["operators"].get():
             self.legend.pack(side="right")
+
+        def line_up(_e=None):          # the Follow and Show rows start where the boxes above them do
+            try:
+                width = (top.grid_bbox(0, 0) or (0, 0, 0, 0))[2]
+                for lbl in (follow_lbl, show_lbl):
+                    natural = lbl.winfo_reqwidth() - getattr(lbl, "_extra", 0)
+                    extra = max(0, width - natural)
+                    if extra != getattr(lbl, "_extra", 0):
+                        lbl._extra = extra                                       # type: ignore[attr-defined]
+                        lbl.configure(padding=(0, 0, extra, 0))
+            except tk.TclError:
+                pass
+        top.bind("<Configure>", line_up)
 
         body = ttk.Panedwindow(self, orient="horizontal")
         body.pack(fill="both", expand=True, padx=10, pady=(0, 10))

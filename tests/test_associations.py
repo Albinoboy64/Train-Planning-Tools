@@ -356,7 +356,7 @@ def test_the_timing_tools_task_runs_the_check(app, tmp_path, monkeypatch):
     app.update()
     assert tab.mode.get() == tg.ASSOC and tab.as_vars["vpt"].get().endswith("assoc.vpt")
     assert tab.assoc_frame.winfo_ismapped() and not tab.util_frame.winfo_ismapped()
-    assert not tab.fmt_frame.winfo_ismapped() and tab.run_btn.cget("text") == "Check associations"
+    assert not any(w.winfo_ismapped() for w in tab.fmt_row) and tab.run_btn.cget("text") == "Check associations"
     assert tab.name_hint.cget("text") == "assoc - Associations and RSIDs"
     shown = []
     monkeypatch.setattr(messagebox, "showinfo", lambda *a, **k: shown.append(a))

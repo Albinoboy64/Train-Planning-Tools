@@ -60,7 +60,8 @@ class NotesPanel(ttk.Frame):
         nf.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(4, 0))
         nf.columnconfigure(0, weight=1)
         nf.rowconfigure(0, weight=1)
-        self.text = tk.Text(nf, height=8, width=60, wrap="word", undo=True)
+        # (the app's own font, as in the other boxes, not a typewriter one)
+        self.text = tk.Text(nf, height=8, width=60, wrap="word", undo=True, font="TkTextFont")
         if palette:
             self.text.configure(background=palette["field"], foreground=palette["fg"],
                                 insertbackground=palette["fg"])

@@ -77,9 +77,9 @@ In the app: *Help > User guide > Stock Tools > Checking only some days of the we
 
 In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
 
-### Station Working Book (TRACS-RS layout)
+### Station working book (TRACS-RS layout)
 
-In the app: *Help > User guide > Stock Tools > Station Working Book (TRACS-RS layout)*.
+In the app: *Help > User guide > Stock Tools > Station working book (TRACS-RS layout)*.
 
 ### Berthing charts
 
@@ -201,6 +201,15 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.125** - Consistent wording and tidier layout
+* **One name for each task**: each task has the same name on its own tab and in Live View, in the shorter form: *Check the GTR timetable against Network Rail*, *Check a timetable against train prints*, *Compare two sets of train prints or VPT exports*, *Compare two Attune train lists*, *Compare two sets of Section 4 documents*, *Compare two sets of Timetable Planning Rules*, *Compare two plans (XML + TRENT print each)* and *Add a round of changes to a berthing chart*. The file types each task takes are in its help tip. The user guide and this README use the same names.
+* **Live View**: the run button says *Check* for a check (it said *Compare* for every task), and the ready line and hints match the other tabs (*Ready - press F5 to run*). The Task, file and Days rows now start in one column.
+* **Boxes named the same everywhere**: Stock Tools' berthing boxes read *Original / Updated Attune XML(s)* and *Original / Updated berthing chart*, as in Live View. Every output name hint shows its parts in square brackets (*[CWN name] (other operators added)*).
+* **Plainer messages**: one wording for "wait until the run has finished" (there were five), *settings folder* everywhere (not *data folder*), and no "please". A file over a size limit names the limit as Settings > File limits shows it (*'PDF pages'*), not its internal name.
+* **Lined up**: on Stock Tools the output type, highlight colour and days now start where the boxes above them do. So do the station working book's *Sheets*, *Save to folder* and *Output name*. On Stats Pack and Timing Tools, *Save as* lines up the same way. In the track map, *Follow a train* and *Show* line up with the boxes above.
+* **No more jumps**: Stock Tools' one-file tasks and Stats Pack's *Compare two Stats Packs* no longer start 8 pixels lower than the other tasks. *Open folder* keeps its gap when *Open report* is hidden.
+* **Matching controls**: the station working book's *Operators shown* is a normal button, not the only unthemed drop-down button. The berthing notes box uses the app's font, not a typewriter one. On Settings > File limits, *Save* comes last, as on the other pages. The guide's section *Station working book* is in sentence case.
+
 **3.42.124** - Tools list, tick boxes and progress bar drawn without empty steps
 * **Tools list**: each of the four tools down the left is now drawn from one picture made at its own height, in 3 pieces instead of 9, 3 of which drew nothing. The list is redrawn on every change of tool, so that is 24 fewer calls to Windows each time.
 * **Tick boxes, radio buttons, the progress bar and the track map's slider**: each piece was drawn twice, once for real and once with nothing in it, because its picture exactly filled its place. Each picture now has a spare row that Tk leaves out, so it is drawn once. That is one call fewer for each tick box and radio button and 6 fewer for the progress bar.
@@ -240,10 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.116** - Buttons and tick boxes draw in fewer steps
 * **Pages draw faster on Windows**: measurements sent from a planning workstation (Help > Measure drawing speed...) showed each button taking about 1.5 ms to draw and each tick box 0.6 ms, against 0.2 ms for plain text. Most of that was drawing calls that show nothing: the room kept for the keyboard's focus outline was drawn as a blank picture in 8 calls, and Tk draws each strip of a button's or box's picture with one empty call more than it needs. The room is now left undrawn, and buttons, boxes, drop-down boxes and the tools list are drawn in 8 pieces instead of 9. A button now takes 10 drawing calls instead of 24, a tick box or radio button 2 instead of 10, and a box 9 instead of 15. The window looks exactly the same.
-
-**3.42.115** - Measure drawing speed from the Help menu
-* **Help > Measure drawing speed...**: times how long your PC takes to change tool and to draw each page, by kind of control, with and without icons. The app changes tools by itself for about half a minute, then shows the results with a Copy button to paste into a support request. It needs nothing installed (no Python or PowerShell), and nothing is saved or sent.
-* **For developers**: `packaging/draw_timing.py` now runs the same measurement (`cwn_compare/gui_timing.py`).
 
 ## Command line (optional)
 

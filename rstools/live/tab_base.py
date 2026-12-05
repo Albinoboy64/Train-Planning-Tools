@@ -24,6 +24,8 @@ class LiveBase(ttk.Frame):
     day_cbs: Any
     day_vars: Any
     days_frame: Any
+    days_label: Any
+    ctl_frame: Any
     _days_known: Any
     days_note: Any
     detail: Any

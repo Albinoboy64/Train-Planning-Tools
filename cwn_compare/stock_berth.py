@@ -28,7 +28,7 @@ class BerthingMixin(StationBookMixin):
     # ------------------------------------------------------------ berthing charts
     def _build_berthing(self, left):
         bf = self.berth_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
-        bf.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        bf.grid(row=3, column=0, sticky="ew")   # shown instead of the other input cards
         bf.columnconfigure(1, weight=1)
         self.berth_vars = {m: [tk.StringVar() for _r in spec[1]] for m, spec in BERTH_MODES.items()}
         self.berth_rows: Dict[str, list] = {}

@@ -54,9 +54,8 @@ class LayoutMixin(LiveBase):
         self.mode_box.show(last if last in FILES else "cwn")        # the task used last time
         self.mode_box.grid(row=0, column=1, sticky="w", padx=4, pady=2)
         self.mode_box.bind("<<ComboboxSelected>>", lambda _e: self._task_picked())
-        self.files_frame = theme.Frame(top)
-        self.files_frame.grid(row=1, column=0, columnspan=2, sticky="ew")
-        self.files_frame.columnconfigure(1, weight=1)
+        # the task, file and day rows share one set of columns, so their boxes line up (rows 1-6: the files)
+        self.files_frame = top
         self.vars, self.rows = {}, {}
         self.clear_btns = {}
         for key in ("a", "b", "xa", "ta", "xb", "tb"):
@@ -70,19 +69,21 @@ class LayoutMixin(LiveBase):
                                               command=lambda v=var: v.set(""))  # type: ignore[misc]
         for var in self.vars.values():               # new files: days and watched files start afresh
             var.trace_add("write", lambda *_a: self._files_changed())
+        self.days_label = ttk.Label(top, text="Days:")
+        self.days_label.grid(row=7, column=0, sticky="w", pady=(2, 0))
         self.days_frame = theme.Frame(top)
-        self.days_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.days_frame.grid(row=7, column=1, columnspan=3, sticky="w", padx=4, pady=(2, 0))
         from cwn_compare.days import DAY_LABELS
         self.day_vars = [tk.BooleanVar(value=True) for _d in DAY_LABELS]
         # greyed with their picks until a comparison names the days
-        self.day_pills = day_pills(self.days_frame, self.day_vars, DAY_LABELS, self._pick_days, title="Days:",
+        self.day_pills = day_pills(self.days_frame, self.day_vars, DAY_LABELS, self._pick_days,
                                    command=self._days_changed, disabled=True)
         self.day_pills.grid(row=0, column=0)
         self.day_cbs, self.day_btns = self.day_pills.days, self.day_pills.picks
         self.days_note = ttk.Label(self.days_frame, text="Days can be picked after Compare.", style="Small.TLabel")
         self.days_note.grid(row=0, column=1, padx=(6, 0))
-        ctl = theme.Frame(top)
-        ctl.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 4))
+        ctl = self.ctl_frame = theme.Frame(top)
+        ctl.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(6, 4))
         ctl.columnconfigure(2, weight=1)
         # the same run row as the other tabs: Run | (option) | progress, stretching | Stop; the status below
         self.run_btn = ttk.Button(ctl, text="Compare", style="Run.TButton", command=self.run)
@@ -92,7 +93,7 @@ class LayoutMixin(LiveBase):
         ttk.Checkbutton(ctl, text="Refresh when a file is saved", variable=self.auto_var).grid(row=0, column=1,
                                                                                             padx=(12, 0))
         self.opts_frame = opts = theme.Frame(top)
-        opts.grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        opts.grid(row=9, column=0, columnspan=4, sticky="w", pady=(0, 4))
         self.ignore_var = tk.BooleanVar(value=False)
         self.check_var = tk.BooleanVar(value=True)
         self.ignore_cb = ttk.Checkbutton(opts, text="Leave out trains only in the first file (the original or "

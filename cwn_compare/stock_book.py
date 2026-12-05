@@ -85,19 +85,18 @@ class StationBookMixin(SavedMixin):
                                      "so it gives the stock); a VPT export or an Attune Single Train Report (F3) "
                                      "print, PDF or Word, also works but the stock is blank. Add... or drop files.")
         label(8, "Operators shown:")
-        self.book_ops_button = ttk.Menubutton(sb, text="(none added)")
+        # a button like the others (drawn by the theme), whose list of operators opens under it
+        self.book_ops_button = ttk.Button(sb, text="(none added)", command=self._book_ops_post)
         self.book_ops_menu = tk.Menu(self.book_ops_button, tearoff=False)
-        self.book_ops_button.configure(menu=self.book_ops_menu)
         self.book_ops_vars: Dict[str, tk.BooleanVar] = {}
         Tooltip(self.book_ops_button, "Tick the other operators whose trains are shown in the book. The list comes "
                                       "from the operators found in the other operators' files.")
         self.book_ops_button.grid(row=8, column=1, sticky="w", padx=(4, 0), pady=1)
         rows = range(9)
-        df = theme.Frame(sb)
-        df.grid(row=len(rows), column=0, columnspan=3, sticky="w", pady=(4, 0))
+        label(len(rows), "Sheets:")
         self.book_day_vars = {dt: tk.BooleanVar(value=True) for dt in ("SX", "SO", "Su")}
-        Pills(df, [Pill("Sheets:")] + [Pill(dt, v, group="day") for dt, v in self.book_day_vars.items()]).grid(
-            row=0, column=0)
+        Pills(sb, [Pill(dt, v, group="day") for dt, v in self.book_day_vars.items()]).grid(
+            row=len(rows), column=1, sticky="w", padx=(4, 0), pady=(4, 1))
         self.book_note = theme.collapse_empty(ttk.Label(sb, text="", style="Small.TLabel", wraplength=440,
                                                         justify="left"))
         self.book_note.grid(row=len(rows) + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))
@@ -108,7 +107,19 @@ class StationBookMixin(SavedMixin):
         self._book_ops_after: Optional[str] = None
         self._book_ops_token = 0
         self.book_vars["merge"].trace_add("write", lambda *_a: self._book_merge_changed())
+        sb.bind("<Configure>", lambda _e: self._book_columns())
         sb.grid_remove()
+
+    def _book_columns(self):
+        """The output card's boxes below the book's own rows start where the book's boxes do."""
+        sb = self.book_frame
+        width = (sb.grid_bbox(0, 0) or (0, 0, 0, 0))[2] if sb.winfo_manager() else 0
+        if int(self.out_frame.columnconfigure(0)["minsize"]) != width:
+            self.out_frame.columnconfigure(0, minsize=width)
+
+    def _book_ops_post(self):
+        b = self.book_ops_button
+        self.book_ops_menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
 
     def _book_listbox(self, parent, row: int, var: tk.StringVar, short: bool) -> tk.Listbox:
         """A list of the ';'-separated entries of `var` (file names only when `short`), kept in step with it."""

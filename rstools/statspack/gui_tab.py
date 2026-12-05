@@ -249,12 +249,11 @@ class StatsPackTab(ttk.Frame):
         name_box = ttk.Entry(of, textvariable=self.out_name)
         name_box.grid(row=6, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(name_box)          # the name the output gets if the box is left blank
-        fmtf = theme.Frame(of)
-        fmtf.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
+        ttk.Label(of, text="Save as:").grid(row=8, column=0, sticky="w", pady=(6, 0))
         self.fmt_var = tk.StringVar(value="xlsx")
-        Pills(fmtf, [Pill(text, self.fmt_var, key, command=self._fmt_changed)
-                     for key, text in (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))]).grid(row=0, column=1)
+        Pills(of, [Pill(text, self.fmt_var, key, command=self._fmt_changed)
+                   for key, text in (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))]).grid(
+            row=8, column=1, sticky="w", padx=4, pady=(6, 0))
         self.fmt_hint = theme.collapse_empty(ttk.Label(of, text="", style="Small.TLabel", wraplength=480,
                                                        justify="left"))
         self.fmt_hint.grid(row=9, column=0, columnspan=3, sticky="w")
@@ -615,6 +614,7 @@ class StatsPackTab(ttk.Frame):
         self._set_state(self.sel_frame, mode != "packs")
         # two stats packs are compared as they are: no days, operators or fleets to choose, so no card (C8)
         (self.sel_frame.grid if mode != "packs" else self.sel_frame.grid_remove)()
+        self.run_frame.grid_configure(pady=(8 if mode != "packs" else 0, 0))   # level with the left cards
         if mode == "mileage":                  # every date of the period is counted: the day ticks are not used
             for w in self.day_widgets:
                 w.state(["disabled"])

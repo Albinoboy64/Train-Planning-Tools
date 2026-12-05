@@ -210,12 +210,13 @@ class TimetableTab(ttk.Frame):
         name_box = ttk.Entry(of, textvariable=self.out_name)
         name_box.grid(row=1, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(name_box)          # the name the output gets if the box is left blank
-        fmtf = self.fmt_frame = theme.Frame(of)
-        fmtf.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        ttk.Label(fmtf, text="Save as:").grid(row=0, column=0, padx=(0, 6))
+        fmt_lbl = ttk.Label(of, text="Save as:")         # the formats line up with the boxes above
+        fmt_lbl.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.fmt_var = tk.StringVar(value="xlsx")
-        Pills(fmtf, [Pill(text, self.fmt_var, key)
-                     for key, text in (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))]).grid(row=0, column=1)
+        fmts = Pills(of, [Pill(text, self.fmt_var, key)
+                          for key, text in (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))])
+        fmts.grid(row=3, column=1, sticky="w", padx=4, pady=(6, 0))
+        self.fmt_row = (fmt_lbl, fmts)
 
         rf = ttk.LabelFrame(right, text="3. Run", padding=8)
         rf.grid(row=0, column=0, sticky="nsew")
@@ -442,7 +443,8 @@ class TimetableTab(ttk.Frame):
         util = mode == S4
         (self.util_frame.grid if util else self.util_frame.grid_remove)()
         (self.assoc_frame.grid if mode == ASSOC else self.assoc_frame.grid_remove)()
-        (self.fmt_frame.grid_remove if mode == ASSOC else self.fmt_frame.grid)()      # a tracker: Excel only
+        for fmt in self.fmt_row:
+            (fmt.grid_remove if mode == ASSOC else fmt.grid)()      # a tracker: Excel only
         for w in self._cmp_widgets:
             (w.grid_remove if mode in SPECIAL else w.grid)()
         self._task_shown()

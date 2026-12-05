@@ -94,14 +94,14 @@ class LiveTab(ReviewMixin):
             if key in shown:
                 r = next(i for i, s in enumerate(spec) if s[0] == key)
                 lab.configure(text=spec[r][1])
-                lab.grid(row=r, column=0, sticky="w", pady=1)
-                box.grid(row=r, column=1, sticky="ew", padx=4, pady=1)
-                btn.grid(row=r, column=2, pady=1)
+                lab.grid(row=r + 1, column=0, sticky="w", pady=1)          # (row 0: the task)
+                box.grid(row=r + 1, column=1, sticky="ew", padx=4, pady=1)
+                btn.grid(row=r + 1, column=2, pady=1)
                 many = spec[r][3]
                 btn.configure(text="Add..." if many else "Browse...")       # several prints: each adds to the list
                 icons.refresh_button(btn)
                 if many:
-                    self.clear_btns[key].grid(row=r, column=3, padx=(4, 0), pady=1)
+                    self.clear_btns[key].grid(row=r + 1, column=3, padx=(4, 0), pady=1)
                 else:
                     self.clear_btns[key].grid_remove()
                 exts = spec[r][2]
@@ -115,10 +115,10 @@ class LiveTab(ReviewMixin):
         for key, *_s in spec:                       # the Tab key follows the rows in the order shown
             for w in (*self.rows[key], self.clear_btns[key]):
                 w.lift()
-        if mode == "cwn":
-            self.days_frame.grid()
-        else:
-            self.days_frame.grid_remove()
+        for w in (self.days_label, self.days_frame, self.ctl_frame, self.opts_frame):    # ... then the rest
+            w.lift()
+            if w in (self.days_label, self.days_frame):
+                (w.grid if mode == "cwn" else w.grid_remove)()
         (self.pax_cb.grid if mode in PASSENGER_MODES else self.pax_cb.grid_remove)()
         for cb in (self.hdr_cb, self.tim_cb):
             (cb.grid if mode in CHECK_MODES else cb.grid_remove)()

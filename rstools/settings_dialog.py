@@ -506,9 +506,9 @@ class LimitsPage(ttk.Frame):
             ttk.Label(rows.body, text="MB" if mb else "", style="Small.TLabel").grid(row=r, column=2, sticky="w")
         bar = theme.Frame(self)
         bar.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Button(bar, text="Back to built-in", command=self._reset).grid(row=0, column=0)
         self.save_button = ttk.Button(bar, text="Save", style="Accent.TButton", command=self.save)
-        self.save_button.grid(row=0, column=0, padx=(0, 6))
-        ttk.Button(bar, text="Back to built-in", command=self._reset).grid(row=0, column=1)
+        self.save_button.grid(row=0, column=1, padx=(6, 0))         # Save last, as on the other pages
         self.status = ttk.Label(self, text="", style="Small.TLabel")
         self.status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.dirty = False

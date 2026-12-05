@@ -18,7 +18,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'If you drop both files at once, the older file becomes the original. Use Swap if they end up the'
              ' wrong way round. In "add a new round" mode, the first file is a comparison CWN that this app '
              "made earlier. The same Input section holds the one-file tools: Put each train's day variants in "
-             'order (one CWN) (see below) and the Station Working Book (see below), with their own box and '
+             'order (one CWN) (see below) and the station working book (see below), with their own box and '
              'drop area.'),
             ('2. Output - Full CWN with changes highlighted and noted (previous values struck through, change '
              'notes and cancelled trains put back, as set under 3. Changes to include), Full CWN with new or '
@@ -184,7 +184,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'cell, so its each-day values (the ▾ box) can be read. Tab links on headcodes are kept and follow'
              ' their rows.'),
         ]),
-        ('Station Working Book (TRACS-RS layout)', [
+        ('Station working book (TRACS-RS layout)', [
             ('Choose Create a station working book from an Attune XML (TRACS-RS layout) then the Attune XML '
              '(in the Input box, or drop it there; an Attune XML with the unit diagrams is preferred, a VPT '
              'export also works but gives no stock), the station, and optionally:'),
@@ -1497,7 +1497,7 @@ TASK_SECTIONS = {
     ("Stock Tools", "berth_blank"): "Berthing charts",
     ("Stock Tools", "berth_round"): "Berthing charts",
     ("Stock Tools", "berth_compare"): "Berthing charts",
-    ("Stock Tools", "station"): "Station Working Book (TRACS-RS layout)",
+    ("Stock Tools", "station"): "Station working book (TRACS-RS layout)",
     ("Stats Pack", "create"): "Using the Stats Pack tab",
     ("Stats Pack", "mileage"): "Mileage for a period",
     ("Stats Pack", "plans"): "Comparisons",

@@ -137,7 +137,7 @@ class StockToolsMixin(BerthingMixin):
 
         # --- utilities: day variants in order (a CWN) and station working books (an Attune XML)
         uf = self.util_frame = ttk.LabelFrame(left, text="1. Input", padding=8)
-        uf.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        uf.grid(row=2, column=0, sticky="ew")   # each task shows one input card, first
         uf.columnconfigure(1, weight=1)
         self.util_lbl = ttk.Label(uf, text="CWN:")
         self.util_lbl.grid(row=1, column=0, sticky="w", pady=(6, 0))
@@ -159,7 +159,7 @@ class StockToolsMixin(BerthingMixin):
         type_lbl = ttk.Label(of, text="Output type:")
         type_lbl.grid(row=0, column=0, sticky="nw")
         tf = theme.Frame(of)
-        tf.grid(row=0, column=1, columnspan=2, sticky="w")
+        tf.grid(row=0, column=1, columnspan=2, sticky="w", padx=4)
         full_rb = ttk.Radiobutton(tf, text="Full CWN with changes highlighted and noted",
                                   variable=self.out_type, value="full")
         full_rb.grid(row=0, column=0, sticky="w")
@@ -176,9 +176,9 @@ class StockToolsMixin(BerthingMixin):
                         variable=self.out_type, value="acwn").grid(row=2, column=0, sticky="w")
 
         self.colour_lbl = ttk.Label(of, text="Highlight colour:")
-        self.colour_lbl.grid(row=1, column=0, sticky="w", pady=(6, 0), padx=(0, 6))
+        self.colour_lbl.grid(row=1, column=0, sticky="w", pady=(6, 0))
         self.colour = ColourPicker(of, self.opts.colour)
-        self.colour.grid(row=1, column=1, sticky="w", pady=(6, 0))
+        self.colour.grid(row=1, column=1, sticky="w", padx=4, pady=(6, 0))
 
         self.tabs_var = tk.BooleanVar(value=True)
         tabs_cb = ttk.Checkbutton(of, text="Highlight tabs that contain changes", variable=self.tabs_var)
@@ -209,9 +209,11 @@ class StockToolsMixin(BerthingMixin):
         self.name_box.grid(row=6, column=1, sticky="ew", padx=4, pady=(6, 0))
         self.name_hint = Placeholder(self.name_box)      # the name the output gets if the box is left blank
         self.day_vars = [tk.BooleanVar(value=True) for _d in DAY_LABELS]
-        self.day_pills = day_pills(of, self.day_vars, DAY_LABELS, self._pick_days, title="Days to check:",
-                                   picks_below=True, disabled=True)     # greyed until the CWNs name the days
-        self.day_pills.grid(row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        days_lbl = ttk.Label(of, text="Days to check:")      # the days line up with the boxes above
+        days_lbl.grid(row=8, column=0, sticky="nw", pady=(10, 0))
+        self.day_pills = day_pills(of, self.day_vars, DAY_LABELS, self._pick_days, picks_below=True,
+                                   disabled=True)     # greyed until the CWNs name the days
+        self.day_pills.grid(row=8, column=1, columnspan=2, sticky="w", padx=4, pady=(8, 0))
         self.day_cbs, self.day_btns = self.day_pills.days, self.day_pills.picks
         self.day_note = theme.collapse_empty(ttk.Label(of, text="", style="Small.TLabel", wraplength=440,
                                                        justify="left"))
@@ -263,8 +265,8 @@ class StockToolsMixin(BerthingMixin):
             var.trace_add("write", lambda *_a: self._merge_options())
         self._merge_options()
         self._build_station_book(of)
-        self._compare_only = [type_lbl, tf, self.colour_lbl, self.colour, tabs_cb, rep, links_cb, self.day_pills,
-                              self.day_note]
+        self._compare_only = [type_lbl, tf, self.colour_lbl, self.colour, tabs_cb, rep, links_cb, days_lbl,
+                              self.day_pills, self.day_note]
         self.cwn_days: Dict[str, tuple] = {}            # path -> (mtime, days, assumed)
         self._pending_days = None                        # days to tick once known (a saved comparison)
         self._run_when_days_known = False
@@ -343,10 +345,10 @@ class StockToolsMixin(BerthingMixin):
         self.open_cwn.grid(row=0, column=0)
         self.open_rep = ttk.Button(ob, text="Open report", state="disabled",
                                    command=lambda: _open_path(self.result["report"]))
-        self.open_rep.grid(row=0, column=1, padx=6)
+        self.open_rep.grid(row=0, column=1, padx=(6, 0))
         self.open_dir = ttk.Button(ob, text="Open folder", state="disabled",
                                    command=lambda: _open_path(os.path.dirname(self.result["cwn"])))
-        self.open_dir.grid(row=0, column=2)
+        self.open_dir.grid(row=0, column=2, padx=(6, 0))
         ttk.Checkbutton(ob, text="Open when finished", variable=self.open_var).grid(row=0, column=3, padx=(12, 0))
 
     # ------------------------------------------------------------ helpers
@@ -563,7 +565,9 @@ class StockToolsMixin(BerthingMixin):
             self.colour.grid()
         (self.order_frame.grid if reorder else self.order_frame.grid_remove)()
         (self.book_frame.grid if station else self.book_frame.grid_remove)()
+        self._book_columns()
         (self.cats_frame.grid_remove if single else self.cats_frame.grid)()
+        self.run_frame.grid_configure(pady=(0 if single else 8, 0))   # level with the input card when alone
         self.run_btn.configure(text=BERTH_MODES[mode][2] if berth else "Put variants in order" if reorder
                                else "Create station working book" if station else
                                {"batch": "Compare folders", "cumulative": "Add round"}.get(mode, "Compare"))
