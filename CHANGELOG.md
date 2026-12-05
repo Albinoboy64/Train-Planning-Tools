@@ -2,6 +2,15 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.129** - Audit fixes: the new controls, start-up and help tips
+* **Days, formats and fleets (pills)**: the outline that shows where the keyboard is now sits just outside the pill, so it can be seen in high contrast (it was drawn on the pill's own edge). A greyed pill that is ticked is now filled, so it no longer looks almost the same as a greyed one that isn't. Up and Down go to the line above or below, Shift+Tab comes in at the last pill, and moving with the keys shows each pill's help.
+* **Help tips**: after the mouse left the change table or a row of pills and came back over a plain cell or a gap, the last tip showed again under the wrong row. Moving through the change table with the keys now shows each change type's help. A tip opened with a click, Enter or Space on a caption stays open.
+* **Start-up**: if a tool fails while it is being built just after start-up, the error is logged and the tool is built again when you choose it. Before, choosing it gave "Unexpected error" every time, and F5, Esc and *Saved settings* stopped working on every tool. One way in was a hand-edited Section 4 rule set list, which is now read safely. Esc and F5 in the first second no longer build every tool at once, and drag and drop now loads the quick way in the exe too.
+* **Windows accent colour**: with *Follow Windows*, changing only the Windows accent colour now redraws tick boxes, radio buttons, the change table and icons too, not just buttons.
+* **Help > Measure drawing speed...** can't be started twice or let F5 start a run part-way through, and closing the window while it runs no longer shows an error.
+* **Live View**: the run button says *Add round* and *Add changes to chart* for those two tasks, as on Stock Tools.
+* **Outputs unchanged**: every command-line output, run on real timetable files, matches 3.42.111 cell for cell.
+
 **3.42.128** - Quicker start, and a window that answers straight away
 * **Answers at once after opening**: the tools not shown when the app opens are now built a part at a time, each part under about 65 ms, with clicks and keys handled between the parts. Before, each tool was built in one go (0.2 to 0.3 s each), and a click in the first half-second after the window appeared waited for it. A tool chosen while it is still being built is finished straight away.
 * **Less loaded at start-up**: the web code (only *Check for updates* needs it) and Python's error-report code now load only when needed, and drag and drop is loaded without asking Windows what kind of PC it is (two queries, about 40 ms). The window shows about 0.06 s sooner, and Stats Pack's code loads in half the time.

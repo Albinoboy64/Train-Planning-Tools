@@ -315,14 +315,31 @@ def _section_names(sheet: GridSheet, given: Dict[int, str], n: int) -> List[str]
     ('Middle Rd' becomes 'Middle Road')."""
     from collections import Counter
     uses = Counter(norm(v) for v in given.values())
-    out = []
+    out, plain = [], []                 # plain: the name to fall back on if two come out the same
     for i in range(n):
         name = given.get(i, "")
+        labels = [b.label for b in sheet.blocks if b.section == i]
         if name and uses[norm(name)] == 1 and (n == 1 or norm(name) != norm(sheet.name)):
             out.append(tidy_name(name))
+            plain.append(name)
             continue
-        labels = [b.label for b in sheet.blocks if b.section == i]
         out.append(name or sheet.name if n == 1 else _name_from(labels))
+        plain.append(out[-1] if len(labels) < 2 else f"{tidy_name(labels[0])} to {tidy_name(labels[-1])}")
+    return _unique(out, plain)
+
+
+def _unique(names: List[str], plain: List[str]) -> List[str]:
+    """Two siding locations on a sheet never share a name (the berth list and the TIPLOC lines find them by it):
+    where two would ('Sidings' and 'Sidings'), each takes its plainer name ('Siding 1 to Siding 2'), then a
+    number if that still clashes."""
+    from collections import Counter
+    count = Counter(norm(x) for x in names)
+    out = [plain[i] if x and count[norm(x)] > 1 else x for i, x in enumerate(names)]
+    seen: Counter = Counter()
+    for i, x in enumerate(out):
+        seen[norm(x)] += 1
+        if x and seen[norm(x)] > 1:
+            out[i] = f"{x} ({seen[norm(x)]})"
     return out
 
 
@@ -360,12 +377,17 @@ def _name_from(labels: List[str]) -> str:
         return "Platforms"
     words = [[w for w in re.sub(r"(?<=[a-z])(?=\d)", " ", lab, flags=re.I).split() if not _NUMBER.match(w)]
              for lab in labels]
+    tail = ""                               # '(BTN)', which a berth made from an XML may end with, goes last
+    ends = {w[-1] for w in words if w}
+    if len(ends) == 1 and all(w for w in words) and next(iter(ends)).startswith("("):
+        tail = " " + next(iter(ends))
+        words = [w[:-1] for w in words]
     common: List[str] = []
     for column in zip(*words):
         if len({w.casefold() for w in column}) != 1:
             break
         common.append(column[0])
-    if not common:
+    if not common or not any(c.isalnum() for c in "".join(common)):
         return f"{tidy_name(labels[0])} to {tidy_name(labels[-1])}"
     head = tidy_name(" ".join(common)).split()
     last = head[-1].casefold()
@@ -373,7 +395,7 @@ def _name_from(labels: List[str]) -> str:
         head[-1] += "s"
     elif last not in _NOUNS:
         head.append("Sidings")
-    return " ".join(head)
+    return " ".join(head) + tail
 
 
 def _join_labels(sheet: GridSheet, known: dict):

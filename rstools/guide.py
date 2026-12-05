@@ -299,8 +299,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'height (enough for the fullest berth on that sheet) and every day column the same width, whether'
              " or not stock is there. A darker line separates the nights and a thin one each night's FINISH "
              "and START, and a dark blue line separates the siding locations on a sheet (e.g. Brighton's "
-             "platforms and Wall Siding; Three Bridges' Back Road, Up Horsham Siding, Up Siding North and "
-             'Tilgate).'),
+             "platforms and Wall Sidings; Three Bridges' Back Road, Up Horsham Siding, Up Siding North and "
+             'Tilgate Sidings).'),
             ('• Show unit counts for each siding location (option): under each siding location, the number of '
              "units of each type (e.g. 4 377, 4 387, 12 700) every night's FINISH and START, and a Cars row "
              "against the location's capacity, filled red where there are more cars than it holds."),

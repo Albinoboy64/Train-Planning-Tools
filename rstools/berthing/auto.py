@@ -13,7 +13,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from .layout import CoverRow, GridSheet, Layout, Block
+from .layout import CoverRow, GridSheet, Layout, Block, tidy_name
 from .mapping import Berth, Locations, norm
 from .stays import Berthing
 
@@ -110,7 +110,8 @@ def berth_tiploc(sheet, blk) -> str:
     tips = sheet_tiplocs(sheet)
     sections = getattr(sheet, "sections", [])
     name = sections[blk.section] if 0 <= blk.section < len(sections) else ""
-    hit = next((t for t, sec in tips if sec and norm(sec) == norm(name)), "")
+    want = norm(tidy_name(name))                 # a chart read back writes its names out ('Up Sdgs': 'Up Sidings')
+    hit = next((t for t, sec in tips if sec and norm(tidy_name(sec)) == want), "")
     return hit or (tips[0][0] if tips else "")
 
 
@@ -192,7 +193,9 @@ def make_group_sheet(name: str, places: Sequence["Place"], berthing: Berthing, f
     for i, p in enumerate(places):
         part = make_sheet(p.name, p.tiploc, berthing, fleets)
         plats = all(b.label.startswith("Plat ") for b in part.blocks)
-        section = "Platforms" if norm(p.name) == norm(name) and plats else p.name
+        section = "Platforms" if norm(p.name) == norm(name) and plats else tidy_name(p.name)
+        if norm(section) in {norm(x) for x in sheet.sections}:     # two TIPLOCs of one name: told apart by code
+            section = f"{section} ({p.tiploc})"
         sheet.sections.append(section)
         sheet.preface.append((f"{TIPLOC_LINE} {p.tiploc} \u2013 {section}", ""))
         used = {norm(b.label) for b in sheet.blocks}

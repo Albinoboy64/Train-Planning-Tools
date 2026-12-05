@@ -201,6 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.139** - Berthing chart: Wall Sidings, and siding location names checked
+* **Brighton – Wall Sidings**: Brighton's second siding location is now *Wall Sidings* (was *Brighton Wall Siding*), as it holds two sidings.
+* **Charts made from an XML (TLGN)**: 3.42.138 wrote out a siding location's short name when a chart was read back (*Orpington Down Sdgs* became *Orpington Down Sidings*), which then no longer matched its TIPLOC line, so a round of changes could put that siding's units under the wrong TIPLOC. It matches again, and new charts write the name out in full in both places.
+* **Two siding locations of one name**: where two TIPLOCs on a sheet have the same name (Cambridge's two *Cambridge Carriage Sidings*), the second now has its TIPLOC after its name. Before, reading such a chart back for a round of changes lost both names and moved Cambridge's rows. Names made from berths never clash either: where two would both be *Sidings*, each keeps its range (*Siding 1 to Siding 2*).
+* **Checked**: every command-line output, run on the real timetable files, matches 3.42.136 apart from these names and the front page. Every front page (December 2026, May 2026, a round of changes, blank, and a TLGN chart) agrees, location by location and day by day, with a count made separately from the sheets' cells, and a round on a TLGN chart made by 3.42.136 gives the same units as 3.42.136 does.
+
 **3.42.138** - Berthing chart: clearer names for siding locations
 * **Names written out**: where a sheet holds more than one siding location, each now has a plain name instead of a list of its berths or the chart's short forms: *Bognor – Platforms*, *Sidings* and *Middle Road* (were *Plat1 to Plat 4*, *Sdg 1 to Sdg 3* and *Middle Rd*), Horsham's *Down North Sidings* and *Carriage Sidings*, Littlehampton's *Up Sidings* and *Shed*, *Streatham Down Sidings*, *Battersea Pier Sidings* and so on. The same names are used on the front page, in the banner above each siding location on its sheet, in the unit counts and in a comparison's list of changes. Berth names and tab names are unchanged.
 * **Charts you open**: a chart made by an earlier version keeps its own banners; where a sheet's siding locations have no banner, their names are made the same way.
@@ -246,15 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Stats Pack**: a stats pack saved as *.xlsm* can be chosen for *Compare two stats pack files*, as in Live View.
 * **Run messages**: counts in the timetable comparison, Section 4 and associations summaries have thousands separators and the right plural (*5,852 changed*, *notes on 1 tracker row*).
 * **Pills**: the first pill in a row lines up with the labels and boxes above it again (3.42.129 moved it 3 pixels right to make room for the focus outline).
-
-**3.42.129** - Audit fixes: the new controls, start-up and help tips
-* **Days, formats and fleets (pills)**: the outline that shows where the keyboard is now sits just outside the pill, so it can be seen in high contrast (it was drawn on the pill's own edge). A greyed pill that is ticked is now filled, so it no longer looks almost the same as a greyed one that isn't. Up and Down go to the line above or below, Shift+Tab comes in at the last pill, and moving with the keys shows each pill's help.
-* **Help tips**: after the mouse left the change table or a row of pills and came back over a plain cell or a gap, the last tip showed again under the wrong row. Moving through the change table with the keys now shows each change type's help. A tip opened with a click, Enter or Space on a caption stays open.
-* **Start-up**: if a tool fails while it is being built just after start-up, the error is logged and the tool is built again when you choose it. Before, choosing it gave "Unexpected error" every time, and F5, Esc and *Saved settings* stopped working on every tool. One way in was a hand-edited Section 4 rule set list, which is now read safely. Esc and F5 in the first second no longer build every tool at once, and drag and drop now loads the quick way in the exe too.
-* **Windows accent colour**: with *Follow Windows*, changing only the Windows accent colour now redraws tick boxes, radio buttons, the change table and icons too, not just buttons.
-* **Help > Measure drawing speed...** can't be started twice or let F5 start a run part-way through, and closing the window while it runs no longer shows an error.
-* **Live View**: the run button says *Add round* and *Add changes to chart* for those two tasks, as on Stock Tools.
-* **Outputs unchanged**: every command-line output, run on real timetable files, matches 3.42.111 cell for cell.
 
 ## Command line (optional)
 

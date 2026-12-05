@@ -1288,3 +1288,31 @@ def test_siding_locations_get_names_written_out_in_full():
     assert names["Bognor"] == ["Platforms", "Sidings", "Middle Road"]
     assert names["Horsham"][3:] == ["Down North Sidings", "Carriage Sidings"]
     assert all(" to " not in n and "Sdg" not in n for secs in names.values() if len(secs) > 1 for n in secs)
+    assert names["Brighton"] == ["Platforms", "Wall Sidings"]
+
+
+def test_a_chart_read_back_keeps_each_siding_locations_tiploc():
+    """A chart made from an XML names each siding location in its TIPLOC line as the XML does ('Hitchin Up
+    Sdgs'); read back, its banner's name is written out ('Hitchin Up Sidings') and still finds that TIPLOC."""
+    from rstools.berthing import auto
+    from rstools.berthing.layout import Block, GridSheet
+    sheet = GridSheet("Hitchin", preface=[("TIPLOC HITCHIN – Platforms", ""),
+                                          ("TIPLOC HITCUS – Hitchin Up Sdgs", "")],
+                      blocks=[Block("Plat 1", section=0), Block("1", section=1)],
+                      sections=["Platforms", "Hitchin Up Sidings"])
+    assert [auto.berth_tiploc(sheet, b) for b in sheet.blocks] == ["HITCHIN", "HITCUS"]
+
+
+def test_two_siding_locations_on_a_sheet_never_share_a_name():
+    """Names made without the berths' numbers could clash ('Sidings' twice); the berth list and the TIPLOC lines
+    find a siding location by its name, so each keeps a name of its own."""
+    from rstools.berthing.layout import Block, GridSheet, _name_from, _section_names
+    sheet = GridSheet("Foo", blocks=[Block("Sdg 1", section=0), Block("Sdg 2", section=0),
+                                     Block("Sdg 3", section=1), Block("Sdg 4", section=1)])
+    assert _section_names(sheet, {}, 2) == ["Siding 1 to Siding 2", "Siding 3 to Siding 4"]
+    two = GridSheet("Foo", blocks=[Block("A", section=0), Block("B", section=1)])
+    assert _section_names(two, {0: "Up Sdgs", 1: "Up Sidings"}, 2) == ["Up Sdgs", "Up Sidings"]
+    same = GridSheet("Foo", blocks=[Block("Siding", section=0), Block("Siding", section=1)])
+    assert _section_names(same, {}, 2) == ["Siding", "Siding (2)"]
+    assert _name_from(["Sdg 1 (BTN)", "Sdg 2 (BTN)"]) == "Sidings (BTN)"
+    assert _name_from(["-", "-"]) == "- to -"
