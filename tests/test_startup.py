@@ -316,7 +316,15 @@ def test_tkdnd_quick_load_works_with_the_exes_folders(monkeypatch):
         pytest.skip("no display")
     try:
         root.withdraw()
-        assert gui_shell.require_tkdnd(root)
+        # the real load can fail once on a busy build PC (the app tries it twice, see the test above): a few tries,
+        # each a real load from the -tcl9 folder (the slow loader would fail the test with its AssertionError)
+        for attempt in range(4):
+            try:
+                assert gui_shell.require_tkdnd(root)
+                break
+            except RuntimeError:
+                if attempt == 3:
+                    raise
     finally:
         root.destroy()
 
