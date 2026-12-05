@@ -1286,3 +1286,33 @@ def test_an_xls_cwn_is_compared_end_to_end(tmp_path):
     out = openpyxl.load_workbook(run(Options(original=upd, updated=xls, output_dir=d, output_name="x"))["cwn"])
     row = next(r for r in out["BTN"].iter_rows(min_row=3) if r[0].value == "2C08BT")
     assert row[2].value == datetime.time(7, 11) and "hh" in row[2].number_format
+
+
+def test_a_day_variant_that_stops_running_is_reported_as_such(tmp_path):
+    """Audit 3: a train's Thursday variant removed while its Monday and Friday ones carry on was taken as merged into
+    the Friday one, so the unchanged Friday row was marked with Thursday's platform and inward time as changes and
+    nothing said Thursday no longer ran. A variant whose days no entry on the other side runs is a day dropped (or,
+    the other way, added); a real merge (MO + FO into MFO) is still compared with the entry it went into."""
+    from cwn_compare.compare import compare_models
+    from cwn_compare.engine import load_model
+
+    def row(days, pl, inw):
+        r = T("2N80BS", "00.15+1", pl, "East Croydon", "377/4", "XSH", "200", "23.07", "Epsom Downs", inw, "2B53BV")
+        r[1] = days
+        return r
+
+    def changes(a, b):
+        pa, pb = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+        make(pa, a, VIC_ORIG)
+        make(pb, b, VIC_ORIG)
+        return [(c.category, c.train, c.description) for c in compare_models(load_model(pa), load_model(pb))]
+    three = [row("MO", "12", "23.40"), row("ThO", "15F", "00.01+1"), row("FO", "9", "00.02+1")]
+    two = [row("MO", "12", "23.40"), row("FO", "9", "00.02+1")]
+    assert changes(three, two) == [("DAYS", "2N80BS (ThO)", "No longer runs on Thursday (00.15+1 East Croydon)")]
+    back = changes(two, three)
+    assert back[0] == ("DAYS", "2N80BS (ThO)", "Now also runs on Thursday (00.15+1 East Croydon)")
+    assert not [c for c in back if c[1] != "2N80BS (ThO)"]                    # nothing marked on MO or FO
+    merged = changes([row("MO", "12", "23.40"), row("FO", "9", "00.02+1"), row("WO", "3", "00.02+1")],
+                     [row("MFO", "9", "00.02+1"), row("WO", "3", "00.02+1")])
+    assert merged and all("former" in d or c == "DAYS" for c, _t, d in merged)   # a merge, as before
+    assert not any("No longer runs" in d or "Now also runs" in d for _c, _t, d in merged)

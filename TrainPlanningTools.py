@@ -177,10 +177,9 @@ def cli(argv):
         sys.exit(1 if bad else 0)
     from cwn_compare.engine import run
     try:
-        res = run(o, log=print)
+        run(o, log=print)                    # it logs the changes found and where the CWN and report were saved
     except Exception as exc:                 # the CWN reader's and engine's own messages; anything else is logged
         _fail(exc)
-    print(res)
 
 
 def stationbook_cli(argv):

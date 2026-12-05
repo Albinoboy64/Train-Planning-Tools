@@ -106,6 +106,25 @@ def _best(o_or_n: Block, cands: List[Block]) -> Block:
     return max(cands, key=lambda c: (_similarity(o_or_n, c), -abs(c.order - o_or_n.order)))
 
 
+def _variant_days(b: Block) -> set:
+    """The weekdays a day variant runs ('ThO' -> {3}); empty when it has no day code or one not read."""
+    from rstools.days import days_of_code
+    return days_of_code(b.variant or "")
+
+
+def _days_of(blocks) -> set:
+    out: set = set()
+    for b in blocks:
+        out |= _variant_days(b)
+    return out
+
+
+def _day_names(days) -> str:
+    from rstools.days import DAY_NAMES
+    names = [DAY_NAMES[d] for d in sorted(days)]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def match_blocks(old: List[Block], new: List[Block]):
     """Returns (pairs [(old, new, mode)], removed old blocks, added new blocks).
 
@@ -167,6 +186,12 @@ def match_blocks(old: List[Block], new: List[Block]):
         if not (any(n.variant.casefold() not in old_days for n in nl)
                 or any(o.variant.casefold() not in new_days for o in ol)):
             continue
+        # a variant whose days no entry on the other side runs is a day dropped or added, not a split or merge:
+        # it is left unpaired (reported as no longer / now also running on those days), so the other variants
+        # are not marked with differences they do not have (Thursday's platform shown as a change to Friday's)
+        old_cover, new_cover = _days_of(oa), _days_of(na)
+        nl = [n for n in nl if not _variant_days(n) or _variant_days(n) & old_cover]
+        ol = [o for o in ol if not _variant_days(o) or _variant_days(o) & new_cover]
         split_from = set()
         for n in nl:                          # day split: each new part vs its closest original
             o = _best(n, oa)
@@ -293,6 +318,8 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
             info = " ".join(x for x in (when, where) if x)
             if full_new is not None and o.base_id and o.base_id in at(full_new, sk):
                 cat, desc = "DAYS", f"No longer runs on the chosen day(s) ({info})"
+            elif o.base_id and o.base_id in at(new, sk) and _variant_days(o):
+                cat, desc = "DAYS", f"No longer runs on {_day_names(_variant_days(o))} ({info})"
             elif o.base_id and o.base_id not in new_ids:
                 cat, desc = "CANCELLED", f"Train cancelled ({info})"
             else:
@@ -308,6 +335,8 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
             info = " ".join(x for x in (when, where) if x)
             if full_old is not None and n.base_id and n.base_id in at(full_old, ok):
                 cat, desc = "DAYS", f"Now runs on the chosen day(s) ({info})"
+            elif n.base_id and n.base_id in at(old, ok) and _variant_days(n):
+                cat, desc = "DAYS", f"Now also runs on {_day_names(_variant_days(n))} ({info})"
             elif n.base_id and n.base_id not in old_ids:
                 cat, desc = "NEW", f"New train ({info})"
             else:
