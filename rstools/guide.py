@@ -304,6 +304,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Show unit counts for each siding location (option): under each siding location, the number of '
              "units of each type (e.g. 4 377, 4 387, 12 700) every night's FINISH and START, and a Cars row "
              "against the location's capacity, filled red where there are more cars than it holds."),
+            ("• Add a front page with each location's counts (option, or --summary): a Summary sheet after the "
+             "cover with a row for every location and, for each day, Out (units leaving in the morning), In "
+             "(units arriving at night), Night (every unit there overnight, standing all day included) and Full "
+             "(sidings and platforms over their capacity that night). Night is red when the location's cars are "
+             "more than all its sidings and platforms hold, Full is red when one of them is over (its cells are "
+             "red on its own sheet too), and Out is amber when the units there in the morning are not the units "
+             "there the night before. Below it, each unit type's units on the chart each night against its "
+             "diagrams in the XML (the most it has on any day of the week), red where the chart has more. The "
+             "counts are Excel formulas over hidden columns of the location sheets, so they change as you change "
+             "the chart in Excel. Units are counted from their type, e.g. 4 377 or (4 377); a cell you add "
+             "outside a berth's rows, or a type written without its space (12700), is not counted."),
             ("• Location notes: Show location notes on the chart (on by default) puts each location's notes on"
              ' the chart; untick it (or --no-notes) to leave every note off. Settings > Berthing notes (or '
              'Edit notes...) changes them for a timetable: choose the timetable (the current one and the next '

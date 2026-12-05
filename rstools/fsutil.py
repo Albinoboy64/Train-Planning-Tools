@@ -331,15 +331,17 @@ def read_json(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "set
         return json.load(fh)
 
 
-def plain_text(ws):
+def plain_text(ws, keep=None):
     """Store every formula-looking value on a sheet the app generated as text. openpyxl turns any string
     starting with '=' into a live formula, so text copied from an input file (a destination, a note, a
     cell of an Attune list) could otherwise run as a formula - e.g. a DDE command - when the output is
-    opened. The app never writes formulas of its own, so this changes nothing else.
+    opened. `keep`: the coordinates of the app's own formulas on this sheet (the berthing chart's front
+    page, berthing.summary), which stay formulas; every other one is stored as text.
     Only cells that exist are visited (iter_rows would make every empty cell of the used range)."""
+    keep = keep or ()
     cells = getattr(ws, "_cells", None)
     for cell in (cells.values() if isinstance(cells, dict) else (c for row in ws.iter_rows() for c in row)):
-        if cell.data_type == "f":
+        if cell.data_type == "f" and cell.coordinate not in keep:
             cell.data_type = "s"
 
 

@@ -58,6 +58,7 @@ class Options:
     berth_files: Dict[str, List[str]] = field(default_factory=dict)   # berthing chart mode -> its file boxes
     berth_issue: str = ""            # berthing chart: the issue shown on the cover, e.g. 'Proof 2'
     berth_counts: bool = False       # berthing chart: unit counts under each siding location
+    berth_summary: bool = False      # berthing chart: a front page with each location's counts (berthing.summary)
     berth_notes: bool = True         # berthing chart: location notes shown (with those edited for the timetable)
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)

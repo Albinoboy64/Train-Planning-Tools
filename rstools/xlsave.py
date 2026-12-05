@@ -265,13 +265,16 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
     trim: 'visible' trims formatting outside the data but keeps fills and borders just past it (an output's
     own frame); 'data' trims everything outside the data (a CWN read in, whose formatting can run to the
     end of the sheet); '' trims nothing. progress(fraction) is called as each tab is written.
-    Every formula-looking string is saved as text (fsutil.plain_text): the app writes no formulas of its own."""
+    Every formula-looking string is saved as text (fsutil.plain_text), apart from the app's own formulas
+    marked in wb.tpt_formulas ({sheet title: cell coordinates}; berthing.summary): a workbook with those is
+    also left to recalculate as Excel opens it."""
     import datetime
     from openpyxl.writer.excel import ExcelWriter
     from rstools.fsutil import plain_text
     wb.template = False                  # a template read in (.xltx/.xltm) is saved as an ordinary .xlsx workbook
+    own = wb.__dict__.get("tpt_formulas") or {}
     for ws in wb.worksheets:
-        plain_text(ws)                   # text copied from an input is never stored as a live formula
+        plain_text(ws, own.get(ws.title))   # text copied from an input is never stored as a live formula
     if trim:
         for ws in wb.worksheets:
             trim_unused_formatting(ws, keep_visible=trim == "visible")
@@ -291,10 +294,10 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
     if progress:
         progress(1.0)                    # before the file is written: a stop raised here leaves no file behind
     with zipfile.ZipFile(buf) as zin:
-        write_zip(path, _fixed_parts(zin))
+        write_zip(path, _fixed_parts(zin, keep_calc=bool(own)))
 
 
-def _fixed_parts(zin: zipfile.ZipFile):
+def _fixed_parts(zin: zipfile.ZipFile, keep_calc: bool = False):
     sst = _SharedStrings()
     names = zin.namelist()
     has_sst = "xl/sharedStrings.xml" in names
@@ -308,7 +311,7 @@ def _fixed_parts(zin: zipfile.ZipFile):
             data = ignore_text_numbers(_ROW_RE.sub(_add_spans, xml)).encode("utf-8")
         elif name == "xl/styles.xml":
             data = _FONT_RE.sub(_sort_font, data.decode("utf-8")).encode("utf-8")
-        elif name == "xl/workbook.xml":
+        elif name == "xl/workbook.xml" and not keep_calc:
             data = data.replace(b' fullCalcOnLoad="1"', b"")
         elif name == "[Content_Types].xml" and not has_sst:
             data = data.replace(

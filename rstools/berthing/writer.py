@@ -62,9 +62,12 @@ def _border(left: str = "", right: str = "", bottom: str = "", left_colour: str 
 
 
 def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
-          legend: Sequence[str] = (), notes: Sequence[str] = (), counts: bool = False):
+          legend: Sequence[str] = (), notes: Sequence[str] = (), counts: bool = False,
+          summary: Optional[Tuple[str, Dict[Tuple[int, str], int]]] = None):
     """Save the chart. `cover` rewrites each cover line (issue, dates); `legend` lines are added to the cover;
-    `notes` go on a Notes sheet at the end; `counts` adds the unit counts of each siding location."""
+    `notes` go on a Notes sheet at the end; `counts` adds the unit counts of each siding location. `summary`
+    (its title and the most diagrams of each unit type, berthing.summary.diagram_counts) adds the front page
+    after the cover, its counts Excel formulas over the location sheets."""
     import openpyxl
     from rstools.xlsave import save_workbook
     from rstools.fsutil import plain_text, sheet_title
@@ -72,12 +75,15 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
     wb.remove(wb.active)
     _cover(wb.create_sheet(sheet_title(layout.cover_name or "Cover", wb.sheetnames)), layout.cover, cover, legend)
     widths = _siding_widths(layout, counts)
+    located = []                                  # (sheet, its rows) for the front page
     for sheet in layout.sheets:
         ws = wb.create_sheet(sheet_title(sheet.name, wb.sheetnames))
         if isinstance(sheet, DepotSheet):
             _depot(ws, sheet)
         else:
-            _grid(ws, sheet, widths, counts)
+            rows = _grid(ws, sheet, widths, counts)
+            if not sheet.hidden and rows.berths:
+                located.append((ws, rows))
         if sheet.hidden:
             ws.sheet_state = "hidden"
         if sheet.tab:
@@ -94,6 +100,14 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
     wb.properties.creator = wb.properties.lastModifiedBy = "Train Planning Tools"
     for ws in wb.worksheets:
         plain_text(ws)                       # text from the inputs is never stored as a formula
+    if summary is not None:                  # (the app's own formulas: added after that)
+        from . import summary as front
+        for ws, rows in located:
+            front.add_helpers(ws, rows)
+            front.mark_full_berths(ws, rows)
+        page = wb.create_sheet(front.SHEET_NAME, 1)
+        front.write_sheet(page, [rows for _ws, rows in located], summary[1], summary[0])
+        wb.calculation.fullCalcOnLoad = True      # Excel works the counts out as the chart opens
     save_workbook(wb, path)
 
 
@@ -194,7 +208,10 @@ def _rows_needed(blk: Block) -> int:
 
 
 def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), counts: bool = False):
+    """A location sheet. Returns where its berths are, for the front page (berthing.summary)."""
     from openpyxl.styles import Alignment
+    from .summary import Berth, LocationSheet
+    rows = LocationSheet(ws.title, fix_text(sheet.name), 0, 0)
     from openpyxl.utils import get_column_letter
     from rstools.fsutil import clean_cell
     fit = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)    # a long unit shrinks, never spills
@@ -231,6 +248,8 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
         for blk in blocks:
             short, _long = _short_notes(blk)
             notes, first = _box_notes(blk), _notes_start(blk)
+            cap = (blk.capacity or "").strip()
+            rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdigit() else None))
             for off in range(height):
                 r += 1
                 if off == 0:
@@ -271,6 +290,9 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
     ws.print_title_rows = f"{hdr}:{hdr}"
     ws.print_area = f"A1:R{max(r, hdr)}"
     _print(ws)
+    if rows.berths:
+        rows.first, rows.last = rows.berths[0].first, rows.berths[-1].last
+    return rows
 
 
 def _location_banner(ws, r: int, name: str):

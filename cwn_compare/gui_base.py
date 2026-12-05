@@ -62,6 +62,8 @@ class AppBase(tk.Tk):
     berth_op_frame: Any
     berth_op_lbl: Any
     berth_operator: Any
+    berth_summary: Any
+    berth_summary_cb: Any
     berth_places_btn: Any
     berth_places_lbl: Any
     berth_rows: Any

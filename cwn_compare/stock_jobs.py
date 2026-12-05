@@ -103,20 +103,21 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                   o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
                                   progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
                                   add=o.berth_add.get(op, []), others=mine(3),
-                                  show_notes=o.berth_notes)
+                                  show_notes=o.berth_notes, summary=o.berth_summary)
         elif mode == "berth_blank":
             op = o.berth_operator
             res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
                                o.output_dir, o.output_name, o.berth_issue, o.berth_timetable,
                                leave_out=o.berth_leave_out.get(op, []), add=o.berth_add.get(op, []),
-                               log=log, progress=prog, show_notes=o.berth_notes)
+                               log=log, progress=prog, show_notes=o.berth_notes, summary=o.berth_summary)
         elif mode == "berth_round":
             res = engine.add_round(files[0], _split(files[1]), _split(files[2]), o.colour, o.output_dir,
                                    o.output_name, o.berth_issue, log, counts=o.berth_counts,
-                                   progress=prog, others=mine(3), show_notes=o.berth_notes)
+                                   progress=prog, others=mine(3), show_notes=o.berth_notes,
+                                   summary=o.berth_summary)
         else:
             res = engine.compare_charts(files[0], files[1], o.colour, o.output_dir, o.output_name, log,
-                                        counts=o.berth_counts, progress=prog)
+                                        counts=o.berth_counts, progress=prog, summary=o.berth_summary)
         q.put(("berth_done", res))
     except (BerthingError, WorkingsError, OtherTrainsError) as exc:
         q.put(("error", str(exc)))

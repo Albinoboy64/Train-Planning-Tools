@@ -759,6 +759,10 @@ def berthing_cli(argv):
     ap.add_argument("--layout", default="", help="the chart whose sheets, berths and notes the new chart follows "
                                                  "(default: the app's built-in layout)")
     ap.add_argument("--counts", action="store_true", help="add the unit counts of each siding location")
+    ap.add_argument("--summary", action="store_true",
+                    help="add a front page: each location's units leaving, arriving and there overnight every day, "
+                         "sidings over capacity and units of each type against the diagrams (Excel formulas that "
+                         "follow changes to the chart)")
     ap.add_argument("--chart-operator", "--operator", dest="operator", default="SNGX", type=str.upper,
                     choices=["SNGX", "TLGN"],
                     help="with --xml or --blank: whose chart, SNGX (the built-in layout, default) or TLGN (a sheet for "
@@ -800,7 +804,8 @@ def berthing_cli(argv):
         from rstools.berthing.xmlread import BerthingError
         try:
             res = engine.blank(a.operator, a.layout, a.xml or [], a.out, a.name, a.issue, a.timetable, a.date_from,
-                               a.date_to, a.leave_out, a.add, log=print, show_notes=not a.no_notes)
+                               a.date_to, a.leave_out, a.add, log=print, show_notes=not a.no_notes,
+                               summary=a.summary)
         except BerthingError as exc:
             _fail(exc)
         print(res.summary)
@@ -837,13 +842,14 @@ def berthing_cli(argv):
         if a.xml:
             res = engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
                                   operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
-                                  show_notes=not a.no_notes)
+                                  show_notes=not a.no_notes, summary=a.summary)
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
-                                   log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes)
+                                   log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
+                                   summary=a.summary)
         else:
             res = engine.compare_charts(a.compare[0], a.compare[1], colour or "FFFF00", a.out, a.name, log=print,
-                                        counts=a.counts)
+                                        counts=a.counts, summary=a.summary)
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)

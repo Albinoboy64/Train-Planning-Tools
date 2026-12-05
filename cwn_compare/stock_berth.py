@@ -106,6 +106,13 @@ class BerthingMixin(StationBookMixin):
         self.berth_notes_btn.grid(row=10, column=2, pady=(2, 0))
         Tooltip(notes_cb, "The notes about each location (e.g. 'Max 12 CET'), with any changed for the timetable "
                           "in Settings > Berthing notes. Untick to leave every note off the chart.")
+        self.berth_summary = tk.BooleanVar(value=False)
+        summary_cb = self.berth_summary_cb = ttk.Checkbutton(
+            bf, text="Add a front page with each location's counts", variable=self.berth_summary)
+        summary_cb.grid(row=11, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        Tooltip(summary_cb, "A Summary sheet after the cover: units leaving, arriving and there overnight at each "
+                            "location every day, sidings over capacity, and units of each type against the "
+                            "diagrams. It updates as you change the chart in Excel.")
         for var in [v for vs in self.berth_vars.values() for v in vs] + [self.berth_issue, self.berth_operator,
                                                                          self.berth_timetable]:
             var.trace_add("write", lambda *_a: self._update_name_hint())
@@ -128,6 +135,8 @@ class BerthingMixin(StationBookMixin):
             (w.grid if mode in ("berth_make", "berth_blank") else w.grid_remove)()
         for w in (self.berth_notes_cb, self.berth_notes_btn):          # charts made from XML
             (w.grid if mode in ("berth_make", "berth_round", "berth_blank") else w.grid_remove)()
+        (self.berth_summary_cb.grid if mode in ("berth_make", "berth_round", "berth_blank", "berth_compare")
+         else self.berth_summary_cb.grid_remove)()                     # every chart the app saves
         self._berth_operator_changed()
 
     def _berth_operator_changed(self):

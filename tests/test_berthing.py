@@ -1000,3 +1000,98 @@ def test_a_chart_saved_with_notes_off_keeps_its_tiploc_lines_for_a_later_round(d
     bed = openpyxl.load_workbook(rnd.chart)["Bedford"]
     assert bed["A1"].value == "TIPLOC BEDFDM"
     assert bed.cell(row_of(bed, "Plat 3"), 10).value == "8 700 0510 TLK"
+
+
+def _soffice():
+    import shutil
+    for path in (shutil.which("soffice"), r"C:\Program Files\LibreOffice\program\soffice.exe"):
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
+def test_front_page_counts_each_location_as_formulas(data):
+    """The front page (an option): after the cover, a row per location with Out, In, Night and Full for each day,
+    the units of each type against the diagrams, all as formulas over hidden columns of the location sheets, so
+    they follow changes made in Excel. Only these formulas of the app's own are live: a note that looks like a
+    formula stays text. The chart reads back as before (a compare with the same chart finds nothing)."""
+    from rstools.berthing import summary
+    wb0 = openpyxl.load_workbook(str(data / "chart.xlsx"))
+    wb0["Brighton"]["D11"] = '=HYPERLINK("http://example.com","x")'      # a note that looks like a formula
+    wb0.save(str(data / "chart_f.xlsx"))
+    r = engine.generate([str(data / "plan.xml")], str(data / "chart_f.xlsx"), str(data), "front", "Proof 2",
+                        summary=True)
+    wb = openpyxl.load_workbook(r.chart)
+    assert wb.sheetnames[:2] == ["Cover", summary.SHEET_NAME]
+    page = wb[summary.SHEET_NAME]
+    names = [page.cell(row, 1).value for row in range(1, page.max_row + 1)]
+    assert "Brighton" in names and "All locations" in names
+    row = names.index("Brighton") + 1
+    assert page.cell(row, 3).data_type == "f" and "COUNTIF('Brighton'!" in page.cell(row, 3).value
+    p1, p7 = row_of(wb["Brighton"], "Plat 1"), row_of(wb["Brighton"], "Plat 7")
+    assert page.cell(row, 2).value == f"=SUM(--'Brighton'!B{p1},--'Brighton'!B{p7})"   # the berths' capacities
+    bri = wb["Brighton"]
+    p1 = row_of(bri, "Plat 1")
+    assert bri.cell(p1, summary.CODE_COL).data_type == "f" and bri.column_dimensions["U"].hidden
+    assert all(c.data_type != "f" for c in bri["D"] if c.value and "HYPERLINK" in str(c.value))   # text, not a formula
+    types = [page.cell(rr, 1).value for rr in range(1, page.max_row + 1)]
+    assert "4 377" in types and "4 387" in types                                        # the diagram check
+    import zipfile
+    with zipfile.ZipFile(r.chart) as z:
+        assert b'fullCalcOnLoad="1"' in z.read("xl/workbook.xml")                       # Excel works them out
+    plain = engine.generate([str(data / "plan.xml")], str(data / "chart_f.xlsx"), str(data), "plainchart", "Proof 2")
+    assert summary.SHEET_NAME not in openpyxl.load_workbook(plain.chart).sheetnames      # an option: off by default
+    same = engine.compare_charts(plain.chart, r.chart, "FFFF00", str(data), "back")
+    assert same.summary.startswith("0 differences")                                     # read back the same
+
+
+def test_front_page_numbers_follow_the_chart(data, tmp_path):
+    """The front page's numbers, worked out by LibreOffice (where installed): Out and In each day, Night with the
+    coupled pair and a unit standing all day, a platform over its capacity (Full, and Night over the location's
+    capacity), and a unit missing in the morning (Out not matching the night before)."""
+    import subprocess
+    soffice = _soffice()
+    if soffice is None:
+        pytest.skip("LibreOffice is not installed")
+    from rstools.berthing import summary
+    wb0 = openpyxl.load_workbook(str(data / "chart.xlsx"))
+    wb0["Brighton"]["B8"] = 2                                 # Plat 7 holds 2 cars: BI4's 4 cars are too many
+    wb0.save(str(data / "chart2.xlsx"))
+    r = engine.generate([str(data / "plan.xml")], str(data / "chart2.xlsx"), str(data), "front2", "Proof 2",
+                        summary=True)
+    wb = openpyxl.load_workbook(r.chart)
+    hv = wb["Hove Yard"]
+    hv["F2"] = None                                          # Sunday morning: the coupled pair left nowhere
+    hv["F3"] = None
+    edited = str(tmp_path / "edited.xlsx")
+    wb.save(edited)
+    out = tmp_path / "calc"
+    profile = (tmp_path / "lo").as_uri()
+    subprocess.run([soffice, "--headless", "--norestore", f"-env:UserInstallation={profile}", "--convert-to", "xlsx",
+                    "--outdir", str(out), edited], check=True, capture_output=True, timeout=180)
+    page = openpyxl.load_workbook(str(out / "edited.xlsx"), data_only=True)[summary.SHEET_NAME]
+    rows = {page.cell(rr, 1).value: rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value}
+
+    def day(name, d):
+        c = 3 + 4 * d
+        return tuple(page.cell(rows[name], c + k).value or 0 for k in range(4))
+    # Monday (0): Brighton - BI1 (4 387) leaves P1 at 05:00 and arrives 02:02 next night; BI4 (4 377) arrives at
+    # P7 00:30, over its 2 cars, and leaves as a rear portion
+    out_, in_, night, full = day("Brighton", 0)
+    assert night >= 2 and full == 1 and in_ >= 2
+    # Hove Yard: the coupled pair (2 units) arrives each night and leaves each morning
+    assert day("Hove Yard", 0)[:3] == (2, 2, 2)
+    assert day("Hove Yard", 6)[0] == 0                       # Sunday: nothing leaves (cleared above)
+    assert page.cell(rows["Hove Yard"], 2).value == 12
+
+
+def test_berthing_command_line_takes_summary(data, capsys):
+    """--summary adds the front page on the command line, for a new chart and for a comparison."""
+    import TrainPlanningTools as cli
+    from rstools.berthing import summary
+    cli.berthing_cli(["--xml", str(data / "plan.xml"), "--layout", str(data / "chart.xlsx"), "--summary",
+                      "--out", str(data), "--name", "cli_front"])
+    assert summary.SHEET_NAME in openpyxl.load_workbook(str(data / "cli_front.xlsx")).sheetnames
+    cli.berthing_cli(["--compare", str(data / "cli_front.xlsx"), str(data / "chart.xlsx"), "--summary",
+                      "--out", str(data), "--name", "cli_cmp"])
+    assert summary.SHEET_NAME in openpyxl.load_workbook(str(data / "cli_cmp.xlsx")).sheetnames

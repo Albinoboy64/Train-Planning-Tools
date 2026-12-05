@@ -36,6 +36,16 @@ def _table():
     return FleetTable.load()
 
 
+def _front(on: bool, title: str, xmls=(), operator: str = "SNGX", table=None):
+    """The front page's title and diagram counts for writer.write (None: no front page)."""
+    if not on:
+        return None
+    from .summary import diagram_counts
+    table = table if table is not None else _table()
+    counts = diagram_counts(list(xmls), auto.operator_fleets(operator, table), table) if xmls else {}
+    return title, counts
+
+
 def _check_paths(paths: Sequence[str], what: str):
     if not paths or not all(paths):
         raise BerthingError(f"Choose the {what}.")
@@ -233,7 +243,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              log: Log = lambda m: None, counts: bool = False,
              progress: Callable[[float, str], None] = lambda f, m: None, operator: str = "SNGX",
              leave_out: Sequence[str] = (), add: Sequence[str] = (), others: Sequence[str] = (),
-             show_notes: bool = True) -> Result:
+             show_notes: bool = True, summary: bool = False) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -242,7 +252,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     (by name or TIPLOC). The cover's title is the timetable the XML is for and its issue line `issue`.
     others: other operators' files (Attune XML, VPT or CIF) whose units are added in grey (rstools.berthing.others).
     show_notes: the location notes, with any edited in the app for the XML's timetable (berthing.notes); False
-    leaves every note off."""
+    leaves every note off. summary: a front page with each location's counts (berthing.summary)."""
     operator = (operator or "SNGX").upper()
     if operator not in auto.OPERATORS:
         raise BerthingError(f"'{operator}' is not a chart type: use " + " or ".join(auto.OPERATORS) + ".")
@@ -281,7 +291,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                             else f"the {operator} locations in the XML")
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span),
                                _legend(stp, operator, bool(others)), _notes(xml_paths, where, warnings, others),
-                               counts), path)
+                               counts, _front(summary, _timetable(xmls), xmls, operator, table)), path)
     n = _count(filled)
     return Result(path, "", f"{plural(n, 'unit stay')} placed on {plural(len(filled.sheets), 'sheet')}." +
                   (" STP trains are in bold on lavender." if stp else ""), warnings)
@@ -290,7 +300,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
 def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str] = (), out_dir: str = "",
           name: str = "", issue: str = "", timetable: str = "", start: str = "", end: str = "",
           leave_out: Sequence[str] = (), add: Sequence[str] = (), log: Log = lambda m: None,
-          progress: Callable[[float, str], None] = lambda f, m: None, show_notes: bool = True) -> Result:
+          progress: Callable[[float, str], None] = lambda f, m: None, show_notes: bool = True,
+          summary: bool = False) -> Result:
     """A blank berthing chart: the sheets, berths, capacities and notes with no units, to fill in by hand.
     SNGX: the built-in layout or your saved location set (or the layout of `layout_path`). TLGN: your saved
     location set; with none, a sheet for every place TLGN units berth overnight in the XML(s) given (not depots),
@@ -359,7 +370,8 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     made = (f"Made {datetime.datetime.now():%d/%m/%Y %H:%M} as a blank chart, in the layout of "
             + (where if where.startswith("the ") else os.path.basename(where))
             + (" (locations from " + ", ".join(map(os.path.basename, xml_paths)) + ")" if xml_paths else "") + ".")
-    _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [made] + (warnings or [])), path)
+    _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [made] + (warnings or []),
+                               summary=_front(summary, when, xmls, operator, table)), path)
     return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings)
 
 
@@ -384,7 +396,7 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
 def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], colour: str, out_dir: str = "",
               name: str = "", issue: str = "", log: Log = lambda m: None, counts: bool = False,
               progress: Callable[[float, str], None] = lambda f, m: None, others: Sequence[str] = (),
-              show_notes: bool = True) -> Result:
+              show_notes: bool = True, summary: bool = False) -> Result:
     """The chart remade from the updated XML(s), with every cell that differs from the original XML(s)
     filled in `colour`, and the chart's earlier highlights kept where nothing changed. Plus a change report.
     `show_notes` as for generate."""
@@ -407,7 +419,8 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     cover = lambda t: _updates_line(rewrite(t), shade)
     progress(0.75, "Writing the chart...")
     _save(lambda: writer.write(after, path, cover, _legend(len(updated) > 1, operator, bool(others)),
-                               _notes(list(updated), chart_path, warnings, others), counts), path)
+                               _notes(list(updated), chart_path, warnings, others), counts,
+                               _front(summary, _timetable(xmls), xmls, operator)), path)
     about = [("Chart", os.path.basename(path)), ("Original XML", ", ".join(map(os.path.basename, original))),
              ("Updated XML", ", ".join(map(os.path.basename, updated))), ("Highlight colour", shade),
              ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
@@ -418,7 +431,7 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
 
 def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "", name: str = "",
                    log: Log = lambda m: None, counts: bool = False,
-                   progress: Callable[[float, str], None] = lambda f, m: None) -> Result:
+                   progress: Callable[[float, str], None] = lambda f, m: None, summary: bool = False) -> Result:
     """The newer chart, tidied, with every cell that differs from the older one filled in `colour` (its own
     earlier highlights kept), and a change report."""
     _check_paths([old_path, new_path], "two berthing charts")
@@ -439,7 +452,8 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     report = os.path.splitext(path)[0] + " - Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     progress(0.75, "Writing the chart...")
-    _save(lambda: writer.write(new, path, lambda t: _updates_line(t, shade), (), [], counts), path)
+    _save(lambda: writer.write(new, path, lambda t: _updates_line(t, shade), (), [], counts,
+                               _front(summary, "")), path)
     about = [("Original chart", os.path.basename(old_path)), ("Updated chart", os.path.basename(new_path)),
              ("Highlight colour", shade), ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
     progress(0.92, "Writing the change report...")

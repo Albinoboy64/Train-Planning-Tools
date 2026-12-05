@@ -366,6 +366,7 @@ class StockToolsMixin(BerthingMixin):
         self.berth_issue.set(o.berth_issue)
         self.berth_timetable.set(o.berth_timetable)
         self.berth_counts.set(bool(o.berth_counts))
+        self.berth_summary.set(bool(o.berth_summary))
         self.use_others.set(bool(o.use_others))
         self.berth_operator.set(o.berth_operator)
         self.berth_leave_out = {k: list(v) for k, v in o.berth_leave_out.items()}
@@ -411,6 +412,7 @@ class StockToolsMixin(BerthingMixin):
         o.berth_issue = self.berth_issue.get().strip()
         o.berth_timetable = self.berth_timetable.get().strip()
         o.berth_counts = bool(self.berth_counts.get())
+        o.berth_summary = bool(self.berth_summary.get())
         o.use_others = bool(self.use_others.get())
         o.berth_operator = self.berth_operator.get()
         o.berth_leave_out = {k: list(v) for k, v in self.berth_leave_out.items()}
