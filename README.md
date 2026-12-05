@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.128** - Quicker start, and a window that answers straight away
+* **Answers at once after opening**: the tools not shown when the app opens are now built a part at a time, each part under about 65 ms, with clicks and keys handled between the parts. Before, each tool was built in one go (0.2 to 0.3 s each), and a click in the first half-second after the window appeared waited for it. A tool chosen while it is still being built is finished straight away.
+* **Less loaded at start-up**: the web code (only *Check for updates* needs it) and Python's error-report code now load only when needed, and drag and drop is loaded without asking Windows what kind of PC it is (two queries, about 40 ms). The window shows about 0.06 s sooner, and Stats Pack's code loads in half the time.
+* **Looks and works the same**: every tool built after start-up is checked against one built at start-up, including one chosen part-way through.
+
 **3.42.127** - Steadier tests, and two layouts checked at every text size
 * **Theme tests**: four window tests changed the theme without telling the app, so when the window got focus on a busy build PC the app went back to the Windows theme part-way through (this made the 3.42.126 build fail once). They now change it as the Theme menu does. The app itself was not affected.
 * **Drag and drop test**: the test of the app's second try at loading drag and drop no longer fails when the real load is slow on a busy PC.
@@ -248,9 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.119** - Smaller repaint on a change of tool
 * **Quicker change of tool on Windows**: the step-by-step measurement showed that asking Windows to repaint took up to 15 ms of each change of tool, because every control in the window was sent an erase and a paint message. Now only the pages and the tools list are repainted (nothing else changes), with no erase messages, which Tk does not use. Anything else waiting to be drawn is drawn just before.
-
-**3.42.118** - Drawing speed measured step by step
-* **Help > Measure drawing speed...** now also times each step of a change of tool: closing help tips, holding the painting, choosing the page, building the tool, updating the tools list, laying the page out and asking Windows to repaint. This shows where the 20 ms or so before a page starts drawing goes on Windows.
 
 ## Command line (optional)
 

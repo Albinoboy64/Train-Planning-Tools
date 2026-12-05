@@ -31,6 +31,12 @@
   - Start-up builds only the tab shown when the window's place is saved (`gui.App._make_tab`; `stats_tab`,
     `tt_tab`, `live_tab` and `live_window` are properties that build their tab). Code that only needs the tabs
     built so far uses `built_tabs()`. A tab built late must come out as at start-up (`tests/test_startup.py`).
+    The others are built just after the window shows a part at a time (`_make_rest` / `_tab_steps`; Stats Pack and
+    Live View pause with `yield` in `init_steps` / `_build_steps`), each part under about 65 ms, so a click is
+    answered between them; a tab chosen part-built is finished at once. Keep a new long section of a tab's build
+    behind a `yield`. Start-up loads no web code (urllib, http, email; `xml.sax.saxutils` pulls them in) and no
+    `traceback` (use `errorlog.format_exc()`): `tests/test_hygiene.py` checks it. tkdnd is loaded by
+    `gui_shell.require_tkdnd`, which skips tkinterdnd2's `platform` calls (two WMI queries, about 40 ms).
     The exe (one file) opens in about 1.4 s; a folder build would take about 0.9 s (measured 2026-12-02, 3.42.84).
 - **Pictures of the window** for checking a change to its look: `python packaging/ui_snapshots.py OUT [--label
   before] [--dialogs]` (OUT outside the repo). It runs on a hidden desktop with its own settings folder and captures
