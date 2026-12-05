@@ -591,6 +591,42 @@ def test_section4_windows_sections_and_check(tmp_path):
                              "What Was Compared"]
 
 
+def test_section4_one_place_section_on_a_line_the_timetable_does_not_reach(tmp_path):
+    """BUG-11 (audit 3): a section of one place ('Reedham Station Area', on the Norwich - Lowestoft line) was matched
+    to the XML by the name alone and found Reedham in Surrey, giving false clashes. It is checked only when its line
+    of route is one the timetable reaches (a section between two places both in the XML); otherwise it is listed
+    as not checked, saying why. A one-place section on a line the timetable does reach is still checked."""
+    from datetime import date
+    from rstools import stationbook as SB
+    from rstools.timetable import section4 as S4
+    x = os.path.join(str(tmp_path), "plan.xml")
+    with open(x, "w", encoding="utf-8") as fh:
+        fh.write('<diagramExchange xmlns="http://www.tracsis.com/TTVP_Interface" version="1.0" plantype="L" '
+                 'startdate="2026-12-13" enddate="2027-05-15"><trainList>'
+                 '<train id="2P75XX" daysRun="NNNYYYYNN" planType="L" validFrom="2026-12-13" validUntil="2027-05-15">'
+                 '<leg origin="PURLEY" dep="00:18:00" dest="REEDHMS" arr="00:20:00" depPlat="1" arrPlat="1"/>'
+                 '<leg origin="REEDHMS" dep="00:20:30" dest="COLSTWN" arr="00:23:00" depPlat="1" arrPlat="1"/>'
+                 '</train></trainList><locationList><location tiploc="PURLEY" longDesc="Purley"/>'
+                 '<location tiploc="REEDHMS" longDesc="Reedham"/><location tiploc="COLSTWN" longDesc="Coulsdon Town"/>'
+                 '</locationList></diagramExchange>')
+    plan = SB.read_plan(x)
+    per = S4.Period("Periods A and B", date(2026, 12, 13), date(2027, 2, 14))
+    win = S4.parse_windows("0015 T-F to 0450 T-F")
+
+    def pos(route, section, number, ends):
+        return S4.Possession(route, section, number, ends, "MID WEEK", [per], win, "All BLOCKED", "", "t")
+    norfolk = [pos("EA1470 NORWICH THORPE JN TO LOWESTOFT", "Reedham Station Area", "1470.4",
+                   ("Reedham Station Area",)),
+               pos("EA1470 NORWICH THORPE JN TO LOWESTOFT", "Brundall Jn and Reedham (exc)", "1470.3",
+                   ("Brundall Jn", "Reedham (exc)"))]
+    surrey = [pos("SO400 PURLEY TO TATTENHAM CORNER", "Reedham Station Area", "400.2", ("Reedham Station Area",)),
+              pos("SO400 PURLEY TO TATTENHAM CORNER", "Purley and Coulsdon Town", "400.1", ("Purley", "Coulsdon Town"))]
+    res = S4.check(plan, S4.Statement(norfolk + surrey))
+    assert {c.possession.number for c in res.clashes} == {"400.1", "400.2"}
+    assert "may be another station of the same name" in res.not_found["Reedham Station Area"][0]
+    assert res.not_found["Brundall Jn"] == ["1470.3 Brundall Jn and Reedham (exc)"]
+
+
 def test_section4_remarks_parsed():
     from rstools.timetable import s4remarks as R
     r = R.parse_remarks("Except ECS. 1A23 excepted.")

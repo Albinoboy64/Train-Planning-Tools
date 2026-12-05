@@ -686,12 +686,22 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     found: List[Tuple[int, Any, int]] = []
     not_found: Dict[str, List[str]] = {}
     checked = 0
+    # lines of route the timetable reaches: a section between two places both in the XML. A section of one place
+    # ('Reedham Station Area') is checked only on such a line: matched by its name alone, it found another station
+    # of the same name (Reedham in Surrey for the Norwich - Lowestoft line, BUG-11)
+    reached = {p.route for p in statement.possessions if len(p.ends) > 1 and all(tips(e) for e in p.ends)}
     for p in statement.possessions:
         pers = [per for per in p.periods if (per.name, per.start) in used_keys]
         if not pers:
             continue
         ends = [tips(e) for e in p.ends]
         missing = [e for e, f in zip(p.ends, ends) if not f]
+        if not missing and len(p.ends) == 1 and p.route not in reached:
+            note = (f"{p.number} {p.section} (no other place on this line of route is in the XML: the one found "
+                    "may be another station of the same name)")
+            if note not in not_found.setdefault(p.ends[0], []):
+                not_found[p.ends[0]].append(note)
+            continue
         if missing:
             for e in missing:
                 not_found.setdefault(e, []).append(f"{p.number} {p.section}")
