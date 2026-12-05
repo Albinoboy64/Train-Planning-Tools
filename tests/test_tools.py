@@ -1717,9 +1717,9 @@ def test_tick_boxes_are_solid_and_wide_controls_fill_in_few_pieces():
                       for x in range(w) for y in range(h)}
             assert alphas == {255}, name
         images = root._control_images
-        for name in ("btn", "field", "card", "ptrough"):
+        for name in ("btn", "field", "card_body", "ptrough"):
             assert images[name].width() >= theme._WIDE, name
-        assert images["card"].height() >= theme._WIDE
+        assert images["card_body"].height() >= theme._WIDE
     finally:
         root.destroy()
 

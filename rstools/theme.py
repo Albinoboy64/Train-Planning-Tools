@@ -1079,7 +1079,8 @@ def _indicators(root, style: ttk.Style, p: dict, k: float):
 @lru_cache(maxsize=1024)
 def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge_w: float = 0.0, line: str = "",
                   line_w: float = 0.0, inset_x: float = 0.0, inset_y: float = 0.0, top_only: bool = False,
-                  dot: str = "", dot_r: float = 0.0, behind: str = "", spare: int = 0) -> str:
+                  dot: str = "", dot_r: float = 0.0, behind: str = "", spare: int = 0,
+                  rows: Tuple[int, int] = (0, 0)) -> str:
     """A w x h rounded rectangle, anti-aliased, transparent outside it: `fill` inside an `edge` outline edge_w
     wide, an optional `line` along its bottom line_w high (a Windows 11 text box's focus line, the chosen tab's
     bar) and an optional `dot` in the middle (a slider's grip). inset_x / inset_y leave transparent margins (a
@@ -1089,10 +1090,14 @@ def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge
     see-through pixels several times slower, and every control is redrawn often.
 
     `spare`: rows of `behind` below the shape (a button's image one row taller than the button: see
-    _exact_buttons)."""
+    _exact_buttons).
+
+    `rows` (first row, number of rows): only that band of the drawing, `behind` below the shape (a section card's
+    top, middle and bottom: see _card_rows)."""
     x0, y0, x1, y1 = inset_x, inset_y, w - inset_x, h - inset_y
     outline = _rounded_points(x0, y0, x1, y1, radius, top_only)
-    body = f'<rect width="{w}" height="{h + spare}" fill="{behind}"/>' if behind else ""
+    top, count = rows
+    body = f'<rect width="{w}" height="{max(h + spare, top + count)}" fill="{behind}"/>' if behind else ""
     if edge and edge_w:
         body += _polygon(outline, edge)
         body += _polygon(_rounded_points(x0 + edge_w, y0 + edge_w, x1 - edge_w, y1 - edge_w,
@@ -1103,6 +1108,8 @@ def rounded_image(w: int, h: int, radius: float, fill: str, edge: str = "", edge
         body += _polygon(_below(outline, y1 - line_w), line)
     if dot and dot_r:
         body += f'<circle cx="{_num(w / 2)}" cy="{_num(h / 2)}" r="{_num(dot_r)}" fill="{dot}"/>'
+    if count:
+        return svg(w, count, body, view=f"0 {top} {w} {count}")
     return svg(w, h + spare, body)
 
 
@@ -1114,6 +1121,9 @@ _MID = 48
 # separately (on Windows a call to the system each), and a box 900 pixels wide took 19 of them for each strip of
 # its 9-slice image, a card about 300. A middle this wide fills most controls in one
 _WIDE = 512
+# a section card's middle: wider still, as cards are (two side by side fill a maximised window), so its three
+# bands are drawn in one piece each (see _card_rows)
+_CARD_WIDE = 1024
 
 
 def _top_cut(b: int) -> Tuple[int, int, int, int]:
@@ -1193,9 +1203,22 @@ def _control_specs(p: dict, z: Dict[str, Any]) -> Dict[str, Tuple]:
     pb = z["pbar"]
     out["ptrough"] = (2 * (pb // 2 + 1) + _WIDE, pb, pb / 2, p["trough"], p["border"] if hc else "", e if hc else 0.0)
     out["pbar"] = (2 * (pb // 2 + 1) + _WIDE, pb, pb / 2, p["accent"])
-    cs = 2 * z["card_border"] + _WIDE          # a section (ttk.Labelframe): an outlined card in the window colour,
-    out["card"] = (cs, cs, z["card_r"], p["bg"], p["card_edge"], e)     # so what is in it keeps its colours
+    cs = 2 * z["card_border"] + _CARD_WIDE     # a section (ttk.Labelframe): an outlined card in the window colour,
+    for piece in _card_rows(z):                 # so what is in it keeps its colours; drawn in three bands
+        out[piece] = (cs, 2 * z["card_border"] + _WIDE, z["card_r"], p["bg"], p["card_edge"], e)
     return out
+
+
+def _card_rows(z: Dict[str, Any]) -> Dict[str, Tuple[int, int]]:
+    """A section card's three images, as bands of one drawing (first row, number of rows): its top edge and
+    corners, its middle (the side edges, repeated down a tall card) and its bottom edge and corners.
+
+    A 9-slice image drew each card in about 20 calls, 8 of them empty: ttk draws a strip with one empty call more
+    when its picture is exactly as tall as its place (Tk 9.0's Ttk_Fill), and a card's top and bottom strips
+    always are, while cards differ in height. Each cap here is one row taller than its place (that row is never
+    drawn) and the middle is taller than most cards, so each band is drawn in 3 calls: 9 for a card."""
+    b = z["card_border"]
+    return {"card_top": (0, b + 1), "card_body": (b, _WIDE), "card_bottom": (b + _WIDE, b + 1)}
 
 
 # each drawn element's kind -> the end of its name, as clam names that part (ttk finds a slider's grip, a scrollbar's
@@ -1204,10 +1227,11 @@ _PARTS = {"button": "Button.border", "run": "Run.border", "field": "Entry.field"
           "tab": "Notebook.tab", "vthumb": "Vertical.Scrollbar.thumb", "hthumb": "Horizontal.Scrollbar.thumb",
           "track": "Horizontal.Scale.trough", "grip": "Horizontal.Scale.slider",
           "ptrough": "Horizontal.Progressbar.trough", "pbar": "Horizontal.Progressbar.pbar",
-          "card": "Labelframe.border", "rail": "Rail.border"}
+          "card": "Labelframe.border", "card_top": "Labelframe.top", "card_bottom": "Labelframe.bottom",
+          "rail": "Rail.border"}
 # (layout to change, the drawn element's kind): it replaces clam's part of that name (or a drawn one of another size)
 _CONTROL_SWAPS = (("TButton", "button"), ("TEntry", "field"), ("TCombobox", "combo"), ("Suggest.TCombobox", "combo"),
-                  ("TNotebook.Tab", "tab"), ("TLabelframe", "card"), ("Rail.TRadiobutton", "rail"))
+                  ("TNotebook.Tab", "tab"), ("Rail.TRadiobutton", "rail"))
 
 
 def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dict[str, Any]) -> Dict[str, str]:
@@ -1256,7 +1280,10 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
          padding=0, sticky="")
     make("ptrough", i["ptrough"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
     make("pbar", i["pbar"], border=(pb, 0, pb, 0), padding=0, sticky="nsew")
-    make("card", i["card"], border=z["card_border"], padding=int(z["edge"]), sticky="nsew")
+    cb = z["card_border"]
+    make("card", i["card_body"], border=(cb, 0, cb, 0), padding=int(z["edge"]), sticky="nsew", height=1)
+    for cap in ("card_top", "card_bottom"):
+        make(cap, i[cap], border=(cb, 0, cb, 0), padding=0, sticky="ew", width=2 * cb, height=cb)
     make("rail", i["rail"], ("selected", i["rail_sel"]), ("active", i["rail_hover"]), border=cut, padding=0,
          sticky="nsew")
     return names
@@ -1299,11 +1326,13 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
     z = _control_sizes(k, hc)
     images = root.__dict__.setdefault("_control_images", {})
     specs = _control_specs(p, z)
+    cards = _card_rows(z)
     key = (p["name"], p["accent"], tuple(sorted(z.items())))
     if root.__dict__.get("_control_key") != key:
         for name, args in specs.items():
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
-            img.configure(data=rounded_image(*args, behind=_behind(name, p)), format=IMAGE_FORMAT)
+            img.configure(data=rounded_image(*args, behind=_behind(name, p), rows=cards.get(name, (0, 0))),
+                          format=IMAGE_FORMAT)
         root._control_key = key
     names = _control_elements(style, images, z)
     saved = root.__dict__.get("_focus_layouts", {}).get(style.theme_use(), {})
@@ -1323,6 +1352,10 @@ def _controls(root, style: ttk.Style, p: dict, k: float):
         style.layout(accent, mouse_layout(root, style, run))
         if accent in saved:
             saved[accent] = run
+    # a section: its top and bottom edges as caps the height of their images, the middle between them
+    style.layout("TLabelframe", [(names["card_top"], {"side": "top", "sticky": "ew"}),
+                                 (names["card_bottom"], {"side": "bottom", "sticky": "ew"}),
+                                 (names["card"], {"sticky": "nswe"})])
     _exact_buttons(root, style, p, z, specs, names, saved)
     _exact_boxes(root, style, p, z, specs, names)
     layouts: Dict[str, Any] = {
@@ -1481,8 +1514,10 @@ def _exact_boxes(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict
 
 def prewarm_controls(p: dict, k: float):
     """Draw the controls' images for scaling k ahead of time (they are cached)."""
-    for name, args in _control_specs(p, _control_sizes(k, p["name"] == "contrast")).items():
-        rounded_image(*args, behind=_behind(name, p))
+    z = _control_sizes(k, p["name"] == "contrast")
+    cards = _card_rows(z)
+    for name, args in _control_specs(p, z).items():
+        rounded_image(*args, behind=_behind(name, p), rows=cards.get(name, (0, 0)))
 
 
 def _behind(name: str, p: dict) -> str:

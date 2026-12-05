@@ -46,7 +46,7 @@
   strip of a 9-slice image with one empty call more), so buttons, boxes and tabs have no top strip
   (`theme._top_cut`), buttons are drawn from an image their own height plus one spare row, cut at the sides only
   (`theme._exact_buttons`: 3 calls; every button of a style is one height), and text and drop-down boxes the
-  same way (`theme._exact_boxes`), and the focus outline's room is an
+  same way (`theme._exact_boxes`); a section card is three bands, each taller than its place (`theme._card_rows`: 9 calls), and the focus outline's room is an
   empty image. A frame that only holds controls is
   `theme.Frame` (a plain Tk frame in the theme colour), not `ttk.Frame`. A table of tick boxes is one
   `widgets.CheckGrid`, and a row of days, formats or fleets one `widgets.Pills` (`day_pills`), not a control each. Help > Measure drawing speed... runs the

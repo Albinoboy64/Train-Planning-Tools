@@ -201,9 +201,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**3.42.123** - Text and drop-down boxes drawn in fewer pieces
-* **Quicker to draw**: every text box and drop-down box is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge) instead of 9, 3 of which drew nothing. That is 6 fewer calls to Windows for each box every time its page is shown: about 35 fewer a page, or roughly 2 ms on a change of tool. The same holds in Settings, the user guide, the track map and every other window.
-* **Looks the same**: the boxes keep their size and look in every theme and text size (screenshots before and after match pixel for pixel). Boxes were already one height, so nothing on the pages moves.
+**3.42.123** - Boxes and section cards drawn in fewer pieces
+* **Text and drop-down boxes**: each is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge) instead of 9, 3 of which drew nothing. That is 6 fewer calls to Windows for each box every time its page is shown, about 35 fewer a page.
+* **Section cards** (the outlined boxes round *1. Input*, *2. Output* and so on): each is now drawn as three bands, its top edge, its middle and its bottom edge, in 3 pieces each. That is 9 calls for a card instead of 20, 8 of which drew nothing: about 45 fewer on Stock Tools and Stats Pack and 34 on Timing Tools. (3.42.117 left the cards as they were because one picture would have had to be taller than the screen; three bands avoid that.)
+* **Together**: roughly 80 fewer calls on each change to Stock Tools or Stats Pack, or about 4 ms on Windows, and the same in Settings, the user guide and every other window with boxes and sections.
+* **Looks the same**: screenshots of every page in light, dark and high contrast, at normal and the largest text size and in a full-width window, match 3.42.122 pixel for pixel. Nothing on the pages moves.
+* **Steadier tests (for developers)**: the track map's test of other operators' files used trains that run on weekdays only while the window starts on today, so it failed at weekends. It now picks a Monday.
 
 **3.42.122** - Buttons drawn in fewer pieces
 * **Quicker to draw**: every button is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge). Before, it took 9 pieces, 3 of them empty: Tk on Windows draws each piece with a call to the system that costs about the same, empty or not, and every button is redrawn each time its page is shown. That is 6 calls fewer for each button: about 66 fewer on Stock Tools and Stats Pack and 84 on Live View, and the same in Settings and every other window.

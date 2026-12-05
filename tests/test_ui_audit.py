@@ -655,6 +655,44 @@ def test_every_box_is_drawn_from_one_image_its_own_height(app):
         assert seen >= {"TEntry", "TCombobox"}
 
 
+def test_section_cards_are_drawn_in_three_bands(app):
+    """Drawing speed: a section card is its top edge, its middle and its bottom edge, each an image cut at the
+    sides only and taller than its place (the caps by one row, the middle more than most cards), so each band is
+    3 drawing calls (9 a card, not about 20 with 8 empty). The middle is wider than any card on the pages, so it
+    is not repeated across, and the caps are the card's corners at every text size."""
+    from tkinter import ttk
+    from rstools import theme
+    style = ttk.Style(app)
+    for name in app._TAB_ORDER:
+        app._make_tab(name)
+    app.geometry(f"{app.winfo_screenwidth()}x{app.winfo_screenheight()}+0+0")
+    for step in (0, 1, 1):
+        if step:
+            app.step_text_size(step)
+        app.update()
+        layout = style.layout("TLabelframe")
+        assert [(n.rsplit(".", 1)[-1], o.get("side")) for n, o in layout] == [
+            ("top", "top"), ("bottom", "bottom"), ("border", None)]
+        cb = theme._control_sizes(app.ui_scale, app.palette.get("name") == "contrast")["card_border"]
+        images = app._control_images
+        assert images["card_top"].height() == images["card_bottom"].height() == cb + 1
+        assert images["card_body"].height() == theme._WIDE
+        middle = images["card_body"].width() - 2 * cb
+        seen = 0
+        for i in range(len(app.rail_items)):
+            app.show_page(i)
+            app.update()
+            stack = [app]
+            while stack:
+                w = stack.pop()
+                stack.extend(w.winfo_children())
+                if w.winfo_class() == "TLabelframe" and w.winfo_viewable():
+                    seen += 1
+                    assert w.winfo_width() - 2 * cb <= middle, (str(w), w.winfo_width(), middle)
+                    assert w.winfo_height() > 2 * cb, str(w)
+        assert seen >= 8
+
+
 def _flat(layout):
     for name, opts in layout:
         yield name, opts
