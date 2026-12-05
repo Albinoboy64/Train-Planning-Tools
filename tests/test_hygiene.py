@@ -254,3 +254,21 @@ def test_start_up_does_not_load_the_web_or_error_report_code():
                          capture_output=True, text=True, timeout=120, cwd=root)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]", out.stdout
+
+
+def test_app_code_imports_modules_by_name_so_the_exe_bundles_them():
+    """PyInstaller puts in the exe only the modules it sees imported. One loaded through importlib.import_module or
+    __import__ is left out: the window of a 3.42.128 build failed to open (No module named
+    'rstools.timetable.gui_tab'), though every test, run from source, passed."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    found = []
+    for folder in ("cwn_compare", "rstools"):
+        for base, _dirs, files in os.walk(os.path.join(root, folder)):
+            for f in files:
+                if f.endswith(".py"):
+                    path = os.path.join(base, f)
+                    with open(path, encoding="utf-8") as fh:
+                        for n, line in enumerate(fh, 1):
+                            if re.search(r"\bimport_module\(|\b__import__\(", line.split("#")[0]):
+                                found.append(f"{os.path.relpath(path, root)}:{n}")
+    assert not found, found

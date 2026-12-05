@@ -230,10 +230,6 @@ class App(StockToolsMixin):
                                   height=theme.px(self, 18))
             self._rail_pill.lift()
 
-    _TAB_CLASSES = {"stats": ("rstools.statspack.gui_tab", "StatsPackTab"),
-                    "timing": ("rstools.timetable.gui_tab", "TimetableTab"),
-                    "live": ("rstools.live.gui_tab", "LiveTab")}
-
     def _make_tab(self, name: str):
         """Build a tab's content (Stats Pack, Timing Tools or Live View) the first time it is needed, all at once (or
         the rest of it, if it was being built in steps just after start-up)."""
@@ -252,11 +248,16 @@ class App(StockToolsMixin):
         parts of their own, LiveTab.init_steps), setting it up and laying it out. One built after start-up is set up
         as start-up sets up the others: column widths and wrapping for the text size, drag and drop, the compact
         layout, the theme's colours and the help shown over its controls."""
-        import importlib
         made = self.__dict__.setdefault("_made", {})
         page = self._pages[name]
-        module, class_name = self._TAB_CLASSES[name]
-        cls = getattr(importlib.import_module(module), class_name)
+        # each imported by name, never through importlib: the exe holds only the modules PyInstaller sees imported
+        cls: Any
+        if name == "stats":
+            from rstools.statspack.gui_tab import StatsPackTab as cls
+        elif name == "timing":
+            from rstools.timetable.gui_tab import TimetableTab as cls
+        else:
+            from rstools.live.gui_tab import LiveTab as cls
         yield
         tab: Any = cls.__new__(cls)
         if hasattr(tab, "init_steps"):
