@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.132** - CWN compare: a day that stops running is reported as such; Shift+Tab works again
+* **Changes the CWN compare output**: when one day variant of a train stopped running and the others carried on (say the Thursday variant gone, Monday and Friday unchanged), the compare took Thursday's entry as merged into Friday's. It marked the unchanged Friday row with Thursday's platform and times as changes, and never said that Thursday no longer ran. It now reports *No longer runs on Thursday* (or, the other way, *Now also runs on Thursday*) and leaves the other days alone. Real merges and splits, such as MO and FO becoming MFO, are compared as before. Found by checking the compare with real May 27 CWNs. Live View's CWN comparison works the same way.
+* **Shift+Tab** moved focus nowhere anywhere in the app (since about 3.42.97): a key binding that times Tab presses for the help tips was hiding Windows' own Shift+Tab. Tab and Shift+Tab now both move through the window.
+* **Command line**: a CWN comparison no longer ends by printing a line of internal data.
+
 **3.42.131** - Section 4 check: no clashes from a station of the same name elsewhere
 * **Changes the Section 4 output**: places in the Section 4 tables are matched to the XML by name, so a section of one place on a line GTR doesn't run could match a station of the same name elsewhere. *Reedham Station Area* on the Norwich to Lowestoft line matched Reedham in Surrey and gave 18 false clashes in the December 2026 check. A section of one place is now checked only when its line of route has a section between two places that are both in the XML. Otherwise it is listed under *Places Not Checked*, saying that the place found may be a different station of the same name. On the 2027 EAS v4 rules this changes only that section: 18 clashes fewer, one more place not checked. Live View's Section 4 check works the same way.
 * **Build check**: the exe's self-test now opens the app's window and builds every tool, so a build that leaves a tool's code out of the exe fails before it is released.
@@ -258,10 +263,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Together**: roughly 80 fewer calls on each change to Stock Tools or Stats Pack, or about 4 ms on Windows, and the same in Settings, the user guide and every other window with boxes and sections.
 * **Looks the same**: screenshots of every page in light, dark and high contrast, at normal and the largest text size and in a full-width window, match 3.42.122 pixel for pixel. Nothing on the pages moves.
 * **Steadier tests (for developers)**: the track map's test of other operators' files used trains that run on weekdays only while the window starts on today, so it failed at weekends. It now picks a Monday.
-
-**3.42.122** - Buttons drawn in fewer pieces
-* **Quicker to draw**: every button is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge). Before, it took 9 pieces, 3 of them empty: Tk on Windows draws each piece with a call to the system that costs about the same, empty or not, and every button is redrawn each time its page is shown. That is 6 calls fewer for each button: about 66 fewer on Stock Tools and Stats Pack and 84 on Live View, and the same in Settings and every other window.
-* **Looks the same**: buttons without an icon are now 1 pixel taller, the same height as those with one, so every button of a kind is one height. The heights are worked out again for each text size, scaling and theme.
 
 ## Command line (optional)
 

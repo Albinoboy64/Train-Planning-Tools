@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.122** - Buttons drawn in fewer pieces
+* **Quicker to draw**: every button is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge). Before, it took 9 pieces, 3 of them empty: Tk on Windows draws each piece with a call to the system that costs about the same, empty or not, and every button is redrawn each time its page is shown. That is 6 calls fewer for each button: about 66 fewer on Stock Tools and Stats Pack and 84 on Live View, and the same in Settings and every other window.
+* **Looks the same**: buttons without an icon are now 1 pixel taller, the same height as those with one, so every button of a kind is one height. The heights are worked out again for each text size, scaling and theme.
+
 **3.42.121** - Days, formats and fleets drawn as pills
 * **Fewer controls on the pages**: the day tick boxes and their All / Weekdays / Weekend / None buttons (Stock Tools, Stats Pack, Live View), the Excel / PDF / Word choices (Stock Tools' change report, Stats Pack, Timing Tools), the station book's SX / SO / Su sheets and Stats Pack's operator and fleet tick boxes are now rows of pills, each row one control. That is about 60 fewer controls across the tools (Stats Pack alone about 30, depending on the fleets in the print), and each one Windows no longer has to repaint when its page is shown.
 * **How they work**: a ticked day, fleet or the chosen format is filled in the highlight colour. Click one to tick or untick it (or to choose it); the quick picks under the days work as the buttons did, and a greyed pill cannot be changed. With the keyboard, Tab to a row, move with the arrow keys and press Space. The settings are the same ones and are saved and loaded as before. The fleets fill the card's width and wrap on to more lines when it is narrow.
