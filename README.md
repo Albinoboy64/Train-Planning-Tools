@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.131** - Section 4 check: no clashes from a station of the same name elsewhere
+* **Changes the Section 4 output**: places in the Section 4 tables are matched to the XML by name, so a section of one place on a line GTR doesn't run could match a station of the same name elsewhere. *Reedham Station Area* on the Norwich to Lowestoft line matched Reedham in Surrey and gave 18 false clashes in the December 2026 check. A section of one place is now checked only when its line of route has a section between two places that are both in the XML. Otherwise it is listed under *Places Not Checked*, saying that the place found may be a different station of the same name. On the 2027 EAS v4 rules this changes only that section: 18 clashes fewer, one more place not checked. Live View's Section 4 check works the same way.
+* **Build check**: the exe's self-test now opens the app's window and builds every tool, so a build that leaves a tool's code out of the exe fails before it is released.
+
 **3.42.130** - Audit fixes: inputs, run messages and the pills' layout
 * **Station book**: on the command line, one station with its platforms in brackets (*London Bridge [10-15]*, as the help shows) now works as it does in a list of stations. Before, it was refused after the whole XML had been read. In the window, the platforms are checked before the XML is read, a ";" typed in the platforms box no longer splits the station list, and F3 prints saved as *.docm* can be chosen and dropped.
 * **Timing Tools on the command line**: `--lists` with more than one file after `--vs` is refused straight away. Before, the second file was quietly left out.
@@ -259,10 +263,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Quicker to draw**: every button is now drawn from one picture made at its own height, in 3 pieces (left edge, middle, right edge). Before, it took 9 pieces, 3 of them empty: Tk on Windows draws each piece with a call to the system that costs about the same, empty or not, and every button is redrawn each time its page is shown. That is 6 calls fewer for each button: about 66 fewer on Stock Tools and Stats Pack and 84 on Live View, and the same in Settings and every other window.
 * **Looks the same**: buttons without an icon are now 1 pixel taller, the same height as those with one, so every button of a kind is one height. The heights are worked out again for each text size, scaling and theme.
 
-**3.42.121** - Days, formats and fleets drawn as pills
-* **Fewer controls on the pages**: the day tick boxes and their All / Weekdays / Weekend / None buttons (Stock Tools, Stats Pack, Live View), the Excel / PDF / Word choices (Stock Tools' change report, Stats Pack, Timing Tools), the station book's SX / SO / Su sheets and Stats Pack's operator and fleet tick boxes are now rows of pills, each row one control. That is about 60 fewer controls across the tools (Stats Pack alone about 30, depending on the fleets in the print), and each one Windows no longer has to repaint when its page is shown.
-* **How they work**: a ticked day, fleet or the chosen format is filled in the highlight colour. Click one to tick or untick it (or to choose it); the quick picks under the days work as the buttons did, and a greyed pill cannot be changed. With the keyboard, Tab to a row, move with the arrow keys and press Space. The settings are the same ones and are saved and loaded as before. The fleets fill the card's width and wrap on to more lines when it is narrow.
-
 ## Command line (optional)
 
 ```
@@ -320,7 +320,7 @@ TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xm
 TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
 TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
-TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop)
+TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
 ```
 
 Option combinations that would be ignored are refused before any file is read (for example `--acwn` with `--highlight-only`, an unknown `--exclude` category or `--unit-reports` name, `--capacity-group` with `--capacity-corridor`, `berthing --compare` with `--layout`, `--old-pack` with `--xml` or `--old-xml`, `--nr` without `--gtr`, an unknown `--sheets` day, `--name` with several stations or with `--original-folder`), so a script never silently gets a different output from the one asked for. A capacity report's group or corridor is checked against the list before the plan is read. Options must be spelt in full (an abbreviation such as `--orig` is refused).

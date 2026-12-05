@@ -319,3 +319,23 @@ def test_tkdnd_quick_load_works_with_the_exes_folders(monkeypatch):
         assert gui_shell.require_tkdnd(root)
     finally:
         root.destroy()
+
+
+def test_selftest_opens_the_app_window_with_every_tool(tmp_path, monkeypatch, capsys):
+    """PKG-2 (audit 3): the exe's selftest (run by the build and build_windows.bat) opens the app's own window and
+    builds every tool, so a tool's code left out of the exe fails the build. Its settings go to a temporary folder
+    that is removed afterwards."""
+    pytest.importorskip("tkinter")
+    import os
+    import TrainPlanningTools as cli
+    from cwn_compare import gui
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))      # restored afterwards (the selftest sets its own)
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr(gui.App, "_startup_update_check", gui.App._startup_update_check)
+    try:
+        cli._selftest_app_window()
+    except SystemExit as exc:
+        pytest.fail(f"selftest failed: {capsys.readouterr().out} ({exc})")
+    out = capsys.readouterr().out
+    assert "App window OK: 3 tools built" in out
+    assert not os.path.exists(os.environ["LOCALAPPDATA"])   # its temporary settings folder is gone

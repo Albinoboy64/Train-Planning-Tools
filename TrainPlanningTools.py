@@ -977,6 +977,39 @@ def selftest_cli(argv):
         sys.exit(1)
     finally:
         root.destroy()
+    _selftest_app_window()
+
+
+def _selftest_app_window():
+    """The app's own window, opened and closed with every tool built (PKG-2: a 3.42.128 build left the tools' code
+    out of the exe, and only opening the exe showed it). Its settings go to a temporary folder, so nothing is left
+    beside the exe or in the user's settings."""
+    import shutil
+    import tempfile
+    from rstools import branding
+    home = tempfile.mkdtemp(prefix="tpt_selftest_")
+    os.environ["LOCALAPPDATA"] = os.environ["APPDATA"] = home
+    portable = branding._portable_dir()
+    if portable:
+        branding._chosen[portable] = home
+    try:
+        from cwn_compare import gui
+        gui.App._startup_update_check = lambda self: None          # type: ignore[method-assign]
+        app = gui.App()
+        try:
+            app.update()
+            tools = [app.stats_tab, app.tt_tab, app.live_tab, app.live_window]   # built, as a click would
+            for i in range(4):
+                app.show_page(i)
+                app.update()
+            print(f"App window OK: {plural(len(tools) - 1, 'tool')} built besides Stock Tools")
+        finally:
+            app._on_close(ask=False)
+    except Exception as exc:
+        print(f"ERROR: the app's window could not be opened with every tool: {type(exc).__name__}: {exc}")
+        sys.exit(1)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
