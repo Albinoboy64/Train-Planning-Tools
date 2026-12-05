@@ -1162,3 +1162,84 @@ def test_front_page_numbers_with_counts_notes_and_odd_cells(data, tmp_path):
     assert all(not isinstance(v, str) or not v.startswith("#") for v in edited["Brighton"])   # no errors
     mon_night = 3 - 2 + 4 * 0 + 2                                          # Night, Monday (columns from B)
     assert edited["Brighton"][mon_night] == base["Brighton"][mon_night] + 1                 # only 'L 5 377'
+
+
+def test_front_page_option_in_the_window(tmp_path, monkeypatch):
+    """The window's tick box: shown for the four tasks that save a chart (not for the platform workings or other
+    trains tasks), kept with the saved settings, and passed to the run (a chart made in the window has the front
+    page)."""
+    tk = pytest.importorskip("tkinter")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from cwn_compare import gui
+    from rstools.berthing import summary
+    shown = []
+    monkeypatch.setattr(gui.messagebox, "showinfo", lambda *_a, **_k: shown.append("info"))
+    monkeypatch.setattr(gui.messagebox, "showwarning", lambda *_a, **_k: shown.append("warn"))
+    monkeypatch.setattr(gui.App, "open_outputs", lambda self, *_a, **_k: None)
+    try:
+        app = gui.App()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        for mode, on in (("berth_make", True), ("berth_blank", True), ("berth_round", True),
+                         ("berth_compare", True), ("work_berth", False), ("add_others", False)):
+            app.mode.set(mode)
+            app._mode_changed()
+            app.update()
+            assert (str(app.berth_summary_cb.winfo_manager()) == "grid") == on, mode
+        app.mode.set("berth_blank")
+        app._mode_changed()
+        app.berth_summary.set(True)
+        assert app._collect().berth_summary is True
+        app.berth_timetable.set("May 2027")
+        app.out_dir.set(str(tmp_path))
+        app._run()
+        wait_until(app, lambda: shown, 60)
+        assert shown == ["info"], (shown, app.log.get("1.0", "end"))
+        out = os.path.join(str(tmp_path), "Blank Berthing Chart May 2027.xlsx")
+        assert summary.SHEET_NAME in openpyxl.load_workbook(out).sheetnames
+    finally:
+        app._on_close(ask=False)
+
+
+def test_front_page_totals_types_and_quoted_sheet_names(data, tmp_path):
+    """Through LibreOffice (where installed): a location sheet whose name has an apostrophe works in every formula,
+    All locations adds up each column, and the diagram table counts each unit type on the chart each night."""
+    import re
+    import subprocess
+    soffice = _soffice()
+    if soffice is None:
+        pytest.skip("LibreOffice is not installed")
+    from rstools.berthing import summary
+    make_chart(str(tmp_path / "quoted.xlsx"), extra_sheet="St John's")
+    r = engine.generate([str(data / "plan.xml")], str(tmp_path / "quoted.xlsx"), str(tmp_path), "quoted", "Proof 2",
+                        summary=True)
+    out = tmp_path / "calc"
+    subprocess.run([soffice, "--headless", "--norestore", f"-env:UserInstallation={(tmp_path / 'lo').as_uri()}",
+                    "--convert-to", "xlsx", "--outdir", str(out), r.chart], check=True, capture_output=True,
+                   timeout=180)
+    wb = openpyxl.load_workbook(str(out / os.path.basename(r.chart)), data_only=True)
+    page = wb[summary.SHEET_NAME]
+    values = [page.cell(rr, c).value for rr in range(1, page.max_row + 1) for c in range(1, 31)]
+    assert not [v for v in values if isinstance(v, str) and v.startswith(("#", "Err:"))]      # no formula errors
+    rows = {page.cell(rr, 1).value: rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value}
+    assert "St John's" in rows
+    locations = [rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).hyperlink]
+    for c in range(3, 3 + 4 * 7):
+        assert (page.cell(rows["All locations"], c).value or 0) == sum(page.cell(rr, c).value or 0 for rr in locations)
+    # the diagram table: each type's units on the location sheets each night (Monday night: MON FINISH, column I)
+    unit = re.compile(r"^\s*L?\s*\(?\s*(\d{1,2}) (\d{3})")
+    on_chart = {}
+    for ws in wb.worksheets[2:]:
+        if ws.cell(1, 9).value != "MON FINISH":
+            continue
+        for rr in range(2, ws.max_row + 1):
+            m = unit.match(str(ws.cell(rr, 9).value or ""))
+            if m and ws.cell(rr, 1).value not in ("Cars",):
+                key = f"{m.group(1)} {m.group(2)}"
+                on_chart[key] = on_chart.get(key, 0) + 1
+    start = rows["Unit type"]
+    table = {page.cell(rr, 1).value: page.cell(rr, 3).value for rr in range(start + 1, page.max_row + 1)
+             if page.cell(rr, 1).value}
+    assert table and all(table[k] == on_chart.get(k, 0) for k in table), (table, on_chart)

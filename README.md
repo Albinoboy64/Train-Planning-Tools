@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.136** - Berthing front page: tidied, and checked further
+* **Tidier code** behind the front page, and the unit types and location names on it are cleaned as all other text from the inputs is. The front page itself is unchanged.
+* **More checks**: new tests cover the tick box (shown for the four tasks that save a chart, kept with the saved settings, and used when the chart is made), a location sheet whose name has an apostrophe, the *All locations* totals and the units of each type against the diagrams.
+* **Outputs unchanged**: every command-line output, run on real timetable files, matches 3.42.133 cell for cell.
+
 **3.42.135** - Berthing front page: audit fixes
 * **Unit counts and the front page together**: with *Show unit counts for each siding location* also ticked, the count rows under each siding location were read as units on sheets with more than one location (Brighton's platforms and Wall Siding, for example), so the front page's figures there were too high. Only the sidings' and platforms' own rows are read now.
 * **Saturday** is read from the pair of columns at the end of the week, where every Saturday departure is shown. A unit that arrived before Friday night and left on Saturday made the week-opening pair look a unit short.
@@ -251,12 +256,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Theme tests**: four window tests changed the theme without telling the app, so when the window got focus on a busy build PC the app went back to the Windows theme part-way through (this made the 3.42.126 build fail once). They now change it as the Theme menu does. The app itself was not affected.
 * **Drag and drop test**: the test of the app's second try at loading drag and drop no longer fails when the real load is slow on a busy PC.
 * **Layout checks**: a new test checks, at each text size, that the track map's *Follow a train* and *Show* rows start where the Attune XML box does, and that the station book's *Save to folder* and *Output name* boxes start where the book's own boxes do. Both were already right.
-
-**3.42.126** - Fewer controls in Live View, and wide cards drawn in one piece
-* **Live View's key of colours** (*~ changed*, *+ added*, *- removed or missing*, *? issue*) is now one control instead of ten (a label for each swatch and each word, in two frames). It looks exactly as before at every text size and scaling.
-* **Plain frames**: Live View's toolbar, its list and details panes and the pop-out window's status strip, the frame behind each tool's page and the highlight colour picker are now plain Tk frames, each filled in one call, instead of themed frames. Changing to Live View takes about 6 ms instead of 8 ms before Windows draws it. The other tools draw as fast as before.
-* **Wide section cards**: in a full-screen window on a 2560-pixel-wide screen, the *Run* card is about 1,270 pixels wide, wider than its picture's 1,024-pixel middle, so it was drawn in two pieces. The middle is now 2,048 pixels wide.
-* **Looks the same**: screenshots of every tab and window in light, dark and high contrast at 100% and 150% scaling match 3.42.125 pixel for pixel.
 
 ## Command line (optional)
 

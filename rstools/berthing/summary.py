@@ -199,25 +199,27 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
     r = top + 1
     for sh in sheets:
         r += 1
-        a = ws.cell(r, 1, clean_cell(sh.name))
+        name = clean_cell(sh.name)
+        a = ws.cell(r, 1, name)
         a.font = Font(name="Calibri", size=10, bold=True, color="0563C1", underline="single")
-        a.hyperlink = Hyperlink(ref=a.coordinate, location=f"{_ref(sh.title)}A1", display=sh.name)
-        caps = [_cap(f"{_ref(sh.title)}B{b.first}") for b in sh.berths if b.capacity]
-        _put(ws, r, 2, f"=SUM({','.join(caps)})" if caps else None).font = plain
+        a.hyperlink = Hyperlink(ref=a.coordinate, location=f"{_ref(sh.title)}A1", display=name)
+        held = [b for b in sh.berths if b.capacity]           # the berths with a number for their capacity
+
+        def cap(b: Berth, sheet: str = _ref(sh.title)) -> str:
+            return _cap(f"{sheet}B{b.first}")
+        _put(ws, r, 2, f"=SUM({','.join(cap(b) for b in held)})" if held else None).font = plain
         for d in range(7):
             c = 3 + 4 * d
             out_rng, in_rng = _range(sh, START_COL[d]), _range(sh, FINISH_COL[d])
             _put(ws, r, c, f'=COUNTIF({out_rng},"T*")')
             _put(ws, r, c + 1, f'=COUNTIF({in_rng},"T*")')
             _put(ws, r, c + 2, f'=COUNTIF({in_rng},"?*")')
-            full = [f"({_cap(_ref(sh.title) + 'B' + str(b.first))}>0)*"
-                    f"({_cars(_range(sh, FINISH_COL[d], b.first, b.last))}>{_cap(_ref(sh.title) + 'B' + str(b.first))})"
-                    for b in sh.berths if b.capacity]
+            night = {id(b): _cars(_range(sh, FINISH_COL[d], b.first, b.last)) for b in held}
+            full = [f"({cap(b)}>0)*({night[id(b)]}>{cap(b)})" for b in held]
             _put(ws, r, c + 3, "=" + "+".join(full) if full else None)
             h = hidden0 + 3 * d
             # cars that night on the berths with a capacity (a berth whose capacity is a note is left out of both)
-            capped = [f"({_cap(_ref(sh.title) + 'B' + str(b.first))}>0)*"
-                      f"{_cars(_range(sh, FINISH_COL[d], b.first, b.last))}" for b in sh.berths if b.capacity]
+            capped = [f"({cap(b)}>0)*{night[id(b)]}" for b in held]
             _put(ws, r, h, "=" + "+".join(capped) if capped else 0)
             _put(ws, r, h + 1, f'=COUNTIF({out_rng},"?*")')                         # there in the morning
             _put(ws, r, h + 2, f'=COUNTIF({_range(sh, NIGHT_BEFORE[d])},"?*")')    # there the night before
@@ -268,6 +270,7 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
 def _diagram_table(ws, r, sheets, diagrams, bold, plain, centre, box, head_fill, over) -> int:
     """Below the locations: each unit type's units on the chart each night against its diagrams in the XML."""
     from openpyxl.formatting.rule import FormulaRule
+    from rstools.fsutil import clean_cell
     if not diagrams:
         return r
     ws.cell(r, 1, "Units on the chart each night against the diagrams in the XML").font = bold
@@ -285,7 +288,7 @@ def _diagram_table(ws, r, sheets, diagrams, bold, plain, centre, box, head_fill,
     first = r + 1
     for (cars, cls), n in sorted(diagrams.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         r += 1
-        ws.cell(r, 1, f"{cars} {cls}").font = bold
+        ws.cell(r, 1, clean_cell(f"{cars} {cls}")).font = bold
         ws.cell(r, 2, n).font = plain
         key = unit_key(cars, cls)
         for d in range(7):
