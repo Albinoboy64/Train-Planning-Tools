@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.138** - Berthing chart: clearer names for siding locations
+* **Names written out**: where a sheet holds more than one siding location, each now has a plain name instead of a list of its berths or the chart's short forms: *Bognor – Platforms*, *Sidings* and *Middle Road* (were *Plat1 to Plat 4*, *Sdg 1 to Sdg 3* and *Middle Rd*), Horsham's *Down North Sidings* and *Carriage Sidings*, Littlehampton's *Up Sidings* and *Shed*, *Streatham Down Sidings*, *Battersea Pier Sidings* and so on. The same names are used on the front page, in the banner above each siding location on its sheet, in the unit counts and in a comparison's list of changes. Berth names and tab names are unchanged.
+* **Charts you open**: a chart made by an earlier version keeps its own banners; where a sheet's siding locations have no banner, their names are made the same way.
+
 **3.42.137** - Berthing front page: Stabled, and a row for every siding location
 * **Stabled instead of Night**: the front page's third count is now *Stabled*, the units that stay at the location all day without moving. Night counted every unit there overnight, which In and Stabled together already give. This changes the text and figures on the Summary sheet; nothing else in the chart changes.
 * **Every siding location on its own row**: a sheet that holds more than one siding location now has a row for each, so Streatham Shed and Streatham Dn Sdgs, Bognor's platforms and sidings, or Horsham's five groups are counted and checked apart. Each name links to that siding location on its sheet, and a grey line marks where one sheet's rows end. The totals row is *All siding locations*.
@@ -251,11 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Help > Measure drawing speed...** can't be started twice or let F5 start a run part-way through, and closing the window while it runs no longer shows an error.
 * **Live View**: the run button says *Add round* and *Add changes to chart* for those two tasks, as on Stock Tools.
 * **Outputs unchanged**: every command-line output, run on real timetable files, matches 3.42.111 cell for cell.
-
-**3.42.128** - Quicker start, and a window that answers straight away
-* **Answers at once after opening**: the tools not shown when the app opens are now built a part at a time, each part under about 65 ms, with clicks and keys handled between the parts. Before, each tool was built in one go (0.2 to 0.3 s each), and a click in the first half-second after the window appeared waited for it. A tool chosen while it is still being built is finished straight away.
-* **Less loaded at start-up**: the web code (only *Check for updates* needs it) and Python's error-report code now load only when needed, and drag and drop is loaded without asking Windows what kind of PC it is (two queries, about 40 ms). The window shows about 0.06 s sooner, and Stats Pack's code loads in half the time.
-* **Looks and works the same**: every tool built after start-up is checked against one built at start-up, including one chosen part-way through.
 
 ## Command line (optional)
 

@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.128** - Quicker start, and a window that answers straight away
+* **Answers at once after opening**: the tools not shown when the app opens are now built a part at a time, each part under about 65 ms, with clicks and keys handled between the parts. Before, each tool was built in one go (0.2 to 0.3 s each), and a click in the first half-second after the window appeared waited for it. A tool chosen while it is still being built is finished straight away.
+* **Less loaded at start-up**: the web code (only *Check for updates* needs it) and Python's error-report code now load only when needed, and drag and drop is loaded without asking Windows what kind of PC it is (two queries, about 40 ms). The window shows about 0.06 s sooner, and Stats Pack's code loads in half the time.
+* **Looks and works the same**: every tool built after start-up is checked against one built at start-up, including one chosen part-way through.
+
 **3.42.127** - Steadier tests, and two layouts checked at every text size
 * **Theme tests**: four window tests changed the theme without telling the app, so when the window got focus on a busy build PC the app went back to the Windows theme part-way through (this made the 3.42.126 build fail once). They now change it as the Theme menu does. The app itself was not affected.
 * **Drag and drop test**: the test of the app's second try at loading drag and drop no longer fails when the real load is slow on a busy PC.

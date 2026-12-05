@@ -306,7 +306,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "against the location's capacity, filled red where there are more cars than it holds."),
             ("• Add a front page with each location's counts (option, or --summary): a Summary sheet after the "
              "cover with a row for every siding location (each group of sidings or platforms on a sheet gets its "
-             "own row, e.g. Streatham Shed and Streatham Dn Sdgs) and, for each day, Out (units "
+             "own row, e.g. Streatham Shed and Streatham Down Sidings) and, for each day, Out (units "
              "leaving in the morning), In (units arriving at night), Stabled (units there all day without "
              "moving; In plus Stabled is every unit there that night) and Full (sidings and platforms over their "
              "capacity that night). Each name links to its place on the chart. In is red when the location's cars "

@@ -310,40 +310,70 @@ def _section_line(cell) -> bool:
 
 
 def _section_names(sheet: GridSheet, given: Dict[int, str], n: int) -> List[str]:
-    """A name for each siding location: the chart's own ('Brighton Wall Siding') where it tells them apart, else
-    one made from its berths ('Platforms', 'Tilgate', 'Sdg 1 to Sdg 3', or the berth's label)."""
+    """A name for each siding location: the chart's own ('Victoria Sidings') where it tells them apart, else one
+    made from its berths ('Platforms', 'Sidings', 'Down North Sidings', or the berth's label), written out in full
+    ('Middle Rd' becomes 'Middle Road')."""
     from collections import Counter
     uses = Counter(norm(v) for v in given.values())
     out = []
     for i in range(n):
         name = given.get(i, "")
         if name and uses[norm(name)] == 1 and (n == 1 or norm(name) != norm(sheet.name)):
-            out.append(name)
+            out.append(tidy_name(name))
             continue
         labels = [b.label for b in sheet.blocks if b.section == i]
         out.append(name or sheet.name if n == 1 else _name_from(labels))
     return out
 
 
+_SHORT = {"sdg": "Siding", "sdgs": "Sidings", "rd": "Road", "dn": "Down", "plat": "Platform", "batt": "Battersea",
+          "carr": "Carriage"}
+_ENDS = {"n": "North", "s": "South"}            # only as the last word: 'Down Sdg S'
+_PLATFORM = re.compile(r"^(plat(form)?|p)\s*\d", re.I)
+_NUMBER = re.compile(r"^(no\.?|\d+[a-z]?)$", re.I)
+_NOUNS = {"siding", "sidings", "shed", "road", "platform", "platforms", "loop", "yard", "depot"}
+
+
+def tidy_name(name: str) -> str:
+    """A siding location's name with the chart's short forms written out: 'Batt Pier Sdgs' becomes 'Battersea Pier
+    Sidings', 'Down Sdg S' becomes 'Down Siding South'."""
+    words = name.split()
+    out = []
+    for i, w in enumerate(words):
+        key = w.casefold().rstrip(".")
+        if i == len(words) - 1 and i and key in _ENDS:
+            out.append(_ENDS[key])
+        else:
+            out.append(_SHORT.get(key, w))
+    return " ".join(out)
+
+
 def _name_from(labels: List[str]) -> str:
+    """A siding location's name from its berths' labels: 'Platforms' for platforms, else the words they share
+    without their numbers ('No 1 Down N' ... 'No 4 Down N' make 'Down North Sidings', 'Sdg 1' ... 'Sdg 3' make
+    'Sidings')."""
     if not labels:
         return ""
     if len(labels) == 1:
-        return labels[0]
-    words = [lab.split() for lab in labels]
+        return tidy_name(labels[0])
+    if all(_PLATFORM.match(lab) for lab in labels):
+        return "Platforms"
+    words = [[w for w in re.sub(r"(?<=[a-z])(?=\d)", " ", lab, flags=re.I).split() if not _NUMBER.match(w)]
+             for lab in labels]
     common: List[str] = []
     for column in zip(*words):
         if len({w.casefold() for w in column}) != 1:
             break
         common.append(column[0])
-    while common and common[-1].casefold() in ("no", "no.", "-"):
-        common.pop()
-    head = " ".join(common)
-    if head.casefold() in ("plat", "platform", "p"):
-        return "Platforms"
-    if not head or head.casefold() in ("sdg", "siding", "shed", "road", "down", "up"):
-        return f"{labels[0]} to {labels[-1]}"
-    return head
+    if not common:
+        return f"{tidy_name(labels[0])} to {tidy_name(labels[-1])}"
+    head = tidy_name(" ".join(common)).split()
+    last = head[-1].casefold()
+    if last in ("siding", "platform", "road"):
+        head[-1] += "s"
+    elif last not in _NOUNS:
+        head.append("Sidings")
+    return " ".join(head)
 
 
 def _join_labels(sheet: GridSheet, known: dict):

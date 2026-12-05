@@ -302,7 +302,7 @@ def test_live_berthing_and_units(tmp_path, monkeypatch):
     wb.save(new)
     res = compute("berthing", {"a": [old], "b": [new]})
     assert len(res.items) == 1 and res.items[0].state in ("changed", "added")
-    assert res.items[0].group == "Brighton - Plat 1"                      # the location is named...
+    assert res.items[0].group == "Brighton - Platform 1"                      # the location is named...
     assert res.items[0].key == "Brighton|Plat 1"                          # ...the key (ticks) is as before
     lines = (ts.diagram("SX", 7, "MO", "700/0", [ts.move("BRGHTN", "", "1", "", "07.00", "1B03SX", "7(1)", 30.0, 30.0),
                                                   ts.act("EBOUSID", "4", "08+00", "WASH")], 30.0, 0.0)
@@ -413,7 +413,7 @@ def test_live_berthing_cells_side_by_side(tmp_path, monkeypatch):
     wb["Brighton"]["D2"], wb["Brighton"]["F2"] = "4 387 0520", "4 387 0700"
     wb.save(new)
     res = compute("berthing", {"a": [old], "b": [new]})
-    assert [(i.group, i.label) for i in res.items] == [("Brighton - Plat 1", "Plat 1")]   # Hove Yard: no change
+    assert [(i.group, i.label) for i in res.items] == [("Brighton - Platform 1", "Plat 1")]   # Hove Yard: no change
     item = res.items[0]
     assert item.state == "changed" and item.status == "3 cells: 1 changed, 1 added, 1 removed"
     assert [(r.cells, r.state) for r in item.rows] == [

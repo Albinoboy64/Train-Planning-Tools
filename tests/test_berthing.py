@@ -335,8 +335,8 @@ def test_original_style_formatting_sections_and_counts(data):
     note = ws.cell(labels["NO ATTACH"], 1)
     assert note.font.b and note.font.color.rgb[-6:] == NOTE_COLOUR and _fill(note) == SIDING_FILL
     assert ws.cell(p7 - 2, 1).border.bottom.color.rgb[-6:] == SECTION_LINE      # line under the first location
-    assert ws.cell(p7 - 1, 1).value == "Location \u2013 Plat 7"
-    assert ws.cell(p1 - 1, 1).value == "Location \u2013 Plat 1"
+    assert ws.cell(p7 - 1, 1).value == "Location \u2013 Platform 7"
+    assert ws.cell(p1 - 1, 1).value == "Location \u2013 Platform 1"
     assert _fill(ws.cell(p7 - 1, 1)) == SECTION_LINE and ws.cell(p7 - 1, 1).font.b      # a banner above each location
     other = labels[next(k for k in labels if str(k).startswith("Other -"))]
     in_box = [r for r in range(p7, other) if ws.cell(r, 3).value == "OUT OF USE UNTIL FURTHER NOTICE"]
@@ -350,13 +350,14 @@ def test_original_style_formatting_sections_and_counts(data):
     ws = openpyxl.load_workbook(counted.chart)["Brighton"]
     rows = {ws.cell(r, 1).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
     heads = [k for k in rows if str(k).startswith("Unit counts")]
-    assert heads == ["Unit counts – Plat 1", "Unit counts – Plat 7", "Unit counts – Other - BRGHTN platform/road 2"] \
-        or heads[:2] == ["Unit counts – Plat 1", "Unit counts – Plat 7"]
-    cars7 = [r for r in range(rows["Unit counts – Plat 7"], ws.max_row + 1) if ws.cell(r, 1).value == "Cars"][0]
+    assert heads == ["Unit counts – Platform 1", "Unit counts – Platform 7",
+                     "Unit counts – Other - BRGHTN platform/road 2"] \
+        or heads[:2] ==["Unit counts – Platform 1", "Unit counts – Platform 7"]
+    cars7 = [r for r in range(rows["Unit counts – Platform 7"], ws.max_row + 1) if ws.cell(r, 1).value == "Cars"][0]
     assert ws.cell(cars7, 2).value == "of 2"
     mon_finish = 9                                            # column I
     assert ws.cell(cars7, mon_finish).value == 4 and _fill(ws.cell(cars7, mon_finish)) == OVER_FILL
-    unit_row = [r for r in range(rows["Unit counts – Plat 7"], cars7) if ws.cell(r, 1).value == "4 377"][0]
+    unit_row = [r for r in range(rows["Unit counts – Platform 7"], cars7) if ws.cell(r, 1).value == "4 377"][0]
     assert ws.cell(unit_row, mon_finish).value == 1
     for path in (plain.chart, counted.chart):                # charts made by the app read back the same
         again = next(s for s in read_chart(path, load()).sheets if s.name == "Brighton")
@@ -521,7 +522,8 @@ def test_each_location_on_a_multi_location_sheet_has_a_banner(data):
     wb = openpyxl.load_workbook(r.chart)
     brighton = wb["Brighton"]
     banners = _banners(brighton)
-    assert [text for _r, text in banners] == ["Location \u2013 Plat 1", "Location \u2013 Plat 7"]   # not for 'Other -'
+    assert [text for _r, text in banners] == [                 # not for 'Other -'
+        "Location \u2013 Platform 1", "Location \u2013 Platform 7"]
     first = banners[0][0]
     assert any(str(rng) == f"A{first}:R{first}" for rng in brighton.merged_cells.ranges)           # across the sheet
     assert brighton.row_dimensions[first].height > 15 and brighton.cell(first, 1).font.color.rgb[-6:] == "FFFFFF"
@@ -536,8 +538,8 @@ def test_banners_on_the_built_in_layout_read_back_the_same(data):
     wb = openpyxl.load_workbook(first.chart)
     three = wb["Three Bridges"]
     assert [text for _r, text in _banners(three)] == [
-        "Location \u2013 Back Road", "Location \u2013 Up Horsham Sdg", "Location \u2013 Up Siding North",
-        "Location \u2013 Tilgate"]
+        "Location \u2013 Back Road", "Location \u2013 Up Horsham Siding", "Location \u2013 Up Siding North",
+        "Location \u2013 Tilgate Sidings"]
     built = {s.name: s for s in L.load_default().sheets}
     again = {s.name: s for s in L.read_chart(first.chart, load()).sheets}
     for name in ("Brighton", "Three Bridges"):
@@ -578,7 +580,7 @@ def test_changes_name_the_siding_location(data):
     wb.save(new)
     changes, _marked = diff(read_chart(old, load()), read_chart(new, load()))
     got = {(c.sheet, c.berth): (c.section, c.rank) for c in changes}
-    assert got[("Brighton", "Plat 1")] == ("Plat 1", 0) and got[("Brighton", "Plat 7")] == ("Plat 7", 1)
+    assert got[("Brighton", "Plat 1")] == ("Platform 1", 0) and got[("Brighton", "Plat 7")] == ("Platform 7", 1)
     assert got[("Hove Yard", "Siding 3")] == ("", 0)
 
 
@@ -1026,8 +1028,8 @@ def test_front_page_counts_each_location_as_formulas(data):
     assert wb.sheetnames[:2] == ["Cover", summary.SHEET_NAME]
     page = wb[summary.SHEET_NAME]
     names = [page.cell(row, 1).value for row in range(1, page.max_row + 1)]
-    assert "Brighton – Plat 1" in names and "Brighton – Plat 7" in names and "All siding locations" in names
-    row = names.index("Brighton – Plat 1") + 1
+    assert "Brighton – Platform 1" in names and "Brighton – Platform 7" in names and "All siding locations" in names
+    row = names.index("Brighton – Platform 1") + 1
     assert page.cell(row, 3).data_type == "f" and "COUNTIF('Brighton'!" in page.cell(row, 3).value
     p1, p7 = row_of(wb["Brighton"], "Plat 1"), row_of(wb["Brighton"], "Plat 7")
     assert page.cell(row, 2).value == f"=SUM(IFERROR(--'Brighton'!B{p1},0))"           # its own berths only
@@ -1079,7 +1081,7 @@ def test_front_page_numbers_follow_the_chart(data, tmp_path):
         return tuple(page.cell(rows[name], c + k).value or 0 for k in range(4))
     # Monday (0): Brighton - BI1 (4 387) leaves P1 at 05:00 and arrives 02:02 next night; BI4 (4 377) arrives at
     # P7 00:30, over its 2 cars, and leaves as a rear portion
-    out_, in_, stabled, full = day("Brighton – Plat 7", 0)
+    out_, in_, stabled, full = day("Brighton – Platform 7", 0)
     assert full == 1 and in_ >= 1 and stabled == 0
     # Hove Yard: the coupled pair (2 units) arrives each night and leaves each morning, none stays all day
     assert day("Hove Yard", 0)[:3] == (2, 2, 0)
@@ -1117,7 +1119,7 @@ def test_front_page_reads_only_berth_rows_and_never_errs(data):
     assert "RIGHT(TRIM" not in bri.cell(p1, code).value and "RIGHT(TRIM" in bri.cell(p1 + 1, code).value
     assert "ISNUMBER(-MID(" in bri.cell(p1, code).value                                # a 3-digit class
     page = wb[summary.SHEET_NAME]
-    row = next(rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value == "Brighton – Plat 1")
+    row = next(rr for rr in range(1, page.max_row + 1) if page.cell(rr, 1).value == "Brighton – Platform 1")
     assert "IFERROR(--'Brighton'!B" in page.cell(row, 2).value
     sat_out = page.cell(row, 3 + 4 * 5).value                                           # Saturday's Out
     assert get_column_letter(code + 15) + str(p1) in sat_out                            # the end-of-week pair
@@ -1161,9 +1163,9 @@ def test_front_page_numbers_with_counts_notes_and_odd_cells(data, tmp_path):
         ws.cell(p1 + 1, 9).value = "3 car max"                             # a note in Monday FINISH
         ws.cell(p1 + 2, 9).value = "L 5 377 Berth"                          # a unit, written with a space
     edited = figures(plain.chart, odd)
-    assert all(not isinstance(v, str) or not v.startswith("#") for v in edited["Brighton – Plat 1"])   # no errors
+    assert all(not isinstance(v, str) or not v.startswith("#") for v in edited["Brighton – Platform 1"])   # no errors
     mon_stabled = 3 - 2 + 4 * 0 + 2                                        # Stabled, Monday (columns from B)
-    p1 = "Brighton – Plat 1"
+    p1 = "Brighton – Platform 1"
     assert edited[p1][mon_stabled] == base[p1][mon_stabled] + 1             # only 'L 5 377 Berth'
 
 
@@ -1266,3 +1268,23 @@ def test_front_page_lists_every_siding_location_on_a_sheet():
     assert [n for n, _a, _b in names("Three Bridges", ["Back Road", "Tilgate"], [0, 1, 1])] == [
         "Three Bridges – Back Road", "Three Bridges – Tilgate"]
     assert names("Hove Yard", ["Hove Yard"], [0, 0]) == [("Hove Yard", 3, 15)]
+
+
+def test_siding_locations_get_names_written_out_in_full():
+    """A siding location's name is made from its berths without their numbers and with the chart's short forms
+    written out, and the built-in layout's names read the same way."""
+    from rstools.berthing.layout import _name_from, load_default, tidy_name
+    assert _name_from(["Plat1", "Plat 2", "Plat 3"]) == "Platforms"
+    assert _name_from(["Sdg 1", "Sdg 2", "Sdg 3"]) == "Sidings"
+    assert _name_from(["No 1 Down N", "No 2 Down N"]) == "Down North Sidings"
+    assert _name_from(["No 1 Carriage", "No 3 Carriage"]) == "Carriage Sidings"
+    assert _name_from(["1 Up Sdg", "2 Up Sdg"]) == "Up Sidings"
+    assert _name_from(["Shed 1", "Shed 8"]) == "Shed"
+    assert _name_from(["Middle Rd"]) == "Middle Road"
+    assert tidy_name("Batt Pier Sdgs") == "Battersea Pier Sidings"
+    assert tidy_name("Down Sdg S") == "Down Siding South"
+    assert tidy_name("Sdg S") == "Siding South"
+    names = {s.name: s.sections for s in load_default().sheets}
+    assert names["Bognor"] == ["Platforms", "Sidings", "Middle Road"]
+    assert names["Horsham"][3:] == ["Down North Sidings", "Carriage Sidings"]
+    assert all(" to " not in n and "Sdg" not in n for secs in names.values() if len(secs) > 1 for n in secs)

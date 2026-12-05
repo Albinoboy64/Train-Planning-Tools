@@ -56,7 +56,7 @@ class LocationSheet:
 
 def siding_locations(sheet: LocationSheet) -> List[LocationSheet]:
     """A front-page row for each siding location of a sheet: Streatham Hill's tab holds 'Streatham Shed' and
-    'Streatham Dn Sdgs'. A name that does not say where it is ('Platforms') gets the sheet's name in front."""
+    'Streatham Down Sidings'. A name that does not say where it is ('Platforms') gets the sheet's name in front."""
     out = []
     groups = sorted({b.section for b in sheet.berths})
     for sec in groups:
