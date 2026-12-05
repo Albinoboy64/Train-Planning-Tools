@@ -190,7 +190,8 @@ class ReviewMixin(MapMixin):
         """Load saved progress: the same files and options, compared again, with the confirmations restored."""
         from .progress import comparison_id, load
         if self.running:
-            messagebox.showinfo(TITLE, "Wait for the comparison to finish (or stop it), then load the progress.",
+            messagebox.showinfo(TITLE, "A run is in progress. Wait for it to finish (or stop it), then load "
+                                       "the progress.",
                                 parent=self)
             return
         path = filedialog.askopenfilename(parent=self, title="Load Live View progress",

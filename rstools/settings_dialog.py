@@ -372,7 +372,7 @@ class BerthingPage(ttk.Frame):
             if answer:
                 from rstools.berthing import sets
                 if not sets.save_rows(other, self.editor.rows, "edited in Settings"):
-                    messagebox.showerror(TITLE, f"The {other} locations could not be saved (is the data folder "
+                    messagebox.showerror(TITLE, f"The {other} locations could not be saved (is the settings folder "
                                                 "read-only?). Your changes are still on screen.", parent=self)
                     self.op.set(other)
                     return
@@ -557,22 +557,8 @@ COMMON_LIMITS = ("XML_MAX_BYTES", "VPT_MAX_BYTES", "PDF_MAX_BYTES", "PDF_MAX_PAG
 
 
 def _limit_label(name: str) -> str:
-    return {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Excel or Word file",
-            "VPT_MAX_BYTES": "VPT", "PDF_MAX_BYTES": "PDF", "PDF_MAX_PAGES": "PDF pages",
-            "TRACKMAP_MAX_BYTES": "Saved track map (unpacked)", "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
-            "CSV_MAX_BYTES": "Train list (CSV)", "ZIP_PART_LIMIT": "One part of an Excel or Word file (unpacked)",
-            "ZIP_TOTAL_LIMIT": "Whole Excel or Word file (unpacked)",
-            "ZIP_RATIO_LIMIT": "Times a part may grow when unpacked",
-            "ZIP_RATIO_FROM": "Smallest part checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
-            "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
-            "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
-            "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
-            "UPDATE_MAX_BYTES": "Update download",
-            "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
-            "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
-            "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",
-            "OFFICE_MAX_BYTES": "Excel or Word file", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
-            }.get(name, name)
+    from rstools import limits
+    return limits.label(name)
 
 
 def parse_limit(name: str, text: str) -> Optional[int]:

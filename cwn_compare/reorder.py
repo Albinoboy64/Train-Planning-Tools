@@ -594,4 +594,4 @@ def variants_suffix(by_time: bool, merge: bool) -> str:
 
 def default_stem(path: str, by_time: bool, merge: bool) -> str:
     """The name the tidier copy is saved under when none is typed (the window's hint too, IMP-22)."""
-    return (os.path.splitext(os.path.basename(path))[0] if path else "CWN name") + variants_suffix(by_time, merge)
+    return (os.path.splitext(os.path.basename(path))[0] if path else "[CWN name]") + variants_suffix(by_time, merge)

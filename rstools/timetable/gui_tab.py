@@ -22,13 +22,13 @@ from .sniff import is_section4, sniff_timetable
 
 TITLE = f"{APP_NAME} - Timing Tools"
 MODE_TEXT = {
-    "timetables": ("Check the GTR timetable against the Network Rail timetable", "Check timetable"),
-    "print_tt": ("Check a timetable against train prints (Attune Single Train Report)", "Check timetable"),
+    "timetables": ("Check the GTR timetable against Network Rail", "Check timetable"),
+    "print_tt": ("Check a timetable against train prints", "Check timetable"),
     "list_tt": ("Check a timetable against an Attune train list", "Check timetable"),
-    "prints": ("Compare two sets of train prints (PDF or Word) or Attune VPT exports", "Compare train prints"),
-    "lists": ("Compare two Attune train list exports (Excel or CSV)", "Compare train lists"),
-    "s4docs": ("Compare two sets of Section 4 documents (PDF)", "Compare Section 4 documents"),
-    "tprs": ("Compare two sets of Timetable Planning Rules (PDF)", "Compare TPRs"),
+    "prints": ("Compare two sets of train prints or VPT exports", "Compare train prints"),
+    "lists": ("Compare two Attune train lists", "Compare train lists"),
+    "s4docs": ("Compare two sets of Section 4 documents", "Compare Section 4 documents"),
+    "tprs": ("Compare two sets of Timetable Planning Rules", "Compare TPRs"),
 }
 SIDES = {
     "timetables": ("GTR timetable:", "Network Rail timetable:"),
@@ -417,8 +417,8 @@ class TimetableTab(ttk.Frame):
             text = "The PDFs chosen above are used." + (f" (Leave the box blank to use the rule set '{info['name']}'.)"
                                                        if info else "")
         elif info:
-            text = (f"Leave the PDF box blank to use the Section 4 rule set in use: {info['name']} "
-                    f"({info['possessions']} possession rows). Change it in Settings > Rules.")
+            text = (f"With the PDF box blank, the rule set in Settings > Rules is used: {info['name']} "
+                    f"({plural(int(info['possessions']), 'possession row')}).")
         else:
             text = ("No Section 4 rule set has been added: choose the PDFs, or add them once as a rule set in "
                     "Settings > Rules.")
@@ -481,7 +481,7 @@ class TimetableTab(ttk.Frame):
         mode = self.mode.get()
         if mode == S4:
             xml = self.s4_vars["xml"].get().strip()
-            stem = os.path.splitext(os.path.basename(xml))[0] if xml else "XML name"
+            stem = os.path.splitext(os.path.basename(xml))[0] if xml else "[XML name]"
             self.name_hint.configure(text=f"Section 4 check - {stem}")
             return
         if mode == ASSOC:

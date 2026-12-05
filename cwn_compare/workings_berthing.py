@@ -566,7 +566,7 @@ def _with_others(path: str, others: Sequence[str], log: Log):
 
 def default_stem(path: str) -> str:
     """The name the copy with berthing added is saved under when none is typed (the window's hint too, IMP-22)."""
-    return f"{os.path.splitext(os.path.basename(path))[0] if path else 'workings name'} (berthing added)"
+    return f"{os.path.splitext(os.path.basename(path))[0] if path else '[workings name]'} (berthing added)"
 
 
 def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", name: str = "",

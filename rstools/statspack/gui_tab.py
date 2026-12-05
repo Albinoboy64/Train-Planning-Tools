@@ -39,7 +39,7 @@ FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],
              "pack": [("Stats pack (Excel)", "*.xlsx"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
-         "plans": ("Compare two plans (two sets of XML + TRENT print)", "Compare plans"),
+         "plans": ("Compare two plans (XML + TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
          "mileage": ("Create mileage for a period: the whole timetable, one month or any dates", "Create mileage"),
          "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel",

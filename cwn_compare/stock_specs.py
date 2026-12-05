@@ -25,8 +25,8 @@ BERTH_MODES = {
                     "you choose); TLGN has a sheet for every place its units berth in the XML, or only the locations "
                     "you add. Choose locations to leave some out or add any others."),
     "berth_round": ("Add a round of changes to a berthing chart",
-                    [("Berthing chart:", "xlsx"), ("Original XML:", "xml"), ("Updated XML:", "xml"),
-                     ("Other operators (optional):", "other")],
+                    [("Berthing chart:", "xlsx"), ("Original Attune XML(s):", "xml"),
+                     ("Updated Attune XML(s):", "xml"), ("Other operators (optional):", "other")],
                     "Add changes to chart", "Remakes a berthing chart from an updated Attune XML and highlights "
                     "what changed since the original XML."),
     "work_berth": ("Add berthing arrangements to platform workings",
@@ -40,7 +40,8 @@ BERTH_MODES = {
                    "Add other operators' trains", "Saves a copy of a CWN or platform workings with other operators' "
                    "trains (from their Attune XML, a VPT or a Network Rail CIF) added in time order, in grey italics, "
                    "with the operator code as the stock. The existing rows are not changed."),
-    "berth_compare": ("Compare two berthing charts", [("Original chart:", "xlsx"), ("Updated chart:", "xlsx")],
+    "berth_compare": ("Compare two berthing charts",
+                      [("Original berthing chart:", "xlsx"), ("Updated berthing chart:", "xlsx")],
                       "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
                       "one."),
 }

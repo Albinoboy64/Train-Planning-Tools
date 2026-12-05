@@ -904,22 +904,22 @@ def test_size_and_page_limits_refuse_oversized_files(tmp_path, monkeypatch):
     p = str(tmp_path / "plan.xml")
     tsb.write_xml(p)
     set_limits(monkeypatch, XML_MAX_BYTES=100)
-    with pytest.raises(StationBookError, match="XML_MAX_BYTES"):
+    with pytest.raises(StationBookError, match="'Attune XML' in Settings > File limits"):
         read_plan(p)
     vpt = str(tmp_path / "a.vpt")
     tt.write_vpt(vpt, [tt.vpt_1h05()])
     set_limits(monkeypatch, VPT_MAX_BYTES=100)
-    with pytest.raises(PrintError, match="VPT_MAX_BYTES"):
+    with pytest.raises(PrintError, match="'VPT' in Settings > File limits"):
         read_print(vpt)
     pdf = str(tmp_path / "s4.pdf")
     tt.write_s4_pdf(pdf, tt.S4_ROWS, notes=tt.S4_NOTES)
     set_limits(monkeypatch, PDF_MAX_BYTES=100)
-    with pytest.raises(Section4Error, match="PDF_MAX_BYTES"):
+    with pytest.raises(Section4Error, match="'PDF' in Settings > File limits"):
         read_statement([pdf])
-    with pytest.raises(PrintError, match="PDF_MAX_BYTES"):
+    with pytest.raises(PrintError, match="'PDF' in Settings > File limits"):
         read_print(pdf)
     set_limits(monkeypatch, PDF_MAX_PAGES=0)
-    with pytest.raises(Section4Error, match="PDF_MAX_PAGES"):
+    with pytest.raises(Section4Error, match="PDF pages' in Settings > File limits"):
         read_statement([pdf])
 
 
@@ -969,9 +969,9 @@ def test_xls_and_csv_size_limits(tmp_path, monkeypatch):
     csv_file = tmp_path / "big.csv"
     csv_file.write_text("a,b\n" + "1,2\n" * 2000)
     set_limits(monkeypatch, XLS_MAX_BYTES=1000, CSV_MAX_BYTES=1000)
-    with pytest.raises(loader.LoadError, match="XLS_MAX_BYTES"):
+    with pytest.raises(loader.LoadError, match="'Older Excel \\(.xls\\) CWN' in Settings > File limits"):
         loader.load_any(str(xls))
-    with pytest.raises(TrainListError, match="CSV_MAX_BYTES"):
+    with pytest.raises(TrainListError, match="'Train list \\(CSV\\)' in Settings > File limits"):
         read_train_list(str(csv_file))
     from rstools import limits
     assert limits.DEFAULTS["XLS_MAX_BYTES"] > 0 and limits.DEFAULTS["CSV_MAX_BYTES"] > 0

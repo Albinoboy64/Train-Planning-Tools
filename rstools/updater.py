@@ -129,7 +129,7 @@ def latest_release(token: str = "") -> Release:
                        asset_api=str(asset["url"]), asset_size=int(asset.get("size") or 0),
                        digest=str(asset.get("digest") or ""))
     except (AttributeError, KeyError, TypeError, ValueError):     # not the reply GitHub normally sends
-        raise UpdateError("GitHub's reply about the latest release could not be read - please try again later.")
+        raise UpdateError("GitHub's reply about the latest release could not be read. Try again later.")
 
 
 def whats_new(body: str) -> str:
@@ -205,7 +205,7 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
         raise UpdateError(f"The download failed: {exc}")
     if rel.asset_size and done != rel.asset_size:
         os.remove(tmp)
-        raise UpdateError("The download was incomplete - please try again.")
+        raise UpdateError("The download was incomplete. Try again.")
     expected = expected_sha256(rel)
     if not expected:
         os.remove(tmp)

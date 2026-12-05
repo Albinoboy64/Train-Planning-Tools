@@ -197,7 +197,7 @@ class LayoutMixin(LiveBase):
         self.top_cb.grid_remove()
         Tooltip(self.pop_btn, "Show only the results (train list and details) in a window of their own "
                               "(Ctrl+Shift+P), to put them on another monitor or full screen. The task, files and "
-                              "options stay here: Compare (F5) updates the window.")
+                              "options stay here: F5 updates the window.")
         Tooltip(self.layout_box, "Side by side: the train list beside the details (wide screens). Stacked: the list "
                                  "above the details (tall or narrow windows).")
         # the two panes are children of the output frame (not of the paned window), so the paned window can be

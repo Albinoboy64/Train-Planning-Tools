@@ -1716,7 +1716,7 @@ class TrackMapWindow(tk.Toplevel):
             return
         self._cancel_pick()
         if not mapnames.set_hand(v.map_name, v.page.index, loc, road, at, name):
-            messagebox.showwarning(TITLE, "The track picked could not be saved in the data folder.", parent=self)
+            messagebox.showwarning(TITLE, "The track picked could not be saved in the settings folder.", parent=self)
             return
         self.status.configure(text=f"{name} is kept on the track picked (on this page of the map).")
         self._show(page=(v.map_name, v.page.index))

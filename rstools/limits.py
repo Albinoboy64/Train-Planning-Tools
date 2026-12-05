@@ -92,6 +92,30 @@ def size_text(n: int) -> str:
     return f"{n // MB} MB" if n >= MB else f"{max(1, n // 1024)} KB"
 
 
+# each limit as Settings > File limits names it (and the messages that refuse a file)
+LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Excel or Word file",
+          "VPT_MAX_BYTES": "VPT", "PDF_MAX_BYTES": "PDF", "PDF_MAX_PAGES": "PDF pages",
+          "TRACKMAP_MAX_BYTES": "Saved track map (unpacked)", "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
+          "CSV_MAX_BYTES": "Train list (CSV)", "ZIP_PART_LIMIT": "One part of an Excel or Word file (unpacked)",
+          "ZIP_TOTAL_LIMIT": "Whole Excel or Word file (unpacked)",
+          "ZIP_RATIO_LIMIT": "Times a part may grow when unpacked",
+          "ZIP_RATIO_FROM": "Smallest part checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
+          "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
+          "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
+          "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
+          "UPDATE_MAX_BYTES": "Update download",
+          "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
+          "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
+          "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",
+          "OFFICE_MAX_BYTES": "Excel or Word file", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
+          }
+
+
+def label(name: str) -> str:
+    """A limit's name in Settings > File limits."""
+    return LABELS.get(name, name)
+
+
 class TooLargeError(OSError):           # an OSError, so every reader reports it as an unreadable file
     pass
 
@@ -103,7 +127,7 @@ def check_size(path: str, name: str, what: str = "file") -> int:
     if size > limit:
         raise TooLargeError(f"'{os.path.basename(path)}' is {size_text(size)}, larger than any real {what} "
                             f"(the limit is {size_text(limit)}), so it was not opened. If it is genuine, raise "
-                            f"{name} in {FILE_NAME} in the app's data folder.")
+                            f"'{label(name)}' in Settings > File limits.")
     return size
 
 
@@ -112,8 +136,8 @@ def check_pages(count: int, path: str):
     limit = get("PDF_MAX_PAGES")
     if count > limit:
         raise TooLargeError(f"'{os.path.basename(path)}' has {count:,} pages, more than any real planning PDF "
-                            f"(the limit is {limit:,}), so it was not read. If it is genuine, raise PDF_MAX_PAGES "
-                            f"in {FILE_NAME} in the app's data folder.")
+                            f"(the limit is {limit:,}), so it was not read. If it is genuine, raise "
+                            f"'{label('PDF_MAX_PAGES')}' in Settings > File limits.")
 
 
 def check_pdf(path: str):

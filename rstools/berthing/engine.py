@@ -59,7 +59,7 @@ def default_name(mode: str, files: Sequence[str], operator: str = "SNGX", issue:
     if mode == "blank":
         return f"{prefix}Blank Berthing Chart" + (f" {timetable}" if timetable else "") + tail
     if mode == "round":
-        stem = os.path.splitext(os.path.basename(files[0]))[0] if files and files[0] else "chart name"
+        stem = os.path.splitext(os.path.basename(files[0]))[0] if files and files[0] else "[chart name]"
         return f"{stem} - {issue}" if issue else f"{stem} updated"
     a, b = (list(files) + ["", ""])[:2]
     return naming.compare_name(a, b)

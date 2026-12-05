@@ -79,7 +79,7 @@ def test_docx_and_list_zip_bombs_refused(tmp_path, small_limits, kind, name):
     small_limits(OFFICE_MAX_BYTES=100)
     with pytest.raises(error) as caught:
         read(str(good))
-    assert "OFFICE_MAX_BYTES" in str(caught.value)
+    assert "'Excel or Word file' in Settings > File limits" in str(caught.value)
 
 
 def test_zip_ratio_limit_is_only_over_the_limit(tmp_path, small_limits):
@@ -137,9 +137,9 @@ def test_corrupt_pdfs(tmp_path):
     _limits_file(PDF_MAX_PAGES=3)
     try:
         for read in (engine.add_pdf, lengths.import_tpr):
-            with pytest.raises(TrackMapError, match="PDF_MAX_PAGES"):
+            with pytest.raises(TrackMapError, match="PDF pages' in Settings > File limits"):
                 read(many)
-        with pytest.raises(TPRError, match="PDF_MAX_PAGES"):
+        with pytest.raises(TPRError, match="PDF pages' in Settings > File limits"):
             read_tpr([many])
     finally:
         limits.reload()
@@ -155,7 +155,7 @@ def test_track_map_pdf_size_is_checked_before_it_is_opened(tmp_path, monkeypatch
     monkeypatch.setattr(isolate, "run", lambda fn, *a, **k: opened.append(fn))
     _limits_file(PDF_MAX_BYTES=100)
     try:
-        with pytest.raises(TrackMapError, match="PDF_MAX_BYTES"):
+        with pytest.raises(TrackMapError, match="'PDF' in Settings > File limits"):
             engine.add_pdf(big)
     finally:
         limits.reload()
@@ -448,7 +448,7 @@ def test_unknown_extension_says_why_it_was_not_opened(tmp_path, monkeypatch, sma
     tc.make(str(p), tc.BTN_ORIG, tc.VIC_ORIG)
     if problem == "large":
         small_limits(OFFICE_MAX_BYTES=100)
-        match = "OFFICE_MAX_BYTES"
+        match = "'Excel or Word file' in Settings > File limits"
     else:
         import openpyxl
         monkeypatch.setattr(openpyxl, "load_workbook", lambda *a, **k: (_ for _ in ()).throw(

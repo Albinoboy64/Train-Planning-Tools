@@ -268,7 +268,8 @@ class DialogsMixin(ShellMixin):
         shows the table, to copy into a support request."""
         from . import gui_timing
         if self.running or any(t.running for t in self.built_tabs()):
-            messagebox.showinfo(APP_NAME, "A task is running. Measure the drawing speed once it has finished.",
+            messagebox.showinfo(APP_NAME, "A run is in progress. Wait for it to finish (or stop it), then "
+                                          "measure the drawing speed.",
                                 parent=self)
             return
         if not messagebox.askokcancel(

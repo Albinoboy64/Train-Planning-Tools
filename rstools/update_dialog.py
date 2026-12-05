@@ -75,7 +75,8 @@ class UpdateDialog(tk.Toplevel):
         if any(getattr(t, "running", False) for t in (self.app, getattr(self.app, "stats_tab", None),
                                                        getattr(self.app, "tt_tab", None),
                                                        getattr(self.app, "live_tab", None))):
-            messagebox.showinfo(TITLE, "A run is going - try again when it has finished.", parent=self)
+            messagebox.showinfo(TITLE, "A run is in progress. Wait for it to finish (or stop it), then "
+                                       "update.", parent=self)
             return
         self.install_btn.state(["disabled"])
         self.prog.stop()

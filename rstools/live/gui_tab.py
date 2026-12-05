@@ -1,6 +1,6 @@
 """'Live View' tab: any comparison in the app, browsed train by train inside the window.
 
-Pick a comparison and its files, press Compare (F5): every train (or stats row) is listed on the left
+Pick a comparison and its files, press Compare or Check (F5): every train (or stats row) is listed on the left
 and the selected one is shown side by side on the right, differences coloured and described. With
 'Refresh when a file is saved' ticked, the files are watched: saving either one (e.g. after fixing a
 time in Excel) re-runs the comparison within a couple of seconds, keeps the train selected, and
@@ -26,7 +26,7 @@ from .listing import detail_width
 from .model import DIFF_STATES, view
 from .specs import *  # noqa: F401,F403  (the public names of specs are kept here too)
 from .specs import (CHECK_MODES, DROP_EXTS, EMPTY_HINT, FILES, OPTIONAL, PASSENGER_MODES, POLL_MS, PREFERRED, READY,
-                    STATS_MODES, TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join, _split)
+                    STATS_MODES, run_label, TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join, _split)
 
 
 class LiveTab(ReviewMixin):
@@ -84,6 +84,10 @@ class LiveTab(ReviewMixin):
             self.app.opts.live_mode = mode
         except AttributeError:
             pass
+        run = run_label(self.mode_box.label_of(mode))      # the run button says what the task does
+        if str(self.run_btn.cget("text")) != run:
+            self.run_btn.configure(text=run)
+            icons.refresh_button(self.run_btn)
         spec = FILES[mode]
         shown = {k for k, *_ in spec}
         for key, (lab, box, btn) in self.rows.items():
@@ -428,7 +432,7 @@ class LiveTab(ReviewMixin):
             return
         if files and files != self._files_now():   # the files were changed while it ran: not these files' result
             self._clear()
-            self.status.configure(text="The files were changed - press Compare.")
+            self.status.configure(text="The files were changed - press F5 to run again.")
             return
         old = {k: it.signature() for k, it in self.items.items()} if refresh else {}
         self._result_files = dict(files or {})       # confirmations are saved against the files compared

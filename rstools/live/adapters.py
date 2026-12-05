@@ -18,7 +18,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
                      ("cwn_round", "Add a new round to an earlier comparison"),
                      ("berthing", "Compare two berthing charts"),
-                     ("berth_round", "Add changes to a berthing chart (two timetables)")]),
+                     ("berth_round", "Add a round of changes to a berthing chart")]),
     ("Stats Pack", [("sp_plans", "Compare two plans (XML + TRENT print each)"),
                     ("sp_packs", "Compare two stats pack files"), ("units", "Compare the unit reports of two plans"),
                     ("capacity", "Compare the capacity report of two plans")]),

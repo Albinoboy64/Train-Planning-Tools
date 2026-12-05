@@ -726,11 +726,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Choose the Task at the top (the list is grouped: Timetable checks, Train prints and lists, '
              'Section 4 and Planning Rules). Under 1. Input choose its files (or drag and drop them on that '
              'section, or anywhere on the tab: the comparison type and the boxes are picked from the files), '
-             'then press Compare (or F5). The Section 4 check has its own boxes: the Attune XML, Network '
+             'then press its run button (or F5). The Section 4 check has its own boxes: the Attune XML, Network '
              "Rail's Section 4 PDF(s) and, optionally, VPTs (see Section 4 check). Output can be Excel "
              '(default), PDF or Word.'),
         ]),
-        ('Check the GTR timetable against the Network Rail timetable', [
+        ('Check the GTR timetable against Network Rail', [
             ('• Inputs: the GTR timetable check workbook (sheets such as OT SNGX TT Checks K - OUT SX) and the'
              ' Network Rail timetable workbook (sheets such as OUT_K_D26_SX_... with their _Notes sheets). If '
              'they are chosen the wrong way round the app swaps them and says so.'),
@@ -783,7 +783,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Output: [reference] vs [timetable] Consolidated TT Comparison.xlsx, with the headings naming '
              'the sides (e.g. Print headcode / GTR headcode).'),
         ]),
-        ('Compare two sets of train prints (PDF or Word) or Attune VPT exports', [
+        ('Compare two sets of train prints or VPT exports', [
             ("• VPT exports (.vpt, Attune's Voyager plan train export) can be used on either side, in any mix:"
              ' VPT against VPT, VPT against Attune Single Train Report prints and prints against a VPT. A VPT '
              'is a plain text file, so it is read in about a second and exactly (no page layout to read): each'
@@ -823,7 +823,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'allowances are read exactly; other PDFs are read as before. Scanned (image-only) PDFs cannot be '
              'read - save the print from the planning system as PDF or Word.'),
         ]),
-        ('Compare two Attune train list exports (Excel or CSV)', [
+        ('Compare two Attune train lists', [
             ("• The heading row is found automatically (extra title rows and column order don't matter). "
              'Trains are paired by UID, days, STP and start date when there is a UID column, otherwise by '
              'headcode, days and origin departure time. Without a UID, a retimed train is still paired (and '
@@ -834,7 +834,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Excel time are equal) and numbers as numbers. Output: Summary, Changes by Train, Trains Added, '
              'Trains Removed and What Was Compared (which columns were compared and how trains were paired).'),
         ]),
-        ('Compare two sets of Section 4 documents (PDF)', [
+        ('Compare two sets of Section 4 documents', [
             ('• Choose the original and the updated Network Rail Section 4 PDFs (several on each side for '
              'several routes). Each possession row is paired by section number, night and what is blocked (a '
              'section often has several possessions for a night, one for each line blocked, so the number and '
@@ -861,7 +861,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'green) and of the original PDFs (removals red), each highlight with a note saying what changed. '
              'Command line: timetable --s4 OLD.pdf [...] --vs-s4 NEW.pdf [...] [--highlight-pdfs].'),
         ]),
-        ('Compare two sets of Timetable Planning Rules (PDF)', [
+        ('Compare two sets of Timetable Planning Rules', [
             ('• Choose the original and the updated TPR PDFs (route TPRs, e.g. TPR 2027 V4 EM.pdf). Every '
              'table is read from its drawn grid (line-of-route tables, headways, junction margins and station '
              'planning rules, standages...) - a table carried on to the next page stays one table - and every '
@@ -1027,7 +1027,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'step. Nothing is saved from a stopped run.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
             ('• Imported files: every file dropped on the app or chosen with a Browse button is also copied, in '
-             "the background, into Imported files in the app's data folder (Settings > Open settings folder). "
+             "the background, into Imported files in the settings folder (Settings > Open settings folder). "
              'The app reads the original while it is there and the copy once it has been moved or deleted, so '
              'remembered files and track maps keep working. From a dropped folder, only the kinds of file the '
              'app reads are copied. A changed original replaces its own copy. A copy not used for 180 days is '
@@ -1053,7 +1053,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' never in Attune or Office files), in an Attune XML or in any part of an Excel or Word file, is '
              'refused too, so it cannot expand or pull in other files. If a genuine file is ever refused, '
              'raise its limit in Settings > File limits (sizes in MB); Back to built-in undoes it. The limits '
-             'are kept in limits.json in the data folder, which can also be edited by hand, e.g. '
+             'are kept in limits.json in the settings folder, which can also be edited by hand, e.g. '
              '{"XML_MAX_BYTES": 8589934592}: the names are XML_MAX_BYTES, XML_PART_MAX_BYTES, VPT_MAX_BYTES, '
              'CIF_MAX_BYTES, PDF_MAX_BYTES, PDF_MAX_PAGES, TRACKMAP_MAX_BYTES (a track map kept from a diagram'
              ' PDF, unpacked), XLS_MAX_BYTES, CSV_MAX_BYTES, ZIP_PART_LIMIT, ZIP_TOTAL_LIMIT, ZIP_RATIO_LIMIT,'
@@ -1100,7 +1100,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Stats Pack tab; the stats pack, unit report and capacity tasks use that tab's days, operators, "
              'fleets, unit reports and mileage flag too) and a new round on an earlier comparison CWN (only '
              'what changed since that comparison).'),
-            '• Choose what to compare and the files (or drag them onto the tab), then press Compare (F5).',
+            '• Choose what to compare and the files (or drag them onto the tab), then press Compare or Check (F5).',
             ('• Every train (or stats row) is listed on the left. Show filters it (differences only, all, '
              'changed, issues, added, removed / missing, unchanged, or updated by the last refresh) and Find '
              'searches it.'),
@@ -1146,7 +1146,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is saved the check re-runs as you correct the XML.'),
             ('• Pop out (Ctrl+Shift+P) puts only the results (the train list and the details) in their own '
              'window, to put them on another monitor or beside your work. The task, the files and the options '
-             'stay in the main window: choose them and press Compare (F5) there and the window shows the '
+             'stay in the main window: choose them and press Compare or Check (F5) there and the window shows the '
              'comparison. The selected train, the ticks and a refresh in progress all carry on. In that window'
              ' Full screen (F11; Esc leaves it) and Always on top are offered, and F5 compares again. Bring '
              "back (or closing the window) puts the results back in the tab. The window's size and place are "
@@ -1213,7 +1213,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'with their reports. Every comparison task of the other tabs has a Live View task, except Compare'
              ' two folders of CWNs (batch): compare a pair of its CWNs here. For CWNs it has the same day '
              'tickboxes (and the same Ignore spacing choice) as the Stock Tools tab. It never changes the '
-             'files it compares: what it saves is your ticks (kept automatically in the data folder), progress'
+             'files it compares: what it saves is your ticks (kept automatically in the settings folder), progress'
              ' files you save with Save progress..., and the lists you Export....'),
         ]),
         ('Track map view', [
@@ -1228,7 +1228,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "dotted lines, one road each, as Letchworth's EMU Sidings), and the WCML "
              '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks, sidings dotted). A '
              'name written a word a line (Run / Round / Siding) is read as one. Only what is needed'
-             ' is kept in the data folder: the track layout of each map (a few hundred KB) and the platform '
+             ' is kept in the settings folder: the track layout of each map (a few hundred KB) and the platform '
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
             ('• Type or pick the station or siding: the box lists the places units stand at in the XML, '
@@ -1446,10 +1446,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Hill's Up Siding West NO. 2 SIDING and the Up Sidings' NO.1)."),
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
              'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
-             'then click the track (Esc cancels). It is kept for that page of that map, in the data folder; '
+             'then click the track (Esc cancels). It is kept for that page of that map, in the settings folder; '
              'right-click a train on it to Forget the track picked.'),
             ('• Faults in the drawings themselves: the app ships a list of corrections to the books (a line '
-             'drawn short, a join only a break line shows). Your own go in map_fixes.csv in the data folder, '
+             'drawn short, a join only a break line shows). Your own go in map_fixes.csv in the settings folder, '
              'with the columns Book (a word in the PDF\'s name), Page (its title, e.g. Kent 57), Fix (running or '
              'siding to add a line through the points, remove to take out the track inside the box they span), '
              'Points (x y pairs on the page) and What was wrong. They are added to the built-in list and used '
@@ -1504,14 +1504,14 @@ TASK_SECTIONS = {
     ("Stats Pack", "packs"): "Comparisons",
     ("Stats Pack", "units"): "Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)",
     ("Stats Pack", "seats"): "Capacity report",
-    ("Timing Tools", "timetables"): "Check the GTR timetable against the Network Rail timetable",
+    ("Timing Tools", "timetables"): "Check the GTR timetable against Network Rail",
     ("Timing Tools", "print_tt"): "Check a timetable against train prints or an Attune train list",
     ("Timing Tools", "list_tt"): "Check a timetable against train prints or an Attune train list",
-    ("Timing Tools", "prints"): "Compare two sets of train prints (PDF or Word) or Attune VPT exports",
-    ("Timing Tools", "lists"): "Compare two Attune train list exports (Excel or CSV)",
+    ("Timing Tools", "prints"): "Compare two sets of train prints or VPT exports",
+    ("Timing Tools", "lists"): "Compare two Attune train lists",
     ("Timing Tools", "section4"): "Check an Attune XML against Section 4 possessions",
-    ("Timing Tools", "s4docs"): "Compare two sets of Section 4 documents (PDF)",
-    ("Timing Tools", "tprs"): "Compare two sets of Timetable Planning Rules (PDF)",
+    ("Timing Tools", "s4docs"): "Compare two sets of Section 4 documents",
+    ("Timing Tools", "tprs"): "Compare two sets of Timetable Planning Rules",
     ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
 }
 

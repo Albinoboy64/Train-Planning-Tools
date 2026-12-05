@@ -564,7 +564,7 @@ def model_from_dict(d: dict) -> CWNModel:
     for s in d["sheets"]:
         if "rows" not in s:
             raise ValueError("This comparison CWN was made by an older version of the app. "
-                             "Please re-run the original comparison with this version first.")
+                             "Run the original comparison again with this version first.")
         sm = build_sheet(s["title"], s["header_row"], {k: int(v) for k, v in s["cols"].items()},
                          s["max_col"], s["rows"])
         sm.key = s["key"]

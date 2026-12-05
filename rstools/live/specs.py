@@ -10,9 +10,14 @@ from rstools.fsutil import split_paths as _split  # (the files in one box)  # no
 from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME
 
 TITLE = f"{APP_NAME} - Live View"
-READY = "Ready - press F5 to compare"
-EMPTY_HINT = "Choose the files above and press Compare (F5)."   # the empty panes (C18)
-EMPTY_HINT_OUT = "Choose the files in the main window and press Compare (F5)."   # ...in the popped-out window
+READY = "Ready - press F5 to run"                       # as on the other tabs (widgets.READY)
+EMPTY_HINT = "Choose the files above and press F5."     # the empty panes (C18)
+EMPTY_HINT_OUT = "Choose the files in the main window and press F5."   # ...in the popped-out window
+
+
+def run_label(task: str) -> str:
+    """The run button's text for a task (its wording in the list): Check for a check, else Compare."""
+    return "Check" if task.strip().startswith("Check") else "Compare"
 _XL, _PR, _LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 _PV = _PR + (".vpt",)                                   # train prints, or Attune VPT exports
 _CWN = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")

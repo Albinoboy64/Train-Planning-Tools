@@ -117,7 +117,8 @@ class SavedMixin(DialogsMixin):
             return
         tab = self._tabs()[idx]
         if getattr(tab, "running", False):
-            messagebox.showwarning(APP_NAME, f"The {TAB_NAMES[idx]} tab is busy - wait for its run to finish.",
+            messagebox.showwarning(APP_NAME, f"{TAB_NAMES[idx]} is still running. Wait for it to finish (or "
+                                             "stop it), then load the settings.",
                                    parent=self)
             return
         self.show_page(idx)                          # painted once, with the tab built
@@ -151,7 +152,8 @@ class SavedMixin(DialogsMixin):
         (see rstools.remembered). False if a run is going on or the question is answered No."""
         from rstools import remembered
         if self.running or any(t.running for t in self.built_tabs()):
-            messagebox.showinfo(APP_NAME, "Wait for the run to finish (or stop it) before clearing.", parent=self)
+            messagebox.showinfo(APP_NAME, "A run is in progress. Wait for it to finish (or stop it), then clear "
+                                          "the inputs.", parent=self)
             return False
         if ask and not messagebox.askyesno(APP_NAME, remembered.question(), parent=self):
             return False

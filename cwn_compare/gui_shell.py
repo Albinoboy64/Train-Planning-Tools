@@ -43,7 +43,7 @@ def _open_path(path: str, parent=None):
         else:
             subprocess.Popen(["xdg-open", path])
     except Exception as exc:
-        messagebox.showerror(APP_NAME, f"Could not open {path}\n{exc}", parent=parent)
+        messagebox.showerror(APP_NAME, f"This could not be opened:\n{path}\n\n{exc}", parent=parent)
 
 
 class MenuBar(ttk.Frame):

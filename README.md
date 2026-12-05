@@ -145,29 +145,29 @@ In the app: *Help > User guide > Stats Pack > Capacity report*.
 
 In the app: *Help > User guide > Timing Tools*.
 
-### Check the GTR timetable against the Network Rail timetable
+### Check the GTR timetable against Network Rail
 
-In the app: *Help > User guide > Timing Tools > Check the GTR timetable against the Network Rail timetable*.
+In the app: *Help > User guide > Timing Tools > Check the GTR timetable against Network Rail*.
 
 ### Check a timetable against train prints or an Attune train list
 
 In the app: *Help > User guide > Timing Tools > Check a timetable against train prints or an Attune train list*.
 
-### Compare two sets of train prints (PDF or Word) or Attune VPT exports
+### Compare two sets of train prints or VPT exports
 
-In the app: *Help > User guide > Timing Tools > Compare two sets of train prints (PDF or Word) or Attune VPT exports*.
+In the app: *Help > User guide > Timing Tools > Compare two sets of train prints or VPT exports*.
 
-### Compare two Attune train list exports (Excel or CSV)
+### Compare two Attune train lists
 
-In the app: *Help > User guide > Timing Tools > Compare two Attune train list exports (Excel or CSV)*.
+In the app: *Help > User guide > Timing Tools > Compare two Attune train lists*.
 
-### Compare two sets of Section 4 documents (PDF)
+### Compare two sets of Section 4 documents
 
-In the app: *Help > User guide > Timing Tools > Compare two sets of Section 4 documents (PDF)*.
+In the app: *Help > User guide > Timing Tools > Compare two sets of Section 4 documents*.
 
-### Compare two sets of Timetable Planning Rules (PDF)
+### Compare two sets of Timetable Planning Rules
 
-In the app: *Help > User guide > Timing Tools > Compare two sets of Timetable Planning Rules (PDF)*.
+In the app: *Help > User guide > Timing Tools > Compare two sets of Timetable Planning Rules*.
 
 ### Section 4 check
 

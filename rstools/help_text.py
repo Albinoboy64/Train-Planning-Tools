@@ -99,10 +99,11 @@ TIPS = {
                                      "Or choose an earlier berthing chart: its sheets, berths, capacities and notes "
                                      "are kept and the units come from the XML.",
     "Berthing chart:": "The chart to add this round's changes to.",
-    "Original XML:": "The XML the chart was made from. For an STP chart: the LTP and STP XMLs, separated by ';'.",
-    "Updated XML:": "The changed XML. For an STP chart: the LTP and STP XMLs, separated by ';'.",
-    "Original chart:": "The earlier berthing chart.",
-    "Updated chart:": "The newer berthing chart: the differences are highlighted in a copy of it.",
+    "Original Attune XML(s):": "The XML the chart was made from. For an STP chart: the LTP and STP XMLs, separated "
+                               "by ';'.",
+    "Updated Attune XML(s):": "The changed XML. For an STP chart: the LTP and STP XMLs, separated by ';'.",
+    "Original berthing chart:": "The earlier berthing chart.",
+    "Updated berthing chart:": "The newer berthing chart: the differences are highlighted in a copy of it.",
     "Issue on cover:": "The line under the cover's title (the timetable, e.g. December 2026 Berthing Chart): pick a "
                        "proof or Final, or type your own. Blank: none on a new chart; a round keeps the chart's own.",
     "Chart for:": "SNGX: the built-in layout, or the layout of a chart you choose. TLGN: a sheet for every place "
@@ -136,7 +137,7 @@ TIPS = {
                              "or TLGN's set made from an XML), their capacities, TIPLOCs and platform codes.",
     "Create a stats pack": "Build the rolling stock stats pack for the chosen days from an Attune XML and its "
                            "TRENT diagram print.",
-    "Compare two plans (two sets of XML + TRENT print)": "Build stats packs for two plans and show every "
+    "Compare two plans (XML + TRENT print each)": "Build stats packs for two plans and show every "
                                                           "difference (mileage, units, formations, times...).",
     "Compare two stats pack files": "Compare two stats pack workbooks made earlier (by this app or TRACS-RS).",
     "Fuel check (171s)": "Follow each diesel unit (171/7, 171/8) through the week and check it is fuelled at least "
@@ -180,12 +181,13 @@ TIPS = {
     "Fleet data...": "Settings > Fleet data: each unit type's operator, seats, vehicles per unit, fleet size and "
                      "unit length.",
     # ---------------------------------------------------------------- Timing Tools
-    "Check the GTR timetable against the Network Rail timetable": (
+    "Check the GTR timetable against Network Rail": (
         "Check the GTR timetable against the Network Rail timetable (the reference): every NR time at a GTR "
         "location is checked. Output: the Consolidated TT Comparison workbook, named after the NR timetable."),
-    "Check a timetable against train prints (Attune Single Train Report)": (
-        "Use Attune 'Single Train Report' prints as the reference and check each train's public times in a "
-        "timetable (GTR or Network Rail layout). Passes, working-only stops and empty stock are not compared."),
+    "Check a timetable against train prints": (
+        "Use Attune 'Single Train Report' prints (PDF or Word) as the reference and check each train's public "
+        "times in a timetable (GTR or Network Rail layout). Passes, working-only stops and empty stock are not "
+        "compared."),
     "Check a timetable against an Attune train list": (
         "Use an Attune train list as the reference: a list only has each train's origin and destination "
         "times, so only those are checked (use train prints to check every stop). Empty stock is left out."),
@@ -194,20 +196,20 @@ TIPS = {
     "Attune train list - reference:": "The Attune train list export (Excel or CSV).",
     "Timetable to check:": "The timetable workbook to check (GTR or Network Rail layout).",
     # ---------------------------------------------------------------- Live View
-    "Compare two sets of train prints (PDF or Word) or Attune VPT exports": (
-        "Compare two versions of the same trains location by location: times, platforms, lines and "
-        "activities, with each train's heading details."),
-    "Compare two Attune train list exports (Excel or CSV)": (
-        "Compare two Attune train lists column by column. Trains are paired by UID and days (or headcode, "
-        "days and departure time; a retimed train still pairs when it is the only one left with its headcode, "
-        "days and origin)."),
-    "Compare two sets of Section 4 documents (PDF)": (
-        "Compare two issues of Network Rail's Section 4 possession tables: each possession row is paired by "
-        "section number and night, and its times, dates, places, lines blocked and remarks are compared. Page "
+    "Compare two sets of train prints or VPT exports": (
+        "Compare two versions of the same trains (train prints as PDF or Word, or Attune VPT exports) location "
+        "by location: times, platforms, lines and activities, with each train's heading details."),
+    "Compare two Attune train lists": (
+        "Compare two Attune train list exports (Excel or CSV) column by column. Trains are paired by UID and "
+        "days (or headcode, days and departure time; a retimed train still pairs when it is the only one left "
+        "with its headcode, days and origin)."),
+    "Compare two sets of Section 4 documents": (
+        "Compare two issues of Network Rail's Section 4 possession tables (PDF): each possession row is paired "
+        "by section number and night, and its times, dates, places, lines blocked and remarks are compared. Page "
         "headings and route titles are not."),
-    "Compare two sets of Timetable Planning Rules (PDF)": (
-        "Compare two issues of the Timetable Planning Rules: every table row (paired by section, table and "
-        "first column) and every paragraph. Running headers, footers and page numbers are not compared."),
+    "Compare two sets of Timetable Planning Rules": (
+        "Compare two issues of the Timetable Planning Rules (PDF): every table row (paired by section, table "
+        "and first column) and every paragraph. Running headers, footers and page numbers are not compared."),
     "Refresh when a file is saved": "Watch the files: when one is saved, compare again within a moment and "
                                     "mark the trains that changed.",
     "Find:": "Show only trains whose section, headcode or status contains this text.",

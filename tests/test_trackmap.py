@@ -1219,7 +1219,7 @@ def test_kept_map_format_is_read_from_its_note_and_few_maps_stay_in_memory(world
         size = len(fh.read())
     monkeypatch.setattr(limits, "_cache", dict(limits.DEFAULTS, TRACKMAP_MAX_BYTES=size - 1))
     pdfmap._LOADED.clear()
-    with pytest.raises(pdfmap.TrackMapError, match="TRACKMAP_MAX_BYTES"):
+    with pytest.raises(pdfmap.TrackMapError, match="'Saved track map \\(unpacked\\)' in Settings > File limits"):
         pdfmap.load_map(name)
 
 
@@ -1639,7 +1639,7 @@ def test_a_book_at_the_page_limit_is_read_and_one_over_it_is_refused_keeping_not
             with pytest.raises(TrackMapError) as err:
                 add(book)
             msg = str(err.value)
-            assert "Book.pdf" in msg and "3 pages" in msg and "PDF_MAX_PAGES" in msg, msg
+            assert "Book.pdf" in msg and "3 pages" in msg and "'PDF pages' in Settings > File limits" in msg, msg
         assert _kept_files() == files and kept.read_bytes() == before      # nothing new, the earlier map unchanged
         assert [p.title for p in load_map(name)] == ["Test 25", "Test 26", "Test 27"]
         read = []                                                   # the reader itself, here: no page is read
@@ -1678,7 +1678,7 @@ def test_a_data_folder_that_cannot_be_written_is_reported_and_nothing_is_kept(wo
     from rstools.trackmap.pdfmap import TrackMapError, import_map, store_dir
     os.makedirs(os.path.dirname(store_dir()), exist_ok=True)
     Path(store_dir()).write_bytes(b"not a folder")
-    with pytest.raises(TrackMapError, match="data folder could not be written"):
+    with pytest.raises(TrackMapError, match="settings folder could not be written"):
         import_map(str(world / "map.pdf"))
     assert Path(store_dir()).read_bytes() == b"not a folder"
     assert sorted(os.listdir(world)) == ["appdata", "map.pdf", "plan.xml"]

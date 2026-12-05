@@ -2231,7 +2231,7 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     try:
         os.makedirs(store_dir(), exist_ok=True)
     except OSError as exc:
-        raise TrackMapError(f"The data folder could not be written ({exc}).")
+        raise TrackMapError(f"The settings folder could not be written ({exc}).")
     keep = kept_pages(name)                  # trimmed to the pages a timetable uses (trim_map): still trimmed
     if keep is not None:
         pages = [p for p in pages if p.get("index") in keep]
@@ -2251,7 +2251,7 @@ def _write_map(name: str, pdf_path: str, pages: List[dict]) -> None:
                        FAMILY: family, FAMILY_FORMAT_KEY: FAMILY_FORMAT.get(family, 0), "pages": pages}, fh,
                       separators=(",", ":"))
     except OSError as exc:
-        raise TrackMapError(f"The track map '{name}' could not be kept in the data folder ({exc}).")
+        raise TrackMapError(f"The track map '{name}' could not be kept in the settings folder ({exc}).")
     with _LOAD_LOCK:
         _LOADED.pop(path, None)
     _write_info(path, (FORMAT, os.path.abspath(pdf_path), family, FAMILY_FORMAT.get(family, 0)))
@@ -2292,7 +2292,7 @@ def trim_map(name: str, keep: set) -> Tuple[int, int]:
     try:
         write_json(_trim_path(name), {"keep": sorted(keep)})
     except OSError as exc:
-        raise TrackMapError(f"The data folder could not be written ({exc}).")
+        raise TrackMapError(f"The settings folder could not be written ({exc}).")
     if len(kept) < len(pages):
         _write_map(name, str(data.get("path") or data.get("source") or name), kept)
     return len(kept), len(pages) - len(kept)
@@ -2310,7 +2310,7 @@ def untrim_map(name: str) -> str:
     except FileNotFoundError:
         pass
     except OSError as exc:
-        raise TrackMapError(f"The data folder could not be written ({exc}).")
+        raise TrackMapError(f"The settings folder could not be written ({exc}).")
     return import_map(path)
 
 
@@ -2410,7 +2410,8 @@ def _read_capped(path: str) -> dict:
     if len(raw) > limit:
         raise limits.TooLargeError(f"'{os.path.basename(path)}' unpacks to more than "
                                    f"{limits.size_text(limit)}, larger than any real track map, so it was not "
-                                   f"opened. If it is genuine, raise TRACKMAP_MAX_BYTES in {limits.FILE_NAME}.")
+                                   f"opened. If it is genuine, raise '{limits.label('TRACKMAP_MAX_BYTES')}' in "
+                                   "Settings > File limits.")
     return json.loads(raw.decode("utf-8"))
 
 

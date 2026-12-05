@@ -82,7 +82,7 @@ def test_the_update_dialog_copes_with_a_missing_tab(monkeypatch):
     monkeypatch.setattr(update_dialog.messagebox, "showinfo", lambda *a, **k: shown.append(a))
     fake = types.SimpleNamespace(app=types.SimpleNamespace(running=True))       # no stats / timetable / live tab
     update_dialog.UpdateDialog._download(fake)
-    assert shown and "run is going" in shown[0][1]
+    assert shown and "run is in progress" in shown[0][1]
 
 
 # ------------------------------------------------------------------ LOW-27, LOW-32, LOW-37: wording and names

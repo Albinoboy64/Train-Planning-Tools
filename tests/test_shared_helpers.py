@@ -38,7 +38,7 @@ def test_each_output_is_named_by_one_function():
     assert default_name("round", [r"C:\x\Chart A.xlsx"], issue="R2") == "Chart A - R2"
     assert default_name("compare", ["a.xlsx", "b.xlsx"]) == compare_name("a.xlsx", "b.xlsx")
     assert workings_berthing.default_stem(r"C:\w\BTN PW.xlsx") == "BTN PW (berthing added)"
-    assert other_trains.default_stem("") == "CWN name (other operators added)"
+    assert other_trains.default_stem("") == "[CWN name] (other operators added)"
     assert reorder.default_stem("x/DEC26 CWN.xlsx", True, True) == "DEC26 CWN (variants by time, merged)"
 
 
