@@ -466,7 +466,7 @@ def test_notes_new_since_the_base_are_marked(tmp_path):
     wb["Short dwells"].delete_rows(2)
     wb.save(first.path)
     second = engine.run(first.path, x, v, str(tmp_path / "out"))
-    assert "New since the base: notes on 1 tracker rows and 1 list rows" in second.summary
+    assert "New since the base: notes on 1 tracker row and 1 list row" in second.summary
     wb = load_workbook(second.path, rich_text=True)
     ws = wb["SX"]
     det = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 14).value == "DET")

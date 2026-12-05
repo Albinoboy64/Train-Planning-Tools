@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 from rstools.clock import clock
+from rstools.naming import plural
 
 from . import check, tracker
 from .find import AssociationsError, find
@@ -88,7 +89,8 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     if trk.has_checks:
         fresh = sum(bool(o.new_items()) for o in rows if not o.archived)
         listed = sum(1 for _t, h, body in tabs if h and h[-1] == tracker.NEW_HEAD for line in body if line[-1])
-        summary += f" New since the base: notes on {fresh} tracker rows and {listed} list rows (in bold red)."
+        summary += (f" New since the base: notes on {plural(fresh, 'tracker row')} and {plural(listed, 'list row')}"
+                    " (in bold red).")
     log(f"Saved: {out}")
     return Result(out, summary, changes, ents, rsid, dwells, got.cross_check, trk.issues)
 

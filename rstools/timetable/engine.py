@@ -204,7 +204,8 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         path = _out(out_dir, clip(name or default_name("prints", first, second)), fmt)
         _save(build_workbook(cmp), path)
         changed = sum(1 for pr in cmp.pairs if pr[3])
-        lines = [f"{plural(len(cmp.pairs), 'train')} paired: {changed} changed, {len(cmp.pairs) - changed} unchanged",
+        lines = [f"{plural(len(cmp.pairs), 'train')} paired: {changed:,} changed, "
+                 f"{len(cmp.pairs) - changed:,} unchanged",
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
                           (len(cmp.changes), lambda n: "individual change" + "s" * (n != 1))], "no differences")]
         return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))
@@ -215,7 +216,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         changed = len({i for i, *_ in cmp.changes})
         lines = [f"{plural(len(cmp.pairs), 'train')} paired by {', '.join(cmp.key_headers)}"
                  + (f" ({cmp.retimed} retimed, paired by {', '.join(cmp.loose_headers)})" if cmp.retimed else "")
-                 + f": {changed} changed",
+                 + f": {changed:,} changed",
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
                           (len(cmp.changes), lambda n: "changed cell" + "s" * (n != 1))], "no differences")]
         return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))

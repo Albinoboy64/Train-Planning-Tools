@@ -975,7 +975,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
             raise Section4Error("Choose the Section 4 PDF(s), or add a Section 4 rule set in Settings > "
                                 f"Rules.\n\nThe latest rules can be downloaded from {rules.RULES_URL}")
         statement = stored
-        log(f"Section 4 rule set in use: {info['name']} ({len(statement.possessions)} possession rows)")
+        log(f"Section 4 rule set in use: {info['name']} ({plural(len(statement.possessions), 'possession row')})")
     if not statement.possessions:
         raise Section4Error("No Section 4 possessions were found. Use Network Rail's Engineering Access Statement "
                             f"Section 4 (Standard Possession Opportunities) PDF(s), from {rules.RULES_URL}")

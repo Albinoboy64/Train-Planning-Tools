@@ -716,8 +716,8 @@ def _section4_cli(a):
     for w in st.warnings + res.warnings:
         print("WARNING:", w)
     print(f"{plural(res.trains, 'train')} in a possession window; {plural(len(res.clashes), 'clash')}, "
-          f"{len(res.exempt)} lifted by the remarks, {plural(len(res.skipped), 'train')} not checked"
-          + (f"; {res.by_line} settled by the VPT's running lines" if res.by_line else ""))
+          f"{len(res.exempt):,} lifted by the remarks, {plural(len(res.skipped), 'train')} not checked"
+          + (f"; {res.by_line:,} settled by the VPT's running lines" if res.by_line else ""))
     print("Saved:", path)
 
 
