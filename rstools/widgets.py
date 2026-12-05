@@ -14,7 +14,7 @@ from rstools.theme import Frame as PlainFrame
 class ScrollPage(PlainFrame):
     """A notebook page whose contents scroll when the window is too small to show them all,
     and otherwise stretch to fill it (so logs and lists still grow with the window). The page and the frame its
-    contents sit in are plain frames (theme.Frame), drawn in one call each; given ody_padding, the contents' frame
+    contents sit in are plain frames (theme.Frame), drawn in one call each; given body_padding, the contents' frame
     is a ttk.Frame with that padding (which grows with the scaling, see theme.scale_spacing)."""
 
     def __init__(self, master, body_padding=None, **kw):
@@ -109,12 +109,16 @@ _OPEN_POPUPS: set = set()          # drop-down lists open now (suggestion lists,
 _SHOWN_TIPS: list = []             # tooltips on screen now
 _WAITING_TIPS: set = set()         # tooltips about to show (the mouse is resting on their widget)
 _TAB_AT = [-1e9]                   # when Tab (or Shift+Tab) was last pressed: focus that follows it shows the tip
+_TAB_BACK = [False]                # ...and whether it was Shift+Tab (a row of pills is then entered at its end)
 _TAB_WATCHED: set = set()          # the Tk interpreters whose Tab presses are timed
 KEY_TIP_MS = 8000                  # a tip shown for the keyboard goes after this long
 
 
-def _tab_pressed(_e=None):
+def _tab_pressed(e=None):
     _TAB_AT[0] = time.monotonic()
+    _TAB_BACK[0] = bool(e is not None and (getattr(e, "keysym", "") == "ISO_Left_Tab"
+                                           or (isinstance(getattr(e, "state", 0), int) and e.state & 1)
+                                           or "Prev" in str(getattr(e, "type", ""))))
 
 
 def _watch_tab(widget) -> None:
@@ -163,6 +167,15 @@ def _tips_of(widget) -> dict:
     if TIP_TAG not in tags:
         widget.bindtags(tags[:1] + (TIP_TAG,) + tags[1:])
     return tips
+
+
+def has_focus(widget) -> bool:
+    """Whether `widget` has the keyboard focus. (focus_get() raises KeyError while the focus is in a window tkinter
+    did not make, such as a drop-down box's list.)"""
+    try:
+        return str(widget.tk.call("focus")) == str(widget)
+    except tk.TclError:
+        return False
 
 
 def close_popups() -> None:
@@ -1107,6 +1120,8 @@ class CheckGrid(tk.Canvas):
             except tk.TclError:
                 pass
             self._pending = ""
+        if not self.winfo_exists():                  # a redraw queued just before the control closed
+            return
         from rstools.theme import px
         p = self._palette()
         body, bold = self._fonts()
@@ -1147,7 +1162,7 @@ class CheckGrid(tk.Canvas):
                     img = images["lit" if lit else "plain"][name_]
                     size = img.height()
                     self.create_image((xs[c] + xs[c + 1]) // 2 - size // 2, mid, image=img, anchor="w")
-        if self.keyboard and self.focus_get() is self:      # the keyboard's place, outlined
+        if self.keyboard and has_focus(self):                # the keyboard's place, outlined
             r, c = self.cursor
             top, bottom = (0, self._head_h) if r < 0 else (ys[r], ys[r] + self._row_h)
             left, right = (xs[c], xs[c + 1]) if r < 0 or c > 0 else (xs[0], xs[1])
@@ -1199,6 +1214,7 @@ class CheckGrid(tk.Canvas):
     def _left(self, _e=None):
         self._tip_zone = None
         self._tip.hide()
+        self._tip.text = ""                          # not shown again when the mouse comes back over a plain cell
         if self.hover is not None:
             self.hover = None
             self._draw()
@@ -1240,6 +1256,7 @@ class CheckGrid(tk.Canvas):
     def _by_keyboard(self, _e=None):
         self.keyboard = True
         self._draw()
+        self._key_tip()
 
     def _move(self, dr: int, dc: int) -> str:
         self.keyboard = True
@@ -1251,7 +1268,18 @@ class CheckGrid(tk.Canvas):
             r = r if c else 0
         self.cursor = (r, c)
         self._draw()
+        self._key_tip()
         return "break"
+
+    def _key_tip(self):
+        """The help of the name or heading the keyboard reached, as the mouse would show it."""
+        r, c = self.cursor
+        text = self.columns[c][2] if r < 0 else (self.rows[r][2] if c == 0 else "")
+        self._tip.hide()
+        self._tip_zone = None
+        self._tip.text = text or ""
+        if text:
+            self._tip._schedule(by_key=True)
 
     def _space(self, _e=None) -> str:
         self.keyboard = True
@@ -1404,7 +1432,7 @@ class Pills(tk.Canvas):
         for seq, fn in (("<Configure>", self._configured), ("<Motion>", self._motion), ("<Leave>", self._left),
                         ("<Button-1>", self._click), ("<FocusIn>", self._draw), ("<FocusOut>", self._focus_out),
                         ("<<TraverseIn>>", self._by_keyboard), ("<KeyPress-space>", self._space),
-                        ("<Up>", lambda e: self._move(-1)), ("<Down>", lambda e: self._move(1)),
+                        ("<Up>", lambda e: self._move_line(-1)), ("<Down>", lambda e: self._move_line(1)),
                         ("<Left>", lambda e: self._move(-1)), ("<Right>", lambda e: self._move(1)),
                         ("<Destroy>", self._gone)):
             self.bind(seq, fn, add="+")
@@ -1485,14 +1513,15 @@ class Pills(tk.Canvas):
         """Put the pills in lines: a new line where an item asks for one, or (wrap) where the next does not fit."""
         from rstools.theme import px
         gap, vgap = px(self, 4), px(self, 4)
-        room = self.winfo_width() if self.wrap and self.winfo_ismapped() and self.winfo_width() > 1 else 10 ** 6
-        x = y = 0
-        start = 0                                    # where the line being filled starts
+        m = self._margin = px(self, 3)               # room round the pills for the keyboard's focus ring (UX-1)
+        room = self.winfo_width() - m if self.wrap and self.winfo_ismapped() and self.winfo_width() > 1 else 10 ** 6
+        x = y = m
+        start = m                                    # where the line being filled starts
         under = None                                 # the first pill's left edge (after any labels)
         right = 0
         for i, (it, w) in enumerate(zip(self.items, self._widths)):
             if i and it.line:
-                start = px(self, it.indent) if it.indent is not None else (under or 0)
+                start = m + px(self, it.indent) if it.indent is not None else (under or m)
                 x, y = start, y + self._h + vgap
             elif i:
                 x += gap + px(self, it.gap)
@@ -1503,9 +1532,9 @@ class Pills(tk.Canvas):
                 under = x
             right = max(right, x + w)
             x += w
-        height = (y + self._h) if self.items else 1
+        height = (y + self._h + m) if self.items else 1
         width = (max([w + (px(self, it.indent) if it.indent else 0) for it, w in zip(self.items, self._widths)]
-                     or [1]) if self.wrap else right)
+                     or [1]) + 2 * m if self.wrap else right + m)
         if int(self.cget("height")) != height or int(self.cget("width")) != width:
             self.configure(width=width, height=height)
         self._width_laid = self.winfo_width()
@@ -1551,7 +1580,7 @@ class Pills(tk.Canvas):
                 "off": (p["control"], ce), "off_hot": (p["control_hover"], ce),
                 "on": (p["accent"], p["accent"]), "on_hot": (p["accent_hover"], p["accent_hover"]),
                 "off_dis": (p["bg"], p["disabled"] if hc else ce),
-                "on_dis": (p["hover"], p["disabled"] if hc else ce),
+                "on_dis": (p["disabled"], p["disabled"]),      # ticked: filled, so it differs from off_dis (UX-2)
                 "act": (p["bg"], p["border"] if hc else p["bg"]), "act_hot": (p["control_hover"], ce),
                 "act_dis": (p["bg"], p["bg"]),
             }[look]
@@ -1562,6 +1591,8 @@ class Pills(tk.Canvas):
 
     def _text_colour(self, look: str) -> str:
         p = self._palette()
+        if look == "on_dis":
+            return p["bg"]
         if look.endswith("_dis"):
             return p["disabled"]
         if look in ("on", "on_hot"):
@@ -1594,9 +1625,18 @@ class Pills(tk.Canvas):
             self.create_text((x0 + x1) // 2, mid, text=it.label, font=font, fill=self._text_colour(look))
         usable = [i for i in range(len(self.items)) if self._usable(i)]
         self.configure(takefocus=1 if usable else 0)
-        if self.keyboard and self.cursor is not None and self.focus_get() is self:
+        if self.keyboard and self.cursor is not None and has_focus(self):
+            # a ring just outside the pill (UX-1: drawn on the pill's own edge it could not be seen in high contrast)
             x0, y0, x1, y1 = self.items[self.cursor].box
-            self.create_rectangle(x0, y0, x1 - 1, y1 - 1, outline=p["fg"], width=2)
+            o = max(2, getattr(self, "_margin", 3) - 1)
+            x0, y0, x1, y1 = x0 - o, y0 - o, x1 + o - 1, y1 + o - 1
+            if p.get("name") == "contrast":
+                self.create_rectangle(x0, y0, x1, y1, outline=p["fg"], width=2)
+            else:
+                r = (y1 - y0) / 2
+                pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1,
+                       x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
+                self.create_polygon(pts, smooth=True, fill="", outline=p["fg"], width=2)
 
     # ------------------------------------------------------------ the mouse
     def _hit(self, x: int, y: int) -> Optional[int]:
@@ -1629,9 +1669,19 @@ class Pills(tk.Canvas):
     def _left(self, _e=None):
         self._tip_item = None
         self._tip.hide()
+        self._tip.text = ""                          # BUG-2: not shown again when the mouse comes back over a gap
         if self.hover is not None:
             self.hover = None
             self._draw()
+
+    def _key_tip(self):
+        """The help of the pill the keyboard reached, as the mouse would show it (UX-4)."""
+        self._tip.hide()
+        self._tip_item = None
+        text = self._tip_text(self.cursor) if self.cursor is not None else ""
+        self._tip.text = text
+        if text:
+            self._tip._schedule(by_key=True)
 
     def _tip_place(self) -> Tuple[int, int, int]:
         """Under (or above) the pill the mouse (or the keyboard) is on."""
@@ -1664,9 +1714,13 @@ class Pills(tk.Canvas):
 
     def _by_keyboard(self, _e=None):
         self.keyboard = True
-        if self.cursor is None or not self._usable(self.cursor):
-            self.cursor = next((i for i in range(len(self.items)) if self._usable(i)), None)
+        usable = [i for i in range(len(self.items)) if self._usable(i)]
+        if usable and (time.monotonic() - _TAB_AT[0] < 0.5):
+            self.cursor = usable[-1] if _TAB_BACK[0] else usable[0]     # Shift+Tab comes in at the end
+        elif self.cursor is None or not self._usable(self.cursor):
+            self.cursor = usable[0] if usable else None
         self._draw()
+        self._key_tip()
 
     def _focus_out(self, _e=None):
         self._draw()
@@ -1681,6 +1735,26 @@ class Pills(tk.Canvas):
                 at = usable.index(self.cursor)
                 self.cursor = usable[max(0, min(len(usable) - 1, at + step))]
         self._draw()
+        self._key_tip()
+        return "break"
+
+    def _move_line(self, step: int) -> str:
+        """Up / Down: the nearest pill on the line above or below (UX-3); along the row when there is one line."""
+        usable = [i for i in range(len(self.items)) if self._usable(i)]
+        if self.cursor not in usable:
+            return self._move(step)
+        x0, y0, x1, _y1 = self.items[self.cursor].box
+        mid = (x0 + x1) / 2
+        lines = sorted({self.items[i].box[1] for i in usable})
+        at = lines.index(y0)
+        if len(lines) == 1 or not 0 <= at + step < len(lines):
+            return self._move(step) if len(lines) == 1 else "break"
+        y = lines[at + step]
+        self.keyboard = True
+        self.cursor = min((i for i in usable if self.items[i].box[1] == y),
+                          key=lambda i: abs((self.items[i].box[0] + self.items[i].box[2]) / 2 - mid))
+        self._draw()
+        self._key_tip()
         return "break"
 
     def _space(self, _e=None) -> str:

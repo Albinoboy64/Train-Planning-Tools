@@ -146,7 +146,7 @@ def prewarm(root, k: float, p: dict):
 def refresh(root, p: dict):
     """Redraw every icon of the window for the theme `p` and the window's scaling (only when either changed)."""
     store = _store(root)
-    key = (p.get("name"), round(getattr(root, "ui_scale", 1.0), 3))
+    key = (p.get("name"), p.get("accent"), p.get("accent_fg"), round(getattr(root, "ui_scale", 1.0), 3))
     if root.__dict__.get("_drawn_icons_key") == key:
         return
     root._drawn_icons_key = key

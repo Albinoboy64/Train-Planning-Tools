@@ -480,6 +480,30 @@ def test_a_caption_is_reached_with_tab_and_opens_with_enter(tk_root, monkeypatch
     assert str(before.tk_focusNext()) == str(after)       # an empty caption is hidden and skipped
 
 
+def test_a_caption_opened_with_a_key_or_click_stays_open(tk_root):
+    """Audit 3: the tips' shared bind tag runs after the caption's own bindings, and its key and click handlers hide
+    the tip. Enter, Space or a click on a caption must leave its full text on screen (the test above only counts
+    the calls to show)."""
+    from tkinter import ttk
+    from rstools import theme, widgets
+    tk_root.deiconify()
+    cap = ttk.Label(tk_root, text="The full note.")
+    theme.tip(cap, caption="Tips")
+    cap.pack()
+    tk_root.update()
+    cap.focus_force()
+    tk_root.update()
+    try:
+        for key in ("<Return>", "<space>", "<ButtonPress-1>"):
+            widgets.close_popups()
+            cap.event_generate(key) if key != "<ButtonPress-1>" else cap.event_generate(key, x=2, y=2)
+            tk_root.update()
+            assert any(t.widget is cap and t.tip is not None for t in widgets._SHOWN_TIPS), key
+    finally:
+        widgets.close_popups()
+        cap.destroy()
+
+
 def test_live_detail_rows_carry_a_mark_as_well_as_a_colour():
     """IMP-15: each detail row says what kind of difference it is with a mark (~ + - ?), kept as the last value
     so the row's own first cell is still values[0]."""

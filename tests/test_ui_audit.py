@@ -318,7 +318,8 @@ def test_stats_pack_fleets_spread_across_a_wide_window(app):
             assert chips.winfo_width() == width
             lines[width] = len({it.box[1] for it in chips.items})
             assert all(it.box[2] <= width for it in chips.items)            # nothing past the edge
-            assert chips.winfo_reqheight() == max(it.box[3] for it in chips.items)
+            # (the pills keep a margin round them for the keyboard's focus ring)
+            assert chips.winfo_reqheight() == max(it.box[3] for it in chips.items) + chips._margin
         assert lines[1200] == 2 and lines[300] > 2
         fleets = chips.items[1:]
         assert len({it.box[2] - it.box[0] for it in fleets}) == 1           # the fleets' chips are one width

@@ -1057,7 +1057,8 @@ def _indicators(root, style: ttk.Style, p: dict, k: float):
     each size, as the height it asks for is fixed when it is made."""
     size, gap = _indicator_size(k)
     images = root.__dict__.setdefault("_indicator_images", {})
-    key = (p["name"], size, gap)
+    # (the accent too: "Use Windows setting" keeps the name light or dark with the Windows accent colour)
+    key = (p["name"], p.get("accent"), p.get("accent_fg"), size, gap)
     if root.__dict__.get("_indicator_key") != key:
         for name, kind, on, box, line, mark in _indicator_specs(p):
             img = images.get(name) or images.setdefault(name, tk.PhotoImage(master=root))
@@ -1261,7 +1262,7 @@ def _control_elements(style: ttk.Style, images: Dict[str, tk.PhotoImage], z: Dic
     """The drawn elements for scaling z (made once per size: an element's 9-slice border is fixed when it is
     made), by kind. The images are the same for every size: they are redrawn in place."""
     b, pad = z["border"], int(z["edge"])
-    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}_{z['card_border']}_{int(z['edge'])}"
     have = set(style.element_names())
     names = {kind: f"{tag}.{part}" for kind, part in _PARTS.items()}
 
@@ -1450,7 +1451,7 @@ def _exact_buttons(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Di
     key = (p["name"], p["accent"], tuple(sorted(z.items())), tuple(sorted(heights.items())))
     remake = root.__dict__.get("_exact_key") != key
     have = set(style.element_names())
-    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}_{z['card_border']}_{int(z['edge'])}"
     layouts = {}
     for name, (kind, part) in _EXACT.items():
         h = heights[name]
@@ -1510,7 +1511,7 @@ def _exact_boxes(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict
     key = (p["name"], p["accent"], tuple(sorted(z.items())), tuple(sorted(heights.items())))
     remake = root.__dict__.get("_exact_box_key") != key
     have = set(style.element_names())
-    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}_{z['card_border']}_{int(z['edge'])}"
     slots: Dict[int, list] = {}                 # height -> its images, one per state
     for h in sorted(set(heights.values())):
         n = len(slots)
@@ -1582,7 +1583,7 @@ def _exact_rail(root, style: ttk.Style, p: dict, z: Dict[str, Any], specs: Dict[
         imgs.append(img)
     root._exact_rail_key = key
     root._exact_rail_height = h
-    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}"
+    tag = f"TPT{z['side']}_{z['bar']}_{z['grip']}_{z['pbar']}_{z['track']}_{z['card_border']}_{int(z['edge'])}"
     element = f"{tag}h{h}.{_PARTS['rail']}"
     if element not in style.element_names():
         style.element_create(element, "image", imgs[0], ("selected", imgs[1]), ("active", imgs[2]),
@@ -1774,9 +1775,9 @@ def keyboard_focus(root, widget):
     """Give `widget` (reached with the keyboard) its focus outline, and take it away from the control that had
     it; None takes it away only. Only these controls are restyled, not the whole window."""
     had = root.__dict__.pop("_keyboard_widget", None)
-    if had is not None:
+    if had is not None and had[0]() is not None:
         try:
-            had[0].configure(style=had[1])
+            had[0]().configure(style=had[1])
         except tk.TclError:                         # closed since
             pass
     if widget is None:
@@ -1795,7 +1796,9 @@ def keyboard_focus(root, widget):
     if not _keyboard_style(root, style, name + ".Tab" if tab else name, made):
         return
     widget.configure(style=KEYBOARD + name)
-    root._keyboard_widget = (widget, own)
+    # held weakly: a dialog closed with Esc or Enter after Tab is not kept in memory by its last control
+    import weakref
+    root._keyboard_widget = (weakref.ref(widget), own)
 
 
 def watch_focus_cues(root):
@@ -1903,9 +1906,10 @@ def _caption(widget, caption: str):
     # reachable with Tab (IMP-15): focus shows the full text as the mouse does, Enter or Space shows it at once
     widget.configure(text=full, compound="left", cursor="question_arrow", style="Caption.TLabel",
                      takefocus=lambda *_w: 1 if hover.text else 0)   # Tk itself skips one not shown
-    widget.bind("<Button-1>", lambda _e: hover.show(), add="+")
+    # "break": the tips' shared bind tag (after this one) would otherwise hide the tip again at once
+    widget.bind("<Button-1>", lambda _e: (hover.show(), "break")[1], add="+")
     for key in ("<Return>", "<KP_Enter>", "<space>"):
-        widget.bind(key, lambda _e: hover.show(), add="+")
+        widget.bind(key, lambda _e: (hover.show(), "break")[1], add="+")
     widget.bind("<Escape>", hover.hide, add="+")
     widget.full_text = lambda: hover.text
 
