@@ -209,6 +209,7 @@ def main(argv=None) -> int:
     ap.add_argument("out")
     ap.add_argument("--label", default="now")
     ap.add_argument("--dialogs", action="store_true", help="picture the dialogs and other windows, not the tabs")
+    ap.add_argument("--scaling", default="100,150", help="display scalings to picture, in %%, e.g. 100,150,200")
     ap.add_argument("--here", action="store_true", help=argparse.SUPPRESS)   # set when already on the desktop
     a = ap.parse_args(argv)
     out = os.path.abspath(a.out)
@@ -220,8 +221,13 @@ def main(argv=None) -> int:
     if not a.here:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from run_tests import run_hidden
-        return run_hidden([sys.executable, os.path.abspath(__file__), out, "--label", a.label, "--here"]
-                          + (["--dialogs"] if a.dialogs else []), cwd=ROOT)
+        return run_hidden([sys.executable, os.path.abspath(__file__), out, "--label", a.label, "--here",
+                           "--scaling", a.scaling] + (["--dialogs"] if a.dialogs else []), cwd=ROOT)
+    global DPIS
+    try:
+        DPIS = tuple(round(int(x) * 96 / 100) for x in a.scaling.split(",") if x.strip())
+    except ValueError:
+        ap.error("--scaling: whole percentages separated by commas, e.g. 100,150,200")
     os.environ["LOCALAPPDATA"] = os.environ["HOME"] = tempfile.mkdtemp(prefix="tpt-snap-")   # own settings
     sys.path.insert(0, ROOT)
     return (dialog_snapshots if a.dialogs else snapshots)(out, a.label)

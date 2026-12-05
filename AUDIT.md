@@ -85,6 +85,7 @@ IDs carry on from earlier audits (IMP-43, TEST-54 and UX-1 are the first new one
 | BUG-12 | CWN compare (output) | `cwn_compare/compare.py` `match_blocks` | high | A day variant that stops running (2N80BS ThO, with MO and FO carrying on) was taken as merged into the closest variant: the unchanged Friday row was marked with Thursday's platform and inward time as changes, and nothing said Thursday no longer ran. Found by editing a copy of the real SX May 27 Proof 2 CWN. Also in 3.42.111. Owner approved the fix. | fixed |
 | UX-11 | CWN compare (command line) | `TrainPlanningTools.py` | low | A CWN comparison ended by printing a raw Python dict (`{'cwn': ..., 'changes': 44, ...}`). Also in 3.42.111. | fixed |
 | UX-12 | Berthing compare (output) | `berthing/compare.py` | nit | A removed cell's *Was* text drops the old *L* count marker while an added cell keeps it (the marker itself is not counted as a change, by design). | left (output wording) |
+| UX-13 | Keyboard | `widgets._watch_tab` | high | Shift+Tab moved nowhere anywhere in the app: a `<Shift-KeyPress-Tab>` binding on the 'all' tag (timing Tab presses for help tips, since the UI audit around 3.42.97) outranked Tk's own `<<PrevWindow>>`. Found in the keyboard-only walk on the real screen. | fixed |
 | DOC-1 | Wording | `live/specs.run_label`, README | low | Live View's run button says *Compare* for the two *Add...* tasks (Stock Tools says *Add round* / *Add changes to chart*); the README still says *data folder* in three places. | fixed |
 
 ## Other checks
@@ -96,6 +97,12 @@ IDs carry on from earlier audits (IMP-43, TEST-54 and UX-1 are the first new one
 - Damaged-input test: 450 randomly damaged excerpts of real XML, VPT and CIF files, each read or refused with a
   plain message; no unexpected error.
 - Exe built locally (`build_windows.bat`): tests, SBOM check and smoke tests pass.
+- On the owner's screen (with their OK): keyboard-only walk through Stock Tools (Tab order, focus outline, the
+  pills' ring and arrows, the change table, tips), Ctrl+2 to Ctrl+4, F1 (guide at the tool's section), Esc, F5
+  with no files, Alt+H; the window moved to the second display and redrawn. Pictures at 200 % on the hidden
+  desktop (`ui_snapshots.py --scaling 200`): nothing cut off. `draw_timing.py`: 5-7 ms to change tool, 12-19 ms
+  to draw a page, as before. Not done: two displays at different scalings (would mean changing Windows display
+  settings) and memory after an hour.
 
 ## Output accuracy
 

@@ -408,7 +408,7 @@ def test_tooltips_show_for_the_keyboard_not_after_a_click(tk_root, monkeypatch):
     planned = []
     monkeypatch.setattr(tip, "_schedule", lambda _e=None, by_key=False: planned.append(1))
     from rstools import widgets
-    widgets._tab_pressed()
+    widgets._tab_pressed(False)
     tip._focused(types.SimpleNamespace(widget=b))
     assert planned == [1]                                      # reached with Tab
     tip._pressed()
@@ -594,3 +594,24 @@ def test_wash_carry_needs_whole_week_unit_reports():
     code, _out, err = _run(["statspack", "--trent", "t.docx", "--unit-reports", "washes", "--unit-period", "days",
                             "--wash-carry"])
     assert code == 2 and "whole week" in err
+
+
+def test_shift_tab_moves_back_through_the_window(app):
+    """Audit 3: a <Shift-KeyPress-Tab> binding on the 'all' tag (timing Tab presses for the help tips, since
+    3.42.97) outranked Tk's own <<PrevWindow>>, so Shift+Tab moved nowhere anywhere in the app. Tab and Shift+Tab
+    both move focus, through the pills and the change table too."""
+    app.show_page(0)
+    app.update()
+    start = app.cat_grid
+    start.focus_force()
+    app.update()
+    start.event_generate("<Tab>")
+    app.update()
+    ahead = app.focus_get()
+    assert ahead is not start
+    ahead.event_generate("<Shift-Tab>")
+    app.update()
+    assert app.focus_get() is start
+    start.event_generate("<Shift-Tab>")
+    app.update()
+    assert app.focus_get() is not start

@@ -114,11 +114,9 @@ _TAB_WATCHED: set = set()          # the Tk interpreters whose Tab presses are t
 KEY_TIP_MS = 8000                  # a tip shown for the keyboard goes after this long
 
 
-def _tab_pressed(e=None):
+def _tab_pressed(back: bool) -> None:
     _TAB_AT[0] = time.monotonic()
-    _TAB_BACK[0] = bool(e is not None and (getattr(e, "keysym", "") == "ISO_Left_Tab"
-                                           or (isinstance(getattr(e, "state", 0), int) and e.state & 1)
-                                           or "Prev" in str(getattr(e, "type", ""))))
+    _TAB_BACK[0] = back
 
 
 def _watch_tab(widget) -> None:
@@ -127,8 +125,10 @@ def _watch_tab(widget) -> None:
         key = str(widget.tk)
         if key in _TAB_WATCHED:
             return
-        for seq in ("<KeyPress-Tab>", "<Shift-KeyPress-Tab>", "<<PrevWindow>>", "<<NextWindow>>"):
-            widget.bind_all(seq, _tab_pressed, add="+")
+        # only Tk's own traversal events: a <Shift-KeyPress-Tab> binding on the 'all' tag (as there was from 3.42.97)
+        # outranks Tk's <<PrevWindow>> there, so Shift+Tab moved nowhere anywhere in the app
+        widget.bind_all("<<NextWindow>>", lambda _e: _tab_pressed(False), add="+")
+        widget.bind_all("<<PrevWindow>>", lambda _e: _tab_pressed(True), add="+")
         _TAB_WATCHED.add(key)
     except tk.TclError:
         pass
