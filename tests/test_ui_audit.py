@@ -927,3 +927,73 @@ def test_rows_under_a_card_start_where_its_boxes_do_at_every_text_size(app, monk
         assert x(card, 5, 1) == x(book, 0, 1)
     finally:
         win._close()
+
+
+def test_pills_and_change_table_tips_focus_ring_and_keys(app):
+    """Audit 3 (BUG-2, UX-1 to UX-4): a tip left from before the mouse went out is not shown again when it comes
+    back over a plain cell or gap; the keyboard's focus ring is drawn outside the pill (on the pill's own edge it
+    could not be seen in high contrast); greyed ticked and unticked pills differ; Up / Down go to the line above
+    or below; moving with the keys brings up the pill's or the change type's tip."""
+    import tkinter as tk
+    from types import SimpleNamespace
+    from rstools.widgets import Pill, Pills
+    top = tk.Toplevel(app)
+    try:
+        v = [tk.BooleanVar(top, i % 2 == 0) for i in range(6)]
+        pills = Pills(top, [Pill(f"P{i}", v[i], tip=f"tip {i}", line=i == 3, indent=0) for i in range(6)])
+        pills.pack(padx=20, pady=20)
+        top.update()
+        # the mouse over a pill with a tip, out of the control, back over the gap: no tip text is left to show
+        x0, y0, x1, y1 = pills.items[0].box
+        pills._motion(SimpleNamespace(x=(x0 + x1) // 2, y=(y0 + y1) // 2))
+        assert pills._tip.text == "tip 0"
+        pills._left()
+        assert pills._tip.text == ""
+        pills._motion(SimpleNamespace(x=x1 + 1, y=(y0 + y1) // 2))
+        assert pills._tip.text == ""
+        # keys: Right moves along, Down to the nearest pill on the next line, each with its tip
+        pills.focus_force()
+        top.update()
+        pills.cursor = 0
+        pills._move(1)
+        assert pills.cursor == 1 and pills._tip.text == "tip 1"
+        pills._move_line(1)
+        assert pills.items[pills.cursor].box[1] > y0 and pills._tip.text == f"tip {pills.cursor}"
+        pills._move_line(-1)
+        assert pills.items[pills.cursor].box[1] == y0
+        pills._tip.hide()
+        # the focus ring lies outside the pill, in every theme, and inside the control
+        for mode in ("light", "contrast"):
+            app.apply_theme(mode)
+            app.update()
+            pills.focus_force()
+            pills.keyboard = True
+            top.update()
+            pills._draw()
+            box = pills.items[pills.cursor].box
+            rings = [i for i in pills.find_all() if pills.type(i) in ("rectangle", "polygon")]
+            assert rings, mode
+            rx0, ry0, rx1, ry1 = pills.bbox(rings[-1])
+            assert rx0 < box[0] and ry0 < box[1] and rx1 > box[2] and ry1 > box[3], mode
+            # (bbox reaches a pixel past what is drawn)
+            assert rx0 >= -1 and ry0 >= -1 and rx1 <= pills.winfo_width() + 1 and ry1 <= pills.winfo_height() + 1
+            # greyed: ticked and unticked pills are drawn differently
+            w = box[2] - box[0]
+            on_dis, off_dis = pills._image(w, "on_dis"), pills._image(w, "off_dis")
+            mid = (w // 2, pills._h // 2)
+            assert on_dis.get(*mid) != off_dis.get(*mid), mode
+        app.apply_theme("light")
+    finally:
+        top.destroy()
+    # the change table: the same leftover tip, and the change type's tip when reached with the keys
+    grid = app.cat_grid
+    app.show_page(0)
+    app.update()
+    grid._motion(SimpleNamespace(x=4, y=grid._ys[0] + 2))
+    assert grid._tip.text
+    grid._left()
+    assert grid._tip.text == ""
+    grid.cursor = (0, 1)
+    grid._move(0, -1)
+    assert grid.cursor == (0, 0) and grid._tip.text == grid.rows[0][2]
+    grid._tip.hide()
