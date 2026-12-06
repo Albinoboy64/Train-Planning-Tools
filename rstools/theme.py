@@ -678,6 +678,7 @@ def _round_popdowns(root: tk.Misc):
 
 
 _MENU_HOOK: list = []           # the hook and its callbacks, kept alive while the app runs
+_FRAME_TIMER = 0x7470           # the id of the menu frame's one repaint (WM_TIMER)
 
 
 def _menu_frames():
@@ -713,7 +714,9 @@ def _menu_frames():
                 (u.SendMessageW, [W.HWND, W.UINT, W.WPARAM, W.LPARAM], ctypes.c_void_p),
                 (u.GetMenuItemCount, [W.HMENU], ctypes.c_int),
                 (u.GetMenuItemInfoW, [W.HMENU, W.UINT, W.BOOL, ctypes.c_void_p], W.BOOL),
-                (u.GetMenuItemRect, [W.HWND, W.HMENU, W.UINT, ctypes.POINTER(W.RECT)], W.BOOL)]
+                (u.GetMenuItemRect, [W.HWND, W.HMENU, W.UINT, ctypes.POINTER(W.RECT)], W.BOOL),
+                (u.SetTimer, [W.HWND, ctypes.c_size_t, W.UINT, ctypes.c_void_p], ctypes.c_size_t),
+                (u.KillTimer, [W.HWND, ctypes.c_size_t], W.BOOL)]
         for fn, args, res in protos:
             fn.argtypes, fn.restype = args, res
         old_procs: Dict[int, int] = {}
@@ -797,6 +800,12 @@ def _menu_frames():
                         paint_dividers(hwnd, dc)
                         u.ReleaseDC(hwnd, dc)
                     return done
+                if msg == 0x113 and wp == _FRAME_TIMER:                       # WM_TIMER: our own, once
+                    u.KillTimer(hwnd, _FRAME_TIMER)
+                    dc = u.GetWindowDC(hwnd)
+                    paint_frame(hwnd, dc)
+                    u.ReleaseDC(hwnd, dc)
+                    return 0
                 if msg == 0x82:                                               # WM_NCDESTROY
                     u.SetWindowLongPtrW(hwnd, -4, old)
                     old_procs.pop(hwnd or 0, None)
@@ -805,13 +814,13 @@ def _menu_frames():
             return u.CallWindowProcW(old, hwnd, msg, wp, lp)
 
         @EVENTPROC
-        def seen(_hook, event, hwnd, obj, _child, _thread, _time):
+        def seen(_hook, _event, hwnd, _obj, _child, _thread, _time):
             try:
-                if event == 0x8001 or obj != 0 or not hwnd:                          # (EVENT_OBJECT_DESTROY)
+                if not hwnd:
                     return
-                if hwnd in old_procs:            # shown (EVENT_OBJECT_SHOW): Windows drew its own frame again
-                    if event == 0x8002:
-                        u.RedrawWindow(hwnd, None, None, 0x1 | 0x100 | 0x400)
+                if hwnd in old_procs:            # a menu window Windows keeps and shows again: its frame again
+                    u.RedrawWindow(hwnd, None, None, 0x1 | 0x100 | 0x400)
+                    u.SetTimer(hwnd, _FRAME_TIMER, 15, None)
                     return
                 name = ctypes.create_unicode_buffer(16)
                 u.GetClassNameW(hwnd, name, 16)
@@ -823,11 +832,14 @@ def _menu_frames():
                 edge = ctypes.c_uint(colour("card_edge"))
                 dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(edge), ctypes.sizeof(edge))
                 u.RedrawWindow(hwnd, None, None, 0x1 | 0x100 | 0x400)    # RDW_INVALIDATE | UPDATENOW | FRAME
+                u.SetTimer(hwnd, _FRAME_TIMER, 15, None)     # and once more after Windows has finished showing it
             except Exception:
                 pass
 
-        # EVENT_OBJECT_CREATE to EVENT_OBJECT_SHOW, this thread only, called from its own message loop
-        hook = u.SetWinEventHook(0x8000, 0x8002, None, seen, k.GetCurrentProcessId(), k.GetCurrentThreadId(), 0)
+        # EVENT_SYSTEM_MENUPOPUPSTART only (a menu window shown), this thread only, called from its own message
+        # loop: no call for any other window (an earlier hook on every window made, shown and closed was called
+        # during Tk's own work closing a window, where a worker of the tests crashed)
+        hook = u.SetWinEventHook(0x0006, 0x0006, None, seen, k.GetCurrentProcessId(), k.GetCurrentThreadId(), 0)
         if hook:
             _MENU_HOOK.extend((hook, seen, proc, old_procs))
     except (OSError, AttributeError, ValueError):
