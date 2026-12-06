@@ -225,6 +225,24 @@ them in new text; the README's version history has the detail.
 - GitHub's own token cannot push changes to `.github/workflows`. Unless the `AUTO_MERGE_TOKEN` secret is set, a change
   to a workflow file is merged into `main` with a pull request (open and merge it) once its branch build is green.
 
+## Train Planning Tools Qt 6 (the owner's decisions, 2026-12-06)
+
+The window is being rebuilt with Qt 6 (PySide6). The research and the plan are in the private report *Train
+Planning Tools: UI framework options*.
+
+- **While it is built:** the Qt window lives on `main`, in this repository, in its own package (`tpt_qt/`), with its
+  own version number starting at 0.1 (`tpt_qt.__version__`, never compared with `cwn_compare.__version__`). It calls
+  the same backend as the Tk window; it never imports the Tk window code, and the Tk window never imports it. It is
+  tested on every build but left out of the released zip until the owner says it is ready. Adding PySide6 or
+  pytest-qt needs the owner's approval first (CLAUDE.md's download rule).
+- **When it is ready, the Tk app is kept:** the last Tk release is branched off as `tk-classic`, which keeps
+  receiving fixes and is released on its own (its own tag prefix and asset name, and an update check that offers a
+  classic copy only classic releases, and a Qt copy only Qt releases). `main` becomes the Qt app.
+- **The two never touch each other automatically.** Nothing (no workflow, script or session) merges, cherry-picks
+  or copies changes between `main` and `tk-classic`, in either direction, without the owner's confirmation in chat
+  for that change. A fix made on one line is offered to the owner for the other, never brought across unasked.
+  Until `tk-classic` exists, the backend is shared on `main` and its fixes reach both windows; that is intended.
+
 ## Maintenance commands
 
 - Rebuild built-in Section 4 rules (writes `rstools/timetable/section4_builtin.json.gz` and `rstools/timetable/section4_builtin.info.json`):
