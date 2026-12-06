@@ -216,6 +216,13 @@ them in new text; the README's version history has the detail.
   bump the version once, write one *Version history* entry covering every item, and push at the end. Run
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
+- **What a push runs** (the owner's choice, 2026-12-06; `packaging/ci_scope.py` decides, in the `reuse` job): a push
+  that changes only prose (README, CHANGELOG, CLAUDE.md, CONTRIBUTING, SECURITY, `packaging/qt-preview-notes.md`,
+  the pull request template) runs lint and `tests/test_release.py` / `tests/test_audit.py` only (about 2 minutes),
+  is merged, and is never released. The tests with the oldest versions `requirements.txt` allows
+  (`.github/workflows/lowest.yml`, the slowest job) run only when `requirements.txt` or `pyproject.toml` changed, on
+  any run that is not a plain push, and every Monday on `main`; without them a push takes about 4½ minutes, not 6½.
+  `release` and `promote` name every result they need, so a skipped check never counts as passed.
 - After pushing, check the workflow run; if it fails, fix the cause and push again (never skip tests to get green).
 - Write a commit message to a file and use `git commit -F <file>` (or `-m` from Bash). Piping it to `git commit -F -`
   from PowerShell once failed in another of the owner's apps, and the wrong commit went out.
