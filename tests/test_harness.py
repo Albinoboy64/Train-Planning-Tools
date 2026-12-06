@@ -100,11 +100,15 @@ def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
     spec.loader.exec_module(rt)
     py = [sys.executable, "-m", "pytest"]
     assert 1 <= rt.workers() <= rt.MOST_WORKERS
-    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", str(rt.workers()), "-m", "not focus and not alone"],
-                                      py + ["-q", "tests", "-m", "focus or alone"]]
+    no_qt, qt_n = ["-p", "no:pytest-qt"], str(min(rt.workers(), rt.QT_WORKERS))
+    assert rt.pytest_commands([]) == [
+        py + ["-q", "tests", "-n", str(rt.workers())] + no_qt + ["-m", "not focus and not alone and not qt"],
+        py + ["-q", "tests", "-n", qt_n, "-m", "qt"],                  # the Qt window's tests: processes of their own
+        py + ["-q", "tests"] + no_qt + ["-m", "(focus or alone) and not qt"]]
     cov = rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"])
-    assert cov[0] == py + ["-q", "tests", "--cov", "-n", "4", "-m", "not focus and not alone"]
-    assert cov[1] == py + ["-q", "tests", "--cov", "--cov-append", "-m", "focus or alone"]        # one process
+    assert cov[0] == py + ["-q", "tests", "--cov", "-n", "4"] + no_qt + ["-m", "not focus and not alone and not qt"]
+    assert cov[1] == py + ["-q", "tests", "--cov", "--cov-append", "-n", qt_n, "-m", "qt"]
+    assert cov[2] == py + ["-q", "tests", "--cov", "--cov-append"] + no_qt + ["-m", "(focus or alone) and not qt"]
     assert rt.pytest_commands(["tests/test_x.py"], serial=True) == [py + ["tests/test_x.py"]]
     assert rt.pytest_commands(["-m", "slow"]) == [py + ["-m", "slow"]]
     assert rt.combined([0, 0]) == 0 and rt.combined([0, 5]) == 0 and rt.combined([5, 0]) == 0

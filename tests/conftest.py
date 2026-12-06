@@ -168,15 +168,22 @@ def _private_folders(tmp_path_factory, monkeypatch):
             _COLLECT_NEXT.append(1)
 
 
+def pytest_collection_modifyitems(config, items):
+    """Every test in a tests/test_qt_*.py file is a Qt window test (marker `qt`): packaging/run_tests.py runs them
+    apart from the Tk window tests."""
+    for item in items:
+        if os.path.basename(str(item.fspath)).startswith("test_qt_"):
+            item.add_marker(pytest.mark.qt)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _qt_test_paths():
-    """Qt's standard folders point at its test locations, so no Qt test reads or writes a real user's Qt settings."""
-    try:
+    """Qt's standard folders point at its test locations, so no Qt test reads or writes a real user's Qt settings.
+    Only in a process that has loaded Qt (a Qt test's module imports it): a Tk test process never loads it."""
+    import sys
+    if "PySide6.QtCore" in sys.modules:
         from PySide6.QtCore import QStandardPaths
-    except ImportError:
-        yield
-        return
-    QStandardPaths.setTestModeEnabled(True)
+        QStandardPaths.setTestModeEnabled(True)
     yield
 
 

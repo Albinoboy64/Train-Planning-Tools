@@ -32,11 +32,17 @@ def workers() -> int:
     return max(1, min(os.cpu_count() or 1, MOST_WORKERS))
 
 
+QT_WORKERS = 4                              # the Qt window's tests (marked `qt`): few, and quick
+
+
 def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]]:
     """The python -m pytest runs for the arguments given (or `-q tests`): in parallel unless -n is given or serial,
-    and then the tests marked `focus` (they send key presses, which another process's new window could take) or
-    `alone` (they time the window, which other windows being drawn would slow) on their own, adding to the same
-    coverage data. With -m given, or serial, one run exactly as asked."""
+    then the Qt window's tests (marked `qt`, tests/test_qt_*.py) in processes of their own, then the tests marked
+    `focus` (they send key presses, which another process's new window could take) or `alone` (they time the window,
+    which other windows being drawn would slow) on their own, all adding to the same coverage data. The Tk runs
+    leave pytest-qt out (-p no:pytest-qt), so no process holds both Tk and Qt windows: a Tk window was destroyed
+    with an access violation in a worker that had Qt loaded (CI, 2026-12-06). With -m given, or serial, one run
+    exactly as asked."""
     rest = list(args) or ["-q", "tests"]
     base = [sys.executable, "-m", "pytest"]
     if serial or "-m" in rest:
@@ -53,7 +59,10 @@ def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]
     parallel = rest if alone != rest else rest + ["-n", str(workers())]
     if any(a == "--cov" or a.startswith("--cov=") for a in rest):
         alone.append("--cov-append")
-    return [base + parallel + ["-m", "not focus and not alone"], base + alone + ["-m", "focus or alone"]]
+    no_qt = ["-p", "no:pytest-qt"]
+    qt = alone + ["-n", str(min(workers(), QT_WORKERS)), "-m", "qt"]
+    return [base + parallel + no_qt + ["-m", "not focus and not alone and not qt"], base + qt,
+            base + alone + no_qt + ["-m", "(focus or alone) and not qt"]]
 
 
 NO_TESTS = 5                                # pytest's exit code when the selection has no tests

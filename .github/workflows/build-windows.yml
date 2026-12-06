@@ -253,13 +253,7 @@ jobs:
 
       - name: Check no part of the Qt window reached the Tk app
         # the Qt 6 preview (tpt_qt) is built by the 'preview' job; the release stays the Tk app
-        shell: pwsh
-        run: |
-          $qt = Get-ChildItem dist\TrainPlanningTools -Recurse | Where-Object { $_.Name -match '^(tpt_qt|PySide6|shiboken6)|^Qt6' }
-          if ($qt) { $qt | ForEach-Object { $_.FullName }; throw "Qt files are in the Tk app's folder" }
-          # the packed Python code too (the spec's EXCLUDES list keeps them out)
-          python -c "import sys; from PyInstaller.utils.cliutils.archive_viewer import get_archive_content; names = get_archive_content(r'dist\TrainPlanningTools\TrainPlanningTools.exe'); bad = sorted(n for n in names if n.split('.')[0] in ('tpt_qt', 'PySide6', 'shiboken6')); print('Qt modules in the exe:', bad or 'none'); sys.exit(1 if bad else 0)"
-          if ($LASTEXITCODE -ne 0) { throw "Qt modules are packed into the Tk exe" }
+        run: python packaging/check_no_qt.py dist\TrainPlanningTools
 
       - name: Sign both exes (only if a signing certificate secret is set)
         if: env.HAS_SIGNING_CERT == 'true'
