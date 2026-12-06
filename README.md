@@ -201,6 +201,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.142** - Menus: darker dividers, and no light strip
+* **Dividers**: the line between groups of menu items is now one thin line in the menu edge's colour, set in from the sides as in Windows 11's own menus. It was two lines, one of them bright grey in dark mode.
+* **Light strip**: in most menus opened on Windows 11 with 3.42.141, a 2-pixel strip at the top of the menu was still Windows' light grey, even in dark mode. Windows drew that part of the frame again after the app had painted it; the app now paints it after Windows each time.
+
 **3.42.141** - Windows 11 look for menus and pop-ups
 * **Menus**: on Windows 11 the menu bar's lists and the right-click menus have small rounded corners, an edge in the theme's colour and Windows' soft shadow, like Windows' own menus. In dark mode they had a bright white square frame. High contrast keeps Windows' own frame.
 * **Pop-ups**: tooltips, a box's list of suggestions and its path tips, drop-down lists and the corner notice shown when a run finishes have the same rounded corners, edge and shadow. Older Windows keeps the square pop-ups with their own edge.
@@ -246,11 +250,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.133** - Third code audit closed
 * **Audit closed**: the third code audit (3.42.129 to 3.42.132) is finished. What was left open, the outputs that still need real files to check them, two checks on screen and the improvements suggested, is listed under *Parked for later* in CHANGELOG.md. Nothing in the app changes in this version.
-
-**3.42.132** - CWN compare: a day that stops running is reported as such; Shift+Tab works again
-* **Changes the CWN compare output**: when one day variant of a train stopped running and the others carried on (say the Thursday variant gone, Monday and Friday unchanged), the compare took Thursday's entry as merged into Friday's. It marked the unchanged Friday row with Thursday's platform and times as changes, and never said that Thursday no longer ran. It now reports *No longer runs on Thursday* (or, the other way, *Now also runs on Thursday*) and leaves the other days alone. Real merges and splits, such as MO and FO becoming MFO, are compared as before. Found by checking the compare with real May 27 CWNs. Live View's CWN comparison works the same way.
-* **Shift+Tab** moved focus nowhere anywhere in the app (since about 3.42.97): a key binding that times Tab presses for the help tips was hiding Windows' own Shift+Tab. Tab and Shift+Tab now both move through the window.
-* **Command line**: a CWN comparison no longer ends by printing a line of internal data.
 
 ## Command line (optional)
 

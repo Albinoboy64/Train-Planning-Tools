@@ -708,7 +708,12 @@ def _menu_frames():
                 (u.FillRect, [W.HDC, ctypes.POINTER(W.RECT), W.HBRUSH], ctypes.c_int),
                 (g.CreateSolidBrush, [W.COLORREF], W.HBRUSH), (g.DeleteObject, [W.HGDIOBJ], W.BOOL),
                 (g.SaveDC, [W.HDC], ctypes.c_int), (g.RestoreDC, [W.HDC, ctypes.c_int], W.BOOL),
-                (g.ExcludeClipRect, [W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int], ctypes.c_int)]
+                (g.ExcludeClipRect, [W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int], ctypes.c_int),
+                (u.GetDC, [W.HWND], W.HDC), (u.ScreenToClient, [W.HWND, ctypes.POINTER(W.POINT)], W.BOOL),
+                (u.SendMessageW, [W.HWND, W.UINT, W.WPARAM, W.LPARAM], ctypes.c_void_p),
+                (u.GetMenuItemCount, [W.HMENU], ctypes.c_int),
+                (u.GetMenuItemInfoW, [W.HMENU, W.UINT, W.BOOL, ctypes.c_void_p], W.BOOL),
+                (u.GetMenuItemRect, [W.HWND, W.HMENU, W.UINT, ctypes.POINTER(W.RECT)], W.BOOL)]
         for fn, args, res in protos:
             fn.argtypes, fn.restype = args, res
         old_procs: Dict[int, int] = {}
@@ -731,6 +736,39 @@ def _menu_frames():
             g.DeleteObject(brush)
             g.RestoreDC(dc, saved)
 
+        class MENUITEMINFO(ctypes.Structure):
+            _fields_ = [("cbSize", W.UINT), ("fMask", W.UINT), ("fType", W.UINT), ("fState", W.UINT),
+                        ("wID", W.UINT), ("hSubMenu", W.HMENU), ("hbmpChecked", W.HBITMAP),
+                        ("hbmpUnchecked", W.HBITMAP), ("dwItemData", ctypes.c_size_t), ("dwTypeData", W.LPWSTR),
+                        ("cch", W.UINT), ("hbmpItem", W.HBITMAP)]
+
+        def paint_dividers(hwnd, dc):
+            """Tk draws a menu's divider as two lines, a dark and a light one worked out from the menu colour (a
+            bright #959595 line in dark mode). Each divider (an item Windows marks as a separator) is drawn again
+            as one line in the menu edge's colour, set in from the sides as Windows 11 draws its own."""
+            menu = u.SendMessageW(hwnd, 0x1E1, 0, 0)                              # MN_GETHMENU
+            if not menu:
+                return
+            brush_bg = brush_line = None
+            for i in range(max(0, u.GetMenuItemCount(menu))):
+                item = MENUITEMINFO(cbSize=ctypes.sizeof(MENUITEMINFO), fMask=0x100)    # MIIM_FTYPE
+                if not u.GetMenuItemInfoW(menu, i, True, ctypes.byref(item)) or not item.fType & 0x800:
+                    continue                                                       # (not MFT_SEPARATOR)
+                box = W.RECT()
+                if not u.GetMenuItemRect(None, menu, i, ctypes.byref(box)):
+                    continue
+                corner = W.POINT(box.left, box.top)
+                u.ScreenToClient(hwnd, ctypes.byref(corner))
+                w, h = box.right - box.left, box.bottom - box.top
+                if brush_bg is None:
+                    brush_bg, brush_line = g.CreateSolidBrush(colour("panel")), g.CreateSolidBrush(colour("card_edge"))
+                x, y, inset = corner.x, corner.y, max(1, h // 2)
+                u.FillRect(dc, ctypes.byref(W.RECT(x, y, x + w, y + h)), brush_bg)
+                u.FillRect(dc, ctypes.byref(W.RECT(x + inset, y + h // 2, x + w - inset, y + h // 2 + 1)), brush_line)
+            if brush_bg is not None:
+                g.DeleteObject(brush_bg)
+                g.DeleteObject(brush_line)
+
         @WNDPROC
         def proc(hwnd, msg, wp, lp):
             old = old_procs.get(hwnd or 0)
@@ -746,6 +784,19 @@ def _menu_frames():
                     done = u.CallWindowProcW(old, hwnd, msg, wp, lp)
                     paint_frame(hwnd, W.HDC(wp))
                     return done
+                if msg in (0xF, 0x93, 0x1E1) and CURRENT.get("name") != "contrast":
+                    # WM_PAINT and two messages a menu gets as it is set up (WM_UAHINITMENU, MN_GETHMENU): Windows
+                    # can draw its frame again around them without a WM_NCPAINT (a light strip at the top in about
+                    # 5 menus in 6), so it is painted after each
+                    done = u.CallWindowProcW(old, hwnd, msg, wp, lp)
+                    dc = u.GetWindowDC(hwnd)
+                    paint_frame(hwnd, dc)
+                    u.ReleaseDC(hwnd, dc)
+                    if msg == 0xF:                                            # (Tk has drawn the items)
+                        dc = u.GetDC(hwnd)
+                        paint_dividers(hwnd, dc)
+                        u.ReleaseDC(hwnd, dc)
+                    return done
                 if msg == 0x82:                                               # WM_NCDESTROY
                     u.SetWindowLongPtrW(hwnd, -4, old)
                     old_procs.pop(hwnd or 0, None)
@@ -756,7 +807,11 @@ def _menu_frames():
         @EVENTPROC
         def seen(_hook, event, hwnd, obj, _child, _thread, _time):
             try:
-                if event == 0x8001 or obj != 0 or not hwnd or hwnd in old_procs:     # (EVENT_OBJECT_DESTROY)
+                if event == 0x8001 or obj != 0 or not hwnd:                          # (EVENT_OBJECT_DESTROY)
+                    return
+                if hwnd in old_procs:            # shown (EVENT_OBJECT_SHOW): Windows drew its own frame again
+                    if event == 0x8002:
+                        u.RedrawWindow(hwnd, None, None, 0x1 | 0x100 | 0x400)
                     return
                 name = ctypes.create_unicode_buffer(16)
                 u.GetClassNameW(hwnd, name, 16)

@@ -66,7 +66,9 @@
   `theme.round_popup(win)` (its own edge only where that returns False; Tk puts a pop-up in its outer window only
   when first shown, so the corners are set on each `<Map>`), combobox lists are rounded by a class binding, and
   `theme._menu_frames` hooks each menu window (#32768) to paint its frame in the menu colour, since Tk draws the
-  items itself and Windows would give it the old square frame (white in dark mode). High contrast keeps Windows'.
+  items itself and Windows would give it the old square frame (white in dark mode); Windows draws parts of that
+  frame again without a WM_NCPAINT, so it is repainted after WM_PAINT and two set-up messages. It also redraws
+  Tk's two-line dividers (items marked MFT_SEPARATOR) as one line in the edge colour. High contrast keeps Windows'.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
