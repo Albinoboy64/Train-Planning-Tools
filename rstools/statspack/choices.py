@@ -1,0 +1,663 @@
+"""The Stats Pack tab's rules, shared by the Tk window (rstools.statspack.gui_tab) and the Qt window
+(tpt_qt.statspack): its tasks and the boxes each one needs, which cards and choices it shows, the output name hint,
+where dropped files go, reading the XML and TRENT prints for their fleets and days, the fleet list, the notes, the
+settings (statspack.json and saved settings), the checks before a run and the run's options for engine.run_task.
+
+No window code: every function takes and returns plain values (a state dict, as get_state gives)."""
+from __future__ import annotations
+
+import os
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from rstools.days import DAYS, DAY_NAMES
+from rstools.fsutil import split_paths
+from rstools.naming import file_label
+
+from .engine import OUTPUTS, UNIT_REPORTS
+from .model import OPERATOR_DEPOTS, OPERATORS, OTHER
+
+# the name each task's output gets when the name box is left blank, before its files are chosen, with [the parts
+# the files fill in]
+NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable] Mileage [period]",
+                 "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
+                 "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
+EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a pack saved with macros too)
+FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
+             "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],
+             "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")]}
+MODES = {"create": ("Create a stats pack", "Create stats pack"),
+         "plans": ("Compare two plans (XML + TRENT print each)", "Compare plans"),
+         "packs": ("Compare two stats pack files", "Compare stats packs"),
+         "mileage": ("Create mileage for a period: the whole timetable, one month or any dates", "Create mileage"),
+         "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel",
+                   "Create unit reports"),
+         "seats": ("Create a capacity report: by headcode group, corridor or station to station",
+                   "Create capacity report")}
+TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),
+               ("Reports", [(m, MODES[m][0]) for m in ("units", "seats")])]
+FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
+         "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 print(s):"),
+                   ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 print(s):")],
+         "packs": [("pack_a", "Original stats pack:"), ("pack_b", "Updated stats pack:")],
+         "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
+         "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT VL29 print(s):")],
+         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")]}
+BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
+MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("custom", "From:"))
+UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"), ("off", "Off"))
+UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workings)"),
+                ("days", "Show each day separately"),
+                ("timetable", "Entire timetable (totals by fleet only)"))
+UNIT_REPORT_CHOICES = (("washes", "Washes"), ("cets", "CETs"), ("fuel", "Fuel check (171s)"),
+                       ("depots", "Depot returns / swaps"), ("captive", "Captive units"))
+COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),
+                   ("changed_rows_only", "Changed rows only"))
+FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
+SEAT_KINDS = ("Service group", "Corridor", "Station to station")
+SEAT_KIND_LABELS = {"Service group": "Headcode group:", "Corridor": "Corridor:",
+                    "Station to station": "Station to station:"}
+CORRIDOR_DIRS = ("forward", "reverse", "both")
+OPTIONAL = {("units", "xml_a")}         # boxes that may be left blank
+OP_LABEL = {op: f"{op} ({', '.join(deps)})" for op, deps in OPERATOR_DEPOTS.items()}
+OP_LABEL[OTHER] = "Other depots"
+DEFAULT_STATION, DEFAULT_FROM, DEFAULT_TO = "London Victoria", "07:00", "10:00"
+
+FLEET_TIP = "The fleets in the TRENT print chosen; those not in it are greyed out."
+ONE_DAY_TIP = "With one day ticked, a single-day stats pack is made."
+STOP_TIP = "Stop the run (Esc). Nothing is saved from a stopped run."
+WASH_CARRY_TIP = ("Take the week as repeating: the days without a wash at the end of the week run on into the start "
+                  "of the next, so a unit washed only on Thursday goes 6 days (Friday to Wednesday), not 3. "
+                  "Whole-week reports only.")
+POSSIBLE_TIP = ("Adds a 'Could be added at' note to each unit, and a tab listing stops long enough for a wash, CET "
+                "or fuel at places where the TRENT print does them but this unit does not. 'Only units overdue for "
+                "it': units past the wash, CET or fuel limit. Whole-week reports only.")
+MONTH_TIP = ("A month of the timetable (from the TRENT print), or type one, e.g. January 2027. A month the "
+             "timetable starts or ends in is cut to the timetable's dates.")
+DATES_TIP = "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027."
+MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT print's dates), with STP and draft "
+                "diagrams only on the dates they are valid for; the days ticked below are not used. The workbook has "
+                "Mileage by Date and each mileage tab added up.")
+GROUP_NOTE = "Built-in GTR groups. Choose the Attune XML for this timetable's own list, or type any group."
+DOC_HINT = ("A full stats pack runs to hundreds of pages as a document - for a long document choose 'totals only', "
+            "fewer days, or 'Changed rows only' for comparisons.")
+DROP_WARNING = "Drop an Attune XML (.xml), a TRENT unit diagram print (.docx) or stats packs (.xlsx)."
+JOURNEY_NOTE = "(departing the first station)"
+
+
+def settings_path() -> str:
+    from .fleet import user_fleet_path
+    return os.path.join(os.path.dirname(user_fleet_path()), "statspack.json")
+
+
+def files_for(mode: str, two_plans: bool) -> List[Tuple[str, str]]:
+    """The file boxes a mode needs: unit and capacity reports take a second timetable to compare with."""
+    return FILES["plans"] if two_plans and mode in ("units", "seats") else FILES[mode]
+
+
+def kind_of(key: str) -> str:
+    return key.split("_")[0]
+
+
+# ------------------------------------------------------------------------------------------------------ the cards
+@dataclass
+class Look:
+    """What a task shows: its file boxes, the run button's words and which cards and choices are shown."""
+    boxes: List[Tuple[str, str]]
+    run_text: str
+    options: bool                    # the Options card (units, seats or mileage)
+    units: bool
+    seats: bool
+    mileage: bool
+    pack_outputs: bool               # the workbook layout choices (stats packs only)
+    compare: bool                    # the comparison choices
+    selection: bool                  # the days, operators and fleets card
+    days: bool                       # the day pills can be used
+    titles: Dict[str, str] = field(default_factory=dict)    # card -> its numbered title
+
+
+def layout(mode: str, two_plans: bool) -> Look:
+    options = mode in ("units", "seats", "mileage")
+    selection = mode != "packs"
+    cards = [("input", "Input"), ("options", "Options"), ("output", "Output"),
+             ("selection", "Days, operators and fleets"), ("run", "Run")]
+    titles, n = {}, 0
+    for key, title in cards:                     # numbered in order, with no gap for a card not shown
+        if (key == "options" and not options) or (key == "selection" and not selection):
+            continue
+        n += 1
+        titles[key] = f"{n}. {title}"
+    return Look(files_for(mode, two_plans), MODES[mode][1], options, mode == "units", mode == "seats",
+                mode == "mileage", mode in ("create", "plans"), mode in ("plans", "packs"), selection,
+                mode not in ("packs", "mileage"), titles)
+
+
+# ------------------------------------------------------------------------------------------------------ notes
+def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: Sequence[int],
+              mileage: Dict[str, str], seats: Dict[str, Any]) -> str:
+    """The name the output gets if the name box is left blank (an example until the files are read)."""
+    from .engine import pack_name, packs_name, plans_name, seats_name, timetable
+    get = {k: (v or "").strip().strip('"') for k, v in files.items()}
+    name = None
+    try:
+        if mode == "packs" and get.get("pack_a") and get.get("pack_b"):
+            name = packs_name(get["pack_a"], get["pack_b"])
+        elif mode == "create" and prints:
+            name = pack_name(prints[0], list(ticked))
+        elif mode == "mileage" and prints:
+            from .engine import period_name
+            from .period import resolve
+            name = period_name(prints[0], resolve(prints[0], mileage["kind"], mileage["month"], mileage["from"],
+                                                  mileage["to"]))
+        elif mode == "units" and prints:
+            tt = timetable(prints[0])
+            name = f"Unit report for {tt}" + (f" {DAYS[ticked[0]]}" if len(ticked) == 1 else "") if tt else None
+        elif mode == "seats" and prints:
+            win = f"{seats['from']}-{seats['to']}" if seats.get("window") else ""
+            what = (f"{seats['journey'][0]} to {seats['journey'][1]}" if seats["kind"] == "Station to station" else
+                    seats["groups"][seats["kind"]].split("   ")[0])
+            name = seats_name(prints[0], what, list(ticked), win)
+        elif mode == "plans" and len(prints) == 2:
+            name = plans_name(prints[0], prints[1], get.get("xml_a", ""), get.get("xml_b", ""), list(ticked))
+    except Exception:                                # noqa: BLE001 - an example is shown instead
+        name = None
+    return name or NAME_EXAMPLES.get(mode, NAME_EXAMPLES["create"])
+
+
+def day_note(mode: str, ticked: Sequence[int], print_days, xml_days) -> Tuple[str, bool]:
+    """(the note under the day pills, whether it is only information rather than a warning)."""
+    days = [] if mode in ("packs", "mileage") else list(ticked)
+    info = mode == "mileage"
+    parts = ["Days are not chosen for mileage: every date in the period is counted."] if info else []
+    for label, have in (("TRENT print", print_days), ("XML", xml_days)):
+        if have is not None:
+            missing = [DAY_NAMES[d][:3] for d in days if d not in have]
+            if missing:
+                parts.append(f"Not in the {label}: {', '.join(missing)}")
+    return " · ".join(parts), info
+
+
+def fmt_hint(fmt: str) -> str:
+    return DOC_HINT if fmt != "xlsx" else ""
+
+
+def missing_days_text(flagged: Sequence[str]) -> str:
+    return ("Some ticked days are not in the files:\n\n" + "\n".join(flagged) + "\n\nDays missing from the TRENT print "
+            "are left out. For days missing from the XML, calling points and times come from the TRENT print only (no "
+            "passes, seconds or public times).")
+
+
+def flag_threshold(on: bool, text: str) -> Optional[float]:
+    """The mileage-increase threshold, or None when flagging is off; 10 when the box is not a number."""
+    if not on:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return 10.0
+    return value if value > 0 else None
+
+
+# ------------------------------------------------------------------------------------------------------ drops
+class _Box:
+    """A file box's text for route_drop (its get / set)."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def get(self) -> str:
+        return self.text
+
+    def set(self, text: str) -> None:
+        self.text = text
+
+
+@dataclass
+class DropPlan:
+    warning: str = ""                                  # nothing usable was dropped
+    mode: str = ""                                     # the task to show (the one given if it stays)
+    files: Dict[str, str] = field(default_factory=dict)    # box -> its new text
+
+
+def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str, str],
+              key: Optional[str] = None) -> DropPlan:
+    """Where dropped files go: on a box of their kind, there (TRENT prints: all of them); anywhere else, the task
+    they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans) and its empty boxes."""
+    by_kind = {k: [p for p in paths if p.lower().endswith(ext)] for k, ext in EXT.items()}
+    if not any(by_kind.values()):
+        return DropPlan(warning=DROP_WARNING, mode=mode)
+    if key and paths and all(p.lower().endswith(EXT[kind_of(key)]) for p in paths):
+        if len(paths) == 1 or kind_of(key) == "trent":
+            return DropPlan(mode=mode, files={key: " ; ".join(paths)})
+    if by_kind["pack"] and not by_kind["xml"] and not by_kind["trent"]:
+        mode = "packs"
+    elif len(by_kind["xml"]) > 1:
+        mode = "plans"
+    elif mode == "packs":
+        mode = "create"                                # plan files dropped while comparing packs
+    from rstools.dropping import Slot, route_drop
+    held = {k: _Box(boxes.get(k, "")) for k in BOXES}
+    for kind, found in by_kind.items():
+        keys = [k for k, _l in files_for(mode, two_plans) if kind_of(k) == kind]
+        if not found or not keys:
+            continue
+        if kind == "trent" and (len(keys) == 1 or len(by_kind["xml"]) < 2) and len(found) > 1:
+            held[keys[0]].set(" ; ".join(found))      # several prints read as one (TLGN SX/SO/SU)
+            continue
+        slots = [Slot(held[k], lambda p, e=EXT[kind]: p.lower().endswith(e)) for k in keys]    # type: ignore[misc]
+        route_drop(found, slots)
+    return DropPlan(mode=mode, files={k: b.get() for k, b in held.items() if b.get() != boxes.get(k, "")})
+
+
+# ------------------------------------------------------------------------------------------------------ reading
+def box_paths(mode: str, two_plans: bool, files: Dict[str, str], kind: str) -> List[List[str]]:
+    """The files of a kind that exist, one list per box (boxes with none left out)."""
+    keys = [k for k, _l in files_for(mode, two_plans) if kind_of(k) == kind]
+    boxes = [[p for p in split_paths(files.get(k, "")) if os.path.isfile(p) and p.lower().endswith(EXT[kind])]
+             for k in keys]
+    return [b for b in boxes if b]
+
+
+def read_trents(paths: Sequence[Sequence[str]]) -> Tuple[Counter, Any, list]:
+    """The TRENT print(s) of each box: (fleets counted as {(fleet, operator): diagrams}, the days all of them have,
+    the prints read)."""
+    from .engine import _read_trents
+    from .fleet import FleetTable
+    from .model import operator_of
+    table = FleetTable.load()
+    fleets: Counter = Counter()
+    days = None
+    prints = []
+    for box in paths:
+        data = _read_trents(list(box), lambda m: None)
+        prints.append(data)
+        for d in data.diagrams:
+            fleets[(d.fleet, operator_of(d.depot, table.operator(d.fleet)))] += 1
+        days = data.days() if days is None else days & data.days()
+    return fleets, days, prints
+
+
+def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list]:
+    """The XML of each box: (the days all of them run, headcode groups [(code, description)], stations, start
+    dates)."""
+    from .attune import parse_attune_xml
+    from .engine import cached
+    from .seats import headcode_groups, network_stations
+    days, groups, stations, starts = None, {}, set(), []      # type: ignore[var-annotated]
+    for p in (box[0] for box in paths):
+        data = cached(parse_attune_xml, p)
+        starts.append(data.start)
+        days = data.days() if days is None else days & data.days()
+        for code, desc in headcode_groups(data):
+            groups.setdefault(code, desc)
+        stations |= set(network_stations(data))
+    return days, sorted(groups.items()), sorted(stations, key=str.casefold), starts
+
+
+def months_of(prints: Sequence[Any]) -> List[str]:
+    from .period import months
+    return months(prints[0]) if prints else []
+
+
+# ------------------------------------------------------------------------------------------------------ fleets
+@dataclass
+class FleetRow:
+    fleet: str
+    present: bool                # in the TRENT print (else greyed and left unticked)
+    ticked: bool
+
+
+@dataclass
+class FleetList:
+    groups: List[Tuple[str, str, List[FleetRow]]]   # (operator, its label, its fleets)
+    info: Dict[str, Tuple[str, bool]]               # fleet -> (operator, in the print?)
+    note: str
+    key: tuple                                      # the same key: the same list (nothing to rebuild)
+
+
+def fleet_list(found: Optional[Counter], previous: Dict[str, bool], saved: Dict[str, bool]) -> FleetList:
+    """One group per operator: its fleets from the fleet table, plus any others in the print (each fleet under the
+    operator most of its diagrams are with). Fleets not in the print are greyed; MAINT starts unticked."""
+    from .fleet import FleetTable
+    table = FleetTable.load()
+    groups: Dict[str, List[str]] = {op: [] for op in OPERATORS}
+    in_print: Dict[str, str] = {}
+    if found:
+        best: Dict[str, Tuple[str, int]] = {}
+        for (fleet, op), n in found.items():
+            if fleet not in best or n > best[fleet][1]:
+                best[fleet] = (op, n)
+        in_print = {fleet: op for fleet, (op, _n) in best.items()}
+    for r in table.rows:
+        if r.operator in OPERATOR_DEPOTS and r.cls not in in_print and (r.available or 0) > 0:
+            groups[r.operator].append(r.cls)
+    for fleet, op in in_print.items():
+        groups[op].append(fleet)
+    key = (tuple((op, tuple(sorted(f))) for op, f in groups.items()), tuple(sorted(in_print.items())),
+           tuple((r.cls, r.operator, r.available) for r in table.rows))
+    out: List[Tuple[str, str, List[FleetRow]]] = []
+    info: Dict[str, Tuple[str, bool]] = {}
+    for op in OPERATORS:
+        fleets = sorted(groups[op], key=lambda f: (f.upper() == "MAINT", f))
+        if op == OTHER and not fleets:
+            continue
+        rows = []
+        for f in fleets:
+            present = found is None or f in in_print
+            default = f.upper() != "MAINT" and present
+            rows.append(FleetRow(f, present, bool(previous.get(f, saved.get(f, default))) and present))
+            info[f] = (op, present)
+        out.append((op, OP_LABEL[op], rows))
+    absent = sorted(f for f, (_o, p) in info.items() if not p)
+    note = ("Greyed out - not in this TRENT print: " + ", ".join(absent)) if found is not None and absent else ""
+    return FleetList(out, info, note, key)
+
+
+def chosen_fleets(info: Dict[str, Tuple[str, bool]], ticked: Dict[str, bool]) -> Optional[set]:
+    """The fleets to report on, or None when no print has been read (every fleet)."""
+    if not info or not any(p for _o, p in info.values()):
+        return None
+    return {f for f, on in ticked.items() if on and info.get(f, ("", False))[1]}
+
+
+# ------------------------------------------------------------------------------------------------------ capacity
+def corridor_list() -> list:
+    """The corridors (Settings > Corridors); none, with the reason in the error log, when the list cannot be read."""
+    from .seats import load_groups
+    try:
+        return [g for g in load_groups() if g.kind == "Corridor"]
+    except Exception as exc:                          # noqa: BLE001 - an empty list; the reason goes to error.log
+        from rstools import errorlog
+        errorlog.note_once("Reading the corridor list", exc)
+        return []
+
+
+def headcode_list(from_xml: Sequence[Tuple[str, str]]) -> Tuple[List[str], bool]:
+    """(the headcode groups offered, 'CODE   description', whether they are the built-in GTR ones)."""
+    from .seats import default_headcode_groups
+    built_in = not from_xml
+    return [f"{code}   {desc}" for code, desc in (list(from_xml) or default_headcode_groups())], built_in
+
+
+def matching_group(heads: Sequence[str], current: str) -> str:
+    """The group to show after the list changes: the same code if listed, else the first when none was chosen."""
+    cur = (current or "").split(" ")[0]
+    match = next((h for h in heads if h.split(" ")[0] == cur), None)
+    if match:
+        return match
+    return heads[0] if heads and not cur else current
+
+
+def station_list(from_xml: Sequence[str], corridors: Sequence[Any]) -> List[str]:
+    """The stations offered as you type: the XML's, else every station on the corridors."""
+    from .seats import shown
+    return list(from_xml) or sorted({shown(s) for g in corridors for s in g.route}, key=str.casefold)
+
+
+def corridor_directions(corridors: Sequence[Any], name: str) -> Optional[Dict[str, str]]:
+    """{'forward' / 'reverse' / 'both': its words} for the corridor named, or None (unknown, or one station)."""
+    g = next((g for g in corridors if g.name == name), None)
+    if g is None or len(g.route) < 2:
+        return None
+    out = {}
+    for k in CORRIDOR_DIRS:
+        v = g.with_direction(k).direction_text
+        out[k] = v[:1].upper() + v[1:]
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ settings
+def default_seats() -> Dict[str, Any]:
+    return {"kind": "Service group", "groups": {"Service group": "", "Corridor": ""}, "corridor_dir": "both",
+            "journey": ["", ""], "week": True, "window": False, "from": DEFAULT_FROM, "to": DEFAULT_TO,
+            "station": DEFAULT_STATION, "direction": "arriving", "seating": True, "standing": True}
+
+
+def defaults() -> Dict[str, Any]:
+    """Every choice of the tab at its start."""
+    return {"mode": "create", "files": {k: "" for k in BOXES}, "output": "totals_days", "fmt": "xlsx",
+            "output_dir": "", "output_name": "", "last_dir": "", "days": list(range(len(DAYS))),
+            "operators": {op: True for op in OPERATORS}, "fleets": {},
+            "compare": {k: k == "summary" for k, _t in COMPARE_CHOICES}, "flag_on": True, "flag_miles": 10.0,
+            "unit_reports": {k: True for k in UNIT_REPORTS}, "unit_period": "week", "unit_possible": "every",
+            "wash_carry": False, "seats": default_seats(), "two_plans": False,
+            "mileage": {"kind": "timetable", "month": "", "from": "", "to": ""}}
+
+
+def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Settings read back (statspack.json or a saved setting), each value checked: what is missing or not valid
+    keeps the value in `base` (else the default)."""
+    from .seats import DIRECTIONS
+    out = defaults() if base is None else {**base, "seats": dict(base["seats"]), "mileage": dict(base["mileage"])}
+    if not isinstance(s, dict):
+        return out
+    if s.get("mode") in MODES:
+        out["mode"] = s["mode"]
+    if s.get("output") in OUTPUTS:
+        out["output"] = s["output"]
+    for key in ("output_dir", "last_dir", "output_name"):
+        if isinstance(s.get(key), str):
+            out[key] = s[key]
+    if isinstance(s.get("files"), dict):
+        out["files"] = {k: (s["files"].get(k) if isinstance(s["files"].get(k), str) else out["files"].get(k, ""))
+                        for k in BOXES}
+    if isinstance(s.get("days"), list):
+        out["days"] = [d for d in range(len(DAYS)) if d in s["days"]]
+    for name, keys in (("operators", OPERATORS), ("compare", [k for k, _t in COMPARE_CHOICES]),
+                       ("unit_reports", UNIT_REPORTS)):
+        given = s.get(name) or {}
+        if isinstance(given, dict):
+            out[name] = {**out[name], **{k: bool(v) for k, v in given.items() if k in keys}}
+    given_fleets = s.get("fleets") or {}
+    out["fleets"] = {str(f): bool(on) for f, on in given_fleets.items()} if isinstance(given_fleets, dict) else {}
+    period = s.get("unit_period")
+    out["unit_period"] = period if period in dict(UNIT_PERIODS) else ("week" if s.get("unit_week", True) else "days")
+    possible = s.get("unit_possible")
+    out["unit_possible"] = possible if possible in dict(UNIT_POSSIBLE) else "every"
+    out["wash_carry"] = s.get("wash_carry") is True
+    out["two_plans"] = bool(s.get("two_plans", False))
+    seats = s.get("seats")
+    if isinstance(seats, dict):
+        st = out["seats"]
+        if seats.get("kind") in SEAT_KINDS:
+            st["kind"] = seats["kind"]
+        st["groups"] = dict(st["groups"])
+        for kind in ("Service group", "Corridor"):
+            if isinstance((seats.get("groups") or {}).get(kind), str):
+                st["groups"][kind] = seats["groups"][kind]
+        if seats.get("corridor_dir") in CORRIDOR_DIRS:
+            st["corridor_dir"] = seats["corridor_dir"]
+        journey = seats.get("journey")
+        if isinstance(journey, list) and len(journey) == 2 and all(isinstance(x, str) for x in journey):
+            st["journey"] = list(journey)
+        for key in ("week", "seating", "standing"):
+            st[key] = bool(seats.get(key, True))
+        st["window"] = bool(seats.get("window", False))
+        for key in ("from", "to", "station"):
+            if isinstance(seats.get(key), str):
+                st[key] = seats[key]
+        if seats.get("direction") in DIRECTIONS:
+            st["direction"] = seats["direction"]
+    mileage = s.get("mileage")
+    if isinstance(mileage, dict):
+        for key in ("month", "from", "to"):
+            if isinstance(mileage.get(key), str):
+                out["mileage"][key] = mileage[key]
+        if mileage.get("kind") in dict(MILEAGE_PERIODS):
+            out["mileage"]["kind"] = mileage["kind"]
+    if s.get("fmt") in dict(FORMATS):
+        out["fmt"] = s["fmt"]
+    flag = s.get("flag_miles", 10)                      # (not given: flagging over 10 miles, as at the start)
+    out["flag_on"] = flag is not None
+    if flag is not None:
+        try:
+            out["flag_miles"] = float(flag)
+        except (TypeError, ValueError):
+            out["flag_miles"] = 10.0
+    return out
+
+
+def settings_of(state: Dict[str, Any], fleets_shown: Dict[str, bool]) -> Dict[str, Any]:
+    """What statspack.json keeps (fleets: those in the print, as ticked)."""
+    return {"mode": state["mode"], "output": state["output"], "output_dir": state["output_dir"].strip(),
+            "last_dir": state["last_dir"], "days": list(state["days"]), "operators": dict(state["operators"]),
+            "fleets": dict(fleets_shown), "compare": dict(state["compare"]), "flag_miles": state_flag(state),
+            "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
+            "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"], "seats": seat_state(state),
+            "two_plans": state["two_plans"], "fmt": state["fmt"], "mileage": mileage_state(state)}
+
+
+def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
+    """A saved setting (Saved settings > Save): the files and name too, not the fleets."""
+    return {"mode": state["mode"], "files": dict(state["files"]), "output": state["output"], "fmt": state["fmt"],
+            "output_dir": state["output_dir"], "output_name": state["output_name"], "days": list(state["days"]),
+            "operators": dict(state["operators"]), "compare": dict(state["compare"]), "flag_miles": state_flag(state),
+            "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
+            "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"], "seats": seat_state(state),
+            "two_plans": state["two_plans"], "mileage": mileage_state(state)}
+
+
+def state_flag(state: Dict[str, Any]) -> Optional[float]:
+    return flag_threshold(bool(state["flag_on"]), f"{state['flag_miles']}")
+
+
+def seat_state(state: Dict[str, Any]) -> Dict[str, Any]:
+    from .seats import DIRECTIONS
+    st = dict(state["seats"])
+    st["groups"] = dict(st["groups"])
+    st["journey"] = [x.strip() for x in st["journey"]]
+    st["corridor_dir"] = st.get("corridor_dir") or "both"
+    st["direction"] = st["direction"] if st.get("direction") in DIRECTIONS else "both"
+    return st
+
+
+def mileage_state(state: Dict[str, Any]) -> Dict[str, str]:
+    m = state["mileage"]
+    return {"kind": m["kind"], "month": m["month"].strip(), "from": m["from"].strip(), "to": m["to"].strip()}
+
+
+def files_in_state(s: Dict[str, Any]) -> List[str]:
+    keys = [k for k, _l in (files_for(s["mode"], bool(s.get("two_plans"))) if s.get("mode") in FILES else [])]
+    return [v for k, v in (s.get("files") or {}).items() if k in keys and v]
+
+
+def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Settings > Clear remembered inputs: files, folder, name, groups, corridors, stations, times, fleets and mileage
+    dates back to empty or their defaults; the task and the options kept; every day ticked."""
+    out = normalise({}, state)
+    out["files"] = {k: "" for k in BOXES}
+    out["output_dir"] = out["output_name"] = out["last_dir"] = ""
+    seats = dict(out["seats"])
+    seats.update(groups={"Service group": "", "Corridor": ""}, journey=["", ""], station=DEFAULT_STATION,
+                 **{"from": DEFAULT_FROM, "to": DEFAULT_TO})
+    out["seats"] = seats
+    out["mileage"] = {"kind": out["mileage"]["kind"], "month": "", "from": "", "to": ""}
+    out["fleets"] = {}
+    out["days"] = list(range(len(DAYS)))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ the run
+def check(state: Dict[str, Any], fleets: Optional[set]) -> str:
+    """What stops a run, as the message shown ('' when it can run): files, the mileage period, days, operators,
+    fleets, the mileage flag, the unit reports and the capacity report's choices. (The output folder is checked by
+    the window, which can offer to make it.)"""
+    mode, two = state["mode"], bool(state["two_plans"])
+    files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
+    for key, label in files_for(mode, two):
+        if not files.get(key):
+            if (mode, key) in OPTIONAL and not two:
+                continue
+            return f"Choose the {file_label(label)}."
+        parts = split_paths(files[key]) if kind_of(key) == "trent" else [files[key]]
+        for p in parts:
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(EXT[kind_of(key)]):
+                return f"The {file_label(label)} should be a {' or '.join(EXT[kind_of(key)])} file:\n{p}"
+    if mode == "mileage":
+        st = mileage_state(state)
+        if st["kind"] == "month" and not st["month"]:
+            return "Choose or type the month, e.g. January 2027."
+        if st["kind"] == "custom":
+            from .period import PeriodError, parse_date
+            try:
+                a, b = parse_date(st["from"], "first date"), parse_date(st["to"], "last date")
+            except PeriodError as exc:
+                return str(exc)
+            if b < a:
+                return "The last date is before the first date."
+    if mode != "packs":
+        if not state["days"] and mode != "mileage":
+            return "Tick at least one diagram day."
+        if not any(state["operators"].values()):
+            return "Tick at least one operator."
+        if fleets is not None and not fleets:
+            return "Tick at least one fleet."
+    if mode in ("plans", "packs") and state["flag_on"]:
+        try:
+            float(f"{state['flag_miles']}")
+        except ValueError:
+            return ("Type the mileage increase to flag as a number of miles, e.g. 10, or untick 'Flag mileage "
+                    "increases over'.")
+    if mode == "units" and not any(state["unit_reports"].values()):
+        return "Tick at least one unit report."
+    if mode == "seats":
+        seat = seat_state(state)
+        if not seat["seating"] and not seat["standing"]:
+            return "Tick seating capacity, standing room or both."
+        if seat["kind"] == "Station to station":
+            if not all(seat["journey"]):
+                return "Choose the two stations."
+            if seat["journey"][0].casefold() == seat["journey"][1].casefold():
+                return "Choose two different stations."
+        elif not seat["groups"][seat["kind"]]:
+            return ("Choose or type a headcode group (e.g. 1F)." if seat["kind"] == "Service group" else
+                    "Choose or type a corridor.")
+        if seat["window"]:
+            from .seats import SeatsError, parse_time
+            try:
+                parse_time(seat["from"]), parse_time(seat["to"])
+            except SeatsError as exc:
+                return str(exc)
+            if not seat["station"].strip() and seat["kind"] != "Station to station":
+                return "Choose the station for the time window."
+    return ""
+
+
+def run_args(state: Dict[str, Any], fleets: Optional[set]) -> Tuple[Dict[str, str], Any, Dict[str, Any]]:
+    """(files, PackOptions, extra) for engine.run_task, from the tab's choices."""
+    from .compare import CompareOptions
+    from .engine import PackOptions
+    mode = state["mode"]
+    files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
+    opts = PackOptions(days=list(state["days"]), operators={op for op, on in state["operators"].items() if on},
+                       fleets=fleets, output=state["output"], output_dir=state["output_dir"].strip().strip('"'),
+                       output_name=state["output_name"].strip(),
+                       compare=CompareOptions(**dict(state["compare"]), flag_miles=state_flag(state)),
+                       fmt=state["fmt"], possible=state["unit_possible"], wash_carry=state["wash_carry"])
+    extra = {"two_plans": bool(state["two_plans"]) and mode in ("units", "seats"), "seats": seat_state(state),
+             "which": [k for k, on in state["unit_reports"].items() if on], "unit_period": state["unit_period"],
+             "mileage": mileage_state(state)}
+    return files, opts, extra
+
+
+def recent_files(state: Dict[str, Any]) -> List[Tuple[str, str]]:
+    """(kind, path) of each file used, for the recent files lists."""
+    out = []
+    for key, _label in files_for(state["mode"], bool(state["two_plans"])):
+        text = (state["files"].get(key) or "").strip().strip('"')
+        for p in (split_paths(text) if kind_of(key) == "trent" else [text] if text else []):
+            out.append((kind_of(key), p))
+    return out
+
+
+def pack_state(state: Dict[str, Any], fleets: Optional[set]) -> Dict[str, Any]:
+    """The days, operators, fleets, unit reports and mileage flag chosen, for Live View to compare what the tab's
+    reports would (rstools.live.adapters._pack_options)."""
+    return {"days": list(state["days"]), "operators": sorted(op for op, on in state["operators"].items() if on),
+            "fleets": sorted(fleets) if fleets is not None else None,
+            "which": [k for k, on in state["unit_reports"].items() if on], "possible": state["unit_possible"],
+            "flag_miles": state_flag(state)}
+

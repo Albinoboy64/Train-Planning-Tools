@@ -316,3 +316,80 @@ def test_the_rules_pages_words_come_from_the_backend():
     assert len(row) == len(rules.SET_COLUMNS) and row[1] == rules.BUILT_IN_S4 and row[5] == "Built in"
     assert rules.show_date("") == "-"
     assert rules.added_text({"name": "EAS", "possessions": 3, "sections": 2}).startswith("Added 'EAS': 3 possession")
+
+
+# ---------------------------------------------------------------------------------------- Stats Pack (3.42.156)
+def test_the_stats_pack_cards_each_task_shows_are_numbered_without_gaps():
+    from rstools.statspack import choices
+    create = choices.layout("create", False)
+    assert create.titles == {"input": "1. Input", "output": "2. Output", "selection": "3. Days, operators and fleets",
+                             "run": "4. Run"} and create.pack_outputs and not create.options
+    packs = choices.layout("packs", False)
+    assert not packs.selection and packs.compare and packs.titles["run"] == "3. Run"
+    mileage = choices.layout("mileage", False)
+    assert mileage.options and mileage.mileage and mileage.selection and not mileage.days
+    assert [k for k, _l in choices.layout("units", True).boxes] == ["xml_a", "trent_a", "xml_b", "trent_b"]
+    assert choices.layout("seats", False).run_text == "Create capacity report"
+
+
+def test_stats_pack_drops_go_to_the_task_and_boxes_they_suit(tmp_path):
+    from rstools.statspack import choices
+    empty = {k: "" for k in choices.BOXES}
+    assert choices.drop_plan([str(tmp_path / "notes.txt")], "create", False, empty).warning == choices.DROP_WARNING
+    packs = choices.drop_plan(["a.xlsx", "b.xlsx"], "create", False, empty)
+    assert packs.mode == "packs" and packs.files == {"pack_a": "a.xlsx", "pack_b": "b.xlsx"}
+    plans = choices.drop_plan(["one.xml", "two.xml"], "create", False, empty)
+    assert plans.mode == "plans" and plans.files == {"xml_a": "one.xml", "xml_b": "two.xml"}
+    prints = choices.drop_plan(["sx.docx", "so.docx"], "create", False, empty)
+    assert prints.mode == "create" and prints.files == {"trent_a": "sx.docx ; so.docx"}   # several prints as one
+    on_box = choices.drop_plan(["x.xml"], "create", False, empty, key="xml_a")
+    assert on_box.files == {"xml_a": "x.xml"}
+    assert choices.drop_plan(["p.xml"], "packs", False, empty).mode == "create"
+
+
+def test_stats_pack_notes_names_and_checks():
+    from rstools.statspack import choices
+    assert choices.day_note("create", [0, 5], {0, 1, 2, 3, 4}, None) == ("Not in the TRENT print: Sat", False)
+    assert choices.day_note("mileage", [0], None, None)[1] is True
+    assert choices.name_hint("seats", [], {}, [], {}, {}) == "Capacity [service group or journey] [timetable]"
+    assert choices.flag_threshold(True, "x") == 10.0 and choices.flag_threshold(False, "5") is None
+    state = choices.defaults()
+    assert choices.check(state, None) == "Choose the Attune XML."
+    units = dict(state, mode="units", files=dict(state["files"], trent_a="missing.docx"))
+    assert choices.check(units, None).startswith("This file could not be found")
+    assert choices.missing_days_text(["Sat: not in the XML"]).startswith("Some ticked days are not in the files")
+    assert choices.fmt_hint("pdf") == choices.DOC_HINT and choices.fmt_hint("xlsx") == ""
+
+
+def test_stats_pack_settings_read_back_and_saved():
+    from rstools.statspack import choices
+    st = choices.normalise({"mode": "seats", "days": [0, 9, 2], "output": "nonsense", "flag_miles": None,
+                            "seats": {"kind": "Corridor", "window": 1, "direction": "nowhere"},
+                            "mileage": {"kind": "month", "month": "January 2027"}, "fmt": "pdf"})
+    assert st["mode"] == "seats" and st["days"] == [0, 2] and st["output"] == "totals_days"
+    assert st["flag_on"] is False and st["seats"]["kind"] == "Corridor" and st["seats"]["window"] is True
+    assert st["seats"]["direction"] == "arriving" and st["mileage"]["month"] == "January 2027" and st["fmt"] == "pdf"
+    saved = choices.saved_state(st)
+    assert saved["flag_miles"] is None and "fleets" not in saved and choices.normalise(saved)["mode"] == "seats"
+    gone = choices.cleared(dict(st, files=dict(st["files"], xml_a="x.xml"), output_name="Mine"))
+    assert gone["files"]["xml_a"] == "" and gone["output_name"] == "" and gone["mode"] == "seats"
+    assert gone["seats"]["station"] == choices.DEFAULT_STATION
+    files, opts, extra = choices.run_args(dict(st, output_dir=' "C:/out" '), {"377"})
+    assert opts.output_dir == "C:/out" and opts.fleets == {"377"} and opts.compare.flag_miles is None
+    assert extra["two_plans"] is False and extra["mileage"]["kind"] == "month"
+
+
+def test_the_stats_pack_fleet_list_greys_fleets_not_in_the_print():
+    from collections import Counter
+
+    from rstools.statspack import choices
+    none_read = choices.fleet_list(None, {}, {})
+    assert none_read.note == "" and all(r.present for _o, _l, rows in none_read.groups for r in rows)
+    found = Counter({("377", "SNGX"): 5, ("377", "TLGN"): 1})
+    listing = choices.fleet_list(found, {}, {})
+    where = {r.fleet: op for op, _l, rows in listing.groups for r in rows}
+    assert where["377"] == "SNGX"                    # under the operator most of its diagrams are with
+    greyed = [r.fleet for _o, _l, rows in listing.groups for r in rows if not r.present]
+    assert greyed and listing.note.startswith("Greyed out - not in this TRENT print: ")
+    assert choices.chosen_fleets(listing.info, {"377": True}) == {"377"}
+    assert choices.chosen_fleets({}, {"377": True}) is None

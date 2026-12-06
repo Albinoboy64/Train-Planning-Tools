@@ -7,7 +7,7 @@ import queue
 import time
 import tkinter as tk
 from functools import partial
-from typing import Any, Dict, List, Tuple, cast
+from typing import Any, Dict, List, cast
 from collections import Counter
 from tkinter import ttk, filedialog, messagebox
 
@@ -21,56 +21,18 @@ from rstools.naming import file_label, plural
 from rstools.fsutil import write_json
 
 from rstools.days import DAYS, DAY_NAMES
-from .engine import (OUTPUTS, PackOptions, StatsPackError, cached, pack_name, packs_name, plans_name, seats_name,
-                     timetable, UNIT_REPORTS)
-from .compare import CompareOptions
-from .fleet import FleetTable, user_fleet_path
-from .model import OPERATOR_DEPOTS, OPERATORS, OTHER, operator_of
-from .seats import shown
+from .engine import (OUTPUTS, StatsPackError, UNIT_REPORTS)
+from .model import OPERATORS
 
 TITLE = f"{APP_NAME} - Stats Pack"
-# the name each task's output gets when the name box is left blank, before its files are chosen, with [the parts
-# the files fill in] (UI-4: every task showed the stats pack's; B5: one style on every tab)
-NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable] Mileage [period]",
-                 "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
-                 "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
-EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a pack saved with macros too)
-FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
-             "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],
-             "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")]}
-MODES = {"create": ("Create a stats pack", "Create stats pack"),
-         "plans": ("Compare two plans (XML + TRENT print each)", "Compare plans"),
-         "packs": ("Compare two stats pack files", "Compare stats packs"),
-         "mileage": ("Create mileage for a period: the whole timetable, one month or any dates", "Create mileage"),
-         "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel",
-                   "Create unit reports"),
-         "seats": ("Create a capacity report: by headcode group, corridor or station to station",
-                   "Create capacity report")}
-TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),  # Task list
-               ("Reports", [(m, MODES[m][0]) for m in ("units", "seats")])]
-FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
-         "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 print(s):"),
-                   ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 print(s):")],
-         "packs": [("pack_a", "Original stats pack:"), ("pack_b", "Updated stats pack:")],
-         "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
-         "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT VL29 print(s):")],
-         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")]}
-MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("custom", "From:"))
-UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"), ("off", "Off"))
-UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workings)"),
-                ("days", "Show each day separately"),
-                ("timetable", "Entire timetable (totals by fleet only)"))
-OPTIONAL = {("units", "xml_a")}         # boxes that may be left blank
-OP_LABEL = {op: f"{op} ({', '.join(deps)})" for op, deps in OPERATOR_DEPOTS.items()}
-OP_LABEL[OTHER] = "Other depots"
-FLEET_TIP = "The fleets in the TRENT print chosen; those not in it are greyed out."
+# the tab's tasks, boxes, choices and words are the shared rules' (rstools.statspack.choices), used by the Qt window
+from .choices import (EXT, FILES, FILETYPES, FLEET_TIP, MILEAGE_PERIODS, MODES, NAME_EXAMPLES,  # noqa: E402,F401
+                      OP_LABEL, OPTIONAL, TASK_GROUPS, UNIT_PERIODS, UNIT_POSSIBLE, files_for)
+from . import choices  # noqa: E402
+from rstools.fsutil import split_paths as _split  # noqa: E402,F401  (several TRENT prints in one box)
 
-
-def _mtime(path: str):
-    try:
-        return os.path.getmtime(path)
-    except OSError:
-        return None
+_kind = choices.kind_of
+_settings_path = choices.settings_path
 
 
 def _version() -> str:
@@ -79,22 +41,6 @@ def _version() -> str:
         return __version__
     except Exception:
         return ""
-
-
-def _settings_path() -> str:
-    return os.path.join(os.path.dirname(user_fleet_path()), "statspack.json")
-
-
-def files_for(mode: str, two_plans: bool):
-    """The file boxes a mode needs: unit and capacity reports take a second timetable to compare with."""
-    return FILES["plans"] if two_plans and mode in ("units", "seats") else FILES[mode]
-
-
-def _kind(key: str) -> str:
-    return key.split("_")[0]
-
-
-from rstools.fsutil import split_paths as _split  # noqa: E402  (several TRENT prints in one box)
 
 
 class StatsPackTab(ttk.Frame):
@@ -155,16 +101,13 @@ class StatsPackTab(ttk.Frame):
         uf = self.units_frame = theme.Frame(opt)
         uf.grid(row=0, column=0, sticky="w")
         self.unit_vars = {k: tk.BooleanVar(value=True) for k in UNIT_REPORTS}
-        for i, (key, text) in enumerate((("washes", "Washes"), ("cets", "CETs"), ("fuel", "Fuel check (171s)"),
-                                         ("depots", "Depot returns / swaps"), ("captive", "Captive units"))):
+        for i, (key, text) in enumerate(choices.UNIT_REPORT_CHOICES):
             ttk.Checkbutton(uf, text=text, variable=self.unit_vars[key]).grid(row=i // 3, column=i % 3, sticky="w",
                                                                             padx=(0, 10))
         self.wash_carry = tk.BooleanVar(value=False)
         carry = ttk.Checkbutton(uf, text="Washes: carry over the week", variable=self.wash_carry)
         carry.grid(row=1, column=2, sticky="w")
-        Tooltip(carry, "Take the week as repeating: the days without a wash at the end of the week run on into the "
-                       "start of the next, so a unit washed only on Thursday goes 6 days (Friday to Wednesday), not 3. "
-                       "Whole-week reports only.")
+        Tooltip(carry, choices.WASH_CARRY_TIP)
         self.unit_possible = tk.StringVar(value="every")
         ttk.Label(uf, text="Show where a wash, CET or fuel could be added:").grid(row=2, column=0, columnspan=2,
                                                                                     sticky="w", pady=(4, 0))
@@ -173,10 +116,7 @@ class StatsPackTab(ttk.Frame):
         self.possible_box.set(dict(UNIT_POSSIBLE)["every"])
         self.possible_box.bind("<<ComboboxSelected>>", lambda _e: self.unit_possible.set(
             next(v for v, t in UNIT_POSSIBLE if t == self.possible_box.get())))
-        Tooltip(self.possible_box, "Adds a 'Could be added at' note to each unit, and a tab listing stops long "
-                                   "enough for a wash, CET or fuel at places where the TRENT print does them but "
-                                   "this unit does not. 'Only units overdue for it': units past the wash, CET or "
-                                   "fuel limit. Whole-week reports only.")
+        Tooltip(self.possible_box, choices.POSSIBLE_TIP)
         self.two_plans = tk.BooleanVar(value=False)         # unit / capacity reports: compare two timetables
         self.unit_period = tk.StringVar(value="week")
         for r, (value, text) in enumerate(UNIT_PERIODS, start=3):
@@ -222,16 +162,14 @@ class StatsPackTab(ttk.Frame):
             self.output_radios.append(rb)
         self.one_day_note = theme.collapse_empty(ttk.Label(of, text="", style="Small.TLabel"))
         for rb in self.output_radios:                # (said as a tooltip, not a line of its own)
-            Tooltip(rb, "With one day ticked, a single-day stats pack is made.")
+            Tooltip(rb, choices.ONE_DAY_TIP)
         self.one_day_note.grid(row=3, column=0, columnspan=3, sticky="w")
         self.cmp_frame = cf = theme.Frame(of)
         cf.grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(cf, text="Comparisons:").grid(row=0, column=0, sticky="w", padx=(0, 6))
         self.cmp_vars = {"summary": tk.BooleanVar(value=True), "changed_tabs_only": tk.BooleanVar(value=False),
                          "changed_rows_only": tk.BooleanVar(value=False)}
-        for i, (key, text) in enumerate((("summary", "Summary of key figures"),
-                                         ("changed_tabs_only", "Changed tabs only"),
-                                         ("changed_rows_only", "Changed rows only"))):
+        for i, (key, text) in enumerate(choices.COMPARE_CHOICES):
             ttk.Checkbutton(cf, text=text, variable=self.cmp_vars[key]).grid(row=0, column=i + 1, padx=(0, 10))
         flag = theme.Frame(cf)
         flag.grid(row=1, column=1, columnspan=3, sticky="w", pady=(3, 0))
@@ -307,7 +245,7 @@ class StatsPackTab(ttk.Frame):
         self.prog.grid(row=0, column=1, sticky="ew", padx=8)
         self.stop_btn = ttk.Button(top, text="Stop", command=self.stop_run, state="disabled")
         self.stop_btn.grid(row=0, column=2)
-        Tooltip(self.stop_btn, "Stop the run (Esc). Nothing is saved from a stopped run.")
+        Tooltip(self.stop_btn, choices.STOP_TIP)
         self.status = ttk.Label(rf, text=READY, style="Small.TLabel")
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
         self.progress = Progress(self.prog, self.status, taskbar=True)
@@ -345,35 +283,16 @@ class StatsPackTab(ttk.Frame):
 
     def _on_drop(self, event, key=None):
         paths = [os.path.normpath(p) for p in self.tk.splitlist(event.data) if os.path.isfile(p)]
-        by_kind = {k: [p for p in paths if p.lower().endswith(ext)] for k, ext in EXT.items()}
-        if not any(by_kind.values()):
-            messagebox.showwarning(TITLE, "Drop an Attune XML (.xml), a TRENT unit diagram print (.docx) "
-                                          "or stats packs (.xlsx).", parent=self)
+        plan = choices.drop_plan(paths, self.mode.get(), self.two_plans.get(),
+                                 {k: v.get() for k, v in self.vars.items()}, key)
+        if plan.warning:
+            messagebox.showwarning(TITLE, plan.warning, parent=self)
             return event.action
-        if key and paths and all(p.lower().endswith(EXT[_kind(key)]) for p in paths):
-            if len(paths) == 1 or _kind(key) == "trent":   # dropped on its own box (prints: all of them)
-                self.vars[key].set(" ; ".join(paths))
-                return event.action
-        mode = self.mode.get()
-        if by_kind["pack"] and not by_kind["xml"] and not by_kind["trent"]:
-            mode = "packs"
-        elif len(by_kind["xml"]) > 1:
-            mode = "plans"
-        elif mode == "packs":
-            mode = "create"                         # plan files dropped while comparing packs
-        if mode != self.mode.get():
-            self.mode.set(mode)
+        if plan.mode != self.mode.get():
+            self.mode.set(plan.mode)
             self._mode_changed()
-        from rstools.dropping import Slot, route_drop
-        for kind, files in by_kind.items():
-            keys = [k for k, _l in files_for(mode, self.two_plans.get()) if _kind(k) == kind]
-            if not files or not keys:
-                continue
-            if kind == "trent" and (len(keys) == 1 or len(by_kind["xml"]) < 2) and len(files) > 1:
-                self.vars[keys[0]].set(" ; ".join(files))    # several prints read as one (TLGN SX/SO/SU)
-                continue
-            slots = [Slot(self.vars[k], lambda p, e=EXT[kind]: p.lower().endswith(e)) for k in keys]  # type: ignore[misc]
-            route_drop(files, slots)
+        for k, text in plan.files.items():
+            self.vars[k].set(text)
         return event.action
 
     def _build_mileage(self, parent, row):
@@ -389,27 +308,21 @@ class StatsPackTab(ttk.Frame):
                             command=self._update_name_hint).grid(row=r, column=0, sticky="w")
         self.month_box = ttk.Combobox(mf, textvariable=self.mileage_month, width=18, values=[])
         self.month_box.grid(row=2, column=1, columnspan=3, sticky="w", padx=4)
-        Tooltip(self.month_box, "A month of the timetable (from the TRENT print), or type one, e.g. January 2027. "
-                                "A month the timetable starts or ends in is cut to the timetable's dates.")
+        Tooltip(self.month_box, choices.MONTH_TIP)
         ent_from = ttk.Entry(mf, textvariable=self.mileage_from, width=12)
         ent_from.grid(row=3, column=1, sticky="w", padx=4)
         ttk.Label(mf, text="to").grid(row=3, column=2, sticky="w")
         ent_to = ttk.Entry(mf, textvariable=self.mileage_to, width=12)
         ent_to.grid(row=3, column=3, sticky="w", padx=4)
         for ent in (ent_from, ent_to):
-            Tooltip(ent, "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027.")
+            Tooltip(ent, choices.DATES_TIP)
         for var, kind in ((self.mileage_month, "month"), (self.mileage_from, "custom"), (self.mileage_to, "custom")):
             var.trace_add("write", lambda *_a, k=kind: (self.mileage_kind.set(k), self._update_name_hint()))  # type: ignore[func-returns-value]
-        theme.tip(ttk.Label(mf, text="Each date counts the diagrams that run on it (from the TRENT print's dates), "
-                                     "with STP and draft diagrams only on the dates they are valid for; the days "
-                                     "ticked below are not used. The workbook has Mileage by Date and each mileage "
-                                     "tab added up.", style="Small.TLabel", wraplength=470, justify="left"),
+        theme.tip(ttk.Label(mf, text=choices.MILEAGE_NOTE, style="Small.TLabel", wraplength=470, justify="left"),
                   "About the period").grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
 
     def _fill_months(self):
-        from .period import months
-        values = months(self._prints[0]) if self._prints else []
-        self.month_box.configure(values=values)
+        self.month_box.configure(values=choices.months_of(self._prints))
 
     def _build_seats(self, parent, row):
         """Capacity report options: which trains (headcode group, corridor and direction, or station to station),
@@ -504,7 +417,7 @@ class StatsPackTab(ttk.Frame):
         self.seat_station_box = ttk.Combobox(af, textvariable=self.seat_station, width=22, style="Suggest.TCombobox")
         self.seat_station_box.grid(row=0, column=1, sticky="ew", padx=(4, 0))
         Suggest(self.seat_station_box, self._station_names)
-        self.seat_at_note = ttk.Label(sf, text="(departing the first station)", style="Small.TLabel")
+        self.seat_at_note = ttk.Label(sf, text=choices.JOURNEY_NOTE, style="Small.TLabel")
         self.seat_at_note.grid(row=7, column=0, columnspan=2, sticky="w", padx=(22, 0))
         ttk.Checkbutton(sf, text="Compare two timetables (original and updated XML + TRENT print)",
                         variable=self.two_plans, command=self._mode_changed).grid(row=8, column=0, columnspan=2,
@@ -522,45 +435,30 @@ class StatsPackTab(ttk.Frame):
 
     def _load_groups(self):
         """Fill the lists: headcode groups and stations from the XML, corridors from the editable list."""
-        from .seats import load_groups
-        try:
-            self._groups = [g for g in load_groups() if g.kind == "Corridor"]
-        except Exception as exc:                       # noqa: BLE001 - an empty list; the reason goes to error.log
-            from rstools import errorlog
-            errorlog.note_once("Reading the corridor list", exc)
-            self._groups = []
+        self._groups = choices.corridor_list()
         names = [g.name for g in self._groups]
         self.seat_boxes["Corridor"].configure(values=names)
         if self.seat_group["Corridor"].get() not in names:
             self.seat_group["Corridor"].set(names[0] if names else "")
-        from .seats import default_headcode_groups
-        built_in = not self._headcode_groups
-        heads = [f"{code}   {desc}" for code, desc in (self._headcode_groups or default_headcode_groups())]
+        heads, built_in = choices.headcode_list(self._headcode_groups)
         self.seat_boxes["Service group"].configure(values=heads)
-        cur = self.seat_group["Service group"].get().split(" ")[0]
-        match = next((h for h in heads if h.split(" ")[0] == cur), None)
-        if match:
-            self.seat_group["Service group"].set(match)
-        elif heads and not cur:
-            self.seat_group["Service group"].set(heads[0])
-        self.seat_group_note.configure(text="Built-in GTR groups. Choose the Attune XML for this timetable's own "
-                                            "list, or type any group.")
+        self.seat_group["Service group"].set(choices.matching_group(heads, self.seat_group["Service group"].get()))
+        self.seat_group_note.configure(text=choices.GROUP_NOTE)
         # compact layout (a short screen): the note is the group box's tooltip instead of a line of its own
         (self.seat_group_note.grid if built_in and not theme.COMPACT["on"] else self.seat_group_note.grid_remove)()
         self._group_tip.text = self.seat_group_note.cget("text") if built_in else ""
-        stations = self._stations or sorted({shown(s) for g in self._groups for s in g.route}, key=str.casefold)
+        stations = choices.station_list(self._stations, self._groups)
         for box in (self.seat_station_box, *self.journey_boxes):
             box.configure(values=stations)
         self._fill_corridor_dirs()
 
     def _fill_corridor_dirs(self):
-        g = next((g for g in getattr(self, "_groups", []) if g.name == self.seat_group["Corridor"].get()), None)
-        if g is None or len(g.route) < 2:
+        opts = choices.corridor_directions(getattr(self, "_groups", []), self.seat_group["Corridor"].get())
+        if opts is None:
             self.corridor_dir_box.grid_remove()
             return
-        opts = {k: g.with_direction(k).direction_text for k in ("forward", "reverse", "both")}
         for k, v in opts.items():                                        # 'Both directions', station names kept
-            self.corridor_dir_radios[k].configure(text=v[:1].upper() + v[1:])
+            self.corridor_dir_radios[k].configure(text=v)
         if self.corridor_dir.get() not in opts:
             self.corridor_dir.set("both")
         self.corridor_dir_box.grid()
@@ -570,7 +468,7 @@ class StatsPackTab(ttk.Frame):
 
     def _station_names(self):
         """The stations offered as you type: the XML's, else every station on the corridors."""
-        return self._stations or sorted({shown(s) for g in self._groups for s in g.route}, key=str.casefold)
+        return choices.station_list(self._stations, self._groups)
 
     def _seat_kind_changed(self):
         self.corridor_dir.set(self._corridor_dir_key())
@@ -611,51 +509,48 @@ class StatsPackTab(ttk.Frame):
         from rstools.widgets import close_popups
         close_popups()                          # lists and tips of the last task's boxes
         mode = self.mode.get()
-        shown = dict(files_for(mode, self.two_plans.get()))
+        look = choices.layout(mode, self.two_plans.get())
+        shown = dict(look.boxes)
         for key, row in self.file_rows.items():
             lab = row[0]
             for w in row:
                 (w.grid if key in shown else w.grid_remove)()
             if key in shown:
                 lab.configure(text=shown[key])
-        self.run_btn.configure(text=MODES[mode][1])
-        self._set_state(self.sel_frame, mode != "packs")
+        self.run_btn.configure(text=look.run_text)
+        self._set_state(self.sel_frame, look.selection)
         # two stats packs are compared as they are: no days, operators or fleets to choose, so no card (C8)
-        (self.sel_frame.grid if mode != "packs" else self.sel_frame.grid_remove)()
-        self.run_frame.grid_configure(pady=(8 if mode != "packs" else 0, 0))   # level with the left cards
-        if mode == "mileage":                  # every date of the period is counted: the day ticks are not used
+        (self.sel_frame.grid if look.selection else self.sel_frame.grid_remove)()
+        self.run_frame.grid_configure(pady=(8 if look.selection else 0, 0))   # level with the left cards
+        if not look.days and look.selection:   # mileage: every date of the period is counted, not the day ticks
             for w in self.day_widgets:
                 w.state(["disabled"])
-        (self.fleet_note.grid_remove if mode == "packs" else self.fleet_note.grid)()
+        (self.fleet_note.grid if look.selection else self.fleet_note.grid_remove)()
         self._update_day_note()
-        pack_out = mode in ("create", "plans")             # the workbook layout only applies to stats packs
-        for w in (*self.output_radios, self.one_day_note):
-            (w.grid if pack_out else w.grid_remove)()
-        (self.cmp_frame.grid if mode in ("plans", "packs") else self.cmp_frame.grid_remove)()
-        self._set_state(self.cmp_frame, mode in ("plans", "packs"))
-        (self.units_frame.grid if mode == "units" else self.units_frame.grid_remove)()
-        (self.seats_frame.grid if mode == "seats" else self.seats_frame.grid_remove)()
-        (self.mileage_frame.grid if mode == "mileage" else self.mileage_frame.grid_remove)()
-        (self.opt_frame.grid if mode in ("units", "seats", "mileage") else self.opt_frame.grid_remove)()
-        if mode == "seats":
+        for w in (*self.output_radios, self.one_day_note):     # the workbook layout only applies to stats packs
+            (w.grid if look.pack_outputs else w.grid_remove)()
+        (self.cmp_frame.grid if look.compare else self.cmp_frame.grid_remove)()
+        self._set_state(self.cmp_frame, look.compare)
+        (self.units_frame.grid if look.units else self.units_frame.grid_remove)()
+        (self.seats_frame.grid if look.seats else self.seats_frame.grid_remove)()
+        (self.mileage_frame.grid if look.mileage else self.mileage_frame.grid_remove)()
+        (self.opt_frame.grid if look.options else self.opt_frame.grid_remove)()
+        if look.seats:
             self._load_groups()
-        self._number_frames()
+        self._number_frames(look)
         self._update_name_hint()
         if not self.running:
             self.status.configure(text=READY)
         if mode != "packs":
             self._read_inputs()
 
-    def _number_frames(self):
+    def _number_frames(self, look=None):
         """Number the frames shown, in order, with no gap for one hidden ('Options', or the days card)."""
-        frames = [(self.in_frame, "Input"), (self.opt_frame, "Options"), (self.out_frame, "Output"),
-                  (self.sel_frame, "Days, operators and fleets"), (self.run_frame, "Run")]
-        n = 0
-        for frame, title in frames:
-            if frame in (self.opt_frame, self.sel_frame) and not frame.winfo_manager():
-                continue
-            n += 1
-            frame.configure(text=f"{n}. {title}")
+        look = look or choices.layout(self.mode.get(), self.two_plans.get())
+        for frame, key in ((self.in_frame, "input"), (self.opt_frame, "options"), (self.out_frame, "output"),
+                           (self.sel_frame, "selection"), (self.run_frame, "run")):
+            if key in look.titles:
+                frame.configure(text=look.titles[key])
 
     def _set_state(self, widget, enabled: bool):
         for child in widget.winfo_children():
@@ -673,35 +568,9 @@ class StatsPackTab(ttk.Frame):
 
     def _update_name_hint(self):
         """Show the name the output will get if the name box is left blank."""
-        mode = self.mode.get()
-        ticked = [d for d, v in enumerate(self.day_vars) if v.get()]
-        get = {k: v.get().strip().strip('"') for k, v in self.vars.items()}
-        name = None
-        try:
-            if mode == "packs" and get["pack_a"] and get["pack_b"]:
-                name = packs_name(get["pack_a"], get["pack_b"])
-            elif mode == "create" and self._prints:
-                name = pack_name(self._prints[0], ticked)
-            elif mode == "mileage" and self._prints:
-                from .engine import period_name
-                from .period import resolve
-                st = self._mileage_state()
-                name = period_name(self._prints[0], resolve(self._prints[0], st["kind"], st["month"], st["from"],
-                                                            st["to"]))
-            elif mode == "units" and self._prints:
-                tt = timetable(self._prints[0])
-                name = f"Unit report for {tt}" + (f" {DAYS[ticked[0]]}" if len(ticked) == 1 else "") if tt else None
-            elif mode == "seats" and self._prints:
-                win = f"{self.seat_from.get()}-{self.seat_to.get()}" if self.seat_window.get() else ""
-                st = self._seat_state()
-                what = (f"{st['journey'][0]} to {st['journey'][1]}" if st["kind"] == "Station to station" else
-                        st["groups"][st["kind"]].split("   ")[0])
-                name = seats_name(self._prints[0], what, ticked, win)
-            elif mode == "plans" and len(self._prints) == 2:
-                name = plans_name(self._prints[0], self._prints[1], get["xml_a"], get["xml_b"], ticked)
-        except Exception:
-            name = None
-        self.name_hint.configure(text=name or NAME_EXAMPLES.get(mode, NAME_EXAMPLES["create"]))
+        self.name_hint.configure(text=choices.name_hint(
+            self.mode.get(), self._prints, {k: v.get() for k, v in self.vars.items()},
+            [d for d, v in enumerate(self.day_vars) if v.get()], self._mileage_state(), self._seat_state()))
 
     def _browse(self, key):
         cur = self.vars[key].get().strip() or self.vars.get(key.replace("_b", "_a"), tk.StringVar()).get().strip()
@@ -730,10 +599,7 @@ class StatsPackTab(ttk.Frame):
         self.app.open_settings("Fleet data")
 
     def _fmt_changed(self):
-        doc = self.fmt_var.get() != "xlsx"
-        self.fmt_hint.configure(text="A full stats pack runs to hundreds of pages as a document - for a long "
-                                     "document choose 'totals only', fewer days, or 'Changed rows only' for "
-                                     "comparisons." if doc else "")
+        self.fmt_hint.configure(text=choices.fmt_hint(self.fmt_var.get()))
 
     def _days_changed(self):
         self._update_day_note()
@@ -761,10 +627,8 @@ class StatsPackTab(ttk.Frame):
     # ---------------------------------------------- reading the inputs
     def _paths(self, kind):
         """Files of a kind, one list per box."""
-        keys = [k for k, _l in files_for(self.mode.get(), self.two_plans.get()) if _kind(k) == kind]
-        boxes = [[p for p in _split(self.vars[k].get()) if os.path.isfile(p) and p.lower().endswith(EXT[kind])]
-                 for k in keys]
-        return [b for b in boxes if b]
+        return choices.box_paths(self.mode.get(), self.two_plans.get(), {k: v.get() for k, v in self.vars.items()},
+                                 kind)
 
     def _read_inputs(self, only=None):
         """Read the TRENT print(s) / XML(s) in the background to list fleets and days."""
@@ -784,33 +648,8 @@ class StatsPackTab(ttk.Frame):
 
     def _read_worker(self, kind, token, paths):
         try:
-            if kind == "trent":
-                from .engine import _read_trents
-                table = FleetTable.load()
-                fleets: Counter = Counter()
-                days = None
-                prints = []
-                for box in paths:
-                    data = _read_trents(box, lambda m: None)
-                    prints.append(data)
-                    for d in data.diagrams:
-                        fleets[(d.fleet, operator_of(d.depot, table.operator(d.fleet)))] += 1
-                    days = data.days() if days is None else days & data.days()
-                self.q.put(("inputs", kind, token, (fleets, days, prints), None))
-            else:
-                from .attune import parse_attune_xml
-                from .seats import headcode_groups, network_stations
-                groups: Dict[Any, Any]
-                days, groups, stations, starts = None, {}, set(), []
-                for p in (box[0] for box in paths):
-                    data = cached(parse_attune_xml, p)
-                    starts.append(data.start)
-                    days = data.days() if days is None else days & data.days()
-                    for code, desc in headcode_groups(data):
-                        groups.setdefault(code, desc)
-                    stations |= set(network_stations(data))
-                self.q.put(("inputs", kind, token, (days, sorted(groups.items()),
-                                                    sorted(stations, key=str.casefold), starts), None))
+            result = choices.read_trents(paths) if kind == "trent" else choices.read_xmls(paths)
+            self.q.put(("inputs", kind, token, result, None))
         except Exception as exc:
             self.q.put(("inputs", kind, token, None, str(exc)))
 
@@ -843,70 +682,34 @@ class StatsPackTab(ttk.Frame):
 
     def _show_fleets(self, found: "Counter | None" = None):
         """One row per operator: its fleets from the fleet table, plus any others in the print.
-        Fleets not in the TRENT print are greyed out."""
+        Fleets not in the TRENT print are greyed out (choices.fleet_list)."""
         previous = {f: v.get() for f, v in self.fleet_vars.items()}
-        table = FleetTable.load()
-        groups: Dict[str, List[str]] = {op: [] for op in OPERATORS}
-        in_print = {}
-        if found:
-            best: Dict[str, Tuple[str, int]] = {}
-            for (fleet, op), n in found.items():
-                if fleet not in best or n > best[fleet][1]:
-                    best[fleet] = (op, n)
-            for fleet, (op, _n) in best.items():
-                in_print[fleet] = op
-        for r in table.rows:
-            if r.operator in OPERATOR_DEPOTS and r.cls not in in_print and (r.available or 0) > 0:
-                groups[r.operator].append(r.cls)
-        for fleet, op in in_print.items():
-            groups[op].append(fleet)
-        key = (tuple((op, tuple(sorted(f))) for op, f in groups.items()), tuple(sorted(in_print.items())),
-               tuple((r.cls, r.operator, r.available) for r in table.rows))
-        if key == getattr(self, "_fleet_key", None):
+        listing = choices.fleet_list(found, previous, self._saved_fleets)
+        if listing.key == getattr(self, "_fleet_key", None):
             return                                  # the same tick boxes: nothing is rebuilt (or flickers)
-        self._fleet_key = key
-        self.fleet_info = {}
+        self._fleet_key = listing.key
+        self.fleet_info = listing.info
         new_vars = {}
         chips = []
-        for op in OPERATORS:
-            fleets = sorted(groups[op], key=lambda f: (f.upper() == "MAINT", f))
-            if op == OTHER and not fleets:
-                continue
-            chips.append(Pill(OP_LABEL[op], self.op_vars[op], command=partial(self._set_operator, op), bold=True,
+        for op, label, rows in listing.groups:
+            chips.append(Pill(label, self.op_vars[op], command=partial(self._set_operator, op), bold=True,
                               line=True, indent=0))
-            for j, f in enumerate(fleets):
-                present = found is None or f in in_print
-                default = f.upper() != "MAINT" and present
-                v = self.fleet_vars.get(f) or tk.BooleanVar()
-                v.set(previous.get(f, self._saved_fleets.get(f, default)) and present)
-                chips.append(Pill(f, v, line=not j, indent=18, group="fleet", keep_off=not present, tip=FLEET_TIP))
-                new_vars[f] = v
-                self.fleet_info[f] = (op, present)
+            for j, row in enumerate(rows):
+                v = self.fleet_vars.get(row.fleet) or tk.BooleanVar()
+                v.set(row.ticked)
+                chips.append(Pill(row.fleet, v, line=not j, indent=18, group="fleet", keep_off=not row.present,
+                                  tip=FLEET_TIP))
+                new_vars[row.fleet] = v
         self.fleet_frame.set_items(chips)
         self.fleet_vars = new_vars
-        if found is None:
-            self.fleet_note.configure(text="")                  # (the fleets list's tooltip says it)
-        else:
-            absent = sorted(f for f, (_o, p) in self.fleet_info.items() if not p)
-            self.fleet_note.configure(text=("Greyed out - not in this TRENT print: " + ", ".join(absent))
-                                      if absent else "")
+        self.fleet_note.configure(text=listing.note)        # (no print yet: the fleets list's tooltip says it)
         if self.mode.get() == "packs":
             self._set_state(self.sel_frame, False)
 
     def _update_day_note(self):
-        ticked = [d for d, v in enumerate(self.day_vars) if v.get()]
-        parts = []
-        if self.mode.get() in ("packs", "mileage"):
-            ticked = []
-        info = self.mode.get() == "mileage"             # why the days are greyed (C8): a note, not a warning
-        if info:
-            parts.append("Days are not chosen for mileage: every date in the period is counted.")
-        for label, have in (("TRENT print", self.print_days), ("XML", self.xml_days)):
-            if have is not None:
-                missing = [DAY_NAMES[d][:3] for d in ticked if d not in have]
-                if missing:
-                    parts.append(f"Not in the {label}: {', '.join(missing)}")
-        self.day_note.configure(text=" · ".join(parts), style="Small.TLabel" if info else "Warn.TLabel")
+        text, info = choices.day_note(self.mode.get(), [d for d, v in enumerate(self.day_vars) if v.get()],
+                                      self.print_days, self.xml_days)
+        self.day_note.configure(text=text, style="Small.TLabel" if info else "Warn.TLabel")
 
     # ------------------------------------------------------------ settings
     def _load_settings(self):
@@ -921,83 +724,97 @@ class StatsPackTab(ttk.Frame):
             pass                       # missing or damaged settings: start with the defaults
 
     def _apply_settings(self, s: dict):
-        if s.get("mode") in MODES:
-            self.mode.set(s["mode"])
-        if s.get("output") in OUTPUTS:
-            self.output.set(s["output"])
-        self.out_dir.set(s.get("output_dir", ""))
-        self._last_dir = s.get("last_dir", "")
-        days = s.get("days")
-        if isinstance(days, list):
-            for d, v in enumerate(self.day_vars):
-                v.set(d in days)
-        for op, on in (s.get("operators") or {}).items():
+        """Settings read back (choices.normalise checks each value; what is missing keeps what the tab shows)."""
+        st = choices.normalise(s, self._state())
+        self.mode.set(st["mode"])
+        self.output.set(st["output"])
+        self.out_dir.set(st["output_dir"])
+        self._last_dir = st["last_dir"]
+        for d, v in enumerate(self.day_vars):
+            v.set(d in st["days"])
+        for op, on in st["operators"].items():
             if op in self.op_vars:
-                self.op_vars[op].set(bool(on))
-        self._saved_fleets = {f: bool(on) for f, on in (s.get("fleets") or {}).items()}
-        for k, on in (s.get("compare") or {}).items():
-            if k in self.cmp_vars:
-                self.cmp_vars[k].set(bool(on))
-        for k, on in (s.get("unit_reports") or {}).items():
-            if k in self.unit_vars:
-                self.unit_vars[k].set(bool(on))
-        period = s.get("unit_period")
-        self.unit_period.set(period if period in dict(UNIT_PERIODS)
-                             else "week" if s.get("unit_week", True) else "days")
-        possible = s.get("unit_possible")
-        self.unit_possible.set(possible if possible in dict(UNIT_POSSIBLE) else "every")
-        self.wash_carry.set(s.get("wash_carry") is True)
+                self.op_vars[op].set(on)
+        self._saved_fleets = dict(st["fleets"])
+        for k, on in st["compare"].items():
+            self.cmp_vars[k].set(on)
+        for k, on in st["unit_reports"].items():
+            self.unit_vars[k].set(on)
+        self.unit_period.set(st["unit_period"])
+        self.unit_possible.set(st["unit_possible"])
+        self.wash_carry.set(st["wash_carry"])
         self.possible_box.set(dict(UNIT_POSSIBLE)[self.unit_possible.get()])
-        self.two_plans.set(bool(s.get("two_plans", False)))
-        seats = s.get("seats")
-        if isinstance(seats, dict):
-            if seats.get("kind") in ("Service group", "Corridor", "Station to station"):
-                self.seat_kind.set(seats["kind"])
+        self.two_plans.set(st["two_plans"])
+        seats = st["seats"]
+        if isinstance(s.get("seats"), dict):
+            self.seat_kind.set(seats["kind"])
             for kind, var in self.seat_group.items():
-                if isinstance((seats.get("groups") or {}).get(kind), str):
-                    var.set(seats["groups"][kind])
-            if seats.get("corridor_dir") in ("forward", "reverse", "both"):
-                self.corridor_dir.set(seats["corridor_dir"])
-                self._fill_corridor_dirs()
-            journey = seats.get("journey")
-            if isinstance(journey, list) and len(journey) == 2 and all(isinstance(x, str) for x in journey):
-                self.journey_from.set(journey[0])
-                self.journey_to.set(journey[1])
-            self.seat_week.set(bool(seats.get("week", True)))
-            self.seating_var.set(bool(seats.get("seating", True)))
-            self.standing_var.set(bool(seats.get("standing", True)))
-            self.seat_window.set(bool(seats.get("window", False)))
-            for key, var in (("from", self.seat_from), ("to", self.seat_to), ("station", self.seat_station)):
-                if isinstance(seats.get(key), str):
-                    var.set(seats[key])
-            from .seats import DIRECTIONS
-            if seats.get("direction") in DIRECTIONS:
-                self.seat_dir.set(seats["direction"])
+                var.set(seats["groups"][kind])
+            self.corridor_dir.set(seats["corridor_dir"])
+            self._fill_corridor_dirs()
+            self.journey_from.set(seats["journey"][0])
+            self.journey_to.set(seats["journey"][1])
+            self.seat_week.set(seats["week"])
+            self.seating_var.set(seats["seating"])
+            self.standing_var.set(seats["standing"])
+            self.seat_window.set(seats["window"])
+            self.seat_from.set(seats["from"])
+            self.seat_to.set(seats["to"])
+            self.seat_station.set(seats["station"])
+            self.seat_dir.set(seats["direction"])
             self._seat_window_changed()
-        mileage = s.get("mileage")
-        if isinstance(mileage, dict):
+        if isinstance(s.get("mileage"), dict):
+            mileage = st["mileage"]
             for key, var in (("month", self.mileage_month), ("from", self.mileage_from), ("to", self.mileage_to)):
-                if isinstance(mileage.get(key), str):
-                    var.set(mileage[key])
-            if mileage.get("kind") in dict(MILEAGE_PERIODS):
-                self.mileage_kind.set(mileage["kind"])          # after the boxes, whose typing picks a kind
-        if s.get("fmt") in ("xlsx", "pdf", "docx"):
-            self.fmt_var.set(s["fmt"])
+                var.set(mileage[key])
+            self.mileage_kind.set(mileage["kind"])          # after the boxes, whose typing picks a kind
+        if s.get("fmt") in dict(choices.FORMATS):
+            self.fmt_var.set(st["fmt"])
             self._fmt_changed()
-        flag = s.get("flag_miles", 10)
-        self.flag_var.set(flag is not None)
-        if flag is not None:
-            self.flag_miles.set(f"{float(flag):g}")
+        self.flag_var.set(st["flag_on"])
+        if st["flag_on"]:
+            self.flag_miles.set(f"{float(st['flag_miles']):g}")
+
+    def _state(self) -> dict:
+        """The tab's choices as the shared rules take them (rstools.statspack.choices)."""
+        return {"mode": self.mode.get(), "files": {k: v.get() for k, v in self.vars.items()},
+                "output": self.output.get(), "fmt": self.fmt_var.get(), "output_dir": self.out_dir.get(),
+                "output_name": self.out_name.get(), "last_dir": self._last_dir,
+                "days": [d for d, v in enumerate(self.day_vars) if v.get()],
+                "operators": {op: v.get() for op, v in self.op_vars.items()}, "fleets": dict(self._saved_fleets),
+                "compare": {k: v.get() for k, v in self.cmp_vars.items()}, "flag_on": self.flag_var.get(),
+                "flag_miles": self.flag_miles.get(), "unit_reports": {k: v.get() for k, v in self.unit_vars.items()},
+                "unit_period": self.unit_period.get(), "unit_possible": self.unit_possible.get(),
+                "wash_carry": self.wash_carry.get(), "two_plans": self.two_plans.get(),
+                "seats": {"kind": self.seat_kind.get(), "groups": {k: v.get() for k, v in self.seat_group.items()},
+                          "corridor_dir": self.corridor_dir.get(),
+                          "journey": [self.journey_from.get(), self.journey_to.get()], "week": self.seat_week.get(),
+                          "window": self.seat_window.get(), "from": self.seat_from.get(), "to": self.seat_to.get(),
+                          "station": self.seat_station.get(), "direction": self.seat_dir.get(),
+                          "seating": self.seating_var.get(), "standing": self.standing_var.get()},
+                "mileage": {"kind": self.mileage_kind.get(), "month": self.mileage_month.get(),
+                            "from": self.mileage_from.get(), "to": self.mileage_to.get()}}
+
+    def _fleets_ticked(self):
+        return choices.chosen_fleets(self.fleet_info, {f: v.get() for f, v in self.fleet_vars.items()})
 
     def clear_inputs(self):
         """Settings > Clear remembered inputs: files, folder, name, groups, corridors, stations, times, fleets and
         mileage dates back to empty or their defaults; the task and the options (output, format, tick boxes) kept."""
-        for var in (*self.vars.values(), self.out_dir, self.out_name, *self.seat_group.values(), self.journey_from,
-                    self.journey_to, self.mileage_month, self.mileage_from, self.mileage_to):
+        st = choices.cleared(self._state())
+        for k, var in self.vars.items():
+            var.set(st["files"][k])
+        self.out_dir.set("")
+        self.out_name.set("")
+        for kind, var in self.seat_group.items():
+            var.set(st["seats"]["groups"][kind])
+        self.journey_from.set("")
+        self.journey_to.set("")
+        for var in (self.mileage_month, self.mileage_from, self.mileage_to):
             var.set("")
-        self.seat_station.set("London Victoria")
-        self.seat_from.set("07:00")
-        self.seat_to.set("10:00")
+        self.seat_station.set(st["seats"]["station"])
+        self.seat_from.set(st["seats"]["from"])
+        self.seat_to.set(st["seats"]["to"])
         self._last_dir = ""
         self._saved_fleets = {}
         for f, v in self.fleet_vars.items():
@@ -1008,52 +825,23 @@ class StatsPackTab(ttk.Frame):
         self._save_settings()
 
     def _save_settings(self):
-        s = {"mode": self.mode.get(), "output": self.output.get(), "output_dir": self.out_dir.get().strip(),
-             "last_dir": self._last_dir, "days": [d for d, v in enumerate(self.day_vars) if v.get()],
-             "operators": {op: v.get() for op, v in self.op_vars.items()},
-             "fleets": {f: v.get() for f, v in self.fleet_vars.items() if self.fleet_info.get(f, ("", True))[1]},
-             "compare": {k: v.get() for k, v in self.cmp_vars.items()},
-             "flag_miles": self._flag_threshold(),
-             "unit_reports": {k: v.get() for k, v in self.unit_vars.items()}, "unit_period": self.unit_period.get(),
-             "unit_possible": self.unit_possible.get(), "wash_carry": self.wash_carry.get(),
-             "seats": self._seat_state(),
-             "two_plans": self.two_plans.get(), "fmt": self.fmt_var.get(), "mileage": self._mileage_state()}
-        write_json(_settings_path(), s)
+        shown = {f: v.get() for f, v in self.fleet_vars.items() if self.fleet_info.get(f, ("", True))[1]}
+        write_json(_settings_path(), choices.settings_of(self._state(), shown))
 
     # ------------------------------------------------------------ saved comparisons
     def get_state(self) -> dict:
-        return {"mode": self.mode.get(), "files": {k: v.get() for k, v in self.vars.items()},
-                "output": self.output.get(), "fmt": self.fmt_var.get(), "output_dir": self.out_dir.get(),
-                "output_name": self.out_name.get(), "days": [d for d, v in enumerate(self.day_vars) if v.get()],
-                "operators": {op: v.get() for op, v in self.op_vars.items()},
-                "compare": {k: v.get() for k, v in self.cmp_vars.items()}, "flag_miles": self._flag_threshold(),
-                "unit_reports": {k: v.get() for k, v in self.unit_vars.items()}, "unit_period": self.unit_period.get(),
-                "unit_possible": self.unit_possible.get(), "wash_carry": self.wash_carry.get(),
-                "seats": self._seat_state(), "two_plans": self.two_plans.get(), "mileage": self._mileage_state()}
+        return choices.saved_state(self._state())
 
     def _mileage_state(self) -> dict:
-        return {"kind": self.mileage_kind.get(), "month": self.mileage_month.get().strip(),
-                "from": self.mileage_from.get().strip(), "to": self.mileage_to.get().strip()}
+        return choices.mileage_state(self._state())
 
     def pack_state(self) -> dict:
         """The days, operators, fleets, unit reports and mileage flag chosen here, for Live View to compare what this
         tab's reports would (rstools.live.adapters._pack_options)."""
-        fleets = None
-        if self.fleet_info and any(p for _o, p in self.fleet_info.values()):
-            fleets = sorted(f for f, v in self.fleet_vars.items() if v.get() and self.fleet_info[f][1])
-        return {"days": [d for d, v in enumerate(self.day_vars) if v.get()],
-                "operators": sorted(op for op, v in self.op_vars.items() if v.get()), "fleets": fleets,
-                "which": [k for k, v in self.unit_vars.items() if v.get()], "possible": self.unit_possible.get(),
-                "flag_miles": self._flag_threshold()}
+        return choices.pack_state(self._state(), self._fleets_ticked())
 
     def _seat_state(self) -> dict:
-        return {"kind": self.seat_kind.get(), "groups": {k: v.get() for k, v in self.seat_group.items()},
-                "corridor_dir": self._corridor_dir_key(),
-                "journey": [self.journey_from.get().strip(), self.journey_to.get().strip()],
-                "week": self.seat_week.get(), "window": self.seat_window.get(), "from": self.seat_from.get(),
-                "to": self.seat_to.get(), "station": self.seat_station.get(),
-                "direction": self._seat_direction_key(), "seating": self.seating_var.get(),
-                "standing": self.standing_var.get()}
+        return choices.seat_state(self._state())
 
     def set_state(self, s: dict):
         self._apply_settings(s)
@@ -1064,8 +852,7 @@ class StatsPackTab(ttk.Frame):
         self.out_name.set(s.get("output_name", "") if isinstance(s.get("output_name"), str) else "")
 
     def files_in_state(self, s: dict) -> list:
-        keys = [k for k, _l in (files_for(s["mode"], bool(s.get("two_plans"))) if s.get("mode") in FILES else [])]
-        return [v for k, v in (s.get("files") or {}).items() if k in keys and v]
+        return choices.files_in_state(s)
 
     # ---------------------------------------------------------------- log
     def _append(self, msg, tag=None):
@@ -1080,97 +867,23 @@ class StatsPackTab(ttk.Frame):
     # ---------------------------------------------------------------- run
     def _flag_threshold(self):
         """The mileage-increase threshold, or None when flagging is off / the box is not a number."""
-        if not self.flag_var.get():
-            return None
-        try:
-            value = float(self.flag_miles.get())
-        except ValueError:
-            return 10.0
-        return value if value > 0 else None
+        return choices.flag_threshold(self.flag_var.get(), self.flag_miles.get())
 
     def run(self):
         """Start the selected run (Run button, F5 or Ctrl+Enter)."""
         if self.running:
             return
-        mode = self.mode.get()
-        days = [d for d, v in enumerate(self.day_vars) if v.get()]
-        ops = {op for op, v in self.op_vars.items() if v.get()}
-        fleets = None
-        if self.fleet_info and any(p for _o, p in self.fleet_info.values()):
-            fleets = {f for f, v in self.fleet_vars.items() if v.get() and self.fleet_info[f][1]}
-        files = {k: v.get().strip().strip('"') for k, v in self.vars.items()}
-        for key, label in files_for(mode, self.two_plans.get()):
-            if not files[key]:
-                if (mode, key) in OPTIONAL and not self.two_plans.get():
-                    continue
-                return messagebox.showwarning(TITLE, f"Choose the {file_label(label)}.", parent=self)
-            parts = _split(files[key]) if _kind(key) == "trent" else [files[key]]
-            for p in parts:
-                if not os.path.isfile(p):
-                    return messagebox.showwarning(TITLE, f"This file could not be found:\n{p}", parent=self)
-                if not p.lower().endswith(EXT[_kind(key)]):
-                    return messagebox.showwarning(TITLE, f"The {file_label(label)} should be a "
-                                                         f"{' or '.join(EXT[_kind(key)])} file:\n{p}", parent=self)
-        if mode == "mileage":
-            st = self._mileage_state()
-            if st["kind"] == "month" and not st["month"]:
-                return messagebox.showwarning(TITLE, "Choose or type the month, e.g. January 2027.", parent=self)
-            if st["kind"] == "custom":
-                from .period import PeriodError, parse_date
-                try:
-                    a, b = parse_date(st["from"], "first date"), parse_date(st["to"], "last date")
-                except PeriodError as exc:
-                    return messagebox.showwarning(TITLE, str(exc), parent=self)
-                if b < a:
-                    return messagebox.showwarning(TITLE, "The last date is before the first date.", parent=self)
-        if mode != "packs":
-            if not days and mode != "mileage":
-                return messagebox.showwarning(TITLE, "Tick at least one diagram day.", parent=self)
-            if not ops:
-                return messagebox.showwarning(TITLE, "Tick at least one operator.", parent=self)
-            if fleets is not None and not fleets:
-                return messagebox.showwarning(TITLE, "Tick at least one fleet.", parent=self)
-        out_dir = self.out_dir.get().strip().strip('"')
-        if not folder_ready(self, TITLE, out_dir):          # a missing one offered (C16)
+        state = self._state()
+        fleets = self._fleets_ticked()
+        problem = choices.check(state, fleets)
+        if problem:
+            return messagebox.showwarning(TITLE, problem, parent=self)
+        if not folder_ready(self, TITLE, state["output_dir"].strip().strip('"')):    # a missing one offered (C16)
             return
-        if mode in ("plans", "packs") and self.flag_var.get():
-            try:
-                float(self.flag_miles.get())
-            except ValueError:
-                return messagebox.showwarning(TITLE, "Type the mileage increase to flag as a number of miles, "
-                                                     "e.g. 10, or untick 'Flag mileage increases over'.", parent=self)
-        opts = PackOptions(days=days, operators=ops, fleets=fleets, output=self.output.get(),
-                           output_dir=out_dir, output_name=self.out_name.get().strip(),
-                           compare=CompareOptions(**{k: v.get() for k, v in self.cmp_vars.items()},
-                                                  flag_miles=self._flag_threshold()),
-                           fmt=self.fmt_var.get(), possible=self.unit_possible.get(),
-                           wash_carry=self.wash_carry.get())
-        if mode == "units" and not any(v.get() for v in self.unit_vars.values()):
-            return messagebox.showwarning(TITLE, "Tick at least one unit report.", parent=self)
-        if mode == "seats":
-            st = self._seat_state()
-            if not st["seating"] and not st["standing"]:
-                return messagebox.showwarning(TITLE, "Tick seating capacity, standing room or both.", parent=self)
-            if st["kind"] == "Station to station":
-                if not all(st["journey"]):
-                    return messagebox.showwarning(TITLE, "Choose the two stations.", parent=self)
-                if st["journey"][0].casefold() == st["journey"][1].casefold():
-                    return messagebox.showwarning(TITLE, "Choose two different stations.", parent=self)
-            elif not st["groups"][st["kind"]]:
-                return messagebox.showwarning(TITLE, "Choose or type a headcode group (e.g. 1F)." if
-                                              st["kind"] == "Service group" else "Choose or type a corridor.",
-                                              parent=self)
-            if self.seat_window.get():
-                from .seats import SeatsError, parse_time
-                try:
-                    parse_time(self.seat_from.get()), parse_time(self.seat_to.get())
-                except SeatsError as exc:
-                    return messagebox.showwarning(TITLE, str(exc), parent=self)
-                if not self.seat_station.get().strip() and st["kind"] != "Station to station":
-                    return messagebox.showwarning(TITLE, "Choose the station for the time window.", parent=self)
-        for key, _label in files_for(mode, self.two_plans.get()):
-            for p in (_split(files[key]) if _kind(key) == "trent" else [files[key]] if files[key] else []):
-                self.app.add_recent(_kind(key), p)
+        files, opts, extra = choices.run_args(state, fleets)
+        mode = state["mode"]
+        for kind, path in choices.recent_files(state):
+            self.app.add_recent(kind, path)
         self._save_settings()
         self.app.save_app_settings()
         self.running = True
@@ -1183,9 +896,6 @@ class StatsPackTab(ttk.Frame):
         self.progress.begin()
         self._started = time.monotonic()
         self.app.set_busy(True)
-        extra = {"two_plans": self.two_plans.get() and mode in ("units", "seats"), "seats": self._seat_state(),
-                 "which": [k for k, v in self.unit_vars.items() if v.get()], "unit_period": self.unit_period.get(),
-                 "mileage": self._mileage_state()}
         self.app.pump.start(self._work, mode, files, opts, extra)
         self.app.pump.kick()
 
@@ -1238,10 +948,7 @@ class StatsPackTab(ttk.Frame):
                 elif kind == "missing_days":
                     for m in item[1]:
                         self._append("MISSING DAY: " + m, "warn")
-                    messagebox.showwarning(TITLE, "Some ticked days are not in the files:\n\n" + "\n".join(item[1])
-                                           + "\n\nDays missing from the TRENT print are left out. For days missing "
-                                             "from the XML, calling points and times come from the TRENT print "
-                                             "only (no passes, seconds or public times).", parent=self)
+                    messagebox.showwarning(TITLE, choices.missing_days_text(item[1]), parent=self)
                 elif kind == "done":
                     _k, outs, warnings, summary = item
                     self._finish(True)
