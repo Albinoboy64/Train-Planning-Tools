@@ -1,0 +1,219 @@
+"""The window rules moved out of the Tk window code (3.42.151) so the Qt window makes the same decisions: Stock
+Tools' checks, state, layout, names and texts (cwn_compare.stock_checks, stock_state, stock_drop), saved settings,
+recent-file suggestions, the taskbar by window handle, the palettes and Options in another file. No window is
+opened. Synthetic data only."""
+import os
+
+import pytest
+
+from cwn_compare import stock_checks, stock_drop, stock_state
+from cwn_compare.options import Options
+from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS
+
+
+def _file(tmp_path, name, text="x"):
+    p = tmp_path / name
+    p.write_text(text)
+    return str(p)
+
+
+# ------------------------------------------------------------------------------------------------- checks
+def test_the_comparison_checks_say_what_is_missing(tmp_path):
+    o = Options(mode="compare")
+    assert stock_checks.compare(o) == "Choose the original and the updated CWN."
+    assert stock_checks.compare(Options(mode="cumulative")) == "Choose the earlier comparison CWN and the updated CWN."
+    o.original, o.updated = _file(tmp_path, "a.xlsx"), str(tmp_path / "gone.xlsx")
+    assert stock_checks.compare(o).startswith("This file could not be found:\n")
+    o.updated = _file(tmp_path, "b.xlsx")
+    assert stock_checks.compare(o) == ""
+    assert stock_checks.compare_options(o, [0, 1], []) == "Tick at least one day to check."
+    assert stock_checks.compare_options(o, [0, 1], [1]) == ""
+    assert stock_checks.compare_options(o, [], []) == ""                  # the days could not be read: all of them
+    o.categories = {k: {"cwn": False, "show_old": False, "report": False} for k in o.categories}
+    assert "Every change type is switched off" in stock_checks.compare_options(o, [], [])
+
+
+def test_the_other_tasks_checks(tmp_path):
+    assert stock_checks.reorder(Options(mode="reorder")) == "Choose the CWN first."
+    assert stock_checks.reorder(Options(mode="reorder", original=str(tmp_path / "x.xlsx"))).startswith("This file")
+    assert stock_checks.batch(Options(mode="batch", original="", updated=""))
+    o = Options(mode="berth_round", berth_operator="SNGX")
+    files = stock_checks.berthing_files(o, ["", "", "", ""])
+    assert stock_checks.berthing(o, files) == "Choose the berthing chart."
+    xml = _file(tmp_path, "plan.xml")
+    tlgn = Options(mode="berth_make", berth_operator="TLGN")
+    assert stock_checks.berthing_files(tlgn, [xml, "", "layout.xlsx", ""])[2] == ""     # TLGN: no layout box
+    assert stock_checks.berthing(tlgn, [xml + " ; " + str(tmp_path / "gone.xml"), "", "", ""]).startswith("This file")
+    book = Options(mode="station", original=xml, book_station="Alpha", book_days=[])
+    assert stock_checks.station_book(book) == ("Tick at least one sheet (SX, SO or Su).", [])
+    book.book_days = ["SX"]
+    assert stock_checks.station_book(book) == ("", [])
+    book.book_list = "Beta [1-2]"
+    assert stock_checks.station_book(book)[1] == [("Beta", "1-2"), ("Alpha", "")]
+    assert stock_checks.station_book(Options(mode="station", original="a.vpt"))[0] == "Choose the Attune XML (.xml)."
+    assert stock_checks.merge_files(Options(book_merge=' "a.vpt" ; b.xml ;')) == ["a.vpt", "b.xml"]
+
+
+def test_the_output_folder_is_offered_to_be_made_only_on_this_pc(tmp_path, monkeypatch):
+    from rstools import fsutil
+    assert fsutil.check_output_folder("") == ("ok", "")
+    assert fsutil.check_output_folder(str(tmp_path)) == ("ok", "")
+    kind, text = fsutil.check_output_folder(str(tmp_path / "new"))
+    assert kind == "ask" and text.endswith("Create it?")
+    assert fsutil.make_output_folder(str(tmp_path / "new")) == "" and (tmp_path / "new").is_dir()
+    assert fsutil.check_output_folder("relative\\folder")[0] == "refuse"
+    monkeypatch.setattr(fsutil, "is_network_path", lambda p: True)
+    assert fsutil.check_output_folder(str(tmp_path / "other"))[0] == "refuse"
+    blocker = _file(tmp_path, "file")
+    assert fsutil.make_output_folder(os.path.join(blocker, "sub")).startswith("The folder could not be made")
+
+
+# ------------------------------------------------------------------------------------------------- state
+def test_collect_uses_the_one_file_box_and_carries_app_wide_settings_over():
+    current = Options(theme="dark", recent={"cwn": ["x"]}, saved={"0:a": {"tab": 0, "name": "a", "state": {}}})
+    f = stock_state.Fields(mode="reorder", original="orig.xlsx", updated="upd.xlsx", util=' "multi.xlsx" ',
+                           days=[0, 1], report_format="odt", output_name="  name ")
+    o = stock_state.collect(f, current)
+    assert (o.original, o.updated, o.days, o.report_format, o.output_name) == ("multi.xlsx", "", [], "xlsx", "name")
+    assert o.theme == "dark" and o.recent == {"cwn": ["x"]} and o.saved == current.saved
+    o = stock_state.collect(stock_state.Fields(mode="compare", original="a", updated="b", days=[2]), current)
+    assert (o.original, o.updated, o.days) == ("a", "b", [2])
+    again = stock_state.saved_for_next_time(o)
+    assert again.output_name == "" and again.days == [] and again.original == "a"
+
+
+def test_every_task_has_a_layout_and_a_run_button():
+    for mode, _label in STOCK_TASKS:
+        look = stock_state.layout(mode)
+        assert look.run_text and look.cards
+    assert stock_state.layout("compare").cards == {"compare", "categories", "compare_options"}
+    assert stock_state.layout("station").out_card == "2. Stations and output"
+    assert stock_state.layout("batch").orig_label == "Original CWN folder:"
+    assert stock_state.layout("berth_round").colour and not stock_state.layout("berth_make").colour
+    assert stock_state.layout("berth_make").run_text == BERTH_MODES["berth_make"][2]
+    assert not stock_state.layout("cumulative").swap
+    assert list(stock_state.clears("compare", "batch")) == ["original", "updated"]
+    assert list(stock_state.clears("reorder", "station")) == ["util"]
+    assert list(stock_state.clears("compare", "cumulative")) == []
+    assert stock_state.section_of("berth_blank") == "berth" and stock_state.task_name("x") == "Stock Tools"
+    assert stock_state.book_group_key("All GTR") == "GTR" and stock_state.book_group_shown("GTR") == "All GTR"
+
+
+def test_the_output_name_hint_is_each_engines_own_default():
+    f = stock_state.Fields(mode="station", book={"station": "Alpha", "timetable": "May 2027"}, book_group="TLGN")
+    assert stock_state.default_output_name(f).endswith("May 2027 Station Working Book - Alpha")
+    f.book["list"] = "Alpha; Beta"
+    assert stock_state.default_output_name(f) == "[operator] [timetable] Station Working Book - [each station]"
+    assert stock_state.default_output_name(stock_state.Fields(mode="batch")).startswith("[today's date]")
+    blank = stock_state.Fields(mode="berth_blank", berth_timetable="May 2027", berth_operator="SNGX")
+    assert "May 2027" in stock_state.default_output_name(blank)
+
+
+def test_days_pairs_and_the_batch_question():
+    days, note, cache = stock_state.days_found({"a.xlsx": (1.0, [0, 4], False), "b.xlsx": None})
+    assert days == {0, 4} and "Not read: b.xlsx." in note and list(cache) == ["a.xlsx"]
+    assert stock_state.days_found({})[1] == "Choose the CWNs to pick which days to check."
+    assert stock_state.chosen_days({0, 4}, {0, 4, 5}) == [] and stock_state.chosen_days({0, 4}, {4}) == [4]
+    assert stock_state.pairs_text(None).startswith("Choose the two folders")
+    text = stock_state.pairs_text(([("o/A.xlsx", "u/A.xlsx")], ["o/B.xlsx"], []))
+    assert text == "1 pair found: A.xlsx > A.xlsx. Not paired: 1 original, 0 updated."
+    q = stock_state.batch_question([("o/A.xlsx", "u/A.xlsx")], [], [], 2)
+    assert q.startswith("Compare these 1 pair?") and q.endswith("2 will be compared at a time.")
+
+
+def test_drops_on_the_berthing_boxes():
+    xmls, charts = stock_drop.berth_files(["a.XML", "b.vpt", "c.xlsx", "d.pdf"])
+    assert (xmls, charts) == (["a.XML", "b.vpt"], ["c.xlsx"])
+    assert stock_drop.berth_mode_for("compare", ["a.xml", "b.xml"], ["c.xlsx"]) == "berth_round"
+    assert stock_drop.berth_mode_for("compare", ["a.xml"], []) == "berth_make"
+    assert stock_drop.berth_mode_for("compare", [], ["c.xlsx"]) == "berth_compare"
+    assert stock_drop.berth_mode_for("work_berth", ["a.xml"], []) == "work_berth"
+    assert stock_drop.left_out(1).endswith("was left out.") and stock_drop.left_out(2).endswith("were left out.")
+
+
+def test_two_dropped_cwns_go_older_first(tmp_path):
+    a, b = _file(tmp_path, "a.xlsx"), _file(tmp_path, "b.xlsx")
+    os.utime(a, (2_000_000, 2_000_000))
+    os.utime(b, (1_000_000, 1_000_000))
+    assert stock_drop.first_and_second([a, b], cumulative=False) == (b, a)
+
+
+# ------------------------------------------------------------------------------------------------- the rest
+def test_saved_settings_names_and_keys():
+    from rstools import saved_settings as ss
+    saved: dict = {}
+    assert ss.clean_name("  my   saved\tone ") == "my saved one" and len(ss.clean_name("x" * 99)) == 60
+    key = ss.store(saved, 0, "Round 1", {"mode": "compare"})
+    assert key == "0:Round 1" and ss.listed(saved, 0) == [("0:Round 1", "Round 1")] and ss.listed(saved, 1) == []
+    assert ss.clash(saved, 0, "ROUND 1") == key and ss.clash(saved, 0, "round 1", leaving_out=key) == ""
+    new = ss.rename(saved, key, "Round 2")
+    assert new == "0:Round 2" and ss.name_of(saved, new) == "Round 2"
+    assert ss.entry(saved, new, 4) == (0, {"mode": "compare"}, "Round 2")
+    saved["bad"] = {"tab": 9, "state": {}}
+    assert ss.entry(saved, "bad", 4) is None and ss.entry(saved, "missing", 4) is None
+
+
+def test_recent_choices_live_apart_from_the_tk_window_and_are_the_same_object():
+    from rstools import autocomplete, recent_choices
+    assert autocomplete.recent_choices is recent_choices.recent_choices and autocomplete.Choice is recent_choices.Choice
+    got = recent_choices.recent_choices([r"C:\a\x.xlsx", r"C:\b\x.xlsx", r"C:\b\y.xlsx"], False,
+                                        lambda p: not p.endswith("y.xlsx"))
+    assert [c.label for c in got] == ["x.xlsx  -  a", "x.xlsx  -  b", "y.xlsx" + recent_choices.MISSING]
+    assert recent_choices.matches("y", ["x.xlsx", "y.xlsx"]) == ["y.xlsx"]
+
+
+def test_the_taskbar_by_window_handle_is_silent_without_one(monkeypatch):
+    from rstools import taskbar
+    monkeypatch.setattr(taskbar, "_taskbar", lambda: None)
+    taskbar.show_hwnd(123, 0.5)
+    taskbar.failed_hwnd(123)
+    taskbar.clear_hwnd(123)
+    assert not taskbar.has_failed_hwnd(123)
+    assert taskbar.flash(None) is False
+
+
+def test_options_can_live_in_another_file(tmp_path):
+    path = str(tmp_path / "settings-qt.json")
+    Options(theme="dark", colour="92D050").save(path)
+    assert Options.load(path).theme == "dark" and Options.load(path).colour == "92D050"
+    assert Options.load(str(tmp_path / "none.json")).theme == "system"
+    assert not os.path.exists(Options.settings_path())
+
+
+def test_the_palettes_are_shared_and_the_tk_theme_still_offers_them():
+    pytest.importorskip("tkinter")
+    from rstools import palette, theme
+    assert theme.PALETTES is palette.PALETTES and theme.accent_for is palette.accent_for
+    p = dict(palette.PALETTES["light"], name="light")
+    fitted = palette.accent_for("#FFFF00", p)
+    assert palette.contrast_ratio(fitted["accent"], p["bg"]) >= 3.0
+
+
+def test_a_window_that_passes_its_own_messages_gets_the_stop_button(monkeypatch):
+    """The Qt window hands its messages to winshell (attach / handle_message) instead of being subclassed: the
+    taskbar preview's Stop button reaches it as 'stop', and other messages are left to the toolkit."""
+    import sys
+    from rstools import winshell
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    winshell.detach()
+    assert winshell.attach(12345)
+    try:
+        got = []
+        assert winshell.handle_message(0x0111, (0x1800 << 16) | winshell.STOP_ID, 0, got.append) == 0
+        assert got == ["stop"]
+        assert winshell.handle_message(0x0005, 0, 0, got.append) is None and got == ["stop"]
+    finally:
+        winshell.detach()
+    assert winshell.handle_message(0x0111, (0x1800 << 16) | winshell.STOP_ID, 0, got.append) is None
+
+
+def test_list_pages_and_file_limits_are_shared(tmp_path):
+    from rstools import limits_edit, list_pages
+    for name in list_pages.LIST_PAGES:
+        spec = list_pages.page(name)
+        assert spec.text and os.path.isfile(spec.default)
+        cols = list_pages.columns(spec.default, spec.default, spec.numbers, spec.widths)
+        assert cols and all(c.width >= 80 for c in cols)
+    assert limits_edit.parse_limit("XML_MAX_BYTES", "2") == 2 * 1024 * 1024
+    assert limits_edit.parse_limit("PDF_MAX_PAGES", "inf") is None

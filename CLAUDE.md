@@ -248,7 +248,10 @@ Planning Tools: UI framework options*.
   `--no-index --find-links`). Run commands from PowerShell with that venv's Python (`python` in Git Bash is the
   Microsoft Store stub). Run the window with `python -m tpt_qt`; `--selftest` opens it and draws a map scene.
 - **Qt tests** are `tests/test_qt_*.py` (each starts with `pytest.importorskip("PySide6")`, so the job with the
-  oldest allowed versions, which installs no Qt, skips them). They use Qt's normal Windows platform on
+  oldest allowed versions, which installs no Qt, skips them). `tests/conftest.py` marks them `qt`, and
+  `run_tests.py` runs them in pytest processes of their own, with pytest-qt left out of the Tk runs
+  (`-p no:pytest-qt`): a Tk window's `destroy` crashed a CI worker that had Qt loaded (2026-12-06), so no process
+  holds both toolkits. Qt tests must not be marked `focus` or `alone`. They use Qt's normal Windows platform on
   `run_tests.py`'s private desktop, Direct3D 11 on WARP and Qt Quick's basic render loop (`tests/conftest.py`):
   the off-screen platform draws Qt Quick with the software renderer, which leaves out the map's geometry, and a
   picture of a Qt Quick window (`grabWindow`) never came back on the private desktop with the render thread. Take

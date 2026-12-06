@@ -22,8 +22,8 @@ from .days import DAY_LABELS
 from .gui_shell import _open_path
 from .loader import FILE_TYPES, SUPPORTED_EXT
 from .meta import is_comparison_output
-from . import stock_drop, stock_jobs
-from .options import PRESET_COLOURS, Options, default_categories, default_name
+from . import stock_checks, stock_drop, stock_jobs, stock_state
+from .options import PRESET_COLOURS, Options, default_categories
 from .stock_specs import (APP_WIDE, BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, HAS_OLD, REPORT_FORMATS,
                           STOCK_GROUPS)
 from .stock_berth import BerthingMixin
@@ -400,94 +400,44 @@ class StockToolsMixin(BerthingMixin):
                     v.set(o.cat(k, what))
         self._mode_changed()
 
+    def _fields(self) -> stock_state.Fields:
+        """What the tab's boxes hold, for the shared rules (stock_state)."""
+        mode = self.mode.get()
+        return stock_state.Fields(
+            mode=mode, original=self.orig.get(), updated=self.upd.get(), util=self.util.get(),
+            variant_order=self.variant_order.get(), merge_variants=bool(self.merge_var.get()),
+            merge_diagrams=bool(self.merge_diag_var.get()), merge_berths=bool(self.merge_berth_var.get()),
+            merge_berth_diagrams=bool(self.merge_bdiag_var.get()),
+            berth_files={m: [v.get() for v in self.berth_vars[m]] for m in BERTH_MODES},
+            berth_issue=self.berth_issue.get(), berth_timetable=self.berth_timetable.get(),
+            berth_counts=bool(self.berth_counts.get()), berth_summary=bool(self.berth_summary.get()),
+            use_others=bool(self.use_others.get()), berth_operator=self.berth_operator.get(),
+            berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=bool(self.berth_notes.get()),
+            output_type=self.out_type.get(), colour=self.colour.value, highlight_tabs=self.tabs_var.get(),
+            make_report=self.report_var.get(), keep_links=self.links_var.get(), report_format=self.report_fmt.get(),
+            ignore_spacing=self.loose_var.get(), output_dir=self.out_dir.get(), output_name=self.out_name.get(),
+            days=self.chosen_days() if mode in DAY_MODES else [],
+            categories={k: {w: bool(v.get()) for w, v in vs.items()} for k, vs in self.cat_vars.items()},
+            book={k: var.get() for k, var in self.book_vars.items()}, book_group=self._book_group_key(),
+            book_hidden_ops=list(self.book_hidden_ops),
+            book_days=[dt for dt, v in self.book_day_vars.items() if v.get()], open_when_done=self.open_var.get())
+
     def _collect(self) -> Options:
-        o = Options()
-        o.mode = self.mode.get()
-        o.variant_order = self.variant_order.get()
-        o.merge_variants = bool(self.merge_var.get())
-        o.merge_diagrams = bool(self.merge_diag_var.get())
-        o.merge_berths = bool(self.merge_berth_var.get())
-        o.merge_berth_diagrams = bool(self.merge_bdiag_var.get())
-        o.berth_files = {m: self._berth_paths(m) for m in BERTH_MODES}
-        o.berth_issue = self.berth_issue.get().strip()
-        o.berth_timetable = self.berth_timetable.get().strip()
-        o.berth_counts = bool(self.berth_counts.get())
-        o.berth_summary = bool(self.berth_summary.get())
-        o.use_others = bool(self.use_others.get())
-        o.berth_operator = self.berth_operator.get()
-        o.berth_leave_out = {k: list(v) for k, v in self.berth_leave_out.items()}
-        o.berth_add = {k: list(v) for k, v in self.berth_add.items()}
-        o.berth_notes = bool(self.berth_notes.get())
-        util = o.mode in ("reorder", "station")
-        o.original = (self.util if util else self.orig).get().strip().strip('"')
-        o.updated = "" if util else self.upd.get().strip().strip('"')
-        o.output_type = self.out_type.get()
-        o.colour = self.colour.value
-        o.highlight_tabs = self.tabs_var.get()
-        o.make_report = self.report_var.get()
-        o.keep_links = self.links_var.get()
-        o.report_format = self.report_fmt.get() if self.report_fmt.get() in REPORT_FORMATS else "xlsx"
-        o.ignore_spacing = self.loose_var.get()
-        o.output_dir = self.out_dir.get().strip().strip('"')
-        o.output_name = self.out_name.get().strip()
-        o.days = self.chosen_days() if o.mode in DAY_MODES else []      # (days left from another task: none)
-        o.categories = {k: {w: bool(v.get()) for w, v in vs.items()} for k, vs in self.cat_vars.items()}
-        for k in APP_WIDE:                                      # app-wide settings carried over
-            setattr(o, k, getattr(self.opts, k))
-        for k, var in self.book_vars.items():
-            setattr(o, f"book_{k}", var.get().strip())
-        o.book_group = self._book_group_key()
-        o.book_hidden_ops = list(self.book_hidden_ops)
-        o.book_days = [dt for dt, v in self.book_day_vars.items() if v.get()]
-        o.open_when_done = self.open_var.get()
-        return o
+        return stock_state.collect(self._fields(), self.opts)
 
     def _update_name_hint(self):
-        if self.mode.get() == "station":
-            v = {k: x.get().strip() for k, x in self.book_vars.items()}
-            if ";" in v["list"] or (v["list"] and v["station"]):
-                self.name_hint.configure(text="[operator] [timetable] Station Working Book - [each station]")
-                return
-            from rstools.book_operators import BOOK_OPERATORS
-            v["operator"] = BOOK_OPERATORS[self._book_group_key()][0]
-            name = (f"{v['operator'] + ' ' if v['operator'] else ''}{v['timetable'] + ' ' if v['timetable'] else ''}"
-                    f"Station Working Book - {v['station'] or v['list'] or '[station]'}")
-            self.name_hint.configure(text=name)
-            return
+        """The name the output gets if the name box is left blank (called while the tab is built too, so only the
+        boxes the name is made from are read)."""
         mode = self.mode.get()
-        if mode in BERTH_MODES:                 # the engines' own default names (IMP-22), so the hint cannot drift
-            from rstools.berthing.engine import default_name as berth_name
-            from rstools.fsutil import split_paths
-            files = self._berth_paths(mode)
-            issue, op = self.berth_issue.get().strip(), self.berth_operator.get()
-            if mode == "berth_make":
-                name = berth_name("make", split_paths(files[0]), op, issue, "[timetable]")
-            elif mode == "berth_blank":
-                when = "[timetable]" if files[0] else self.berth_timetable.get().strip()
-                name = berth_name("blank", [], op, issue, when)
-            elif mode == "berth_round":
-                name = berth_name("round", files[:1], issue=issue)
-            elif mode == "work_berth":
-                from .workings_berthing import default_stem
-                name = default_stem(files[0])
-            elif mode == "add_others":
-                from .other_trains import default_stem as others_stem
-                name = others_stem(files[0])
-            else:
-                name = berth_name("compare", files[:2])
-            self.name_hint.configure(text=name)
-            return
-        if self.mode.get() == "reorder":
-            from .reorder import default_stem as reorder_stem
-            name = reorder_stem(self.util.get().strip().strip('"'), self.variant_order.get() == "time",
-                                bool(self.merge_var.get()))
-            self.name_hint.configure(text=name)
-            return
-        if self.mode.get() == "batch":
-            self.name_hint.configure(text="[today's date] [original] vs [updated], for each pair")
-            return
-        name = default_name(self.orig.get().strip().strip('"'), self.upd.get().strip().strip('"'))
-        self.name_hint.configure(text=name)
+        f = stock_state.Fields(mode=mode, original=self.orig.get(), updated=self.upd.get(), util=self.util.get(),
+                               variant_order=self.variant_order.get(), merge_variants=bool(self.merge_var.get()),
+                               berth_files={mode: [v.get() for v in self.berth_vars[mode]]} if mode in BERTH_MODES
+                               else {},
+                               berth_issue=self.berth_issue.get(), berth_timetable=self.berth_timetable.get(),
+                               berth_operator=self.berth_operator.get(),
+                               book={k: var.get() for k, var in self.book_vars.items()},
+                               book_group=self._book_group_key())
+        self.name_hint.configure(text=stock_state.default_output_name(f))
 
     def _reset_cats(self):
         d = default_categories()
@@ -525,8 +475,7 @@ class StockToolsMixin(BerthingMixin):
     def _pick_section(self, section: str):
         """Typing in (or dropping on) a section's box picks that section, keeping its last mode."""
         mode = self.mode.get()
-        current = "util" if mode in ("reorder", "station") else "berth" if mode in BERTH_MODES else "compare"
-        if section != current:
+        if section != stock_state.section_of(mode):
             self.mode.set({"util": self._last_util, "berth": self._last_berth,
                            "compare": self._last_compare}.get(section, self._last_compare))
             self._mode_changed()
@@ -535,11 +484,10 @@ class StockToolsMixin(BerthingMixin):
         widgets.close_popups()                  # lists and tips of the last task's boxes
         mode = self.mode.get()
         batch = mode == "batch"
-        if (mode != self._last_mode) and (batch or self._last_mode == "batch"):
-            self.orig.set("")                       # files and folders do not mix
-            self.upd.set("")
-        if mode != self._last_mode and {mode, self._last_mode} == {"reorder", "station"}:
-            self.util.set("")                       # a CWN and an XML do not mix
+        look = stock_state.layout(mode)
+        boxes = {"original": self.orig, "updated": self.upd, "util": self.util}
+        for name in stock_state.clears(self._last_mode, mode):    # files and folders, or a CWN and an XML, do not mix
+            boxes[name].set("")
         if mode != self._last_mode:                 # a reading started for the last task no longer applies
             self.prev_info_token += 1
             self._book_token = getattr(self, "_book_token", 0) + 1
@@ -556,37 +504,33 @@ class StockToolsMixin(BerthingMixin):
         else:
             self._last_compare = mode
         self._show_berth_rows(mode)
-        self.orig_lbl.configure(text="Earlier comparison CWN:" if mode == "cumulative" else
-                                "Original CWN folder:" if batch else "Original CWN:")
-        self.util_lbl.configure(text="Attune XML:" if station else "CWN:")
-        for frame, on in ((self.cmp_frame, not single), (self.util_frame, reorder or station),
-                          (self.berth_frame, berth)):
-            (frame.grid if on else frame.grid_remove)()              # only the chosen task's box is shown
+        self.orig_lbl.configure(text=look.orig_label)
+        self.util_lbl.configure(text=look.util_label)
+        for frame, card in ((self.cmp_frame, "compare"), (self.util_frame, "util"), (self.berth_frame, "berth")):
+            (frame.grid if card in look.cards else frame.grid_remove)()   # only the chosen task's box is shown
         for w in self._compare_only:
-            (w.grid_remove if single else w.grid)()
-        if mode in ("berth_round", "berth_compare"):         # a round of changes is highlighted in a colour
+            (w.grid if "compare_options" in look.cards else w.grid_remove)()
+        if look.colour:                                      # a round of changes is highlighted in a colour
             self.colour_lbl.grid()
             self.colour.grid()
-        (self.order_frame.grid if reorder else self.order_frame.grid_remove)()
-        (self.book_frame.grid if station else self.book_frame.grid_remove)()
+        (self.order_frame.grid if "order" in look.cards else self.order_frame.grid_remove)()
+        (self.book_frame.grid if "book" in look.cards else self.book_frame.grid_remove)()
         self._book_columns()
-        (self.cats_frame.grid_remove if single else self.cats_frame.grid)()
+        (self.cats_frame.grid if "categories" in look.cards else self.cats_frame.grid_remove)()
         self.run_frame.grid_configure(pady=(0 if single else 8, 0))   # level with the input card when alone
-        self.run_btn.configure(text=BERTH_MODES[mode][2] if berth else "Put variants in order" if reorder
-                               else "Create station working book" if station else
-                               {"batch": "Compare folders", "cumulative": "Add round"}.get(mode, "Compare"))
+        self.run_btn.configure(text=look.run_text)
         self.open_cwn.configure(text="Open output")
-        (self.open_rep.grid if not single or mode in ("berth_round", "berth_compare") else self.open_rep.grid_remove)()
-        self.run_frame.configure(text="3. Run" if single else "4. Run")
-        self.out_frame.configure(text="2. Stations and output" if station else "2. Output")
+        (self.open_rep.grid if look.report_button else self.open_rep.grid_remove)()
+        self.run_frame.configure(text=look.run_card)
+        self.out_frame.configure(text=look.out_card)
         if not self.running:
             self.status.configure(text=READY)
         if station:
             self._read_book_xml()
-        self.upd_lbl.configure(text="Updated CWN folder:" if batch else "Updated CWN:")
+        self.upd_lbl.configure(text=look.upd_label)
         for box in (self.orig_entry, self.upd_entry):        # UI-2: the batch takes folders
             if getattr(box, "drop_hint", None) is not None:
-                box.drop_hint.configure(text="Drop a folder here" if batch else "Drop a file here")
+                box.drop_hint.configure(text=look.drop_hint)
         if mode == "cumulative":
             self.swap_btn.grid_remove()
             self._read_prev_info()
@@ -685,9 +629,7 @@ class StockToolsMixin(BerthingMixin):
             self.orig.set(first)
             self.upd.set(second)
             if len(files) > 2:
-                self._set_status(f"{plural(len(files) - 2, 'more file', 'more files')} dropped than there are boxes "
-                                 "- left out.",
-                                 "Warn.TLabel")
+                self._set_status(stock_drop.more_than_boxes(len(files) - 2), "Warn.TLabel")
         else:
             cumulative = self.mode.get() == "cumulative"
             ok = (lambda p: os.path.splitext(p)[1].lower() in SUPPORTED_EXT)
@@ -706,12 +648,7 @@ class StockToolsMixin(BerthingMixin):
     def _order_dropped(self, files):
         """Two files dropped together: the previous comparison (cumulative mode) or the
         older file (compare mode) becomes the first file."""
-        if self.mode.get() == "cumulative":
-            gen = [f for f in files if is_comparison_output(f, quiet=True)]
-            if len(gen) == 1:
-                return gen[0], next(f for f in files if f != gen[0])
-        from rstools.dropping import _mtime
-        return tuple(sorted(files, key=_mtime))          # a file gone since the drop sorts first, not a crash
+        return stock_drop.first_and_second(files, self.mode.get() == "cumulative")
 
     def _browse(self, var, first):
         init = os.path.dirname(var.get()) if var.get() else (os.path.dirname(self.opts.updated) or None)
@@ -779,16 +716,14 @@ class StockToolsMixin(BerthingMixin):
         self.progress.begin()
 
     def _run_reorder(self, o: Options):
-        if not o.original:
-            messagebox.showwarning(APP_NAME, "Choose the CWN first.", parent=self)
-            return
-        if not os.path.isfile(o.original):
-            messagebox.showwarning(APP_NAME, f"This file could not be found:\n{o.original}", parent=self)
+        problem = stock_checks.reorder(o)
+        if problem:
+            messagebox.showwarning(APP_NAME, problem, parent=self)
             return
         if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         self.add_recent("util", o.original)
-        saved = dataclasses.replace(o, output_name="", days=[])
+        saved = stock_state.saved_for_next_time(o)
         saved.save()
         self.opts = saved
         self._start()
@@ -811,25 +746,12 @@ class StockToolsMixin(BerthingMixin):
     def _pairs_found(self, token, found):
         if token != getattr(self, "_pairs_token", 0) or self.mode.get() != "batch":
             return
-        if found is None:
-            self.prev_info.configure(text="Choose the two folders. Each updated CWN is paired with the original "
-                                          "of the same (or most similar) name.")
-            return
-        pairs, left, right = found
-        text = f"{plural(len(pairs), 'pair')} found"
-        if pairs:
-            text += ": " + "; ".join(f"{os.path.basename(o)} > {os.path.basename(u)}" for o, u in pairs[:4])
-            text += " ..." if len(pairs) > 4 else ""
-        if left or right:
-            text += f". Not paired: {plural(len(left), 'original')}, {len(right)} updated."
-        self.prev_info.configure(text=text)
+        self.prev_info.configure(text=stock_state.pairs_text(found))
 
     def _run_batch(self, o: Options):
-        from .batch import BatchError, check_folders
-        try:
-            check_folders(o.original, o.updated)
-        except BatchError as exc:
-            messagebox.showwarning(APP_NAME, str(exc), parent=self)
+        problem = stock_checks.batch(o)
+        if problem:
+            messagebox.showwarning(APP_NAME, problem, parent=self)
             return
         if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
@@ -847,18 +769,12 @@ class StockToolsMixin(BerthingMixin):
             return
         pairs, left, right = found
         if not pairs:
-            messagebox.showwarning(APP_NAME, "No CWNs could be paired between the two folders. Pairs need the "
-                                              "same or a very similar file name.", parent=self)
+            messagebox.showwarning(APP_NAME, stock_state.NO_PAIRS, parent=self)
             return
-        lines = [f"{os.path.basename(a)}  >  {os.path.basename(b)}" for a, b in pairs[:20]]
-        more = f"\n... and {len(pairs) - 20} more" if len(pairs) > 20 else ""
-        skipped = (f"\n\nNot paired (left out): {', '.join(os.path.basename(x) for x in (left + right)[:8])}"
-                   + (" ..." if len(left) + len(right) > 8 else "")) if left or right else ""
-        if not messagebox.askyesno(APP_NAME, f"Compare these {plural(len(pairs), 'pair')}?\n\n"
-                                   + "\n".join(lines) + more
-                                   + skipped + f"\n\n{workers_for(pairs)} will be compared at a time.", parent=self):
+        if not messagebox.askyesno(APP_NAME, stock_state.batch_question(pairs, left, right, workers_for(pairs)),
+                                   parent=self):
             return
-        saved = dataclasses.replace(o, output_name="", days=[])
+        saved = stock_state.saved_for_next_time(o)
         saved.save()
         self.opts = saved
         self._start()
@@ -927,24 +843,8 @@ class StockToolsMixin(BerthingMixin):
     def _days_read(self, token, found):
         if token != self._days_token:
             return
-        days, assumed, unread = set(), False, []
-        for path, hit in found.items():
-            if hit is None:
-                unread.append(os.path.basename(path))
-                continue
-            self.cwn_days[path] = hit
-            days |= set(hit[1])
-            assumed = assumed or hit[2]
-        if not days:
-            self._show_days(set(), "The CWNs' days could not be read - every day will be checked."
-                            if unread else "Choose the CWNs to pick which days to check.")
-            return
-        from .days import label
-        note = f"The CWNs cover {label(days)}"
-        note += (" (from the day codes)." if assumed else ".")
-        note += " Untick days to check and output only the trains running on the ticked days."
-        if unread:
-            note += f" Not read: {', '.join(unread)}."
+        days, note, readings = stock_state.days_found(found)
+        self.cwn_days.update(readings)
         self._show_days(days, note)
 
     def _show_days(self, days: set, note: str):
@@ -970,10 +870,7 @@ class StockToolsMixin(BerthingMixin):
 
     def chosen_days(self) -> list:
         """Ticked days, or [] when every available day is ticked (no filter)."""
-        if not self.available_days:
-            return []
-        ticked = {i for i, v in enumerate(self.day_vars) if v.get()} & self.available_days
-        return [] if ticked == self.available_days else sorted(ticked)
+        return stock_state.chosen_days(self.available_days, {i for i, v in enumerate(self.day_vars) if v.get()})
 
     def _read_prev_info(self):
         path = self.orig.get().strip().strip('"')
@@ -996,13 +893,7 @@ class StockToolsMixin(BerthingMixin):
 
     def _task_name(self) -> str:
         """The chosen task as a short name for messages, e.g. 'Berthing chart'."""
-        return {"compare": "CWN comparison", "batch": "Batch comparison", "cumulative": "New round",
-                "reorder": "Putting variants in order", "station": "Station working book",
-                "berth_make": "Berthing chart", "berth_blank": "Blank berthing chart",
-                "berth_round": "Berthing chart round",
-                "berth_compare": "Berthing chart comparison",
-                "work_berth": "Berthing arrangements",
-                "add_others": "Adding other operators' trains"}.get(self.mode.get(), "Stock Tools")
+        return stock_state.task_name(self.mode.get())
 
     def _append_log(self, msg, tag=None):
         if tag is None:
@@ -1026,26 +917,19 @@ class StockToolsMixin(BerthingMixin):
             return self._run_station_book(o)
         if o.mode in BERTH_MODES:
             return self._run_berthing(o)
-        if not o.original or not o.updated:
-            messagebox.showwarning(APP_NAME, ("Choose the earlier comparison CWN and the updated CWN."
-                                             if o.mode == "cumulative" else "Choose the original and the updated "
-                                             "CWN."), parent=self)
+        problem = stock_checks.compare(o)
+        if problem:
+            messagebox.showwarning(APP_NAME, problem, parent=self)
             return
-        for p in (o.original, o.updated):
-            if not os.path.exists(p):
-                messagebox.showwarning(APP_NAME, f"This file could not be found:\n{p}", parent=self)
-                return
         if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
-        if self.available_days and not any(v.get() for i, v in enumerate(self.day_vars) if i in self.available_days):
-            messagebox.showwarning(APP_NAME, "Tick at least one day to check.", parent=self)
-            return
-        if not any(o.cat(k, "cwn") or o.cat(k, "report") for k, *_ in CATEGORIES):
-            messagebox.showwarning(APP_NAME, "Every change type is switched off. Tick some under 3. Changes to "
-                                             "include.", parent=self)
+        ticked = [i for i, v in enumerate(self.day_vars) if v.get()]
+        problem = stock_checks.compare_options(o, sorted(self.available_days), ticked)
+        if problem:
+            messagebox.showwarning(APP_NAME, problem, parent=self)
             return
         self.add_recent("cwn", o.original, o.updated)
-        saved = dataclasses.replace(o, output_name="", days=[])      # days are chosen afresh each time
+        saved = stock_state.saved_for_next_time(o)          # the name and days are chosen afresh each time
         saved.save()
         self.opts = saved
         self._start()

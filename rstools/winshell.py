@@ -258,3 +258,37 @@ def remove_tray():
     except (OSError, AttributeError, ValueError):
         pass
     _state["tray"] = False
+
+
+# ------------------------------------------------------------------ a window that passes its own messages (Qt)
+def attach(hwnd: int) -> bool:
+    """Join the app's top-level window without subclassing it: for a window whose toolkit hands this module its
+    messages itself (the Qt window's nativeEvent calls handle_message). The Stop button and notifications then work
+    as with install(). True when done."""
+    if not sys.platform.startswith("win") or _state.get("hwnd"):
+        return bool(_state.get("hwnd"))
+    try:
+        u, _s, _g = _win()
+        _state["restarted"] = u.RegisterWindowMessageW("TaskbarCreated")
+        _state.update(hwnd=hwnd, created=u.RegisterWindowMessageW("TaskbarButtonCreated"))
+        return True
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def handle_message(msg: int, wp: int, lp: int, events: Callable[[str], None]) -> Optional[int]:
+    """One message to the attached window (attach): the result when it is this module's, None to let the toolkit
+    handle it. `events` gets 'stop' (the taskbar preview's Stop button)."""
+    hwnd = _state.get("hwnd")
+    if not hwnd:
+        return None
+    result = _handle(hwnd, msg, wp, lp, _state.get("created"), events)
+    if msg == 0x0082:                                            # WM_NCDESTROY: the window is gone
+        detach()
+    return result
+
+
+def detach() -> None:
+    """The attached window closed: a new one (the tests make many) can be attached."""
+    for key in ("hwnd", "old", "proc", "thumb_added", "thumb_wanted", "tray", "created"):
+        _state.pop(key, None)

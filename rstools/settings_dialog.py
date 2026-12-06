@@ -309,45 +309,15 @@ def _csv_page(master, app, page: str) -> tk.Widget:
     frame.columnconfigure(0, weight=1)
     frame.rowconfigure(1, weight=1)
     open_path = (lambda p: app.open_outputs([p], force=True))
-    if page == "Fleet data":
-        from rstools.statspack import fleet
-        text = ("Each unit type: its operator, seats, units and length. Used by the stats pack, unit reports, "
-                "capacity reports, berthing charts and station working books. GTR Brand (Southern, Gatwick "
-                "Express, Thameslink or Great Northern) colours its trains on the track map and route pane.")
-        numbers = [c for c in fleet.COLUMNS if c not in fleet.TEXT_COLUMNS]
-        ed = csv_editor(frame, fleet.ensure_user_copy, fleet.DEFAULT_CSV, numbers, open_path=open_path)
-    elif page == "Depots":
-        from rstools.statspack import units
-        text = ("The depots (TIPLOC, the depot each belongs to and its operator), for unit reports and charts. "
-                "The TIPLOC column holds the location as the XML gives it: a TIPLOC, or a name such as Hornsey "
-                "E.M.U.D. where the XML has no TIPLOC. Sidings, yards and stations where units stable are under "
-                "Stabling locations.")
-        ed = csv_editor(frame, units.ensure_user_depots, units.DEFAULT_DEPOTS, open_path=open_path)
-    elif page == "Stabling locations":
-        from rstools.statspack import stabling
-        text = ("Where units stable overnight that is not a depot: sidings, yards and stations. These never count "
-                "as a depot, even when the name says 'Shed'. The TIPLOC column holds the location as the XML "
-                "gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or TRENT "
-                "print that is in neither list is added here automatically (with the file and date it was found "
-                "in); change or remove rows as you like.")
-        ed = csv_editor(frame, stabling.ensure_user_stabling, stabling.DEFAULT_STABLING, open_path=open_path,
-                        widths={"Found": 200, "Location": 200})
-    elif page == "Track map names":
-        from rstools.trackmap import mapnames
-        text = ("What the track maps call a siding or road where the XML names it differently, such as "
-                "Streatham Hill Shed - UP SIDINGS. A row here replaces the app's own for the same location; the "
-                "user guide (F1) explains road numbers and how to put a road on a track.")
-        ed = csv_editor(frame, mapnames.ensure_user_names, mapnames.DEFAULT_NAMES, open_path=open_path,
-                        widths={"XML location": 240, "Map label": 240, "Notes": 300})
-    else:
-        from rstools.statspack import seats
-        text = ("The corridors and service groups of capacity reports: the stations on the route, the stations a "
-                "train must also call at or pass, and the fleets or headcodes it is limited to.")
+    from rstools import list_pages
+    spec = list_pages.page(page)
+    text = spec.text
+    on_saved = None
+    if page == "Corridors":
         tab = getattr(app, "stats_tab", None)
-        ed = csv_editor(frame, seats.ensure_user_groups, seats.DEFAULT_GROUPS, ["Minimum route stations"],
-                        widths={"Route stations": 300, "Name": 260}, open_path=open_path,
-                        on_saved=(lambda: tab._load_groups()) if tab is not None and hasattr(tab, "_load_groups")
-                        else None)
+        on_saved = (lambda: tab._load_groups()) if tab is not None and hasattr(tab, "_load_groups") else None
+    ed = csv_editor(frame, spec.user_copy, spec.default, spec.numbers, widths=spec.widths or None,
+                    open_path=open_path, on_saved=on_saved)
     ttk.Label(frame, text=text, style="Small.TLabel", wraplength=px(frame, 640), justify="left").grid(
         row=0, column=0, sticky="w", pady=(0, 6))
     ed.grid(row=1, column=0, sticky="nsew")
@@ -593,56 +563,5 @@ class LimitsPage(ttk.Frame):
         self.status.configure(text="Back to the built-in limits - press Save to keep them.")
 
 
-def _is_mb(name: str) -> bool:
-    return name.endswith("_BYTES") or name in ("ZIP_PART_LIMIT", "ZIP_TOTAL_LIMIT", "ZIP_RATIO_FROM")
-
-
-def _show(value: int, mb: bool) -> str:
-    if not mb:
-        return str(value)
-    v = value / (1024 * 1024)
-    return str(int(v)) if v == int(v) else f"{v:.1f}"
-
-
-COMMON_LIMITS = ("XML_MAX_BYTES", "VPT_MAX_BYTES", "PDF_MAX_BYTES", "PDF_MAX_PAGES", "XLS_MAX_BYTES",
-                 "CSV_MAX_BYTES", "CIF_MAX_BYTES", "OFFICE_MAX_BYTES")
-
-
-def _limit_label(name: str) -> str:
-    from rstools import limits
-    return limits.label(name)
-
-
-def parse_limit(name: str, text: str) -> Optional[int]:
-    """A limit as typed (MB for sizes) -> the whole number kept in limits.json; None if it is not a number of at
-    least 1 (byte or page): 'inf', 'nan', '1e400', 0, a negative or a tiny value are refused, not saved as the
-    default without a word."""
-    import math
-    try:
-        v = float(str(text).strip().replace(",", ""))
-    except ValueError:
-        return None
-    if not math.isfinite(v) or v <= 0:
-        return None
-    n = int(round(v * 1024 * 1024)) if _is_mb(name) else int(round(v))
-    return n if n >= 1 else None
-
-
-def save_limits(values: Dict[str, int]) -> bool:
-    """limits.json with the limits that differ from the defaults (removed when none do)."""
-    from rstools import limits
-    from rstools.branding import settings_dir
-    from rstools.fsutil import write_json
-    path = os.path.join(settings_dir(), limits.FILE_NAME)
-    changed = {k: int(v) for k, v in values.items() if k in limits.DEFAULTS and int(v) > 0
-               and int(v) != limits.DEFAULTS[k]}
-    if not changed:
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            return False
-        return True
-    return write_json(path, changed)
-
+from rstools.limits_edit import (COMMON_LIMITS, _is_mb, _limit_label, _show, parse_limit,  # noqa: E402,F401
+                                 save_limits)

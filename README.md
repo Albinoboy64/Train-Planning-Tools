@@ -203,6 +203,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.151** - Groundwork for the Qt 6 window
+* **No change in use**: the app looks and works as before, and every output is the same. Rules that lived inside the window's own code are now in shared code, so the Qt 6 window being built beside it makes exactly the same decisions: Stock Tools' checks before a run and their messages, which boxes each task shows, the output name hint, the days the CWNs cover, batch pairs, where dropped files go, saved settings names, recent-file suggestions, the taskbar button and the colour palettes.
+* **Builds**: each branch build now also makes a separate *Train Planning Tools Qt 6 (preview)* download for trying the new window. It is not part of this release, and the app you download is still the one you know. The build also checks that nothing from the Qt window ends up in the released app.
+* **Checked**: the full test suite passes, with new tests for each shared rule. The window's own tests are unchanged.
+
 **3.42.150** - Final checks of the folder app's changes
 * **Dragging files**: dragging files over the window now really leaves the keyboard focus where it was. The fix in 3.42.149 covered only part of the drag-and-drop code, and on Windows the focus still moved to each box or button the files passed over.
 * **Updates**: *Install* no longer reports another copy of the app while a long run's helper processes are working. If the new version is in place but cannot be started, the message now says so instead of saying the update was not installed. If an old copy left from an earlier update cannot be removed, the update script now waits for it instead of moving the app inside it.
@@ -252,11 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.142** - Menus: darker dividers, and no light strip
 * **Dividers**: the line between groups of menu items is now one thin line in the menu edge's colour, set in from the sides as in Windows 11's own menus. It was two lines, one of them bright grey in dark mode.
 * **Light strip**: in most menus opened on Windows 11 with 3.42.141, a 2-pixel strip at the top of the menu was still Windows' light grey, even in dark mode. Windows drew that part of the frame again after the app had painted it; the app now paints it after Windows each time.
-
-**3.42.141** - Windows 11 look for menus and pop-ups
-* **Menus**: on Windows 11 the menu bar's lists and the right-click menus have small rounded corners, an edge in the theme's colour and Windows' soft shadow, like Windows' own menus. In dark mode they had a bright white square frame. High contrast keeps Windows' own frame.
-* **Pop-ups**: tooltips, a box's list of suggestions and its path tips, drop-down lists and the corner notice shown when a run finishes have the same rounded corners, edge and shadow. Older Windows keeps the square pop-ups with their own edge.
-* **Speed**: the menu look costs under 1 ms at start-up and nothing while a menu is open.
 
 ## Command line (optional)
 

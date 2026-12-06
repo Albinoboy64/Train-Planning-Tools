@@ -253,11 +253,8 @@ def csv_editor(master, path_fn: Callable[[], str], default_path: str, numbers: S
                on_saved: Optional[Callable[[], None]] = None) -> TableEditor:
     """A TableEditor over one of the app's settings CSVs (the user's copy, made by `path_fn`), its columns those
     of the built-in file."""
-    names = header(path_fn()) or header(default_path)
-    for n in header(default_path):
-        if n not in names:
-            names.append(n)
-    columns = [Column(n, (widths or {}).get(n, max(80, min(260, 9 * len(n)))), n in numbers) for n in names]
+    from rstools.list_pages import columns as list_columns
+    columns = list_columns(path_fn(), default_path, numbers, widths)
     editor = TableEditor(master, columns, load=lambda: read_csv(path_fn()),
                          save=lambda rows: (os.path.abspath(path_fn()) != os.path.abspath(default_path)
                                             and write_csv(path_fn(), columns, rows)),     # never the built-in file

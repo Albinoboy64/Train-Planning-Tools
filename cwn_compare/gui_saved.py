@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox
 
-from rstools import errorlog, theme, widgets
+from rstools import errorlog, saved_settings, theme, widgets
 from rstools.branding import APP_NAME
 
 from .gui_shell import TAB_NAMES
@@ -18,11 +18,7 @@ class SavedMixin(DialogsMixin):
     # "<tab>:<name>", so each tab has its own names; (older entries keyed by name alone are not kept).
     def _saved(self, tab: int) -> list:
         """(key, name) of the settings saved for a tab, by name."""
-        out = []
-        for key, entry in self.opts.saved.items():
-            if isinstance(entry, dict) and entry.get("tab", 0) == tab and isinstance(entry.get("state"), dict):
-                out.append((key, entry.get("name") or key))
-        return sorted(out, key=lambda kn: kn[1].casefold())
+        return saved_settings.listed(self.opts.saved, tab)
 
     def _fill_saved_menu(self):
         m = self.saved_menu
@@ -63,7 +59,7 @@ class SavedMixin(DialogsMixin):
 
     def _ask_name(self, title: str, prompt: str, initial: str = "") -> str:
         name = widgets.ask_text(self, title, prompt, initial)          # themed (UI-10)
-        return " ".join((name or "").split())[:60]
+        return saved_settings.clean_name(name)
 
     def _save_settings_as(self, replace: str = ""):
         idx = self.notebook.index("current")
@@ -81,13 +77,13 @@ class SavedMixin(DialogsMixin):
                                   "(its files and options, to load or run again later):")
             if not name:
                 return
-            clash = next((k for k, n in self._saved(idx) if n.casefold() == name.casefold()), None)
+            clash = saved_settings.clash(self.opts.saved, idx, name)
             if clash:
                 if not messagebox.askyesno(APP_NAME, f"Replace the saved {TAB_NAMES[idx]} settings '{name}'?",
                                            parent=self):
                     return
                 self.opts.saved.pop(clash, None)
-        self.opts.saved[f"{idx}:{name}"] = {"tab": idx, "name": name, "state": tab.get_state()}
+        saved_settings.store(self.opts.saved, idx, name, tab.get_state())
         self.save_app_settings()
 
     def _rename_saved(self, key: str):
@@ -98,22 +94,19 @@ class SavedMixin(DialogsMixin):
         new = self._ask_name("Rename saved settings", "New name:", entry.get("name") or key)
         if not new or new == (entry.get("name") or key):
             return
-        if any(n.casefold() == new.casefold() for k, n in self._saved(idx) if k != key):
+        if saved_settings.clash(self.opts.saved, idx, new, leaving_out=key):
             messagebox.showwarning(APP_NAME, f"There are already {TAB_NAMES[idx]} settings called '{new}'.",
                                    parent=self)
             return
-        self.opts.saved.pop(key)
-        self.opts.saved[f"{idx}:{new}"] = dict(entry, name=new)
+        saved_settings.rename(self.opts.saved, key, new)
         self.save_app_settings()
 
     def _load_saved(self, key: str, run: bool):
         widgets.close_popups()
-        entry = self.opts.saved.get(key)
-        if not isinstance(entry, dict) or not isinstance(entry.get("state"), dict):
+        found = saved_settings.entry(self.opts.saved, key, len(TAB_NAMES))
+        if found is None:
             return
-        idx, state, name = entry.get("tab", 0), entry["state"], entry.get("name") or key
-        if not isinstance(idx, int) or not 0 <= idx < len(TAB_NAMES):
-            return
+        idx, state, name = found
         tab = self._tabs()[idx]
         if getattr(tab, "running", False):
             messagebox.showwarning(APP_NAME, f"{TAB_NAMES[idx]} is still running. Wait for it to finish (or "
@@ -139,7 +132,7 @@ class SavedMixin(DialogsMixin):
                 self.after(300, tab.run)
 
     def _delete_saved(self, key: str):
-        name = (self.opts.saved.get(key) or {}).get("name") or key
+        name = saved_settings.name_of(self.opts.saved, key)
         if messagebox.askyesno(APP_NAME, f"Delete the saved settings '{name}'? (The files are not touched.)",
                                parent=self):
             self.opts.saved.pop(key, None)

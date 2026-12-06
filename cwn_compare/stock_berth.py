@@ -2,7 +2,6 @@
 `gui.App`)."""
 from __future__ import annotations
 
-import dataclasses
 import os
 import tkinter as tk
 from functools import partial
@@ -11,7 +10,6 @@ from typing import Callable, Dict, List
 
 from rstools import theme
 from rstools.branding import APP_NAME
-from rstools.naming import plural
 from rstools.widgets import Placeholder, Tooltip, folder_ready
 
 from . import stock_jobs
@@ -218,51 +216,40 @@ class BerthingMixin(StationBookMixin):
         """XMLs and charts dropped on the berthing box go to the boxes that take them (a box dropped on is
         replaced; otherwise an empty box of that type, else the last one)."""
         from rstools.dropping import Slot, route_drop
-        xmls = [p for p in paths if p.lower().endswith((".xml", ".vpt", ".cif", ".mca", ".txt"))]
-        charts = [p for p in paths if p.lower().endswith((".xlsx", ".xlsm"))]
+
+        from . import stock_drop
+        xmls, charts = stock_drop.berth_files(paths)
         if not xmls and not charts:
-            messagebox.showwarning(APP_NAME, "Drop Attune XMLs (.xml), other operators' VPT or CIF files, berthing "
-                                             "charts or platform workings (.xlsx).", parent=self)
+            messagebox.showwarning(APP_NAME, stock_drop.BERTH_NOTHING, parent=self)
             return
-        mode = self.mode.get()
-        if mode not in BERTH_MODES:
-            mode = ("berth_round" if charts and len(xmls) >= 2 else "berth_make" if xmls else "berth_compare")
-            self._set_mode(mode)
-        exts = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "other": (".xml", ".vpt", ".cif", ".mca", ".txt")}
+        mode = stock_drop.berth_mode_for(self.mode.get(), xmls, charts)
+        self._set_mode(mode)
 
         def takes(e: tuple) -> Callable[[str], bool]:
             return lambda p: p.lower().endswith(e)
-        slots = [Slot(var, takes(exts[kind])) for var, (_l, kind) in zip(self.berth_vars[mode], BERTH_MODES[mode][1])]
+        slots = [Slot(var, takes(stock_drop.BOX_TYPES[kind]))
+                 for var, (_l, kind) in zip(self.berth_vars[mode], BERTH_MODES[mode][1])]
         _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.var is target), None))
         if left:
-            self._set_status(f"{plural(len(left), 'file')} did not fit a box here and "
-                             + ("was" if len(left) == 1 else "were") + " left out.", "Warn.TLabel")
+            self._set_status(stock_drop.left_out(len(left)), "Warn.TLabel")
 
     def _run_berthing(self, o: Options):
+        from . import stock_checks, stock_state
         mode = o.mode
-        files = self._berth_paths(mode)
-        if mode in LAYOUT_ROW and o.berth_operator != "SNGX":
-            files[LAYOUT_ROW[mode]] = ""        # a TLGN chart is laid out from the XML: the layout box is not used
-        labels = [lab.rstrip(":") for lab, _k in BERTH_MODES[mode][1]]
-        for path, label in zip(files, labels):
-            if not path and not label.endswith("(optional)"):
-                messagebox.showwarning(APP_NAME, f"Choose the {label[0].lower() + label[1:]}.", parent=self)
-                return
-            for one in (p.strip() for p in path.split(";") if p.strip()):
-                if not os.path.isfile(one):
-                    messagebox.showwarning(APP_NAME, f"This file could not be found:\n{one}", parent=self)
-                    return
+        files = stock_checks.berthing_files(o, self._berth_paths(mode))   # (a TLGN chart's layout box is not used)
+        problem = stock_checks.berthing(o, files)
+        if problem:
+            messagebox.showwarning(APP_NAME, problem, parent=self)
+            return
         if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
         for path, (_l, kind) in zip(files, BERTH_MODES[mode][1]):
             for one in (p.strip() for p in path.split(";") if p.strip()):
                 self.add_recent(f"berth_{kind}", one)
-        saved = dataclasses.replace(o, output_name="", days=[])
+        saved = stock_state.saved_for_next_time(o)
         saved.save()
         self.opts = saved
         self._start()
-        self.status.configure(text="Working on the platform workings..." if mode == "work_berth"
-                              else "Adding other operators' trains..." if mode == "add_others"
-                              else "Working on the berthing chart...")
+        self.status.configure(text=stock_state.berth_status(mode))
         self.pump.start(partial(stock_jobs.berthing, mode, files, o, self.q))
         self.pump.kick()

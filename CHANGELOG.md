@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.141** - Windows 11 look for menus and pop-ups
+* **Menus**: on Windows 11 the menu bar's lists and the right-click menus have small rounded corners, an edge in the theme's colour and Windows' soft shadow, like Windows' own menus. In dark mode they had a bright white square frame. High contrast keeps Windows' own frame.
+* **Pop-ups**: tooltips, a box's list of suggestions and its path tips, drop-down lists and the corner notice shown when a run finishes have the same rounded corners, edge and shadow. Older Windows keeps the square pop-ups with their own edge.
+* **Speed**: the menu look costs under 1 ms at start-up and nothing while a menu is open.
+
 **3.42.140** - File boxes drawn properly at start-up
 * **Cut-off paths**: when the app opened with a file already in a box (the last file used, e.g. the berthing chart's Attune XML), the start of the box was left partly undrawn: the tops of the path's first letters were cut off, and sometimes a piece of another control (the *SNGX* button) was left over the box. The box's *Drop a file here* hint was being placed before the box was drawn, sticking out above it, and Windows left that strip undrawn once the hint went. Hints are now placed only once their box is on the screen.
 * **Hint over a chosen file**: a file chosen with *Browse...*, dropped on a box or restored from saved settings could stay under the *Drop a file here* hint until something redrew the box. The hint now goes as soon as the box has a file.

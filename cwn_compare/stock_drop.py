@@ -54,3 +54,51 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
     if section is None and not on_box and mode == "reorder" and len(files) == 1:
         return Drop("reorder_file", files)        # dropped anywhere while putting variants in order
     return Drop("cwns", files)
+
+
+XML_LIKE = (".xml", ".vpt", ".cif", ".mca", ".txt")      # Attune XMLs and other operators' files (berthing boxes)
+CHARTS = (".xlsx", ".xlsm")                               # berthing charts and platform workings
+
+
+def berth_files(paths: Sequence[str]):
+    """(XMLs and other operators' files, charts) among files dropped on the berthing boxes."""
+    return [p for p in paths if p.lower().endswith(XML_LIKE)], [p for p in paths if p.lower().endswith(CHARTS)]
+
+
+BERTH_NOTHING = ("Drop Attune XMLs (.xml), other operators' VPT or CIF files, berthing charts or platform workings "
+                 "(.xlsx).")
+
+
+def berth_mode_for(mode: str, xmls: Sequence[str], charts: Sequence[str]) -> str:
+    """The berthing task files dropped on the berthing boxes go to: the one chosen, else a round of changes (a chart
+    and two XMLs), a new chart (XMLs) or a comparison of two charts."""
+    if mode in BERTH_MODES:
+        return mode
+    return "berth_round" if charts and len(xmls) >= 2 else "berth_make" if xmls else "berth_compare"
+
+
+def first_and_second(files: Sequence[str], cumulative: bool):
+    """Two CWNs dropped together, in box order: for a new round the earlier comparison made by this app first,
+    else the older file first (a file gone since the drop sorts first, not a crash)."""
+    from .meta import is_comparison_output
+    if cumulative:
+        made = [f for f in files if is_comparison_output(f, quiet=True)]
+        if len(made) == 1:
+            return made[0], next(f for f in files if f != made[0])
+    from rstools.dropping import _mtime
+    return tuple(sorted(files, key=_mtime))
+
+
+BOX_TYPES = {"xml": (".xml",), "xlsx": CHARTS, "other": XML_LIKE}     # what each kind of berthing box takes
+
+
+def left_out(n: int) -> str:
+    """The status line when some files dropped on the berthing boxes had no box to go in."""
+    from rstools.naming import plural
+    return f"{plural(n, 'file')} did not fit a box here and " + ("was" if n == 1 else "were") + " left out."
+
+
+def more_than_boxes(n: int) -> str:
+    """The status line when more CWNs are dropped than there are boxes (n left out)."""
+    from rstools.naming import plural
+    return f"{plural(n, 'more file', 'more files')} dropped than there are boxes - left out."

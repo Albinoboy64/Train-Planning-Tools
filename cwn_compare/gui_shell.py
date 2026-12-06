@@ -449,7 +449,7 @@ class ShellMixin(AppBase):
         """The recently used files of this kind (of these types, if given), as suggestions: by file name (or full path,
         as chosen in Settings), with files no longer there marked. Whether a file exists is remembered for half a
         minute, so typing in a box never waits on a slow or offline drive."""
-        from rstools.autocomplete import recent_choices
+        from rstools.recent_choices import recent_choices
         now = time.monotonic()
         seen = self.__dict__.setdefault("_exists", {})
         stale = [p for p in self.opts.recent.get(kind, []) if p not in seen or now - seen[p][1] > 30]

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field, asdict
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from .compare import CATEGORIES
 
@@ -136,15 +136,17 @@ class Options:
         from rstools.branding import settings_dir
         return os.path.join(settings_dir(), "settings.json")
 
-    def save(self):
+    def save(self, path: Optional[str] = None):
+        """Saved to settings.json (or to path: the Qt window keeps its own, settings-qt.json)."""
         from rstools.fsutil import write_json
-        write_json(self.settings_path(), asdict(self))
+        write_json(path or self.settings_path(), asdict(self))
 
     @classmethod
-    def load(cls) -> "Options":
+    def load(cls, path: Optional[str] = None) -> "Options":
+        """Read from settings.json (or from path); any file that cannot be read gives the defaults."""
         o = cls()
         try:
-            with open(cls.settings_path(), encoding="utf-8") as fh:
+            with open(path or cls.settings_path(), encoding="utf-8") as fh:
                 d = json.load(fh)
             if not isinstance(d, dict):    # 'null', a list...: the defaults
                 return o

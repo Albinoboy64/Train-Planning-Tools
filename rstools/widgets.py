@@ -1008,23 +1008,20 @@ def ask_text(parent, title: str, prompt: str, initial: str = "", width: int = 44
 def folder_ready(parent, title: str, folder: str) -> bool:
     """True when the output folder chosen is blank (Downloads) or exists. A missing folder on this PC is offered to
     be made (UI audit C16); a network folder is not made (outputs stay local) and is refused as before."""
-    import os
     from tkinter import messagebox
-    folder = folder.strip().strip('"')
-    if not folder or os.path.isdir(folder):
+
+    from rstools.fsutil import check_output_folder, make_output_folder
+    kind, message = check_output_folder(folder)
+    if kind == "ok":
         return True
-    from rstools.fsutil import is_network_path
-    if is_network_path(folder) or not os.path.isabs(folder):
-        messagebox.showwarning(title, f"The output folder does not exist:\n{folder}\n\nChoose a folder that exists, "
-                                      "or leave the box empty for Downloads.", parent=parent)
+    if kind == "refuse":
+        messagebox.showwarning(title, message, parent=parent)
         return False
-    if not messagebox.askyesno(title, f"The output folder does not exist:\n{folder}\n\nCreate it?", parent=parent):
+    if not messagebox.askyesno(title, message, parent=parent):
         return False
-    try:
-        os.makedirs(folder, exist_ok=True)
-    except OSError as exc:
-        messagebox.showwarning(title, f"The folder could not be made:\n{folder}\n\n{exc.strerror or exc}",
-                               parent=parent)
+    problem = make_output_folder(folder)
+    if problem:
+        messagebox.showwarning(title, problem, parent=parent)
         return False
     return True
 

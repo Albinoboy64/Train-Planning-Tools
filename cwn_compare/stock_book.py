@@ -1,7 +1,6 @@
 """Stock Tools: the station working book task (a mixin of `gui.App`)."""
 from __future__ import annotations
 
-import dataclasses
 import os
 import tkinter as tk
 from functools import partial
@@ -159,8 +158,8 @@ class StationBookMixin(SavedMixin):
 
     def _book_group_key(self) -> str:
         """'TLGN' / 'SNGX' / 'GTR' for the operator chosen."""
-        label = self.book_group.get()
-        return next((k for k, lab in BOOK_GROUPS if lab == label), "TLGN")
+        from .stock_state import book_group_key
+        return book_group_key(self.book_group.get())
 
     def _book_group_changed(self):
         """A services text that is one operator's default is cleared, so the book uses the new operator's."""
@@ -303,32 +302,17 @@ class StationBookMixin(SavedMixin):
             "missing on those days - export the XML with every day's unit diagrams."))
 
     def _run_station_book(self, o: Options):
-        if not o.original.lower().endswith(".xml") or not os.path.isfile(o.original):
-            messagebox.showwarning(APP_NAME, "Choose the Attune XML (.xml).", parent=self)
-            return
-        from rstools.stationbook import parse_station_list
-        entries = parse_station_list(o.book_list)
-        if o.book_station and (o.book_station, o.book_platforms) not in entries and entries:
-            entries.append((o.book_station, o.book_platforms))      # chosen but not yet added to the list
-        if not entries and not o.book_station:
-            messagebox.showwarning(APP_NAME, "Choose the station (or add several to the list).", parent=self)
-            return
-        from rstools.stationbook import StationBookError, parse_platforms
-        for station, plats in entries or [(o.book_station, o.book_platforms)]:
-            try:
-                parse_platforms(plats)               # before the XML is read, as on the command line
-            except StationBookError as exc:
-                messagebox.showwarning(APP_NAME, f"{station}: {exc}", parent=self)
-                return
-        if not o.book_days:
-            messagebox.showwarning(APP_NAME, "Tick at least one sheet (SX, SO or Su).", parent=self)
+        from . import stock_checks, stock_state
+        problem, entries = stock_checks.station_book(o)
+        if problem:
+            messagebox.showwarning(APP_NAME, problem, parent=self)
             return
         if not folder_ready(self, APP_NAME, o.output_dir):   # a missing one offered (C16)
             return
-        merge = [p.strip().strip('"') for p in o.book_merge.split(";") if p.strip()]
+        merge = stock_checks.merge_files(o)
         others = self.book_other_operators() if merge else None
         self.add_recent("util", o.original)
-        saved = dataclasses.replace(o, output_name="", days=[])
+        saved = stock_state.saved_for_next_time(o)
         saved.save()
         self.opts = saved
         self._start()

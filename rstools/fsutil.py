@@ -112,6 +112,30 @@ def output_folder(chosen: str = "") -> str:
     return downloads_dir()
 
 
+def check_output_folder(folder: str) -> "tuple[str, str]":
+    """(what to do, message) before a run, for the output folder typed in (UI audit C16): ('ok', '') when it is blank
+    (Downloads) or exists; ('refuse', message) for a network folder or one that is not a full path (outputs stay on
+    this PC); ('ask', question) for a folder on this PC that is not there yet: make it with make_output_folder() if
+    the answer is yes. Every window asks the same."""
+    folder = folder.strip().strip('"')
+    if not folder or os.path.isdir(folder):
+        return "ok", ""
+    if is_network_path(folder) or not os.path.isabs(folder):
+        return "refuse", (f"The output folder does not exist:\n{folder}\n\nChoose a folder that exists, or leave the "
+                          "box empty for Downloads.")
+    return "ask", f"The output folder does not exist:\n{folder}\n\nCreate it?"
+
+
+def make_output_folder(folder: str) -> str:
+    """Make the output folder: '' when it is there, else the message to show."""
+    folder = folder.strip().strip('"')
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as exc:
+        return f"The folder could not be made:\n{folder}\n\n{exc.strerror or exc}"
+    return ""
+
+
 def temp_path(path: str) -> str:
     """A short temporary name in the same folder (a long '<name>.tmp' could pass the path limit)."""
     import secrets
