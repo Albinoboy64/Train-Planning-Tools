@@ -1,5 +1,6 @@
 @echo off
-REM Optional: build TrainPlanningTools.exe yourself on a Windows PC (no admin rights needed).
+REM Optional: build the app yourself on a Windows PC (no admin rights needed): the folder dist\TrainPlanningTools,
+REM TrainPlanningTools-portable.zip and the mover dist\TrainPlanningTools.exe, as the release does.
 REM Mirrors the release build (.github\workflows\build-windows.yml): Python 3.14, the same pinned packages
 REM (packaging\build-requirements.txt), lint, type-check, tests with coverage, build, smoke tests of the exe and the SBOM.
 REM One deliberate difference: the release compiles PyInstaller's bootloader from source (fewer false virus
@@ -154,14 +155,14 @@ python -c "import glob; raise SystemExit(0 if len(glob.glob('smoke/books/*.xlsx'
     echo The built exe did not make four station books at once.
     goto :failed
 )
-start /wait "" dist\TrainPlanningTools.exe --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only
+start /wait "" dist\TrainPlanningTools\TrainPlanningTools.exe --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only
 if not errorlevel 1 (
     echo The built exe accepted --acwn with --highlight-only.
     goto :failed
 )
 REM TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
-copy /y packaging\TrainPlanningTools-cli.cmd dist\ >nul || goto :failed
-call dist\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only > smoke\cli.txt 2>&1
+copy /y packaging\TrainPlanningTools-cli.cmd dist\TrainPlanningTools\ >nul || goto :failed
+call dist\TrainPlanningTools\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only > smoke\cli.txt 2>&1
 if not errorlevel 2 (
     echo TrainPlanningTools-cli.cmd did not give exit code 2 for a wrong command.
     goto :failed
@@ -171,7 +172,7 @@ findstr /c:"cannot be used together" smoke\cli.txt >nul || (
     goto :failed
 )
 if exist smoke\berth_blank_cli.xlsx del smoke\berth_blank_cli.xlsx
-call dist\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli > smoke\cli.txt 2>&1 || (
+call dist\TrainPlanningTools\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli > smoke\cli.txt 2>&1 || (
     echo TrainPlanningTools-cli.cmd could not make a blank chart.
     goto :failed
 )
@@ -204,16 +205,35 @@ python -c "import glob; n = [p for p in glob.glob('smoke/bout/*Proof*.xlsx') if 
     goto :failed
 )
 REM selftest: reads an Attune print with PDFium, finds the built-in Section 4 rules and berthing layout, opens a window with drag and drop
-start /wait "" dist\TrainPlanningTools.exe selftest smoke\attune.pdf
+start /wait "" dist\TrainPlanningTools\TrainPlanningTools.exe selftest smoke\attune.pdf
 if errorlevel 1 (
     echo The built exe could not read an Attune print, find its built-in rules or berthing layout, or open a window with drag and drop.
+    goto :failed
+)
+REM the release zip, and the mover (TrainPlanningTools.exe on its own) that sets the folder app up in place of a
+REM copy from before 3.42.143: tested on a folder as an older copy's updater leaves it
+python packaging\make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip || goto :failed
+pyinstaller --noconfirm packaging\TrainPlanningTools-mover.spec || goto :failed
+if exist smoke\older-copy rmdir /s /q smoke\older-copy
+mkdir smoke\older-copy\TrainPlanningTools-data
+echo settings> smoke\older-copy\TrainPlanningTools-data\keep.txt
+echo the old one-file app> smoke\older-copy\TrainPlanningTools.exe.old
+copy /y dist\TrainPlanningTools.exe smoke\older-copy\ >nul || goto :failed
+start /wait "" smoke\older-copy\TrainPlanningTools.exe berthing --blank --out smoke\older-copy --name moved
+if errorlevel 1 (
+    echo The mover could not set the folder app up, or the command it passed on failed.
+    goto :failed
+)
+for %%f in (TrainPlanningTools-app TrainPlanningTools-cli.cmd moved.xlsx TrainPlanningTools-data\keep.txt) do if not exist smoke\older-copy\%%f (
+    echo smoke\older-copy\%%f is missing after the move.
     goto :failed
 )
 REM the software bill of materials (as attached to releases), checked against the pinned runtime packages
 python packaging\make_sbom.py dist\TrainPlanningTools.cdx.json || goto :failed
 python packaging\check_sbom.py dist\TrainPlanningTools.cdx.json || goto :failed
 echo.
-echo Built: dist\TrainPlanningTools.exe (SBOM: dist\TrainPlanningTools.cdx.json)
+echo Built: dist\TrainPlanningTools (the app), TrainPlanningTools-portable.zip and the mover dist\TrainPlanningTools.exe
+echo SBOM: dist\TrainPlanningTools.cdx.json
 pause
 exit /b 0
 :failed
@@ -224,7 +244,7 @@ exit /b 1
 
 REM one run of the built exe: its exit code must be 0
 :run
-start /wait "" dist\TrainPlanningTools.exe %*
+start /wait "" dist\TrainPlanningTools\TrainPlanningTools.exe %*
 if errorlevel 1 (
     echo The built exe failed ^(exit code %errorlevel%^): %*
     exit /b 1

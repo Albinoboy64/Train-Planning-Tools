@@ -39,7 +39,7 @@ DEFAULTS: Dict[str, int] = {
     "CIF_MAX_BYTES": 2 * GB,            # a Network Rail CIF / MCA file (a full weekly extract is ~600 MB)
     "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
-    "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real exe is ~25 MB)
+    "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real zip is ~23 MB)
 }
 FILE_NAME = "limits.json"
 

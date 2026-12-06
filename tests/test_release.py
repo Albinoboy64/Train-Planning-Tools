@@ -174,7 +174,7 @@ def _bat_runs(text: str) -> set:
     runs = set()
     for line in text.splitlines():
         m = (re.match(r"\s*call :run (.+?)\s*\|\|", line)
-             or re.match(r'\s*start /wait "" dist\\TrainPlanningTools\.exe (.+)$', line))
+             or re.match(r'\s*start /wait "" dist\\TrainPlanningTools\\TrainPlanningTools\.exe (.+)$', line))
         if m and m.group(1).strip() != "%*":
             runs.add(tuple(a.strip('"') for a in re.findall(r'"[^"]*"|\S+', m.group(1))))
     return runs

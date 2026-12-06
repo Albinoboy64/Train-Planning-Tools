@@ -148,8 +148,9 @@ def test_release_notes_are_this_versions_entry_only(tmp_path):
     readme = ("# App\n\n## Version history\n\n**1.0.2** - newest\n* the newest change\n\n**1.0.1** - middle\n"
               "* the middle change\n\n**1.0.0** - oldest\n* the oldest change\n\n"
               "Earlier versions are in CHANGELOG.md.\n\n## Licence\n\nMIT\n")
-    (tmp_path / "dist").mkdir()
-    (tmp_path / "dist" / "TrainPlanningTools.exe").write_bytes(b"MZ synthetic")
+    import zipfile
+    with zipfile.ZipFile(tmp_path / "TrainPlanningTools-portable.zip", "w") as z:
+        z.writestr("Train Planning Tools/TrainPlanningTools.exe", b"MZ synthetic")
 
     def notes(tag, text):
         (tmp_path / "README.md").write_text(text, encoding="utf-8")
@@ -458,14 +459,16 @@ def test_a_signed_copy_accepts_only_signed_updates(tmp_path, monkeypatch):
     without the signing certificate cannot replace it. An unsigned copy still accepts the checksummed download."""
     import hashlib
     from rstools import updater
+    from test_install import app_zip
     from test_robustness import Stream, _release, serve
-    body = b"MZ" + b"\x02" * 400
+    from rstools import install
+    body = app_zip()
     rel = _release(asset_size=len(body), digest="sha256:" + hashlib.sha256(body).hexdigest())
     exe = str(tmp_path / "TrainPlanningTools.exe")
     monkeypatch.setattr(updater, "running_exe", lambda: exe)
     state = {"exe": "good", "download": "none"}
     monkeypatch.setattr(updater, "signature_state", lambda p: state["exe" if p == exe else "download"])
-    dest = str(tmp_path / "new.exe")
+    dest = str(tmp_path / "TrainPlanningTools-update")                 # unpacked beside the app
     serve(monkeypatch, Stream([body]))
     with pytest.raises(updater.UpdateError, match="signed but the download is not"):
         updater.download(rel, dest)
@@ -473,7 +476,7 @@ def test_a_signed_copy_accepts_only_signed_updates(tmp_path, monkeypatch):
     state["download"] = "good"
     serve(monkeypatch, Stream([body]))
     assert updater.download(rel, dest) == dest
-    os.remove(dest)
+    install.remove(dest)
     state.update(exe="none", download="none")
     serve(monkeypatch, Stream([body]))
     assert updater.download(rel, dest) == dest

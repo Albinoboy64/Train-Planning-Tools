@@ -95,8 +95,11 @@ def test_the_cmd_is_packaged_and_smoke_tested():
         workflow = f.read()
     with open(os.path.join(ROOT, "build_windows.bat"), encoding="utf-8") as f:
         bat = f.read()
-    assert re.search(r"\$app = 'package\\Train Planning Tools'", workflow)       # the zip's one folder
-    assert re.search(r"Copy-Item dist\\TrainPlanningTools\.exe \$app", workflow)
-    assert re.search(r"Copy-Item packaging\\TrainPlanningTools-cli\.cmd \$app", workflow)
-    assert re.search(r"Copy-Item build\\notices\\THIRD_PARTY_NOTICES\.txt ", workflow)   # the notices beside it
-    assert "dist\\TrainPlanningTools-cli.cmd" in workflow and "dist\\TrainPlanningTools-cli.cmd" in bat
+    with open(os.path.join(ROOT, "packaging", "make_portable.py"), encoding="utf-8") as f:
+        zipper = f.read()
+    for text in (workflow, bat):                         # the zip is made by make_portable.py in both builds
+        assert re.search(r"python packaging[\\/]make_portable\.py dist\\TrainPlanningTools "
+                         r"TrainPlanningTools-portable\.zip", text)
+        assert "dist\\TrainPlanningTools\\TrainPlanningTools-cli.cmd" in text       # and the .cmd smoke-tested
+    assert '"TrainPlanningTools-cli.cmd": os.path.join(ROOT, "packaging", "TrainPlanningTools-cli.cmd")' in zipper
+    assert '"THIRD_PARTY_NOTICES.txt": os.path.join(ROOT, "build", "notices"' in zipper    # the notices beside it

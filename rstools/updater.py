@@ -2,11 +2,13 @@
 
 * The latest release is read from the GitHub API. The repository can be public, or private with
   a read-only access token that the user enters once (stored encrypted with Windows DPAPI).
-* The new TrainPlanningTools.exe is downloaded next to the running one and checked against the
-  SHA-256 digest GitHub publishes for it, so a damaged or tampered download is never used.
-* A running exe cannot replace itself on Windows, so a tiny script waits for the app to close,
-  swaps the files and starts the new version. If the exe's folder cannot be written to (e.g. a
-  read-only share), the new version is saved to Downloads instead.
+* The release's TrainPlanningTools-portable.zip (the folder app) is downloaded beside the app and checked against
+  the SHA-256 digest GitHub publishes for it, so a damaged or tampered download is never used, then unpacked into
+  TrainPlanningTools-update.
+* Once the window has closed, the new version is put in place by renaming (rstools.install.swap: the parts in use
+  become '.old', undone if any rename fails) and started; if Windows refuses a rename (something still has a file
+  open), a small script does the same after this app has ended. If the app's folder cannot be written to (e.g. a
+  read-only share), the zip is saved to Downloads instead.
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ if TYPE_CHECKING:
 REPO = "Albinoboy64/Train-Planning-Tools"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
-ASSET = "TrainPlanningTools.exe"
+ASSET = "TrainPlanningTools-portable.zip"          # the folder app (rstools.install)
 ASSET_API = f"https://api.github.com/repos/{REPO}/releases/assets/"      # the only address the token goes to
 TIMEOUT = 20
 
@@ -42,7 +44,7 @@ class Release:
     tag: str
     notes: str
     page: str
-    asset_api: str          # API URL of the exe asset (works for private repositories with a token)
+    asset_api: str          # API URL of the zip asset (works for private repositories with a token)
     asset_size: int
     digest: str             # 'sha256:...' when GitHub provides it
 
@@ -159,7 +161,8 @@ def _safe_page(url) -> str:
 
 
 def download(rel: Release, dest: str, token: str = "", progress: Callable[[float], None] = lambda f: None) -> str:
-    """Download the release's exe to `dest`, verifying its size and SHA-256 digest."""
+    """Download the release's zip, verifying its size and SHA-256 digest, then unpack it into `dest` (the folder
+    TrainPlanningTools-update beside the app) or, for a `dest` ending '.zip' (Downloads), save it there."""
     import urllib.error
     import urllib.request
 
@@ -219,24 +222,28 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
     if sha.hexdigest() != expected:
         os.remove(tmp)
         raise UpdateError("The downloaded file did not match GitHub's checksum, so it was not used.")
-    with open(tmp, "rb") as exe:
-        if exe.read(2) != b"MZ":                   # every Windows program starts 'MZ'
-            exe.close()
+    if not dest.lower().endswith(".zip"):
+        from rstools import install
+        try:
+            install.unpack(tmp, dest, limits.get("UPDATE_MAX_BYTES"), limits.get("ZIP_MAX_ENTRIES"))
+        except install.InstallError as exc:
+            raise UpdateError(str(exc))
+        finally:
             os.remove(tmp)
-            raise UpdateError("The download is not a Windows program, so it was not used.")
-    state = signature_state(tmp)
-    if state == "bad":
+        state = signature_state(os.path.join(dest, install.EXE))
+        if state == "bad" or (state != "good" and running_exe_signed()):
+            install.remove(dest)
+            raise UpdateError("The download has a digital signature that Windows does not accept, so it was not "
+                              "used." if state == "bad" else
+                              "This copy of the app is digitally signed but the download is not, so it was not "
+                              "used. Download it from the release page and check it with your IT team.")
+        return dest
+    import zipfile
+    if not zipfile.is_zipfile(tmp):
         os.remove(tmp)
-        raise UpdateError("The download has a digital signature that Windows does not accept, so it was not used.")
-    if state != "good" and running_exe_signed():
-        os.remove(tmp)                         # once releases are signed, an unsigned one is never accepted
-        raise UpdateError("This copy of the app is digitally signed but the download is not, so it was not used. "
-                          "Download it from the release page and check it with your IT team.")
-    if dest.endswith(".new"):
-        os.replace(tmp, dest)                  # beside the exe: a half-used '.new' from an earlier try is replaced
-    else:
-        from rstools.fsutil import move_new
-        move_new(tmp, dest)                    # in Downloads: never over a file already there
+        raise UpdateError("The download is not a readable zip file, so it was not used.")
+    from rstools.fsutil import move_new
+    move_new(tmp, dest)                        # in Downloads: never over a file already there
     return dest
 
 
@@ -307,23 +314,27 @@ def running_exe() -> Optional[str]:
 
 
 def can_replace_in_place() -> bool:
+    """True for the folder app in a folder this user can write to: an update is then put in place."""
+    from rstools import install
     exe = running_exe()
-    if not (exe and sys.platform.startswith("win")):
+    if not (exe and sys.platform.startswith("win") and install.is_folder_app()):
         return False
     from rstools.branding import _writable             # a real write test: os.access ignores Windows ACLs
     return _writable(os.path.dirname(exe))
 
 
 def download_target(rel: Release) -> str:
-    """Where to save the new exe: next to the running one if possible, else Downloads."""
+    """Where the new version goes: unpacked beside the app (TrainPlanningTools-update) when it can be updated in
+    place, else its zip saved in Downloads."""
+    from rstools import install
     exe = running_exe()
     if exe and can_replace_in_place():
-        return exe + ".new"
+        return os.path.join(os.path.dirname(exe), install.STAGING)
     from rstools.fsutil import downloads_dir          # where Windows keeps it, even when moved or renamed
     from rstools.fsutil import unique_stem
     folder = downloads_dir()
     version = re.sub(r"\.{2,}", ".", re.sub(r"[^0-9A-Za-z.\-]", "", rel.version or "")).strip(".")[:40] or "latest"
-    return os.path.join(folder, unique_stem(folder, f"TrainPlanningTools-{version}", (".exe",)) + ".exe")
+    return os.path.join(folder, unique_stem(folder, f"TrainPlanningTools-{version}", (".zip",)) + ".zip")
 
 
 def _fresh_env() -> dict:
@@ -338,40 +349,33 @@ def _fresh_env() -> dict:
 _FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
 
 
-def install_and_restart(new_exe: str):
-    """Put the downloaded exe in place and start it. Call it only after the window has closed and everything
-    is saved, and quit straight after (`install_after_close` does both).
+def install_and_restart(staging: str):
+    """Put the unpacked new version (in `staging`, beside the app) in place and start it. Call it only after the
+    window has closed and everything is saved, and quit straight after (`install_after_close` does both).
 
-    Windows lets a running exe be renamed (not replaced), so the running copy is renamed to '.old',
-    the new one moved into its place and started; the '.old' copy is deleted on the next start.
-    Where renaming is refused (some network shares), a small script swaps the files after this app
-    has closed instead.
+    The parts are renamed (rstools.install.swap), which Windows allows while this copy runs; where it refuses (a file
+    in the app folder still open, e.g. by antivirus), a small script does the same once this app has ended.
 
-    Once the new exe is in place this copy must run no more of its own code that is not loaded yet: the
-    packaged app reads each module the first time it is used from the archive inside the exe, found by its
-    path, and that path is now the new version's file (reading it gave 'Error -3 while decompressing data:
-    incorrect header check'). So nothing here imports after the swap, and the icons are refreshed by the
-    new version when it starts (`after_start`)."""
+    Once the new version is in place this copy must run no more of its own code that is not loaded yet: a module
+    loaded now would be read from the new version's files, found by the same path (reading the old one-file exe's
+    archive this way once gave 'Error -3 while decompressing data: incorrect header check'). So nothing here imports
+    after the swap, and the icons are refreshed by the new version when it starts (`after_start`)."""
+    from rstools import install
     exe = running_exe()
     if not exe or not sys.platform.startswith("win"):
-        raise UpdateError("Updating in place only works for the Windows exe.")
-    old = exe + ".old"
+        raise UpdateError("Updating in place only works for the Windows app.")
+    root = os.path.dirname(exe)
+    if not os.path.isfile(os.path.join(staging, install.EXE)):
+        raise UpdateError("The downloaded update is no longer there. Check for updates again.")
+    target = os.path.join(root, install.EXE)
     try:
-        if os.path.exists(old):
-            os.remove(old)
-        os.replace(exe, old)
+        install.swap(staging, root)
     except OSError:
-        return _install_with_script(new_exe, exe)
-    try:
-        os.replace(new_exe, exe)
-    except OSError as exc:
-        os.replace(old, exe)                       # put the running version back
-        raise UpdateError(f"The new version could not be put in place ({exc}). The current version is "
-                          "unchanged.")
-    subprocess.Popen([exe], env=_fresh_env(), creationflags=_FLAGS, close_fds=True, cwd=os.path.dirname(exe))
+        return _install_with_script(staging, root)
+    subprocess.Popen([target], env=_fresh_env(), creationflags=_FLAGS, close_fds=True, cwd=root)
 
 
-def install_after_close(new_exe: str):
+def install_after_close(staging: str):
     """Install the downloaded update once the app's window has closed (settings, Live View progress and
     helper processes already dealt with), start the new version and end this process at once, so no
     clean-up code of the old version runs from the replaced exe. Raises UpdateError / OSError (with the
@@ -384,7 +388,7 @@ def install_after_close(new_exe: str):
                 stream.flush()
         except (OSError, ValueError):
             pass
-    install_and_restart(new_exe)
+    install_and_restart(staging)
     os._exit(0)
 
 
@@ -396,46 +400,57 @@ def _cmd_path(path: str) -> str:
     return path.replace("%", "%%")
 
 
-def _install_with_script(new_exe: str, exe: str):
-    new_exe, exe = _cmd_path(new_exe), _cmd_path(exe)
+def _install_with_script(staging: str, root: str):
+    """The swap done by a script once this app has ended: for each new part, the one in use is renamed '.old' and the
+    new one takes its name (tried again for a while, as Windows can keep a file locked a moment after the app ends),
+    then the new version is started."""
+    from rstools import install
+    pid = os.getpid()
+    # Windows' own tools by their full path: another 'find' earlier on PATH (Git's, say) fails, and the script then
+    # went straight on without waiting for the app to end
+    tool = '"%SystemRoot%\\System32\\{}"'.format
+    lines = ["@echo off", "set /a tries=0",                      # waits for the app to close (2 minutes at most)
+             ':wait', f'{tool("tasklist.exe")} /FI "PID eq {pid}" | {tool("find.exe")} "{pid}" >nul || goto swap',
+             "set /a tries+=1", "if %tries% geq 120 goto end",
+             f"{tool('PING.EXE')} -n 2 127.0.0.1 >nul", "goto wait",     # 'timeout' needs a console: ping waits
+             ":swap"]
+    for part in install.PARTS + install.EXTRAS:
+        new = os.path.join(staging, part)
+        if not os.path.lexists(new):
+            continue
+        cur, new = _cmd_path(os.path.join(root, part)), _cmd_path(new)
+        old = cur + ".old"
+        lines += [f'if exist "{old}\\" (rmdir /s /q "{old}") else if exist "{old}" del /f /q "{old}"',
+                  f'if exist "{cur}" move /y "{cur}" "{old}" >nul || goto again',
+                  f'move /y "{new}" "{cur}" >nul || goto again']
+    lines += ["goto start",
+              ":again", "set /a tries+=1", "if %tries% geq 150 goto end",
+              f"{tool('PING.EXE')} -n 2 127.0.0.1 >nul", "goto swap",
+              ":start", f'rmdir /s /q "{_cmd_path(staging)}" 2>nul',
+              f'start "" "{_cmd_path(os.path.join(root, install.EXE))}"',
+              ':end', 'del "%~f0"']
     fd, script = tempfile.mkstemp(prefix="tpt_update_", suffix=".cmd")     # unique, only this user can write
     os.close(fd)
-    text = ("@echo off\r\nset /a tries=0\r\n"                     # waits for the app to close (2 minutes at most)
-            f":wait\r\ntasklist /FI \"PID eq {os.getpid()}\" | find \"{os.getpid()}\" >nul || goto swap\r\n"
-            "set /a tries+=1\r\nif %tries% geq 120 goto end\r\n"     # 'timeout' needs a console: ping waits
-            "ping -n 2 127.0.0.1 >nul\r\ngoto wait\r\n"
-            ":swap\r\n"                                              # the exe can stay locked a moment after the
-            f"move /y \"{new_exe}\" \"{exe}\" >nul && goto start\r\n"  # app ends: tried again for a while
-            "set /a tries+=1\r\nif %tries% geq 150 goto end\r\n"
-            "ping -n 2 127.0.0.1 >nul\r\ngoto swap\r\n"
-            f":start\r\nstart \"\" \"{exe}\"\r\n"
-            ":end\r\ndel \"%~f0\"\r\n")
     try:
-        with open(script, "w", encoding="mbcs") as fh:
-            fh.write(text)
+        with open(script, "w", encoding="mbcs", newline="") as fh:      # the lines end CR LF, written as they are
+            fh.write("\r\n".join(lines) + "\r\n")
     except (UnicodeError, LookupError) as exc:              # a folder name Windows' code page cannot write
         os.remove(script)
         raise UpdateError("The app's folder name cannot be used by the updater - download the new version "
                           f"from the release page instead. ({exc})")
-    subprocess.Popen(["cmd.exe", "/c", script], env=_fresh_env(), creationflags=_FLAGS, close_fds=True)
+    # a hidden console of its own (CREATE_NO_WINDOW), not none (DETACHED_PROCESS): without a console, tasklist never
+    # finished and the script waited for ever, so the update was never put in place
+    subprocess.Popen(["cmd.exe", "/c", script], env=_fresh_env(), close_fds=True,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def remove_previous_version(older_than: float = 3600):
-    """Delete the '.old' copy left by an update (quietly retried on later starts if still in use), and a downloaded
-    '.new' copy that was never installed (the app closed after 'Cancel'), once it is an hour old: a second copy of
-    the app that has just downloaded one keeps it."""
-    import time
+    """Delete what an update left (rstools.install.clean: the replaced parts, quietly retried on later starts if
+    still in use, an unpacked update never put in place once it is an hour old) and half-finished downloads."""
+    from rstools import install
     exe = running_exe()
     if exe:
-        try:
-            os.remove(exe + ".old")
-        except OSError:
-            pass
-        try:
-            if time.time() - os.path.getmtime(exe + ".new") > older_than:
-                os.remove(exe + ".new")
-        except OSError:
-            pass
+        install.clean(os.path.dirname(exe), older_than)
     remove_partial_downloads(os.path.dirname(exe) if exe else "")
 
 

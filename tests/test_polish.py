@@ -57,12 +57,14 @@ def test_an_old_downloaded_update_is_removed_at_start(tmp_path, monkeypatch):
     from rstools import updater
     exe = tmp_path / "TrainPlanningTools.exe"
     exe.write_bytes(b"MZ")
-    new = tmp_path / "TrainPlanningTools.exe.new"
-    new.write_bytes(b"MZ new")
+    new = tmp_path / "TrainPlanningTools-update"          # unpacked, never put in place (the app closed instead)
+    (new / "TrainPlanningTools-app").mkdir(parents=True)
+    (tmp_path / "TrainPlanningTools.exe.old").write_bytes(b"MZ replaced")
     monkeypatch.setattr(updater, "running_exe", lambda: str(exe))
     monkeypatch.setattr(updater, "remove_partial_downloads", lambda *a, **k: None)
     updater.remove_previous_version()
-    assert new.exists()                                   # just downloaded (perhaps by another open copy): kept
+    assert new.exists()                                   # just unpacked (perhaps by another open copy): kept
+    assert not (tmp_path / "TrainPlanningTools.exe.old").exists()
     old = time.time() - 7200
     os.utime(new, (old, old))
     updater.remove_previous_version()
@@ -73,7 +75,9 @@ def test_the_update_script_waits_without_a_console():
     import inspect
     from rstools import updater
     src = inspect.getsource(updater._install_with_script)
-    assert "ping -n 2 127.0.0.1" in src and "timeout /t" not in src
+    assert "PING.EXE')} -n 2 127.0.0.1" in src and "timeout /t" not in src
+    # a hidden console (tasklist hangs with none): never DETACHED_PROCESS for the script
+    assert '"CREATE_NO_WINDOW"' in src and "_FLAGS" not in src and "DETACHED" not in src.split("Popen")[-1]
 
 
 def test_the_update_dialog_copes_with_a_missing_tab(monkeypatch):

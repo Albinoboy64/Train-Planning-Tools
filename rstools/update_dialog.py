@@ -143,7 +143,8 @@ class UpdateDialog(tk.Toplevel):
             return
         self.sub.configure(text=f"Saved to {path}")
         messagebox.showinfo(TITLE, f"The new version was saved to:\n{path}\n\nClose this app and "
-                            "run the new file (you can replace your old copy with it).", parent=self)
+                            "unzip it, then copy what is in its Train Planning Tools folder over your copy, so the "
+                            "TrainPlanningTools-data folder (your settings) stays beside it.", parent=self)
         try:
             os.startfile(os.path.dirname(path))  # type: ignore[attr-defined]
         except (AttributeError, OSError):

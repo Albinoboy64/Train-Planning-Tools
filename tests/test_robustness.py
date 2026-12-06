@@ -360,21 +360,21 @@ def test_download_target_uses_the_real_downloads_folder(tmp_path, monkeypatch, r
         assert real_downloads_dir() == str(home / "Downloads")
     monkeypatch.setattr("rstools.fsutil.downloads_dir", lambda: str(home / "Downloads"))
     monkeypatch.setattr(updater, "running_exe", lambda: None)
-    assert updater.download_target(_release()) == str(home / "Downloads" / "TrainPlanningTools-9.9.9.exe")
-    assert updater.download_target(_release("")).endswith("TrainPlanningTools-latest.exe")
+    assert updater.download_target(_release()) == str(home / "Downloads" / "TrainPlanningTools-9.9.9.zip")
+    assert updater.download_target(_release("")).endswith("TrainPlanningTools-latest.zip")
     moved = tmp_path / "D" / "My Downloads"                         # IT redirected the folder
     moved.mkdir(parents=True)
     monkeypatch.setattr("rstools.fsutil.downloads_dir", lambda: str(moved))
-    assert updater.download_target(_release()) == str(moved / "TrainPlanningTools-9.9.9.exe")
+    assert updater.download_target(_release()) == str(moved / "TrainPlanningTools-9.9.9.zip")
 
 
-def test_download_target_next_to_the_exe_is_unchanged(tmp_path, monkeypatch):
+def test_an_update_in_place_is_unpacked_beside_the_app(tmp_path, monkeypatch):
     from rstools import updater
     exe = str(tmp_path / "TrainPlanningTools.exe")
     monkeypatch.setattr(updater, "running_exe", lambda: exe)
     monkeypatch.setattr(updater, "can_replace_in_place", lambda: True)
     monkeypatch.setattr("rstools.fsutil.downloads_dir", lambda: pytest.fail("Downloads is not used in place"))
-    assert updater.download_target(_release()) == exe + ".new"
+    assert updater.download_target(_release()) == str(tmp_path / "TrainPlanningTools-update")
 
 
 # --------------------------------------------------------------------------- 8. updater downloads and installs
@@ -415,9 +415,9 @@ def sha(data):
 
 def test_interrupted_and_short_downloads_leave_nothing_behind(tmp_path, monkeypatch):
     from rstools import updater
-    dest = tmp_path / "TrainPlanningTools-9.9.9.exe"
+    dest = tmp_path / "TrainPlanningTools-9.9.9.zip"
     dest.write_bytes(b"previous download")
-    body = b"MZ" + b"\0" * 5000
+    body = b"PK" + b"\0" * 5000
     serve(monkeypatch, Stream([body[:2000]], then=ConnectionResetError("reset by peer")))
     with pytest.raises(updater.UpdateError, match="download failed"):
         updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), str(dest))
@@ -430,9 +430,10 @@ def test_interrupted_and_short_downloads_leave_nothing_behind(tmp_path, monkeypa
 
 def test_checksums_must_be_valid_and_match(tmp_path, monkeypatch):
     from rstools import updater
-    body = b"MZ" + b"\x01" * 300
+    from test_install import app_zip
+    body = app_zip()
     good, notes = sha(body), f"Checked with SHA-256 {sha(body).upper()} for IT"
-    dest = str(tmp_path / "new.exe")
+    dest = str(tmp_path / "new.zip")
     cases = [("", "", "no checksum"), ("sha256:abc", "", "no checksum"), ("md5:" + "a" * 32, "", "no checksum"),
              ("sha256:" + "z" * 64, "", "no checksum"), ("sha256:" + "0" * 64, notes, "did not match"),   # digest wins
              ("sha256:" + "f" * 63, "SHA-256 " + "e" * 64, "did not match")]
@@ -447,14 +448,28 @@ def test_checksums_must_be_valid_and_match(tmp_path, monkeypatch):
         os.remove(dest)
 
 
-def test_downloads_that_are_not_windows_programs_are_refused(tmp_path, monkeypatch):
+def test_downloads_that_are_not_a_whole_copy_of_the_app_are_refused(tmp_path, monkeypatch):
     from rstools import updater
-    dest = str(tmp_path / "new.exe")
-    for body in (b"", b"M", b"<html>Not found</html>", b'{"message": "Bad credentials"}', b"PK\x03\x04zip", b"\0MZ"):
+    from test_install import app_zip
+    zipped = str(tmp_path / "new.zip")                               # saved in Downloads
+    for body in (b"", b"M", b"<html>Not found</html>", b'{"message": "Bad credentials"}', b"MZ program"):
         serve(monkeypatch, Stream([body] if body else []))
-        with pytest.raises(updater.UpdateError, match="not a Windows program"):
-            updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), dest)
+        with pytest.raises(updater.UpdateError, match="not a readable zip"):
+            updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), zipped)
         assert os.listdir(tmp_path) == [], body
+    staging = str(tmp_path / "TrainPlanningTools-update")            # unpacked beside the app
+    for body, says in ((b"<html>Not found</html>", "not a readable zip"),
+                       (app_zip(leave_out=["TrainPlanningTools.exe"]), "not a whole copy"),
+                       (app_zip(extra={"Train Planning Tools/../evil.exe": b"x"}), "unsafe name")):
+        serve(monkeypatch, Stream([body]))
+        with pytest.raises(updater.UpdateError, match=says):
+            updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), staging)
+        assert os.listdir(tmp_path) == [], says
+    body = app_zip()
+    serve(monkeypatch, Stream([body]))
+    assert updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), staging) == staging
+    assert os.listdir(tmp_path) == ["TrainPlanningTools-update"]     # the zip itself is not kept
+    assert (tmp_path / "TrainPlanningTools-update" / "TrainPlanningTools.exe").read_bytes() == b"exe new"
 
 
 def test_a_download_redirected_to_plain_http_is_refused(tmp_path, monkeypatch):
@@ -486,8 +501,9 @@ def test_unexpected_release_replies_become_update_errors(monkeypatch):
         data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Reply(data))
     exe = updater.ASSET
-    for payload, says in (({"tag_name": "v1", "assets": []}, "no TrainPlanningTools.exe"),
-                          ({"tag_name": "v1", "assets": [{"name": "o.zip", "url": "u"}]}, "no TrainPlanningTools.exe"),
+    for payload, says in (({"tag_name": "v1", "assets": []}, "no TrainPlanningTools-portable.zip"),
+                          ({"tag_name": "v1", "assets": [{"name": "TrainPlanningTools.exe", "url": "u"}]},
+                           "no TrainPlanningTools-portable.zip"),
                           ({"tag_name": "v1", "assets": None}, "could not be read"),
                           ({"tag_name": "v1", "assets": [{"name": exe}]}, "could not be read"),
                           ({"tag_name": "v1", "assets": [{"name": exe, "url": updater.ASSET_API + "1", "size": "x"}]},
@@ -522,27 +538,36 @@ def test_unexpected_release_replies_become_update_errors(monkeypatch):
 
 @pytest.fixture
 def install(tmp_path, monkeypatch):
-    """A fake 'installed' exe and a downloaded replacement, with starting programs and the Windows check mocked."""
+    """The folder app 'installed' and a downloaded update unpacked beside it, with starting programs and the Windows
+    check mocked: (exe, staging, started, icons, scripts)."""
     from rstools import updater
-    exe, new = tmp_path / "TrainPlanningTools.exe", tmp_path / "TrainPlanningTools.exe.new"
-    exe.write_bytes(b"old version")
-    new.write_bytes(b"new version")
+    from test_install import app_zip, installed
+    installed(str(tmp_path))
+    z = tmp_path / "rel.zip"
+    z.write_bytes(app_zip())
+    from rstools import install as inst
+    staging = tmp_path / inst.STAGING
+    inst.unpack(str(z), str(staging))
+    z.unlink()
+    exe = tmp_path / "TrainPlanningTools.exe"
     started, icons, scripts = [], [], []
     monkeypatch.setattr(updater, "running_exe", lambda: str(exe))
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(updater.subprocess, "Popen", lambda *a, **k: started.append(a[0]))
     monkeypatch.setattr(updater, "refresh_icons", lambda e=None: icons.append(e))
     monkeypatch.setattr(updater, "_install_with_script", lambda n, e: scripts.append((n, e)))
-    return exe, new, started, icons, scripts
+    return exe, staging, started, icons, scripts
 
 
 def test_install_puts_the_new_version_in_place_and_starts_it(install):
     from rstools import updater
-    exe, new, started, icons, scripts = install
+    exe, staging, started, icons, scripts = install
     (exe.parent / (exe.name + ".old")).write_bytes(b"left from an earlier update")
-    updater.install_and_restart(str(new))
-    assert exe.read_bytes() == b"new version" and (exe.parent / (exe.name + ".old")).read_bytes() == b"old version"
-    assert not new.exists() and started == [[str(exe)]] and scripts == []
+    updater.install_and_restart(str(staging))
+    assert exe.read_bytes() == b"exe new" and (exe.parent / (exe.name + ".old")).read_bytes() == b"exe old"
+    assert (exe.parent / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
+    assert (exe.parent / "TrainPlanningTools-data" / "settings.json").read_text() == "{}"      # never touched
+    assert not staging.exists() and started == [[str(exe)]] and scripts == []
     assert icons == []              # the new version refreshes the icons when it starts: nothing runs after the swap
 
 
@@ -551,10 +576,10 @@ class _Exited(Exception):
 
 
 def test_install_after_close_swaps_starts_and_ends_the_old_process_at_once(install, monkeypatch):
-    """The packaged app loads modules from the archive inside its exe, by path: once the new exe is there, the old
-    process must run nothing more (that gave 'Error -3 while decompressing data: incorrect header check')."""
+    """Once the new version is in place, the old process must run nothing more: a module loaded then is read from
+    the new version's files (with the old one-file exe that gave 'Error -3 while decompressing data')."""
     from rstools import updater
-    exe, new, started, icons, scripts = install
+    exe, staging, started, icons, scripts = install
     codes = []
 
     def exit_now(code):
@@ -562,24 +587,18 @@ def test_install_after_close_swaps_starts_and_ends_the_old_process_at_once(insta
         raise _Exited
     monkeypatch.setattr(updater.os, "_exit", exit_now)
     with pytest.raises(_Exited):
-        updater.install_after_close(str(new))
-    assert exe.read_bytes() == b"new version" and started == [[str(exe)]] and codes == [0]
+        updater.install_after_close(str(staging))
+    assert exe.read_bytes() == b"exe new" and started == [[str(exe)]] and codes == [0]
 
 
 def test_install_after_close_that_fails_keeps_the_current_version_and_does_not_exit(install, monkeypatch):
     from rstools import updater
-    exe, new, started, icons, scripts = install
+    exe, staging, started, icons, scripts = install
     monkeypatch.setattr(updater.os, "_exit", lambda code: (_ for _ in ()).throw(AssertionError("exited")))
-    real = os.replace
-
-    def locked(src, dst):
-        if str(src) == str(new):
-            raise PermissionError("locked")
-        return real(src, dst)
-    monkeypatch.setattr(updater.os, "replace", locked)
-    with pytest.raises(updater.UpdateError, match="unchanged"):
-        updater.install_after_close(str(new))
-    assert exe.read_bytes() == b"old version" and started == []
+    (staging / "TrainPlanningTools.exe").unlink()                       # the unpacked update went missing
+    with pytest.raises(updater.UpdateError, match="no longer there"):
+        updater.install_after_close(str(staging))
+    assert exe.read_bytes() == b"exe old" and started == []
 
 
 def test_update_dialog_closes_the_app_before_the_new_exe_is_put_in_place(install, monkeypatch):
@@ -602,7 +621,7 @@ def test_update_dialog_closes_the_app_before_the_new_exe_is_put_in_place(install
     dlg = SimpleNamespace(prog=SimpleNamespace(configure=lambda **k: None), release=rel, app=app)
     update_dialog.UpdateDialog._downloaded(dlg, str(new))                 # type: ignore[arg-type]
     assert app.pending_update == str(new)
-    assert events == [("save", b"old version"), ("close", b"old version")]     # nothing swapped yet
+    assert events == [("save", b"exe old"), ("close", b"exe old")]             # nothing swapped yet
     gui.finish_update(app.pending_update)
     assert events[-1][0] == "install"
     gui.finish_update(None)                                               # no update: nothing happens
@@ -618,53 +637,63 @@ def test_an_update_that_cannot_be_installed_after_closing_is_reported(install, m
                         lambda path: (_ for _ in ()).throw(updater.UpdateError("The current version is unchanged.")))
     monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text, **k: shown.append(text))
     monkeypatch.setattr(gui.errorlog, "write", lambda text: "")
-    gui.finish_update("x.exe.new")
+    gui.finish_update("TrainPlanningTools-update")
     assert shown and "could not be installed" in shown[0] and "unchanged" in shown[0]
 
 
-def test_a_failed_install_puts_the_current_version_back(install, monkeypatch):
+def test_when_windows_refuses_a_rename_the_script_takes_over(install, monkeypatch):
+    """A file in the app folder still open (antivirus, say): every rename already made is undone and a script does
+    the swap once the app has ended."""
+    from rstools import install as inst
     from rstools import updater
-    exe, new, started, icons, scripts = install
-    real = os.replace
+    exe, staging, started, icons, scripts = install
+    real = os.rename
 
-    def cannot_move_new_in(src, dst):
-        if str(src) == str(new):
-            raise PermissionError("the file is locked")
+    def refuses(src, dst):
+        if os.path.basename(src) == "TrainPlanningTools.exe" and os.path.dirname(src) == str(exe.parent):
+            raise PermissionError("in use")
         return real(src, dst)
-    monkeypatch.setattr(updater.os, "replace", cannot_move_new_in)
-    with pytest.raises(updater.UpdateError, match="unchanged"):
-        updater.install_and_restart(str(new))
-    assert exe.read_bytes() == b"old version" and new.read_bytes() == b"new version"      # nothing lost
-    assert not (exe.parent / (exe.name + ".old")).exists()
-    assert started == [] and icons == [] and scripts == []                                # and nothing started
+    monkeypatch.setattr(inst.os, "rename", refuses)
+    updater.install_and_restart(str(staging))
+    assert scripts == [(str(staging), str(exe.parent))] and started == []
+    assert exe.read_bytes() == b"exe old" and (exe.parent / "TrainPlanningTools-app" / "python314.dll").read_bytes() \
+        == b"dll old" and (staging / "TrainPlanningTools.exe").read_bytes() == b"exe new"
 
 
-def test_when_the_running_exe_cannot_be_renamed_the_script_takes_over(install, monkeypatch):
+def test_the_update_script_swaps_each_part_after_the_app_has_ended(install, monkeypatch, tmp_path):
     from rstools import updater
-    exe, new, started, icons, scripts = install
-    real = os.replace
+    exe, staging, *_ = install
+    monkeypatch.undo()                                                   # the real script, not the mock
+    launched = []
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda argv, **k: launched.append(argv))
+    script_path = str(tmp_path / "s.cmd")
+    monkeypatch.setattr(updater.tempfile, "mkstemp",
+                        lambda **k: (os.open(script_path, os.O_CREAT | os.O_WRONLY), script_path))
+    updater._install_with_script(str(staging), str(exe.parent))
+    script = (tmp_path / "s.cmd").read_text(encoding="mbcs")
+    root = str(exe.parent)
+    for part in ("TrainPlanningTools-app", "TrainPlanningTools.exe", "README.md"):
+        assert f'move /y "{root}\\{part}" "{root}\\{part}.old"' in script
+        assert f'move /y "{staging}\\{part}" "{root}\\{part}"' in script
+    assert script.index("TrainPlanningTools-app.old") < script.index('start ""')
+    assert f'"%SystemRoot%\\System32\\tasklist.exe" /FI "PID eq {os.getpid()}"' in script     # Windows' own tools,
+    assert '| "%SystemRoot%\\System32\\find.exe"' in script         # never another 'find' on PATH (Git's)
+    assert launched == [["cmd.exe", "/c", str(tmp_path / "s.cmd")]]
+    raw = (tmp_path / "s.cmd").read_bytes()
+    assert b"\r\n" in raw and b"\r\r\n" not in raw                 # each line ends CR LF once
 
-    def refuses_rename(src, dst):
-        if str(src) == str(exe):
-            raise PermissionError("a network share")
-        return real(src, dst)
-    monkeypatch.setattr(updater.os, "replace", refuses_rename)
-    updater.install_and_restart(str(new))
-    assert scripts == [(str(new), str(exe))] and started == []
-    assert exe.read_bytes() == b"old version" and new.read_bytes() == b"new version"
 
-
-def test_install_only_works_for_the_windows_exe(install, monkeypatch):
+def test_install_only_works_for_the_windows_app(install, monkeypatch):
     from rstools import updater
-    exe, new, *_ = install
+    exe, staging, *_ = install
     monkeypatch.setattr(sys, "platform", "linux")
-    with pytest.raises(updater.UpdateError, match="only works for the Windows exe"):
-        updater.install_and_restart(str(new))
+    with pytest.raises(updater.UpdateError, match="only works for the Windows app"):
+        updater.install_and_restart(str(staging))
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(updater, "running_exe", lambda: None)
-    with pytest.raises(updater.UpdateError, match="only works for the Windows exe"):
-        updater.install_and_restart(str(new))
-    assert exe.read_bytes() == b"old version"
+    with pytest.raises(updater.UpdateError, match="only works for the Windows app"):
+        updater.install_and_restart(str(staging))
+    assert exe.read_bytes() == b"exe old"
 
 
 # --------------------------------------------------------------------------- 8. oversized and truncated inputs

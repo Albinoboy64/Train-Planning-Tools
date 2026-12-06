@@ -1,6 +1,16 @@
-# PyInstaller build spec for Train Planning Tools (single portable exe).
+# PyInstaller build spec for Train Planning Tools: the portable folder app (since 3.42.143).
 #
 # Build:  pyinstaller --noconfirm packaging/TrainPlanningTools.spec
+# Makes dist/TrainPlanningTools/ with TrainPlanningTools.exe and TrainPlanningTools-app/ (Python, the libraries and
+# the app's data). TrainPlanningTools-cli.cmd goes beside it for a Command Prompt (a second, console exe would carry a
+# second 7.6 MB copy of the app's packed code).
+# packaging/make_portable.py zips it for the release; packaging/TrainPlanningTools-mover.spec then makes the single
+# TrainPlanningTools.exe that moves copies from before 3.42.143 (one file) to the folder app.
+#
+# A folder rather than one file: the app opens in about 1.2 s, not 2 s (nothing is unpacked to a temporary folder
+# first, so antivirus does not check the same files again at every start), and it runs on PCs where programs may not
+# be started from the temporary folder. Its Python code stays packed inside the exe, so nothing in
+# TrainPlanningTools-app is kept open and an update can rename the folder while the app runs (rstools/install.py).
 #
 # Size optimisation without losing functionality:
 #  * modules the app never uses are excluded (numpy, test frameworks, bz2/lzma
@@ -125,33 +135,16 @@ a.pure = [t for t in a.pure if not ("ImagePlugin" in t[0] and t[0].startswith("P
 pyz = PYZ(a.pure)
 
 
-def _splash_image() -> str:
-    """The picture shown the moment the exe is opened, while Windows unpacks it (the logo on a light panel; the
-    text is drawn by the splash screen itself)."""
-    from PIL import Image
-    out = os.path.join(ROOT, "build", "splash.png")
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    panel = Image.new("RGB", (360, 110), (243, 243, 243))
-    logo = Image.open(os.path.join(ROOT, "rstools", "assets", "logo.png")).convert("RGBA")
-    panel.paste(logo, (22, 23), logo)
-    panel.save(out)
-    return out
+CONTENTS = "TrainPlanningTools-app"        # rstools.install.APP_DIR: the updater renames it by this name
 
 
-# shown at once when the app is opened (closed by the app when its window appears, or at once for a command):
-# a single-file app takes a moment to unpack before Python starts, and this shows it is starting
-splash = Splash(_splash_image(), binaries=a.binaries, datas=a.datas, text_pos=(102, 62), text_size=11,
-                text_color="#1B1B1B", text_default="Starting Train Planning Tools...", minify_script=True,
-                always_on_top=False)
-
+# no 'Starting...' splash: it was there to cover the one-file exe's unpacking, and the folder app's window is up sooner
+# than the splash's own Tcl/Tk could open
 exe = EXE(
     pyz,
     a.scripts,
-    splash,
-    splash.binaries,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,                   # in the folder (COLLECT), not inside the exe
     name="TrainPlanningTools",
     debug=False,
     strip=False,
@@ -159,4 +152,6 @@ exe = EXE(
     console=False,
     icon=ICON if os.path.exists(ICON) else None,
     version=VERSION_FILE,
+    contents_directory=CONTENTS,
 )
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="TrainPlanningTools")

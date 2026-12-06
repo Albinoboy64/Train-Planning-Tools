@@ -37,7 +37,8 @@
     behind a `yield`. Start-up loads no web code (urllib, http, email; `xml.sax.saxutils` pulls them in) and no
     `traceback` (use `errorlog.format_exc()`): `tests/test_hygiene.py` checks it. tkdnd is loaded by
     `gui_shell.require_tkdnd`, which skips tkinterdnd2's `platform` calls (two WMI queries, about 40 ms).
-    The exe (one file) opens in about 1.4 s; a folder build would take about 0.9 s (measured 2026-12-02, 3.42.84).
+    The app is a folder since 3.42.143: its window shows in about 1.2 s (0.95 s warm), against 2.0 s (1.8 to 4.1)
+    for the one-file exe it replaced (measured 2026-12-06 on a private desktop, `starttime`-style: start to window).
 - **Pictures of the window** for checking a change to its look: `python packaging/ui_snapshots.py OUT [--label
   before] [--dialogs]` (OUT outside the repo). It runs on a hidden desktop with its own settings folder and captures
   each window with Windows' `PrintWindow`, so nothing on top of the app (the NVIDIA overlay, another window) shows
@@ -69,6 +70,17 @@
   items itself and Windows would give it the old square frame (white in dark mode); Windows draws parts of that
   frame again without a WM_NCPAINT, so it is repainted after WM_PAINT and two set-up messages. It also redraws
   Tk's two-line dividers (items marked MFT_SEPARATOR) as one line in the edge colour. High contrast keeps Windows'.
+- **The folder app** (3.42.143): `packaging/TrainPlanningTools.spec` builds `dist/TrainPlanningTools/`
+  (`TrainPlanningTools.exe` and its contents folder `TrainPlanningTools-app`, no splash; the Python code stays packed
+  inside the exe, so nothing in the folder is kept open and it can be renamed while the app runs).
+  `packaging/make_portable.py` zips it reproducibly as `TrainPlanningTools-portable.zip` (one folder,
+  *Train Planning Tools*, with `TrainPlanningTools-cli.cmd`, the README, licence and notices), which the updater
+  downloads, unpacks beside the app (`TrainPlanningTools-update`) and puts in place by renaming
+  (`rstools/install.py`: each part becomes `.old`, undone if a rename fails; a script does it after the app ends if
+  Windows refuses). `packaging/TrainPlanningTools-mover.spec` builds the release's single `TrainPlanningTools.exe`:
+  it carries the zip (`packaging/move_to_folder.py`) and sets the folder app up in place of a one-file copy from
+  before 3.42.143, whose updater fetches that name. Keep the mover while such copies may be out. A second, console
+  exe was tried and left out: each exe carries its own 7.6 MB copy of the packed code.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller
@@ -133,7 +145,7 @@
   feature in the guide; document a new flag in the README.
 - **Known issues:** the README's *Known issues* lists what is open now (none since 3.42.100). Items the owner closed
   to come back to later (signing, screen readers, other high-contrast themes, older Windows 10 high-DPI, the TEST-49
-  test start-up fault, the one-file exe, and what the third audit left open) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
+  test start-up fault, and what the third audit left open) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
   on them unless the owner asks. Update the right list when you fix, add or park one.
 - **CLI subcommands (`TrainPlanningTools.py`):**
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.

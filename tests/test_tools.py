@@ -356,13 +356,14 @@ def test_xml_entity_attacks_are_refused(tmp_path):
         assert "TOPSECRET" not in str(caught.value)
 
 
-def test_updater_only_installs_verified_windows_programs(tmp_path, monkeypatch):
-    """No checksum, a wrong checksum or a file that is not a Windows program: nothing is installed."""
+def test_updater_only_installs_verified_copies_of_the_app(tmp_path, monkeypatch):
+    """No checksum, a wrong checksum or a file that is not a copy of the app: nothing is installed."""
     import hashlib
     import io
     import pytest
     from rstools import updater
-    good = b"MZ" + b"\0" * 100
+    from test_install import app_zip
+    good = app_zip()
     d = str(tmp_path)
 
     def fake_open(self, req, timeout=None):
@@ -371,7 +372,7 @@ def test_updater_only_installs_verified_windows_programs(tmp_path, monkeypatch):
     rel = lambda digest="", notes="": updater.Release("9.9.9", "v9.9.9", notes, "", "https://api", len(payload),
                                                        digest)
     payload = good
-    dest = os.path.join(d, "new.exe")
+    dest = os.path.join(d, "new.zip")
     with pytest.raises(updater.UpdateError, match="no checksum"):
         updater.download(rel(), dest)
     with pytest.raises(updater.UpdateError, match="did not match"):
@@ -381,9 +382,9 @@ def test_updater_only_installs_verified_windows_programs(tmp_path, monkeypatch):
     note = f"SHA-256 `{hashlib.sha256(good).hexdigest().upper()}`"           # releases made before GitHub digests
     assert updater.download(rel(notes=note), dest) == dest
     payload = b"<html>not a program</html>"
-    with pytest.raises(updater.UpdateError, match="not a Windows program"):
-        updater.download(rel("sha256:" + hashlib.sha256(payload).hexdigest()), os.path.join(d, "bad.exe"))
-    assert not os.path.exists(os.path.join(d, "bad.exe")) and not any(n.endswith(".part") for n in os.listdir(d))
+    with pytest.raises(updater.UpdateError, match="not a readable zip"):
+        updater.download(rel("sha256:" + hashlib.sha256(payload).hexdigest()), os.path.join(d, "bad.zip"))
+    assert not os.path.exists(os.path.join(d, "bad.zip")) and not any(n.endswith(".part") for n in os.listdir(d))
     assert updater._cmd_path(r"C:\Users\a%PATH%b\x.exe") == r"C:\Users\a%%PATH%%b\x.exe"
     with pytest.raises(updater.UpdateError):
         updater._cmd_path('C:\\a" & del x\\b.exe')

@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.133** - Third code audit closed
+* **Audit closed**: the third code audit (3.42.129 to 3.42.132) is finished. What was left open, the outputs that still need real files to check them, two checks on screen and the improvements suggested, is listed under *Parked for later* in CHANGELOG.md. Nothing in the app changes in this version.
+
 **3.42.132** - CWN compare: a day that stops running is reported as such; Shift+Tab works again
 * **Changes the CWN compare output**: when one day variant of a train stopped running and the others carried on (say the Thursday variant gone, Monday and Friday unchanged), the compare took Thursday's entry as merged into Friday's. It marked the unchanged Friday row with Thursday's platform and times as changes, and never said that Thursday no longer ran. It now reports *No longer runs on Thursday* (or, the other way, *Now also runs on Thursday*) and leaves the other days alone. Real merges and splits, such as MO and FO becoming MFO, are compared as before. Found by checking the compare with real May 27 CWNs. Live View's CWN comparison works the same way.
 * **Shift+Tab** moved focus nowhere anywhere in the app (since about 3.42.97): a key binding that times Tab presses for the help tips was hiding Windows' own Shift+Tab. Tab and Shift+Tab now both move through the window.
@@ -1392,7 +1395,7 @@ Known issues closed on 3 December 2026 (3.42.100), kept here to come back to. Ea
 * **Screen readers**: the window is built with Tk, which gives Windows' screen readers (Narrator, NVDA, JAWS) little to read: most buttons, boxes and lists have no accessible name, and the track maps have no text other than the Trains list beside them. Every control can be reached with the keyboard (Tab, Alt+letter, F5 to run, F1 for the guide).
 * **High contrast**: the app's High contrast theme uses the colours of Windows' High Contrast Black. It does not take the colours of another contrast theme chosen in Windows (such as Desert or Dusk), and the track maps keep their own colours on a white page.
 * **High-DPI**: the app follows each display's scaling and redraws itself when moved to a display with other scaling; every window was checked at 100%, 150% and 200% and at each text size in 3.42.90. Older Windows 10 versions ignore the call that colours the title bar, so it can stay light in the dark theme there.
-* **One-file exe**: the app is a single exe that unpacks itself into a temporary folder each time it opens (about 1.4 s to the window). A folder build would open in about 0.9 s and unpack nothing, but it would be shared as a zip, could open more slowly from a network share, and needs a changeover for the updater in copies already out; it is left as it is for now.
+* **One-file exe**: done in 3.42.143, at the owner's request: the app is a folder (see the README's version history).
 * **For developers (TEST-49, believed fixed in 3.42.72)**: with Tcl/Tk 8.6 (Python 3.14.6, which the builds used until 3.42.71), a Tk window sometimes could not start in the tests because Tcl could not read its own library files from disk, about one window a build. Python 3.14.10 comes with Tcl/Tk 9, which reads its library from inside its DLL, and no window needed a second try in the local runs on it. The tests still start such a window again (up to five tries), list it at the end of the run, and fail rather than skip when it still cannot start.
 
 Left after the third code audit, closed on 5 December 2026 (3.42.133):

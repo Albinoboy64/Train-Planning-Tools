@@ -593,8 +593,9 @@ _SOURCES = sorted([*(_ROOT / "cwn_compare").rglob("*.py"), *(_ROOT / "rstools").
                    _ROOT / "TrainPlanningTools.py"])
 _GUARDS = {"check_office_file", "check_zip", "check_parts", "zip_read"}
 # opens a zip or workbook that is not a user's input: the guards themselves, a zip this module has just written
-# in memory, and the app's own bundled template
-_OWN_FILES = {"rstools/fsutil.py", "rstools/xlsave.py", "rstools/timetable/output.py"}
+# in memory, the app's own bundled template, and the app's own release zip (checked against GitHub's checksum before
+# it is opened, or carried inside the mover; rstools/install.py checks its names and sizes itself)
+_OWN_FILES = {"rstools/fsutil.py", "rstools/xlsave.py", "rstools/timetable/output.py", "rstools/install.py"}
 
 
 def _calls(tree):

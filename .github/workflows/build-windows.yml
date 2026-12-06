@@ -236,13 +236,14 @@ jobs:
           pip install --require-hashes --no-deps --no-binary pyinstaller -r packaging/build-requirements.txt
           pip check
 
-      - name: Build TrainPlanningTools.exe (single portable file)
+      - name: Build the app (a portable folder, dist\TrainPlanningTools)
         run: |
           $PSNativeCommandUseErrorActionPreference = $true     # a failed version file or build stops the step
           python packaging/make_version_file.py version_info.txt
           python packaging/make_notices.py build/notices/THIRD_PARTY_NOTICES.txt
           pyinstaller --noconfirm packaging/TrainPlanningTools.spec
-          "TrainPlanningTools.exe size: {0:N1} MB" -f ((Get-Item dist\TrainPlanningTools.exe).Length / 1MB)
+          $files = Get-ChildItem dist\TrainPlanningTools -Recurse -File
+          "The app folder: {0} files, {1:N1} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)
 
       - name: Sign TrainPlanningTools.exe (only if a signing certificate secret is set)
         if: env.HAS_SIGNING_CERT == 'true'
@@ -257,9 +258,9 @@ jobs:
             $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
               Sort-Object FullName -Descending | Select-Object -First 1
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
-              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools.exe
+              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools\TrainPlanningTools.exe
             if ($LASTEXITCODE -ne 0) { throw "signing failed" }
-            & $signtool.FullName verify /pa dist\TrainPlanningTools.exe
+            & $signtool.FullName verify /pa dist\TrainPlanningTools\TrainPlanningTools.exe
             if ($LASTEXITCODE -ne 0) { throw "the signature did not verify" }
           } finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue     # the certificate never stays on the runner
@@ -272,7 +273,7 @@ jobs:
           # every run of the exe: at most 5 minutes (a crash in a windowed exe can wait on a dialog for ever), and a
           # non-zero exit code fails the step (-MayFail: the caller checks the exit code itself)
           function Run-Exe([string[]]$argList, [switch]$MayFail) {
-            $p = Start-Process -FilePath dist\TrainPlanningTools.exe -ArgumentList $argList -PassThru
+            $p = Start-Process -FilePath dist\TrainPlanningTools\TrainPlanningTools.exe -ArgumentList $argList -PassThru
             $null = $p.Handle                    # keeps the exit code readable once it has ended
             if (!$p.WaitForExit(300000)) { $p.Kill(); throw "exe timed out after 5 minutes: $($argList -join ' ')" }
             $p.WaitForExit()
@@ -403,30 +404,72 @@ jobs:
           $p = Run-Exe @('--original','smoke\a.xlsx','--updated','smoke\b.xlsx','--acwn','--highlight-only') -MayFail
           if ($p.ExitCode -eq 0) { throw "exe accepted --acwn with --highlight-only" }
           # TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
-          Copy-Item packaging\TrainPlanningTools-cli.cmd dist\
+          Copy-Item packaging\TrainPlanningTools-cli.cmd dist\TrainPlanningTools\
           $PSNativeCommandUseErrorActionPreference = $false        # exit code 2 is expected here: checked below
-          $out = cmd /c "dist\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only 2>&1" | Out-String
+          $out = cmd /c "dist\TrainPlanningTools\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only 2>&1" | Out-String
           if ($LASTEXITCODE -ne 2) { throw "TrainPlanningTools-cli.cmd gave exit code $LASTEXITCODE for a wrong command, not 2" }
           if ($out -notmatch 'cannot be used together') { throw "TrainPlanningTools-cli.cmd did not pass on the exe's error: $out" }
-          $out = cmd /c "dist\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli 2>&1" | Out-String
+          $out = cmd /c "dist\TrainPlanningTools\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli 2>&1" | Out-String
           if ($LASTEXITCODE -ne 0 -or !(Test-Path smoke\berth_blank_cli.xlsx)) { throw "TrainPlanningTools-cli.cmd did not make a blank chart: $out" }
           if ($out -notmatch 'Saved:') { throw "TrainPlanningTools-cli.cmd did not pass on what the exe printed: $out" }
           $PSNativeCommandUseErrorActionPreference = $true
 
-      - name: Package
-        # the zip holds one folder, 'Train Planning Tools', with the exe in it: the app keeps everything it saves (its
-        # TrainPlanningTools-data folder: settings, track maps, the files brought in) in that same folder
+      - name: Package (the release zip, and TrainPlanningTools.exe that moves older copies to the folder app)
+        # TrainPlanningTools-portable.zip holds one folder, 'Train Planning Tools': the app (its exe and its
+        # TrainPlanningTools-app folder), TrainPlanningTools-cli.cmd, the README, the licence and the notices. The app
+        # keeps everything it saves (its TrainPlanningTools-data folder) in that same folder. Copies from before
+        # 3.42.143 were one exe and their updater downloads TrainPlanningTools.exe: that is the mover, which carries
+        # the zip and sets the folder app up in their place (packaging/move_to_folder.py).
         shell: pwsh
         run: |
-          $app = 'package\Train Planning Tools'
-          New-Item -ItemType Directory -Force -Path $app | Out-Null
-          Copy-Item dist\TrainPlanningTools.exe $app
-          Copy-Item packaging\TrainPlanningTools-cli.cmd $app
-          Copy-Item README.md "$app\README.md"
-          Copy-Item LICENSE "$app\LICENSE.txt"
-          Copy-Item build\notices\THIRD_PARTY_NOTICES.txt "$app\THIRD_PARTY_NOTICES.txt"   # as shown in Help > About
-          if (!(Test-Path "$app\TrainPlanningTools.exe")) { throw "the exe is not in the zip's folder" }
-          Compress-Archive -Path package\* -DestinationPath TrainPlanningTools-portable.zip -Force
+          $PSNativeCommandUseErrorActionPreference = $true
+          python packaging/make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip
+          pyinstaller --noconfirm packaging/TrainPlanningTools-mover.spec
+          "TrainPlanningTools.exe (the mover): {0:N1} MB" -f ((Get-Item dist\TrainPlanningTools.exe).Length / 1MB)
+
+      - name: Sign the mover TrainPlanningTools.exe (only if a signing certificate secret is set)
+        if: env.HAS_SIGNING_CERT == 'true'
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "signing-$([guid]::NewGuid()).pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools.exe
+            if ($LASTEXITCODE -ne 0) { throw "signing failed" }
+            & $signtool.FullName verify /pa dist\TrainPlanningTools.exe
+            if ($LASTEXITCODE -ne 0) { throw "the signature did not verify" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue     # the certificate never stays on the runner
+          }
+
+      - name: Smoke test the mover (a copy from before 3.42.143 becomes the folder app)
+        shell: pwsh
+        run: |
+          # a folder as an older copy's updater leaves it: its old exe renamed '.old', the mover in its place, the
+          # data folder beside it; the mover sets the folder app up, then runs the command given to it
+          $old = Join-Path $env:RUNNER_TEMP 'older-copy'
+          New-Item -ItemType Directory -Force -Path "$old\TrainPlanningTools-data" | Out-Null
+          Set-Content "$old\TrainPlanningTools-data\keep.txt" 'settings'
+          Set-Content "$old\TrainPlanningTools.exe.old" 'the old one-file app'
+          Copy-Item dist\TrainPlanningTools.exe "$old\TrainPlanningTools.exe"
+          $p = Start-Process -FilePath "$old\TrainPlanningTools.exe" -ArgumentList 'berthing','--blank','--out',$old,'--name','moved' -PassThru
+          $null = $p.Handle
+          if (!$p.WaitForExit(300000)) { $p.Kill(); throw "the mover timed out" }
+          $p.WaitForExit()
+          if ($p.ExitCode -ne 0) { throw "the mover or the command it passed on exited with $($p.ExitCode)" }
+          foreach ($f in 'TrainPlanningTools-app', 'TrainPlanningTools-cli.cmd', 'README.md', 'moved.xlsx') {
+            if (!(Test-Path "$old\$f")) { throw "$f is missing after the move" }
+          }
+          if ((Get-Item "$old\TrainPlanningTools.exe").Length -ge (Get-Item dist\TrainPlanningTools.exe).Length) {
+            throw "the mover is still in place of the app"
+          }
+          if ((Get-Content "$old\TrainPlanningTools-data\keep.txt") -ne 'settings') { throw "the data folder changed" }
 
       - name: SBOM (CycloneDX) and checksums
         # the SBOM lists the app, Python and the pinned runtime packages; check_sbom fails the build if any pin is
