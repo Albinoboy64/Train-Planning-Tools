@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.157** - Timing Tools' groundwork for the Qt 6 window
+* **No change in use**: the Timing Tools tab looks and works as before, and every output is the same. Its rules (which boxes each task shows, where dropped files go, the output name hint, the Section 4 rule set note, the checks before a run, the run summaries and its settings) are now in shared code, so the Qt 6 window's Timing Tools follows them too.
+* **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Timing Tools makes the same files, cell for cell, as the app's engines.
+
 **3.42.156** - Stats Pack's groundwork for the Qt 6 window
 * **No change in use**: the Stats Pack tab looks and works as before, and every output is the same. Its rules (which boxes and choices each task shows, the output name hint, where dropped files go, the fleet list, the notes, the checks before a run and its settings) are now in shared code, so the Qt 6 window's Stats Pack follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Stats Pack makes every task's files the same, cell for cell, as the app's Stats Pack engine.
@@ -250,11 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Stop from the taskbar**: hover over the taskbar button while a run goes, and the window's preview has a Stop button. It stops the run as the tool's own Stop button does.
 * **Windows notifications**: a run that finishes while you are in another window now shows a Windows notification in place of the app's own corner notice. It stays in the notification centre, follows Do not disturb, and brings the app to the front when clicked. Where Windows cannot show one, the corner notice is used as before. *Settings > General > Notify me when a run finishes in the background* still turns it off.
 * **Checked**: on the real taskbar, the Stop button's click reached the app, the notification showed, and a jump list was written with an output in it and removed again. The tests check each part, the jump list included.
-
-**3.42.147** - Progress on the taskbar, a cue for dragged files
-* **Taskbar progress**: while a run goes on Stock Tools, Stats Pack or Timing Tools, the app's taskbar button fills green as the run does, as Windows' own programs show a copy or a download. A long run can be followed with the window minimised or behind others. If a run fails while you are in another window, the button turns red until you come back to the app. Live View's refreshes, which run whenever a file is saved, leave the button alone.
-* **Dragged files**: while files are dragged over a file box (or its label or Browse button), the box shows the accent line it has when typed in, so it is plain where they will go.
-* **Release files**: each release is now the zip, the software bill of materials and the checksums. The single `TrainPlanningTools.exe` that moved copies from before 3.42.143 to the folder app is no longer published, so such a copy is updated once by hand (see [Updates](#updates)).
 
 ## Command line (optional)
 

@@ -456,7 +456,7 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
     assert choices.check_compare("timetables", str(f), str(f)).startswith("The same file is chosen")
     assert choices.check_compare("timetables", f"{f} ; {f}", str(f)) == "Choose one file for the GTR timetable."
     assert choices.check_section4("", [], "", []) == "Choose the Attune XML."
-    assert choices.check_associations({}) == "Choose the associations tracker."
+    assert choices.check_associations({}) == "Choose the Associations tracker."      # (as the Tk tab says)
     assert choices.compare_summary(0) == "No differences found."
     assert choices.compare_summary(2) == "2 differences found."
     res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0)

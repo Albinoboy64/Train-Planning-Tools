@@ -6,11 +6,12 @@ from rstools.guide import BULLET
 CHAPTERS = [
     ("Qt 6 preview", [
         ("What is in this preview", [
-            "This preview is Train Planning Tools' window rebuilt with Qt 6. It has Stock Tools, Stats Pack and the "
-            "track map; Timing Tools and Live View are greyed in the tools list until they are added. Everything it "
+            "This preview is Train Planning Tools' window rebuilt with Qt 6. It has Stock Tools, Stats Pack, Timing "
+            "Tools and the track map; Live View is greyed in the tools list until it is added. Everything it "
             "saves is made by the same code as Train Planning Tools, so the outputs are the same.",
             "It keeps its own window settings in settings-qt.json, which starts as a copy of your settings.json, and "
-            "its Stats Pack choices in statspack-qt.json, a copy of statspack.json. "
+            "its Stats Pack and Timing Tools choices in statspack-qt.json and timetable-qt.json, copies of "
+            "statspack.json and timetable.json. "
             "Lists, track maps and imported files are shared with Train Planning Tools when both are in the same "
             "folder.",
             "The preview does not update itself: each new preview is a separate download. Help > Check for updates "

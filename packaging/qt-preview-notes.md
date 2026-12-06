@@ -17,6 +17,16 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.9** (Timing Tools)
+- Timing Tools, with every task: the timetable checks (against Network Rail, train prints or an Attune train list),
+  comparing train prints or VPTs and Attune train lists, the Section 4 check, comparing Section 4 documents and
+  TPRs, and the associations check. Files dropped on the tab go to the task and boxes they suit, PDFs read first to
+  tell Section 4 documents from train prints.
+- It makes the same files as Train Planning Tools: a test runs a timetable check, a train print comparison, the
+  Section 4 check and the associations check through the preview and through the app's own engines, and compares
+  them cell by cell.
+- It keeps its choices in its own `timetable-qt.json`, which starts as a copy of your `timetable.json`.
+
 **0.8** (Stats Pack)
 - Stats Pack, with every task: create a stats pack, mileage for a period, compare two plans, compare two stats packs,
   unit reports and capacity reports. The days, operators and fleets are listed from the TRENT print chosen, files

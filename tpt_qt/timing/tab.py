@@ -1,0 +1,622 @@
+"""The Timing Tools tab: the task, its input card (two files to compare, the Section 4 check's files or the
+associations check's), the output and the run, in two columns. Every rule is the shared one
+(rstools.timetable.choices) and every run calls the same engines as the Tk tab (engine.run, section4.run_check,
+associations.engine.run), so the files it makes are the same.
+
+Its own settings are kept in timetable-qt.json in the settings folder, which starts as a copy of the Tk app's
+timetable.json, so trying the preview never changes how the Tk tab opens."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from functools import partial
+from typing import Any, Dict, List, Optional, Sequence
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                               QMessageBox, QPushButton, QVBoxLayout, QWidget)
+
+from rstools import run_texts
+from rstools.fsutil import split_paths
+from rstools.naming import file_label, plural
+from rstools.timetable import choices
+from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready
+
+TITLE = f"{APP_TITLE} - Timing Tools"
+SETTINGS_FILE = "timetable-qt.json"
+
+
+def settings_path() -> str:
+    return os.path.join(os.path.dirname(choices.settings_path()), SETTINGS_FILE)
+
+
+def _filters(types) -> str:
+    return ";;".join(f"{name} ({patterns})" for name, patterns in types)
+
+
+def _card(title: str) -> QGroupBox:
+    box = QGroupBox(title)
+    box.setAccessibleName(title)
+    return box
+
+
+def _small(text: str = "") -> QLabel:
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setAccessibleName(text or "Note")
+    font = label.font()
+    font.setPointSizeF(font.pointSizeF() * 0.92)
+    label.setFont(font)
+    return label
+
+
+class TimingTab(QWidget):
+    def __init__(self, window) -> None:
+        super().__init__()
+        self.window_ = window
+        self.setAccessibleName("Timing Tools")
+        self.running = False
+        self.outputs: List[str] = []
+        self._mode = "timetables"
+        self._last_cmp = "timetables"
+        self._last_dir = ""
+        self._started = 0.0
+        self._quiet = True
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {
+            "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "done": self._done,
+            "s4done": self._s4_done, "asdone": self._as_done, "stopped": self._stopped, "error": self._failed}, self)
+        self._build()
+        self._apply(self._load_settings())
+        self._quiet = False
+        self._mode_changed()
+
+    # ================================================================================================ layout
+    def _build(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.page_scroll = TwoColumns(self)
+        outer.addWidget(self.page_scroll)
+        left, right = self.page_scroll.left, self.page_scroll.right
+        task = QHBoxLayout()
+        task.addWidget(QLabel("Task:"))
+        self.task_box = TaskBox(choices.TASK_GROUPS)
+        self.task_box.activated.connect(lambda _i: self._task_picked())
+        task.addWidget(self.task_box, 1)
+        left.addLayout(task)
+        self._build_compare(left)
+        self._build_section4(left)
+        self._build_associations(left)
+        self._build_output(left)
+        left.addStretch(1)
+        self._build_run(right)
+
+    def _build_compare(self, left: QVBoxLayout) -> None:
+        self.cmp_card = _card("1. Input")
+        grid = QGridLayout(self.cmp_card)
+        self.cmp_labels: Dict[str, QLabel] = {}
+        self.cmp_boxes: Dict[str, FileBox] = {}
+        self.cmp_clears: Dict[str, QPushButton] = {}
+        for r, key in enumerate(("a", "b")):
+            side = r
+            label = QLabel("")
+            box = FileBox(key, self._recent(f"tt_{key}"), partial(self._choose_side, side=side))
+            box.changed.connect(lambda _t: self._update_name_hint())
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
+            clear = QPushButton("Clear")
+            clear.setAccessibleName(f"Clear the {'first' if key == 'a' else 'second'} box")
+            clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
+            grid.addWidget(label, r, 0)
+            grid.addWidget(box, r, 1)
+            grid.addWidget(clear, r, 2)
+            self.cmp_labels[key], self.cmp_boxes[key], self.cmp_clears[key] = label, box, clear
+        self.swap = QPushButton("Swap the two files")
+        self.swap.clicked.connect(self._swap)
+        grid.addWidget(self.swap, 2, 1, Qt.AlignmentFlag.AlignLeft)
+        self.pax = QCheckBox(choices.PAX_TEXT)
+        self.pax.setToolTip(choices.PAX_TIP)
+        grid.addWidget(self.pax, 3, 0, 1, 3)
+        self.hl = QCheckBox(choices.HL_TEXT)
+        self.hl.setToolTip(choices.HL_TIP)
+        grid.addWidget(self.hl, 4, 0, 1, 3)
+        grid.setColumnStretch(1, 1)
+        left.addWidget(self.cmp_card)
+
+    def _build_section4(self, left: QVBoxLayout) -> None:
+        self.s4_card = _card("1. Input")
+        grid = QGridLayout(self.s4_card)
+        self.s4_boxes: Dict[str, FileBox] = {}
+        for r, (key, text, btn_text) in enumerate(choices.S4_BOXES):
+            multi = btn_text == "Add..."
+            box = FileBox(text, self._recent(f"s4_{key}"), partial(self._choose_s4, key=key),
+                          multi=multi)
+            box.browse.setText(btn_text)
+            box.changed.connect(lambda _t: self._update_name_hint())
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, f"s4_{k}"))
+            grid.addWidget(QLabel(text), r, 0)
+            grid.addWidget(box, r, 1)
+            if key in choices.S4_CLEARABLE:
+                clear = QPushButton("Clear")
+                clear.setAccessibleName(f"Clear {text.rstrip(':').lower()}")
+                clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
+                grid.addWidget(clear, r, 2)
+            self.s4_boxes[key] = box
+        self.s4_boxes["pdf"].changed.connect(lambda _t: self.show_rule_set())
+        self.rule_note = _small("")
+        self.rule_note.setAccessibleName("Section 4 rules used")
+        grid.addWidget(self.rule_note, len(choices.S4_BOXES), 0, 1, 3)
+        grid.setColumnStretch(1, 1)
+        left.addWidget(self.s4_card)
+
+    def _build_associations(self, left: QVBoxLayout) -> None:
+        self.as_card = _card("1. Input")
+        grid = QGridLayout(self.as_card)
+        self.as_boxes: Dict[str, FileBox] = {}
+        for r, (key, text, _exts, ft) in enumerate(choices.ASSOC_BOXES):
+            box = FileBox(text, self._recent(f"as_{key}"),
+                          lambda parent, t=text, f=ft: QFileDialog.getOpenFileName(  # type: ignore[misc]
+                              parent, "Choose the " + file_label(t), self._last_dir, _filters(f))[0])
+            box.changed.connect(lambda _t: self._update_name_hint())
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, f"as_{k}"))
+            grid.addWidget(QLabel(text), r, 0)
+            grid.addWidget(box, r, 1)
+            self.as_boxes[key] = box
+        grid.addWidget(_small(choices.ASSOC_NOTE), len(choices.ASSOC_BOXES), 0, 1, 2)
+        grid.setColumnStretch(1, 1)
+        left.addWidget(self.as_card)
+
+    def _build_output(self, left: QVBoxLayout) -> None:
+        self.out_card = _card("2. Output")
+        grid = QGridLayout(self.out_card)
+        grid.addWidget(QLabel("Save to folder:"), 0, 0)
+        self.out_dir = QLineEdit()
+        self.out_dir.setAccessibleName("Save to folder")
+        self.out_dir.setPlaceholderText("Downloads")
+        grid.addWidget(self.out_dir, 0, 1)
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self._browse_dir)
+        grid.addWidget(browse, 0, 2)
+        grid.addWidget(QLabel("Output name:"), 1, 0)
+        self.out_name = QLineEdit()
+        self.out_name.setAccessibleName("Output name")
+        grid.addWidget(self.out_name, 1, 1, 1, 2)
+        self.fmt_label = QLabel("Save as:")
+        grid.addWidget(self.fmt_label, 2, 0)
+        self.fmt = Pills(choices.FORMATS, exclusive=True, label="Save as")
+        grid.addWidget(self.fmt, 2, 1, 1, 2)
+        grid.setColumnStretch(1, 1)
+        left.addWidget(self.out_card)
+
+    def _build_run(self, right: QVBoxLayout) -> None:
+        self.run_card = _card("3. Run")
+        lay = QVBoxLayout(self.run_card)
+        self.run_bar = RunBar(choices.MODE_TEXT["timetables"][1])
+        self.run_bar.run.clicked.connect(self.run)
+        self.run_bar.stop.clicked.connect(self.stop_run)
+        self.run_bar.stop.setToolTip(choices.STOP_TIP)
+        lay.addWidget(self.run_bar)
+        self.status = _small(run_texts.READY)
+        self.status.setAccessibleName("Status")
+        lay.addWidget(self.status)
+        self.log = LogView(self.window_.colours())
+        self.log.setMinimumHeight(160)
+        lay.addWidget(self.log, 1)
+        ob = QHBoxLayout()
+        self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
+        self.open_out.clicked.connect(lambda: self.window_.open_outputs(self.outputs, force=True, remember=False))
+        self.open_dir.clicked.connect(lambda: self.window_.open_outputs([os.path.dirname(self.outputs[0])],
+                                                                        force=True, remember=False))
+        for b in (self.open_out, self.open_dir):
+            b.setEnabled(False)
+            ob.addWidget(b)
+        self.open_when_done = QCheckBox("Open when finished")
+        self.open_when_done.setChecked(bool(self.window_.opts.open_when_done))
+        self.open_when_done.toggled.connect(lambda on: self.window_.set_option("open_when_done", bool(on)))
+        ob.addWidget(self.open_when_done)
+        ob.addStretch(1)
+        lay.addLayout(ob)
+        right.addWidget(self.run_card, 1)
+
+    def _recent(self, kind: str):
+        def get() -> List[str]:
+            from rstools.recent_choices import recent_choices
+            got = recent_choices(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path),
+                                 os.path.exists)
+            return [str(c) for c in got if not c.missing]
+        return get
+
+    def _choose_side(self, parent: QWidget, side: int):
+        cmp = choices.layout(self._mode, self._last_cmp).cmp
+        if self._mode in choices.SPECIAL:
+            self.set_mode(cmp)
+        exts = choices.EXTS[cmp][side]
+        title = "Choose the " + file_label(choices.SIDES[cmp][side])
+        start = self._last_dir
+        got: Any
+        if choices.MULTI.get(cmp, (False, False))[side]:
+            got = QFileDialog.getOpenFileNames(parent, title, start, _filters(choices.FILETYPES[exts]))[0]
+        else:
+            got = QFileDialog.getOpenFileName(parent, title, start, _filters(choices.FILETYPES[exts]))[0]
+        first = got[0] if isinstance(got, list) and got else got if isinstance(got, str) else ""
+        if first:
+            self._last_dir = os.path.dirname(first)
+        return got
+
+    def _choose_s4(self, parent: QWidget, key: str):
+        from rstools.dropping import filetypes
+        start = self._last_dir
+        if key == "xml":
+            got: Any = QFileDialog.getOpenFileName(parent, "Choose the Attune XML", start,
+                                                   "Attune diagram XML (*.xml);;All files (*.*)")[0]
+        elif key == "others":
+            got = QFileDialog.getOpenFileNames(parent, "Choose other operators' VPTs (preferred) or F3 prints", start,
+                                               _filters(filetypes(("Attune VPT export", ".vpt"),
+                                                                  ("Attune F3 print", ".pdf", ".docx", ".docm"))))[0]
+        elif key == "vpt":
+            got = QFileDialog.getOpenFileName(parent, "Choose the GTR VPT", start,
+                                              _filters(filetypes(("Attune VPT export", ".vpt"))))[0]
+        else:
+            got = QFileDialog.getOpenFileNames(parent, "Choose the Section 4 PDFs", start,
+                                               "PDF (*.pdf);;All files (*.*)")[0]
+        first = got[0] if isinstance(got, list) and got else got if isinstance(got, str) else ""
+        if first:
+            self._last_dir = os.path.dirname(first)
+            self.set_mode(choices.S4)
+        return got
+
+    # ================================================================================================ state
+    def mode(self) -> str:
+        return self._mode
+
+    def set_mode(self, mode: str) -> None:
+        if mode in choices.MODES_ALL and mode != self._mode:
+            self._mode = mode
+            self._mode_changed()
+
+    def _state(self) -> Dict[str, Any]:
+        return {"mode": self._mode, "a": self.cmp_boxes["a"].text(), "b": self.cmp_boxes["b"].text(),
+                **{f"s4_{k}": b.text() for k, b in self.s4_boxes.items()},
+                **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
+                "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
+                "output_name": self.out_name.text(), "last_dir": self._last_dir,
+                "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked()}
+
+    def _apply(self, st: Dict[str, Any]) -> None:
+        quiet, self._quiet = self._quiet, True
+        try:
+            self._mode = st["mode"]
+            if self._mode not in choices.SPECIAL:
+                self._last_cmp = self._mode
+            self.cmp_boxes["a"].set_text(st["a"])
+            self.cmp_boxes["b"].set_text(st["b"])
+            for k, b in self.s4_boxes.items():
+                b.set_text(st[f"s4_{k}"])
+            for k, b in self.as_boxes.items():
+                b.set_text(st[f"as_{k}"])
+            self.fmt.set_chosen([st["fmt"]])
+            self.out_dir.setText(st["output_dir"])
+            self.out_name.setText(st["output_name"])
+            self._last_dir = st["last_dir"]
+            self.pax.setChecked(bool(st["passenger_only"]))
+            self.hl.setChecked(bool(st["highlight_pdfs"]))
+        finally:
+            self._quiet = quiet
+
+    def _load_settings(self) -> Dict[str, Any]:
+        """timetable-qt.json, or the Tk app's timetable.json the first time (copied, never written)."""
+        for path in (settings_path(), choices.settings_path()):
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    return choices.from_settings(json.load(fh))
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+        return choices.defaults()
+
+    def save_settings(self) -> None:
+        from rstools.fsutil import write_json
+        write_json(settings_path(), choices.settings_of(self._state()))
+
+    def get_state(self) -> dict:
+        return choices.saved_state(self._state())
+
+    def set_state(self, s: dict) -> None:
+        self._apply(choices.from_saved(s, self._state()))
+        self._mode_changed()
+
+    @staticmethod
+    def files_in_state(s: dict) -> List[str]:
+        return choices.files_in_state(s)
+
+    def clear_inputs(self) -> None:
+        self._apply(choices.cleared(self._state()))
+        self._mode_changed()
+        self.save_settings()
+
+    # ================================================================================================ the task
+    def _task_picked(self) -> None:
+        mode = self.task_box.mode()
+        if mode:
+            self.set_mode(mode)
+        self.task_box.show_mode(self._mode)
+
+    def _mode_changed(self) -> None:
+        if self._quiet:
+            return
+        look = choices.layout(self._mode, self._last_cmp)
+        self.cmp_card.setVisible(look.section == "compare")
+        self.s4_card.setVisible(look.section == "s4")
+        self.as_card.setVisible(look.section == "assoc")
+        self.fmt_label.setVisible(look.formats)
+        self.fmt.setVisible(look.formats)
+        if self._mode not in choices.SPECIAL:
+            self._last_cmp = self._mode
+        for side, key in enumerate(("a", "b")):
+            box = self.cmp_boxes[key]
+            self.cmp_labels[key].setText(look.labels[side])
+            box.edit.setAccessibleName(look.labels[side].rstrip(":"))
+            many = look.multi[side]
+            box.multi = many
+            box.browse.setText("Add..." if many else "Browse...")
+            self.cmp_clears[key].setVisible(many)
+            if box.text() and not choices.fits(look.cmp, side, box.text()):
+                box.set_text("")
+        self.pax.setVisible(look.pax)
+        self.swap.setVisible(look.swap)
+        self.hl.setVisible(look.highlight)
+        self.run_bar.set_run_text(look.run_text)
+        self.task_box.show_mode(self._mode)
+        if not self.running:
+            self.status.setText(run_texts.READY)
+        self.show_rule_set()
+        self._update_name_hint()
+
+    def show_rule_set(self) -> None:
+        self.rule_note.setText(choices.rule_set_text(self.s4_boxes["pdf"].text()))
+
+    def _update_name_hint(self) -> None:
+        if self._quiet:
+            return
+        st = self._state()
+        self.out_name.setPlaceholderText(choices.name_hint(self._mode, st["a"], st["b"], st["s4_xml"], st["as_xml"]))
+
+    def _swap(self) -> None:
+        a, b = self.cmp_boxes["a"].text(), self.cmp_boxes["b"].text()
+        self.cmp_boxes["a"].set_text(b)
+        self.cmp_boxes["b"].set_text(a)
+
+    def _browse_dir(self) -> None:
+        from rstools.fsutil import output_folder
+        path = QFileDialog.getExistingDirectory(self, "Choose the output folder", output_folder(self.out_dir.text()))
+        if path:
+            self.out_dir.setText(os.path.normpath(path))
+
+    # ================================================================================================ drops
+    def take_files(self, paths: Sequence[str], target=None) -> None:
+        """Files dropped on a box (`target`: 'a', 'b', 's4_pdf'...) or anywhere on the tab: where the shared rules say
+        (choices.drop_route; PDFs are read first, off the window's thread, to tell Section 4 ones from prints)."""
+        if self.running:
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+            return
+        from rstools.dropping import expand_folders
+        found = [os.path.normpath(p) for p in expand_folders(list(paths))]
+        key = target if isinstance(target, str) else None
+        route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
+        if route == "assoc":
+            self._place_associations(found)
+        elif route == "s4":
+            self._place_section4(found)
+        elif route == "pdfs":
+            q = self.q
+            workers.start(lambda: q.put(("dropped", found, key, choices.all_section4(found))))
+        else:
+            self._place_files(found, key)
+
+    def _pdfs_read(self, paths: List[str], key: Optional[str], s4: bool) -> None:
+        if s4 and self._mode != "s4docs":
+            self._place_section4(paths)
+        else:
+            self._place_files(paths, key if key in ("a", "b") else None)
+
+    def _place_section4(self, paths: Sequence[str]) -> None:
+        placed = choices.place_section4(paths, {k: b.text() for k, b in self.s4_boxes.items()})
+        if placed.warning:
+            QMessageBox.warning(self, TITLE, placed.warning)
+            return
+        self.set_mode(choices.S4)
+        for k, text in placed.files.items():
+            self.s4_boxes[k].set_text(text)
+
+    def _place_associations(self, paths: Sequence[str]) -> None:
+        placed = choices.place_associations(paths)
+        if placed.warning:
+            QMessageBox.warning(self, TITLE, placed.warning)
+            return
+        for k, text in placed.files.items():
+            self.as_boxes[k].set_text(text)
+        self.set_mode(choices.ASSOC)
+
+    def _place_files(self, paths: Sequence[str], key: Optional[str]) -> None:
+        if self._mode in choices.SPECIAL:
+            self.set_mode(self._last_cmp)
+        placed = choices.place_files(paths, self._mode, {k: b.text() for k, b in self.cmp_boxes.items()}, key)
+        if placed.warning:
+            QMessageBox.warning(self, TITLE, placed.warning)
+            return
+        self.set_mode(placed.mode)
+        for k, text in placed.files.items():
+            self.cmp_boxes[k].set_text(text)
+        if placed.status:
+            self.status.setText(placed.status)
+
+    # ================================================================================================ the run
+    def run(self) -> None:
+        if self.running:
+            return
+        state = self._state()
+        mode = state["mode"]
+        if mode == choices.S4:
+            xml, pdfs, vpt, others = choices.section4_inputs(state)
+            problem = choices.check_section4(xml, pdfs, vpt, others)
+        elif mode == choices.ASSOC:
+            files = choices.associations_inputs(state)
+            problem = choices.check_associations(files)
+        else:
+            problem = choices.check_compare(mode, state["a"], state["b"])
+        if problem:
+            QMessageBox.warning(self, TITLE, problem)
+            return
+        if not folder_ready(self, TITLE, state["output_dir"].strip().strip('"')):
+            return
+        from rstools.fsutil import output_folder
+        from rstools.naming import output_stem
+        out_dir, name, fmt = output_folder(state["output_dir"]), output_stem(state["output_name"]), state["fmt"]
+        q = self.q
+        if mode == choices.S4:
+            self.window_.add_recent("s4_xml", xml)
+            if pdfs:
+                self.window_.add_recent("s4_pdf", pdfs[0])
+
+            def work() -> None:
+                from rstools.timetable.section4 import run_check
+                try:
+                    path, res, st, start = run_check(xml, pdfs, out_dir, name, fmt, vpt=vpt, others=others,
+                                                     progress=lambda f, m: q.put(("prog", f, m)),
+                                                     log=lambda m: q.put(("log", m, None)))
+                    lines, summary, nwarn = choices.section4_summary(res, st)
+                    q.put(("s4done", path, lines, summary, nwarn, start))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc, readers=False)))
+        elif mode == choices.ASSOC:
+            for key, p in files.items():
+                self.window_.add_recent(f"as_{key}", p)
+
+            def work() -> None:
+                from rstools.associations.engine import run as run_assoc
+                try:
+                    res = run_assoc(files["base"], files["xml"], files["vpt"], out_dir, name,
+                                    log=lambda m: q.put(("log", m, None)))
+                    q.put(("asdone", res.path, res.summary, choices.associations_issues(res)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        else:
+            first, second = split_paths(state["a"]), split_paths(state["b"])
+            for key, side in (("a", first), ("b", second)):
+                self.window_.add_recent(f"tt_{key}", *side[:1])
+            pax = mode == "prints" and state["passenger_only"]
+            hl = mode in ("s4docs", "tprs") and state["highlight_pdfs"]
+
+            def work() -> None:
+                from rstools.timetable.engine import run as run_compare
+                try:
+                    res = run_compare(mode, first, second, out_dir, name, fmt,
+                                      progress=lambda f, m: q.put(("prog", f, m)),
+                                      log=lambda m: q.put(("log", m, "warn" if m.startswith("WARNING") else None)),
+                                      passenger_only=pax, highlight_pdfs=hl)
+                    q.put(("done", res))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        self.save_settings()
+        self.window_.save_app_settings()
+        self._begin()
+        workers.start(work)
+
+    def _begin(self) -> None:
+        self.running = True
+        self.outputs = []
+        for b in (self.open_out, self.open_dir):
+            b.setEnabled(False)
+        self.run_bar.run.setEnabled(False)
+        self.run_bar.stop.setEnabled(True)
+        self.run_bar.bar.setValue(0)
+        self.log.clear()
+        self.q.reset()
+        self._started = time.monotonic()
+        self.status.setText("Working...")
+        self.window_.host.running(True)
+        self.window_.host.progress(0.0)
+
+    def _progress(self, fraction, message: str = "") -> None:
+        f = min(max(float(fraction or 0.0), 0.0), 1.0)
+        self.run_bar.bar.setValue(round(f * 1000))
+        self.window_.host.progress(f)
+        if message:
+            self.status.setText(message)
+
+    def log_line(self, msg: str, tag: Optional[str] = None) -> None:
+        self.log.add(msg, tag)
+
+    def stop_run(self) -> None:
+        if self.running and not self.q.stopping:
+            self.q.stop()
+            self.run_bar.stop.setEnabled(False)
+            self.status.setText("Stopping...")
+
+    def _finish(self, how: str) -> None:
+        self.running = False
+        self.run_bar.run.setEnabled(True)
+        self.run_bar.stop.setEnabled(False)
+        if how == "done":
+            self.run_bar.bar.setValue(1000)
+        self.window_.host.running(False)
+        self.window_.host.clear(keep_failed=how == "failed")
+        self.status.setText({"done": run_texts.took(time.monotonic() - self._started), "stopped": run_texts.STOPPED,
+                             "failed": run_texts.FAILED}[how])
+
+    def _finished(self, outputs: List[str], summary: str, title: str, note: str = "") -> None:
+        self.outputs = outputs
+        self.open_out.setEnabled(bool(outputs))
+        self.open_dir.setEnabled(bool(outputs))
+        self.window_.open_outputs(outputs)
+        self.window_.notify_done(title, summary)
+        if self.window_.isActiveWindow():
+            (QMessageBox.warning if note else QMessageBox.information)(
+                self, TITLE, f"{summary}\n\n" + "\n".join(outputs[:1]) + note)
+
+    def _done(self, res) -> None:
+        from rstools.fsutil import excel_warning
+        self._finish("done")
+        for line in res.lines:
+            self.log_line(line)
+        summary = choices.compare_summary(res.differences)
+        self.log_line(summary, "ok")
+        self.log_line(f"Saved: {res.path}", "ok")
+        note = f"\n\n{plural(len(res.warnings), 'warning')} - see the log." if res.warnings else ""
+        long_warn = excel_warning([res.path])
+        if long_warn:
+            self.log_line("WARNING: " + long_warn, "warn")
+            note += f"\n\n{long_warn}"
+        self._finished([res.path] + list(res.extra), summary, "Timing Tools finished", note)
+
+    def _s4_done(self, path: str, lines: List[str], summary: str, nwarn: int, start) -> None:
+        self._finish("done")
+        for line in lines:
+            self.log_line(line, "warn" if line.startswith("WARNING") else None)
+        self.log_line(summary, "ok")
+        self.log_line(f"Saved: {path}", "ok")
+        self._finished([path], summary, "Section 4 check finished",
+                       f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else "")
+        if hasattr(self.window_, "rules_reminder"):
+            self.window_.rules_reminder(start)
+
+    def _as_done(self, path: str, summary: str, _issues: int) -> None:
+        self._finish("done")
+        self.log_line(summary, "ok")              # (the check's own log already said where it saved)
+        self._finished([path], summary, "Associations check finished")
+
+    def _stopped(self) -> None:
+        self._finish("stopped")
+        self.log_line("Stopped - nothing was saved.", "warn")
+
+    def _failed(self, text: str) -> None:
+        self._finish("failed")
+        self.log_line("ERROR: " + text, "error")
+        self.window_.notify_done("Timing Tools failed", (text.splitlines() or ["Failed"])[0], False)
+        if self.window_.isActiveWindow():
+            QMessageBox.warning(self, TITLE, text)
+
+    def close_page(self) -> None:
+        if self.running:
+            self.q.stop()
+        self.save_settings()
