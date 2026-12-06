@@ -233,8 +233,9 @@ Planning Tools: UI framework options*.
 - **While it is built:** the Qt window lives on `main`, in this repository, in its own package (`tpt_qt/`), with its
   own version number starting at 0.1 (`tpt_qt.__version__`, never compared with `cwn_compare.__version__`). It calls
   the same backend as the Tk window; it never imports the Tk window code, and the Tk window never imports it. It is
-  tested on every build but left out of the released zip until the owner says it is ready. Adding PySide6 or
-  pytest-qt needs the owner's approval first (CLAUDE.md's download rule).
+  tested on every build but left out of the released zip until the owner says it is ready. PySide6-Essentials,
+  shiboken6 and pytest-qt are approved (pinned in `packaging/qt-requirements.txt`); any other new dependency needs
+  the owner's approval first.
 - **When it is ready, the Tk app is kept:** the last Tk release is branched off as `tk-classic`, which keeps
   receiving fixes and is released on its own (its own tag prefix and asset name, and an update check that offers a
   classic copy only classic releases, and a Qt copy only Qt releases). `main` becomes the Qt app.
