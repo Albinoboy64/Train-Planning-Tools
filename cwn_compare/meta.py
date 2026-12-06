@@ -11,7 +11,6 @@ import base64
 import json
 import os
 import zlib
-import zipfile
 
 META_SHEET = "_CWNCompareData"
 MAGIC = "CWNCOMPARE-META"
@@ -36,6 +35,7 @@ def is_comparison_output(path: str, quiet: bool = False) -> bool:
     """Cheap check (no workbook load) for the hidden data sheet. A file that is not a workbook of that kind (or is
     missing) is not one; a file that cannot be opened (open in Excel, or refused by the size guards) raises
     LoadError saying so, rather than being taken for an ordinary CWN - unless `quiet` (sorting dropped files)."""
+    import zipfile          # (here, not at the top: the window imports this module as it opens, about 50 ms)
     from rstools.fsutil import long_path, zip_read
     try:
         with zipfile.ZipFile(long_path(path)) as z:

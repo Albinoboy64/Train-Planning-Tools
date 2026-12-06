@@ -28,7 +28,7 @@ _SIDING_WORDS = {"sidings", "siding", "sdg", "sdgs", "cs", "carriage", "carriage
 _TITLE = re.compile(r"^(?:.*\s)?berthing\s+chart\s*$", re.I)
 _DATES = re.compile(r"^\s*\d{1,2}/\d{1,2}/\d{2,4}\s*-\s*\d{1,2}/\d{1,2}/\d{2,4}\s*$")
 _UNIT_TYPE = re.compile(r"^\s*(?:\d{3}/\d|MAINT)\s*$", re.I)
-ISSUES = ["Proof 1", "Proof 2", "Proof 3", "Proof 4", "Proof 5", "Proof 6", "Final"]
+from .issues import ISSUES  # noqa: E402,F401  (kept here for code that names it from auto)
 TITLE_SIZE, ISSUE_COLOUR = 42.0, "FF0000"
 PORTION_EXAMPLE = {"TLGN": {"[Eastbourne]": "[Cambridge]"}}
 

@@ -969,9 +969,7 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
 # --------------------------------------------------------------------------- #
 # which of GTR's operators (TLGN / SNGX) a train belongs to
 # --------------------------------------------------------------------------- #
-BOOK_OPERATORS = {"TLGN": ("GTR(TLGN)", "Thameslink and Great Northern services only"),
-                  "SNGX": ("GTR(SNGX)", "Southern and Gatwick Express services only"),
-                  "GTR": ("GTR", "")}
+from rstools.book_operators import BOOK_OPERATORS  # noqa: E402  (its own module, so the window need not load this one)
 TOC_GROUP = {"SN": "SNGX", "GX": "SNGX", "SNGX": "SNGX", "TL": "TLGN", "GN": "TLGN", "TLGN": "TLGN"}
 
 

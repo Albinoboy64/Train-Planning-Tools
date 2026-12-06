@@ -374,7 +374,7 @@ class StockToolsMixin(BerthingMixin):
         self.berth_notes.set(bool(o.berth_notes))
         for k, var in self.book_vars.items():
             var.set(getattr(o, f"book_{k}", "") or "")
-        from rstools.stationbook import BOOK_OPERATORS
+        from rstools.book_operators import BOOK_OPERATORS
         if self.book_vars["services"].get().strip() in {v[1] for v in BOOK_OPERATORS.values() if v[1]}:
             self.book_vars["services"].set("")         # an operator's default: follows the operator chosen
         self.book_group.set(dict(BOOK_GROUPS).get(o.book_group, BOOK_GROUPS[0][1]))
@@ -448,7 +448,7 @@ class StockToolsMixin(BerthingMixin):
             if ";" in v["list"] or (v["list"] and v["station"]):
                 self.name_hint.configure(text="[operator] [timetable] Station Working Book - [each station]")
                 return
-            from rstools.stationbook import BOOK_OPERATORS
+            from rstools.book_operators import BOOK_OPERATORS
             v["operator"] = BOOK_OPERATORS[self._book_group_key()][0]
             name = (f"{v['operator'] + ' ' if v['operator'] else ''}{v['timetable'] + ' ' if v['timetable'] else ''}"
                     f"Station Working Book - {v['station'] or v['list'] or '[station]'}")

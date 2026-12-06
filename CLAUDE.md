@@ -34,7 +34,7 @@
     The others are built just after the window shows a part at a time (`_make_rest` / `_tab_steps`; Stats Pack and
     Live View pause with `yield` in `init_steps` / `_build_steps`), each part under about 65 ms, so a click is
     answered between them; a tab chosen part-built is finished at once. Keep a new long section of a tab's build
-    behind a `yield`. Start-up loads no web code (urllib, http, email; `xml.sax.saxutils` pulls them in) and no
+    behind a `yield`. Start-up loads no tool readers (station book, Stats Pack, berthing, XML, zipfile: `tests/test_startup.py::test_the_window_opens_without_loading_the_readers_its_tools_use`; a short list the window needs goes in a module of its own, as `rstools/berthing/issues.py`), no web code (urllib, http, email; `xml.sax.saxutils` pulls them in) and no
     `traceback` (use `errorlog.format_exc()`): `tests/test_hygiene.py` checks it. tkdnd is loaded by
     `gui_shell.require_tkdnd`, which skips tkinterdnd2's `platform` calls (two WMI queries, about 40 ms).
     The app is a folder since 3.42.143: its window shows in about 1.2 s (0.95 s warm), against 2.0 s (1.8 to 4.1)

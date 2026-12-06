@@ -400,3 +400,49 @@ def test_selftest_opens_the_app_window_with_every_tool(tmp_path, monkeypatch, ca
     out = capsys.readouterr().out
     assert "App window OK: 3 tools built" in out
     assert not os.path.exists(os.environ["LOCALAPPDATA"])   # its temporary settings folder is gone
+
+
+_START_CHECK = r'''
+import os, sys
+sys.path.insert(0, ROOT)
+from cwn_compare import gui
+gui.App._startup_update_check = lambda self: None
+if sys.argv[1:] == ["first"]:              # the first start ever: every tab is built; its place is saved on closing
+    app = gui.App()
+    for _ in range(200):
+        app.update()
+        if app.winfo_ismapped():
+            break
+    app._on_close(ask=False)
+    raise SystemExit
+app = gui.App()
+seen = []
+def check():
+    seen.extend(m for m in HEAVY if m in sys.modules)
+    app._on_close(ask=False)
+app.after_idle(check)
+app.mainloop()
+print(sorted(seen))
+'''
+
+
+def test_the_window_opens_without_loading_the_readers_its_tools_use(tmp_path):
+    """Building the window loads none of the station book, Stats Pack, berthing chart or XML code before it is
+    shown: the issues a berthing chart's cover can name and the station book's operators each have a module of their
+    own (rstools.berthing.issues, rstools.book_operators), where they once loaded about 15 modules (0.14 s from
+    source) for one short list each. A fresh Python, as the app starts."""
+    import os
+    import subprocess
+    pytest.importorskip("tkinter")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    heavy = ["rstools.stationbook", "rstools.statspack.model", "rstools.statspack.trent", "rstools.berthing.auto",
+             "rstools.berthing.layout", "rstools.attune_xml", "xml.etree.ElementTree", "openpyxl", "zipfile"]
+    code = f"ROOT = {root!r}; HEAVY = {heavy!r}" + _START_CHECK
+    env = dict(os.environ, LOCALAPPDATA=str(tmp_path), APPDATA=str(tmp_path), HOME=str(tmp_path))
+    subprocess.run([sys.executable, "-I", "-c", code, "first"], capture_output=True, timeout=120, cwd=root, env=env)
+    out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=120, cwd=root,
+                         env=env)                  # a start like any later one (the window's place saved)
+    if out.returncode != 0 and "TclError" in out.stderr:
+        pytest.skip("no display")
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip().splitlines()[-1] == "[]", out.stdout

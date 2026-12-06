@@ -50,7 +50,7 @@ class BerthingMixin(StationBookMixin):
         Tooltip(self.use_others_cb, "Untick to leave the other operators' files out of this run (they stay in the box "
                                     "for next time). Their units are shown in grey; where a file has no unit types "
                                     "the headcode (berthing chart) or operator code (workings) stands in for it.")
-        from rstools.berthing.auto import ISSUES
+        from rstools.berthing.issues import ISSUES
         self.berth_issue = tk.StringVar()
         self.berth_issue_lbl = ttk.Label(bf, text="Issue on cover:")
         self.berth_issue_lbl.grid(row=6, column=0, sticky="w", pady=(6, 0))

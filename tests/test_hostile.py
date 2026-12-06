@@ -433,7 +433,7 @@ def test_locked_comparison_cwn_is_not_taken_for_an_ordinary_one(tmp_path, monkey
         if str(path).endswith("c.xlsx"):
             raise PermissionError(13, "Permission denied", str(path))
         return real(path, *a, **k)
-    monkeypatch.setattr(meta.zipfile, "ZipFile", locked)
+    monkeypatch.setattr(zipfile, "ZipFile", locked)            # (meta imports zipfile when it is used)
     with pytest.raises(LoadError, match="open in Excel"):
         meta.is_comparison_output(str(p))
     assert meta.is_comparison_output(str(p), quiet=True) is False      # sorting dropped files: no message

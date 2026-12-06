@@ -164,7 +164,7 @@ class StationBookMixin(SavedMixin):
 
     def _book_group_changed(self):
         """A services text that is one operator's default is cleared, so the book uses the new operator's."""
-        from rstools.stationbook import BOOK_OPERATORS
+        from rstools.book_operators import BOOK_OPERATORS
         if self.book_vars["services"].get().strip() in {v[1] for v in BOOK_OPERATORS.values() if v[1]}:
             self.book_vars["services"].set("")
         self._show_services_default()
@@ -172,7 +172,7 @@ class StationBookMixin(SavedMixin):
 
     def _show_services_default(self):
         """The operator's own services line, greyed in the empty box: what the book uses when it is left blank."""
-        from rstools.stationbook import BOOK_OPERATORS
+        from rstools.book_operators import BOOK_OPERATORS
         default = BOOK_OPERATORS.get(self._book_group_key(), ("", ""))[1]
         self.book_services_hint.configure(text=default or "(none)")
 
@@ -295,7 +295,7 @@ class StationBookMixin(SavedMixin):
         self.book_station_box.configure(values=stations)
         if timetable and not self.book_vars["timetable"].get().strip():
             self.book_vars["timetable"].set(timetable)
-        from rstools.stationbook import DAY_NAMES
+        from rstools.days import DAY_NAMES
         missing = [DAY_NAMES[d] for d in range(7) if d not in days]
         self.book_note.configure(text=f"{plural(len(stations), 'station')} in the XML. " + (
             "It has unit diagrams for every day." if not missing else
