@@ -138,6 +138,7 @@ class TrackMapWindow(tk.Toplevel):
         self._drag = None
         self._quiet = False
         self._fitted = False
+        self._empty = ""                             # the hint on the empty map, drawn again when the map is resized
         self._alltext = None
         self._labels: tuple = (None, [], [])        # (page, all text), names shown, signal / points numbers
         self._outdated: List[str] = []              # kept maps an older version read (drop their PDFs again)
@@ -1038,6 +1039,8 @@ class TrackMapWindow(tk.Toplevel):
 
     def _fit(self, whole: bool = False, keep: bool = False):
         if self.view is None:
+            if self._empty:                          # the hint, centred again for the map's new size
+                self._draw_empty(self._empty)
             return
         if keep and self._fitted:
             self._draw()
@@ -1139,8 +1142,11 @@ class TrackMapWindow(tk.Toplevel):
 
     # ------------------------------------------------------------------ drawing
     def _draw_empty(self, text: str):
+        """The text in the middle of the empty map. Drawn before the map has its size (as the window opens), it is
+        placed for a 300 x 200 map; the map's <Configure> then draws it again at its real size (_fit)."""
         c = self.canvas
         c.delete("all")
+        self._empty = text if self.view is None else ""
         if self.view is None:
             w, h = max(c.winfo_width(), 300), max(c.winfo_height(), 200)
             from rstools.theme import px

@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.145** - A console exe for the command line, and Start menu shortcuts
+* **`TrainPlanningTools-cli.exe`**: the app now comes with a console version beside `TrainPlanningTools.exe`, for the command line. A Command Prompt or PowerShell waits for it, its output can be piped or sent to a file, **Ctrl+C** stops it and its exit code is kept, with no wrapper. Started with no options, it lists them. It takes the place of `TrainPlanningTools-cli.cmd`, and scripts that call `TrainPlanningTools-cli` keep working. The download is about 7 MB larger: each exe carries its own copy of the app's code, as sharing it slowed the app's start and its updates.
+* **`--version`** prints the app's version, for IT and scripts.
+* **Start menu and desktop**: *Settings > General > Add to Start menu* and *Add to desktop* make a shortcut to the app, so it can be found by typing its name in Start.
+* **A tidier folder**: beside the app are only `TrainPlanningTools.exe`, `TrainPlanningTools-cli.exe`, its *TrainPlanningTools-app* folder and the README (and your *TrainPlanningTools-data*). The licence and third-party notices are in *TrainPlanningTools-app*, and *Help > Third-party software and licences* shows them as before. Updating from 3.42.143 or 3.42.144 removes the copies those versions left beside the exe.
+
 **3.42.144** - Drag and drop always loads
 * **Drag and drop**: now and then (seen on busy test PCs) drag and drop did not load when the app opened. To load it, Tcl reads a small index file, and if Windows would not open that file at that moment (another program reading it just then, such as antivirus), Tcl skipped it without saying why and reported drag and drop as not found. The app now reads that file itself and tries again for up to half a second. If it still cannot, the error log says why. The test that failed now and then for this reason holds the file locked to show both the old fault and the fix.
 

@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.155** - The empty track map's hint stays in the middle
+* **Track map**: the words on the empty map (what to drop or choose next) could stay too high and too narrow when the window opened, if they were drawn before the map had its size, and resizing the window never moved them. They are now drawn again in the middle whenever the map changes size.
+* **Checked**: the full test suite passes, with a test that the hint is moved to the middle.
+
 **3.42.154** - The berthing and rules Settings pages' words shared with the Qt 6 window
 * **No change in use**: Settings > Berthing locations, Berthing notes and Rules look and work as before. Their words (what each page says about the locations, notes and rule sets shown, and their questions) and the rows made from an XML are now in shared code, so the same pages in the Qt 6 window say the same.
 * **Checked**: the full test suite passes, with new tests for the shared words.
@@ -250,13 +254,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **3.42.146** - Start-up loads only what the window needs
 * **Start-up**: opening the window no longer loads the station book, Stats Pack, berthing chart or XML readers, which nothing uses until a file is chosen or a run starts. The list of berthing chart cover issues, the station book's operators and the check for comparison CWNs had each pulled in that code, 16 modules in all, as the window was built. They now load when a tool first needs them. The window shows a little sooner (about 0.03 s on a fast PC, more on a slower one) and starts with less memory in use. A test opens the window in a fresh Python and checks those readers stay unloaded.
-
-**3.42.145** - A console exe for the command line, and Start menu shortcuts
-* **`TrainPlanningTools-cli.exe`**: the app now comes with a console version beside `TrainPlanningTools.exe`, for the command line. A Command Prompt or PowerShell waits for it, its output can be piped or sent to a file, **Ctrl+C** stops it and its exit code is kept, with no wrapper. Started with no options, it lists them. It takes the place of `TrainPlanningTools-cli.cmd`, and scripts that call `TrainPlanningTools-cli` keep working. The download is about 7 MB larger: each exe carries its own copy of the app's code, as sharing it slowed the app's start and its updates.
-* **`--version`** prints the app's version, for IT and scripts.
-* **Start menu and desktop**: *Settings > General > Add to Start menu* and *Add to desktop* make a shortcut to the app, so it can be found by typing its name in Start.
-* **A tidier folder**: beside the app are only `TrainPlanningTools.exe`, `TrainPlanningTools-cli.exe`, its *TrainPlanningTools-app* folder and the README (and your *TrainPlanningTools-data*). The licence and third-party notices are in *TrainPlanningTools-app*, and *Help > Third-party software and licences* shows them as before. Updating from 3.42.143 or 3.42.144 removes the copies those versions left beside the exe.
-
 
 ## Command line (optional)
 

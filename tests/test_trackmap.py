@@ -122,6 +122,43 @@ def test_the_window_opens_with_the_kept_maps(world, monkeypatch):
         root.destroy()
 
 
+def test_the_empty_maps_hint_stays_in_the_middle_as_the_map_is_sized(world):
+    """The hint drawn before the map had its size stayed where a 300 x 200 map would have it (seen in a picture of
+    the window taken as it opened), and a resize never moved it."""
+    tk = pytest.importorskip("tkinter")
+    from rstools.trackmap.window import TrackMapWindow
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        win = TrackMapWindow(root)
+        win.geometry("1200x800")
+        win.update()
+        c = win.canvas
+
+        def centre():
+            items = c.find_all()
+            assert len(items) == 1 and c.type(items[0]) == "text"
+            x0, y0, x1, y1 = c.bbox(items[0])
+            return (x0 + x1) / 2, (y0 + y1) / 2
+
+        win._draw_empty("Drop the route's track diagram PDFs here")
+        c.coords(c.find_all()[0], 150, 100)                         # where it went when drawn before the map's size
+        win._fit(keep=True)                                         # what the map's <Configure> runs
+        x, y = centre()
+        assert abs(x - c.winfo_width() / 2) < 3 and abs(y - c.winfo_height() / 2) < 3
+        win.geometry("900x700")
+        win.update()
+        root.after(120, root.quit)                                  # (the resize's redraw waits 50 ms)
+        root.mainloop()
+        x, y = centre()
+        assert abs(x - c.winfo_width() / 2) < 3 and abs(y - c.winfo_height() / 2) < 3
+        win._close()
+    finally:
+        root.destroy()
+
+
 def make_strip_map(path):
     """A page as the strip-diagram books (East Midlands, LNE) store it: turned (/Rotate 90), the tracks thick strokes
     coloured by track circuit, a black crossover, 'Platform n' labels and the station's 'STANOX : TIPLOC' code."""
