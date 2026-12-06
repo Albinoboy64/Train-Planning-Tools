@@ -1,10 +1,10 @@
 """Putting a new version of the app in place: by the updater, and by the single TrainPlanningTools.exe that moves a
 copy from before 3.42.143 (one file) to the folder app.
 
-The app is a folder holding TrainPlanningTools.exe and TrainPlanningTools-app (Python, the libraries and the app's
-own data), with TrainPlanningTools-cli.cmd for a Command Prompt, beside TrainPlanningTools-data (settings, saved
-work, the error log), which an update never touches. A release's TrainPlanningTools-portable.zip holds them in
-a folder named 'Train Planning Tools'.
+The app is a folder holding TrainPlanningTools.exe, TrainPlanningTools-cli.exe (the same app for a Command Prompt)
+and TrainPlanningTools-app (Python, the libraries, the app's own data, its licence and notices), with the README,
+beside TrainPlanningTools-data (settings, saved work, the error log), which an update never touches. A release's
+TrainPlanningTools-portable.zip holds them in a folder named 'Train Planning Tools'.
 
 A new version is unpacked beside the app into TrainPlanningTools-update, then put in place by renaming: each part of
 the version in use is renamed '<name>.old' and the new part takes its name. Windows allows this while the app runs
@@ -24,9 +24,13 @@ import zipfile
 from typing import List, Optional, Tuple
 
 EXE = "TrainPlanningTools.exe"
+CLI = "TrainPlanningTools-cli.exe"          # the same app built for a Command Prompt (since 3.42.145)
 APP_DIR = "TrainPlanningTools-app"          # PyInstaller's contents folder (contents_directory in the spec)
-PARTS = (APP_DIR, EXE)                      # what makes up the app, in the order they are put in place
-EXTRAS = ("TrainPlanningTools-cli.cmd", "README.md", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt")   # replaced if shipped
+PARTS = (APP_DIR, CLI, EXE)                 # what makes up the app, in the order they are put in place
+EXTRAS = ("README.md",)                     # shipped beside it, replaced too
+# shipped beside the app by 3.42.143 and 3.42.144: the console exe took the .cmd's place, and the licence and notices
+# are in TrainPlanningTools-app; removed by `clean` once the console exe is there
+RETIRED = ("TrainPlanningTools-cli.cmd", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt")
 STAGING = "TrainPlanningTools-update"       # where a new version is unpacked before it is put in place
 ZIP_FOLDER = "Train Planning Tools"         # the one folder at the top of the release zip
 
@@ -162,9 +166,9 @@ def clean(root: str, stale_after: float = 3600):
         return
     for name in names:
         base, _dot, tail = name.rpartition(".old")
-        if base in PARTS + EXTRAS and (not tail or tail.startswith("-")):
+        if base in PARTS + EXTRAS + RETIRED and (not tail or tail.startswith("-")):
             remove(os.path.join(root, name))
-        elif name == EXE + ".new":
+        elif name == EXE + ".new" or (name in RETIRED and CLI in names):
             remove(os.path.join(root, name))
     staging = os.path.join(root, STAGING)
     try:

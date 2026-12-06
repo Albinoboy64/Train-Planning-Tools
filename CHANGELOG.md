@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.135** - Berthing front page: audit fixes
+* **Unit counts and the front page together**: with *Show unit counts for each siding location* also ticked, the count rows under each siding location were read as units on sheets with more than one location (Brighton's platforms and Wall Siding, for example), so the front page's figures there were too high. Only the sidings' and platforms' own rows are read now.
+* **Saturday** is read from the pair of columns at the end of the week, where every Saturday departure is shown. A unit that arrived before Friday night and left on Saturday made the week-opening pair look a unit short.
+* **Capacity**: Night was red where some of a location's sidings have a note instead of a number for their capacity (Tilgate's *NO ATTACH*, for example), as their units were counted against the others' capacity. Only the sidings with a capacity are added up now, and a capacity changed to a note in Excel no longer shows an error.
+* **Reading units**: a unit written *L 5 377* (with a space after the L) is counted, a note such as *3 car max* in a day column is not, and the first row of a siding no longer takes *Berth* from the siding above it.
+* **Checked on the real charts**: the front pages of the December 2026, May 2026 and STP charts and of your May 27 charts now agree, location by location and day by day, with a count made separately from the sheets' cells. Every other output is unchanged.
+
 **3.42.134** - Berthing chart: a front page with each location's counts
 * **New option, *Add a front page with each location's counts*** (or `--summary`), for every berthing chart the app saves (new, blank, a round of changes, a comparison). A *Summary* sheet after the cover lists every location with its capacity in cars and, for each day of the week, the units leaving in the morning (Out), arriving at night (In) and there overnight (Night), and how many of its sidings and platforms are over their capacity that night (Full).
 * **Highlights**: Night is red when the location's cars are more than its sidings and platforms hold together; Full is red when one of them is over, and that siding's cells are red on its own sheet too; Out is amber when the units there in the morning are not the units that were there the night before.

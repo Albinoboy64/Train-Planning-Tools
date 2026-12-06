@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import threading
+from functools import partial
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Dict, List, Optional
@@ -215,7 +216,33 @@ class GeneralPage(ttk.Frame):
         ttk.Label(self, text="Empties the files, folders, names, stations and locations filled in from earlier runs. "
                              "Colours, options and saved settings are kept.", style="Small.TLabel",
                   wraplength=520, justify="left").grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        r += 1
+        links = theme.Frame(self)
+        links.grid(row=r, column=0, columnspan=2, sticky="w", pady=(16, 0))
+        for i, (text, where) in enumerate((("Add to Start menu", "start"), ("Add to desktop", "desktop"))):
+            ttk.Button(links, text=text, command=partial(self._shortcut, where)).grid(row=0, column=i, padx=(0, 6))
+        r += 1
+        ttk.Label(self, text="A shortcut to the app, so it can be found by typing its name in Start. Add it again "
+                             "after moving the app's folder.", style="Small.TLabel",
+                  wraplength=520, justify="left").grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.columnconfigure(1, weight=1)
+
+    def _shortcut(self, where: str):
+        """Make the app's shortcut on the Start menu or the desktop (rstools.shortcuts), and say how it went."""
+        from rstools import shortcuts
+        top = self.winfo_toplevel()
+        top.configure(cursor="watch")
+        top.update_idletasks()
+        try:
+            shortcuts.make(where)
+        except shortcuts.ShortcutError as exc:
+            messagebox.showerror(TITLE, str(exc), parent=top)
+            return
+        finally:
+            top.configure(cursor="")
+        messagebox.showinfo(TITLE, f"{APP_NAME} is on the Start menu now: type its name in Start to open it."
+                            if where == "start" else f"There is a shortcut to {APP_NAME} on your desktop now.",
+                            parent=top)
 
 
 # ---------------------------------------------------------------------------- Updates

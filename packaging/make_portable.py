@@ -1,7 +1,7 @@
 """Zip the built folder app for the release: TrainPlanningTools-portable.zip, one folder 'Train Planning Tools'
-holding the app (TrainPlanningTools.exe, TrainPlanningTools-app) with TrainPlanningTools-cli.cmd, the README, the
-licence and the third-party notices beside it. The updater unpacks this zip (rstools/install.py), and the one-file
-mover (packaging/TrainPlanningTools-mover.spec) carries it.
+holding the app (TrainPlanningTools.exe, TrainPlanningTools-cli.exe and TrainPlanningTools-app, which holds the
+licence and the third-party notices) with the README beside it. The updater unpacks this zip (rstools/install.py),
+and the one-file mover (packaging/TrainPlanningTools-mover.spec) carries it.
 
     python packaging/make_portable.py dist/TrainPlanningTools TrainPlanningTools-portable.zip
 
@@ -25,20 +25,18 @@ def files(app: str):
     for part in install.PARTS:
         if not os.path.lexists(os.path.join(app, part)):
             raise SystemExit(f"{part} is missing from {app}: build the app first (packaging/TrainPlanningTools.spec)")
-    extras = {"TrainPlanningTools-cli.cmd": os.path.join(ROOT, "packaging", "TrainPlanningTools-cli.cmd"),
-              "README.md": os.path.join(ROOT, "README.md"), "LICENSE.txt": os.path.join(ROOT, "LICENSE"),
-              "THIRD_PARTY_NOTICES.txt": os.path.join(ROOT, "build", "notices", "THIRD_PARTY_NOTICES.txt")}
+    extras = {"README.md": os.path.join(ROOT, "README.md")}
     out = []
     for folder, dirs, names in os.walk(app):
         dirs[:] = [d for d in dirs if d != "TrainPlanningTools-data"]      # a data folder made by a smoke test
         for name in names:
             path = os.path.join(folder, name)
             rel = os.path.relpath(path, app).replace(os.sep, "/")
-            if rel not in extras:                    # (the .cmd copied in for its smoke test: added from the repo)
+            if rel not in extras:
                 out.append((path, rel))
     for name, path in extras.items():
         if not os.path.isfile(path):
-            raise SystemExit(f"{path} is missing (THIRD_PARTY_NOTICES.txt: python packaging/make_notices.py)")
+            raise SystemExit(f"{path} is missing")
         out.append((path, name))
     return sorted(out, key=lambda pair: pair[1].lower())
 

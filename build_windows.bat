@@ -160,24 +160,34 @@ if not errorlevel 1 (
     echo The built exe accepted --acwn with --highlight-only.
     goto :failed
 )
-REM TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
-copy /y packaging\TrainPlanningTools-cli.cmd dist\TrainPlanningTools\ >nul || goto :failed
-call dist\TrainPlanningTools\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only > smoke\cli.txt 2>&1
+REM TrainPlanningTools-cli.exe (the console exe): waited for, its output redirected, its exit code kept; with no
+REM options it shows them instead of opening a window
+dist\TrainPlanningTools\TrainPlanningTools-cli.exe --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only > smoke\cli.txt 2>&1
 if not errorlevel 2 (
-    echo TrainPlanningTools-cli.cmd did not give exit code 2 for a wrong command.
+    echo TrainPlanningTools-cli.exe did not give exit code 2 for a wrong command.
     goto :failed
 )
 findstr /c:"cannot be used together" smoke\cli.txt >nul || (
-    echo TrainPlanningTools-cli.cmd did not pass on the exe's error.
+    echo TrainPlanningTools-cli.exe did not print the error.
     goto :failed
 )
 if exist smoke\berth_blank_cli.xlsx del smoke\berth_blank_cli.xlsx
-call dist\TrainPlanningTools\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli > smoke\cli.txt 2>&1 || (
-    echo TrainPlanningTools-cli.cmd could not make a blank chart.
+dist\TrainPlanningTools\TrainPlanningTools-cli.exe berthing --blank --out smoke --name berth_blank_cli > smoke\cli.txt 2>&1 || (
+    echo TrainPlanningTools-cli.exe could not make a blank chart.
     goto :failed
 )
 findstr /c:"Saved:" smoke\cli.txt >nul || (
-    echo TrainPlanningTools-cli.cmd did not pass on what the exe printed.
+    echo TrainPlanningTools-cli.exe did not print what it saved.
+    goto :failed
+)
+dist\TrainPlanningTools\TrainPlanningTools-cli.exe --version > smoke\cli.txt 2>&1 || goto :failed
+findstr /r /c:"Train Planning Tools [0-9]*\.[0-9]*\.[0-9]*" smoke\cli.txt >nul || (
+    echo --version did not print the version.
+    goto :failed
+)
+dist\TrainPlanningTools\TrainPlanningTools-cli.exe > smoke\cli.txt 2>&1 || goto :failed
+findstr /c:"--original" smoke\cli.txt >nul || (
+    echo With no options the console exe did not show them.
     goto :failed
 )
 for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc) do if not exist smoke\%%f.xlsx (
@@ -224,7 +234,7 @@ if errorlevel 1 (
     echo The mover could not set the folder app up, or the command it passed on failed.
     goto :failed
 )
-for %%f in (TrainPlanningTools-app TrainPlanningTools-cli.cmd moved.xlsx TrainPlanningTools-data\keep.txt) do if not exist smoke\older-copy\%%f (
+for %%f in (TrainPlanningTools-app TrainPlanningTools-cli.exe moved.xlsx TrainPlanningTools-data\keep.txt) do if not exist smoke\older-copy\%%f (
     echo smoke\older-copy\%%f is missing after the move.
     goto :failed
 )

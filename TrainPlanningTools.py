@@ -1028,7 +1028,17 @@ def close_splash():
 
 
 def main(argv):
-    """Open the window (no arguments), run a subcommand, or compare two CWNs (arguments starting with --)."""
+    """Open the window (no arguments), run a subcommand, or compare two CWNs (arguments starting with --).
+    TrainPlanningTools-cli.exe (the same app built for a Command Prompt) shows the options instead of a window;
+    --version prints the version."""
+    if not argv and os.path.basename(sys.executable).lower() == "trainplanningtools-cli.exe":
+        argv = ["--help"]
+    if argv in (["--version"], ["-V"]):
+        from rstools.console import attach
+        attach(_NO_STDOUT, _NO_STDERR)
+        from cwn_compare import __version__
+        print(f"Train Planning Tools {__version__}")
+        return
     if argv:
         close_splash()                 # a command: no picture while it runs (the window closes it when shown)
         from rstools.console import attach

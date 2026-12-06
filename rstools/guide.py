@@ -1103,6 +1103,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Display scaling: the app follows Windows' scaling (100%, 150%, 200% and the rest). Moved to "
              'a display with other scaling, the window redraws itself for it. The window opens where it was '
              'last closed, and on the screen it was on if that screen is still there.'),
+            ('• Start menu and desktop (Settings > General > Add to Start menu, Add to desktop): a shortcut to the '
+             "app, so it can be found by typing its name in Start. Add it again after moving the app's folder; "
+             'an update keeps it working.'),
         ]),
     ]),
     ('Live View', [

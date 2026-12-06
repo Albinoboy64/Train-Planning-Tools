@@ -79,8 +79,11 @@
   (`rstools/install.py`: each part becomes `.old`, undone if a rename fails; a script does it after the app ends if
   Windows refuses). `packaging/TrainPlanningTools-mover.spec` builds the release's single `TrainPlanningTools.exe`:
   it carries the zip (`packaging/move_to_folder.py`) and sets the folder app up in place of a one-file copy from
-  before 3.42.143, whose updater fetches that name. Keep the mover while such copies may be out. A second, console
-  exe was tried and left out: each exe carries its own 7.6 MB copy of the packed code.
+  before 3.42.143, whose updater fetches that name. Keep the mover while such copies may be out.
+  Since 3.42.145 the spec also builds `TrainPlanningTools-cli.exe` (console) into the same folder; each exe carries
+  its own 7.6 MB copy of the packed code: sharing it as loose files (`noarchive`) opened the window 0.15 s later and
+  made an update unpack 1,085 files (1.1 s, not 0.15 s). The licence and notices are inside `TrainPlanningTools-app`;
+  `install.RETIRED` lists what older versions left beside the exe, removed by `install.clean`.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller

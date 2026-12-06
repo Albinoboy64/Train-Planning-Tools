@@ -1,4 +1,4 @@
-"""IMP-12: the command line from a Command Prompt (rstools.console and TrainPlanningTools-cli.cmd)."""
+"""IMP-12: the command line from a Command Prompt (rstools.console, and TrainPlanningTools-cli.exe since 3.42.145)."""
 import io
 import os
 import re
@@ -83,23 +83,36 @@ def test_the_entry_point_attaches_only_for_a_command(monkeypatch):
     assert calls == ["window", (True, False)]
 
 
-def test_the_cmd_runs_the_exe_beside_it_and_keeps_its_exit_code():
-    with open(os.path.join(ROOT, "packaging", "TrainPlanningTools-cli.cmd"), encoding="ascii") as f:
-        lines = [ln.strip() for ln in f if ln.strip() and not ln.upper().startswith("REM")]
-    assert lines == ['@echo off', '"%~dp0TrainPlanningTools.exe" %*', 'exit /b %ERRORLEVEL%']
+def test_the_console_exe_shows_the_options_and_prints_the_version(monkeypatch, capsys):
+    """TrainPlanningTools-cli.exe started with no options shows them (a console program has no window to open), and
+    --version prints the version for IT and scripts."""
+    import TrainPlanningTools as tpt
+    from cwn_compare import __version__
+    monkeypatch.setattr(tpt, "close_splash", lambda: None)
+    monkeypatch.setattr("rstools.console.attach", lambda o, e: None)
+    monkeypatch.setattr(tpt, "_open_window", lambda: pytest.fail("a window was opened"))
+    monkeypatch.setattr(sys, "executable",
+                        os.path.join("C:\\Apps", "Train Planning Tools", "TrainPlanningTools-cli.exe"))
+    with pytest.raises(SystemExit) as stop:
+        tpt.main([])
+    assert stop.value.code == 0 and "--original" in capsys.readouterr().out
+    for flag in ("--version", "-V"):
+        tpt.main([flag])
+        assert capsys.readouterr().out.strip() == f"Train Planning Tools {__version__}"
 
 
-def test_the_cmd_is_packaged_and_smoke_tested():
-    """The release zip has it beside the exe, and both builds run the exe through it."""
+def test_the_console_exe_is_built_packaged_and_smoke_tested():
+    """Both exes are built from the one spec into the app folder, and both builds run the console exe."""
     with open(os.path.join(ROOT, ".github", "workflows", "build-windows.yml"), encoding="utf-8") as f:
         workflow = f.read()
     with open(os.path.join(ROOT, "build_windows.bat"), encoding="utf-8") as f:
         bat = f.read()
-    with open(os.path.join(ROOT, "packaging", "make_portable.py"), encoding="utf-8") as f:
-        zipper = f.read()
+    with open(os.path.join(ROOT, "packaging", "TrainPlanningTools.spec"), encoding="utf-8") as f:
+        spec = f.read()
     for text in (workflow, bat):                         # the zip is made by make_portable.py in both builds
         assert re.search(r"python packaging[\\/]make_portable\.py dist\\TrainPlanningTools "
                          r"TrainPlanningTools-portable\.zip", text)
-        assert "dist\\TrainPlanningTools\\TrainPlanningTools-cli.cmd" in text       # and the .cmd smoke-tested
-    assert '"TrainPlanningTools-cli.cmd": os.path.join(ROOT, "packaging", "TrainPlanningTools-cli.cmd")' in zipper
-    assert '"THIRD_PARTY_NOTICES.txt": os.path.join(ROOT, "build", "notices"' in zipper    # the notices beside it
+        assert "dist\\TrainPlanningTools\\TrainPlanningTools-cli.exe" in text and "--version" in text
+    assert '_exe("TrainPlanningTools-cli", console=True)' in spec
+    assert '_exe("TrainPlanningTools", console=False)' in spec
+    assert not os.path.exists(os.path.join(ROOT, "packaging", "TrainPlanningTools-cli.cmd"))

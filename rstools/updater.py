@@ -230,13 +230,15 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
             raise UpdateError(str(exc))
         finally:
             os.remove(tmp)
-        state = signature_state(os.path.join(dest, install.EXE))
-        if state == "bad" or (state != "good" and running_exe_signed()):
-            install.remove(dest)
-            raise UpdateError("The download has a digital signature that Windows does not accept, so it was not "
-                              "used." if state == "bad" else
-                              "This copy of the app is digitally signed but the download is not, so it was not "
-                              "used. Download it from the release page and check it with your IT team.")
+        for name in (install.EXE, install.CLI):
+            program = os.path.join(dest, name)
+            state = signature_state(program) if os.path.isfile(program) else "good"
+            if state == "bad" or (state != "good" and running_exe_signed()):
+                install.remove(dest)
+                raise UpdateError("The download has a digital signature that Windows does not accept, so it was not "
+                                  "used." if state == "bad" else
+                                  "This copy of the app is digitally signed but the download is not, so it was not "
+                                  "used. Download it from the release page and check it with your IT team.")
         return dest
     import zipfile
     if not zipfile.is_zipfile(tmp):

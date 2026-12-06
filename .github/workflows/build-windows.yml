@@ -403,20 +403,25 @@ jobs:
           if ((Get-ChildItem smoke\books -Filter *.xlsx).Count -ne 4) { throw "exe did not make four station books at once" }
           $p = Run-Exe @('--original','smoke\a.xlsx','--updated','smoke\b.xlsx','--acwn','--highlight-only') -MayFail
           if ($p.ExitCode -eq 0) { throw "exe accepted --acwn with --highlight-only" }
-          # TrainPlanningTools-cli.cmd (IMP-12): waits for the exe, passes on what it prints and its exit code
-          Copy-Item packaging\TrainPlanningTools-cli.cmd dist\TrainPlanningTools\
+          # TrainPlanningTools-cli.exe (the console exe): PowerShell waits for it, its output is piped here, and its
+          # exit code is kept; with no options it shows them instead of opening a window
+          $cli = 'dist\TrainPlanningTools\TrainPlanningTools-cli.exe'
           $PSNativeCommandUseErrorActionPreference = $false        # exit code 2 is expected here: checked below
-          $out = cmd /c "dist\TrainPlanningTools\TrainPlanningTools-cli.cmd --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only 2>&1" | Out-String
-          if ($LASTEXITCODE -ne 2) { throw "TrainPlanningTools-cli.cmd gave exit code $LASTEXITCODE for a wrong command, not 2" }
-          if ($out -notmatch 'cannot be used together') { throw "TrainPlanningTools-cli.cmd did not pass on the exe's error: $out" }
-          $out = cmd /c "dist\TrainPlanningTools\TrainPlanningTools-cli.cmd berthing --blank --out smoke --name berth_blank_cli 2>&1" | Out-String
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path smoke\berth_blank_cli.xlsx)) { throw "TrainPlanningTools-cli.cmd did not make a blank chart: $out" }
-          if ($out -notmatch 'Saved:') { throw "TrainPlanningTools-cli.cmd did not pass on what the exe printed: $out" }
+          $out = & $cli --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --highlight-only 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 2) { throw "TrainPlanningTools-cli.exe gave exit code $LASTEXITCODE for a wrong command, not 2" }
+          if ($out -notmatch 'cannot be used together') { throw "TrainPlanningTools-cli.exe did not print the error: $out" }
+          $out = & $cli berthing --blank --out smoke --name berth_blank_cli 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path smoke\berth_blank_cli.xlsx)) { throw "TrainPlanningTools-cli.exe did not make a blank chart: $out" }
+          if ($out -notmatch 'Saved:') { throw "TrainPlanningTools-cli.exe did not print what it saved: $out" }
+          $out = & $cli --version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Train Planning Tools \d+\.\d+\.\d+') { throw "--version gave: $out" }
+          $out = & $cli 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch '--original') { throw "with no options the console exe did not show them: $out" }
           $PSNativeCommandUseErrorActionPreference = $true
 
       - name: Package (the release zip, and TrainPlanningTools.exe that moves older copies to the folder app)
         # TrainPlanningTools-portable.zip holds one folder, 'Train Planning Tools': the app (its exe and its
-        # TrainPlanningTools-app folder), TrainPlanningTools-cli.cmd, the README, the licence and the notices. The app
+        # TrainPlanningTools-app folder with the licence and notices), TrainPlanningTools-cli.exe and the README. The app
         # keeps everything it saves (its TrainPlanningTools-data folder) in that same folder. Copies from before
         # 3.42.143 were one exe and their updater downloads TrainPlanningTools.exe: that is the mover, which carries
         # the zip and sets the folder app up in their place (packaging/move_to_folder.py).
@@ -463,7 +468,7 @@ jobs:
           if (!$p.WaitForExit(300000)) { $p.Kill(); throw "the mover timed out" }
           $p.WaitForExit()
           if ($p.ExitCode -ne 0) { throw "the mover or the command it passed on exited with $($p.ExitCode)" }
-          foreach ($f in 'TrainPlanningTools-app', 'TrainPlanningTools-cli.cmd', 'README.md', 'moved.xlsx') {
+          foreach ($f in 'TrainPlanningTools-app', 'TrainPlanningTools-cli.exe', 'README.md', 'moved.xlsx') {
             if (!(Test-Path "$old\$f")) { throw "$f is missing after the move" }
           }
           if ((Get-Item "$old\TrainPlanningTools.exe").Length -ge (Get-Item dist\TrainPlanningTools.exe).Length) {

@@ -1,9 +1,11 @@
 # PyInstaller build spec for Train Planning Tools: the portable folder app (since 3.42.143).
 #
 # Build:  pyinstaller --noconfirm packaging/TrainPlanningTools.spec
-# Makes dist/TrainPlanningTools/ with TrainPlanningTools.exe and TrainPlanningTools-app/ (Python, the libraries and
-# the app's data). TrainPlanningTools-cli.cmd goes beside it for a Command Prompt (a second, console exe would carry a
-# second 7.6 MB copy of the app's packed code).
+# Makes dist/TrainPlanningTools/ with TrainPlanningTools.exe (the window), TrainPlanningTools-cli.exe (the same app
+# for a Command Prompt or PowerShell: it waits, its output can be piped and Ctrl+C stops it) and
+# TrainPlanningTools-app/ (Python, the libraries and the app's data, shared by both). Each exe carries its own copy of
+# the app's packed Python code (7.6 MB): shared as loose files in the folder instead, the window opened 0.15 s later
+# and an update took a second to unpack its 1,085 files (measured 2026-12-06).
 # packaging/make_portable.py zips it for the release; packaging/TrainPlanningTools-mover.spec then makes the single
 # TrainPlanningTools.exe that moves copies from before 3.42.143 (one file) to the folder app.
 #
@@ -21,6 +23,7 @@
 # UPX compression is deliberately NOT used: UPX-packed exes trigger antivirus warnings.
 import os
 import platform
+import shutil
 import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
@@ -105,6 +108,9 @@ def _app_data():
 
 
 APP_DATA = _app_data()
+# the licence, as LICENSE.txt in TrainPlanningTools-app (the notices are there too: rstools/assets)
+LICENCE = os.path.join(ROOT, "build", "notices", "LICENSE.txt")
+shutil.copyfile(os.path.join(ROOT, "LICENSE"), LICENCE)
 dnd_datas = [(s, d) for s, d in collect_data_files("tkinterdnd2") if _keep_dnd(d)]
 dnd_bins = [(s, d) for s, d in collect_dynamic_libs("tkinterdnd2") if _keep_dnd(d)]
 
@@ -112,7 +118,7 @@ a = Analysis(
     [os.path.join(ROOT, "TrainPlanningTools.py")],
     pathex=[ROOT],
     binaries=dnd_bins + collect_dynamic_libs("pypdfium2_raw"),                # PDFium: the fast PDF reader
-    datas=dnd_datas + [(ICON, "packaging")] + APP_DATA + collect_data_files("pypdfium2_raw")
+    datas=dnd_datas + [(ICON, "packaging"), (LICENCE, ".")] + APP_DATA + collect_data_files("pypdfium2_raw")
           + collect_data_files("pypdfium2"),      # reportlab's fonts are not needed (core Helvetica)
     hiddenimports=(collect_submodules("openpyxl") + collect_submodules("rstools")
                    + collect_submodules("reportlab.pdfbase", lambda m: "_fontdata" in m)   # loaded by name
@@ -140,18 +146,22 @@ CONTENTS = "TrainPlanningTools-app"        # rstools.install.APP_DIR: the update
 
 # no 'Starting...' splash: it was there to cover the one-file exe's unpacking, and the folder app's window is up sooner
 # than the splash's own Tcl/Tk could open
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,                   # in the folder (COLLECT), not inside the exe
-    name="TrainPlanningTools",
-    debug=False,
-    strip=False,
-    upx=False,
-    console=False,
-    icon=ICON if os.path.exists(ICON) else None,
-    version=VERSION_FILE,
-    contents_directory=CONTENTS,
-)
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="TrainPlanningTools")
+def _exe(name, console):
+    return EXE(
+        pyz,
+        a.scripts,
+        [],
+        exclude_binaries=True,               # in the folder (COLLECT), not inside each exe
+        name=name,
+        debug=False,
+        strip=False,
+        upx=False,
+        console=console,
+        icon=ICON if os.path.exists(ICON) else None,
+        version=VERSION_FILE,
+        contents_directory=CONTENTS,
+    )
+
+
+coll = COLLECT(_exe("TrainPlanningTools", console=False), _exe("TrainPlanningTools-cli", console=True),
+               a.binaries, a.datas, strip=False, upx=False, name="TrainPlanningTools")

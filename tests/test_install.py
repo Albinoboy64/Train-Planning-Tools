@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import os
+import subprocess
 import sys
 import zipfile
 
@@ -19,9 +20,9 @@ TOP = install.ZIP_FOLDER
 def app_zip(version: str = "new", extra=None, leave_out=()) -> bytes:
     """A small release zip: 'Train Planning Tools/' with the exe, the app folder and the files beside them."""
     files = {f"{TOP}/{install.EXE}": f"exe {version}".encode(),
+             f"{TOP}/{install.CLI}": f"cli {version}".encode(),
              f"{TOP}/{install.APP_DIR}/python314.dll": f"dll {version}".encode(),
              f"{TOP}/{install.APP_DIR}/rstools/assets/logo.png": b"png",
-             f"{TOP}/TrainPlanningTools-cli.cmd": b"@echo off",
              f"{TOP}/README.md": f"readme {version}".encode()}
     files.update(extra or {})
     buf = io.BytesIO()
@@ -35,8 +36,8 @@ def app_zip(version: str = "new", extra=None, leave_out=()) -> bytes:
 def installed(root, version: str = "old"):
     """An app folder as the updater finds it, with the data folder beside it."""
     os.makedirs(os.path.join(root, install.APP_DIR), exist_ok=True)
-    for path, data in ((install.EXE, f"exe {version}"), (os.path.join(install.APP_DIR, "python314.dll"),
-                                                         f"dll {version}"),
+    for path, data in ((install.EXE, f"exe {version}"), (install.CLI, f"cli {version}"),
+                       (os.path.join(install.APP_DIR, "python314.dll"), f"dll {version}"),
                        (os.path.join("TrainPlanningTools-data", "settings.json"), "{}")):
         os.makedirs(os.path.dirname(os.path.join(root, path)) or root, exist_ok=True)
         with open(os.path.join(root, path), "w") as fh:
@@ -54,8 +55,7 @@ def test_a_release_zip_unpacks_to_the_whole_app(tmp_path):
     dest = tmp_path / install.STAGING
     (dest / "stale").mkdir(parents=True)                       # an earlier, half-finished unpacking
     install.unpack(str(z), str(dest))
-    assert sorted(os.listdir(dest)) == sorted([install.EXE, install.APP_DIR, "TrainPlanningTools-cli.cmd",
-                                               "README.md"])
+    assert sorted(os.listdir(dest)) == sorted([install.EXE, install.CLI, install.APP_DIR, "README.md"])
     assert read(dest, install.APP_DIR, "python314.dll") == "dll new"
 
 
@@ -102,7 +102,7 @@ def test_swap_puts_the_new_version_in_place_and_keeps_the_data(tmp_path):
     z.write_bytes(app_zip())
     staging = install.unpack(str(z), str(tmp_path / install.STAGING))
     placed = install.swap(staging, str(tmp_path))
-    assert placed == [install.APP_DIR, install.EXE, "TrainPlanningTools-cli.cmd", "README.md"]
+    assert placed == [install.APP_DIR, install.CLI, install.EXE, "README.md"]
     assert read(tmp_path, install.EXE) == "exe new" and read(tmp_path, install.APP_DIR, "python314.dll") == "dll new"
     assert read(tmp_path, install.EXE + ".old") == "exe old"
     assert read(tmp_path, install.APP_DIR + ".old", "python314.dll") == "dll old"
@@ -147,7 +147,7 @@ def test_clean_removes_what_an_update_left_and_nothing_else(tmp_path):
     for name in (install.EXE + ".old", install.EXE + ".old-1a2b3c4d", install.EXE + ".new", "README.md.old"):
         (tmp_path / name).write_text("x")
     (tmp_path / (install.APP_DIR + ".old") / "sub").mkdir(parents=True)
-    keep = ["notes.old", "TrainPlanningTools-data", "my.old.xlsx", install.EXE, install.APP_DIR]
+    keep = ["notes.old", "TrainPlanningTools-data", "my.old.xlsx", install.EXE, install.CLI, install.APP_DIR]
     (tmp_path / "notes.old").write_text("the user's")
     (tmp_path / "my.old.xlsx").write_text("the user's")
     (tmp_path / install.STAGING).mkdir()
@@ -157,6 +157,20 @@ def test_clean_removes_what_an_update_left_and_nothing_else(tmp_path):
     os.utime(tmp_path / install.STAGING, (old, old))
     install.clean(str(tmp_path))
     assert sorted(os.listdir(tmp_path)) == sorted(keep)
+
+
+def test_files_the_app_no_longer_ships_beside_it_are_removed_once_the_console_exe_is_there(tmp_path):
+    """3.42.143 and 3.42.144 shipped TrainPlanningTools-cli.cmd, LICENSE.txt and THIRD_PARTY_NOTICES.txt beside the
+    exe: the console exe took the .cmd's place, and the licence and notices are in the app folder now."""
+    installed(tmp_path)
+    for name in install.RETIRED:
+        (tmp_path / name).write_text("from 3.42.144")
+    (tmp_path / install.CLI).unlink()
+    install.clean(str(tmp_path))
+    assert all((tmp_path / name).exists() for name in install.RETIRED)      # an older layout: left alone
+    (tmp_path / install.CLI).write_text("cli new")
+    install.clean(str(tmp_path))
+    assert not any((tmp_path / name).exists() for name in install.RETIRED)
 
 
 def test_only_the_packaged_folder_app_counts_as_the_folder_app(tmp_path, monkeypatch):
@@ -191,8 +205,10 @@ def test_the_release_zip_holds_one_folder_and_is_the_same_each_build(tmp_path, m
     with zipfile.ZipFile(tmp_path / "a.zip") as z:
         names = z.namelist()
     assert all(n.startswith(TOP + "/") for n in names) and not any("TrainPlanningTools-data" in n for n in names)
-    assert {f"{TOP}/{install.EXE}", f"{TOP}/{install.APP_DIR}/python314.dll", f"{TOP}/TrainPlanningTools-cli.cmd",
-            f"{TOP}/README.md", f"{TOP}/LICENSE.txt", f"{TOP}/THIRD_PARTY_NOTICES.txt"} <= set(names)
+    assert {f"{TOP}/{install.EXE}", f"{TOP}/{install.CLI}", f"{TOP}/{install.APP_DIR}/python314.dll",
+            f"{TOP}/README.md"} <= set(names)
+    assert [n for n in names if n.count("/") == 1] == [f"{TOP}/README.md", f"{TOP}/{install.CLI}",
+                                                       f"{TOP}/{install.EXE}"]    # nothing else at the top
     install.unpack(str(tmp_path / "a.zip"), str(tmp_path / "check"))         # the updater accepts it
 
 
@@ -249,3 +265,30 @@ def test_every_build_file_the_release_uses_is_in_the_repository():
         pytest.skip("not a git checkout")
     names = {line.split("/")[-1] for line in tracked.splitlines()}
     assert used <= names, f"used by the release build but not in the repository: {sorted(used - names)}"
+
+
+def test_a_shortcut_points_to_the_app_and_is_made_only_for_the_packaged_app(tmp_path, monkeypatch):
+    """Settings > General > Add to Start menu / Add to desktop: Windows' own shortcut object makes the .lnk, the
+    paths going to PowerShell in environment variables; run from source there is nothing to point to."""
+    from rstools import shortcuts
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    with pytest.raises(shortcuts.ShortcutError, match="only be made from TrainPlanningTools.exe"):
+        shortcuts.make("start")
+    if sys.platform != "win32":
+        pytest.skip("Windows shortcuts")
+    app = tmp_path / "Train Planning Tools; & 'quoted'"          # a folder name the command text could not take
+    installed(str(app))
+    exe = str(app / install.EXE)
+    links = tmp_path / "links"
+    links.mkdir()
+    path = shortcuts.make("desktop", exe=exe, folder=str(links))
+    assert path == str(links / shortcuts.NAME) and os.path.isfile(path)
+    read = subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0",
+                                        "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command",
+                           "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); "
+                           "[Console]::Out.Write($s.TargetPath + '|' + $s.WorkingDirectory)"],
+                          env=dict(os.environ, LNK=path), capture_output=True, text=True, timeout=60)
+    assert read.stdout == f"{exe}|{app}"
+    failed = subprocess.CompletedProcess([], 1, "", "Exception calling Save: access denied\nmore")
+    with pytest.raises(shortcuts.ShortcutError, match="could not make the shortcut .Exception calling Save"):
+        shortcuts.make("start", exe=exe, run=lambda *a, **k: failed)
