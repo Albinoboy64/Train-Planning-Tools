@@ -112,8 +112,14 @@ def test_a_train_is_picked_from_the_map_and_the_list(page, qtbot, world):
 def test_zoom_pan_and_fit(page, qtbot, world):
     _shown(page, qtbot, world)
     k = page.map.scale_
+    page.map.animations = False                                     # Windows' animation effects off: at once
     page._zoom_key(1.25)
-    assert page.map.scale_ == pytest.approx(k * 1.25)
+    assert page.map.scale_ == pytest.approx(k * 1.25) and not page.map.animating()
+    page.map.animations = True                                      # eased: there in a few frames, about the centre
+    page._zoom_key(1 / 1.25)
+    assert page.map.animating()
+    qtbot.waitUntil(lambda: not page.map.animating(), timeout=5000)
+    assert page.map.scale_ == pytest.approx(k)
     x = page.map.dx
     page.map.pan(40, 0)
     assert page.map.dx == pytest.approx(x + 40)
@@ -141,6 +147,93 @@ def test_the_map_is_exported_as_a_picture_and_a_pdf_never_over_a_file(page, qtbo
     assert pdf and pdf.endswith(".pdf")
     with open(pdf, "rb") as fh:
         assert fh.read(4) == b"%PDF"
+
+
+def test_a_wheel_turn_eases_and_turns_meanwhile_add_to_it(page, qtbot, world):
+    _shown(page, qtbot, world)
+    m = page.map
+    m.animations = True
+    k = m.scale_
+    page_point = m.to_page(100, 80)
+    m.ease_zoom(m.ZOOM_STEP, 100, 80)
+    m.ease_zoom(m.ZOOM_STEP, 100, 80)
+    qtbot.waitUntil(lambda: not m.animating(), timeout=5000)
+    assert m.scale_ == pytest.approx(k * m.ZOOM_STEP ** 2, rel=1e-3)
+    assert m.to_screen(page_point) == pytest.approx((100, 80), abs=0.5)    # the point under the pointer stays
+
+
+def test_a_flick_coasts_and_slows_to_a_stop_and_a_press_catches_it(page, qtbot, world):
+    _shown(page, qtbot, world)
+    m = page.map
+    m.animations = True
+    x = m.dx
+    m.flick(m.FLICK_MIN / 2, 0)                                     # too slow to coast
+    assert not m.animating()
+    m.flick(1500, 0)
+    assert m.animating()
+    qtbot.waitUntil(lambda: not m.animating(), timeout=5000)
+    moved = m.dx - x
+    assert 1500 * m.FLICK_FADE * 0.8 < moved < 1500 * m.FLICK_FADE * 1.05
+    m.flick(1500, 0)
+    m.stop(settle=False)                                            # as a press does
+    assert not m.animating()
+    m.animations = False
+    m.flick(1500, 0)
+    assert not m.animating()
+
+
+def test_train_overlay_nodes_are_kept_from_frame_to_frame(page, qtbot, world):
+    _shown(page, qtbot, world)
+    page.toggle_play()
+    qtbot.wait(600)
+    page.toggle_play()
+    made = page.map.overlay.nodes_made
+    assert made > 0
+    for t in range(9 * 3600, 9 * 3600 + 600, 30):                   # ten minutes of the day, frame by frame
+        page.set_time(t)
+        page.quick.update()
+        qtbot.wait(20)
+    assert page.map.overlay.nodes_made - made <= 4                  # a new colour or text size now and then only
+
+
+def test_a_map_in_its_own_window_moves_back_to_the_main_window(page, qtbot, world):
+    from tpt_qt.trackmap import window as W
+    win = W.open_window(page.window_, str(world / "plan.xml"), "Brighton")
+    qtbot.addWidget(win)
+    qtbot.waitExposed(win)
+    other = win.page
+    assert other.in_window and other.new_window.text() == "Move to the main window"
+    assert not page.in_window and page.new_window.text() == "Open in a new window"
+    qtbot.waitUntil(lambda: other.place.count() > 0, timeout=30000)
+    other.show_place()
+    qtbot.waitUntil(lambda: other.view is not None, timeout=30000)
+    other.set_time(10 * 3600)
+    other.map.animations = False
+    other._zoom_key(2.0)
+    want = other.state()
+    other.move_to_main()
+    assert win not in W._OPEN
+    qtbot.waitUntil(lambda: page.view is not None and page.t == want["t"]
+                    and (page.view.map_name, page.view.page.index) == want["page"], timeout=30000)
+    assert page.place.currentText() == "Brighton" and page.xml.text() == want["xml"]
+    assert page.day.currentIndex() == want["day"] and page.slider.value() == want["t"]
+    assert (page.map.scale_, page.map.dx, page.map.dy) == pytest.approx(want["view"])
+
+
+def test_maps_an_older_version_read_are_offered_to_be_read_again(page, qtbot, world, monkeypatch):
+    from rstools.trackmap import engine, pdfmap
+    asked, read = [], []
+    monkeypatch.setattr(pdfmap, "outdated_maps", lambda: [("map", str(world / "map.pdf")), ("gone", "")])
+    monkeypatch.setattr(engine, "can_refresh", lambda: [("map", str(world / "map.pdf"))])
+    monkeypatch.setattr(engine, "refresh_outdated", lambda names, progress=None: read.append(list(names))
+                        or (["map"], ["gone"]))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2])
+                                                              or QMessageBox.StandardButton.Yes))
+    page._check_outdated()
+    qtbot.waitUntil(lambda: bool(read) and "track map read again" in page.status.text(), timeout=10000)
+    assert read == [["map"]] and asked and asked[0].endswith("\n\nmap")
+    assert page._outdated == ["gone"] and not page.old_note.isHidden()
+    assert "drop these PDFs again: gone" in page.old_note.text()
 
 
 def test_maps_open_side_by_side_in_windows_of_their_own(page, qtbot, world):

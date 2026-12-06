@@ -36,7 +36,7 @@ LIST_ITEMS = (("Fleet data...", "Fleet data"), ("Depots...", "Depots"), ("Stabli
               ("Corridors...", "Corridors"), ("Berthing locations...", "Berthing locations"),
               ("Berthing notes...", "Berthing notes"), ("Track map names...", "Track map names"), ("Rules...", "Rules"))
 PAGES_HERE = {"General", "Updates", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
-              "Track map names"}
+              "Berthing locations", "Berthing notes", "Track map names", "Rules"}
 
 
 def settings_menu(theme: str, text_size: str) -> List[Item]:

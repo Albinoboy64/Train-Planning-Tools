@@ -16,11 +16,13 @@ from __future__ import annotations
 import array
 import ctypes
 import math
+import sys
+import time
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QMatrix4x4, QTextLayout
-from PySide6.QtQuick import (QQuickItem, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGNode,
+from PySide6.QtQuick import (QQuickItem, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGNode, QSGTextNode,
                              QSGTransformNode)
 
 RGB = Tuple[int, int, int]
@@ -250,6 +252,11 @@ class MapView(QQuickItem):
 
     MIN_SCALE, MAX_SCALE = 0.05, 64.0
 
+    ZOOM_STEP = 1.15                     # one notch of the wheel
+    ZOOM_TIME = 0.06                     # an eased zoom closes most of the way to its goal in this many seconds
+    FLICK_MIN, FLICK_STOP = 250.0, 15.0  # px/s: a release faster than this coasts; it stops below the second
+    FLICK_FADE = 0.3                     # seconds for a coast to lose most of its speed
+
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
         self.lines = LineLayer(self)
@@ -261,6 +268,16 @@ class MapView(QQuickItem):
         self.setAcceptHoverEvents(True)
         self._press: Optional[QPointF] = None
         self._moved = False
+        self._trail: List[Tuple[float, float, float]] = []      # (time, x, y) of the last moves of a drag
+        # eased zoom and coasting after a flick: a timer that runs only while one is under way
+        self.animations = animations_on()
+        self._goal: Optional[Tuple[float, float, float]] = None  # (scale, x, y): the zoom being eased to, about x, y
+        self._coast: Optional[Tuple[float, float]] = None        # (vx, vy) px/s of a flick
+        self._last_tick = 0.0
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(8)
+        self._timer.timeout.connect(self._tick)
         self.page = QRectF()
         self.on_view: Optional[Callable[[], None]] = None
         self.on_settle: Optional[Callable[[], None]] = None
@@ -298,6 +315,7 @@ class MapView(QQuickItem):
 
     def fit(self, box: Optional[QRectF] = None) -> None:
         """The box given (page points), else the whole page, in view."""
+        self.stop(settle=False)
         area = QRectF(box) if box is not None else self.page
         if area.isEmpty() or self.width() <= 0 or self.height() <= 0:
             return
@@ -315,6 +333,79 @@ class MapView(QQuickItem):
     def pan(self, ddx: float, ddy: float) -> None:
         self.set_view(self.scale_, self.dx + ddx, self.dy + ddy)
 
+    # eased zoom and coasting
+    def ease_zoom(self, factor: float, x: float, y: float) -> None:
+        """Zoom by factor about (x, y), eased over a few frames (at once when Windows' animation effects are off).
+        Turns that come while it eases add to its goal."""
+        if not self.animations:
+            self.zoom_at(factor, x, y)
+            self.settle()
+            return
+        base = self._goal[0] if self._goal is not None else self.scale_
+        self._coast = None
+        self._goal = (min(max(base * factor, self.MIN_SCALE), self.MAX_SCALE), x, y)
+        self._start()
+
+    def flick(self, vx: float, vy: float) -> None:
+        """Coast on from a drag let go at (vx, vy) px/s, slowing to a stop."""
+        if not self.animations or math.hypot(vx, vy) < self.FLICK_MIN:
+            return
+        self._goal = None
+        self._coast = (vx, vy)
+        self._start()
+
+    def animating(self) -> bool:
+        return self._timer.isActive()
+
+    def stop(self, settle: bool = True) -> None:
+        """End an eased zoom (at its goal) or a coast (where it is)."""
+        if not self._timer.isActive():
+            return
+        self._timer.stop()
+        goal, self._goal, self._coast = self._goal, None, None
+        if goal is not None:
+            self.zoom_at(goal[0] / self.scale_, goal[1], goal[2])
+        if settle:
+            self.settle()
+
+    def _start(self) -> None:
+        if not self._timer.isActive():
+            self._last_tick = time.perf_counter()
+            self._timer.start()
+
+    def _tick(self) -> None:
+        now = time.perf_counter()
+        dt, self._last_tick = min(now - self._last_tick, 0.05), now
+        if self._goal is not None:
+            goal, x, y = self._goal
+            left = math.log(goal / self.scale_)
+            if abs(left) < 0.003:
+                self.stop()
+                return
+            self.zoom_at(math.exp(left * (1.0 - math.exp(-dt / self.ZOOM_TIME))), x, y)
+        elif self._coast is not None:
+            vx, vy = self._coast
+            fade = math.exp(-dt / self.FLICK_FADE)
+            self.pan(vx * dt, vy * dt)
+            vx, vy = vx * fade, vy * fade
+            if math.hypot(vx, vy) < self.FLICK_STOP:
+                self.stop()
+                return
+            self._coast = (vx, vy)
+        else:
+            self._timer.stop()
+
+    def _release_speed(self) -> Tuple[float, float]:
+        """The drag's speed over its last 80 ms (px/s), or nothing if the pointer had stopped before it was let go."""
+        now = time.perf_counter()
+        recent = [m for m in self._trail if now - m[0] <= 0.08]
+        if len(recent) < 2 or now - recent[-1][0] > 0.05:
+            return 0.0, 0.0
+        span = recent[-1][0] - recent[0][0]
+        if span <= 0:
+            return 0.0, 0.0
+        return (recent[-1][1] - recent[0][1]) / span, (recent[-1][2] - recent[0][2]) / span
+
     def to_page(self, x: float, y: float) -> Tuple[float, float]:
         return (x - self.dx) / self.scale_, (y - self.dy) / self.scale_
 
@@ -323,8 +414,10 @@ class MapView(QQuickItem):
 
     # pointer
     def mousePressEvent(self, event) -> None:    # noqa: N802
+        self.stop(settle=False)                   # a press catches a coasting map
         self._press = event.position()
         self._moved = False
+        self._trail = [(time.perf_counter(), self._press.x(), self._press.y())]
         event.accept()
 
     def mouseMoveEvent(self, event) -> None:    # noqa: N802
@@ -334,12 +427,16 @@ class MapView(QQuickItem):
                 self._moved = True
                 self.pan(p.x() - self._press.x(), p.y() - self._press.y())
                 self._press = p
+            self._trail = self._trail[-7:] + [(time.perf_counter(), p.x(), p.y())]
 
     def mouseReleaseEvent(self, event) -> None:    # noqa: N802
         press, moved, self._press = self._press, self._moved, None
-        if press is not None and not moved and self.on_click is not None:
+        if press is not None and moved and event.button() == Qt.MouseButton.LeftButton:
+            self.flick(*self._release_speed())
+        elif press is not None and not moved and self.on_click is not None:
             p = event.position()
             self.on_click(p.x(), p.y(), event.button())
+        self._trail = []
 
     def hoverMoveEvent(self, event) -> None:    # noqa: N802
         if self.on_hover is not None:
@@ -350,9 +447,22 @@ class MapView(QQuickItem):
         steps = event.angleDelta().y() / 120.0
         if steps:
             p = event.position()
-            self.zoom_at(1.15 ** steps, p.x(), p.y())
-            self.settle()
+            self.ease_zoom(self.ZOOM_STEP ** steps, p.x(), p.y())
         event.accept()
+
+
+def animations_on() -> bool:
+    """False when Windows' animation effects are turned off (Settings > Accessibility > Visual effects): the map
+    then zooms at once and does not coast."""
+    if sys.platform != "win32":
+        return True
+    try:
+        on = ctypes.c_int(1)
+        if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0):   # SPI_GETCLIENTAREAANIMATION
+            return bool(on.value)
+    except (AttributeError, OSError):
+        pass
+    return True
 
 
 # ------------------------------------------------------------------------------------------------- the overlay
@@ -402,47 +512,132 @@ def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[RGB, array.array]:
 
 class OverlayLayer(QQuickItem):
     """What moves with the time shown, drawn in screen pixels over the map: bars, label boxes, dots and words, in
-    the order given (bars, then boxes and dots, then words). set_items() replaces them all."""
+    the order given (bars, then boxes and dots, then words). set_items() replaces them all.
+
+    Its nodes are kept from frame to frame: a colour's mesh is refilled in place (its geometry is only made larger
+    when it must be), a text node is cleared and refilled from laid-out words kept by text and font, and a frame
+    whose items are the same as the last one's draws nothing new. A new node is made only for a colour or a size of
+    words not drawn before."""
+
+    LAYOUTS_KEPT = 4000                 # laid-out words kept for the next frames (forgotten all at once past this)
 
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
         self.setFlag(QQuickItem.Flag.ItemHasContents, True)
         self._items: Tuple[list, list, list, list] = ([], [], [], [])
+        self._changed = True
+        self._groups: List[QSGNode] = []                         # bars; boxes; dots; words (in that order)
+        self._meshes: List[Dict[RGB, QSGGeometryNode]] = [{}, {}, {}]
+        self._texts: Dict[Tuple[RGB, bool, int], QSGTextNode] = {}
+        self._layouts: Dict[Tuple[str, bool, int, str], Tuple[QTextLayout, float, float]] = {}
         self._keep: list = []
+        self._parts: Dict[int, list] = {}
+        self._shown: List[List[QSGNode]] = [[], [], [], []]
         self.family = ""
+        self.nodes_made = 0                                      # (for the tests: nodes made since the start)
 
     def set_items(self, polys: Sequence[Poly], boxes: Sequence[Box], dots: Sequence[Dot],
                   words: Sequence[Words]) -> None:
-        self._items = (list(polys), list(boxes), list(dots), list(words))
+        items = (list(polys), list(boxes), list(dots), list(words))
+        if items == self._items:
+            return
+        self._items = items
+        self._changed = True
         self.update()
 
+    def _mesh(self, group: int, colour: RGB, points: array.array) -> QSGGeometryNode:
+        node = self._meshes[group].get(colour)
+        count = len(points) // 2
+        if node is None:
+            parts: list = []
+            node = _mesh_node(points, colour, parts)
+            self._parts[id(node)] = parts                         # its geometry and material, kept while it is
+            self._meshes[group][colour] = node
+            self.nodes_made += 1
+            return node
+        geometry = node.geometry()
+        if geometry.vertexCount() != count:
+            geometry.allocate(count)
+        if count:
+            ctypes.memmove(int(geometry.vertexData()), points.buffer_info()[0], count * 8)
+        node.markDirty(QSGNode.DirtyStateBit.DirtyGeometry)
+        return node
+
+    def _layout(self, text: str, font: QFont, bold: bool, px: int) -> Tuple[QTextLayout, float, float]:
+        key = (text, bold, px, self.family)
+        got = self._layouts.get(key)
+        if got is None:
+            if len(self._layouts) >= self.LAYOUTS_KEPT:
+                self._layouts = {}
+            layout = QTextLayout(text, font)
+            layout.beginLayout()
+            line = layout.createLine()
+            layout.endLayout()
+            got = self._layouts[key] = (layout, line.naturalTextWidth(), line.height())
+        return got
+
+    @staticmethod
+    def _order(parent: QSGNode, nodes: Sequence[QSGNode], had: Sequence[QSGNode]) -> None:
+        """parent's children made `nodes`, in that order (moved, not made again, when only the order changed)."""
+        if [id(n) for n in nodes] == [id(n) for n in had]:
+            return
+        parent.removeAllChildNodes()
+        for n in nodes:
+            parent.appendChildNode(n)
+
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
-        root = old if old is not None else QSGNode()
-        root.removeAllChildNodes()
-        self._keep = []
+        if old is None or not self._groups:     # first frame, or Qt dropped the nodes: start again
+            root = old if old is not None else QSGNode()
+            root.removeAllChildNodes()
+            self._keep = []
+            self._groups = [QSGNode(), QSGNode(), QSGNode(), QSGNode()]
+            self._keep.extend(self._groups)
+            for g in self._groups:
+                root.appendChildNode(g)
+            self._meshes, self._texts, self._parts, self._shown = [{}, {}, {}], {}, {}, [[], [], [], []]
+            self._changed = True
+        else:
+            root = old
+        if not self._changed:
+            return root
+        self._changed = False
         polys, boxes, dots, words = self._items
-        for points_by_colour in (quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)):
-            for colour, points in points_by_colour.items():
-                root.appendChildNode(_mesh_node(points, colour, self._keep))
+        meshes = [quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)]
+        for group in (0, 1, 2):
+            wanted: List[QSGNode] = [self._mesh(group, colour, points) for colour, points in meshes[group].items()]
+            for colour in [c for c in self._meshes[group] if c not in meshes[group]]:
+                gone = self._meshes[group].pop(colour)
+                self._groups[group].removeChildNode(gone)
+                self._parts.pop(id(gone), None)
+                self._shown[group] = [n for n in self._shown[group] if n is not gone]
+            self._order(self._groups[group], wanted, self._shown[group])
+            self._shown[group] = wanted
         window = self.window()
-        if words and window is not None:
+        wanted_text: List[QSGNode] = []
+        if window is not None:
             groups: Dict[Tuple[RGB, bool, int], list] = {}
             for w in words:
                 groups.setdefault((w[4], w[5], w[3]), []).append(w)
-            for (colour, bold, px), group in groups.items():
-                node = window.createTextNode()
-                node.setColor(QColor(*colour))
+            for key, group_words in groups.items():
+                colour, bold, px = key
+                node = self._texts.get(key)
+                if node is None:
+                    node = self._texts[key] = window.createTextNode()
+                    node.setColor(QColor(*colour))
+                    self.nodes_made += 1
+                else:
+                    node.clear()
                 font = QFont(self.family) if self.family else QFont()
                 font.setPixelSize(max(px, 1))
                 font.setBold(bold)
-                for x, y, text, _px, _c, _b in group:
-                    layout = QTextLayout(text, font)
-                    layout.beginLayout()
-                    line = layout.createLine()
-                    layout.endLayout()
-                    width, height = line.naturalTextWidth(), line.height()
+                for x, y, text, _px, _c, _b in group_words:
+                    layout, width, height = self._layout(text, font, bold, px)
                     node.addTextLayout(QPointF(x - width / 2, y - height / 2), layout)
-                    self._keep.append(layout)
-                root.appendChildNode(node)
-                self._keep.append(node)
+                wanted_text.append(node)
+            for key in [k for k in self._texts if k not in groups]:
+                dropped = self._texts.pop(key)
+                self._groups[3].removeChildNode(dropped)
+                self._shown[3] = [n for n in self._shown[3] if n is not dropped]
+        self._order(self._groups[3], wanted_text, self._shown[3])
+        self._shown[3] = wanted_text
         return root

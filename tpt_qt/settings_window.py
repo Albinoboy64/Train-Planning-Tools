@@ -1,22 +1,25 @@
 """Settings: the pages down the left, the chosen page on the right. General (theme, text size, notices, recent files,
-Imported files), Updates, File limits and the settings lists (fleet data, depots, stabling locations, corridors, track
-map names), each list in a table that draws only the rows in view. The lists, their checks and files are the
-backend's (rstools.list_pages, rstools.table_rows, rstools.limits_edit), as in the Tk window."""
+Imported files), Updates, File limits, the settings lists (fleet data, depots, stabling locations, corridors, track
+map names), each list in a table that draws only the rows in view, Berthing locations, Berthing notes and Rules. The
+lists, their checks, words and files are the backend's (rstools.list_pages, rstools.table_rows, rstools.limits_edit,
+rstools.berthing.sets and notes, rstools.rules), as in the Tk window."""
 from __future__ import annotations
 
 import os
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QRadioButton,
-                               QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
+                               QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from tpt_qt import APP_TITLE
+from tpt_qt import APP_TITLE, workers
 
 TITLE = f"{APP_TITLE} - Settings"
 PAGES = ("General", "Updates", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
-         "Track map names")
+         "Berthing locations", "Berthing notes", "Track map names", "Rules")
+CHART_TYPES = ("SNGX", "TLGN")
 
 
 def _note(text: str) -> QLabel:
@@ -240,6 +243,503 @@ class ListPage(QWidget):
         return True
 
 
+def _operator_row(page: QWidget, operator: str, changed) -> Tuple[QHBoxLayout, QButtonGroup]:
+    """'Chart for: (o) SNGX ( ) TLGN', calling changed() when the other one is chosen."""
+    row = QHBoxLayout()
+    row.addWidget(QLabel("Chart for:"))
+    group = QButtonGroup(page)
+    for op in CHART_TYPES:
+        b = QRadioButton(op)
+        b.setChecked(op == operator)
+        b.toggled.connect(lambda on: on and changed())
+        group.addButton(b)
+        row.addWidget(b)
+    row.addStretch(1)
+    return row, group
+
+
+def _chosen(group: QButtonGroup) -> str:
+    b = group.checkedButton()
+    return b.text() if b is not None else CHART_TYPES[0]
+
+
+def _choose(group: QButtonGroup, op: str) -> None:
+    for b in group.buttons():
+        if b.text() == op:
+            b.blockSignals(True)
+            b.setChecked(True)
+            b.blockSignals(False)
+
+
+class BerthingPage(QWidget):
+    """The location set of each operator's berthing chart: its sheets and berths, capacities, TIPLOCs and codes
+    (rstools.berthing.sets: read, saved, made from an XML)."""
+
+    def __init__(self, window, operator: str = "SNGX") -> None:
+        super().__init__()
+        from rstools.berthing import sets
+        self.window_ = window
+        self.dirty = False
+        self._source = ""
+        self._shown = operator if operator in CHART_TYPES else "SNGX"
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"made": self._made}, self)
+        lay = QVBoxLayout(self)
+        row, self.op = _operator_row(self, self._shown, self._operator)
+        lay.addLayout(row)
+        self.info = _note("")
+        self.info.setAccessibleName("Locations shown")
+        lay.addWidget(self.info)
+        bar = QHBoxLayout()
+        self.make_button = QPushButton("Make from XML...")
+        self.make_button.clicked.connect(self.make)
+        reset = QPushButton("Back to built-in")
+        reset.setToolTip(sets.RESET_TIP)
+        reset.clicked.connect(self.reset)
+        berth_list = QPushButton("Open berth list in Excel")
+        berth_list.clicked.connect(self._berth_list)
+        for b in (self.make_button, reset, berth_list):
+            bar.addWidget(b)
+        bar.addStretch(1)
+        lay.addLayout(bar)
+        self.table = QTableWidget(0, len(sets.FIELDS))
+        self.table.setAccessibleName("Berthing locations")
+        self.table.setHorizontalHeaderLabels(list(sets.FIELDS))
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        for i, w in enumerate((170, 190, 160, 80, 90, 100)):
+            self.table.setColumnWidth(i, w)
+        self.table.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
+        lay.addWidget(self.table, 1)
+        bottom = QHBoxLayout()
+        for text, slot in (("Add row", self.add_row), ("Remove rows", self.remove_rows)):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            bottom.addWidget(b)
+        bottom.addStretch(1)
+        save = QPushButton("Save")
+        save.setDefault(True)
+        save.clicked.connect(self.save)
+        bottom.addWidget(save)
+        lay.addLayout(bottom)
+        self.status = QLabel("")
+        lay.addWidget(self.status)
+        self.reload()
+
+    def operator(self) -> str:
+        return self._shown
+
+    def set_operator(self, op: str) -> None:
+        if op.upper() in CHART_TYPES and op.upper() != self._shown:
+            _choose(self.op, op.upper())
+            self._operator()
+
+    def load(self, rows) -> None:
+        from rstools.berthing import sets
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, name in enumerate(sets.FIELDS):
+                value = row.get(name, "")
+                self.table.setItem(r, c, QTableWidgetItem("" if value is None else str(value)))
+        self.table.blockSignals(False)
+
+    def rows(self) -> List[Dict[str, str]]:
+        from rstools.berthing import sets
+        out = []
+        for r in range(self.table.rowCount()):
+            row = {}
+            for c, name in enumerate(sets.FIELDS):
+                item = self.table.item(r, c)
+                row[name] = item.text() if item else ""
+            if any(v.strip() for v in row.values()):
+                out.append(row)
+        return out
+
+    def reload(self) -> None:
+        from rstools.berthing import sets
+        self.load(sets.rows(self._shown))
+        self.dirty = False
+        self.info.setText(sets.describe(self._shown))
+
+    def _operator(self) -> None:
+        from rstools.berthing import sets
+        other, wanted = self._shown, _chosen(self.op)
+        if wanted == other:
+            return
+        if self.dirty:
+            answer = QMessageBox.question(self, TITLE, f"Save the changes to the {other} locations first?\n\nYes "
+                                                       f"saves them, No leaves them out, Cancel stays on {other}.",
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                                          | QMessageBox.StandardButton.Cancel)
+            if answer == QMessageBox.StandardButton.Cancel:
+                _choose(self.op, other)
+                return
+            if answer == QMessageBox.StandardButton.Yes:
+                if not sets.save_rows(other, self.rows(), "edited in Settings"):
+                    QMessageBox.critical(self, TITLE, f"The {other} locations could not be saved (is the settings "
+                                                      "folder read-only?). Your changes are still on screen.")
+                    _choose(self.op, other)
+                    return
+                self._tell_stock()
+        self._shown = wanted
+        self.reload()
+
+    def add_row(self) -> None:
+        self.table.insertRow(self.table.rowCount())
+        self.table.scrollToBottom()
+        self.dirty = True
+
+    def remove_rows(self) -> None:
+        for r in sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True):
+            self.table.removeRow(r)
+            self.dirty = True
+
+    def save(self) -> bool:
+        from rstools.berthing import sets
+        ok = sets.save_rows(self._shown, self.rows(), self._source or "edited in Settings")
+        self._source = ""
+        if not ok:
+            QMessageBox.warning(self, TITLE, f"The {self._shown} locations could not be saved: the settings folder "
+                                             "cannot be written.")
+            return False
+        self.reload()
+        self.status.setText("Saved.")
+        self._tell_stock()
+        return True
+
+    def reset(self) -> None:
+        from rstools.berthing import sets
+        if QMessageBox.question(self, TITLE, sets.reset_question(self._shown)) != QMessageBox.StandardButton.Yes:
+            return
+        sets.reset(self._shown)
+        self.reload()
+        self.status.setText("")
+        self._tell_stock()
+
+    def make(self) -> None:
+        paths, _f = QFileDialog.getOpenFileNames(self, f"Attune XML for the {self._shown} locations", "",
+                                                 "Attune XML (*.xml);;All files (*.*)")
+        if not paths:
+            return
+        op = self._shown
+        self.make_button.setEnabled(False)
+        self.info.setText("Reading the XML...")
+
+        def work() -> None:
+            try:
+                from rstools.berthing import engine
+                self.q.put(("made", (engine.make_location_set(list(paths), op), list(paths), op), ""))
+            except Exception as exc:          # noqa: BLE001 - shown
+                self.q.put(("made", (None, list(paths), op), str(exc)))
+        workers.start(work)
+
+    def _made(self, value, error: str) -> None:
+        from rstools.berthing import sets
+        sheets, paths, op = value
+        self.make_button.setEnabled(True)
+        if op != self._shown:                 # another chart type was chosen meanwhile: not its locations
+            self.info.setText(sets.describe(self._shown))
+            return
+        if error:
+            self.info.setText(sets.describe(self._shown))
+            QMessageBox.warning(self, TITLE, error)
+            return
+        self.load(sets.rows_from_sheets(sheets))
+        self.dirty = True
+        self._source = ", ".join(os.path.basename(p) for p in paths)
+        self.info.setText(sets.made_text(len(sheets), self._source))
+
+    def _berth_list(self) -> None:
+        from rstools.berthing.mapping import ensure_user_copy
+        self.window_.open_outputs([ensure_user_copy()], force=True)
+
+    def _tell_stock(self) -> None:
+        """Stock Tools' 'Locations:' line, if its tab is built."""
+        tab = getattr(self.window_, "made", {}).get("stock")
+        if tab is not None and hasattr(tab, "_operator_changed"):
+            tab._operator_changed()
+
+
+class NotesPage(QWidget):
+    """Change, add or remove the notes of each berthing chart location (SNGX, or TLGN's location set), for the
+    current timetable and the next five (kept and applied by rstools.berthing.notes)."""
+
+    def __init__(self, window, operator: str = "SNGX") -> None:
+        super().__init__()
+        from rstools.berthing import notes
+        self.window_ = window
+        self.data = notes.load()
+        self.timetables = notes.upcoming_timetables()
+        self.berths: Dict[str, tuple] = {}
+        lay = QVBoxLayout(self)
+        row, self.op = _operator_row(self, operator if operator in CHART_TYPES else "SNGX", self._operator)
+        lay.addLayout(row)
+        form = QFormLayout()
+        self.timetable = QComboBox()
+        self.timetable.setAccessibleName("Timetable")
+        self.timetable.addItems([notes.timetable_label(t) for t in self.timetables])
+        self.timetable.activated.connect(lambda _i: self._show())
+        form.addRow("Timetable:", self.timetable)
+        self.location = QComboBox()
+        self.location.setEditable(True)
+        self.location.setAccessibleName("Location")
+        self.location.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.location.activated.connect(lambda _i: self._show())
+        line = self.location.lineEdit()
+        if line is not None:
+            line.returnPressed.connect(self._show)
+        form.addRow("Location:", self.location)
+        self.side = QLineEdit()
+        self.side.setAccessibleName("Beside the name (if no capacity)")
+        form.addRow("Beside the name (if no capacity):", self.side)
+        lay.addLayout(form)
+        lay.addWidget(QLabel(f"Notes - one per line ('A{notes.SPLIT}B' for the two columns; a long note goes across "
+                             "the day columns):"))
+        self.text = QPlainTextEdit()
+        self.text.setAccessibleName("Notes")
+        lay.addWidget(self.text, 1)
+        self.state = _note("")
+        self.state.setAccessibleName("Notes state")
+        lay.addWidget(self.state)
+        bar = QHBoxLayout()
+        for label, slot in (("Copy from previous timetable", self.copy), ("Remove notes", self.remove),
+                            ("Back to built-in", self.reset)):
+            b = QPushButton(label)
+            b.clicked.connect(slot)
+            bar.addWidget(b)
+        bar.addStretch(1)
+        save = QPushButton("Save")
+        save.setDefault(True)
+        save.clicked.connect(self.save)
+        bar.addWidget(save)
+        lay.addLayout(bar)
+        self._operator()
+
+    def _operator(self) -> None:
+        from rstools.berthing import notes
+        self.berths, problem = notes.choices(_chosen(self.op))
+        names = list(self.berths)
+        self.location.clear()
+        self.location.addItems(names)
+        completer = QCompleter(names, self.location)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.location.setCompleter(completer)
+        self.location.setCurrentText(names[0] if names else "")
+        self._show()
+        if problem:
+            self.state.setText(problem)
+
+    def _tt(self) -> str:
+        i = self.timetable.currentIndex()
+        return self.timetables[i] if 0 <= i < len(self.timetables) else self.timetables[0]
+
+    def _berth(self) -> Optional[tuple]:
+        return self.berths.get(self.location.currentText().strip())
+
+    def _saved(self, tt: str) -> Dict[str, dict]:
+        return self.data.setdefault(tt, {})
+
+    def _show(self) -> None:
+        from rstools.berthing import notes
+        berth = self._berth()
+        self.text.clear()
+        self.side.clear()
+        if berth is None:
+            self.state.setText(notes.none_text(_chosen(self.op), bool(self.berths)))
+            return
+        k, blk = berth
+        tt = self._tt()
+        e = self._saved(tt).get(k)
+        shown = e if e is not None else notes.entry_of(blk)
+        self.side.setText(shown["label_note"])
+        self.text.setPlainText("\n".join(shown["notes"]))
+        self.state.setText(notes.state_text(e, len(self._saved(tt)), tt))
+
+    def _store(self, e: Optional[dict]) -> bool:
+        from rstools.berthing import notes
+        berth = self._berth()
+        if berth is None:
+            QMessageBox.warning(self, TITLE, "Choose a location from the list.")
+            return False
+        saved = self._saved(self._tt())
+        if e is None:
+            saved.pop(berth[0], None)
+        else:
+            saved[berth[0]] = e
+        ok = notes.save(self.data)
+        if not ok:
+            QMessageBox.warning(self, TITLE, "The notes could not be saved: the settings folder cannot be written.")
+        self._show()
+        return ok
+
+    def save(self) -> bool:
+        from rstools.berthing import notes
+        lines = [x for x in self.text.toPlainText().splitlines() if x.strip()]
+        return self._store(notes.entry(self.side.text(), lines))
+
+    def remove(self) -> None:
+        from rstools.berthing import notes
+        self._store(notes.entry(removed=True))
+
+    def reset(self) -> None:
+        self._store(None)
+
+    def copy(self) -> None:
+        """The previous timetable's notes for this location (changed or built-in) into the boxes, to edit."""
+        from rstools.berthing import notes
+        berth = self._berth()
+        i = self.timetables.index(self._tt())
+        if berth is None or i == 0:
+            QMessageBox.information(self, TITLE, "There is no earlier timetable in the list to copy from." if berth
+                                    else "Choose a location from the list.")
+            return
+        e = self._saved(self.timetables[i - 1]).get(berth[0]) or notes.entry_of(berth[1])
+        self.side.setText(e["label_note"])
+        self.text.setPlainText("\n".join(e["notes"]))
+        self.state.setText(f"Copied from {notes.timetable_label(self.timetables[i - 1])} - press Save to keep it.")
+
+
+class RulesPage(QWidget):
+    """The Network Rail rules built into the app, the Section 4 rule sets added (add, remove, choose the one in use)
+    and where to download the latest rules (rstools.rules)."""
+
+    def __init__(self, window) -> None:
+        super().__init__()
+        from datetime import date
+
+        from rstools import rules
+        self.window_ = window
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"added": self._added}, self)
+        lay = QVBoxLayout(self)
+        lay.addWidget(_note(rules.INTRO))
+        built = QGroupBox("Built into the app")
+        bl = QVBoxLayout(built)
+        for line in rules.built_in_lines(date.today()):
+            bl.addWidget(_note(line))
+        lay.addWidget(built)
+        sets_box = QGroupBox("Section 4 rule sets")
+        sl = QVBoxLayout(sets_box)
+        self.table = QTableWidget(0, len(rules.SET_COLUMNS))
+        self.table.setAccessibleName("Section 4 rule sets")
+        self.table.setHorizontalHeaderLabels([t for _c, t, _w in rules.SET_COLUMNS])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().hide()
+        for i, (_c, _t, w) in enumerate(rules.SET_COLUMNS):
+            self.table.setColumnWidth(i, w)
+        self.table.itemSelectionChanged.connect(self._buttons)
+        sl.addWidget(self.table, 1)
+        bar = QHBoxLayout()
+        self.add_button = QPushButton("Add Section 4 rule set...")
+        self.add_button.clicked.connect(self.add)
+        self.use_button = QPushButton("Use this set")
+        self.use_button.clicked.connect(self.use)
+        self.remove_button = QPushButton("Remove")
+        self.remove_button.clicked.connect(self.remove)
+        for b in (self.add_button, self.use_button, self.remove_button):
+            bar.addWidget(b)
+        bar.addStretch(1)
+        sl.addLayout(bar)
+        self.status = _note("")
+        self.status.setAccessibleName("Rule sets status")
+        sl.addWidget(self.status)
+        lay.addWidget(sets_box, 1)
+        lay.addWidget(QLabel("Latest rules (Timetable Planning Rules, Engineering Access Statement):"))
+        link = QLabel(f'<a href="{rules.RULES_URL}">Network Rail\'s operational rules page</a>')
+        link.setToolTip(rules.RULES_URL)
+        link.setOpenExternalLinks(True)
+        link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        lay.addWidget(link)
+        self.fill()
+
+    def selected(self) -> str:
+        rows = {i.row() for i in self.table.selectedIndexes()}
+        if not rows:
+            return ""
+        item = self.table.item(min(rows), 1)
+        return item.text() if item else ""
+
+    def fill(self, select: str = "") -> None:
+        from rstools import rules
+        found = rules.list_sets()
+        self.table.setRowCount(len(found))
+        for r, s in enumerate(found):
+            for c, value in enumerate(rules.set_row(s)):
+                self.table.setItem(r, c, QTableWidgetItem(value))
+            if s["name"] == select:
+                self.table.selectRow(r)
+        if not found:
+            self.status.setText(rules.NO_SETS)
+        self._buttons()
+
+    def _buttons(self) -> None:
+        from rstools import rules
+        name = self.selected()
+        self.use_button.setEnabled(bool(name))
+        self.remove_button.setEnabled(bool(name) and name != rules.BUILT_IN_S4)   # built in: cannot be removed
+
+    def add(self) -> None:
+        pdfs, _f = QFileDialog.getOpenFileNames(self, "Section 4 PDF(s) - one per route", "",
+                                                "PDF (*.pdf);;All files (*.*)")
+        if not pdfs:
+            return
+        name, ok = QInputDialog.getText(self, "Rule set name", "Name for this rule set (e.g. EAS 2028 v1):",
+                                        text=os.path.splitext(os.path.basename(pdfs[0]))[0][:40])
+        if not ok or not name.strip():
+            return
+        self.add_files(name.strip(), pdfs, ask=True)
+
+    def add_files(self, name: str, pdfs: Sequence[str], ask: bool = False) -> None:
+        from rstools import rules
+        stored = rules.stored_name(name)          # the name it is kept under ('/' and the like replaced)
+        if ask and stored in {s["name"] for s in rules.list_sets()} and QMessageBox.question(
+                self, TITLE, f"Replace the rule set '{stored}'?") != QMessageBox.StandardButton.Yes:
+            return
+        self.add_button.setEnabled(False)
+        self.status.setText("Reading the Section 4 PDF(s)...")
+        paths = [os.path.normpath(p) for p in pdfs]
+
+        def work() -> None:
+            try:
+                self.q.put(("added", rules.add_section4_set(name, paths), ""))
+            except Exception as exc:              # noqa: BLE001 - shown
+                self.q.put(("added", None, str(exc)))
+        workers.start(work)
+
+    def _added(self, info, error: str) -> None:
+        from rstools import rules
+        self.add_button.setEnabled(True)
+        if error:
+            self.status.setText("")
+            QMessageBox.critical(self, TITLE, error)
+            return
+        self.status.setText(rules.added_text(info))
+        self.fill(info["name"])
+
+    def use(self) -> None:
+        from rstools import rules
+        name = self.selected()
+        if name:
+            rules.use_set(name)
+            self.fill(name)
+            self.status.setText(f"'{name}' is now the Section 4 rule set in use.")
+
+    def remove(self, ask: bool = True) -> None:
+        from rstools import rules
+        name = self.selected()
+        if not name or name == rules.BUILT_IN_S4:            # the built-in set cannot be removed
+            return
+        if not ask or QMessageBox.question(self, TITLE, f"Remove the rule set '{name}'? The PDFs it was read from "
+                                                        "are not touched.") == QMessageBox.StandardButton.Yes:
+            rules.remove_set(name)
+            self.fill()
+
+
 class SettingsWindow(QDialog):
     def __init__(self, window) -> None:
         super().__init__(window)
@@ -261,7 +761,10 @@ class SettingsWindow(QDialog):
     def _make(self, page: str) -> QWidget:
         maker: Dict[str, Callable[[], QWidget]] = {"General": lambda: GeneralPage(self.window_),
                                                     "Updates": lambda: UpdatesPage(self.window_),
-                                                    "File limits": lambda: LimitsPage(self.window_)}
+                                                    "File limits": lambda: LimitsPage(self.window_),
+                                                    "Berthing locations": lambda: BerthingPage(self.window_),
+                                                    "Berthing notes": lambda: NotesPage(self.window_),
+                                                    "Rules": lambda: RulesPage(self.window_)}
         return maker.get(page, lambda: ListPage(self.window_, page))()
 
     def show_page(self, page: str) -> None:

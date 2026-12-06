@@ -47,9 +47,7 @@ def test_the_settings_menu_has_every_item_of_the_tk_window():
     assert next(s for s in sizes if s.checked).data == "large"
     lists = [i for i in items if i.action == "settings" and i.data != "General"]
     assert [i.label for i in lists] == [label for label, _p in menus.LIST_ITEMS]
-    greyed = {i.data for i in lists if not i.enabled}
-    assert greyed == {"Berthing locations", "Berthing notes", "Rules"}
-    assert all(i.tip == menus.NOT_YET for i in lists if not i.enabled)
+    assert all(i.enabled and not i.tip for i in lists)            # every Settings page is in the preview (0.6)
     assert _labels(items)[-2:] == ["Open settings folder", "Clear remembered inputs..."]
 
 
@@ -282,8 +280,81 @@ def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     for name in PAGES:
         win.show_page(name)
     assert set(win.pages) == set(PAGES)
-    window.do("settings", "Rules")                               # not in this preview yet: said, not opened
-    assert "not in this preview yet" in window.banner.text.text()
+    window.do("settings", "Rules")
+    assert win.stack.currentWidget() is win.pages["Rules"]
+    win.close()
+
+
+def _no_questions(monkeypatch, answer=QMessageBox.StandardButton.Yes):
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: answer))
+
+
+def test_berthing_locations_are_edited_saved_and_put_back(window, qtbot, monkeypatch):
+    from rstools.berthing import sets
+    from tpt_qt.settings_window import open_settings
+    _no_questions(monkeypatch)
+    win = open_settings(window, "Berthing locations")
+    qtbot.waitExposed(win)
+    page = win.pages["Berthing locations"]
+    assert page.operator() == "SNGX" and page.table.rowCount() == len(sets.rows("SNGX"))
+    assert page.info.text() == sets.describe("SNGX") and not page.dirty
+    page.table.item(0, 3).setText("7")                              # a capacity
+    assert page.dirty and page.save() and not page.dirty
+    assert sets.info("SNGX")["saved"] and sets.rows("SNGX")[0]["Capacity"] == "7"
+    assert page.info.text().startswith("Your SNGX locations")
+    page.table.item(0, 3).setText("8")
+    page.set_operator("TLGN")                                       # unsaved: Yes saves them first
+    assert page.operator() == "TLGN" and sets.rows("SNGX")[0]["Capacity"] == "8"
+    assert page.table.rowCount() == 0 and "TLGN has no location set yet" in page.info.text()
+    page.set_operator("SNGX")
+    page.reset()
+    assert not sets.info("SNGX")["saved"] and page.info.text() == sets.describe("SNGX")
+    win.close()
+
+
+def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, qtbot, monkeypatch):
+    from rstools.berthing import notes
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Berthing notes")
+    qtbot.waitExposed(win)
+    page = win.pages["Berthing notes"]
+    assert page.location.count() > 0 and page._berth() is not None
+    assert page.state.text().startswith("The built-in layout's notes")
+    page.text.setPlainText("Shunt to Sdg 2\n\nKeep clear")
+    page.side.setText("(no water)")
+    assert page.save()
+    key = page._berth()[0]
+    saved = notes.load()[page._tt()][key]
+    assert saved["notes"] == ["Shunt to Sdg 2", "Keep clear"] and saved["label_note"] == "(no water)"
+    assert page.state.text() == notes.state_text(saved, 1, page._tt())
+    page.remove()
+    assert notes.load()[page._tt()][key].get("removed") and page.state.text().startswith("Notes removed")
+    page.reset()
+    assert key not in notes.load().get(page._tt(), {})
+    page.timetable.setCurrentIndex(1)
+    page.copy()
+    assert page.state.text().startswith("Copied from")
+    page.op.buttons()[1].setChecked(True)                           # TLGN has no location set yet
+    assert page.location.count() == 0 and "TLGN has no location set yet" in page.state.text()
+    win.close()
+
+
+def test_the_rules_page_lists_the_built_in_set_which_cannot_be_removed(window, qtbot, monkeypatch):
+    from rstools import rules
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Rules")
+    qtbot.waitExposed(win)
+    page = win.pages["Rules"]
+    sets_now = rules.list_sets()
+    assert page.table.rowCount() == len(sets_now)
+    built = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == rules.BUILT_IN_S4)
+    page.table.selectRow(built)
+    assert page.selected() == rules.BUILT_IN_S4
+    assert page.use_button.isEnabled() and not page.remove_button.isEnabled()
+    page.remove(ask=False)
+    assert len(rules.list_sets()) == len(sets_now)
+    page.use()
+    assert "is now the Section 4 rule set in use" in page.status.text()
     win.close()
 
 

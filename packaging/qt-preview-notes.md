@@ -17,6 +17,16 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.6** (the gaps closed)
+- The map's zoom eases over a few frames, and a drag let go while moving coasts on and slows to a stop; a click
+  catches it. Both are at once when Windows' animation effects are turned off.
+- A map in a window of its own has *Move to the main window*: the main window's map shows the same place, page,
+  time and zoom, and the window closes.
+- On opening, the map offers to read again the track maps an older version read, as Train Planning Tools does, and
+  lists any whose PDF must be dropped again.
+- The trains' bars, boxes and words keep their drawing from frame to frame: they are refilled, not made again.
+- Settings > Berthing locations, Berthing notes and Rules are in the preview, so every Settings page is.
+
 **0.5** (measured)
 - Measured on the owner's PC (Ryzen 7 7800X3D, RTX 4070, 144 Hz screen), both apps built as exes:
   - the window shows in 0.45 s (0.55 s the first time), against 1.16 s (1.24 s) for Train Planning Tools;

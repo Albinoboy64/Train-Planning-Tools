@@ -17,7 +17,9 @@ CHAPTERS = [
         ]),
         ("The track map in the preview", [
             BULLET + "Moving around: drag the map to pan it, and turn the mouse wheel to zoom about the pointer. "
-            "The arrow keys pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
+            "The zoom eases, and a drag let go while moving coasts on and slows to a stop (a click catches it); "
+            "with Windows' animation effects turned off, both happen at once. The arrow keys pan (Ctrl with Left "
+            "and Right), + and - zoom, Home shows the place again.",
             BULLET + "Smooth drawing: the map is drawn by the graphics card, with smooth lines and names that stay "
             "sharp at every zoom. If the card cannot draw it, it is drawn without it from the next start.",
             BULLET + "Trains: hover over a train for its details, click it to pick it (its units are listed in "
@@ -28,7 +30,10 @@ CHAPTERS = [
             "there.",
             BULLET + "Export and print: Export... saves the map as shown as a PNG picture or a PDF page in the output "
             "folder (a new name if one is there already); Print... prints it.",
-            BULLET + "Side by side: Open in a new window opens another map, as many as you like.",
+            BULLET + "Side by side: Open in a new window opens another map, as many as you like. Move to the main "
+            "window shows that map in the main window at the same place, page, time and zoom, and closes its window.",
+            BULLET + "Maps read by an older version: on opening, the map offers to read them again from their PDFs "
+            "where they still are; any whose PDF has moved are listed under the files, to drop again.",
         ]),
     ]),
 ]

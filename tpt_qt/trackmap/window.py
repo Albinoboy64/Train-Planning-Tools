@@ -38,9 +38,10 @@ def rgb(colour: str) -> Tuple[int, int, int]:
 class MapPage(QWidget):
     """The map with its controls, side panel and list. `window`: the main window (its settings and outputs)."""
 
-    def __init__(self, window, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, window, parent: Optional[QWidget] = None, in_window: bool = False) -> None:
         super().__init__(parent)
         self.window_ = window
+        self.in_window = in_window        # in a window of its own (Move to the main window), not the main window's
         self.setAccessibleName("Track map")
         self.view: Any = None             # the page shown (engine.build), or None
         self.ghost: Any = None            # a comparison's original plan on the same page
@@ -75,6 +76,8 @@ class MapPage(QWidget):
         self._hit: List[Tuple[int, List[Tuple[float, float]]]] = []
         self._names: List[Tuple[Tuple[float, float], str, float]] = []
         self._track_labels: List[Tuple[Tuple[float, float], str, float]] = []
+        self._outdated: List[str] = []    # kept maps an older version read (drop their PDFs again)
+        self._restore: Optional[Dict[str, Any]] = None    # the page and view to show again (a map moved here)
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
             else ""
@@ -85,7 +88,8 @@ class MapPage(QWidget):
                                                       "train": self._train_in, "compare": self._compare_in,
                                                       "others": self._others_in, "coverage": self._coverage_in,
                                                       "added": self._added_in, "done": self._maps_done,
-                                                      "progress": self._maps_progress}, self)
+                                                      "progress": self._maps_progress,
+                                                      "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.play_timer.timeout.connect(self._frame)
@@ -104,6 +108,9 @@ class MapPage(QWidget):
             self.place.setCurrentText(opts.trackmap_place or "")
         else:
             self._hint()
+        self._fill_notes()
+        if not in_window:                 # (once, on the main window's map, as the Tk window does on opening)
+            QTimer.singleShot(200, self._check_outdated)
 
     # ================================================================================================ layout
     def _build(self) -> None:
@@ -157,8 +164,15 @@ class MapPage(QWidget):
         self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
         self.maps_button.setMenu(self.maps_menu)
         row2.addWidget(self.maps_button)
-        self.new_window = QPushButton("Open in a new window")
-        self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(), self.place.currentText()))
+        if self.in_window:
+            self.new_window = QPushButton("Move to the main window")
+            self.new_window.setToolTip("Show this map in the main window, at the same place, page, time and zoom, "
+                                       "and close this window.")
+            self.new_window.clicked.connect(self.move_to_main)
+        else:
+            self.new_window = QPushButton("Open in a new window")
+            self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
+                                                                self.place.currentText()))
         row2.addWidget(self.new_window)
         lay.addLayout(row2)
         row3 = QHBoxLayout()
@@ -178,6 +192,11 @@ class MapPage(QWidget):
         self._others_note()
         row3.addWidget(self.others_button)
         lay.addLayout(row3)
+        self.old_note = QLabel("")
+        self.old_note.setWordWrap(True)
+        self.old_note.setAccessibleName("Track map notes")
+        self.old_note.hide()
+        lay.addWidget(self.old_note)
         # time
         bar = QHBoxLayout()
         self.back = QPushButton("Previous")
@@ -411,7 +430,7 @@ class MapPage(QWidget):
         self.place.addItems(sorted((p for p, _n in places), key=lambda p: (p.casefold(), p)))
         self.place.setCurrentText(typed)
         if then_show and typed.strip():
-            self.show_place()
+            self.show_place(self._restore.get("page") if self._restore else None)
         elif not typed.strip():
             from rstools.naming import plural
             busy = sum(1 for _p, n in places if n)
@@ -522,7 +541,12 @@ class MapPage(QWidget):
         self._names = self._track_labels = []
         self.map.set_page([], [], QRectF(0, 0, view.page.width, view.page.height))
         self.minimap.set_page(view.page)
-        self.fit()
+        restore, self._restore = self._restore, None
+        if restore is not None and restore.get("view") and (restore.get("page") in (None, shown)):
+            self.map.set_view(*restore["view"])
+            self.map.settle()
+        else:
+            self.fit()
         self._report()
         if self._want is not None:
             train, self._want = self._want, None
@@ -556,7 +580,7 @@ class MapPage(QWidget):
             self.fit()
 
     def _zoom_key(self, factor: float) -> None:
-        self.map.zoom_at(factor, self.map.width() / 2, self.map.height() / 2)
+        self.map.ease_zoom(factor, self.map.width() / 2, self.map.height() / 2)
         self.settle_timer.start(SETTLE_MS)
 
     # ================================================================================================ drawing
@@ -1512,7 +1536,8 @@ class MapPage(QWidget):
         workers.start(work)
 
     def _added_in(self, value, error: str) -> None:
-        done, errors, _outdated = value
+        done, errors, self._outdated = value
+        self._fill_notes()
         self.status.setText("Added: " + "; ".join(done) if done else "Nothing was added.")
         if errors:
             QMessageBox.warning(self, TITLE, "\n\n".join(errors))
@@ -1553,6 +1578,44 @@ class MapPage(QWidget):
         self.info.setPlainText("".join(t for t, _tag in lines) if lines and isinstance(lines[0], tuple)
                                else "\n".join(str(x) for x in lines))
         self.window_.open_outputs([path])
+
+    def _fill_notes(self) -> None:
+        """The line under the files: maps an older version read, and maps to fix (session.fix_notes)."""
+        from rstools.trackmap.session import fix_notes
+        notes = []
+        if self._outdated:
+            notes.append("Read by an older version, so some track may be missing - drop these PDFs again: "
+                         + ", ".join(self._outdated))
+        try:
+            notes += fix_notes()
+        except OSError:
+            pass
+        self.old_note.setText("\n".join(notes))
+        self.old_note.setVisible(bool(notes))
+
+    def _check_outdated(self) -> None:
+        """Kept maps read by an older version (which missed track on some pages): the user is asked whether to read
+        them again from their PDF where it still is (it can take a while), else to drop it again."""
+        def work() -> None:
+            try:
+                from rstools.trackmap.engine import can_refresh
+                from rstools.trackmap.pdfmap import outdated_maps
+                self.q.put(("outdated_ask", ([n for n, _s in can_refresh()], [n for n, _s in outdated_maps()]), ""))
+            except Exception as exc:          # noqa: BLE001 - never stops the window; in the error log
+                from rstools import errorlog
+                errorlog.describe(exc)
+        workers.start(work)
+
+    def _outdated_ask(self, value, error: str) -> None:
+        again, self._outdated = value
+        self._fill_notes()
+        if again and QMessageBox.question(
+                self, TITLE, "Read again from its PDF each track map an older version of the app read (it may miss "
+                             "some track)? It can take a few minutes.\n\n" + "\n".join(again)) == \
+                QMessageBox.StandardButton.Yes:
+            from rstools.trackmap.engine import refresh_outdated
+            self._maps_work("outdated", "Reading the older track maps again from their PDFs...",
+                            lambda progress: refresh_outdated(again, progress=progress))
 
     def _maps_work(self, kind: str, start: str, job) -> None:
         self.status.setText(start)
@@ -1627,6 +1690,14 @@ class MapPage(QWidget):
                 from rstools.trackmap.trim import apply_trim
                 self._maps_work("trimmed", "Trimming the track maps...", lambda _p: apply_trim(plan))
             return
+        if kind == "outdated":
+            done, self._outdated = result
+            self._fill_notes()
+            self.status.setText(f"{plural(len(done), 'track map')} read again." if done else
+                                "No track map was read again.")
+            if done and self.view is not None:
+                self.show_place()
+            return
         if kind == "trimmed":
             self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
         elif kind == "untrimmed":
@@ -1636,6 +1707,9 @@ class MapPage(QWidget):
                 QMessageBox.warning(self, TITLE, "\n\n".join(problems))
         elif kind == "regenerated":
             done, missing, failed = result
+            from rstools.trackmap.pdfmap import outdated_maps
+            self._outdated = [n for n, _s in outdated_maps()]
+            self._fill_notes()
             self.status.setText(f"{plural(len(done), 'track map')} read again.")
             if missing or failed:
                 QMessageBox.warning(self, TITLE, (("Kept as they were, as their PDF is no longer where it was (drop it "
@@ -1676,6 +1750,55 @@ class MapPage(QWidget):
             event.acceptProposedAction()
 
     # ================================================================================================ export and print
+    # ================================================================================================ moving
+    def state(self) -> Dict[str, Any]:
+        """What the map shows, to show it again elsewhere (move_to_main): files, day, place, page, time and view."""
+        page = None
+        if self.view is not None:
+            page = (self.view.map_name, self.view.page.index)
+        return {"xml": self.xml.text().strip(), "vpt": self._vpt, "vpt_by_hand": self._vpt_by_hand,
+                "day": self.day.currentIndex(), "day_chosen": self._day_chosen, "mode": self.mode.currentText(),
+                "place": self.place.currentText().strip(), "page": page, "t": self.t,
+                "view": (self.map.scale_, self.map.dx, self.map.dy) if self.view is not None else None}
+
+    def apply_state(self, st: Dict[str, Any]) -> None:
+        """Show what state() gave: the XML is read again and the place shown on the same page, time and view."""
+        if self.playing:
+            self.toggle_play()
+        if self.following is not None:
+            self.stop_following()
+        self._restore = {"page": st.get("page"), "view": st.get("view")}
+        self._set_vpt(st.get("vpt", ""), by_hand=bool(st.get("vpt_by_hand")), read=False)
+        self.day.setCurrentIndex(int(st.get("day", self.day.currentIndex())))
+        self._day_chosen = bool(st.get("day_chosen"))
+        self.mode.setCurrentText(st.get("mode", style.DAY_MODE))
+        night = self.mode.currentText() == style.NIGHT_MODE
+        for w in (self.back, self.fwd, self.slider):
+            w.setEnabled(not night)
+        self.t = playclock.clamp(int(st.get("t", self.t)))
+        self._quiet = True
+        try:
+            self.slider.setValue(self.t)
+        finally:
+            self._quiet = False
+        self.place.setCurrentText(st.get("place", ""))
+        self.xml.blockSignals(True)
+        self.xml.setText(st.get("xml", ""))
+        self.xml.blockSignals(False)
+        self._read_places(then_show=True)
+
+    def move_to_main(self) -> None:
+        """This map in the main window's map page (same place, page, time and zoom), and this window closed."""
+        st = self.state()
+        page = open_view(self.window_)
+        if isinstance(page, MapPage):
+            page.apply_state(st)
+        self.window_.raise_()
+        self.window_.activateWindow()
+        holder = self.window()
+        if holder is not self.window_:
+            holder.close()
+
     def picture(self) -> QImage:
         return self.quick.grabWindow()
 
@@ -1751,6 +1874,7 @@ class MapPage(QWidget):
     def close_page(self) -> None:
         self.playing = False
         self.play_timer.stop()
+        self.map.stop(settle=False)
         self.window_.save_app_settings()
 
 
@@ -1860,7 +1984,7 @@ class MapWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(TITLE)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.page = MapPage(window, self)
+        self.page = MapPage(window, self, in_window=True)
         self.setCentralWidget(self.page)
         self.resize(1320, 860)
 
