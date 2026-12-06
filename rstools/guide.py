@@ -1108,7 +1108,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'an update keeps it working.'),
             ("• Taskbar: while a run goes, the app's taskbar button fills green as it does, so a long run can be "
              'followed with the window minimised or behind others. If a run fails while you are in another '
-             'window, the button turns red until you come back to the app.'),
+             'window, the button turns red until you come back to the app. Hover over the button for the '
+             "window's preview: while a run goes it has a Stop button. Right-click the button (or the pinned app) "
+             'for Recent outputs, to open one straight away.'),
+            ('• Recent outputs menu (Alt+R): the outputs saved lately by any tool, newest first; click one to open '
+             'it. One moved or deleted since is greyed. Open the newest output\'s folder, and Clear list (Settings > '
+             'Clear remembered inputs... clears it too).'),
+            ('• When a run finishes while you are in another window, Windows shows a notification (it goes in the '
+             'notification centre and follows Do not disturb); click it to come back to the app. Settings > '
+             'General > Notify me when a run finishes in the background turns it off.'),
             ('• Dragging files: while files are dragged over a file box (or its label or Browse button), the box '
              'shows the accent line it has when typed in, so you can see where they will go.'),
         ]),

@@ -9,6 +9,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from functools import partial
 from tkinter import messagebox, ttk
 from typing import List
 
@@ -344,6 +345,9 @@ class ShellMixin(AppBase):
         self.saved_menu = tk.Menu(bar, tearoff=False, postcommand=self._fill_saved_menu)
         self._fill_saved_menu()
         bar.add("Saved settings", self.saved_menu, key=1, also=("l",))      # once 'Load/Save' (Alt+L): B14
+        self.outputs_menu = tk.Menu(bar, tearoff=False, postcommand=self._fill_outputs_menu)
+        self._fill_outputs_menu()
+        bar.add("Recent outputs", self.outputs_menu)
         help_menu = tk.Menu(bar, tearoff=False)
         help_menu.add_command(label="User guide", accelerator="F1", command=self.open_guide)
         help_menu.add_command(label="Project page on GitHub",
@@ -373,6 +377,31 @@ class ShellMixin(AppBase):
         if self.opts.notify_done:
             from rstools.notify import notify
             notify(self, title, message, ok)
+
+    def _join_shell(self):
+        """The window's place in the Windows shell (rstools.winshell): its taskbar preview's Stop button and Windows'
+        notifications. What the shell asks of the window comes through a queue the pump reads."""
+        import queue
+        from rstools import winshell
+        self._shell_q: "queue.Queue[str]" = queue.Queue()
+        try:
+            hwnd = int(self.wm_frame(), 16)
+        except (tk.TclError, ValueError):
+            return
+        if winshell.install(hwnd, self._shell_q.put):
+            self.pump.add(self._shell_q, self._shell_events)
+
+    def _shell_events(self):
+        import queue
+        while True:
+            try:
+                what = self._shell_q.get_nowait()
+            except queue.Empty:
+                return
+            if what == "stop":                       # the taskbar preview's Stop button: whichever tool is running
+                for tab in (self, *self.built_tabs()):
+                    if getattr(tab, "running", False):
+                        tab.stop_run()
 
     def _taskbar_failed(self):
         """The taskbar button full and red after a run failed in the background, until the window is used again."""
@@ -457,10 +486,48 @@ class ShellMixin(AppBase):
         """'Open when finished' (or an Open button, with force): open the output, or its folder for many files."""
         if not force and paths:
             self._outputs_at = (time.monotonic(), list(paths))       # a run just finished: for the status bar
+            self._remember_outputs(paths)
         if not (force or self.open_var.get()) or not paths:
             return
         for p in (paths if len(paths) <= 3 else [os.path.dirname(paths[0])]):
             _open_path(p)
+
+    def _remember_outputs(self, paths):
+        """A run's outputs go first in Recent outputs (and the taskbar button's jump list)."""
+        from rstools import recent_outputs
+        self.opts.recent_outputs = recent_outputs.add(paths, self.opts.recent_outputs)
+        self.save_app_settings()
+        self.after_idle(self._outputs_changed)
+
+    def _outputs_changed(self):
+        """The jump list follows the Recent outputs menu (Windows; it does nothing elsewhere)."""
+        from rstools import jumplist
+        jumplist.update(self.opts.recent_outputs)
+
+    def _fill_outputs_menu(self):
+        """Recent outputs: each output saved lately (a click opens it), newest first; one moved or deleted since is
+        greyed; then its folder, and Clear list."""
+        from rstools import recent_outputs
+        m = self.outputs_menu
+        m.delete(0, "end")
+        found = recent_outputs.entries(self.opts.recent_outputs)
+        if not found:
+            m.add_command(label="No outputs yet", state="disabled")
+            return
+        for label, path, there in found:
+            m.add_command(label=label if there else f"{label} (moved or deleted)",
+                          state="normal" if there else "disabled",
+                          command=partial(_open_path, path))
+        m.add_separator()
+        newest = found[0][1]
+        m.add_command(label="Open the newest output's folder", command=lambda: _open_path(os.path.dirname(newest)),
+                      state="normal" if os.path.isdir(os.path.dirname(newest)) else "disabled")
+        m.add_command(label="Clear list", command=self._clear_outputs)
+
+    def _clear_outputs(self):
+        self.opts.recent_outputs = []
+        self.save_app_settings()
+        self._outputs_changed()
 
     def file_box(self, master, var: tk.StringVar, kind: str, exts=None) -> ttk.Combobox:
         """A file box that lists the recently used files of this kind (by name, or with their whole paths when
@@ -510,6 +577,8 @@ class ShellMixin(AppBase):
             from rstools import taskbar
             taskbar.clear(self)                      # every run has ended: no progress on the taskbar button
             self._taskbar_red = False
+        from rstools import winshell
+        winshell.thumb_stop(bool(busy))              # the Stop button in the taskbar preview, while a run goes
         try:
             self.configure(cursor="watch" if busy else "")
             if busy:

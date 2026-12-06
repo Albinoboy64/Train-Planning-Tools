@@ -165,5 +165,6 @@ class SavedMixin(DialogsMixin):
                 errorlog.write(errorlog.format_exc())
         self.__dict__.pop("_exists", None)          # the recent files no longer listed
         self.save_app_settings()
+        self._outputs_changed()                     # (the jump list emptied with Recent outputs)
         self._set_status("Remembered inputs cleared")
         return True

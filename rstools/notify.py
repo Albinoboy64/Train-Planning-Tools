@@ -82,10 +82,14 @@ def _alive(win) -> bool:
 
 
 def notify(root: tk.Tk, title: str, message: str, ok: bool = True):
-    """Flash the taskbar and show a corner notice, if the app is not in front."""
+    """Flash the taskbar and show a Windows notification (rstools.winshell: it goes in the notification centre and
+    follows Do not disturb), if the app is not in front; where Windows cannot show one, the app's own corner notice."""
     if app_in_front(root):
         return
     flash_taskbar(root)
+    from rstools import winshell
+    if winshell.notify(title, message, ok):
+        return
     try:
         p = getattr(root, "palette", None) or {"panel": "#FDFDFD", "fg": "#1B1B1B", "border": "#C4C4C4",
                                                "ok": "#0B6A0B", "error": "#C00000", "muted": "#5A5A5A"}

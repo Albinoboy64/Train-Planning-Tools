@@ -109,6 +109,7 @@ class Options:
     github_token: str = ""           # read-only token for a private repository (DPAPI-protected)
     recent: Dict[str, List[str]] = field(default_factory=dict)   # file box -> recent files
     recent_full_path: bool = False   # recent-file lists show the full path (else the file name only)
+    recent_outputs: List[str] = field(default_factory=list)    # outputs saved lately, newest first
     keep_imported: bool = True       # copy each file brought in into Imported files (rstools.imported, IMP-38)
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
     window: str = ""                 # the window's last size and place, 'WxH+X+Y' (normal state only)

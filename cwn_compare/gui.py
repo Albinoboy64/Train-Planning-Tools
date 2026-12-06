@@ -109,6 +109,7 @@ class App(StockToolsMixin):
         self.bind("<FocusIn>", lambda e: self._follow_windows_theme(again=False) if e.widget is self else None,
                   add="+")
         self.after(3000, self._startup_update_check)
+        self.after(1000, self._join_shell)          # the taskbar's Stop button and Windows' notifications
         stamp = os.path.join(os.path.dirname(Options.settings_path()), "installed.txt")
         self.after(4000, lambda: threading.Thread(              # tidy up (off the window's thread)
             target=self._tidy_at_start, args=(stamp, self._output_folders()), daemon=True).start())

@@ -84,6 +84,12 @@
   its own 7.6 MB copy of the packed code: sharing it as loose files (`noarchive`) opened the window 0.15 s later and
   made an update unpack 1,085 files (1.1 s, not 0.15 s). The licence and notices are inside `TrainPlanningTools-app`;
   `install.RETIRED` lists what older versions left beside the exe, removed by `install.clean`.
+- **The Windows shell** (3.42.147-148): `rstools/taskbar.py` (ITaskbarList3: progress, `Progress(taskbar=True)`),
+  `rstools/winshell.py` (the main window subclassed: the taskbar preview's Stop button, Windows notifications from
+  a notification-area icon, no registry) and `rstools/jumplist.py` (Recent outputs on the taskbar button), all
+  through ctypes. The window procedure runs inside Tk's own event handling: it must never call Tk (tkinter's lock
+  is held there, so it would deadlock); it makes Windows calls only and hands work to the window through a queue
+  the pump reads. Tests change APPDATA and USERPROFILE: a jump list needs their Recent folder made first.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller

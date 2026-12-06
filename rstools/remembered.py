@@ -16,11 +16,13 @@ OPTION_FIELDS: List[str] = [
     "book_station", "book_platforms", "book_list", "book_timetable", "book_services", "book_label", "book_merge",
     "book_hidden_ops", "book_days",
     "berth_files", "berth_issue", "berth_timetable", "berth_leave_out", "berth_add",
-    "recent", "live_folder", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml", "trackmap_place",
+    "recent", "recent_outputs",
+    "live_folder", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml", "trackmap_place",
     "trackmap_others", "trackmap_vpt", "trackmap_vpt_by_hand",
 ]
 
-CLEARED = ("the files chosen and the recent-file lists, the output folders and names, station and platform names, "
+CLEARED = ("the files chosen and the recent-file lists, the Recent outputs menu, the output folders and names, "
+           "station and platform names, "
            "the berthing chart's issue, timetable and left-out or added locations, Stats Pack's service groups, "
            "corridors, stations, times, fleets and mileage dates, and the track map view's XML, place, running-line "
            "VPT and other operators' files")
