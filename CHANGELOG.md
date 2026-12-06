@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.146** - Start-up loads only what the window needs
+* **Start-up**: opening the window no longer loads the station book, Stats Pack, berthing chart or XML readers, which nothing uses until a file is chosen or a run starts. The list of berthing chart cover issues, the station book's operators and the check for comparison CWNs had each pulled in that code, 16 modules in all, as the window was built. They now load when a tool first needs them. The window shows a little sooner (about 0.03 s on a fast PC, more on a slower one) and starts with less memory in use. A test opens the window in a fresh Python and checks those readers stay unloaded.
+
 **3.42.145** - A console exe for the command line, and Start menu shortcuts
 * **`TrainPlanningTools-cli.exe`**: the app now comes with a console version beside `TrainPlanningTools.exe`, for the command line. A Command Prompt or PowerShell waits for it, its output can be piped or sent to a file, **Ctrl+C** stops it and its exit code is kept, with no wrapper. Started with no options, it lists them. It takes the place of `TrainPlanningTools-cli.cmd`, and scripts that call `TrainPlanningTools-cli` keep working. The download is about 7 MB larger: each exe carries its own copy of the app's code, as sharing it slowed the app's start and its updates.
 * **`--version`** prints the app's version, for IT and scripts.

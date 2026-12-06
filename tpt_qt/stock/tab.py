@@ -9,10 +9,10 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence
 
-from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout,
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton,
-                               QScrollArea, QVBoxLayout, QWidget)
+                               QVBoxLayout, QWidget)
 
 from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_state
 from cwn_compare.compare import CATEGORIES
@@ -22,8 +22,8 @@ from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, 
                                      STOCK_GROUPS)
 from rstools import run_texts
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import (CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, keep, open_files,
-                            open_folder, open_many)
+from tpt_qt.widgets import (CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
+                            folder_ready, keep, open_files, open_folder, open_many)
 
 CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
 XML_FILTER = "Attune diagram XML (*.xml);;All files (*.*)"
@@ -87,24 +87,11 @@ class StockTab(QWidget):
     def _build(self) -> None:
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        self.page_scroll = scroll
-        # two columns side by side when they fit, else one above the other (the page then scrolls down, never
-        # sideways): set by _reflow() as the tab is sized
-        self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
-        self.left_col, self.right_col = QWidget(), QWidget()
-        left, right = QVBoxLayout(self.left_col), QVBoxLayout(self.right_col)
-        for col in (left, right):
-            col.setContentsMargins(0, 0, 0, 0)
-        self.cols.addWidget(self.left_col, 1)
-        self.cols.addWidget(self.right_col, 1)
-        for side in (self.left_col, self.right_col):     # their contents change with the task, the theme, the text
-            side.installEventFilter(self)               # size: looked at again then, not only on a resize
+        # two columns side by side when they fit, else one above the other (widgets.TwoColumns)
+        self.page_scroll = TwoColumns(self)
+        outer.addWidget(self.page_scroll)
+        self.left_col, self.right_col = self.page_scroll.left_col, self.page_scroll.right_col
+        left, right = self.page_scroll.left, self.page_scroll.right
         task = QHBoxLayout()
         task.addWidget(QLabel("Task:"))
         self.task_box = TaskBox(STOCK_GROUPS)
@@ -490,26 +477,8 @@ class StockTab(QWidget):
         right.addWidget(self.run_card, 1)
 
 
-    def resizeEvent(self, event) -> None:    # noqa: N802
-        super().resizeEvent(event)
-        self._reflow()
-
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
-        if event.type() == QEvent.Type.LayoutRequest and (obj is self.left_col or obj is self.right_col):
-            QTimer.singleShot(0, self, self._reflow)     # (tied to the tab: dropped if it closes first)
-        return False
-
-    def _reflow(self) -> None:
-        """Side by side when both columns fit the tab's width, else the right one under the left."""
-        need = (self.left_col.minimumSizeHint().width() + self.right_col.minimumSizeHint().width()
-                + self.cols.spacing() + self.cols.contentsMargins().left() + self.cols.contentsMargins().right())
-        side = self.page_scroll.viewport().width() >= need
-        want = QBoxLayout.Direction.LeftToRight if side else QBoxLayout.Direction.TopToBottom
-        if self.cols.direction() != want:
-            self.cols.setDirection(want)
-
     def side_by_side(self) -> bool:
-        return self.cols.direction() == QBoxLayout.Direction.LeftToRight
+        return self.page_scroll.side_by_side()
 
     # ================================================================================================ state
     def load(self, o: Options) -> None:
@@ -1071,20 +1040,7 @@ class StockTab(QWidget):
 
     # ================================================================================================ runs
     def _folder_ready(self, folder: str) -> bool:
-        from rstools.fsutil import check_output_folder, make_output_folder
-        kind, message = check_output_folder(folder)
-        if kind == "ok":
-            return True
-        if kind == "refuse":
-            QMessageBox.warning(self, APP_TITLE, message)
-            return False
-        if QMessageBox.question(self, APP_TITLE, message) != QMessageBox.StandardButton.Yes:
-            return False
-        problem = make_output_folder(folder)
-        if problem:
-            QMessageBox.warning(self, APP_TITLE, problem)
-            return False
-        return True
+        return folder_ready(self, APP_TITLE, folder)
 
     def _warn(self, problem: str) -> bool:
         if problem:

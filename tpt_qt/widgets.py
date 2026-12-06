@@ -6,11 +6,11 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QStringListModel, Qt, Signal
+from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel, QTextCharFormat
-from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QCompleter, QFileDialog, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QPushButton, QTableWidget,
-                               QTableWidgetItem, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QColorDialog, QComboBox, QCompleter, QFileDialog,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
+                               QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 
 def keep(paths: Sequence[str]) -> None:
@@ -367,3 +367,64 @@ class RunBar(QWidget):
     def set_run_text(self, text: str) -> None:
         self.run.setText(text)
         self.run.setAccessibleName(text)
+
+
+class TwoColumns(QScrollArea):
+    """A tool page's two columns: side by side when both fit its width, else the right one under the left (the page
+    then scrolls down, never sideways). Looked at again on a resize and whenever a column's contents change size (the
+    task, the theme, the text size). `left` and `right` are the columns' layouts."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        body = QWidget()
+        self.setWidget(body)
+        self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
+        self.left_col, self.right_col = QWidget(), QWidget()
+        self.left, self.right = QVBoxLayout(self.left_col), QVBoxLayout(self.right_col)
+        for col in (self.left, self.right):
+            col.setContentsMargins(0, 0, 0, 0)
+        self.cols.addWidget(self.left_col, 1)
+        self.cols.addWidget(self.right_col, 1)
+        for side in (self.left_col, self.right_col):
+            side.installEventFilter(self)
+
+    def resizeEvent(self, event) -> None:    # noqa: N802
+        super().resizeEvent(event)
+        self.reflow()
+
+    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+        if event.type() == QEvent.Type.LayoutRequest and (obj is self.left_col or obj is self.right_col):
+            QTimer.singleShot(0, self, self.reflow)      # (tied to the page: dropped if it closes first)
+        return False
+
+    def reflow(self) -> None:
+        need = (self.left_col.minimumSizeHint().width() + self.right_col.minimumSizeHint().width()
+                + self.cols.spacing() + self.cols.contentsMargins().left() + self.cols.contentsMargins().right())
+        side = self.viewport().width() >= need
+        want = QBoxLayout.Direction.LeftToRight if side else QBoxLayout.Direction.TopToBottom
+        if self.cols.direction() != want:
+            self.cols.setDirection(want)
+
+    def side_by_side(self) -> bool:
+        return self.cols.direction() == QBoxLayout.Direction.LeftToRight
+
+
+def folder_ready(parent: QWidget, title: str, folder: str) -> bool:
+    """The output folder can be written to (rstools.fsutil.check_output_folder): a network folder is refused, a
+    missing one offered to be made."""
+    from rstools.fsutil import check_output_folder, make_output_folder
+    kind, message = check_output_folder(folder)
+    if kind == "ok":
+        return True
+    if kind == "refuse":
+        QMessageBox.warning(parent, title, message)
+        return False
+    if QMessageBox.question(parent, title, message) != QMessageBox.StandardButton.Yes:
+        return False
+    problem = make_output_folder(folder)
+    if problem:
+        QMessageBox.warning(parent, title, problem)
+        return False
+    return True

@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.156** - Stats Pack's groundwork for the Qt 6 window
+* **No change in use**: the Stats Pack tab looks and works as before, and every output is the same. Its rules (which boxes and choices each task shows, the output name hint, where dropped files go, the fleet list, the notes, the checks before a run and its settings) are now in shared code, so the Qt 6 window's Stats Pack follows them too.
+* **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Stats Pack makes every task's files the same, cell for cell, as the app's Stats Pack engine.
+
 **3.42.155** - The empty track map's hint stays in the middle
 * **Track map**: the words on the empty map (what to drop or choose next) could stay too high and too narrow when the window opened, if they were drawn before the map had its size, and resizing the window never moved them. They are now drawn again in the middle whenever the map changes size.
 * **Checked**: the full test suite passes, with a test that the hint is moved to the middle.
@@ -251,9 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Taskbar progress**: while a run goes on Stock Tools, Stats Pack or Timing Tools, the app's taskbar button fills green as the run does, as Windows' own programs show a copy or a download. A long run can be followed with the window minimised or behind others. If a run fails while you are in another window, the button turns red until you come back to the app. Live View's refreshes, which run whenever a file is saved, leave the button alone.
 * **Dragged files**: while files are dragged over a file box (or its label or Browse button), the box shows the accent line it has when typed in, so it is plain where they will go.
 * **Release files**: each release is now the zip, the software bill of materials and the checksums. The single `TrainPlanningTools.exe` that moved copies from before 3.42.143 to the folder app is no longer published, so such a copy is updated once by hand (see [Updates](#updates)).
-
-**3.42.146** - Start-up loads only what the window needs
-* **Start-up**: opening the window no longer loads the station book, Stats Pack, berthing chart or XML readers, which nothing uses until a file is chosen or a run starts. The list of berthing chart cover issues, the station book's operators and the check for comparison CWNs had each pulled in that code, 16 modules in all, as the window was built. They now load when a tool first needs them. The window shows a little sooner (about 0.03 s on a fast PC, more on a slower one) and starts with less memory in use. A test opens the window in a fresh Python and checks those readers stay unloaded.
 
 ## Command line (optional)
 

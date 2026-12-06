@@ -21,13 +21,13 @@ from tpt_qt import APP_TITLE, menus, settings_file, theme
 # (key, name, in this preview)
 TOOLS: List[Tuple[str, str, bool]] = [
     ("stock", "Stock Tools", True),
-    ("stats", "Stats Pack", False),
+    ("stats", "Stats Pack", True),
     ("timing", "Timing Tools", False),
     ("live", "Live View", False),
     ("trackmap", "Track map", True),
 ]
 NOT_YET = menus.NOT_YET
-TAB_OF = {"stock": 0}                  # a tool's place among Saved settings' tabs
+TAB_OF = {"stock": 0, "stats": 1}      # a tool's place among Saved settings' tabs
 READY = "Ready"
 
 
@@ -133,6 +133,9 @@ class MainWindow(QMainWindow):
         if key == "stock":
             from tpt_qt.stock.tab import StockTab
             return StockTab(self)
+        if key == "stats":
+            from tpt_qt.statspack.tab import StatsTab
+            return StatsTab(self)
         if key == "trackmap":
             from tpt_qt.trackmap.window import MapPage
             return MapPage(self)

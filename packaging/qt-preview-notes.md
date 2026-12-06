@@ -17,6 +17,14 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.8** (Stats Pack)
+- Stats Pack, with every task: create a stats pack, mileage for a period, compare two plans, compare two stats packs,
+  unit reports and capacity reports. The days, operators and fleets are listed from the TRENT print chosen, files
+  dropped on the tab go to the task and boxes they suit, and Saved settings work for it.
+- It makes the same files as Train Planning Tools: a test runs every task through the preview and through the app's
+  own Stats Pack engine and compares them cell by cell.
+- It keeps its choices in its own `statspack-qt.json`, which starts as a copy of your `statspack.json`.
+
 **0.7** (fixes from the first try)
 - Adding track map PDFs no longer opens more copies of the preview over and over. The PDFs are read in a helper
   process, which the preview started as a whole new window; its self-test now starts one to make sure.
