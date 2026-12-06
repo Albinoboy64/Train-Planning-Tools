@@ -515,3 +515,50 @@ def test_live_view_settings_days_options_and_texts():
     assert choices.details_heading([row], False, 3, "Header")[0:3] == ["Header", "", "1 item   (click to show)"]
     assert choices.row_notes(["Time", "Place"], ["05:00", ""], ["n"]) == ["Selected row - Time: 05:00", "", "n"]
     assert choices.count_text(30000, 30000, 20000, 20000).endswith("(first 20,000 shown - search to narrow)")
+
+
+# ---------------------------------------------------------------------------------------- Live View route (3.42.159)
+def test_live_view_route_table_states_strip_and_steps(tmp_path):
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import test_route
+    from rstools.live import routeview
+    from rstools.trackmap import route as R
+    r = R.routes_for(test_route._plan(tmp_path), "1A23", 0)[0]
+    rows = routeview.table_rows(r)
+    assert len(rows) == len(r.points) and rows[0][0][6].startswith("Starts") and rows[-1][0][6] == "Terminates"
+    states, keep = routeview.row_states(r, r.start)
+    assert states[0] == "now" and 0 <= keep < len(r.points)
+    assert routeview.row_states(r, r.end + 60)[0] == ["past"] * len(r.points)
+    assert routeview.status_text(r, r.start, False, None)
+    lo, hi = routeview.slider_range(r)
+    assert (lo, hi) == (r.start - 600, r.end + 600) and routeview.start_time(r, 0) == r.start
+    nxt = routeview.step_time(r, r.start, 1)
+    assert nxt is not None and nxt > r.start and routeview.step_time(r, r.start, -1) is None
+    assert routeview.live_step(r, r.start, 5) == r.start + 5 and routeview.live_step(r, hi + 1, 5) == hi + 1
+    lay = routeview.strip_layout(r, r.start, 600, 58, 3.5, None)
+    assert lay.line_y == 30.0 and lay.y == 29.0 and len(lay.markers) == len(r.points) and lay.train is not None
+    assert lay.names and all(anchor in ("center", "w", "e") for _t, _x, _y, anchor, _j in lay.names)
+    assert routeview.strip_time(r, 16, 600) == r.start and routeview.strip_time(r, 584, 600) == r.end
+    assert routeview.map_day(r, 0) == 0
+
+
+def test_live_view_menu_xml_choice_and_window_place(tmp_path):
+    from types import SimpleNamespace
+
+    from rstools.live import routeview
+    item = SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="Changed",
+                           group="OUT", notes=["Time"])
+    menu = routeview.list_menu(item, False, "", False)
+    by = {m.action: m for m in menu if not m.separator}
+    assert by["route"].enabled and not by["show"].enabled and "choose" in by
+    assert by["confirm"].label.endswith("Mark as confirmed")
+    assert routeview.list_menu(item, True, "plan.xml", True)[-4].label == "Copy the differences"
+    assert routeview.differences_text(item) == "1A23 SX - Changed (OUT)\nTime"
+    xml = tmp_path / "chosen.xml"
+    xml.write_text("x")
+    assert routeview.route_xml({"xa": "a.xml", "xb": "b.xml"}, str(xml), "") == "b.xml"
+    assert routeview.route_xml({}, str(xml), "") == str(xml) and routeview.route_xml({}, "", "") == ""
+    assert routeview.lookup_problem("Notes", "", "x.xml").startswith("'Notes' is not a train")
+    assert routeview.fit_geometry("800x600+100+100", (0, 0, 1920, 1080), (1920, 1080)) == "800x600+100+100"
+    assert routeview.fit_geometry("800x600+5000+100", (0, 0, 1920, 1080), (1920, 1080)) == "1500x920+210+53"

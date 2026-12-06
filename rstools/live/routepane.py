@@ -9,25 +9,18 @@ import queue
 import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
-from typing import Any, Optional
+from typing import Optional
 
 from rstools import theme
 from rstools.widgets import HOVER, Tooltip, stripe_tag, table_colours, table_look
 
-COLUMNS = (("loc", "Location", 240), ("arr", "Arr", 64), ("dep", "Dep / pass", 84), ("plat", "Plat", 52),
-           ("line", "Line", 60), ("path", "Path", 60), ("note", "", 200))
-TRAIN = "#F08C00"
-DONE = "#1E6EDC"
-AHEAD = "#9AA5B8"                    # the part of the route still to run (DONE: already run)
-JUNCTION = "#C0504D"
-LIVE_MS = 1000                      # Real time: the slider moved on once a second
-LOOKUP_MS = 250                     # a train's route is read once the selection has rested this long
-STRIP_HEIGHT = 58                   # the strip's height at 100% scaling and normal text size
+from . import routeview  # noqa: E402  (the pane's rules, shared with the Qt window)
+from .routeview import (AHEAD, COLUMNS, DONE, JUNCTION, LIVE_MS, LOOKUP_MS, STRIP_HEIGHT,  # noqa: E402,F401
+                        TRAIN)
 
 
 def _hhmm(t: Optional[int]) -> str:
-    from rstools.trackmap.route import clock
-    return "" if t is None else clock(t)
+    return routeview.hhmm(t)
 
 
 class RoutePane(ttk.Frame):
@@ -75,9 +68,7 @@ class RoutePane(ttk.Frame):
         self.live_var = tk.BooleanVar(value=bool(getattr(opts, "live_route_live", False)))
         live = ttk.Checkbutton(bar, text="Real time", variable=self.live_var, command=self._live_toggled)
         live.pack(side="left")
-        Tooltip(live, "Run the train through its journey at real speed (a second each second) from the time shown. "
-                      "Move the slider, click the strip or pick a timing point to choose the time; it carries on "
-                      "from there.")
+        Tooltip(live, routeview.LIVE_TIP)
         self.time_lbl = ttk.Label(bar, text="--:--", font="AppBold", width=9)      # (room for '01:10 +1')
         self.time_lbl.pack(side="left", padx=(10, 0))
         self.slider = ttk.Scale(bar, from_=0, to=1, orient="horizontal", command=self._slid)
@@ -88,12 +79,10 @@ class RoutePane(ttk.Frame):
         self.map_btn.pack(side="left")
         self.follow_btn = ttk.Button(bar, text="Follow on track map", command=lambda: self.to_map(True))
         self.follow_btn.pack(side="left", padx=(4, 0))
-        Tooltip(self.follow_btn, "Open the track map view at the place the train is, and move the map with it from "
-                                 "place to place as the time moves (Play, or Real time there).")
+        Tooltip(self.follow_btn, routeview.FOLLOW_TIP)
         self.xml_btn = ttk.Button(bar, text="Plan XML...", command=self._choose_xml)
         self.xml_btn.pack(side="left", padx=(8, 0))
-        Tooltip(self.xml_btn, "The Attune XML the route is read from: the comparison's own XML when the task has one, "
-                              "else the one chosen here, else the track map view's.")
+        Tooltip(self.xml_btn, routeview.XML_TIP)
         self.status = ttk.Label(self, text="", wraplength=1000, justify="left")
         self.status.pack(fill="x", pady=(4, 0))
         self.status.bind("<Configure>", lambda e: self.status.configure(wraplength=max(e.width - 8, 200)))
@@ -161,17 +150,10 @@ class RoutePane(ttk.Frame):
     # ------------------------------------------------------------------ which XML, which train
     def xml_path(self) -> str:
         """The XML to read the route from: the task's own (updated first), else the one chosen here, else the
-        track map view's."""
-        tab = self.tab
-        own = tab.task_xml_files()
-        for key in ("xb", "xa"):
-            if own.get(key):
-                return own[key]
-        opts = tab.app.opts
-        for path in (getattr(opts, "live_route_xml", ""), getattr(opts, "trackmap_xml", "")):
-            if path and os.path.isfile(path):
-                return path
-        return ""
+        track map view's (routeview.route_xml)."""
+        opts = self.tab.app.opts
+        return routeview.route_xml(self.tab.task_xml_files(), getattr(opts, "live_route_xml", ""),
+                                   getattr(opts, "trackmap_xml", ""))
 
     def _choose_xml(self):
         opts = self.tab.app.opts
@@ -188,7 +170,7 @@ class RoutePane(ttk.Frame):
     def show_item(self, item):
         """Show the route of a Live View item's train (looked up in the background)."""
         if item is None:
-            self._clear("Pick a train in the list to see its planned route.")
+            self._clear(routeview.PICK)
             return
         from rstools.trackmap.route import item_hint
         xml = self.xml_path()
@@ -201,11 +183,9 @@ class RoutePane(ttk.Frame):
             return
         self._want = want
         code, days, near = item_hint(item.label, item.key)
-        if not code:
-            self._clear(f"'{item.label}' is not a train (no headcode), so it has no route.")
-            return
-        if not xml:
-            self._clear("No Attune XML to read the route from: use Plan XML... (or open one in the track map view).")
+        problem = routeview.lookup_problem(item.label, code, xml)
+        if problem:
+            self._clear(problem)
             return
         self.status.configure(text=f"Reading {code}'s route from {os.path.basename(xml)}...")
         self._req += 1
@@ -281,21 +261,18 @@ class RoutePane(ttk.Frame):
     def _set_route(self, route, t: Optional[int]):
         from rstools.trackmap.operators import colour, route_operator
         self.route = route
-        units = " + ".join(route.units)
-        fleets = ", ".join(route.fleets)
         self.op = route_operator(route.fleets, route.units, route.headcode)
-        self.title.configure(text=route.label() + (f"   Units: {units}" if units else "")
-                             + (f" ({fleets})" if fleets else ""))
+        self.title.configure(text=routeview.title_text(route))
         if self.op:                                   # (no operator told: no label - Tk has no colour '')
             self.op_lbl.configure(text=self.op, background=colour(self.op, DONE), foreground="white")
             self.op_lbl.grid()
         else:
             self.op_lbl.configure(text="")
             self.op_lbl.grid_remove()
-        lo, hi = route.start - 600, route.end + 600
+        lo, hi = routeview.slider_range(route)
         self.slider.configure(from_=lo, to=hi)
         if t is None:
-            t = route.start if not lo <= self.t <= hi else self.t
+            t = routeview.start_time(route, self.t)
         self._fill_table()
         self._at(t)
         if self.live_var.get():
@@ -319,30 +296,9 @@ class RoutePane(ttk.Frame):
         r = self.route
         if r is None:
             return
-        last = len(r.points) - 1
-        for i, p in enumerate(r.points):
-            note = []
-            if i == 0:
-                note.append("Starts")
-            elif i == last:
-                note.append("Terminates")
-            elif not p.stops:
-                note.append("Junction (pass)" if p.junction else "Pass")
-            elif not p.passenger:
-                note.append("Operational stop")
-            if p.junction and p.stops:
-                note.append("Junction")
-            if p.gap:
-                note.append("no leg in the XML from the point before")
-            if p.estimated:
-                note.append("time estimated (not in the XML)")
-            dep = p.dep if i < last else None
-            arr = p.arr if i > 0 and p.stops else None
-            mark = "~" if p.estimated else ""
-            self.table.insert("", "end", iid=str(i), values=(p.name, mark + _hhmm(arr) if arr is not None else "",
-                                                             mark + _hhmm(dep) if dep is not None else "",
-                                                             p.plat, p.line, p.path, ", ".join(note)),
-                              tags=(("junction",) if p.junction else ()) + stripe_tag(i))
+        for i, (values, junction) in enumerate(routeview.table_rows(r)):
+            self.table.insert("", "end", iid=str(i), values=values,
+                              tags=(("junction",) if junction else ()) + stripe_tag(i))
 
     def _at(self, t: int):
         """Show the train at t: the time, the slider, the strip, the rows passed and the row it is at."""
@@ -357,87 +313,47 @@ class RoutePane(ttk.Frame):
             self.slider.set(self.t)
         finally:
             self._quiet = False
-        w = r.where(self.t)
+        states, keep = routeview.row_states(r, self.t)
         for i, p in enumerate(r.points):
-            tags = ["junction"] if p.junction else []
-            if i == w.index and w.state in ("at", "moving") or (w.state == "before" and i == 0):
-                tags.append("now")
-            elif i < w.index or w.state == "after" or (w.state == "moving" and i <= w.index):
-                tags.append("past")
+            tags = (["junction"] if p.junction else []) + ([states[i]] if states[i] else [])
             hover = [HOVER] if HOVER in self.table.item(str(i), "tags") else []
             self.table.item(str(i), tags=(*tags, *stripe_tag(i), *hover))
-        if self.live_var.get() or w.state in ("at", "moving"):
-            self.table.see(str(min(w.next, len(r.points) - 1)))
-        jn = r.junctions()
-        via = ""
-        if jn:
-            via = "  Junctions: " + ", ".join(p.name + (f" ({p.line})" if p.line else "") for p in jn[:8])
-            via += f" and {len(jn) - 8} more" if len(jn) > 8 else ""
-        runs = ""
-        if self.live_var.get() and self.day is not None and not r.runs(self.day) and not (
-                r.end > 86400 and r.runs((self.day - 1) % 7)):
-            from rstools.days import DAY_NAMES
-            runs = f"Does not run on {DAY_NAMES[self.day]} (runs {r.days_text()}). "
-        notes = ("  Note: " + "; ".join(r.notes) + ".") if r.notes else ""
-        self.status.configure(text=runs + r.describe(self.t) + via + notes)
+        if self.live_var.get() or routeview.in_motion(r, self.t):
+            self.table.see(str(keep))
+        self.status.configure(text=routeview.status_text(r, self.t, self.live_var.get(), self.day))
         self._draw_strip()
 
     def _x_of(self, t: float, x0: float, x1: float) -> float:
-        r: Any = self.route
-        span = max(r.end - r.start, 1)
-        return x0 + (x1 - x0) * (t - r.start) / span
+        return routeview.strip_x(self.route, t, x0, x1)
 
     def _draw_strip(self):
+        """The strip, drawn from routeview.strip_layout (the same layout as the Qt window's)."""
         c = self.strip
         c.delete("all")
         r = self.route
         if r is None or not r.points:
             return
-        w = max(c.winfo_width(), 200)
-        x0, x1, y = 16, w - 16, 30
-        fg = self._fg
-        c.create_line(x0, y, x1, y, fill=AHEAD, width=3)
-        now = max(r.start, min(r.end, self.t))
-        from rstools.trackmap.operators import colour
-        c.create_line(x0, y, self._x_of(now, x0, x1), y, fill=colour(self.op, DONE), width=4)
-        last_end = {-1: -1e9, 1: -1e9}               # labels above (-1) and below (1): where the last one ended
-        side = -1
         from tkinter import font as tkfont
         font = "LiveText" if "LiveText" in tkfont.names(self) else "TkDefaultFont"
         char = max(tkfont.nametofont(font, self).measure("0"), 1) * 0.5      # half a character's width
-        y = int(c.winfo_height() / 2) if c.winfo_height() > 20 else y
-        gap = max(15, int(char * 4))
-        for i, p in enumerate(r.points):
-            x = self._x_of(p.first if p.stops else p.time, x0, x1)
-            end = i in (0, len(r.points) - 1)
-            if p.junction and not p.stops:
+        lay = routeview.strip_layout(r, self.t, c.winfo_width(), c.winfo_height(), char, self.op)
+        fg, y = self._fg, lay.y
+        c.create_line(lay.ahead[0], lay.line_y, lay.ahead[1], lay.line_y, fill=AHEAD, width=3)
+        c.create_line(lay.done[0], lay.line_y, lay.done[1], lay.line_y, fill=lay.done_colour, width=4)
+        for kind, x, end in lay.markers:
+            if kind == "junction":
                 c.create_polygon(x, y - 5, x + 5, y, x, y + 5, x - 5, y, fill=JUNCTION, outline="")
-            elif p.stops:
+            elif kind == "stop":
                 rad = 5 if end else 4
                 c.create_oval(x - rad, y - rad, x + rad, y + rad, fill="white" if not end else fg, outline=fg,
                               width=2)
             else:
                 c.create_line(x, y - 3, x, y + 3, fill=AHEAD)
-            if not (p.stops or p.junction):
-                continue
-            text = p.name if len(p.name) <= 22 else p.name[:21] + "…"
-            half = len(text) * char
-            anchor, lx = "center", x                 # the first and last names kept inside the strip
-            if x - half < 2:
-                anchor, lx = "w", 2
-            elif x + half > w - 2:
-                anchor, lx = "e", w - 2
-            left = lx if anchor == "w" else lx - 2 * half if anchor == "e" else lx - half
-            for s in (side, -side):                  # where it fits: above or below, else left out
-                if left > last_end[s] + 4 or end:
-                    c.create_text(lx, y + s * gap, text=text, font=font, anchor=anchor,  # type: ignore[call-overload]
-                                  fill=JUNCTION if p.junction and not p.stops else fg)
-                    last_end[s] = left + 2 * half
-                    side = -s
-                    break
-        w_ = r.where(self.t)
-        if w_.state in ("at", "moving") or w_.state == "before" and self.t >= r.start - 600:
-            tx = self._x_of(now, x0, x1)
+        for text, lx, ny, anchor, junction in lay.names:
+            c.create_text(lx, ny, text=text, font=font, anchor=anchor,  # type: ignore[call-overload]
+                          fill=JUNCTION if junction else fg)
+        if lay.train is not None:
+            tx = lay.train
             c.create_polygon(tx - 7, y - 7, tx + 9, y, tx - 7, y + 7, fill=TRAIN, outline="#9C5A00")
 
     # ------------------------------------------------------------------ time
@@ -447,12 +363,8 @@ class RoutePane(ttk.Frame):
         self._at(int(float(value)))
 
     def _strip_click(self, event):
-        r = self.route
-        if r is None:
-            return
-        w = max(self.strip.winfo_width(), 200)
-        frac = (event.x - 16) / max(w - 32, 1)
-        self._at(int(r.start + frac * (r.end - r.start)))
+        if self.route is not None:
+            self._at(routeview.strip_time(self.route, event.x, self.strip.winfo_width()))
 
     def _row_to_time(self):
         sel = self.table.selection()
@@ -462,13 +374,10 @@ class RoutePane(ttk.Frame):
 
     def _step(self, direction: int):
         """The time moved to the previous / next timing point (the strip, from the keyboard)."""
-        r = self.route
-        if r is None:
-            return
-        times = sorted({p.first for p in r.points})
-        nxt = [x for x in times if x > self.t][:1] if direction > 0 else [x for x in times if x < self.t][-1:]
-        if nxt:
-            self._at(nxt[0])
+        if self.route is not None:
+            t = routeview.step_time(self.route, self.t, direction)
+            if t is not None:
+                self._at(t)
 
     def _row_menu(self, event):
         """The row's menu: at the mouse, or (event None: Shift+F10 / the menu key) under the row with focus."""
@@ -522,8 +431,9 @@ class RoutePane(ttk.Frame):
         gone = int(now - self._live_last)
         if gone > 0:
             self._live_last += gone
-            if self.t < self.route.end + 600:       # run on to just after it arrives, then wait there
-                self._at(self.t + gone)
+            t = routeview.live_step(self.route, self.t, gone)    # (to just after it arrives, then it waits)
+            if t != self.t:
+                self._at(t)
         self._schedule()
 
     # ------------------------------------------------------------------ track map
@@ -535,7 +445,7 @@ class RoutePane(ttk.Frame):
         win = open_view(self.tab.app)
         if follow and self.live_var.get():          # Real time here: the map plays in Real time too
             win.play_real_time()
-        day = self.day if self.day is not None and r.runs(self.day) else (min(r.days) if r.days else None)
+        day = routeview.map_day(r, self.day)
         win.show_train(self.xml, r.train, day, self.t if t is None else t, follow=follow, near=r.start)
 
     def stop(self):

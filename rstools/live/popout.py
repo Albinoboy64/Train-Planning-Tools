@@ -7,9 +7,8 @@ The window's size and place are kept in the settings ('WxH+X+Y'); a place that i
 monitor was unplugged) is not used, and the window opens on the main screen instead."""
 from __future__ import annotations
 
-import re
 import sys
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, List, Optional, Tuple
 
 try:
     import tkinter as tk
@@ -20,45 +19,8 @@ except ImportError:                     # the geometry helpers below are used (a
 from rstools.branding import APP_NAME  # noqa: E402
 
 TITLE = f"{APP_NAME} - Live View"
-MIN_VISIBLE = (160, 60)                # px of the window that must be on a screen for a saved place to be used
-DEFAULT_SIZE = (1500, 920)             # the list, details, notes and buttons in sight (UI-8)
-GEOMETRY = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")     # as 'wm geometry' gives it: '1200x800+-1920+0'
-
-
-def parse_geometry(text: str) -> Optional[Tuple[int, int, int, int]]:
-    """(width, height, x, y) of a 'WxH+X+Y' geometry (X / Y are negative, '+-1920', on a monitor left of / above
-    the main one), or None."""
-    m = GEOMETRY.match((text or "").strip())
-    if not m:
-        return None
-    return int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
-
-
-def fit_geometry(saved: str, desktop: Tuple[int, int, int, int], screen: Tuple[int, int],
-                 monitors: Sequence[Tuple[int, int, int, int]] = (), default: Tuple[int, int] = DEFAULT_SIZE) -> str:
-    """The geometry to open the window at: `saved` when enough of it is on the desktop (x, y, width, height of
-    every monitor together) - and, given the `monitors` (left, top, right, bottom of each), when its title bar is
-    on one of them (monitors of different sizes leave parts of the desktop no monitor shows) - otherwise a
-    default size centred on the main screen (width, height). A saved window larger than the monitor its title bar is
-    on (saved on a bigger screen) is made to fit it, moved where needed so all of it shows."""
-    g = parse_geometry(saved)
-    dx, dy, dw, dh = desktop
-    if g:
-        w, h, x, y = g
-        seen_w = min(x + w, dx + dw) - max(x, dx)
-        seen_h = min(y + h, dy + dh) - max(y, dy)
-        on_one = not monitors or any(min(x + w, r) - max(x, left) >= MIN_VISIBLE[0] and top <= y < bottom - 20
-                                     for left, top, r, bottom in monitors)
-        if w >= 200 and h >= 150 and seen_w >= MIN_VISIBLE[0] and seen_h >= MIN_VISIBLE[1] and y >= dy and on_one:
-            left, top, right, bottom = next(((a, b, c, d) for a, b, c, d in monitors
-                                             if min(x + w, c) - max(x, a) >= MIN_VISIBLE[0] and b <= y < d - 20),
-                                            (dx, dy, dx + dw, dy + dh))
-            w, h = min(w, right - left), min(h, bottom - top)
-            x, y = min(max(x, left), right - w), min(max(y, top), bottom - h)
-            return f"{w}x{h}+{x}+{y}"
-    sw, sh = screen
-    w, h = min(default[0], sw - 40), min(default[1], sh - 80)
-    return f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}"
+# where the window opens: the shared rules (rstools.live.routeview), used by the Qt window too
+from .routeview import DEFAULT_SIZE, GEOMETRY, MIN_VISIBLE, fit_geometry, parse_geometry  # noqa: E402,F401
 
 
 def desktop_area(widget) -> Tuple[int, int, int, int]:

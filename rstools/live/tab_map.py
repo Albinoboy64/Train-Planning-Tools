@@ -7,7 +7,8 @@ from typing import Dict, Optional, Tuple
 
 from rstools import icons, theme
 
-from .specs import EMPTY_HINT, EMPTY_HINT_OUT, FILES, TICK, _split
+from . import routeview
+from .specs import EMPTY_HINT, EMPTY_HINT_OUT
 from .tab_layout import LayoutMixin
 
 
@@ -32,8 +33,7 @@ class MapMixin(LayoutMixin):
             self.route_pane.pack_forget()
 
     def _list_menu(self, event):
-        """Right-click on a train: its route, the track map, confirming and copying."""
-        from rstools.trackmap.route import item_hint
+        """Right-click on a train: its route, the track map, confirming and copying (routeview.list_menu)."""
         row = self.listv.identify_row(event.y) if event is not None else (self.listv.selection() or ("",))[0]
         if not row:
             return
@@ -43,35 +43,23 @@ class MapMixin(LayoutMixin):
         it = self.items.get(row)
         if it is None:
             return
-        code = item_hint(it.label, it.key)[0]
-        xml = self.route_pane.xml_path()
         if getattr(self, "_list_menu_w", None) is None:
             self._list_menu_w = tk.Menu(self, tearoff=0)      # made once, filled for the row each time
         menu = self._list_menu_w
         menu.delete(0, "end")
-        train = "normal" if code else "disabled"
-        mapped = "normal" if code and xml else "disabled"
-        name = code or "this row"
-        menu.add_command(label=f"Show {name}'s planned route", state=train, command=self._show_route)
-        menu.add_command(label=f"Show {name} on the track map", state=mapped,
-                         command=lambda: self._item_to_map(it, False))
-        menu.add_command(label=f"Follow {name} on the track map", state=mapped,
-                         command=lambda: self._item_to_map(it, True))
-        menu.add_command(label=f"Compare {name}'s two versions on the track map",
-                         state="normal" if code or any(it.versions) else "disabled",
-                         command=lambda: self._compare_on_map(it))
-        if code and not self.task_xmls() and not any(it.versions):
-            menu.add_command(label="Choose the two XMLs to compare...", command=lambda: self._compare_on_map(it, True))
-        menu.add_separator()
-        menu.add_command(label="Take off the confirmed mark" if row in self.confirmed else f"{TICK} Mark as confirmed",
-                         command=lambda: self.toggle_confirmed(row))
-        menu.add_command(label="Copy the train's name", command=lambda: self._copy(it.label))
-        menu.add_command(label="Copy the differences",
-                         command=lambda: self._copy("\n".join([f"{it.label} - {it.status} ({it.group})"]
-                                                               + list(it.notes))))
-        menu.add_separator()
-        menu.add_command(label="Next difference (F3)", command=lambda: self.step(1))
-        menu.add_command(label="Previous difference (Shift+F3)", command=lambda: self.step(-1))
+        actions = {"route": self._show_route, "show": lambda: self._item_to_map(it, False),
+                   "follow": lambda: self._item_to_map(it, True), "compare": lambda: self._compare_on_map(it),
+                   "choose": lambda: self._compare_on_map(it, True), "confirm": lambda: self.toggle_confirmed(row),
+                   "copy_name": lambda: self._copy(it.label),
+                   "copy_differences": lambda: self._copy(routeview.differences_text(it)),
+                   "next": lambda: self.step(1), "previous": lambda: self.step(-1)}
+        for entry in routeview.list_menu(it, row in self.confirmed, self.route_pane.xml_path(),
+                                         self.task_xmls() is not None):
+            if entry.separator:
+                menu.add_separator()
+            else:
+                menu.add_command(label=entry.label, state="normal" if entry.enabled else "disabled",
+                                 command=actions[entry.action])
         if event is not None:
             x, y = event.x_root, event.y_root
         else:
@@ -110,18 +98,13 @@ class MapMixin(LayoutMixin):
 
     def task_xml_files(self) -> Dict[str, str]:
         """The task's own Attune XMLs that are there: {'xa': the original's first, 'xb': the updated's first}."""
-        got: Dict[str, str] = {}
-        for key in ("xa", "xb"):
-            if any(sp[0] == key for sp in FILES[self.mode()]):
-                paths = [p for p in _split(self.vars[key].get()) if p.lower().endswith(".xml") and os.path.isfile(p)]
-                if paths:
-                    got[key] = paths[0]
-        return got
+        mode = self.mode()
+        return routeview.task_xml_files(mode, {k: v.get() for k, v in self.vars.items()})
 
     def task_xmls(self) -> Optional[Tuple[str, str]]:
         """The task's own original and updated Attune XMLs (the first of each), else None."""
-        got = self.task_xml_files()
-        return (got["xa"], got["xb"]) if "xa" in got and "xb" in got else None
+        mode = self.mode()
+        return routeview.task_xmls(mode, {k: v.get() for k, v in self.vars.items()})
 
     def _compare_xmls(self, choose: bool = False):
         """The two XMLs to compare a train between: the task's own, else the two chosen before (asked for once,
@@ -153,11 +136,11 @@ class MapMixin(LayoutMixin):
         if not code and not any(it.versions):
             return
         day = min(days) if days else None
-        notes = [it.status] + list(it.notes) if it.status else list(it.notes)
+        notes = routeview.compare_notes(it)
         if not choose and not self.task_xmls() and any(it.versions):     # both trains are in the Live View:
             from rstools.trackmap.window import open_view                    # no XML needed
-            names = tuple(it.names) if len(it.names) == 2 else ("Original", "Updated")
-            open_view(self.app).compare_versions(it.versions[0], it.versions[1], day, names, notes)
+            open_view(self.app).compare_versions(it.versions[0], it.versions[1], day, routeview.version_names(it),
+                                                 notes)
             return
         pair = self._compare_xmls(choose)
         if pair is None:
@@ -176,9 +159,7 @@ class MapMixin(LayoutMixin):
     def _track_map(self):
         """The track map, showing the Attune XML compared here (the newer one) when there is one (C7)."""
         from rstools.trackmap.window import open_view
-        files = self._files_now()
-        xmls = [p for k in ("xb", "xa") for p in files.get(k, []) if p.lower().endswith(".xml") and os.path.isfile(p)]
-        open_view(self.app, xml=xmls[0] if xmls else "")
+        open_view(self.app, xml=routeview.map_xml(self._files_now()))
 
     def toggle_window(self):
         if self.window is not None:
