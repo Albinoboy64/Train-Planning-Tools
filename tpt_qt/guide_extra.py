@@ -17,9 +17,18 @@ CHAPTERS = [
         ]),
         ("The track map in the preview", [
             BULLET + "Moving around: drag the map to pan it, and turn the mouse wheel to zoom about the pointer. "
-            "The arrow keys pan, + and - zoom, Home shows the whole page.",
-            BULLET + "Smooth drawing: the map is drawn by the graphics card, with smooth lines and text that stays "
-            "sharp at every zoom.",
+            "The arrow keys pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
+            BULLET + "Smooth drawing: the map is drawn by the graphics card, with smooth lines and names that stay "
+            "sharp at every zoom. If the card cannot draw it, it is drawn without it from the next start.",
+            BULLET + "Trains: hover over a train for its details, click it to pick it (its units are listed in "
+            "full), right-click to follow it or to pick the track its road is on.",
+            BULLET + "List: the List tab beside the map has the trains at the place in a table that sorts by any "
+            "column and filters as you type.",
+            BULLET + "Minimap: the whole page small under the map, with the part in view outlined; click it to move "
+            "there.",
+            BULLET + "Export and print: Export... saves the map as shown as a PNG picture or a PDF page in the output "
+            "folder (a new name if one is there already); Print... prints it.",
+            BULLET + "Side by side: Open in a new window opens another map, as many as you like.",
         ]),
     ]),
 ]

@@ -126,6 +126,8 @@ def main(argv: Sequence[str] = ()) -> int:
     from tpt_qt import theme
     app = make_app([a for a in args])
     sys.excepthook = _excepthook
+    from tpt_qt.trackmap.window import use_renderer
+    use_renderer()
     window = MainWindow()
     theme.apply(app, window.opts.theme, window.opts.text_size)
     window.show()

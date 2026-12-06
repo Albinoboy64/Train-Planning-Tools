@@ -247,3 +247,38 @@ def test_the_berthing_card_book_texts_and_saved_state():
     assert stock_state.files_in_state(state) == ["m.xlsx"]
     assert stock_state.files_in_state({"mode": "berth_round", "berth_files": {"berth_round": ["c.xlsx", "a ; b"]}}) \
         == ["c.xlsx", "a", "b"]
+
+
+# ------------------------------------------------------------------------------------------------- the track map
+def test_the_map_play_clock_moves_the_day_by_the_time_passed():
+    from rstools.trackmap import playclock
+    clock = playclock.PlayClock()
+    assert clock.advance(300, 10.0) == 30                       # the first picture counts as 0.1 s
+    assert clock.advance(300, 10.05) == 15
+    assert clock.advance(60, 20.0) == 15                        # a stall counts as 0.25 s, not a leap
+    clock.reset()
+    assert clock.last is None and clock.carry == 0.0
+    gone, last, part = playclock.real_time(100.0, 102.4)
+    assert (gone, last) == (2, 102.0) and part == pytest.approx(0.4)
+    assert playclock.step_to([10, 20, 30], 20, 1) == 30 and playclock.step_to([10, 20, 30], 20, -1) == 10
+    assert playclock.step_to([10], 10, 1) is None
+    assert playclock.clamp(-5) == 0 and playclock.clamp(10 ** 6) == playclock.DAY_END
+
+
+def test_the_map_style_rules():
+    from rstools.trackmap import style
+    assert style.bar_width(0.5) == 5 and style.bar_width(10) == 10
+    assert style.map_font_px(1, 1) == 7 and style.map_font_px(20, 5) == 13
+    assert style.badge_spot((0.0, 0.0), (10.0, 0.0)) == (-12.0, 0.0)
+    flags = style.show_flags({"times": True, "nonsense": True, "alltext": "yes"})
+    assert flags["times"] and "nonsense" not in flags and flags["alltext"] is False
+    k, x, y = style.focus_scale(200, 100, (0, 0, 100, 100))
+    assert k == 1.0 and (x, y) == (-50.0, 0.0)
+    assert style.SPEED_CHOICES[0] == style.REAL_TIME
+
+
+def test_the_map_session_names_and_sizes():
+    from rstools.trackmap import session, window
+    assert session.short_book("Kent Track Diagrams November 2024 VIC4 Update") == "Kent"
+    assert window._short_book is session.short_book and window.fit_size is session.fit_size
+    assert session.fit_size((800, 500), (0, 0, 1920, 1040)).startswith("800x500+")

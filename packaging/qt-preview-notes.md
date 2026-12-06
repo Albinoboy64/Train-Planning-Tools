@@ -17,6 +17,18 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.4** (the track map)
+- The track map as a tool of its own (Ctrl+M), drawn by the graphics card: drag to pan, the wheel to zoom about the
+  pointer, the arrow keys to pan, + and - to zoom, Home for the place. Lines are smooth and names sharp at every zoom.
+- Everything the map does in Train Planning Tools: the day, through the day or overnight, the place and its pages,
+  the VPT and other operators' files, play, step, the speeds and real time, following and comparing a train, the
+  Show ticks and the operator colours, picking a track by hand, and the Maps menu (Add PDFs, Coverage report,
+  Regenerate maps, Trim maps).
+- New: a tooltip over each train, a minimap of the whole page, a dark map in dark mode, export as a PNG picture or
+  a PDF page (never over a file already there), printing, any number of maps side by side (Open in a new window),
+  and a List beside the map that sorts and filters the trains at the place.
+- If the graphics card cannot draw the map, it is drawn without it from the next start, and the error log says why.
+
 **0.3** (Stock Tools)
 - The whole Stock Tools tab: all 11 tasks, with the same checks, messages and outputs as Train Planning Tools (each
   task's files are checked to be the same, cell for cell).

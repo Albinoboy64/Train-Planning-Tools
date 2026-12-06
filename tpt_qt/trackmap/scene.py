@@ -16,7 +16,7 @@ from __future__ import annotations
 import array
 import ctypes
 import math
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QMatrix4x4, QTextLayout
@@ -243,8 +243,10 @@ class MarkerLayer(QQuickItem):
 
 
 class MapView(QQuickItem):
-    """A page: track, labels and markers under one pan and zoom. set_view() moves them all (a transform each);
-    settle() rebuilds the line widths for the new scale once the zoom stops."""
+    """A page: track, names, markers and the overlay under one pan and zoom. set_view() moves them all (a transform
+    each); settle() tells on_settle the zoom has stopped (line widths and names are rebuilt for it). Pointer: drag to
+    pan, the wheel to zoom about the pointer; a click (no drag) goes to on_click(x, y, button), and the pointer's
+    place to on_hover(x, y)."""
 
     MIN_SCALE, MAX_SCALE = 0.05, 64.0
 
@@ -253,15 +255,24 @@ class MapView(QQuickItem):
         self.lines = LineLayer(self)
         self.labels = TextLayer(self)
         self.markers = MarkerLayer(self)
+        self.overlay = OverlayLayer(self)
         self.scale_, self.dx, self.dy = 1.0, 0.0, 0.0
-        self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
+        self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton | Qt.MouseButton.RightButton)
+        self.setAcceptHoverEvents(True)
         self._press: Optional[QPointF] = None
+        self._moved = False
         self.page = QRectF()
+        self.on_view: Optional[Callable[[], None]] = None
+        self.on_settle: Optional[Callable[[], None]] = None
+        self.on_click: Optional[Callable[[float, float, object], None]] = None
+        self.on_hover: Optional[Callable[[float, float], None]] = None
 
     def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:    # noqa: N802
         super().geometryChange(new, old)
-        for layer in (self.lines, self.labels, self.markers):
-            layer.setSize(new.size())
+        for layer in (self.lines, self.labels, self.markers, self.overlay):
+            layer.setSize(QRectF(new).size())
+        if self.on_view is not None:
+            self.on_view()
 
     def set_page(self, lines: Sequence[Line], labels: Sequence[Label], page: QRectF) -> None:
         self.page = QRectF(page)
@@ -277,17 +288,22 @@ class MapView(QQuickItem):
         self.lines.set_matrix(m)
         self.labels.set_matrix(m)
         self.markers.set_view(self.scale_, dx, dy)
+        if self.on_view is not None:
+            self.on_view()
 
     def settle(self) -> None:
         self.lines.set_scale(self.scale_)
+        if self.on_settle is not None:
+            self.on_settle()
 
-    def fit(self) -> None:
-        """The whole page in view."""
-        if self.page.isEmpty() or self.width() <= 0 or self.height() <= 0:
+    def fit(self, box: Optional[QRectF] = None) -> None:
+        """The box given (page points), else the whole page, in view."""
+        area = QRectF(box) if box is not None else self.page
+        if area.isEmpty() or self.width() <= 0 or self.height() <= 0:
             return
-        s = min(self.width() / self.page.width(), self.height() / self.page.height())
-        self.set_view(s, (self.width() - self.page.width() * s) / 2 - self.page.left() * s,
-                      (self.height() - self.page.height() * s) / 2 - self.page.top() * s)
+        s = min(self.width() / area.width(), self.height() / area.height())
+        self.set_view(s, (self.width() - area.width() * s) / 2 - area.left() * s,
+                      (self.height() - area.height() * s) / 2 - area.top() * s)
         self.settle()
 
     def zoom_at(self, factor: float, x: float, y: float) -> None:
@@ -296,22 +312,39 @@ class MapView(QQuickItem):
         k = new / self.scale_
         self.set_view(new, x - (x - self.dx) * k, y - (y - self.dy) * k)
 
+    def pan(self, ddx: float, ddy: float) -> None:
+        self.set_view(self.scale_, self.dx + ddx, self.dy + ddy)
+
     def to_page(self, x: float, y: float) -> Tuple[float, float]:
         return (x - self.dx) / self.scale_, (y - self.dy) / self.scale_
 
-    # pointer: drag to pan, the wheel to zoom about the pointer
+    def to_screen(self, p: Tuple[float, float]) -> Tuple[float, float]:
+        return p[0] * self.scale_ + self.dx, p[1] * self.scale_ + self.dy
+
+    # pointer
     def mousePressEvent(self, event) -> None:    # noqa: N802
         self._press = event.position()
+        self._moved = False
         event.accept()
 
     def mouseMoveEvent(self, event) -> None:    # noqa: N802
         if self._press is not None:
             p = event.position()
-            self.set_view(self.scale_, self.dx + p.x() - self._press.x(), self.dy + p.y() - self._press.y())
-            self._press = p
+            if self._moved or abs(p.x() - self._press.x()) + abs(p.y() - self._press.y()) > 3:
+                self._moved = True
+                self.pan(p.x() - self._press.x(), p.y() - self._press.y())
+                self._press = p
 
     def mouseReleaseEvent(self, event) -> None:    # noqa: N802
-        self._press = None
+        press, moved, self._press = self._press, self._moved, None
+        if press is not None and not moved and self.on_click is not None:
+            p = event.position()
+            self.on_click(p.x(), p.y(), event.button())
+
+    def hoverMoveEvent(self, event) -> None:    # noqa: N802
+        if self.on_hover is not None:
+            p = event.position()
+            self.on_hover(p.x(), p.y())
 
     def wheelEvent(self, event) -> None:    # noqa: N802
         steps = event.angleDelta().y() / 120.0
@@ -320,3 +353,96 @@ class MapView(QQuickItem):
             self.zoom_at(1.15 ** steps, p.x(), p.y())
             self.settle()
         event.accept()
+
+
+# ------------------------------------------------------------------------------------------------- the overlay
+# shapes in screen pixels, rebuilt each frame from the backend's scene (trains, their labels, badges, counts)
+Poly = Tuple[Sequence[Tuple[float, float]], float, RGB]                 # points, width, colour
+Box = Tuple[float, float, float, float, RGB, Optional[RGB], float]       # x0, y0, x1, y1, fill, edge, edge width
+Dot = Tuple[float, float, float, RGB, Optional[RGB]]                     # x, y, radius, fill, edge
+Words = Tuple[float, float, str, int, RGB, bool]                         # centre x, centre y, text, px, colour, bold
+
+
+def _poly_lines(polys: Sequence[Poly]) -> List[Line]:
+    out: List[Line] = []
+    for pts, width, colour in polys:
+        pts = list(pts)
+        if len(pts) == 1:
+            pts = pts * 2
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            out.append((x1, y1, x2, y2, width, colour))
+    return out
+
+
+def _box_points(boxes: Sequence[Box]) -> Dict[RGB, array.array]:
+    out: Dict[RGB, array.array] = {}
+    for x0, y0, x1, y1, fill, edge, ew in boxes:
+        if edge is not None and ew > 0:
+            buf = out.setdefault(edge, array.array("f"))
+            ex0, ey0, ex1, ey1 = x0 - ew, y0 - ew, x1 + ew, y1 + ew
+            buf.extend((ex0, ey0, ex1, ey0, ex0, ey1, ex0, ey1, ex1, ey0, ex1, ey1))
+        buf = out.setdefault(fill, array.array("f"))
+        buf.extend((x0, y0, x1, y0, x0, y1, x0, y1, x1, y0, x1, y1))
+    return out
+
+
+def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[RGB, array.array]:
+    out: Dict[RGB, array.array] = {}
+    for x, y, r, fill, edge in dots:
+        for colour, radius in ((edge, r + 2), (fill, r)):
+            if colour is None:
+                continue
+            buf = out.setdefault(colour, array.array("f"))
+            for i in range(sides):
+                a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
+                buf.extend((x, y, x + radius * math.cos(a0), y + radius * math.sin(a0),
+                            x + radius * math.cos(a1), y + radius * math.sin(a1)))
+    return out
+
+
+class OverlayLayer(QQuickItem):
+    """What moves with the time shown, drawn in screen pixels over the map: bars, label boxes, dots and words, in
+    the order given (bars, then boxes and dots, then words). set_items() replaces them all."""
+
+    def __init__(self, parent: Optional[QQuickItem] = None) -> None:
+        super().__init__(parent)
+        self.setFlag(QQuickItem.Flag.ItemHasContents, True)
+        self._items: Tuple[list, list, list, list] = ([], [], [], [])
+        self._keep: list = []
+        self.family = ""
+
+    def set_items(self, polys: Sequence[Poly], boxes: Sequence[Box], dots: Sequence[Dot],
+                  words: Sequence[Words]) -> None:
+        self._items = (list(polys), list(boxes), list(dots), list(words))
+        self.update()
+
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
+        root = old if old is not None else QSGNode()
+        root.removeAllChildNodes()
+        self._keep = []
+        polys, boxes, dots, words = self._items
+        for points_by_colour in (quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)):
+            for colour, points in points_by_colour.items():
+                root.appendChildNode(_mesh_node(points, colour, self._keep))
+        window = self.window()
+        if words and window is not None:
+            groups: Dict[Tuple[RGB, bool, int], list] = {}
+            for w in words:
+                groups.setdefault((w[4], w[5], w[3]), []).append(w)
+            for (colour, bold, px), group in groups.items():
+                node = window.createTextNode()
+                node.setColor(QColor(*colour))
+                font = QFont(self.family) if self.family else QFont()
+                font.setPixelSize(max(px, 1))
+                font.setBold(bold)
+                for x, y, text, _px, _c, _b in group:
+                    layout = QTextLayout(text, font)
+                    layout.beginLayout()
+                    line = layout.createLine()
+                    layout.endLayout()
+                    width, height = line.naturalTextWidth(), line.height()
+                    node.addTextLayout(QPointF(x - width / 2, y - height / 2), layout)
+                    self._keep.append(layout)
+                root.appendChildNode(node)
+                self._keep.append(node)
+        return root

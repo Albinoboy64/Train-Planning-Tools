@@ -123,7 +123,8 @@ class MainWindow(QMainWindow):
         self._build_shortcuts()
         self.setAcceptDrops(True)
         self._restore_place()
-        QGuiApplication.styleHints().colorSchemeChanged.connect(lambda _s: self._recolour())
+        QGuiApplication.styleHints().colorSchemeChanged.connect(self._recolour)    # (a method: Qt lets go of it
+        #                                                                                   when the window goes)
         self.show_tool("trackmap" if self.opts.last_tab == 9 else "stock")
 
     # ------------------------------------------------------------------------------------------------ pages
@@ -132,6 +133,9 @@ class MainWindow(QMainWindow):
         if key == "stock":
             from tpt_qt.stock.tab import StockTab
             return StockTab(self)
+        if key == "trackmap":
+            from tpt_qt.trackmap.window import MapPage
+            return MapPage(self)
         page = QWidget()
         lay = QVBoxLayout(page)
         name = dict((k, n) for k, n, _r in TOOLS)[key]
@@ -294,8 +298,11 @@ class MainWindow(QMainWindow):
         theme.set_accent(app, self.opts.theme)          # type: ignore[arg-type]
         self.save_app_settings()
 
-    def _recolour(self) -> None:
+    def _recolour(self, _scheme=None) -> None:
         theme.set_accent(QGuiApplication.instance(), self.opts.theme)       # type: ignore[arg-type]
+        page = self.made.get("trackmap")
+        if page is not None and hasattr(page, "recolour"):
+            page.recolour()
 
     def set_text_size(self, size: str) -> None:
         if size not in theme.TEXT_SIZES:

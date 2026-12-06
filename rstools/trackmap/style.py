@@ -1,0 +1,89 @@
+"""How the track map is drawn (no window code): its colours, speeds and Show ticks, and the rules for sizes and
+places that depend on the zoom. The Tk window (rstools.trackmap.window) and the Qt window (tpt_qt.trackmap) draw
+from here."""
+from __future__ import annotations
+
+import math
+from typing import Dict, Optional, Sequence, Tuple
+
+COLOURS = {"running": "#6E6E80", "siding": "#5DAA45", "points": "#C0504D", "platform": "#A6469A"}
+UNIT = ("#1E6EDC", "#5B9BF0")                    # units of one train, alternately
+OVER = "#D83A3A"                                 # longer than its road
+PICKED = "#F08C00"
+TEXT = "#14213D"
+MAP_TEXT = "#8A8A8A"
+TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
+GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)
+GHOST_LINE = "#5E6A80"
+LEADER = "#9AA5B8"                               # the line from a label placed away to its train
+LABEL_EDGE = "#C8CFDA"
+ROAD_BADGE = ("#EEF3E9", "#5DAA45", "#2F6B1F")    # a counted road's number: fill, edge, text
+DEPOT = "#1B3A8A"                                # a depot's unit count
+SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
+REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
+SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
+SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
+        ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
+        ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
+        ("otherops", "Other operators", True))
+DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
+MIN_ZOOM, MAX_ZOOM = 0.2, 40.0                   # screen pixels per page point
+
+
+def bar_width(k: float) -> int:
+    """A unit's bar width in pixels at zoom k."""
+    return max(5, min(10, int(3 * k)))
+
+
+def map_font_px(size: float, k: float) -> int:
+    """The map's own text at its size on the page as now zoomed, never too small to read nor larger than the
+    trains' labels (pixels)."""
+    return max(7, min(13, round((size or 4.5) * k * 1.1)))
+
+
+def badge_spot(p0: Tuple[float, float], p1: Tuple[float, float], gap: float = 12.0) -> Tuple[float, float]:
+    """Where a counted road's 'Rd N' badge goes: just past the road's stop end (screen points)."""
+    (x0, y0), (x1, y1) = p0, p1
+    d = max(math.hypot(x1 - x0, y1 - y0), 1.0)
+    return x0 - (x1 - x0) / d * gap, y0 - (y1 - y0) / d * gap
+
+
+def unit_colours(operator: Optional[str]) -> Tuple[str, str]:
+    """The two shades an operator's units are drawn in, alternately (the app's blues for none)."""
+    from .operators import shades
+    return shades(operator, UNIT)
+
+
+def operator_of(stand, cache: Dict[tuple, Optional[str]]) -> Optional[str]:
+    """The operator a unit's train is run by (fleet, unit, headcode), worked out once each."""
+    from .operators import operator_of as find
+    key = (stand.fleet, stand.unit, (stand.leaves_as or stand.arrived_as)[:4])
+    if key not in cache:
+        cache[key] = find(*key)
+    return cache[key]
+
+
+def default_show() -> Dict[str, bool]:
+    return {key: on for key, _label, on in SHOW}
+
+
+def show_flags(saved: Dict[str, bool]) -> Dict[str, bool]:
+    """The Show ticks as saved, with any not saved yet at their default."""
+    flags = default_show()
+    flags.update({k: v for k, v in saved.items() if k in flags and isinstance(v, bool)})
+    return flags
+
+
+def focus_scale(width: float, height: float, box: Sequence[float]) -> Tuple[float, float, float]:
+    """(zoom, page x, page y at the view's top left) that fit the box (x0, y0, x1, y1) in a view of this size."""
+    x0, y0, x1, y1 = box
+    k = min(width / max(x1 - x0, 1), height / max(y1 - y0, 1))
+    return k, (x0 + x1) / 2 - width / 2 / k, (y0 + y1) / 2 - height / 2 / k
+
+
+# the map in dark mode (the Qt window): the page dark grey, its track and names lighter, trains as they are
+DARK = {"background": "#1E1E1E", "running": "#A5A5B8", "siding": "#7CC864", "points": "#E07A77",
+        "platform": "#C77CC0", "map_text": "#9A9A9A", "track_text": "#9AA6BC", "label": "#2B2B2B",
+        "label_text": "#F0F0F0", "label_edge": "#5A5A5A"}
+LIGHT = {"background": "#FFFFFF", **COLOURS, "map_text": MAP_TEXT, "track_text": TRACK_TEXT, "label": "#FFFFFF",
+         "label_text": TEXT, "label_edge": LABEL_EDGE}

@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.143** - The app is now a folder: it opens and runs about twice as fast
+* **A folder, not one exe**: the app is now the *Train Planning Tools* folder: `TrainPlanningTools.exe` with its *TrainPlanningTools-app* folder beside it, next to the *TrainPlanningTools-data* folder it already kept there. The window shows in about 1.2 seconds, where the single exe took about 2 (and up to 4 when antivirus checked it again). A single exe had to unpack itself into a temporary folder at every start, and antivirus checked those files each time. Commands from the command line take about half as long (a blank berthing chart 1.0 s, not 1.9 s), and so do the jobs the app shares out over the PC's cores (four station books at once 0.7 s, not 1.6 s). The app now also runs on PCs where IT does not allow programs to start from the temporary folder, and leaves nothing behind there. The download is a little smaller (23 MB).
+* **Updates**: *Help > Check for updates* downloads the zip, checks it against GitHub's checksum and unpacks it beside the app. Once the window has closed it puts the new version in place in a moment, by renaming. If any step fails, the version you had is put back as it was. The settings folder is never touched.
+* **Copies from before this version** move to the folder app by themselves at their next update, with their settings kept. *TrainPlanningTools.exe* on the release page is now what does this: run in a folder, it sets the folder app up there. To start from scratch, download *TrainPlanningTools-portable.zip* and unzip it.
+* **Command line**: `TrainPlanningTools-cli.cmd` is beside the exe as before, and now runs one process instead of two.
+* **Checked**: the folder app, its zip and the mover were built and run as the release build does. An older one-file copy was moved to the folder app with its settings kept, and the command passed on to it ran. The folder was renamed while the app was open, as an update does.
+
 **3.42.142** - Menus: darker dividers, and no light strip
 * **Dividers**: the line between groups of menu items is now one thin line in the menu edge's colour, set in from the sides as in Windows 11's own menus. It was two lines, one of them bright grey in dark mode.
 * **Light strip**: in most menus opened on Windows 11 with 3.42.141, a 2-pixel strip at the top of the menu was still Windows' light grey, even in dark mode. Windows drew that part of the frame again after the app had painted it; the app now paints it after Windows each time.

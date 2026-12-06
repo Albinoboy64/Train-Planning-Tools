@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import queue
-import re
 import threading
 import time
 import tkinter as tk
@@ -24,30 +23,15 @@ from rstools.widgets import Placeholder, debounce, touchpad_deltas, watch
 from rstools.days import DAY_NAMES
 
 TITLE = f"{APP_NAME} - Track map view"
-COLOURS = {"running": "#6E6E80", "siding": "#5DAA45", "points": "#C0504D", "platform": "#A6469A"}
+from .style import (COLOURS, DAY_MODE, GHOST, GHOST_LINE, MAP_TEXT, NIGHT_MODE, OVER, PICKED,  # noqa: F401,E402
+                    REAL_TIME, SHOW, SPEED_CHOICES, SPEEDS, TEXT, TRACK_TEXT, UNIT)
 SMOOTH_WAIT_MS = 250                 # the view still this long (not playing or dragged): the bars drawn smoothly
-UNIT = ("#1E6EDC", "#5B9BF0")                    # units of one train, alternately
-OVER = "#D83A3A"
-PICKED = "#F08C00"
-TEXT = "#14213D"
-MAP_TEXT = "#8A8A8A"
-TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
-SPEEDS = {"1 min / s": 60, "5 min / s": 300, "15 min / s": 900}
-REAL_TIME = "Real time"             # a speed too: a second of the day each second, from the time shown
-SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 POLL_MS = (100, 1000)                # the helpers' answers read: often while one is working, else once a second
 LIVE_STEP_MS = 33                   # Real time: a picture about 30 times a second while trains move on the page
                                     # (placed to the part second, so they glide); with none moving, once a second
 PLAY_MS = (16, 100)                 # played fast: a picture every 16 ms (60 a second), or as long as one takes to
                                     # draw where that is longer (never more than half the time spent drawing), at most
                                     # 100 ms; the day moved on by the time that passed, so a slow picture never slows it
-SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
-        ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
-        ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
-        ("otherops", "Other operators", True))
-GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)
-GHOST_LINE = "#5E6A80"
-DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
 _OPEN: dict = {}
 
 
@@ -93,33 +77,13 @@ def open_view(app, xml: str = "") -> "TrackMapWindow":
     return win
 
 
-def _trains_of(group, cars: Dict[str, int]):
-    """Units not on the page as trains, for listing (no position)."""
-    from .scene import TrainDraw, _trains
-    return [TrainDraw(("", ""), t, (0.0, 0.0), (0.0, 0.0), 0.0, sum(cars.get(s.fleet) or 4 for s in t))
-            for t in _trains(group)]
+from .panel import trains_of as _trains_of  # noqa: E402,F401
 
 
 WINDOW_SIZE = (1320, 860)
 
 
-def fit_size(want, area) -> str:
-    """'WxH+X+Y': `want` (width, height) cut to the work area (left, top, right, bottom) less a margin for the
-    window's frame, centred on it."""
-    left, top, right, bottom = area
-    w, h = min(want[0], right - left - 40), min(want[1], bottom - top - 80)
-    return f"{w}x{h}+{left + max(0, (right - left - w) // 2)}+{top + max(0, (bottom - top - h) // 3)}"
-
-
-def fix_notes(most: int = 3) -> List[str]:
-    """The line shown under the map list when rows of the user's map_fixes.csv were skipped (IMP-39)."""
-    from .fixes import problems, user_path
-    bad = problems()
-    if not bad:
-        return []
-    more = f"; and {len(bad) - most} more" if len(bad) > most else ""
-    return [f"{len(bad)} row{'s' if len(bad) != 1 else ''} of your track map fixes ({user_path()}) "
-            f"{'were' if len(bad) != 1 else 'was'} left out: " + "; ".join(bad[:most]) + more]
+from .session import fit_size, fix_notes  # noqa: E402,F401
 
 
 def initial_geometry(win) -> str:
@@ -134,11 +98,7 @@ def _opts(app):
 
 
 
-def _short_book(book: str) -> str:
-    """A book's name as the Page box gives it: 'Kent' for 'Kent Track Diagrams November 2024 VIC4 Update', so the
-    page's own name and how many platforms it shows are not cut off."""
-    short = re.split(r"(?i)\s+track\s+diagrams?(?![a-z])", book, maxsplit=1)[0].strip(" -")
-    return short or book
+from .session import short_book as _short_book  # noqa: E402,F401
 
 
 class TrackMapWindow(tk.Toplevel):
@@ -147,8 +107,9 @@ class TrackMapWindow(tk.Toplevel):
         self._workers: List[threading.Thread] = []   # helper threads that may still send answers
         self._poll_job: Optional[str] = None
         self._tick_job = None                        # the next picture while playing
-        self._tick_last: Optional[float] = None      # (when the last one was drawn; seconds of the day not yet
-        self._tick_carry = 0.0                       # shown)
+        from .playclock import PlayClock
+        self._clock = PlayClock()                    # how far each picture moves the day (and the part second left)
+        self._tick_carry = 0.0
         self._slide_job = None                       # the slider dragged: drawn once the events so far are handled
         self._ends: Dict[int, Tuple[Any, Dict]] = {}  # each train's stand ends at its stops here (running.stand_ends)
         super().__init__(app)
@@ -742,9 +703,8 @@ class TrackMapWindow(tk.Toplevel):
     def _day(xml: str, day: str, chosen: bool = True) -> int:
         """The day chosen (read on the window's thread: `day`). One the user has not picked (today, at the start)
         moves on to the next day the XML has unit diagrams for, if it has none that day (read off the thread)."""
-        from .engine import day_to_show
-        wanted = DAY_NAMES.index(day) if day in DAY_NAMES else 0
-        return wanted if chosen else day_to_show(xml, wanted)
+        from .session import day_of
+        return day_of(xml, day, chosen)
 
     def _read_places(self, then_show: bool = True):
         """The places units stand at in the XML, for the station box (busiest first)."""
@@ -761,21 +721,11 @@ class TrackMapWindow(tk.Toplevel):
         vpt = self._vpt_path
 
         def work():
-            from .engine import places_in
             from .pdfmap import TrackMapError
-            from .route import RouteError, trains_on
+            from .session import read_places
             try:
-                d = self._day(xml, day, chosen)
-                found = places_in(xml, d)
-                try:
-                    trains = trains_on(xml, d)
-                except RouteError:
-                    trains = []
-                from .otherops import with_vpt_lines
-                matched, note = with_vpt_lines(trains, vpt, d)
-                if matched is not None:
-                    trains = matched[0]
-                self.q.put(("places", (req, found, then_show, trains, d, matched[1] if matched else None, note), ""))
+                found, trains, d, matched, note = read_places(xml, day, chosen, vpt)
+                self.q.put(("places", (req, found, then_show, trains, d, matched, note), ""))
             except TrackMapError as exc:
                 self.q.put(("places", (req,), str(exc)))
             except Exception as exc:                 # shown, and in the error log
@@ -832,29 +782,13 @@ class TrackMapWindow(tk.Toplevel):
         ghost_xml = cmp.xml_a if cmp is not None and cmp.a is not None and cmp.xml_a != xml else ""
 
         def work():
-            from .engine import ALL_MAPS, best_pages, build
             from .pdfmap import TrackMapError
+            from .session import build_view
             try:
-                day = self._day(xml, day_name) if xml else (DAY_NAMES.index(day_name) if day_name in DAY_NAMES else 0)
-                pages = None
-                target = page
-                if target is None:
-                    pages = best_pages(ALL_MAPS, place, xml, day, night, extra if only else None, extra_keys)
-                    if not pages:
-                        raise TrackMapError(f"No page of the track maps kept names {place}. Add the route's track "
-                                            "diagram PDF (drop it on this window).")
-                    target = (pages[0].map_name, pages[0].page.index)
                 if req != self._req:
                     return                           # asked again since (another place, day or page): not drawn
-                view = build(target[0], target[1], xml, place, day, night, extra if only else None, extra_keys)
-                from .running import graph_of
-                graph_of(view.page, self._graphs)    # the page's track network made here, not on the window's thread
-                ghost = None
-                if ghost_xml and os.path.isfile(ghost_xml):  # the original plan's units at the same place and page
-                    try:
-                        ghost = build(target[0], target[1], ghost_xml, place, day, night)
-                    except TrackMapError:
-                        ghost = None
+                view, pages, ghost = build_view(xml, place, day_name, night, page, extra, extra_keys, only,
+                                                ghost_xml, self._graphs)
                 self.q.put(("view", (req, view, pages, ghost), ""))
             except TrackMapError as exc:
                 self.q.put(("view", (req, None, None), str(exc)))
@@ -1515,56 +1449,13 @@ class TrackMapWindow(tk.Toplevel):
         c.tag_raise("smoothbars", "track") if c.find_withtag("track") else c.tag_lower("smoothbars")
 
     def _list(self, sc):
-        """The trains at the place now, and those not on this page, beside the map."""
-        self._hand_keys = []
-        from .engine import clock, clock_day
-        from .pdfmap import map_text
-        from .scene import _base_plat, road_order, train_text
+        """The trains at the place now, and those not on this page, beside the map (rstools.trackmap.panel)."""
+        from .panel import heading, rows as panel_rows
         v: Any = self.view
-        names = v.locations
-        self.side_head.configure(text="Berthed overnight" if v.night else f"At {v.place} at {clock_day(self.t)}")
-        show = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
-        rows: List[Tuple[str, str]] = []
-        for i, tr in sorted(enumerate(sc.trains), key=lambda it: road_order(it[1].key)):
-            road = v.roads.get(tr.key) or v.roads.get((tr.key[0], _base_plat(tr.key[1])))
-            where = map_text(road.name) if road else (names.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
-            if road is not None and road.key != tr.key:
-                where += f" ({tr.key[1]})"           # the front or rear part of the platform (7F)
-            room = ""
-            if road is not None and road.capacity and not (road.cars and "car" in where.lower()):
-                room = f" ({road.metres:.0f} m)" if road.metres else f" ({road.cars} cars)"
-            rows.append((f"{where}{room}: " + "  ".join(train_text(tr, show, clock, v.night)) + "\n", f"train{i}"))
-        for name, _where, n in sc.counts:
-            rows.append((f"{name}: {n} units\n", ""))
-        if sc.unplaced:
-            rows.append(("\nNot drawn on this page\n", "head"))
-            for (loc, plat), group in sorted(sc.unplaced.items(), key=lambda it: road_order(it[0])):
-                where = names.get(loc, loc) + (f" {plat}" if plat else "")
-                j = self._elsewhere((loc, plat))
-                for tr in _trains_of(group, v.cars):
-                    rows.append((f"{where}: " + "  ".join(train_text(tr, show, clock, v.night)), ""))
-                    if j is not None:
-                        rows.append(("  on " + self._choices[j].name, f"goto{j}"))
-                    else:
-                        rows.append(("  (not found on the kept maps)", "note"))
-                    self._hand_keys.append((loc, plat, where))
-                    rows.append(("  pick its track here", f"hand{len(self._hand_keys) - 1}"))
-                    rows.append(("\n", ""))
-        if sc.warnings:
-            rows.append(("\n", ""))
-            rows += [(w + "\n", "warn") for w in sc.warnings]
-        if not rows and not self._route_only():
-            rows = [("No unit is berthed here." if v.night else "No unit is at this place now.", "")]
-        rows = self._compare_rows() + rows
-        if self._picked is not None:
-            from .engine import describe
-            rows.append(("\nSelected\n", "head"))
-            for s in sc.trains[self._picked].stands:
-                extra = f"; then works {s.next_unit} as {s.next_train}" if s.next_train else ""
-                rows.append((describe(s, names) + extra + "\n", ""))
-            if self._follow is None and not v.night:
-                for train in self._trains_at(self._picked):
-                    rows.append((f"Follow {train[:4]} through its journey\n", f"follow{train}"))
+        self.side_head.configure(text=heading(v, self.t))
+        rows, self._hand_keys = panel_rows(v, sc, self.t, self._show_flags(), self._picked, self._follow is not None,
+                                           self._route_only(), self._elsewhere, [c.name for c in self._choices],
+                                           self._compare_rows())
         if (tuple(rows), self._picked) == getattr(self, "_shown_rows", None):
             return                                   # the same list as shown: not written again on every tick (IMP-17)
         self._text(rows)
@@ -1717,16 +1608,14 @@ class TrackMapWindow(tk.Toplevel):
 
     def _picked_track(self, x: float, y: float):
         from . import mapnames
-        from .scene import NEAR, _nearest
+        from .picking import track_at
         loc, road, name = cast(Tuple[str, str, str], self._picking)
         v = self.view
         if v is None or (v.map_name, v.page.index) != self._picking_page:
             self._cancel_pick()                      # another page is shown now: not the page it was asked for
             return
         at = (self.ox + x / self.k, self.oy + y / self.k)
-        tracks = [t for t in v.page.tracks if t.kind in ("running", "siding") and t.length >= 20]
-        best = min(((_nearest(t.pts, at)[0], t) for t in tracks), key=lambda d: d[0], default=None)
-        if best is None or best[0] > max(NEAR, 12 / self.k):
+        if track_at(v.page, at, self.k) is None:
             self.status.configure(text=f"No track there: click on the line {name} is on (Esc to cancel).")
             return
         self._cancel_pick()
@@ -2307,7 +2196,8 @@ class TrackMapWindow(tk.Toplevel):
             except tk.TclError:
                 pass
             self._tick_job = None
-        self._tick_last, self._tick_carry = None, 0.0
+        self._clock.reset()
+        self._tick_carry = 0.0
 
     def _live_off(self):
         if self._live_job is not None:
@@ -2328,10 +2218,8 @@ class TrackMapWindow(tk.Toplevel):
             return
         import time
         now = time.monotonic()
-        gone = int(now - self._live_last)           # whole seconds (the rest carried to the next tick)
-        if gone > 0:
-            self._live_last += gone
-        part = min(max(now - self._live_last, 0.0), 0.999)
+        from .playclock import real_time
+        gone, self._live_last, part = real_time(self._live_last, now)    # (the rest carried to the next tick)
         if self.t + gone > 30 * 3600:
             self._toggle_play()                     # the end of the day: stopped, as Play stops
             return
@@ -2382,10 +2270,10 @@ class TrackMapWindow(tk.Toplevel):
     def _step(self, direction: int):
         if self.view is None or self.view.night:
             return
-        times = self.view.events()
-        nxt = ([x for x in times if x > self.t][:1] if direction > 0 else [x for x in times if x < self.t][-1:])
-        if nxt:
-            self._set(nxt[0])
+        from .playclock import step_to
+        nxt = step_to(self.view.events(), self.t, direction)
+        if nxt is not None:
+            self._set(nxt)
 
     def _toggle_play(self):
         if not self.playing and (self.view is None or self.view.night):
@@ -2410,11 +2298,8 @@ class TrackMapWindow(tk.Toplevel):
         except tk.TclError:
             return
         now = time.monotonic()
-        passed = 0.1 if self._tick_last is None else min(0.25, now - self._tick_last)   # (a stall: not a leap)
-        self._tick_last = now
-        self._tick_carry += SPEEDS.get(self.speed_var.get(), 300) * passed
-        step = int(self._tick_carry)
-        self._tick_carry -= step
+        step = self._clock.advance(SPEEDS.get(self.speed_var.get(), 300), now)     # (rstools.trackmap.playclock)
+        self._tick_carry = self._clock.carry
         if self.t + step > 30 * 3600:
             self._toggle_play()
             return

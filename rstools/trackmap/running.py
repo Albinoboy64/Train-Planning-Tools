@@ -8,6 +8,7 @@ import heapq
 import math
 from collections import Counter
 import re
+import threading
 from dataclasses import dataclass
 from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -1800,17 +1801,22 @@ def cast_point(p: Optional[Point]) -> Point:
     return p
 
 
+_GRAPH_LOCK = threading.Lock()      # a helper thread fills the cache while the window's thread reads it
+
+
 def graph_of(page: MapPage, cache: Dict[int, Tuple[MapPage, TrackGraph]]) -> TrackGraph:
     """The page's track network, made once per page (`cache`: id(page) -> (the page, its graph); the page is kept
-    with it, so another page given the same id later is never drawn on this one's tracks)."""
-    got = cache.get(id(page))
-    if got is not None and got[0] is page:
-        return got[1]
-    if len(cache) > 8:
-        cache.clear()
-    g = TrackGraph(page)
-    cache[id(page)] = (page, g)
-    return g
+    with it, so another page given the same id later is never drawn on this one's tracks). Safe to call from a
+    helper thread and the window's thread at once: one makes the graph, the other waits for it."""
+    with _GRAPH_LOCK:
+        got = cache.get(id(page))
+        if got is not None and got[0] is page:
+            return got[1]
+        if len(cache) > 8:
+            cache.clear()
+        g = TrackGraph(page)
+        cache[id(page)] = (page, g)
+        return g
 
 
 STUB = 20.0                         # a stroke this short at a line's end (an arrowhead) does not carry it on

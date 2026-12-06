@@ -1,0 +1,1893 @@
+"""The track map in Qt: a place on its track diagram page, its units at the time shown, played through the day, drawn
+by the GPU (tpt_qt.trackmap.scene, Qt Quick on Direct3D 11).
+
+Everything the map shows comes from the same backend as the Tk window: the XML's places and trains
+(rstools.trackmap.session), the page and its scene at a time (engine.build, view.at), where labels go
+(scene.place_labels), the side panel's rows (panel), following a train (route, follow), the colours and sizes
+(style) and the play clock (playclock). The page is a tool page of the main window, and any number more open in
+windows of their own (Open in a new window), side by side."""
+from __future__ import annotations
+
+import os
+import time
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QPen, QShortcut, QSurfaceFormat
+from PySide6.QtQuick import QQuickView
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider, QSplitter,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QToolTip,
+                               QVBoxLayout, QWidget)
+
+from rstools.days import DAY_NAMES
+from rstools.trackmap import playclock, style
+from tpt_qt import APP_TITLE, workers
+from tpt_qt.trackmap.scene import MapView, OverlayLayer
+
+TITLE = f"{APP_TITLE} - Track map"
+MSAA = 4
+SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
+
+
+def rgb(colour: str) -> Tuple[int, int, int]:
+    c = colour.lstrip("#")
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+class MapPage(QWidget):
+    """The map with its controls, side panel and list. `window`: the main window (its settings and outputs)."""
+
+    def __init__(self, window, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.window_ = window
+        self.setAccessibleName("Track map")
+        self.view: Any = None             # the page shown (engine.build), or None
+        self.ghost: Any = None            # a comparison's original plan on the same page
+        self.scene: Any = None            # the view at the time shown (view.at)
+        self.t = 8 * 3600
+        self.part = 0.0                   # the part second after t, while playing
+        self.playing = False
+        self.clock = playclock.PlayClock()
+        self._live_last = 0.0
+        self.picked: Optional[int] = None
+        self._pick_key: Optional[tuple] = None
+        self.following = None             # route.Route followed through its journey
+        self._follow_place = ""
+        self.compare = None               # route.Comparison
+        self._play_when_shown = False
+        self._want: Optional[str] = None
+        self._routes: List[Any] = []
+        self._other_routes: List[Any] = []
+        self._other_colours: Dict[str, str] = {}
+        self._choices: List[Any] = []
+        self._pages: List[Tuple[Tuple[str, int], str]] = []
+        self._graphs: Dict[Any, Any] = {}
+        self._ops: Dict[tuple, Optional[str]] = {}
+        self._run_places: Any = None
+        self._run_seen: Dict[int, Any] = {}
+        self._ends: Dict[int, Any] = {}
+        self._page_routes: Any = None
+        self._req = self._places_req = self._others_req = 0
+        self._day_chosen = False
+        self._hand_keys: List[Tuple[str, str, str]] = []
+        self._picking: Optional[Tuple[str, str, str]] = None
+        self._hit: List[Tuple[int, List[Tuple[float, float]]]] = []
+        self._names: List[Tuple[Tuple[float, float], str, float]] = []
+        self._track_labels: List[Tuple[Tuple[float, float], str, float]] = []
+        opts = window.opts
+        self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
+            else ""
+        self._vpt_by_hand = bool(opts.trackmap_vpt_by_hand)
+        self._others = [p for p in opts.trackmap_others if os.path.isfile(p)]
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"places": self._places_in, "view": self._view_in,
+                                                      "train": self._train_in, "compare": self._compare_in,
+                                                      "others": self._others_in, "coverage": self._coverage_in,
+                                                      "added": self._added_in, "done": self._maps_done,
+                                                      "progress": self._maps_progress}, self)
+        self.play_timer = QTimer(self)
+        self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.play_timer.timeout.connect(self._frame)
+        self.settle_timer = QTimer(self)
+        self.settle_timer.setSingleShot(True)
+        self.settle_timer.timeout.connect(self._settled)
+        self.xml_timer = QTimer(self)
+        self.xml_timer.setSingleShot(True)
+        self.xml_timer.timeout.connect(lambda: self._read_places(True))
+        self._build()
+        self._dark = False
+        self.recolour()
+        xml = opts.trackmap_xml if isinstance(opts.trackmap_xml, str) else ""
+        if xml and os.path.isfile(xml):
+            self.xml.setText(xml)
+            self.place.setCurrentText(opts.trackmap_place or "")
+        else:
+            self._hint()
+
+    # ================================================================================================ layout
+    def _build(self) -> None:
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        row1 = QHBoxLayout()
+        row1.addWidget(QLabel("Attune XML:"))
+        self.xml = QLineEdit()
+        self.xml.setAccessibleName("Attune XML")
+        self.xml.setPlaceholderText("Drop the Attune XML here, or Browse...")
+        self.xml.textChanged.connect(self._xml_changed)
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self._browse_xml)
+        row1.addWidget(self.xml, 2)
+        row1.addWidget(browse)
+        row1.addWidget(QLabel("Day:"))
+        self.day = QComboBox()
+        self.day.setAccessibleName("Day")
+        self.day.addItems(list(DAY_NAMES))
+        self.day.setCurrentIndex(time.localtime().tm_wday)
+        self.day.activated.connect(lambda _i: self._day_picked())
+        row1.addWidget(self.day)
+        self.mode = QComboBox()
+        self.mode.setAccessibleName("Through the day or overnight")
+        self.mode.addItems([style.DAY_MODE, style.NIGHT_MODE])
+        self.mode.activated.connect(lambda _i: self._mode_changed())
+        row1.addWidget(self.mode)
+        lay.addLayout(row1)
+        row2 = QHBoxLayout()
+        row2.addWidget(QLabel("Place:"))
+        self.place = QComboBox()
+        self.place.setEditable(True)
+        self.place.setAccessibleName("Place")
+        self.place.setMinimumWidth(220)
+        self.place.activated.connect(lambda _i: self._manual_show())
+        line = self.place.lineEdit()
+        if line is not None:
+            line.returnPressed.connect(self._manual_show)
+        row2.addWidget(self.place, 1)
+        row2.addWidget(QLabel("Page:"))
+        self.page_box = QComboBox()
+        self.page_box.setAccessibleName("Page")
+        self.page_box.setMinimumWidth(240)
+        self.page_box.activated.connect(lambda _i: self._page_picked())
+        row2.addWidget(self.page_box, 1)
+        self.maps_button = QToolButton()
+        self.maps_button.setText("Maps")
+        self.maps_button.setAccessibleName("Maps")
+        self.maps_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.maps_menu = QMenu(self.maps_button)
+        self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
+        self.maps_button.setMenu(self.maps_menu)
+        row2.addWidget(self.maps_button)
+        self.new_window = QPushButton("Open in a new window")
+        self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(), self.place.currentText()))
+        row2.addWidget(self.new_window)
+        lay.addLayout(row2)
+        row3 = QHBoxLayout()
+        row3.addWidget(QLabel("VPT (optional):"))
+        self.vpt = QLineEdit(self._vpt)
+        self.vpt.setAccessibleName("VPT of the same timetable")
+        self.vpt.setToolTip("Optional: keeps moving trains on their booked running lines (fast, slow...). A VPT "
+                            "beside the XML is used by itself.")
+        self.vpt.editingFinished.connect(self._vpt_typed)
+        row3.addWidget(self.vpt, 1)
+        self.others_button = QToolButton()
+        self.others_button.setAccessibleName("Other operators' files")
+        self.others_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.others_menu = QMenu(self.others_button)
+        self.others_menu.aboutToShow.connect(self._fill_others_menu)
+        self.others_button.setMenu(self.others_menu)
+        self._others_note()
+        row3.addWidget(self.others_button)
+        lay.addLayout(row3)
+        # time
+        bar = QHBoxLayout()
+        self.back = QPushButton("Previous")
+        self.back.setToolTip("The previous time something happens here (Left)")
+        self.back.clicked.connect(lambda: self.step(-1))
+        self.play_button = QPushButton("Play")
+        self.play_button.setToolTip("Play through the day (Space)")
+        self.play_button.clicked.connect(self.toggle_play)
+        self.fwd = QPushButton("Next")
+        self.fwd.setToolTip("The next time something happens here (Right)")
+        self.fwd.clicked.connect(lambda: self.step(1))
+        self.speed = QComboBox()
+        self.speed.setAccessibleName("Speed")
+        self.speed.addItems(style.SPEED_CHOICES)
+        self.speed.setCurrentText("5 min / s")
+        self.speed.activated.connect(lambda _i: self._speed_changed())
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setAccessibleName("Time of day")
+        self.slider.setRange(0, playclock.DAY_END)
+        self.slider.setValue(self.t)
+        self.slider.valueChanged.connect(self._slid)
+        self.time_label = QLabel("")
+        self.time_label.setMinimumWidth(110)
+        self.time_label.setAccessibleName("Time shown")
+        for w in (self.back, self.play_button, self.fwd, self.speed):
+            bar.addWidget(w)
+        bar.addWidget(self.slider, 1)
+        bar.addWidget(self.time_label)
+        lay.addLayout(bar)
+        # follow
+        follow = QHBoxLayout()
+        follow.addWidget(QLabel("Follow a train:"))
+        self.follow_box = QComboBox()
+        self.follow_box.setEditable(True)
+        self.follow_box.setAccessibleName("Train to follow")
+        self.follow_box.setMinimumWidth(240)
+        self.follow_button = QPushButton("Follow")
+        self.follow_button.clicked.connect(self._follow_picked)
+        self.stop_button = QPushButton("Stop following")
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_following)
+        self.follow_label = QLabel("")
+        self.follow_label.setAccessibleName("Train followed")
+        follow.addWidget(self.follow_box)
+        follow.addWidget(self.follow_button)
+        follow.addWidget(self.stop_button)
+        follow.addWidget(self.follow_label, 1)
+        lay.addLayout(follow)
+        # show
+        show = QHBoxLayout()
+        show.addWidget(QLabel("Show:"))
+        flags = style.show_flags(self.window_.opts.trackmap_show)
+        self.show_ticks: Dict[str, QCheckBox] = {}
+        for key, label, _on in style.SHOW:
+            tick = QCheckBox(label)
+            tick.setChecked(flags[key])
+            tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))
+            self.show_ticks[key] = tick
+            show.addWidget(tick)
+        show.addStretch(1)
+        self.legend = QLabel("")
+        self.legend.setAccessibleName("Operator colours")
+        show.addWidget(self.legend)
+        lay.addLayout(show)
+        # the map, the minimap and the side panel
+        split = QSplitter(Qt.Orientation.Horizontal)
+        holder = QWidget()
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        self.quick = QQuickView()
+        self.quick.sceneGraphError.connect(self._graphics_failed)
+        fmt = QSurfaceFormat()
+        fmt.setSamples(MSAA)
+        self.quick.setFormat(fmt)
+        self.quick.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+        self.map = MapView(self.quick.contentItem())
+        self.map.on_view = self._view_moved
+        self.map.on_settle = self._settled
+        self.map.on_click = self._clicked
+        self.map.on_hover = self._hovered
+        self.container = QWidget.createWindowContainer(self.quick, holder)
+        self.container.setAccessibleName("Map")
+        self.container.setMinimumSize(400, 300)
+        self.container.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        hl.addWidget(self.container, 1)
+        self.quick.contentItem().widthChanged.connect(self._resized)
+        self.quick.contentItem().heightChanged.connect(self._resized)
+        self.minimap = Minimap(self)
+        hl.addWidget(self.minimap)
+        split.addWidget(holder)
+        side = QTabWidget()
+        side.setAccessibleName("Side panel")
+        self.side_head = QLabel("")
+        trains = QWidget()
+        tl = QVBoxLayout(trains)
+        tl.setContentsMargins(0, 0, 0, 0)
+        tl.addWidget(self.side_head)
+        self.info = QTextBrowser()
+        self.info.setAccessibleName("Trains here")
+        self.info.setOpenLinks(False)
+        self.info.anchorClicked.connect(self._link)
+        tl.addWidget(self.info, 1)
+        side.addTab(trains, "Trains")
+        listing = QWidget()
+        ll = QVBoxLayout(listing)
+        ll.setContentsMargins(0, 0, 0, 0)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Filter the list")
+        self.filter.setAccessibleName("Filter the list")
+        self.filter.textChanged.connect(self._filter_list)
+        ll.addWidget(self.filter)
+        self.table = QTableWidget(0, 4)
+        self.table.setAccessibleName("Trains at the place")
+        self.table.setHorizontalHeaderLabels(["Road", "Train", "Units", "Length"])
+        self.table.setSortingEnabled(True)
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.cellClicked.connect(lambda r, _c: self._table_picked(r))
+        ll.addWidget(self.table, 1)
+        side.addTab(listing, "List")
+        split.addWidget(side)
+        split.setSizes([900, 340])
+        lay.addWidget(split, 1)
+        bottom = QHBoxLayout()
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        self.status.setAccessibleName("Status")
+        bottom.addWidget(self.status, 1)
+        for text, slot in (("Export...", self.export), ("Print...", self.print_map)):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            bottom.addWidget(b)
+        lay.addLayout(bottom)
+        for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)), ("Space", self.toggle_play),
+                         ("+", lambda: self._zoom_key(1.25)), ("=", lambda: self._zoom_key(1.25)),
+                         ("-", lambda: self._zoom_key(1 / 1.25)), ("Home", self.fit),
+                         ("Escape", self._escape), ("Up", lambda: self.map.pan(0, 60)),
+                         ("Down", lambda: self.map.pan(0, -60)), ("Ctrl+Left", lambda: self.map.pan(60, 0)),
+                         ("Ctrl+Right", lambda: self.map.pan(-60, 0))):
+            sc = QShortcut(QKeySequence(keys), self)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(fn)
+        self.setAcceptDrops(True)
+
+    # ================================================================================================ colours
+    def recolour(self) -> None:
+        """Light or dark map, as the window is."""
+        from tpt_qt import theme
+        self._dark = theme.current(self.window_.opts.theme) == "dark"
+        colours = style.DARK if self._dark else style.LIGHT
+        self.quick.setColor(QColor(colours["background"]))
+        self._rebuild_static()
+        self._draw_units()
+
+    def colours(self) -> Dict[str, str]:
+        return style.DARK if self._dark else style.LIGHT
+
+    # ================================================================================================ the XML
+    def _browse_xml(self) -> None:
+        path, _f = QFileDialog.getOpenFileName(self, "Choose the Attune XML", os.path.dirname(self.xml.text()),
+                                               "Attune diagram XML (*.xml);;All files (*.*)")
+        if path:
+            from tpt_qt.widgets import keep
+            keep([path])
+            self.xml.setText(os.path.normpath(path))
+
+    def _hint(self) -> None:
+        from rstools.trackmap.pdfmap import stored_maps
+        if not stored_maps():
+            self.status.setText("Drop track diagram PDFs on this window (or Maps > Add PDFs...) to keep their track "
+                                "maps, then choose the Attune XML and a place.")
+        elif not os.path.isfile(self.xml.text().strip()):
+            self.status.setText("Choose the Attune XML (Browse..., or drop it here), then a place.")
+        else:
+            self.status.setText("Type or pick a place.")
+
+    def _xml_changed(self) -> None:
+        if not self._vpt_by_hand:
+            from rstools.trackmap.otherops import vpt_beside
+            xml = self.xml.text().strip()
+            found = vpt_beside(xml) if os.path.isfile(xml) else ""
+            if found != self._vpt:
+                self._set_vpt(found, by_hand=False, read=False)
+        self.xml_timer.start(400)
+
+    def _day_name(self) -> str:
+        return self.day.currentText()
+
+    def _read_places(self, then_show: bool = True) -> None:
+        xml = self.xml.text().strip()
+        if not os.path.isfile(xml):
+            self._hint()
+            return
+        self.status.setText("Reading the XML...")
+        self._places_req += 1
+        req, day, chosen, vpt = self._places_req, self._day_name(), self._day_chosen, self._vpt
+
+        def work() -> None:
+            from rstools.trackmap.pdfmap import TrackMapError
+            from rstools.trackmap.session import read_places
+            try:
+                self.q.put(("places", (req, *read_places(xml, day, chosen, vpt), then_show), ""))
+            except TrackMapError as exc:
+                self.q.put(("places", (req,), str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("places", (req,), errorlog.describe(exc)))
+        workers.start(work)
+
+    def _places_in(self, value, error: str) -> None:
+        if value[0] != self._places_req:
+            return
+        if error:
+            self.status.setText((error.splitlines() or ["Failed"])[0])
+            QMessageBox.warning(self, TITLE, error)
+            return
+        _r, places, trains, day, matched, note, then_show = value
+        self._routes, self._vpt_matched = trains, matched
+        if note:
+            QMessageBox.warning(self, TITLE, note)
+        if self.day.currentIndex() != day:
+            self.day.setCurrentIndex(day)
+        self.follow_box.clear()
+        self.follow_box.addItems([r.label() for r in self._routes])
+        self.follow_box.setCurrentText("")
+        self._read_others()
+        typed = self.place.currentText()
+        self.place.clear()
+        self.place.addItems(sorted((p for p, _n in places), key=lambda p: (p.casefold(), p)))
+        self.place.setCurrentText(typed)
+        if then_show and typed.strip():
+            self.show_place()
+        elif not typed.strip():
+            from rstools.naming import plural
+            busy = sum(1 for _p, n in places if n)
+            self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one "
+                                "(busiest first).")
+
+    def _day_picked(self) -> None:
+        self._day_chosen = True
+        self._read_places(then_show=False)
+        self.show_place()
+
+    def _mode_changed(self) -> None:
+        night = self.mode.currentText() == style.NIGHT_MODE
+        for w in (self.back, self.fwd, self.slider):
+            w.setEnabled(not night)
+        if night and self.playing:
+            self.toggle_play()
+        self.show_place()
+
+    def _manual_show(self) -> None:
+        if self.following is not None:
+            self.stop_following()
+        self.show_place()
+
+    def _page_picked(self) -> None:
+        i = self.page_box.currentIndex()
+        if 0 <= i < len(self._pages):
+            self.show_place(self._pages[i][0])
+
+    # ================================================================================================ showing a place
+    def _route_only(self) -> bool:
+        from rstools.trackmap.follow import route_only
+        return route_only(self.compare)
+
+    def _shown_routes(self) -> list:
+        from rstools.trackmap.follow import shown_routes
+        return shown_routes(self.following, self.compare)
+
+    def show_place(self, page: Optional[Tuple[str, int]] = None) -> None:
+        """Show the place typed: on the page given, else the page showing most of its platforms and roads."""
+        from rstools.trackmap.follow import extra
+        from rstools.trackmap.pdfmap import stored_maps
+        xml, place = self.xml.text().strip(), self.place.currentText().strip()
+        only = self._route_only()
+        if only:
+            xml = ""
+        if not ((only or os.path.isfile(xml)) and place and stored_maps()):
+            self._hint()
+            return
+        names, keys = extra(self._shown_routes())
+        night = self.mode.currentText() == style.NIGHT_MODE
+        self._req += 1
+        req, day = self._req, self._day_name()
+        self.status.setText(f"Finding {place} on the track maps...")
+        self.setCursor(Qt.CursorShape.BusyCursor)
+        opts = self.window_.opts
+        opts.trackmap_xml, opts.trackmap_place = xml, place
+        cmp = self.compare
+        ghost_xml = cmp.xml_a if cmp is not None and cmp.a is not None and cmp.xml_a != xml else ""
+        graphs = self._graphs
+
+        def work() -> None:
+            from rstools.trackmap.pdfmap import TrackMapError
+            from rstools.trackmap.session import build_view
+            try:
+                if req != self._req:
+                    return
+                view, pages, ghost = build_view(xml, place, day, night, page, names, keys, only, ghost_xml, graphs)
+                self.q.put(("view", (req, view, pages, ghost), ""))
+            except TrackMapError as exc:
+                self.q.put(("view", (req, None, None, None), str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("view", (req, None, None, None), errorlog.describe(exc)))
+        workers.start(work)
+
+    def _view_in(self, value, error: str) -> None:
+        req, view, pages, ghost = value
+        if req != self._req:
+            return
+        self.unsetCursor()
+        if error:
+            first = (error.splitlines() or ["Failed"])[0]
+            if self.following is not None and self.view is not None:
+                self.status.setText(f"{first} The map stays where it was while the train is followed.")
+                return
+            self.status.setText(first)
+            self.view = self.ghost = self.scene = None
+            self.map.set_page([], [], QRectF())
+            self.map.overlay.set_items([], [], [], [])
+            self.info.setPlainText(first)
+            self.table.setRowCount(0)
+            return
+        from rstools.trackmap.session import page_labels
+        if pages is not None:
+            self._choices = pages
+            self._pages = page_labels(pages)
+            self.page_box.clear()
+            self.page_box.addItems([label for _i, label in self._pages])
+        shown = (view.map_name, view.page.index)
+        index = next((i for i, (key, _l) in enumerate(self._pages) if key == shown), -1)
+        if index >= 0:
+            self.page_box.setCurrentIndex(index)
+        self.view, self.ghost = view, ghost
+        self.picked = self._pick_key = None
+        self._run_places = None
+        self._page_routes = None
+        self._names = self._track_labels = []
+        self.map.set_page([], [], QRectF(0, 0, view.page.width, view.page.height))
+        self.minimap.set_page(view.page)
+        self.fit()
+        self._report()
+        if self._want is not None:
+            train, self._want = self._want, None
+            self.set_time(self.t)
+            from rstools.trackmap.panel import index_of
+            i = index_of(self.scene, train)
+            if i is not None and self.following is None:
+                self.pick(i)
+        if self._play_when_shown:
+            self._play_when_shown = False
+            if not self.playing and not view.night:
+                self.toggle_play()
+
+    def _report(self) -> None:
+        from rstools.trackmap.follow import report_text
+        if self.view is not None:
+            self.status.setText(report_text(self.view, self.compare, self._route_only()))
+
+    def fit(self) -> None:
+        """The place in view (Home: the whole page)."""
+        if self.view is None:
+            return
+        box = self.view.focus()
+        page = self.view.page
+        x0, y0, x1, y1 = box or (0.0, 0.0, page.width, page.height)
+        self.map.fit(QRectF(x0, y0, max(x1 - x0, 1), max(y1 - y0, 1)))
+
+    def _resized(self) -> None:
+        self.map.setSize(self.quick.contentItem().size())
+        if self.view is not None and self.map.scale_ == 1.0:
+            self.fit()
+
+    def _zoom_key(self, factor: float) -> None:
+        self.map.zoom_at(factor, self.map.width() / 2, self.map.height() / 2)
+        self.settle_timer.start(SETTLE_MS)
+
+    # ================================================================================================ drawing
+    def _view_moved(self) -> None:
+        self._draw_units()
+        self.minimap.update()
+        self.settle_timer.start(SETTLE_MS)
+
+    def _settled(self) -> None:
+        self._rebuild_static()
+        self._draw_units()
+
+    def _rebuild_static(self) -> None:
+        """The track and the map's names for the zoom now: line widths in screen pixels, dashes cut to their length
+        on screen, and names at a size that can be read (pdfmap.legible: zoomed out, only the large ones)."""
+        from rstools.trackmap import raster
+        from rstools.trackmap.pdfmap import apart, legible, map_text, shown_names, track_label
+        if self.view is None:
+            return
+        page, k = self.view.page, max(self.map.scale_, 1e-6)
+        colours = self.colours()
+        lines = []
+        for s in raster.strokes(page.tracks):
+            colour = rgb(raster.PLATFORM_EDGE if s.kind == "platform" else colours.get(s.kind, "#777777"))
+            width = raster.line_width(s.kind, k)
+            parts = raster.dashes(s.pts, raster.DASH[0] / k, raster.DASH[1] / k) if s.dashed and \
+                s.kind != "platform" else [list(s.pts)]
+            for pts in parts:
+                for a, b in zip(pts, pts[1:]):
+                    lines.append((a[0], a[1], b[0], b[1], width, colour))
+        self.map.lines.set_lines(lines)
+        self.map.lines.set_scale(k)
+        every = self.show_ticks["alltext"].isChecked()
+        if not self._names or getattr(self, "_names_every", None) != every:
+            names = [((lb.x, lb.y), lb.text if every else map_text(lb.text), lb.size)
+                     for lb in (page.labels if every else shown_names(page))]
+            self._names = names if every else apart(names)
+            self._track_labels = [] if every else [((lb.x, lb.y), map_text(lb.text), lb.size) for lb in page.labels
+                                                   if track_label(lb.text, page.title)]
+            self._names_every = every
+        shown = self._names if every else [n for n in self._names if legible(n[2], k)]
+        text = rgb(colours["map_text"])
+        labels = []
+        for (x, y), words, size in shown:
+            px = style.map_font_px(size, k)
+            labels.append((x - QFontMetricsF(_font(px)).horizontalAdvance(words) / 2 / k, y - px * 0.6 / k, words,
+                           px * 0.75 / k, text))
+        self.map.labels.set_labels(labels)
+
+    def _show_flags(self) -> Dict[str, bool]:
+        return {k: t.isChecked() for k, t in self.show_ticks.items()}
+
+    def _draw_units(self) -> None:
+        """The trains and units at the time shown: bars, labels placed clear of each other (scene.place_labels),
+        counted roads' badges, depot counts; then the side panel and the list."""
+        from rstools.trackmap.mapnames import holding
+        holding(self._draw_units_held)()
+
+    def _xy(self, p) -> Tuple[float, float]:
+        return self.map.to_screen((p[0], p[1]))
+
+    def _unit_colours(self, stand) -> Tuple[str, str]:
+        return style.unit_colours(style.operator_of(stand, self._ops))
+
+    def _draw_units_held(self) -> None:
+        from rstools.trackmap.engine import clock, clock_day
+        from rstools.trackmap.scene import near_paths, place_labels, train_text
+        view = self.view
+        if view is None:
+            return
+        sc = self.scene = view.at(self.t)
+        key = self._pick_key
+        self.picked = next((i for i, tr in enumerate(sc.trains)
+                            if key is not None and (tr.stands[0].unit, tr.stands[0].start) == key), None)
+        if self.following is not None:
+            from rstools.trackmap.panel import index_of
+            self.picked = index_of(sc, self.following.train)
+            self.follow_label.setText(self._follow_text())
+        self.time_label.setText("Night" if view.night else clock_day(self.t))
+        show = self._show_flags()
+        k = self.map.scale_
+        width = style.bar_width(k)
+        colours = self.colours()
+        polys: list = []
+        boxes: list = []
+        dots: list = []
+        words: list = []
+        bars: List[Tuple[float, float, float, float]] = []
+        self._hit = []
+        ops = show.get("operators", False)
+
+        def bar(path, colour: str, i: int, edge: bool = False) -> None:
+            pts = [self._xy(p) for p in path]
+            if edge:
+                polys.append((pts, width + 4, rgb(style.OVER)))
+            polys.append((pts, width, rgb(colour)))
+            if i >= 0:
+                self._hit.append((i, pts))
+            for p, q in zip(pts, pts[1:] or pts):
+                bars.append((min(p[0], q[0]) - 2, min(p[1], q[1]) - 2, max(p[0], q[0]) + 2, max(p[1], q[1]) + 2))
+
+        ghosts = self._ghost_trains() if not view.night else []
+        for path, _a, _b, _lines, _same in ghosts:
+            pts = [self._xy(p) for p in path]
+            polys.append((pts, width + 8, rgb(style.GHOST)))
+            for p, q in zip(pts, pts[1:] or pts):
+                bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
+        runs = self._runs(bool(ghosts))
+        if runs and self._keep_in_sight(runs):
+            QTimer.singleShot(0, self._draw_units)
+        for run, kind, _lines, col in runs:
+            pts = [self._xy(p) for p in run.body]
+            if kind == "ghost":
+                polys.append((pts, width + 8, rgb(style.GHOST)))
+            else:
+                polys.append((pts, width + 2, rgb(col)))
+            fx, fy = self._xy(run.front)
+            dots.append((fx, fy, width / 2 + 3, rgb(style.GHOST_LINE if kind == "ghost" else col), (255, 255, 255)))
+            for p, q in zip(pts, pts[1:] or pts):
+                bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
+        if show["length"]:
+            for i, tr in enumerate(sc.trains):
+                base = self._unit_colours(tr.stands[0])[0] if ops else style.UNIT[0]
+                colour = style.PICKED if i == self.picked else (base if ops else (style.OVER if tr.over
+                                                                                    else style.UNIT[0]))
+                bar(tr.path or [tr.a, tr.b], colour, i, ops and tr.over)
+        else:
+            index = {id(s): (i, j) for i, tr in enumerate(sc.trains) for j, s in enumerate(tr.stands)}
+            for u in sc.units:
+                i, j = index.get(id(u.stand), (-1, 0))
+                own = self._unit_colours(u.stand)[j % 2] if ops else (style.OVER if u.beyond else style.UNIT[j % 2])
+                bar(u.path or [u.a, u.b], style.PICKED if i == self.picked else own, i, ops and u.beyond)
+        font_px = 11
+        metrics = QFontMetricsF(_font(font_px))
+        bold_metrics = QFontMetricsF(_font(font_px, True))
+        line_h = metrics.lineSpacing()
+        tagged = set()
+        for tr in sc.trains:                         # a counted road's number (not on the map) at its stop end
+            road = view.roads.get(tr.key)
+            if road is None or not road.counted or id(road) in tagged:
+                continue
+            tagged.add(id(road))
+            x, y = style.badge_spot(self._xy(road.pts[0]), self._xy(road.pts[min(1, len(road.pts) - 1)]))
+            text = f"Rd {road.number}"
+            half, tall = metrics.horizontalAdvance(text) / 2 + 3, line_h / 2 + 1
+            badge_fill, badge_edge, badge_ink = style.ROAD_BADGE
+            boxes.append((x - half, y - tall, x + half, y + tall, rgb(badge_fill), rgb(badge_edge), 1))
+            words.append((x, y, text, font_px, rgb(badge_ink), False))
+            bars.append((x - half, y - tall, x + half, y + tall))
+        if self._track_labels and sc.units:          # signal and points numbers only on the trains' way
+            paths = [u.path or [u.a, u.b] for u in sc.units]
+            for i in near_paths([w for w, _t, _s in self._track_labels], paths):
+                (x, y), text = self._xy(self._track_labels[i][0]), self._track_labels[i][1]
+                px = style.map_font_px(self._track_labels[i][2], k)
+                words.append((x, y, text, px, rgb(colours["track_text"]), False))
+                half = QFontMetricsF(_font(px)).horizontalAdvance(text) / 2 + 1
+                bars.append((x - half, y - px / 2, x + half, y + px / 2))
+        cw, ch = self.map.width(), self.map.height()
+        names = []
+        for where, text, size in (self._names if show["alltext"] else
+                                  [n for n in self._names if _legible(n[2], k)]):
+            x, y = self._xy(where)
+            if -50 <= x <= cw + 50 and -20 <= y <= ch + 20:
+                px = style.map_font_px(size, k)
+                half = QFontMetricsF(_font(px)).horizontalAdvance(text) / 2
+                names.append((x - half, y - px / 2, x + half, y + px / 2))
+        texts = [train_text(tr, show, clock, view.night) for tr in sc.trains]
+        n = len(texts)
+        cmp = self.compare
+        if cmp is not None and cmp.b is not None:
+            same = any(g[4] for g in ghosts)
+            for i, tr in enumerate(sc.trains):
+                if any(cmp.b.train in (st.leaves_as, st.arrived_as) for st in tr.stands):
+                    texts[i] = [f"{cmp.names[1]} & {cmp.names[0]} (same place)" if same else cmp.names[1]] + texts[i]
+                    break
+        ghost_items = [(a, b, lines) for _p, a, b, lines, _s in ghosts if lines]
+        kinds = ["ghost"] * len(ghost_items)
+        for run, kind, lines, col in runs:
+            ghost_items.append((run.body[0], run.front, lines))
+            kinds.append(kind if kind == "ghost" else col)
+        texts += [lines for _a, _b, lines in ghost_items]
+        items = [(self._xy(tr.a), self._xy(tr.b), max((bold_metrics.horizontalAdvance(t) for t in lines),
+                                                      default=0) + 8, line_h * len(lines) + 2)
+                 for tr, lines in zip(sc.trains, texts)]
+        items += [(self._xy(a), self._xy(b), max((bold_metrics.horizontalAdvance(t) for t in lines), default=0) + 8,
+                   line_h * len(lines) + 2) for a, b, lines in ghost_items]
+        spots = place_labels(items, bars, (0, 0, cw, ch), names)
+        label_fill, label_edge, label_ink = (rgb(colours["label"]), rgb(colours["label_edge"]),
+                                             rgb(colours["label_text"]))
+        for i, ((cx, cy), far) in enumerate(spots):
+            lines = texts[i]
+            if not lines:
+                continue
+            (ax, ay), (bx, by), w, h = items[i]
+            kind = kinds[i - n] if i >= n else ""
+            ghost = kind == "ghost"
+            if far:
+                polys.append(([((ax + bx) / 2, (ay + by) / 2), (cx, cy)], 1, rgb(style.LEADER)))
+            edge = rgb(kind) if kind and not ghost else rgb(style.GHOST_LINE) if ghost else \
+                rgb(style.PICKED) if i == self.picked else label_edge
+            boxes.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, label_fill, edge, 2 if kind else 1))
+            head = 1 if cmp is not None and not ghost and lines and lines[0].startswith(cmp.names[1]) else 0
+            for j, text in enumerate(lines):
+                if kind and not ghost:
+                    ink = rgb(kind) if j == 0 else label_ink
+                elif ghost:
+                    ink = rgb(style.GHOST_LINE)
+                elif sc.trains[i].over and j == len(lines) - 1:
+                    ink = rgb(style.OVER)
+                elif j == head and show["headcodes"] and ops:
+                    from rstools.trackmap.operators import colour as op_colour
+                    ink = rgb(op_colour(style.operator_of(sc.trains[i].stands[0], self._ops), style.TEXT))
+                elif j < head:
+                    ink = rgb(style.PICKED)
+                else:
+                    ink = label_ink
+                bold = (j == 0 and kind != "") or (j == head and show["headcodes"]) or j < head
+                words.append((cx, cy - h / 2 + 1 + line_h * (j + 0.5), text, font_px, ink, bold))
+        written = {where: (text, size) for where, text, size in self._names}
+        for name, where, count in sc.counts:         # depots: how many units are there
+            x, y = self._xy(where)
+            r = 10
+            if where in written:
+                px = style.map_font_px(written[where][1], k)
+                x -= QFontMetricsF(_font(px)).horizontalAdvance(written[where][0]) / 2 + r + 3
+            dots.append((x, y, r, rgb(style.DEPOT), None))
+            words.append((x, y, str(count), font_px, (255, 255, 255), True))
+            if where not in written:
+                half = bold_metrics.horizontalAdvance(name) / 2
+                words.append((x + r + 4 + half, y, name, font_px, rgb(style.DEPOT), True))
+        self.map.overlay.set_items(polys, boxes, dots, words)
+        self._fill_panel(sc)
+
+    # ================================================================================================ the side panel
+    def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
+        from rstools.trackmap.follow import elsewhere
+        v = self.view
+        return elsewhere(self._choices, (v.map_name, v.page.index) if v is not None else None, key)
+
+    def _compare_rows(self) -> List[Tuple[str, str]]:
+        from rstools.trackmap.follow import compare_rows
+        cmp = self.compare
+        if cmp is None:
+            return []
+        missing = cmp.a is not None and self.ghost is None and cmp.xml_a != self.xml.text().strip()
+        return compare_rows(cmp, self.t, self._route_only(), missing)
+
+    def _fill_panel(self, sc) -> None:
+        from html import escape
+
+        from rstools.trackmap.panel import heading, rows as panel_rows
+        view = self.view
+        self.side_head.setText(heading(view, self.t))
+        rows, self._hand_keys = panel_rows(view, sc, self.t, self._show_flags(), self.picked,
+                                           self.following is not None, self._route_only(), self._elsewhere,
+                                           [c.name for c in self._choices], self._compare_rows())
+        key = (tuple(rows), self.picked)
+        if key == getattr(self, "_shown_rows", None):
+            return
+        self._shown_rows = key
+        warn = "#FF7B72" if self._dark else style.OVER
+        out = []
+        for text, tag in rows:
+            body = escape(text).replace("\n", "<br>")
+            if tag.startswith("train"):
+                i = int(tag[5:])
+                style_ = ' style="background-color:#CCE4F7;color:#000"' if i == self.picked else ""
+                out.append(f'<a href="pick:{i}"{style_}>{body}</a>')
+            elif tag[:6] in ("follow",) or tag[:4] in ("hand", "goto"):
+                out.append(f'<a href="{tag}">{body}</a>')
+            elif tag == "head":
+                out.append(f"<b>{body}</b>")
+            elif tag == "warn":
+                out.append(f'<span style="color:{warn}">{body}</span>')
+            elif tag == "note":
+                out.append(f'<span style="color:gray">{body}</span>')
+            else:
+                out.append(body)
+        self.info.setHtml("".join(out))
+        self._fill_table(sc)
+
+    def _fill_table(self, sc) -> None:
+        from rstools.trackmap.engine import clock
+        from rstools.trackmap.pdfmap import map_text
+        from rstools.trackmap.scene import train_text
+        view = self.view
+        self.table.setSortingEnabled(False)
+        self.table.setRowCount(len(sc.trains))
+        flags = dict(self._show_flags(), headcodes=True, diagrams=False, types=True, times=False)
+        for r, tr in enumerate(sc.trains):
+            road = view.roads.get(tr.key)
+            where = map_text(road.name) if road else (view.locations.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
+            lines = train_text(tr, flags, clock, view.night)
+            cells = [where, lines[0] if lines else "", " ".join(lines[1:]), f"{tr.cars} cars"]
+            for c, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                item.setData(Qt.ItemDataRole.UserRole, r)
+                self.table.setItem(r, c, item)
+        self.table.setSortingEnabled(True)
+        self._filter_list(self.filter.text())
+
+    def _filter_list(self, text: str) -> None:
+        t = text.strip().casefold()
+        for r in range(self.table.rowCount()):
+            cells = [self.table.item(r, c) for c in range(self.table.columnCount())]
+            shown = not t or any(c is not None and t in c.text().casefold() for c in cells)
+            self.table.setRowHidden(r, not shown)
+
+    def _table_picked(self, row: int) -> None:
+        item = self.table.item(row, 0)
+        if item is not None:
+            self.pick(int(item.data(Qt.ItemDataRole.UserRole)))
+
+    def _link(self, url) -> None:
+        target = url.toString()
+        if target.startswith("pick:"):
+            self.pick(int(target[5:]))
+        elif target.startswith("follow"):
+            self.follow_train(target[6:])
+        elif target.startswith("hand"):
+            self.pick_track(*self._hand_keys[int(target[4:])])
+        elif target.startswith("goto"):
+            j = int(target[4:])
+            if 0 <= j < len(self._choices):
+                c = self._choices[j]
+                self.show_place((c.map_name, c.page.index))
+
+    # ================================================================================================ pointer
+    def _train_under(self, x: float, y: float) -> Optional[int]:
+        from rstools.trackmap.picking import train_at
+        return train_at(self._hit, (x, y), max(6.0, style.bar_width(self.map.scale_)))
+
+    def _hovered(self, x: float, y: float) -> None:
+        """A tooltip over a train (its label's lines), and the pointer shows what a click does."""
+        from rstools.trackmap.engine import clock
+        from rstools.trackmap.scene import train_text
+        if self._picking is not None:
+            self.container.setCursor(Qt.CursorShape.CrossCursor)
+            return
+        i = self._train_under(x, y)
+        self.container.setCursor(Qt.CursorShape.PointingHandCursor if i is not None else Qt.CursorShape.ArrowCursor)
+        if i is not None and self.scene is not None and self.view is not None:
+            flags = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
+            text = "\n".join(train_text(self.scene.trains[i], flags, clock, self.view.night))
+            QToolTip.showText(self.container.mapToGlobal(self.container.rect().topLeft()) + _point(x, y), text,
+                              self.container)
+        else:
+            QToolTip.hideText()
+
+    def _clicked(self, x: float, y: float, button) -> None:
+        if button == Qt.MouseButton.RightButton:
+            self._menu(x, y)
+            return
+        if self._picking is not None:
+            self._picked_track(x, y)
+            return
+        i = self._train_under(x, y)
+        if i is not None:
+            self.pick(i)
+        elif self.picked is not None:
+            self.picked = self._pick_key = None
+            self._draw_units()
+
+    def pick(self, i: int) -> None:
+        """A train clicked (on the map or in the list): highlighted, its units in full in the panel, kept picked as
+        the time moves while it is still there; clicked again, let go."""
+        sc = self.scene
+        if sc is None or not 0 <= i < len(sc.trains) or self.picked == i:
+            self._pick_key = None
+        else:
+            first = sc.trains[i].stands[0]
+            self._pick_key = (first.unit, first.start)
+        self._draw_units()
+
+    def _menu(self, x: float, y: float) -> None:
+        from rstools.trackmap.panel import trains_at
+        menu = QMenu(self)
+        i = self._train_under(x, y)
+        if i is not None:
+            for train in trains_at(self.scene, i):
+                menu.addAction(f"Follow {train[:4]} through its journey").triggered.connect(
+                    lambda _c=False, n=train: self.follow_train(n))
+            sc, view = self.scene, self.view
+            if sc is not None and view is not None:
+                key = sc.trains[i].key
+                where = view.locations.get(key[0], key[0]) + (f" {key[1]}" if key[1] else "")
+                road = view.roads.get(key)
+                if road is not None and not road.depot:
+                    menu.addSeparator()
+                    menu.addAction(f"Wrong track? Pick the track for {where}...").triggered.connect(
+                        lambda: self.pick_track(key[0], key[1], where))
+                    if road.hand:
+                        menu.addAction(f"Forget the track picked for {where}").triggered.connect(
+                            lambda: self._forget_track(key[0], key[1]))
+        if self.following is not None:
+            menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(self.stop_following)
+        if not menu.isEmpty():
+            menu.exec(self.container.mapToGlobal(_point(x, y)))
+
+    def pick_track(self, loc: str, road: str, name: str) -> None:
+        """The next click on a track is kept as the track a platform or road of the XML is, on this page."""
+        if self.view is None:
+            return
+        self._picking = (loc, road, name)
+        self._picking_page = (self.view.map_name, self.view.page.index)
+        self.container.setCursor(Qt.CursorShape.CrossCursor)
+        self.status.setText(f"Click the track {name} is on (Esc to cancel). It is kept for this page of the map; "
+                            "right-click a train on it to change or forget it.")
+
+    def _escape(self) -> None:
+        if self._picking is not None:
+            self._picking = None
+            self.container.setCursor(Qt.CursorShape.ArrowCursor)
+            self._report()
+
+    def _picked_track(self, x: float, y: float) -> None:
+        from rstools.trackmap import mapnames
+        from rstools.trackmap.picking import track_at
+        assert self._picking is not None
+        loc, road, name = self._picking
+        view = self.view
+        if view is None or (view.map_name, view.page.index) != self._picking_page:
+            self._escape()
+            return
+        at = self.map.to_page(x, y)
+        if track_at(view.page, at, self.map.scale_) is None:
+            self.status.setText(f"No track there: click on the line {name} is on (Esc to cancel).")
+            return
+        self._picking = None
+        self.container.setCursor(Qt.CursorShape.ArrowCursor)
+        if not mapnames.set_hand(view.map_name, view.page.index, loc, road, at, name):
+            QMessageBox.warning(self, TITLE, "The track picked could not be saved in the settings folder.")
+            return
+        self.status.setText(f"{name} is kept on the track picked (on this page of the map).")
+        self.show_place((view.map_name, view.page.index))
+
+    def _forget_track(self, loc: str, road: str) -> None:
+        from rstools.trackmap import mapnames
+        view = self.view
+        if view is not None:
+            mapnames.forget_hand(view.map_name, view.page.index, loc, road)
+            self.show_place((view.map_name, view.page.index))
+
+    def _shown_changed(self, key: str) -> None:
+        self.window_.opts.trackmap_show = self._show_flags()
+        self._legend()
+        if key == "alltext":
+            self._names = []
+            self._rebuild_static()
+        self._draw_units()
+
+    def _legend(self) -> None:
+        from rstools.trackmap.operators import ORDER, colour
+        if not self.show_ticks["operators"].isChecked():
+            self.legend.setText("")
+            return
+        parts = [f'<span style="color:{colour(op, style.UNIT[0])}">&#9632;</span> {op}' for op in ORDER]
+        parts += [f'<span style="color:{c}">&#9632;</span> {op}' for op, c in self._other_colours.items()]
+        self.legend.setText("&nbsp;&nbsp;".join(parts))
+
+    # ================================================================================================ time
+    def _real_time(self) -> bool:
+        return self.speed.currentText() == style.REAL_TIME
+
+    def toggle_play(self) -> None:
+        if not self.playing and (self.view is None or self.view.night):
+            return
+        self.playing = not self.playing
+        self.play_button.setText("Pause" if self.playing else "Play")
+        if self.playing:
+            self._restart_play()
+        else:
+            self.play_timer.stop()
+            self.clock.reset()
+
+    def play_real_time(self) -> None:
+        """Play in Real time from the time shown (as the Live View's route pane does)."""
+        self.speed.setCurrentText(style.REAL_TIME)
+        if self.mode.currentText() == style.NIGHT_MODE:
+            self.mode.setCurrentText(style.DAY_MODE)
+            self._mode_changed()
+        self.playing = True
+        self.play_button.setText("Pause")
+        self._restart_play()
+
+    def _speed_changed(self) -> None:
+        if self.playing:
+            self._restart_play()
+
+    def _restart_play(self) -> None:
+        self.clock.reset()
+        self._live_last = time.monotonic()
+        self.play_timer.start(16)          # each picture in step with the screen's frames (Qt paces them)
+
+    def _frame(self) -> None:
+        if not self.playing:
+            self.play_timer.stop()
+            return
+        now = time.monotonic()
+        if self._real_time():
+            gone, self._live_last, part = playclock.real_time(self._live_last, now)
+        else:
+            gone = self.clock.advance(style.SPEEDS.get(self.speed.currentText(), 300), now)
+            part = self.clock.carry
+        if playclock.past_end(self.t + gone):
+            self.toggle_play()
+            return
+        if self.view is None:
+            self.t += gone
+            return
+        if gone or part != self.part:
+            self.set_time(self.t + gone, part)
+
+    def _slid(self, value: int) -> None:
+        if getattr(self, "_quiet", False):
+            return
+        self.t, self.part = int(value), 0.0
+        if self.view is not None and not self.view.night:
+            self._draw_units()
+        self._follow_check()
+
+    def set_time(self, t: int, part: float = 0.0) -> None:
+        self.t = playclock.clamp(t)
+        self.part = part if 0 <= self.t < playclock.DAY_END else 0.0
+        self._quiet = True
+        try:
+            self.slider.setValue(self.t)
+        finally:
+            self._quiet = False
+        self._draw_units()
+        self._follow_check()
+
+    def step(self, direction: int) -> None:
+        if self.view is None or self.view.night:
+            return
+        nxt = playclock.step_to(self.view.events(), self.t, direction)
+        if nxt is not None:
+            self.set_time(nxt)
+
+    # ================================================================================================ following
+    def follow_train(self, train: str) -> None:
+        day = self.view.day if self.view is not None else None
+        self.show_train(self.xml.text().strip(), train, day, self.t, follow=True)
+
+    def _follow_picked(self) -> None:
+        text = self.follow_box.currentText().strip()
+        if not text:
+            return
+        route = next((r for r in self._routes if r.label() == text), None)
+        if route is not None:
+            self._end_compare()
+            self.follow(route)
+            return
+        from rstools.trackmap.route import headcode_in
+        code = headcode_in(text)
+        if not code:
+            self.follow_label.setText("Type a headcode (such as 1A23), or pick a train from the list.")
+            return
+        self.follow_train(code)
+
+    def show_train(self, xml: str, train: str, day: Optional[int] = None, t: Optional[int] = None,
+                   follow: bool = False, near: Optional[int] = None) -> None:
+        """Show a train on the map (from the Live View, or followed): the place it is at, at t, picked; with
+        `follow`, the map then moves with it from place to place as the time moves."""
+        if not os.path.isfile(xml):
+            QMessageBox.information(self, TITLE, "Choose the Attune XML first (Browse..., or drop it on this "
+                                                 "window).")
+            return
+        day_name, asked = self._day_name(), time.monotonic()
+
+        def work() -> None:
+            from rstools.trackmap.pdfmap import TrackMapError
+            from rstools.trackmap.route import RouteError, routes_for, running_now
+            from rstools.trackmap.session import day_of
+            try:
+                d = day if day is not None else day_of(xml, day_name)
+                found = routes_for(xml, train, d, near)
+                if not found:
+                    raise RouteError(f"{train[:4]} is not a train in {os.path.basename(xml)}.")
+                pick, when, on = found[0], t, None
+                if t is not None and near is None:
+                    running, on, when = running_now(found, d, t)
+                    pick = running or pick
+                exact = [r for r in found if r.train == train]
+                if exact and pick.train != train:
+                    pick, on = exact[0], None
+                self.q.put(("train", (pick, when, xml, follow, on, asked), ""))
+            except (RouteError, TrackMapError) as exc:
+                self.q.put(("train", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("train", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _train_in(self, value, error: str) -> None:
+        if error:
+            self.status.setText((error.splitlines() or ["Failed"])[0])
+            QMessageBox.warning(self, TITLE, error)
+            return
+        route, t, xml, keep, on, asked = value
+        if t is not None and self.playing and self._real_time():
+            t += int(time.monotonic() - asked)
+        self._end_compare()
+        self.follow(route, t, xml, keep, day=on)
+
+    def follow(self, route, t: Optional[int] = None, xml: Optional[str] = None, keep: bool = True,
+               day: Optional[int] = None) -> None:
+        from rstools.trackmap.route import RouteError, follow_target, follow_when
+        if xml and xml != self.xml.text().strip():
+            self.xml.blockSignals(True)
+            self.xml.setText(xml)
+            self.xml.blockSignals(False)
+            self._read_places(then_show=False)
+        xml = "" if self._route_only() else self.xml.text().strip()
+        shown = self.day.currentIndex()
+        day, t = follow_when(route, shown, self.t, t, day)
+        self._day_chosen = True
+        if self.day.currentIndex() != day:
+            self.day.setCurrentIndex(day)
+            self._read_places(then_show=False)
+        if self.mode.currentText() == style.NIGHT_MODE:
+            self.mode.setCurrentText(style.DAY_MODE)
+            for w in (self.back, self.fwd, self.slider):
+                w.setEnabled(True)
+        try:
+            place = follow_target(xml, route, t)[0]
+        except RouteError as exc:
+            self.status.setText(str(exc))
+            return
+        self.following = route if keep else None
+        self.stop_button.setEnabled(keep)
+        if keep:
+            self.follow_box.setCurrentText(route.label())
+            self.follow_label.setText(f"Following {route.label()}: {route.describe(t)}")
+        self.t = playclock.clamp(t)
+        self._follow_place = place
+        v = self.view
+        if v is not None and not v.night and v.day == day and place == self.place.currentText().strip():
+            self.set_time(self.t)
+            from rstools.trackmap.panel import index_of
+            i = index_of(self.scene, route.train)
+            if i is not None and not keep:
+                self.pick(i)
+            return
+        self._want = route.train
+        self.place.setCurrentText(place)
+        self.show_place()
+
+    def _follow_check(self) -> None:
+        r = self.following
+        if r is None or self.mode.currentText() == style.NIGHT_MODE:
+            return
+        from rstools.trackmap.follow import lead
+        from rstools.trackmap.route import RouteError, follow_target
+        xml = "" if self._route_only() else self.xml.text().strip()
+        r, xml = lead(self.compare, r, xml, self.t)
+        self.following = r
+        try:
+            place = follow_target(xml, r, self.t)[0]
+        except RouteError:
+            return
+        self.follow_label.setText(self._follow_text())
+        if place != self._follow_place and self.show_ticks["moving"].isChecked() and self.view is not None and \
+                not self.view.night and self._locate(r) is not None:
+            return
+        if place != self._follow_place:
+            self._follow_place = place
+            self._want = r.train
+            self.place.setCurrentText(place)
+            self.show_place()
+
+    def stop_following(self) -> None:
+        self.following = None
+        self._follow_place = ""
+        self.compare = self.ghost = None
+        self._play_when_shown = False
+        self.stop_button.setText("Stop following")
+        self.stop_button.setEnabled(False)
+        self.follow_label.setText("")
+        if self.view is not None:
+            self._draw_units()
+
+    def _end_compare(self) -> None:
+        if self.compare is not None:
+            self.compare = self.ghost = None
+            self.stop_button.setText("Stop following")
+
+    def _follow_text(self) -> str:
+        from rstools.trackmap.follow import follow_text
+        return follow_text(self.following, self.compare, self.t)
+
+    # ================================================================================================ comparing
+    def compare_train(self, xml_a: str, xml_b: str, train: str, day: Optional[int] = None,
+                      near: Optional[int] = None, names: Tuple[str, str] = ("Original", "Updated"),
+                      notes: Sequence[str] = ()) -> None:
+        missing = [p for p in (xml_a, xml_b) if not os.path.isfile(p)]
+        if missing:
+            QMessageBox.information(self, TITLE, "Both Attune XMLs are needed to compare a train on the map. This "
+                                                 f"file could not be found:\n{missing[0]}")
+            return
+        self.status.setText(f"Reading {train[:4]} from both plans...")
+        day_name = self._day_name()
+
+        def work() -> None:
+            from rstools.trackmap.pdfmap import TrackMapError
+            from rstools.trackmap.route import RouteError, compare_for, headcode_in
+            from rstools.trackmap.session import day_of
+            try:
+                d = day if day is not None else day_of(xml_b, day_name)
+                code = headcode_in(train) or train[:4]
+                cmp = compare_for(xml_a, xml_b, code, d, near, train if len(train) > 4 else "", names, notes)
+                self.q.put(("compare", (cmp, d), ""))
+            except (RouteError, TrackMapError) as exc:
+                self.q.put(("train", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("train", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def compare_versions(self, a, b, day: Optional[int] = None, names: Tuple[str, str] = ("Original", "Updated"),
+                         notes: Sequence[str] = ()) -> None:
+        from rstools.trackmap.route import RouteError, compare_trains
+        try:
+            cmp = compare_trains(a, b, names, notes)
+        except RouteError as exc:
+            QMessageBox.information(self, TITLE, str(exc))
+            return
+        lead = cmp.b or cmp.a
+        if lead is not None and day is not None and not lead.runs(day):
+            day = None
+        self.start_compare(cmp, day if day is not None else (min(lead.days) if lead is not None and lead.days
+                                                              else None))
+
+    def _compare_in(self, value, error: str) -> None:
+        self.start_compare(*value)
+
+    def start_compare(self, cmp, day: Optional[int] = None) -> None:
+        if self.playing:
+            self.toggle_play()
+        if self._real_time():
+            self.speed.setCurrentText("5 min / s")
+        lead_route = cmp.b or cmp.a
+        if day is not None and day in lead_route.days and self.day.currentIndex() != day:
+            self.day.setCurrentIndex(day)
+            self._day_chosen = True
+        self.compare, self.ghost = cmp, None
+        t = max(0, cmp.start - 120)
+        lead, _xml = cmp.lead(t)
+        self._play_when_shown = True
+        self._follow_place = ""
+        self.follow(lead or lead_route, t, cmp.xml_b, keep=True)
+        if self.compare is not cmp:
+            return
+        self.stop_button.setText("Stop comparing")
+        self.follow_label.setText(self._follow_text())
+        if self.view is not None and self._want is None:
+            self.show_place()
+
+    def _ghost_trains(self) -> List[tuple]:
+        from rstools.trackmap.follow import ghost_trains
+        if self.compare is None:
+            return []
+        return ghost_trains(self.compare, self.ghost, self.view, self.scene, self.t, self._show_flags())
+
+    # ======================================================================================== trains on their way
+    def _view_places(self):
+        from rstools.trackmap.running import Places, book_of, graph_of
+        v = self.view
+        if v is None:
+            return None
+        if self._run_places is None or self._run_places[0] is not v:
+            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}, book_of(v.map_name)))
+            self._run_seen, self._ends = {}, {}
+        return self._run_places[1]
+
+    def _locate(self, r, linger: int = 0):
+        v = self.view
+        if v is None or v.night or r is None:
+            return None
+        from rstools.trackmap.running import locate, places_of, stand_ends
+        places = self._view_places()
+        if id(r) not in self._run_seen:
+            self._run_seen[id(r)] = r
+            for loc, place in places_of(r.points).items():
+                places.places.setdefault(loc, place)
+        kept = self._ends.get(id(r))
+        if kept is None or kept[0] is not r:
+            kept = self._ends[id(r)] = (r, stand_ends(v, places, r))
+        try:
+            return locate(r, self.t + self.part, places, linger=linger, ends=kept[1])
+        except (ValueError, IndexError) as exc:
+            from rstools import errorlog
+            errorlog.note_once("Track map: a train could not be placed between stations", exc)
+            return None
+
+    def _page_trains(self) -> list:
+        v = self.view
+        routes = self._routes + self._other_routes
+        if v is None or v.night or not routes:
+            return []
+        if self._page_routes is None or self._page_routes[0] is not v or self._page_routes[1] != len(routes):
+            places = self._view_places()
+            mine = [r for r in routes if places is not None and places.touches(r)]
+            self._page_routes = (v, len(routes), mine)
+        from rstools.trackmap.follow import OTHER_LINGER
+        return [r for r in self._page_routes[2] if r.start - (OTHER_LINGER if r.operator else 0) <= self.t
+                <= r.end + (OTHER_LINGER if r.operator else 0)]
+
+    def _runs(self, ghosts_drawn: bool) -> List[tuple]:
+        v = self.view
+        if v is None or v.night:
+            return []
+        from rstools.trackmap.follow import runs
+        from rstools.trackmap.panel import index_of
+        moving = self.show_ticks["moving"].isChecked()
+        theirs = self.show_ticks["otherops"].isChecked()
+        others = [r for r in self._page_trains() if (theirs if r.operator else moving)] if moving or theirs else []
+        return runs(self.compare, self.following, self._route_only(), ghosts_drawn, moving,
+                    self.show_ticks["operators"].isChecked(), self._locate,
+                    lambda train: index_of(self.scene, train) is not None, style.UNIT[0], style.PICKED,
+                    others=others, op_colours=self._other_colours)
+
+    def _keep_in_sight(self, runs: List[tuple]) -> bool:
+        lead = next((x[0] for x in runs if x[1] == "run"), next((x[0] for x in runs if x[1] == "ghost"), None))
+        if lead is None or self.following is None:
+            return False
+        cw, ch = self.map.width(), self.map.height()
+        if cw < 50 or ch < 50:
+            return False
+        x, y = self._xy(lead.front)
+        m = min(80, cw / 5, ch / 5)
+        if m <= x <= cw - m and m <= y <= ch - m:
+            return False
+        k = self.map.scale_
+        self.map.set_view(k, cw / 2 - lead.front[0] * k, ch / 2 - lead.front[1] * k)
+        return True
+
+    # ================================================================================================ VPT and others
+    def _vpt_typed(self) -> None:
+        path = self.vpt.text().strip().strip('"')
+        if not path:
+            self._set_vpt("", by_hand=True)
+        elif os.path.isfile(path) and os.path.normpath(path) != self._vpt:
+            self._set_vpt(os.path.normpath(path), by_hand=True)
+
+    def _set_vpt(self, path: str, by_hand: bool = True, read: bool = True) -> None:
+        self._vpt, self._vpt_by_hand = path, by_hand and bool(path)
+        opts = self.window_.opts
+        opts.trackmap_vpt, opts.trackmap_vpt_by_hand = path, self._vpt_by_hand
+        if self.vpt.text().strip() != path:
+            self.vpt.setText(path)
+        if read and os.path.isfile(self.xml.text().strip()):
+            self._read_places(then_show=True)
+
+    def _others_note(self) -> None:
+        n = len(self._others)
+        self.others_button.setText(f"Other operators' files ({n})..." if n else "Other operators' files...")
+
+    def _fill_others_menu(self) -> None:
+        self.others_menu.clear()
+        self.others_menu.addAction("Add files...").triggered.connect(self._add_others)
+        if self._others:
+            self.others_menu.addSeparator()
+            for p in self._others:
+                self.others_menu.addAction(f"Remove {os.path.basename(p)}").triggered.connect(
+                    lambda _c=False, q=p: self._set_others([x for x in self._others if x != q]))
+            self.others_menu.addAction("Remove all").triggered.connect(lambda: self._set_others([]))
+
+    def _add_others(self) -> None:
+        paths, _f = QFileDialog.getOpenFileNames(self, "Choose other operators' files", "",
+                                                 "Attune XML, VPT, CIF or F3 print (*.xml *.vpt *.cif *.mca *.txt "
+                                                 "*.pdf *.docx *.docm);;All files (*.*)")
+        if paths:
+            self._set_others(list(dict.fromkeys(self._others + [os.path.normpath(p) for p in paths])))
+
+    def _set_others(self, paths: List[str]) -> None:
+        self._others = paths
+        self.window_.opts.trackmap_others = list(paths)
+        self._others_note()
+        self._read_others()
+
+    def _read_others(self) -> None:
+        self._others_req += 1
+        req, paths, day = self._others_req, list(self._others), self.day.currentIndex()
+        if not paths:
+            self._others_in((req, []), "")
+            return
+
+        def work() -> None:
+            from rstools.others import OthersError
+            from rstools.trackmap.otherops import routes_on
+            try:
+                self.q.put(("others", (req, routes_on(paths, day)), ""))
+            except OthersError as exc:
+                self.q.put(("others", (req, []), str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("others", (req, []), errorlog.describe(exc)))
+        workers.start(work)
+
+    def _others_in(self, value, error: str) -> None:
+        req, routes = value
+        if req != self._others_req:
+            return
+        from rstools.trackmap.operators import other_colours
+        from rstools.trackmap.otherops import operators_in
+        self._other_routes = routes
+        self._other_colours = other_colours(operators_in(routes))
+        self._page_routes = None
+        self._legend()
+        if error:
+            self.status.setText("Other operators' files: " + (error.splitlines() or ["Failed"])[0])
+            QMessageBox.warning(self, TITLE, error)
+        if self.view is not None:
+            self._draw_units()
+
+    # ================================================================================================ the kept maps
+    def _fill_maps_menu(self) -> None:
+        from rstools.trackmap.trim import trimmed_maps
+        m = self.maps_menu
+        m.clear()
+        m.addAction("Add PDFs...").triggered.connect(self._add_pdfs)
+        m.addAction("Coverage report").triggered.connect(self._coverage)
+        m.addAction("Regenerate maps...").triggered.connect(self._ask_regenerate)
+        trim = m.addMenu("Trim maps")
+        trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
+        if trimmed_maps():
+            trim.addAction("Include all pages again").triggered.connect(self._untrim)
+
+    def _add_pdfs(self) -> None:
+        paths, _f = QFileDialog.getOpenFileNames(self, "Choose track diagram or Timetable Planning Rules PDFs", "",
+                                                 "PDF (*.pdf);;All files (*.*)")
+        if paths:
+            self._import([os.path.normpath(p) for p in paths])
+
+    def _import(self, pdfs: Sequence[str]) -> None:
+        self.status.setText(f"Reading {', '.join(os.path.basename(p) for p in pdfs)} (once; only the track layout or "
+                            "the lengths are kept)...")
+
+        def work() -> None:
+            from rstools.trackmap.engine import add_pdf
+            from rstools.trackmap.pdfmap import TrackMapError, outdated_maps
+            done, errors = [], []
+            for p in pdfs:
+                try:
+                    done.append(add_pdf(p))
+                except TrackMapError as exc:
+                    errors.append(str(exc))
+                except Exception as exc:      # noqa: BLE001 - shown, and in the error log
+                    from rstools import errorlog
+                    errors.append(errorlog.describe(exc))
+            self.q.put(("added", (done, errors, [n for n, _s in outdated_maps()]), ""))
+        workers.start(work)
+
+    def _added_in(self, value, error: str) -> None:
+        done, errors, _outdated = value
+        self.status.setText("Added: " + "; ".join(done) if done else "Nothing was added.")
+        if errors:
+            QMessageBox.warning(self, TITLE, "\n\n".join(errors))
+        if done:
+            self.show_place()
+
+    def _coverage(self) -> None:
+        xml = self.xml.text().strip()
+        if not os.path.isfile(xml):
+            QMessageBox.information(self, TITLE, "Choose the Attune XML first.")
+            return
+        self.status.setText("Checking every place units stand at against the track maps...")
+        day_name, folder = self._day_name(), self.window_.opts.output_dir or ""
+
+        def work() -> None:
+            from rstools.trackmap.engine import ALL_MAPS, coverage, save_coverage
+            from rstools.trackmap.pdfmap import TrackMapError
+            from rstools.trackmap.session import day_of
+            try:
+                d = day_of(xml, day_name)
+                rows = coverage(xml, d, ALL_MAPS)
+                self.q.put(("coverage", (save_coverage(rows, folder, d), rows), ""))
+            except TrackMapError as exc:
+                self.q.put(("coverage", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("coverage", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _coverage_in(self, value, error: str) -> None:
+        if error:
+            QMessageBox.warning(self, TITLE, error)
+            return
+        from rstools.trackmap.follow import coverage_summary
+        path, rows = value
+        text, lines = coverage_summary(rows, path)
+        self.status.setText(text)
+        self.info.setPlainText("".join(t for t, _tag in lines) if lines and isinstance(lines[0], tuple)
+                               else "\n".join(str(x) for x in lines))
+        self.window_.open_outputs([path])
+
+    def _maps_work(self, kind: str, start: str, job) -> None:
+        self.status.setText(start)
+
+        def progress(fraction: float, msg: str) -> None:
+            self.q.put(("progress", (fraction, msg), ""))
+
+        def work() -> None:
+            try:
+                self.q.put(("done", (kind, job(progress)), ""))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("done", (kind, None), errorlog.describe(exc)))
+        workers.start(work)
+
+    def _maps_progress(self, value, error: str) -> None:
+        fraction, msg = value
+        self.status.setText(f"{msg} ({fraction:.0%})" if msg else f"{fraction:.0%}")
+
+    def _ask_regenerate(self) -> None:
+        from rstools.naming import plural
+        from rstools.trackmap.pdfmap import stored_maps
+        maps = stored_maps()
+        if not maps:
+            QMessageBox.information(self, TITLE, "There are no track maps to read again yet: drop track diagram PDFs "
+                                                 "on the window, or use Add PDFs...")
+            return
+        if QMessageBox.question(self, TITLE, f"Read {plural(len(maps), 'track map')} again from their PDFs, and the "
+                                             "XMLs afresh? It can take a few minutes; the window can be used meanwhile."
+                                             "\n\nA map whose PDF has moved is kept as it is (drop the PDF again to "
+                                             "read it).") == QMessageBox.StandardButton.Yes:
+            from rstools.trackmap.engine import regenerate_maps
+            self._maps_work("regenerated", "Reading the track maps again...", regenerate_maps)
+
+    def _ask_trim(self) -> None:
+        xml = self.xml.text().strip()
+        if not os.path.isfile(xml):
+            QMessageBox.information(self, TITLE, "Choose the Attune XML first: the maps are trimmed to the pages its "
+                                                 "trains use.")
+            return
+        vpt = [self._vpt] if self._vpt else []
+        from rstools.trackmap.trim import plan_trim
+        self._maps_work("trim_plan", "Finding the pages the trains use...", lambda p: plan_trim(xml, vpt, p))
+
+    def _untrim(self) -> None:
+        if QMessageBox.question(self, TITLE, "Bring back every page of the trimmed track maps, reading their PDFs "
+                                             "again? It can take a few minutes.") != QMessageBox.StandardButton.Yes:
+            return
+        from rstools.trackmap.trim import untrim_all
+        self._maps_work("untrimmed", "Reading the trimmed track maps again...", untrim_all)
+
+    def _maps_done(self, value, error: str) -> None:
+        from rstools.naming import plural
+        kind, result = value
+        if error:
+            self.status.setText((error.splitlines() or ["Failed"])[0])
+            QMessageBox.warning(self, TITLE, error)
+            return
+        if kind == "trim_plan":
+            plan = result
+            drop = plan.pages - plan.kept
+            if drop <= 0:
+                self.status.setText("Every page of the track maps is in use: nothing to trim.")
+                return
+            question = (f"Keep {plural(plan.kept, 'page')} of {plan.pages} - those the XML's trains use, and the next "
+                        f"page each way - and drop {drop} from the kept track maps"
+                        + (f" (including {plural(plan.copies, 'copy', 'copies')} of pages another book also draws)"
+                           if plan.copies else "")
+                        + "?\n\nA place another timetable uses may then not be found: Trim maps > Include all pages "
+                          "again brings every page back from the PDFs.")
+            if QMessageBox.question(self, TITLE, question) == QMessageBox.StandardButton.Yes:
+                from rstools.trackmap.trim import apply_trim
+                self._maps_work("trimmed", "Trimming the track maps...", lambda _p: apply_trim(plan))
+            return
+        if kind == "trimmed":
+            self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
+        elif kind == "untrimmed":
+            done, problems = result
+            self.status.setText(f"{plural(len(done), 'track map')} read again with all their pages.")
+            if problems:
+                QMessageBox.warning(self, TITLE, "\n\n".join(problems))
+        elif kind == "regenerated":
+            done, missing, failed = result
+            self.status.setText(f"{plural(len(done), 'track map')} read again.")
+            if missing or failed:
+                QMessageBox.warning(self, TITLE, (("Kept as they were, as their PDF is no longer where it was (drop it "
+                                                   "again to read it): " + ", ".join(missing)) if missing else "")
+                                    + ("\n\n" if missing and failed else "")
+                                    + (("These could not be read again (see the error log): " + ", ".join(failed))
+                                       if failed else ""))
+        if self.view is not None:
+            self.show_place()
+
+    # ================================================================================================ files
+    def take_files(self, paths: Sequence[str], target=None) -> None:
+        """Files given to the map: an Attune XML is shown, a VPT gives the running lines, PDFs are added."""
+        xmls = [p for p in paths if p.lower().endswith(".xml")]
+        vpts = [p for p in paths if p.lower().endswith(".vpt")]
+        pdfs = [p for p in paths if p.lower().endswith(".pdf")]
+        other = [os.path.basename(p) for p in paths if p not in xmls and p not in vpts and p not in pdfs]
+        if xmls:
+            self.xml.setText(xmls[-1])
+        if vpts:
+            self._set_vpt(vpts[-1], by_hand=True)
+        if pdfs:
+            self._import(pdfs)
+        if other:
+            QMessageBox.information(self, TITLE, "Only track diagram or Timetable Planning Rules PDFs, the Attune XML "
+                                                 "and its VPT can be used here, not: " + ", ".join(other))
+
+    def dragEnterEvent(self, event) -> None:    # noqa: N802
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:    # noqa: N802
+        paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
+        if paths:
+            from tpt_qt.widgets import keep
+            keep(paths)
+            self.take_files(paths)
+            event.acceptProposedAction()
+
+    # ================================================================================================ export and print
+    def picture(self) -> QImage:
+        return self.quick.grabWindow()
+
+    def default_stem(self) -> str:
+        from rstools.trackmap.engine import clock
+        v = self.view
+        if v is None:
+            return "Track map"
+        when = "night" if v.night else clock(self.t).replace(":", "")
+        return f"Track map - {v.place} - {DAY_NAMES[v.day][:3]} {when}"
+
+    def export(self) -> Optional[str]:
+        """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
+        from rstools.fsutil import output_folder, unique_stem
+        if self.view is None:
+            QMessageBox.information(self, TITLE, "Show a place first.")
+            return None
+        folder = output_folder(self.window_.opts.output_dir)
+        start = os.path.join(folder, unique_stem(folder, self.default_stem(), (".png",)) + ".png")
+        path, _chosen = QFileDialog.getSaveFileName(self, "Export the map", start, "PNG picture (*.png);;PDF (*.pdf)")
+        if not path:
+            return None
+        return self.save_picture(path)
+
+    def save_picture(self, path: str) -> Optional[str]:
+        from rstools.fsutil import atomic_path, unique_stem
+        folder, name = os.path.split(path)
+        stem, ext = os.path.splitext(name)
+        ext = ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
+        final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
+        image = self.picture()
+        with atomic_path(final) as tmp:
+            if ext == ".pdf":
+                from PySide6.QtGui import QPageSize, QPdfWriter
+                writer = QPdfWriter(tmp)
+                writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+                writer.setPageOrientation(writer.pageLayout().orientation().Landscape)
+                painter = QPainter(writer)
+                target = painter.viewport()
+                scaled = image.size().scaled(target.size(), Qt.AspectRatioMode.KeepAspectRatio)
+                painter.drawImage(QRectF(0, 0, scaled.width(), scaled.height()), image)
+                painter.end()
+            elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
+                raise OSError(f"The picture could not be saved: {final}")
+        self.window_.open_outputs([final])
+        self.status.setText(f"Saved: {final}")
+        return final
+
+    def print_map(self) -> None:
+        if self.view is None:
+            QMessageBox.information(self, TITLE, "Show a place first.")
+            return
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        if QPrintDialog(printer, self).exec():
+            image = self.picture()
+            painter = QPainter(printer)
+            target = painter.viewport()
+            size = image.size().scaled(target.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            painter.drawImage(QRectF(0, 0, size.width(), size.height()), image)
+            painter.end()
+
+    def _graphics_failed(self, _error, message: str) -> None:
+        """Direct3D 11 could not draw the map (a broken driver, or no GPU): the map is drawn by Qt's software renderer
+        from the next start, said once, and the cause kept in the error log."""
+        from rstools import errorlog
+        errorlog.write(f"Track map: the graphics card could not draw the map ({message}); Qt's software renderer is "
+                       "used from the next start.")
+        if software_renderer(True):
+            QMessageBox.warning(self, TITLE, "The graphics card could not draw the map, so it will be drawn without it "
+                                             "from the next start (a little slower). The cause is in the error log.")
+
+    def close_page(self) -> None:
+        self.playing = False
+        self.play_timer.stop()
+        self.window_.save_app_settings()
+
+
+class Minimap(QLabel):
+    """The whole page small, with the part in view outlined; a click there moves the view."""
+
+    SIZE = (220, 130)
+
+    def __init__(self, page: MapPage) -> None:
+        super().__init__()
+        self.page_ = page
+        self.setAccessibleName("Minimap")
+        self.setFixedHeight(self.SIZE[1])
+        self.image: Optional[QImage] = None
+        self.k = 1.0
+
+    def set_page(self, page) -> None:
+        from rstools.trackmap import raster
+        w, h = self.SIZE
+        self.k = min(w / max(page.width, 1), h / max(page.height, 1))
+        image = QImage(int(page.width * self.k) + 1, int(page.height * self.k) + 1, QImage.Format.Format_RGB32)
+        image.fill(QColor(self.page_.colours()["background"]))
+        p = QPainter(image)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for s in raster.strokes(page.tracks):
+            if s.kind == "platform":
+                continue
+            p.setPen(QPen(QColor(self.page_.colours().get(s.kind, "#777777")), 1))
+            for a, b in zip(s.pts, s.pts[1:]):
+                p.drawLine(int(a[0] * self.k), int(a[1] * self.k), int(b[0] * self.k), int(b[1] * self.k))
+        p.end()
+        self.image = image
+        self.setFixedWidth(image.width())
+        self.update()
+
+    def paintEvent(self, event) -> None:    # noqa: N802
+        if self.image is None:
+            return
+        p = QPainter(self)
+        p.drawImage(0, 0, self.image)
+        m = self.page_.map
+        if m.width() > 0:
+            x0, y0 = m.to_page(0, 0)
+            x1, y1 = m.to_page(m.width(), m.height())
+            p.setPen(QPen(QColor(style.PICKED), 2))
+            p.drawRect(QRectF(x0 * self.k, y0 * self.k, (x1 - x0) * self.k, (y1 - y0) * self.k))
+        p.end()
+
+    def mousePressEvent(self, event) -> None:    # noqa: N802
+        m = self.page_.map
+        px, py = event.position().x() / self.k, event.position().y() / self.k
+        m.set_view(m.scale_, m.width() / 2 - px * m.scale_, m.height() / 2 - py * m.scale_)
+        m.settle()
+
+
+SOFTWARE_FLAG = "qt-software-renderer"         # in the data folder: the map is drawn without the graphics card
+
+
+def software_renderer(set_it: bool = False) -> bool:
+    """Whether the map is drawn by Qt's software renderer (after Direct3D 11 failed once). set_it: remember that it
+    is from now on; True when it was not already."""
+    from rstools.branding import settings_dir
+    flag = os.path.join(settings_dir(), SOFTWARE_FLAG)
+    if not set_it:
+        return os.path.exists(flag)
+    if os.path.exists(flag):
+        return False
+    try:
+        with open(flag, "x", encoding="utf-8") as fh:
+            fh.write("The track map is drawn without the graphics card. Delete this file to try the card again.\n")
+    except OSError:
+        pass
+    return True
+
+
+def use_renderer() -> None:
+    """Before the first map: Qt's software renderer when Direct3D 11 failed before (software_renderer)."""
+    if software_renderer():
+        from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
+        QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.Software)
+
+
+def _font(px: int, bold: bool = False) -> QFont:
+    font = QFont("Segoe UI")
+    font.setPixelSize(max(px, 1))
+    font.setBold(bold)
+    return font
+
+
+def _legible(size: float, k: float) -> bool:
+    from rstools.trackmap.pdfmap import legible
+    return legible(size, k)
+
+
+def _point(x: float, y: float):
+    from PySide6.QtCore import QPoint
+    return QPoint(int(x), int(y))
+
+
+_OPEN: List[QMainWindow] = []
+
+
+class MapWindow(QMainWindow):
+    """A track map in a window of its own (any number, side by side)."""
+
+    def __init__(self, window) -> None:
+        super().__init__()
+        self.setWindowTitle(TITLE)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.page = MapPage(window, self)
+        self.setCentralWidget(self.page)
+        self.resize(1320, 860)
+
+    def closeEvent(self, event) -> None:    # noqa: N802
+        self.page.close_page()
+        if self in _OPEN:
+            _OPEN.remove(self)
+        super().closeEvent(event)
+
+
+def open_window(window, xml: str = "", place: str = "") -> MapWindow:
+    win = MapWindow(window)
+    _OPEN.append(win)
+    if xml:
+        win.page.xml.setText(xml)
+        win.page.place.setCurrentText(place)
+    win.show()
+    return win
+
+
+def open_view(window, xml: str = "") -> MapPage:
+    """The track map page of the main window, shown (with this XML): as the Tk window's open_view."""
+    window.show_tool("trackmap")
+    page = window.page("trackmap")
+    if xml and isinstance(page, MapPage):
+        page.xml.setText(xml)
+    return page                                   # type: ignore[return-value]
+
+
+__all__ = ["MapPage", "MapWindow", "OverlayLayer", "open_view", "open_window"]
