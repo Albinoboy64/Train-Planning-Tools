@@ -9,10 +9,10 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton, QScrollArea,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton,
+                               QScrollArea, QVBoxLayout, QWidget)
 
 from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_state
 from cwn_compare.compare import CATEGORIES
@@ -93,10 +93,18 @@ class StockTab(QWidget):
         outer.addWidget(scroll)
         body = QWidget()
         scroll.setWidget(body)
-        cols = QHBoxLayout(body)
-        left, right = QVBoxLayout(), QVBoxLayout()
-        cols.addLayout(left, 1)
-        cols.addLayout(right, 1)
+        self.page_scroll = scroll
+        # two columns side by side when they fit, else one above the other (the page then scrolls down, never
+        # sideways): set by _reflow() as the tab is sized
+        self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
+        self.left_col, self.right_col = QWidget(), QWidget()
+        left, right = QVBoxLayout(self.left_col), QVBoxLayout(self.right_col)
+        for col in (left, right):
+            col.setContentsMargins(0, 0, 0, 0)
+        self.cols.addWidget(self.left_col, 1)
+        self.cols.addWidget(self.right_col, 1)
+        for side in (self.left_col, self.right_col):     # their contents change with the task, the theme, the text
+            side.installEventFilter(self)               # size: looked at again then, not only on a resize
         task = QHBoxLayout()
         task.addWidget(QLabel("Task:"))
         self.task_box = TaskBox(STOCK_GROUPS)
@@ -286,6 +294,7 @@ class StockTab(QWidget):
             self.out_types[key] = b
             types.addWidget(b)
         cl.addLayout(types, 0, 1)
+        cl.setColumnStretch(1, 1)                       # the choices beside their label, not pushed to the right
         self.tabs = QCheckBox("Highlight tabs that contain changes")
         cl.addWidget(self.tabs, 1, 0, 1, 2)
         rep = QHBoxLayout()
@@ -404,10 +413,9 @@ class StockTab(QWidget):
         ml.addStretch(1)
         g.addLayout(ml, 7, 2)
         g.addWidget(QLabel("Operators shown:"), 8, 0)
-        self.ops_button = QToolButton()
+        self.ops_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.ops_button.setText("(none added)")
         self.ops_button.setAccessibleName("Operators shown")
-        self.ops_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.ops_menu = QMenu(self.ops_button)
         self.ops_button.setMenu(self.ops_menu)
         g.addWidget(self.ops_button, 8, 1, Qt.AlignmentFlag.AlignLeft)
@@ -481,6 +489,27 @@ class StockTab(QWidget):
         lay.addLayout(ob)
         right.addWidget(self.run_card, 1)
 
+
+    def resizeEvent(self, event) -> None:    # noqa: N802
+        super().resizeEvent(event)
+        self._reflow()
+
+    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+        if event.type() == QEvent.Type.LayoutRequest and (obj is self.left_col or obj is self.right_col):
+            QTimer.singleShot(0, self, self._reflow)     # (tied to the tab: dropped if it closes first)
+        return False
+
+    def _reflow(self) -> None:
+        """Side by side when both columns fit the tab's width, else the right one under the left."""
+        need = (self.left_col.minimumSizeHint().width() + self.right_col.minimumSizeHint().width()
+                + self.cols.spacing() + self.cols.contentsMargins().left() + self.cols.contentsMargins().right())
+        side = self.page_scroll.viewport().width() >= need
+        want = QBoxLayout.Direction.LeftToRight if side else QBoxLayout.Direction.TopToBottom
+        if self.cols.direction() != want:
+            self.cols.setDirection(want)
+
+    def side_by_side(self) -> bool:
+        return self.cols.direction() == QBoxLayout.Direction.LeftToRight
 
     # ================================================================================================ state
     def load(self, o: Options) -> None:

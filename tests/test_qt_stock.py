@@ -288,3 +288,55 @@ def test_f1_opens_the_chosen_tasks_section(tab):
     item = win.list.currentItem()
     assert item is not None and item.data(0x0100)[:2] == (chapter, section)
     win.close()
+
+
+# ---------------------------------------------------------------------------------------- 0.7: owner's findings
+def _drag(widget, paths, kind):
+    """A drag of files sent to `widget` as Windows sends it: to the innermost widget under the pointer that takes
+    drops, through the application (so its event filters see it, as they do a real drag)."""
+    from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
+    from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+    from PySide6.QtWidgets import QApplication
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(p) for p in paths])
+    point = QPointF(5, 5)
+    if kind == "enter":
+        event = QDragEnterEvent(point.toPoint(), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                                Qt.KeyboardModifier.NoModifier)
+    elif kind == "move":
+        event = QDragMoveEvent(point.toPoint(), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                               Qt.KeyboardModifier.NoModifier)
+    else:
+        event = QDropEvent(point, Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                           Qt.KeyboardModifier.NoModifier)
+    event.ignore()
+    QApplication.sendEvent(widget, event)
+    return event
+
+
+def test_a_file_dropped_on_a_file_boxs_text_reaches_the_box(tab, tmp_path):
+    """A drag over a file box arrives at its text box (the innermost widget that takes drops); the text box takes
+    text only, and Qt hands the files on to the file box around it. Sent through the application, as a real drag is
+    (the earlier drop tests handed their files to the box directly)."""
+    cwn = tmp_path / "original.xlsx"
+    cwn.write_bytes(b"x")
+    tab.set_mode("compare")
+    edit = tab.orig.edit
+    assert _drag(edit, [str(cwn)], "enter").isAccepted()
+    assert _drag(edit, [str(cwn)], "move").isAccepted()
+    _drag(edit, [str(cwn)], "drop")
+    assert tab.orig.text() == str(cwn)
+
+
+def test_the_stock_page_fits_the_default_window_and_stacks_when_narrow(tab, qtbot):
+    """Owner's finding on 0.6: at the default size the right column was cut off and the page scrolled sideways."""
+    window = tab.window_
+    tab.set_mode("compare")
+    for size, side in (((1180, 780), True), ((900, 700), False), ((1600, 900), True)):
+        window.resize(*size)
+        qtbot.waitUntil(lambda s=side: tab.side_by_side() == s, timeout=3000)
+        qtbot.waitUntil(lambda: not tab.page_scroll.horizontalScrollBar().isVisible(), timeout=3000)
+    grid = tab.cat_grid
+    heads = grid.horizontalHeader()
+    for c in range(grid.columnCount()):                     # no heading cut short
+        assert heads.sectionSize(c) >= heads.sectionSizeFromContents(c).width() - 1, c

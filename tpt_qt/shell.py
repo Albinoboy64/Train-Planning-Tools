@@ -162,6 +162,15 @@ class MainWindow(QMainWindow):
         self.page(key)
         self.buttons[key].setChecked(True)
         self.pages.setCurrentIndex(self.page_of[key])
+        # only the page shown sets how small the window can be: a hidden page's size is not asked (the track map's
+        # rows kept the window 1,115 px wide even on Stock Tools, whose page lays itself out narrower)
+        for i in range(self.pages.count()):
+            page = self.pages.widget(i)
+            if page is not None:
+                shown = i == self.page_of[key]
+                policy = QSizePolicy.Policy.Preferred if shown else QSizePolicy.Policy.Ignored
+                page.setSizePolicy(policy, policy)
+        self.pages.updateGeometry()
 
     def current_tool(self) -> str:
         index = self.pages.currentIndex()

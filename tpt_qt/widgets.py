@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QComp
                                QTableWidgetItem, QWidget)
 
 
-
 def keep(paths: Sequence[str]) -> None:
     """Files brought in are copied into Imported files in the background (rstools.imported), as the Tk window does."""
     try:
@@ -83,6 +82,9 @@ class FileBox(QWidget):
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
+    def dragMoveEvent(self, event) -> None:    # noqa: N802
+        self.dragEnterEvent(event)                     # (each move is answered too: a real drag asks again)
+
     def dropEvent(self, event) -> None:    # noqa: N802
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
@@ -121,6 +123,9 @@ class Pills(QWidget):
             b.setCheckable(True)
             b.setAccessibleName(f"{label} {text}".strip())
             b.clicked.connect(lambda _c=False, k=key: self._clicked(k))
+            # as narrow as its text when room is short (windows11 gives every button about 80 px, which made a row of
+            # days the widest thing on the Stock page and pushed its second column off the default-size window)
+            b.setMinimumWidth(b.fontMetrics().horizontalAdvance(text) + 24)
             self.buttons[key] = b
             lay.addWidget(b)
         lay.addStretch(1)
@@ -159,7 +164,7 @@ class CheckGrid(QTableWidget):
         self.keys = [r[0] for r in rows]
         self.fixed_off = set(fixed_off)
         self.setAccessibleName("Changes to include")
-        self.setHorizontalHeaderLabels([c[1].replace("\n", " ") for c in columns])
+        self.setHorizontalHeaderLabels([c[1] for c in columns])        # (two lines where the heading has two)
         for i, column in enumerate(columns):
             head = self.horizontalHeaderItem(i)
             if head is not None:
@@ -188,7 +193,12 @@ class CheckGrid(QTableWidget):
         self.cellClicked.connect(self._clicked)
         self.horizontalHeader().sectionClicked.connect(self._column)
         self.resizeColumnsToContents()
-        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # every column as wide as its heading and names need, never cut short: the table asks the page for that
+        # width (the page puts its columns one above the other when it is not there), and the names take any more
+        heads = self.horizontalHeader()
+        self.setMinimumWidth(sum(heads.sectionSize(i) for i in range(self.columnCount())) + 2 * self.frameWidth()
+                             + self.verticalScrollBar().sizeHint().width())
+        heads.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 
     def _cell(self, key: str, what: str) -> QTableWidgetItem:
         item = self.item(self.keys.index(key), self.cols.index(what))

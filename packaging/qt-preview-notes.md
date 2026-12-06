@@ -17,6 +17,15 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.7** (fixes from the first try)
+- Adding track map PDFs no longer opens more copies of the preview over and over. The PDFs are read in a helper
+  process, which the preview started as a whole new window; its self-test now starts one to make sure.
+- Files dropped on the map itself are taken (the map area took no drops before).
+- Stock Tools fits the window at its first size: the two columns sit side by side with nothing cut off, and on a
+  narrower window the second column goes under the first instead of off the edge. The change types table shows its
+  headings in full.
+- The *Maps* and *Other operators' files...* buttons no longer draw their arrow over their text.
+
 **0.6** (the gaps closed)
 - The map's zoom eases over a few frames, and a drag let go while moving coasts on and slows to a stop; a click
   catches it. Both are at once when Windows' animation effects are turned off.

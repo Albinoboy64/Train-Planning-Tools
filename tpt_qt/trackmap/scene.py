@@ -283,6 +283,9 @@ class MapView(QQuickItem):
         self.on_settle: Optional[Callable[[], None]] = None
         self.on_click: Optional[Callable[[float, float, object], None]] = None
         self.on_hover: Optional[Callable[[float, float], None]] = None
+        # files dropped on the map (it is a window of its own inside the page, so the page's drops never see them)
+        self.on_drop: Optional[Callable[[List[str]], None]] = None
+        self.setFlag(QQuickItem.Flag.ItemAcceptsDrops, True)
 
     def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:    # noqa: N802
         super().geometryChange(new, old)
@@ -442,6 +445,29 @@ class MapView(QQuickItem):
         if self.on_hover is not None:
             p = event.position()
             self.on_hover(p.x(), p.y())
+
+    @staticmethod
+    def _files(event) -> List[str]:
+        data = event.mimeData()
+        if data is None or not data.hasUrls():
+            return []
+        import os
+        return [os.path.normpath(u.toLocalFile()) for u in data.urls() if u.isLocalFile()]
+
+    def dragEnterEvent(self, event) -> None:    # noqa: N802
+        if self.on_drop is not None and self._files(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:    # noqa: N802
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:    # noqa: N802
+        files = self._files(event)
+        if self.on_drop is not None and files:
+            event.acceptProposedAction()
+            self.on_drop(files)
 
     def wheelEvent(self, event) -> None:    # noqa: N802
         steps = event.angleDelta().y() / 120.0

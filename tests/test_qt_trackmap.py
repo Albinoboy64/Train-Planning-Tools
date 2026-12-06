@@ -285,3 +285,29 @@ def test_a_graphics_failure_switches_to_software_drawing_once(page, monkeypatch)
     page._graphics_failed(None, "device lost")
     assert len(page.said) == 1                                 # said once
     assert "device lost" in errorlog.read()
+
+
+def test_files_dropped_on_the_map_and_its_boxes_reach_the_page(page, qtbot, world):
+    """Owner's finding on 0.6: the map is a window of its own inside the page, which took no drops (a file dropped
+    on the map was refused). A file dropped on the XML box is handed on to the page by Qt."""
+    from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
+    from PySide6.QtGui import QDropEvent
+    got = []
+    page.take_files = lambda paths, target=None: got.append(list(paths))
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(world / "plan.xml"))])
+    page.map.dropEvent(QDropEvent(QPointF(5, 5), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                                  Qt.KeyboardModifier.NoModifier))
+    assert got == [[os.path.normpath(str(world / "plan.xml"))]]
+    from PySide6.QtGui import QDragEnterEvent
+    from PySide6.QtWidgets import QApplication
+    enter = QDragEnterEvent(QPointF(5, 5).toPoint(), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                            Qt.KeyboardModifier.NoModifier)
+    enter.ignore()
+    QApplication.sendEvent(page.xml, enter)                 # on the XML box (as a real drag: enter, then drop)
+    assert enter.isAccepted()
+    drop = QDropEvent(QPointF(5, 5), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                      Qt.KeyboardModifier.NoModifier)
+    drop.ignore()
+    QApplication.sendEvent(page.xml, drop)
+    assert drop.isAccepted() and len(got) == 2              # handed on to the page by Qt

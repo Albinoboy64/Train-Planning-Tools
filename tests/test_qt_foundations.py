@@ -150,3 +150,18 @@ def test_the_scene_survives_pages_replaced_many_times(qtbot):
             assert not view.grabWindow().isNull()
     finally:
         view.close()
+
+
+def test_the_packaged_exe_runs_only_the_helper_when_it_starts_one():
+    """Owner's finding on 0.6: adding track map PDFs opened more windows over and over. The PDFs are read in a
+    helper process that the exe starts by running itself again; freeze_support() must come first in its entry
+    point, and the selftest (run on the built exe by the build) starts a helper to prove it."""
+    import ast
+    import inspect
+
+    import tpt_qt.__main__ as entry
+    tree = ast.parse(inspect.getsource(entry))
+    guard = next(n for n in tree.body if isinstance(n, ast.If))
+    first = guard.body[0]
+    assert isinstance(first, ast.Expr) and ast.unparse(first.value) == "multiprocessing.freeze_support()"
+    assert "isolate.run(os.getpid" in inspect.getsource(qt_app.selftest)

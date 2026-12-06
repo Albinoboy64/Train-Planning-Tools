@@ -108,6 +108,12 @@ def selftest() -> int:
         if problem:
             problems.append(problem)
         window.close()
+        # a helper process, as reading track map PDFs starts one (rstools.isolate): the packaged exe starts it by
+        # running itself again, which must run only the helper (__main__'s freeze_support); in 0.6 each helper opened
+        # another window instead, and this run would then wait for ever (the build's smoke test times it out)
+        from rstools import isolate
+        if isolate.run(os.getpid, name="the self-test") == os.getpid():
+            problems.append("no helper process was started (track map PDFs would be read in the window's process)")
     except Exception as exc:                 # noqa: BLE001 - the selftest reports whatever went wrong
         problems.append(f"{type(exc).__name__}: {exc}")
     for p in problems:

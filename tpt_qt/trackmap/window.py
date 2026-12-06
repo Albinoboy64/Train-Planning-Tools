@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QKeySequence, QP
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider, QSplitter,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QToolTip,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolTip,
                                QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
@@ -156,10 +156,9 @@ class MapPage(QWidget):
         self.page_box.setMinimumWidth(240)
         self.page_box.activated.connect(lambda _i: self._page_picked())
         row2.addWidget(self.page_box, 1)
-        self.maps_button = QToolButton()
+        self.maps_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.maps_button.setText("Maps")
         self.maps_button.setAccessibleName("Maps")
-        self.maps_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.maps_menu = QMenu(self.maps_button)
         self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
         self.maps_button.setMenu(self.maps_menu)
@@ -183,9 +182,8 @@ class MapPage(QWidget):
                             "beside the XML is used by itself.")
         self.vpt.editingFinished.connect(self._vpt_typed)
         row3.addWidget(self.vpt, 1)
-        self.others_button = QToolButton()
+        self.others_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.others_button.setAccessibleName("Other operators' files")
-        self.others_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.others_menu = QMenu(self.others_button)
         self.others_menu.aboutToShow.connect(self._fill_others_menu)
         self.others_button.setMenu(self.others_menu)
@@ -277,6 +275,7 @@ class MapPage(QWidget):
         self.map.on_settle = self._settled
         self.map.on_click = self._clicked
         self.map.on_hover = self._hovered
+        self.map.on_drop = lambda paths: self.take_files(paths)
         self.container = QWidget.createWindowContainer(self.quick, holder)
         self.container.setAccessibleName("Map")
         self.container.setMinimumSize(400, 300)
@@ -1740,6 +1739,9 @@ class MapPage(QWidget):
     def dragEnterEvent(self, event) -> None:    # noqa: N802
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:    # noqa: N802
+        self.dragEnterEvent(event)                     # (each move is answered too: a real drag asks again)
 
     def dropEvent(self, event) -> None:    # noqa: N802
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
