@@ -720,6 +720,7 @@ class RulesPage(QWidget):
             return
         self.status.setText(rules.added_text(info))
         self.fill(info["name"])
+        self._tell_timing()
 
     def use(self) -> None:
         from rstools import rules
@@ -728,6 +729,7 @@ class RulesPage(QWidget):
             rules.use_set(name)
             self.fill(name)
             self.status.setText(f"'{name}' is now the Section 4 rule set in use.")
+            self._tell_timing()
 
     def remove(self, ask: bool = True) -> None:
         from rstools import rules
@@ -738,6 +740,13 @@ class RulesPage(QWidget):
                                                         "are not touched.") == QMessageBox.StandardButton.Yes:
             rules.remove_set(name)
             self.fill()
+            self._tell_timing()
+
+    def _tell_timing(self) -> None:
+        """The Timing Tools tab's note of the rule set in use (if the tab is built), as the Tk Rules page does."""
+        tab = getattr(self.window_, "made", {}).get("timing")
+        if tab is not None and hasattr(tab, "show_rule_set"):
+            tab.show_rule_set()
 
 
 class SettingsWindow(QDialog):

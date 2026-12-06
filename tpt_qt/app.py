@@ -99,7 +99,8 @@ def selftest() -> int:
         from tpt_qt.shell import MainWindow
         from cwn_compare.options import Options
         app = make_app()
-        window = MainWindow(Options(), save_settings=False)       # (the selftest writes no settings)
+        window = MainWindow(Options(), save_settings=False)       # (the selftest writes no settings: it is hidden at
+        #                                                          the end, not closed, as closing saves each tab's)
         window.show()
         QApplication.processEvents()
         if app.style().name().lower() != "windows11":
@@ -107,7 +108,7 @@ def selftest() -> int:
         problem = render_check()
         if problem:
             problems.append(problem)
-        window.close()
+        window.hide()
         # a helper process, as reading track map PDFs starts one (rstools.isolate): the packaged exe starts it by
         # running itself again, which must run only the helper (__main__'s freeze_support); in 0.6 each helper opened
         # another window instead, and this run would then wait for ever (the build's smoke test times it out)

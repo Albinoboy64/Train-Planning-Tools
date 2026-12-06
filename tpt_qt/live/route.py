@@ -185,6 +185,7 @@ class RoutePane(QWidget):
     def show_item(self, item) -> None:
         """Show the route of a Live View item's train (read in the background, once the picking rests)."""
         if item is None:
+            self._forget()
             self._clear(routeview.PICK)
             return
         from rstools.trackmap.route import item_hint
@@ -196,12 +197,18 @@ class RoutePane(QWidget):
         code, days, near = item_hint(item.label, item.key)
         problem = routeview.lookup_problem(item.label, code, xml)
         if problem:
+            self._forget()
             self._clear(problem)
             return
         self.status.setText(f"Reading {code}'s route from {os.path.basename(xml)}...")
         self._req += 1
         self._lookup = (self._req, xml, code, days, near)
         self.lookup.start(routeview.LOOKUP_MS)
+
+    def _forget(self) -> None:
+        """A lookup waiting or under way is for a train no longer picked: its answer is dropped."""
+        self._req += 1
+        self.lookup.stop()
 
     def _start_lookup(self) -> None:
         req, xml, code, days, near = self._lookup

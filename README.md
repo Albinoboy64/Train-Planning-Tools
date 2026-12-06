@@ -203,6 +203,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.160** - Fixes from an audit of the Qt 6 groundwork
+* **Timing Tools**: one train print, VPT or train list dropped on the window goes in the right box again. Since 3.42.157 it could go in the second box, or leave the first empty, when the drop also switched the comparison.
+* **Stats Pack**: a TRENT print dropped again after it was saved is read again (its fleets and days updated); the output folder is offered (when it does not exist) before the options are checked, as before 3.42.156; loading saved settings starts Browse from the usual folder again.
+* **Builds**: a push that changes only notes can no longer skip the checks by changing the rules that decide what a push needs, or by renaming code to a notes file; such a push also runs the checks that read the notes; a version whose release did not finish is still released by the next push; an exe is reused for a release only when every check of its build passed.
+* **Checked**: the full test suite passes, with tests for each fix; every output is the same, cell for cell, as 3.42.150's, and the window looks the same apart from the version number.
+
 **3.42.159** - Live View's train route and own window: groundwork for the Qt 6 window
 * **No change in use**: Live View's train route, its right-click menu and its window of its own look and work as before. Their rules (which XML a route is read from, the route's rows, where the train is drawn on the strip, stepping along the route, the menu and where the window opens) are now in shared code, so the Qt 6 window follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules.
@@ -241,12 +247,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **No change in use**: the app looks and works as before, and every output is the same. Rules that lived inside the window's own code are now in shared code, so the Qt 6 window being built beside it makes exactly the same decisions: Stock Tools' checks before a run and their messages, which boxes each task shows, the output name hint, the days the CWNs cover, batch pairs, where dropped files go, saved settings names, recent-file suggestions, the taskbar button and the colour palettes.
 * **Builds**: each branch build now also makes a separate *Train Planning Tools Qt 6 (preview)* download for trying the new window. It is not part of this release, and the app you download is still the one you know. The build also checks that nothing from the Qt window ends up in the released app.
 * **Checked**: the full test suite passes, with new tests for each shared rule. The window's own tests are unchanged.
-
-**3.42.150** - Final checks of the folder app's changes
-* **Dragging files**: dragging files over the window now really leaves the keyboard focus where it was. The fix in 3.42.149 covered only part of the drag-and-drop code, and on Windows the focus still moved to each box or button the files passed over.
-* **Updates**: *Install* no longer reports another copy of the app while a long run's helper processes are working. If the new version is in place but cannot be started, the message now says so instead of saying the update was not installed. If an old copy left from an earlier update cannot be removed, the update script now waits for it instead of moving the app inside it.
-* **Smaller fixes**: closing Settings while a shortcut is being made no longer leaves an error behind. The app's start-up code that closed the old "Starting..." picture is gone; the folder app has not shown one since 3.42.143.
-* **Checked**: 3.42.148 updated itself to 3.42.149 from the real release, keeping its settings. Every command-line output matches 3.42.148, and 82 of 90 window pictures are identical to the earlier set; the others differ only in the version number and the title bar's colour.
 
 ## Command line (optional)
 

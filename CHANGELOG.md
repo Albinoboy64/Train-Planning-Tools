@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.150** - Final checks of the folder app's changes
+* **Dragging files**: dragging files over the window now really leaves the keyboard focus where it was. The fix in 3.42.149 covered only part of the drag-and-drop code, and on Windows the focus still moved to each box or button the files passed over.
+* **Updates**: *Install* no longer reports another copy of the app while a long run's helper processes are working. If the new version is in place but cannot be started, the message now says so instead of saying the update was not installed. If an old copy left from an earlier update cannot be removed, the update script now waits for it instead of moving the app inside it.
+* **Smaller fixes**: closing Settings while a shortcut is being made no longer leaves an error behind. The app's start-up code that closed the old "Starting..." picture is gone; the folder app has not shown one since 3.42.143.
+* **Checked**: 3.42.148 updated itself to 3.42.149 from the real release, keeping its settings. Every command-line output matches 3.42.148, and 82 of 90 window pictures are identical to the earlier set; the others differ only in the version number and the title bar's colour.
+
 **3.42.149** - Audit of 3.42.140 to 3.42.148: updates and the taskbar made safer
 * **Updates**: if Windows still holds a file when the update is put in place, the small script that finishes it now tries again without moving anything twice. If it has to give up, it puts the old version back and opens it. An update now waits while another copy of the app is open from the same folder. When a signing certificate is used, both exes are signed. A new version that is in place but could not be started is reported as such.
 * **Taskbar button**: it no longer stays full and green after a run that went well. A red (failed) button now stays until you come back to the app, even if a Live View refresh ends meanwhile. The preview's Stop button stops the run the button shows, not a Live View refresh as well.

@@ -28,6 +28,7 @@ from tpt_qt.trackmap.scene import MapView, OverlayLayer
 TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
+_UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
 
 
 def rgb(colour: str) -> Tuple[int, int, int]:
@@ -1504,8 +1505,12 @@ class MapPage(QWidget):
         m.clear()
         m.addAction("Add PDFs...").triggered.connect(self._add_pdfs)
         m.addAction("Coverage report").triggered.connect(self._coverage)
-        m.addAction("Regenerate maps...").triggered.connect(self._ask_regenerate)
+        busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map (as the Tk map greys them)
+        regen = m.addAction("Regenerate maps...")
+        regen.triggered.connect(self._ask_regenerate)
+        regen.setEnabled(not busy)
         trim = m.addMenu("Trim maps")
+        trim.setEnabled(not busy)
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
             trim.addAction("Include all pages again").triggered.connect(self._untrim)
@@ -1618,6 +1623,10 @@ class MapPage(QWidget):
                             lambda progress: refresh_outdated(again, progress=progress))
 
     def _maps_work(self, kind: str, start: str, job) -> None:
+        if _UPKEEP["busy"]:
+            self.status.setText("Another track map job is still running: wait for it to finish, then try again.")
+            return
+        _UPKEEP["busy"] = True
         self.status.setText(start)
 
         def progress(fraction: float, msg: str) -> None:
@@ -1669,6 +1678,7 @@ class MapPage(QWidget):
 
     def _maps_done(self, value, error: str) -> None:
         from rstools.naming import plural
+        _UPKEEP["busy"] = False
         kind, result = value
         if error:
             self.status.setText((error.splitlines() or ["Failed"])[0])
@@ -1840,6 +1850,8 @@ class MapPage(QWidget):
                 writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
                 writer.setPageOrientation(writer.pageLayout().orientation().Landscape)
                 painter = QPainter(writer)
+                if not painter.isActive():                 # (the PDF could not be started: nothing is saved)
+                    raise OSError(f"The PDF could not be saved: {final}")
                 target = painter.viewport()
                 scaled = image.size().scaled(target.size(), Qt.AspectRatioMode.KeepAspectRatio)
                 painter.drawImage(QRectF(0, 0, scaled.width(), scaled.height()), image)

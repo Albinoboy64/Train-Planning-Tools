@@ -678,6 +678,8 @@ class StatsTab(QWidget):
             self._mode = plan.mode
             self._mode_changed()
         for k, text in plan.files.items():
+            if self.boxes[k].text() == text:
+                self._file_changed(k)           # the same file dropped again: read again (it may have been saved)
             self.boxes[k].set_text(text)
 
     def _browse_dir(self) -> None:
@@ -894,11 +896,15 @@ class StatsTab(QWidget):
             return
         state = self._state()
         fleets = self.fleets()
-        problem = choices.check(state, fleets)
+        problem = choices.check(state, fleets, "before")
         if problem:
             QMessageBox.warning(self, TITLE, problem)
             return
         if not folder_ready(self, TITLE, state["output_dir"].strip().strip('"')):
+            return
+        problem = choices.check(state, fleets, "after")
+        if problem:
+            QMessageBox.warning(self, TITLE, problem)
             return
         files, opts, extra = choices.run_args(state, fleets)
         mode = state["mode"]

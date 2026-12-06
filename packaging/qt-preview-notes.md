@@ -17,6 +17,16 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.13** (fixes from an audit)
+- Live View's own window stands on its own (minimising the main window no longer hides it), and the keys work in
+  it: F5 and Ctrl+Return to run, Esc to stop, F3 / Shift+F3 and Ctrl+F in the list, Ctrl+Shift+P to bring it back.
+- The train route no longer shows the last train's route after moving on to a row that is not a train, and is
+  cleared with the comparison.
+- The track map's Regenerate, Trim and Include all pages again run one at a time (greyed while one runs, from any
+  map); a map exported as PDF is checked before it is called saved.
+- Settings > Rules updates the Section 4 note on the Timing Tools tab; the self-test writes no settings.
+- And the fixes in Train Planning Tools 3.42.160 (Timing Tools drops, Stats Pack checks), which the preview shares.
+
 **0.12** (screen readers)
 - Every control on every tool page has a name Narrator can read: a test now builds every tool and checks each
   button, label, text box, drop-down, list, table and slider (the track map's side panel heading was the one

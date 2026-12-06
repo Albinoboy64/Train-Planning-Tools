@@ -57,7 +57,7 @@ def _small(text: str = "") -> QLabel:
 class OwnWindow(QMainWindow):
     """The Live View's results in a window of their own: closing it brings them back to the tab."""
 
-    def __init__(self, parent: QWidget, closing) -> None:
+    def __init__(self, parent: Optional[QWidget], closing) -> None:
         super().__init__(parent)
         self.closing = closing
 
@@ -317,7 +317,7 @@ class LiveTab(QWidget):
         self.window_out: Optional["OwnWindow"] = None
         for keys, fn in (("F3", lambda: self.step(1)), ("Shift+F3", lambda: self.step(-1)),
                          ("Ctrl+F", self._find_key), ("Space", lambda: self.toggle_confirmed())):
-            sc = QShortcut(QKeySequence(keys), self.listv if keys == "Space" else self)
+            sc = QShortcut(QKeySequence(keys), self.listv if keys == "Space" else self.results)   # (go out with it)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
         self.setAcceptDrops(True)
@@ -447,6 +447,8 @@ class LiveTab(QWidget):
             QMessageBox.warning(self, TITLE, placed.warning)
             return
         for k, text in placed.files.items():
+            if self.boxes[k].text() == text:
+                self._files_changed()            # the same file dropped again: as a new one
             self.boxes[k].set_text(text)
         if placed.status:
             self.status.setText(placed.status)
@@ -1003,6 +1005,8 @@ class LiveTab(QWidget):
         self._set_notes([])
         self.count_label.setText("")
         self.watch_timer.stop()
+        if hasattr(self, "route_pane"):
+            self.route_pane.show_item(None)          # (as the Tk tab: no route of a train no longer listed)
         if not self.running:
             self.status.setText(READY)
 
@@ -1151,7 +1155,7 @@ class LiveTab(QWidget):
         from PySide6.QtGui import QGuiApplication
 
         from rstools.live import routeview
-        win = OwnWindow(self.window_, self._own_window_closing)
+        win = OwnWindow(None, self._own_window_closing)   # a window of its own (not hidden with the main one)
         win.setWindowTitle(TITLE)
         win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         win.setCentralWidget(self.results)
@@ -1172,10 +1176,11 @@ class LiveTab(QWidget):
         self.full_button.setVisible(True)
         self.on_top.setVisible(True)
         self._apply_on_top()
-        sc = QShortcut(QKeySequence("F11"), win)
-        sc.activated.connect(self.toggle_full_screen)
-        esc = QShortcut(QKeySequence("Escape"), win)
-        esc.activated.connect(lambda: self.toggle_full_screen() if win.isFullScreen() else None)
+        for keys, fn in (("F11", self.toggle_full_screen), ("F5", lambda: self.run()),
+                         ("Ctrl+Return", lambda: self.run()), ("Ctrl+Shift+P", self.bring_back),
+                         ("Escape", lambda: self.toggle_full_screen() if win.isFullScreen() else self.stop_run())):
+            sc = QShortcut(QKeySequence(keys), win)        # the main window's keys, in this window too (as Tk's)
+            sc.activated.connect(fn)
         win.show()
 
     def bring_back(self) -> None:

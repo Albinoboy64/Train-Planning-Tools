@@ -385,3 +385,19 @@ def test_check_for_updates_says_the_preview_does_not_update(window, monkeypatch)
     monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
     window.do("updates")
     assert "does not update itself" in said[0]
+
+
+def test_audit_the_rules_page_tells_the_timing_tab_the_rule_set_in_use(window, qtbot, monkeypatch):
+    from rstools import rules
+    from tpt_qt.settings_window import open_settings
+    timing = window.page("timing")
+    told = []
+    monkeypatch.setattr(timing, "show_rule_set", lambda: told.append(1))
+    win = open_settings(window, "Rules")
+    qtbot.waitExposed(win)
+    page = win.pages["Rules"]
+    built = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == rules.BUILT_IN_S4)
+    page.table.selectRow(built)
+    page.use()
+    assert told
+    win.close()

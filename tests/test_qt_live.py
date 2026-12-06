@@ -207,3 +207,29 @@ def test_the_list_menu_offers_the_route_map_and_copying(tab, qtbot, tmp_path, mo
     from rstools.live import routeview
     tab._copy(routeview.differences_text(it))
     assert QApplication.clipboard().text().startswith(it.label)
+
+
+def test_audit_the_route_drops_a_lookup_for_a_train_no_longer_picked_and_the_pop_out_stands_alone(tab, qtbot,
+                                                                                                    tmp_path):
+    """Audit: moving on to a row that is not a train left the last train's lookup to land under it; the pop-out was
+    owned by the main window (hidden with it) and the list's keys stayed behind in the tab."""
+    from types import SimpleNamespace
+    import test_route
+    tab.window_.opts.live_route_xml = test_route._plan(tmp_path)
+    tab.route_tick.setChecked(True)
+    pane = tab.route_pane
+    train = SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="", group="",
+                            notes=[])
+    notes = SimpleNamespace(label="Notes", key="notes", versions=(None, None), names=(), status="", group="", notes=[])
+    pane.show_item(train)
+    pane.show_item(notes)                               # before the first lookup has even started
+    qtbot.wait(600)
+    assert pane.route is None and "is not a train" in pane.status.text()
+    tab.toggle_window()
+    win = tab.window_out
+    assert win is not None and win.parent() is None
+    from PySide6.QtGui import QShortcut
+    keys = {s.key().toString() for s in tab.results.findChildren(QShortcut)}
+    assert {"F3", "Shift+F3", "Ctrl+F"} <= keys                      # (they went out with the results)
+    tab.bring_back()
+    assert tab.window_out is None

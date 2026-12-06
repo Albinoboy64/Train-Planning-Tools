@@ -311,3 +311,18 @@ def test_files_dropped_on_the_map_and_its_boxes_reach_the_page(page, qtbot, worl
     drop.ignore()
     QApplication.sendEvent(page.xml, drop)
     assert drop.isAccepted() and len(got) == 2              # handed on to the page by Qt
+
+
+def test_audit_one_track_map_upkeep_job_at_a_time(page):
+    """Audit: Regenerate, Trim and the rest could be started while one was running, from any map."""
+    from tpt_qt.trackmap import window as W
+    started = []
+    W._UPKEEP["busy"] = True
+    try:
+        page._maps_work("regenerated", "Reading...", lambda p: started.append(1))
+        assert "still running" in page.status.text() and not started
+        page._fill_maps_menu()
+        regen = next(a for a in page.maps_menu.actions() if a.text() == "Regenerate maps...")
+        assert not regen.isEnabled()
+    finally:
+        W._UPKEEP["busy"] = False
