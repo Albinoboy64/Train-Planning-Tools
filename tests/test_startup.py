@@ -361,6 +361,7 @@ def test_a_briefly_locked_tkdnd_index_is_read_once_it_is_free(tmp_path):
     tkinterdnd2 = pytest.importorskip("tkinterdnd2")
     import os
     import shutil
+    import types
     from cwn_compare import gui_shell
     if sys.platform != "win32" or int(str(tk.Tcl().call("info", "tclversion")).split(".")[0]) < 9:
         pytest.skip("Windows with Tcl 9 only")
@@ -380,6 +381,17 @@ def test_a_briefly_locked_tkdnd_index_is_read_once_it_is_free(tmp_path):
     with pytest.raises(RuntimeError, match="Unable to load tkdnd library: couldn't read file"):
         gui_shell.read_tkdnd_index(other, str(folder), tries=3, wait_s=0.01)
     t.join()
+    class Flaky:                                   # Tcl says the index is not there although it is (under load)
+        def __init__(self):
+            self.calls = 0
+
+        def call(self, *args):
+            self.calls += 1
+            if self.calls < 3:
+                raise tk.TclError(f"couldn't read file \"{index}\": no such file or directory")
+    flaky = types.SimpleNamespace(tk=Flaky())
+    gui_shell.read_tkdnd_index(flaky, str(folder), tries=5, wait_s=0.01)
+    assert flaky.tk.calls == 3                     # tried again while the file can be seen, then read
     empty = tmp_path / "empty"                     # no index at all: said at once, not tried again for a second
     empty.mkdir()
     began = time.monotonic()

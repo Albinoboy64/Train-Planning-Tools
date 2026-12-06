@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.151** - Groundwork for the Qt 6 window
+* **No change in use**: the app looks and works as before, and every output is the same. Rules that lived inside the window's own code are now in shared code, so the Qt 6 window being built beside it makes exactly the same decisions: Stock Tools' checks before a run and their messages, which boxes each task shows, the output name hint, the days the CWNs cover, batch pairs, where dropped files go, saved settings names, recent-file suggestions, the taskbar button and the colour palettes.
+* **Builds**: each branch build now also makes a separate *Train Planning Tools Qt 6 (preview)* download for trying the new window. It is not part of this release, and the app you download is still the one you know. The build also checks that nothing from the Qt window ends up in the released app.
+* **Checked**: the full test suite passes, with new tests for each shared rule. The window's own tests are unchanged.
+
 **3.42.150** - Final checks of the folder app's changes
 * **Dragging files**: dragging files over the window now really leaves the keyboard focus where it was. The fix in 3.42.149 covered only part of the drag-and-drop code, and on Windows the focus still moved to each box or button the files passed over.
 * **Updates**: *Install* no longer reports another copy of the app while a long run's helper processes are working. If the new version is in place but cannot be started, the message now says so instead of saying the update was not installed. If an old copy left from an earlier update cannot be removed, the update script now waits for it instead of moving the app inside it.

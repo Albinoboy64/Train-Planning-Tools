@@ -6,6 +6,7 @@ put back for every new window. `tk_root` and `app` give a window that is closed 
 there is no display."""
 import gc
 import os
+import sys
 import tempfile
 import urllib.error
 import urllib.request
@@ -92,12 +93,21 @@ STUCK_AFTER = float(os.environ.get("TPT_STUCK_AFTER", "300"))
 def pytest_runtest_protocol(item, nextitem):
     """A test still running after STUCK_AFTER seconds is stuck (a window waiting on itself, say): its stack is
     printed and its process ends, so the run reports it as failed (pytest -n starts a new worker) instead of
-    waiting for ever. In 3.42.83's first draft a slow redraw held the whole run for an hour."""
+    waiting for ever. In 3.42.83's first draft a slow redraw held the whole run for an hour. Just before, the
+    native stack and the windows not responding are printed too (stuck_report): a test stuck inside Tk's update()
+    shows nothing above it in Python's stack."""
     import faulthandler
+    import stuck_report
     faulthandler.dump_traceback_later(STUCK_AFTER, exit=True)
+    try:
+        fd = sys.stderr.fileno()                 # where faulthandler writes (it takes sys.stderr the same way)
+    except (AttributeError, ValueError, OSError):
+        fd = 2
+    cancel = stuck_report.start(STUCK_AFTER, lambda text: os.write(fd, text.encode("utf-8", "replace")))
     try:
         yield
     finally:
+        cancel()
         faulthandler.cancel_dump_traceback_later()
 
 
@@ -150,6 +160,8 @@ def _private_folders(tmp_path_factory, monkeypatch):
         monkeypatch.setattr(notify, "BOX_ONLY_IN_BACKGROUND", False)
     except ImportError:
         pass
+    clipboard = pytest.MonkeyPatch()        # its own: a test's monkeypatch.undo() must not give it the real one
+    _private_clipboard(clipboard)
     _reset_caches()
     if _COLLECT_NEXT:                       # what the last window test let go of after its own collection (below)
         _COLLECT_NEXT.clear()
@@ -157,6 +169,7 @@ def _private_folders(tmp_path_factory, monkeypatch):
     try:
         yield folder
     finally:
+        clipboard.undo()
         _reset_caches()
         # a window a test made and closed is freed here, on the main thread: freed later by the garbage collector
         # on a helper thread (a track map read, or the compare engine's process pool), Tcl stops the whole process
@@ -166,6 +179,58 @@ def _private_folders(tmp_path_factory, monkeypatch):
             _MADE_TK.clear()
             gc.collect()
             _COLLECT_NEXT.append(1)
+
+
+class _Clipboard:
+    """A test's own clipboard. Windows has one clipboard for the whole session, the private test desktop included,
+    so a test copying to the real one replaced what the owner had copied, and a test reading it failed when another
+    process held it open just then ("clipboard cannot be opened, another application grabbed it")."""
+
+    def __init__(self):
+        self.text = ""
+
+    def clear(self, *_a, **_k):
+        self.text = ""
+
+    def append(self, string, *_a, **_k):
+        self.text += str(string)
+
+    def get(self, *_a, **_k):
+        if not self.text:
+            import tkinter as tk
+            raise tk.TclError("CLIPBOARD selection doesn't exist or form \"STRING\" not defined")
+        return self.text
+
+
+class _QtClipboard:
+    def __init__(self, board: _Clipboard):
+        self.board = board
+
+    def setText(self, text, *_a):
+        self.board.text = str(text)
+
+    def text(self, *_a):
+        return self.board.text
+
+    def clear(self, *_a):
+        self.board.text = ""
+
+
+def _private_clipboard(monkeypatch):
+    """Tk's and Qt's copy and read in a test go to the test's own clipboard (_Clipboard)."""
+    board = _Clipboard()
+    if "tkinter" in sys.modules:
+        import tkinter as tk
+        monkeypatch.setattr(tk.Misc, "clipboard_clear", lambda self, **kw: board.clear())
+        monkeypatch.setattr(tk.Misc, "clipboard_append", lambda self, string, **kw: board.append(string))
+        monkeypatch.setattr(tk.Misc, "clipboard_get", lambda self, **kw: board.get())
+    if "PySide6.QtGui" in sys.modules:
+        from PySide6.QtGui import QGuiApplication
+        fake = _QtClipboard(board)
+        monkeypatch.setattr(QGuiApplication, "clipboard", staticmethod(lambda: fake))
+        if "PySide6.QtWidgets" in sys.modules:
+            from PySide6.QtWidgets import QApplication
+            monkeypatch.setattr(QApplication, "clipboard", staticmethod(lambda: fake))
 
 
 def pytest_collection_modifyitems(config, items):

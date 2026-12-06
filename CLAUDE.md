@@ -27,7 +27,14 @@
     fault to find, not one to rerun.
   - Tests marked `focus` (key presses) or `alone` (they time the window) run one at a time after the parallel ones.
     A test still running after 5 minutes is stuck: `tests/conftest.py` prints its stack and ends its worker, so it
-    fails instead of holding the run (`TPT_STUCK_AFTER` sets the limit, for checking that).
+    fails instead of holding the run (`TPT_STUCK_AFTER` sets the limit, for checking that). Five seconds before,
+    `tests/stuck_report.py` prints the main thread's native stack, the windows Windows marks as not responding and
+    the clipboard's owner: a test stuck inside Tk's `update()` shows nothing above it in Python's stack (CI,
+    2026-12-06: `test_route.py`'s follow test, cause not yet known). Don't lower `TPT_STUCK_AFTER` while other
+    window work runs: the shared screen queue makes a window test several times slower (a resize loop took 1.3 s
+    alone, 22 s beside a full run), so it looks stuck when it isn't. Tests copy to a clipboard of their own
+    (`conftest._private_clipboard`): Windows has one clipboard per session, the private desktop included. Tk 9.0.4
+    crashes the process on `clipboard_clear` before a window's first `update`.
   - Start-up builds only the tab shown when the window's place is saved (`gui.App._make_tab`; `stats_tab`,
     `tt_tab`, `live_tab` and `live_window` are properties that build their tab). Code that only needs the tabs
     built so far uses `built_tabs()`. A tab built late must come out as at start-up (`tests/test_startup.py`).

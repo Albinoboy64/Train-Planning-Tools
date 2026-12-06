@@ -814,7 +814,9 @@ def read_tkdnd_index(root, folder: str, tries: int = 10, wait_s: float = 0.05):
     reading it at that moment, antivirus say) is skipped without a word (package.tcl: 'trap {POSIX EACCES} ...
     silently ignore'), and 'package require' then says it cannot find tkdnd: drag and drop went missing now and then
     on a busy PC. Here such a refusal is tried again a few times, and anything else is an error that says what went
-    wrong."""
+    wrong. Under load Tcl has also said the file was not there while it was (2026-12-06, a parallel test run; the
+    same kind of fault as TEST-49): that is tried again too, but only while Python can see the file, so an index
+    that is really missing is said at once."""
     import time
     lambda_ = ("dir", "source -encoding utf-8 [file join $dir pkgIndex.tcl]")    # $dir is what the index expects
     for attempt in range(tries):
@@ -822,7 +824,10 @@ def read_tkdnd_index(root, folder: str, tries: int = 10, wait_s: float = 0.05):
             root.tk.call("apply", lambda_, folder)
             return
         except tk.TclError as exc:
-            if attempt == tries - 1 or "permission denied" not in str(exc).lower():   # (only a refusal passes)
+            said = str(exc).lower()
+            passing = "permission denied" in said or (
+                "no such file" in said and os.path.isfile(os.path.join(folder, "pkgIndex.tcl")))
+            if attempt == tries - 1 or not passing:
                 raise RuntimeError(f"Unable to load tkdnd library: {exc}")
             time.sleep(wait_s)
 

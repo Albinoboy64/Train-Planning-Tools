@@ -115,3 +115,54 @@ def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
     assert rt.pytest_commands(["-m", "slow"]) == [py + ["-m", "slow"]]
     assert rt.combined([0, 0]) == 0 and rt.combined([0, 5]) == 0 and rt.combined([5, 0]) == 0
     assert rt.combined([5, 5]) == 5 and rt.combined([1]) == 1 and rt.combined([0, 2]) == 2
+
+
+def test_tests_copy_to_their_own_clipboard_not_the_real_one():
+    """Windows has one clipboard for the whole session (the private test desktop too): a test's copy must not
+    replace what the owner copied, and a read must not fail because another process holds the clipboard."""
+    tk = pytest.importorskip("tkinter")
+    tk.Misc.clipboard_clear(None)
+    with pytest.raises(tk.TclError):
+        tk.Misc.clipboard_get(None)
+    tk.Misc.clipboard_append(None, "=cmd|x")
+    assert tk.Misc.clipboard_get(None) == "=cmd|x"
+    assert "conftest" in tk.Misc.clipboard_append.__code__.co_filename
+
+
+def test_a_stuck_test_reports_the_native_stack_and_the_windows_not_responding():
+    """A test stuck inside Tk's update() shows nothing above it in Python's stack, so the stuck-test guard also
+    prints the main thread's native stack, the windows Windows marks as not responding and the clipboard's owner."""
+    import sys
+    import threading
+    import time
+    import stuck_report
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    ready, stop = threading.Event(), threading.Event()
+
+    def sleeper():
+        ready.set()
+        stop.wait(10)                          # blocked in a Windows wait, as a stuck window call would be
+    t = threading.Thread(target=sleeper)
+    t.start()
+    try:
+        ready.wait(5)
+        time.sleep(0.1)
+        lines = stuck_report.native_stack(t.native_id)
+    finally:
+        stop.set()
+        t.join()
+    assert lines[0].startswith("  Native stack") and len(lines) > 3, lines
+    assert sum("!" in line for line in lines[1:]) >= 3, lines      # frames named module!function+offset
+    assert stuck_report.hung_windows()[0] == "  Windows not responding:"
+    assert stuck_report.clipboard_owner()[0].startswith("  Clipboard owner:")
+    written: list = []
+    done = threading.Event()
+    cancel = stuck_report.start(stuck_report.LEAD + 0.2, lambda text: written.append(text) or done.set())
+    assert done.wait(60)                       # reports after 0.2 s (reading the modules' exports takes a while)
+    cancel()
+    assert "what the main thread is waiting on" in written[0]
+    cancel = stuck_report.start(stuck_report.LEAD + 0.2, written.append)
+    cancel()                                   # a test that ends in time: nothing more is written
+    time.sleep(0.5)
+    assert len(written) == 1
