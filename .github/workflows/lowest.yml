@@ -1,0 +1,47 @@
+name: Tests with the oldest allowed versions
+
+# A run from source with the oldest versions requirements.txt allows passes the tests too, so its minimums are true
+# (the test tools are the pinned ones; the packages those versions need are whatever pip picks for them). The build
+# runs this when requirements.txt or pyproject.toml changed (packaging/ci_scope.py) and on any run that is not a
+# plain push; it also runs every Monday on main, so a change that only fails with an older package is found within a
+# week.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The commit to test (blank: the one that started the run)."
+        required: false
+        type: string
+        default: ""
+  schedule:
+    - cron: "17 5 * * 1"     # Mondays, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lowest:
+    timeout-minutes: 40
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - name: Install the oldest versions requirements.txt allows, and the pinned test tools
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install pip==26.3
+          (Get-Content requirements.txt) -replace '>=', '==' | Set-Content "$env:RUNNER_TEMP\lowest.txt"
+          Get-Content "$env:RUNNER_TEMP\lowest.txt"
+          pip install -r "$env:RUNNER_TEMP\lowest.txt"     # lowest: the minimums themselves, not hash-pinned
+          python packaging/pins.py select --only pytest,pytest-xdist,execnet,pytest-randomly,iniconfig,pluggy,pygments,packaging,colorama `
+            > "$env:RUNNER_TEMP\tools.txt"
+          pip install --require-hashes --no-deps -r "$env:RUNNER_TEMP\tools.txt"
+          pip check
+      - name: Run the tests with the oldest versions
+        run: python packaging/run_tests.py --visible -q tests

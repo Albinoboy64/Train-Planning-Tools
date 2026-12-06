@@ -31,6 +31,8 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.find.outputs.run }}
+      prose: ${{ steps.scope.outputs.prose }}         # 'true': only prose changed (packaging/ci_scope.py)
+      lowest: ${{ steps.scope.outputs.lowest }}       # 'true': the oldest-versions tests run
     steps:
       - name: Find a green branch build of this exact commit (pushes to main only)
         id: find
@@ -69,9 +71,24 @@ jobs:
           done
           echo "No green branch build of $GITHUB_SHA: the checks and the build run in full."
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: steps.find.outputs.run == ''
+        with:
+          ref: ${{ inputs.sha || '' }}
+          fetch-depth: 0             # the base the push is compared with
+          persist-credentials: false
+
+      - name: Decide what this push needs (prose only, the oldest-versions tests)
+        id: scope
+        if: steps.find.outputs.run == ''
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA_INPUT: ${{ inputs.sha }}
+        run: python3 packaging/ci_scope.py
+
   # Checks first, as separate jobs (each shows on its own): lint, type-check, tests with coverage, the dependency
-  # audit and the tests with the oldest versions requirements.txt allows. The exe is built, smoke-tested and released
-  # only when all five pass.
+  # audit and the tests with the oldest versions requirements.txt allows (when they apply: lowest). The exe is built,
+  # smoke-tested and released only when all of them pass. A push that changes only prose runs lint and 'prose'.
   lint:
     needs: reuse
     if: needs.reuse.outputs.run == ''
@@ -93,7 +110,7 @@ jobs:
 
   typecheck:
     needs: reuse
-    if: needs.reuse.outputs.run == ''
+    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
@@ -119,7 +136,7 @@ jobs:
 
   test:
     needs: reuse
-    if: needs.reuse.outputs.run == ''
+    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'
     timeout-minutes: 40
     runs-on: windows-latest
     steps:
@@ -155,7 +172,7 @@ jobs:
 
   audit:
     needs: reuse
-    if: needs.reuse.outputs.run == ''
+    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -171,11 +188,22 @@ jobs:
         run: pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt -r packaging/qt-requirements.txt
 
   lowest:
-    # A run from source with the oldest versions requirements.txt allows passes the tests too, so its minimums are
-    # true (the test tools are the pinned ones; the packages those versions need are whatever pip picks for them).
+    # The tests with the oldest versions requirements.txt allows (.github/workflows/lowest.yml, which also runs them
+    # every Monday on main): here only when requirements.txt or pyproject.toml changed (packaging/ci_scope.py), or on
+    # any run that is not a plain push (a tag, a run by hand, a merge commit promote made).
     needs: reuse
-    if: needs.reuse.outputs.run == ''
-    timeout-minutes: 40
+    if: >-
+      needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true' && needs.reuse.outputs.lowest != 'false'
+    uses: ./.github/workflows/lowest.yml
+    with:
+      ref: ${{ inputs.sha || '' }}
+
+  prose:
+    # A push that changes only prose (packaging/ci_scope.py): the release and audit tests check the README's version
+    # history and the tracked files; nothing is built, so nothing is released.
+    needs: reuse
+    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose == 'true'
+    timeout-minutes: 15
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -184,25 +212,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.10"
-      - name: Install the oldest versions requirements.txt allows, and the pinned test tools
+          cache: pip
+          cache-dependency-path: packaging/build-requirements.txt
+      - name: Install the pinned packages (hash-checked)
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install pip==26.3
-          (Get-Content requirements.txt) -replace '>=', '==' | Set-Content "$env:RUNNER_TEMP\lowest.txt"
-          Get-Content "$env:RUNNER_TEMP\lowest.txt"
-          pip install -r "$env:RUNNER_TEMP\lowest.txt"     # lowest: the minimums themselves, not hash-pinned
-          python packaging/pins.py select --only pytest,pytest-xdist,execnet,pytest-randomly,iniconfig,pluggy,pygments,packaging,colorama `
-            > "$env:RUNNER_TEMP\tools.txt"
-          pip install --require-hashes --no-deps -r "$env:RUNNER_TEMP\tools.txt"
-          pip check
-      - name: Run the tests with the oldest versions
-        run: python packaging/run_tests.py --visible -q tests
+          pip install --require-hashes --no-deps -r packaging/build-requirements.txt
+      - name: The release and audit tests
+        run: python -m pytest -q -p no:randomly tests/test_release.py tests/test_audit.py
 
   build:
     # Built and smoke-tested while the checks and tests run (it waits for none of them): nothing it makes is released
     # or merged until all of them pass ('release' and 'promote' need every one).
     needs: reuse
-    if: needs.reuse.outputs.run == ''
+    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'
     timeout-minutes: 90
     runs-on: windows-latest
     permissions:
@@ -477,8 +501,8 @@ jobs:
   preview:
     needs: reuse
     if: >-
-      needs.reuse.outputs.run == '' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
-      && github.ref != 'refs/heads/main'
+      needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true' && github.event_name == 'push'
+      && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
     timeout-minutes: 60
     runs-on: windows-latest
     steps:
@@ -547,9 +571,14 @@ jobs:
   # the newest), and its own release can be made by starting this workflow on main with its tag and commit
   # (release_tag and sha).
   release:
-    needs: [build, lint, typecheck, test, audit, lowest]
+    # Only after the build and every check that applies have passed; never for a prose-only push (nothing is built).
+    needs: [reuse, build, lint, typecheck, test, audit, lowest]
     if: >-
-      github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
+      !cancelled()
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '')
+      && needs.lint.result == 'success' && needs.build.result == 'success' && needs.typecheck.result == 'success'
+      && needs.test.result == 'success' && needs.audit.result == 'success'
+      && (needs.lowest.result == 'success' || (needs.lowest.result == 'skipped' && needs.reuse.outputs.lowest == 'false'))
     timeout-minutes: 15
     runs-on: ubuntu-latest
     concurrency:
@@ -710,10 +739,17 @@ jobs:
   #     release by itself.
   # The release is made once per version: bump cwn_compare/__init__.py __version__ for a new release.
   promote:
-    needs: [build, lint, typecheck, test, audit, lowest]
+    # After every check that applies has passed: the build and all the checks, or for a prose-only push lint and the
+    # prose tests. A skipped job never counts as passed (the oldest-versions tests only when ci_scope left them out).
+    needs: [reuse, build, lint, typecheck, test, audit, lowest, prose]
     if: >-
-      github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
+      !cancelled()
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
       && github.actor != 'dependabot[bot]' && !startsWith(github.ref, 'refs/heads/dependabot/')
+      && ((needs.reuse.outputs.prose == 'true' && needs.lint.result == 'success' && needs.prose.result == 'success')
+          || (needs.reuse.outputs.prose != 'true' && needs.lint.result == 'success' && needs.build.result == 'success' && needs.typecheck.result == 'success'
+          && needs.test.result == 'success' && needs.audit.result == 'success'
+          && (needs.lowest.result == 'success' || (needs.lowest.result == 'skipped' && needs.reuse.outputs.lowest == 'false'))))
     timeout-minutes: 60
     runs-on: windows-latest        # the same system as the tests, so the merge result is checked like the branch
     permissions:

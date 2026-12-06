@@ -18,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "packaging"))
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "build-windows.yml")
 CODEQL = os.path.join(ROOT, ".github", "workflows", "codeql.yml")
+LOWEST = os.path.join(ROOT, ".github", "workflows", "lowest.yml")
 
 
 def _read(*parts):
@@ -56,11 +57,13 @@ def _step(job, name_start):
 # --------------------------------------------------------------------------- the workflow text
 def test_every_action_is_pinned_to_a_commit():
     """MED-24: every `uses:` names a full commit SHA, with the version it is in a comment (Dependabot keeps both)."""
-    for path in (WORKFLOW, CODEQL):
+    for path in (WORKFLOW, CODEQL, LOWEST):
         with open(path, encoding="utf-8") as fh:
             uses = re.findall(r"uses:\s*(\S+)(.*)$", fh.read(), re.M)
         assert uses, path
         for ref, rest in uses:
+            if ref == "./.github/workflows/lowest.yml":             # this repository's own workflow, not an action
+                continue
             assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref), (path, ref)
             assert re.fullmatch(r"\s+# v\d+(\.\d+)*", rest), (path, ref, rest)
 
@@ -69,7 +72,9 @@ def test_windows_steps_stop_at_a_failing_command():
     """MED-23: every PowerShell step that runs python or pyinstaller more than once stops at the first one that
     fails, so an exe can never be built or shipped after a failed step (such as the version file)."""
     checked = 0
-    for name, job in _jobs(_read(".github", "workflows", "build-windows.yml")).items():
+    jobs = dict(_jobs(_read(".github", "workflows", "build-windows.yml")))
+    jobs.update({"lowest.yml " + k: v for k, v in _jobs(_read(".github", "workflows", "lowest.yml")).items()})
+    for name, job in jobs.items():
         if "runs-on: windows" not in job or re.search(r"defaults:\s*\n\s*run:\s*\n\s*shell: bash", job):
             continue
         for step in _steps(job):
@@ -103,11 +108,18 @@ def test_the_signing_certificate_never_stays_on_the_runner():
 
 def test_the_oldest_allowed_versions_are_tested():
     """IMP-26: a job installs requirements.txt's minimums exactly (>= read as ==) and runs the tests, and the exe is
-    released or merged only when it passes."""
+    released or merged only when it passes. Since 3.42.155 it is a workflow of its own (lowest.yml), run by the build
+    when requirements.txt or pyproject.toml changed (packaging/ci_scope.py) and every Monday on main."""
     jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
-    script = _run_block(_step("lowest", "Install the oldest versions"))
+    lowest = _read(".github", "workflows", "lowest.yml")
+    job = _jobs(lowest)["lowest"]
+    script = _run_block(next(s for s in _steps(job) if s.startswith("      - name: Install the oldest versions")))
     assert "-replace '>=', '=='" in script and "requirements.txt" in script
-    assert "python packaging/run_tests.py --visible -q tests" in jobs["lowest"]
+    assert "python packaging/run_tests.py --visible -q tests" in job
+    assert "workflow_call:" in lowest and re.search(r'schedule:\s*\n\s*- cron: "[\d* ]+ 1"', lowest)
+    assert "ref: ${{ inputs.ref || '' }}" in job
+    assert "uses: ./.github/workflows/lowest.yml" in jobs["lowest"]
+    assert "needs.reuse.outputs.lowest != 'false'" in jobs["lowest"]           # left out only when told to
     assert re.search(r"needs: \[[^\]]*\blowest\b", jobs["release"])
     assert re.search(r"needs: \[[^\]]*\blowest\b", jobs["promote"])
     for line in _read("requirements.txt").splitlines():
@@ -118,11 +130,12 @@ def test_the_exe_is_built_alongside_the_checks_and_released_only_after_all_of_th
     """The build waits for no check (the slowest path is the tests, not tests then build); what it makes is released
     (release) or merged into main (promote) only when the build and every check and test have passed."""
     jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
-    assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in jobs["build"]
-    every = {"build", "lint", "typecheck", "test", "audit", "lowest"}
-    for name in ("release", "promote"):
+    assert ("    needs: reuse\n    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'\n"
+            in jobs["build"])
+    every = {"reuse", "build", "lint", "typecheck", "test", "audit", "lowest"}
+    for name, also in (("release", set()), ("promote", {"prose"})):
         got = re.search(r"    needs: \[([^\]]*)\]", jobs[name])
-        assert got and {n.strip() for n in got.group(1).split(",")} == every, name
+        assert got and {n.strip() for n in got.group(1).split(",")} == every | also, name
     assert "softprops/action-gh-release" not in jobs["build"] and "contents: write" not in jobs["build"]
     assert "group: ${{ github.ref == 'refs/heads/main' && 'release-main'" in jobs["release"]
 
@@ -368,10 +381,85 @@ def test_main_reuses_only_a_green_branch_build_of_the_same_commit(tmp_path):
     assert reuse(BUILT="0") == ""                                # its build failed or was cancelled
     assert reuse(FILES="0") == ""                                # its files have expired
     job = _jobs(_read(".github", "workflows", "build-windows.yml"))
-    for name in ("lint", "typecheck", "test", "audit", "lowest"):
-        assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in job[name]
+    assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in job["lint"]
+    for name in ("typecheck", "test", "audit"):
+        assert ("    needs: reuse\n    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'\n"
+                in job[name]), name
+    assert "needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'" in job["lowest"]
     assert "if: needs.reuse.outputs.run != ''" in job["release-reused"]
     assert "sha256sum --strict -c" in job["release-reused"]      # the files are the ones that build listed
+
+
+def test_release_and_promote_never_count_a_skipped_check_as_passed():
+    """3.42.155: some checks are left out of some runs (prose only; the oldest-versions tests), so release and promote
+    run with !cancelled() and name each result they need: success, or for lowest 'skipped' only when ci_scope said it
+    was not needed. A prose-only push is merged after lint and the prose tests, and never released."""
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    for name in ("release", "promote"):
+        cond = jobs[name][jobs[name].index("if: >-"):jobs[name].index("runs-on:")]
+        assert "!cancelled()" in cond and "always()" not in cond
+        for check in ("lint", "build", "typecheck", "test", "audit"):
+            assert f"needs.{check}.result == 'success'" in cond, (name, check)
+        assert ("needs.lowest.result == 'success' || (needs.lowest.result == 'skipped' && needs.reuse.outputs.lowest "
+                "== 'false')") in cond
+        assert "failure" not in cond                            # named successes, not 'no failure'
+    release = jobs["release"][:jobs["release"].index("runs-on:")]
+    assert "prose" not in release.split("if: >-")[1]           # nothing built: never released
+    promote = jobs["promote"][:jobs["promote"].index("runs-on:")]
+    assert "needs.reuse.outputs.prose == 'true' && needs.lint.result == 'success' && needs.prose.result == 'success'" \
+        in promote and "needs.reuse.outputs.prose != 'true' && needs.lint.result" in promote
+    prose = jobs["prose"]
+    assert "if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose == 'true'" in prose
+    assert "tests/test_release.py tests/test_audit.py" in prose
+    reuse = jobs["reuse"]
+    assert "run: python3 packaging/ci_scope.py" in reuse and "fetch-depth: 0" in reuse
+    assert "prose: ${{ steps.scope.outputs.prose }}" in reuse and "lowest: ${{ steps.scope.outputs.lowest }}" in reuse
+
+
+def test_ci_scope_decides_prose_only_and_the_oldest_versions_run():
+    import ci_scope
+    assert ci_scope.decide(None) == (False, True)               # not known: everything
+    assert ci_scope.decide([]) == (False, True)
+    assert ci_scope.decide(["CLAUDE.md"]) == (True, False)
+    assert ci_scope.decide(["README.md", "CHANGELOG.md", "packaging/qt-preview-notes.md"]) == (True, False)
+    assert ci_scope.decide(["README.md", "cwn_compare/__init__.py"]) == (False, False)
+    assert ci_scope.decide(["docs/notes.md"]) == (False, False)          # only the files named are prose
+    assert ci_scope.decide(["requirements.txt"]) == (False, True)
+    assert ci_scope.decide(["pyproject.toml", "rstools/x.py"]) == (False, True)
+    assert ci_scope.changed("workflow_dispatch", "refs/heads/main", "abc", "") is None
+    assert ci_scope.changed("push", "refs/tags/v1", "abc", "") is None
+    assert ci_scope.changed("push", "refs/heads/main", "0" * 40, "") is None
+    assert ci_scope.changed("push", "refs/heads/x", "abc", "deadbeef") is None   # promote's run of a merge commit
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_ci_scope_compares_a_branch_with_main_and_main_with_its_last_commit(tmp_path):
+    import ci_scope
+
+    def git(*args, cwd=tmp_path / "work"):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    git("clone", "-q", str(origin), str(tmp_path / "work"), cwd=tmp_path)
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    (tmp_path / "work" / "app.py").write_text("x = 1\n")
+    git("add", ".")
+    git("commit", "-qm", "one")
+    git("push", "-q", "origin", "HEAD:main")
+    first = git("rev-parse", "HEAD")
+    git("checkout", "-qb", "claude/x")
+    (tmp_path / "work" / "README.md").write_text("notes\n")
+    git("add", ".")
+    git("commit", "-qm", "notes")
+    work = str(tmp_path / "work")
+    assert ci_scope.changed("push", "refs/heads/claude/x", "", "", cwd=work) == ["README.md"]
+    (tmp_path / "work" / "app.py").write_text("x = 2\n")
+    git("commit", "-qam", "code")
+    assert sorted(ci_scope.changed("push", "refs/heads/claude/x", "", "", cwd=work)) == ["README.md", "app.py"]
+    assert sorted(ci_scope.changed("push", "refs/heads/main", first, "", cwd=work) or []) == ["README.md", "app.py"]
+    assert ci_scope.changed("push", "refs/heads/main", "1" * 40, "", cwd=work) is None   # a base not there
 
 
 def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():
@@ -398,7 +486,8 @@ def test_every_pin_is_hash_checked():
         assert pin.hashes, pin.name
     names = {pins.norm(p.name) for p in audit}
     assert {"pip-audit", "pip-api", "cyclonedx-python-lib", "requests", "packaging", "pip"} <= names
-    wf = _read(".github", "workflows", "build-windows.yml") + _read("build_windows.bat")
+    wf = (_read(".github", "workflows", "build-windows.yml") + _read(".github", "workflows", "lowest.yml")
+          + _read("build_windows.bat"))
     installs = re.findall(r"pip install[^\n]*", wf)
     assert installs and all("--require-hashes" in i or "pip==" in i or "lowest.txt" in i for i in installs), installs
     assert sum("lowest.txt" in i for i in installs) == 1          # the one install of the oldest allowed versions
