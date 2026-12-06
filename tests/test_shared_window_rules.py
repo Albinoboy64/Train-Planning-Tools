@@ -282,3 +282,37 @@ def test_the_map_session_names_and_sizes():
     assert session.short_book("Kent Track Diagrams November 2024 VIC4 Update") == "Kent"
     assert window._short_book is session.short_book and window.fit_size is session.fit_size
     assert session.fit_size((800, 500), (0, 0, 1920, 1040)).startswith("800x500+")
+
+
+# ---------------------------------------------------------------------------------------- Settings pages (3.42.154)
+def test_the_berthing_pages_words_come_from_the_backend():
+    from rstools.berthing import notes, sets
+    from rstools.berthing.notes_dialog import SEP
+    assert SEP == notes.SEP
+    assert sets.describe("SNGX").startswith("The app's built-in SNGX locations: ")
+    assert sets.describe("tlgn").startswith("TLGN has no location set yet")
+    assert sets.reset_question("TLGN").endswith("take their locations from each XML again.")
+    assert sets.made_text(1, "plan.xml").startswith("1 location found in plan.xml.")
+    found, problem = notes.choices("SNGX")
+    assert found and not problem and all(SEP in name for name in found)
+    assert notes.choices("TLGN") == ({}, "")
+    tt = notes.upcoming_timetables()[0]
+    label = notes.timetable_label(tt)
+    assert notes.state_text(None, 0, tt) == ("The built-in layout's notes (not changed for this timetable). "
+                                             f"0 locations changed for {label}.")
+    assert notes.state_text({"removed": True}, 1, tt) == f"Notes removed for {label}. 1 location changed for {label}."
+    assert notes.none_text("TLGN", False).startswith("TLGN has no location set yet")
+
+
+def test_the_rules_pages_words_come_from_the_backend():
+    from datetime import date
+
+    from rstools import rules
+    lines = rules.built_in_lines(date(2026, 12, 6))
+    assert len(lines) >= len(rules.BUILT_IN) and not any("Out of date" in line for line in lines[:1])
+    assert any("Out of date" in line for line in rules.built_in_lines(date(2099, 1, 1)))
+    built = next(s for s in rules.list_sets() if s.get("built_in"))
+    row = rules.set_row(built)
+    assert len(row) == len(rules.SET_COLUMNS) and row[1] == rules.BUILT_IN_S4 and row[5] == "Built in"
+    assert rules.show_date("") == "-"
+    assert rules.added_text({"name": "EAS", "possessions": 3, "sections": 2}).startswith("Added 'EAS': 3 possession")

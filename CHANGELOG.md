@@ -2,6 +2,9 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.144** - Drag and drop always loads
+* **Drag and drop**: now and then (seen on busy test PCs) drag and drop did not load when the app opened. To load it, Tcl reads a small index file, and if Windows would not open that file at that moment (another program reading it just then, such as antivirus), Tcl skipped it without saying why and reported drag and drop as not found. The app now reads that file itself and tries again for up to half a second. If it still cannot, the error log says why. The test that failed now and then for this reason holds the file locked to show both the old fault and the fix.
+
 **3.42.143** - The app is now a folder: it opens and runs about twice as fast
 * **A folder, not one exe**: the app is now the *Train Planning Tools* folder: `TrainPlanningTools.exe` with its *TrainPlanningTools-app* folder beside it, next to the *TrainPlanningTools-data* folder it already kept there. The window shows in about 1.2 seconds, where the single exe took about 2 (and up to 4 when antivirus checked it again). A single exe had to unpack itself into a temporary folder at every start, and antivirus checked those files each time. Commands from the command line take about half as long (a blank berthing chart 1.0 s, not 1.9 s), and so do the jobs the app shares out over the PC's cores (four station books at once 0.7 s, not 1.6 s). The app now also runs on PCs where IT does not allow programs to start from the temporary folder, and leaves nothing behind there. The download is a little smaller (23 MB).
 * **Updates**: *Help > Check for updates* downloads the zip, checks it against GitHub's checksum and unpacks it beside the app. Once the window has closed it puts the new version in place in a moment, by renaming. If any step fails, the version you had is put back as it was. The settings folder is never touched.

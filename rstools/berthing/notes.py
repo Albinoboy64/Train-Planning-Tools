@@ -135,6 +135,42 @@ def berths(layout: Layout, operator: str = "SNGX") -> List[Tuple[str, GridSheet,
             for b in sh.blocks]
 
 
+SEP = "  \u2013  "                  # 'Brighton  -  Sdg 3' in Settings > Berthing notes' location list
+
+
+def choices(operator: str) -> Tuple[Dict[str, Tuple[str, Block]], str]:
+    """Settings > Berthing notes' locations for a chart type: ({'sheet - berth': (key, block)}, a problem to show)."""
+    from . import sets
+    op = operator.upper()
+    try:
+        layout = sets.base_layout(op)
+    except Exception as exc:                        # noqa: BLE001 - the built-in layout missing (BerthingError)
+        return {}, str(exc)
+    if op != "SNGX" and not sets.has_set(op):
+        return {}, ""
+    return {f"{sh.name}{SEP}{b.label}": (k, b) for k, sh, b in berths(layout, op)}, ""
+
+
+def none_text(operator: str, any_listed: bool) -> str:
+    return ("Choose a location from the list." if any_listed else
+            f"{operator.upper()} has no location set yet: make it in Berthing locations (Make from XML...), then its "
+            "locations are listed here.")
+
+
+def state_text(e: Optional[dict], changed: int, timetable: str) -> str:
+    """The line under the notes: whether the location's notes are the layout's, changed or removed for the
+    timetable, and how many locations are changed for it."""
+    from rstools.naming import plural
+    label = timetable_label(timetable)
+    if e is None:
+        state = "The built-in layout's notes (not changed for this timetable)."
+    elif e.get("removed"):
+        state = f"Notes removed for {label}."
+    else:
+        state = "Changed."
+    return f"{state} {plural(changed, 'location')} changed for {label}."
+
+
 def _set(blk: Block, e: dict):
     """Replace a berth's notes with an entry's (its units are left alone)."""
     blk.notes = {}

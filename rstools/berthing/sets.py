@@ -101,6 +101,49 @@ def reset(operator: str) -> None:
         pass
 
 
+# ------------------------------------------------------------------ the Settings page's words (both windows)
+RESET_TIP = ("Forget your saved locations: SNGX goes back to the app's built-in list, TLGN to taking its locations "
+             "from each XML.")
+
+
+def describe(operator: str) -> str:
+    """The line above the table: whose locations are shown and how many."""
+    from rstools.naming import plain_file_name, plural
+    op = operator.upper()
+    i = info(op)
+    counts = f"{plural(i['sheets'], 'sheet')}, {plural(i['berths'], 'berth')}"
+    if i["saved"]:
+        return (f"Your {op} locations: {counts}, from {plain_file_name(i['source'])} ({i['made']}). Every {op} "
+                "chart starts from these; 'Locations on this chart...' leaves some out or adds others.")
+    if op == "SNGX":
+        return f"The app's built-in SNGX locations: {counts}. Change them here and Save to keep your own."
+    return ("TLGN has no location set yet, so each TLGN chart takes its locations from its XML. Press "
+            "'Make from XML...' to make the set from a TLGN XML, check it, then Save.")
+
+
+def reset_question(operator: str) -> str:
+    op = operator.upper()
+    return f"Forget your {op} locations? " + ("SNGX charts go back to the app's built-in locations." if op == "SNGX"
+                                             else "TLGN charts take their locations from each XML again.")
+
+
+def rows_from_sheets(sheets: list) -> List[Dict[str, str]]:
+    """The table's rows for the location sheets made from an XML (engine.make_location_set)."""
+    out: List[Dict[str, str]] = []
+    for sh in sheets:
+        for b in sh.blocks:
+            where = sh.sections[b.section] if len(sh.sections) > 1 and 0 <= b.section < len(sh.sections) else ""
+            out.append({"Sheet": sh.name, "Location": where, "Berth": b.label, "Capacity": b.capacity,
+                        "TIPLOC": auto.berth_tiploc(sh, b), "Codes": b.codes})
+    return out
+
+
+def made_text(found: int, source: str) -> str:
+    from rstools.naming import plural
+    return (f"{plural(found, 'location')} found in {source}. Add capacities, rename or remove rows as needed, then "
+            "press Save.")
+
+
 # ------------------------------------------------------------------ editing as rows
 def rows(operator: str, builtin: bool = False) -> List[Dict[str, str]]:
     """The set as rows of Sheet / Berth / Capacity / TIPLOC / Codes: the saved set (unless `builtin`), else for

@@ -9,13 +9,12 @@ from typing import Dict, List, Optional
 
 from rstools import theme
 from rstools.branding import APP_NAME
-from rstools.naming import plural
 from rstools.theme import px
 
 from . import notes
 
 TITLE = f"{APP_NAME} - Berthing notes"
-SEP = "  \u2013  "                  # 'Brighton  -  Sdg 3' in the location list
+SEP = notes.SEP
 
 
 class NotesPanel(ttk.Frame):
@@ -82,17 +81,9 @@ class NotesPanel(ttk.Frame):
 
     def _operator(self):
         """The locations of the chosen operator's chart (TLGN: its saved location set)."""
-        from . import sets
-        op = self.op_var.get()
-        try:
-            layout = sets.base_layout(op)
-        except Exception as exc:                        # the built-in layout missing (BerthingError)
-            layout = None
-            self.state_lbl.configure(text=str(exc))
-        if layout is None or (op != "SNGX" and not sets.has_set(op)):
-            self.berths = {}
-        else:
-            self.berths = {f"{sh.name}{SEP}{b.label}": (k, b) for k, sh, b in notes.berths(layout, op)}
+        self.berths, problem = notes.choices(self.op_var.get())
+        if problem:
+            self.state_lbl.configure(text=problem)
         self.names = list(self.berths)
         self.loc_box.configure(values=self.names)
         self.loc_var.set(self.names[0] if self.names else "")
@@ -115,9 +106,7 @@ class NotesPanel(ttk.Frame):
         self.text.delete("1.0", "end")
         self.side_var.set("")
         if berth is None:
-            self.state_lbl.configure(text="Choose a location from the list." if self.names else
-                                     f"{self.op_var.get()} has no location set yet: make it in Berthing locations "
-                                     "(Make from XML...), then its locations are listed here.")
+            self.state_lbl.configure(text=notes.none_text(self.op_var.get(), bool(self.names)))
             return
         k, blk = berth
         tt = self._tt()
@@ -125,15 +114,7 @@ class NotesPanel(ttk.Frame):
         shown = e if e is not None else notes.entry_of(blk)
         self.side_var.set(shown["label_note"])
         self.text.insert("1.0", "\n".join(shown["notes"]))
-        changed = len(self._saved(tt))
-        label = notes.timetable_label(tt)
-        if e is None:
-            state = "The built-in layout's notes (not changed for this timetable)."
-        elif e.get("removed"):
-            state = f"Notes removed for {label}."
-        else:
-            state = "Changed."
-        self.state_lbl.configure(text=f"{state} {plural(changed, 'location')} changed for {label}.")
+        self.state_lbl.configure(text=notes.state_text(e, len(self._saved(tt)), tt))
 
     def _store(self, e: Optional[dict]):
         berth = self._berth()

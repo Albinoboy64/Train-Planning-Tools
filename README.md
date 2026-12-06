@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.154** - The berthing and rules Settings pages' words shared with the Qt 6 window
+* **No change in use**: Settings > Berthing locations, Berthing notes and Rules look and work as before. Their words (what each page says about the locations, notes and rule sets shown, and their questions) and the rows made from an XML are now in shared code, so the same pages in the Qt 6 window say the same.
+* **Checked**: the full test suite passes, with new tests for the shared words.
+
 **3.42.153** - The track map's groundwork for the Qt 6 window
 * **No change in use**: the track map looks and works as before. Its colours, speeds and Show ticks, the side panel's list, the clock that plays the day, the reading of the XML and pages in the background and the rule for picking a track by hand are now in shared code, so the Qt 6 window's track map follows the same rules.
 * **Steadier**: the page's track network, made in the background when a place is shown, can no longer be made twice at once by two parts of the window.
@@ -253,8 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Start menu and desktop**: *Settings > General > Add to Start menu* and *Add to desktop* make a shortcut to the app, so it can be found by typing its name in Start.
 * **A tidier folder**: beside the app are only `TrainPlanningTools.exe`, `TrainPlanningTools-cli.exe`, its *TrainPlanningTools-app* folder and the README (and your *TrainPlanningTools-data*). The licence and third-party notices are in *TrainPlanningTools-app*, and *Help > Third-party software and licences* shows them as before. Updating from 3.42.143 or 3.42.144 removes the copies those versions left beside the exe.
 
-**3.42.144** - Drag and drop always loads
-* **Drag and drop**: now and then (seen on busy test PCs) drag and drop did not load when the app opened. To load it, Tcl reads a small index file, and if Windows would not open that file at that moment (another program reading it just then, such as antivirus), Tcl skipped it without saying why and reported drag and drop as not found. The app now reads that file itself and tries again for up to half a second. If it still cannot, the error log says why. The test that failed now and then for this reason holds the file locked to show both the old fault and the fix.
 
 ## Command line (optional)
 

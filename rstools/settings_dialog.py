@@ -352,8 +352,8 @@ class BerthingPage(ttk.Frame):
         reset = ttk.Button(bar, text="Back to built-in", command=self._reset)
         reset.grid(row=0, column=1, padx=(0, 6))
         reset._has_tip = True                                           # type: ignore[attr-defined]
-        Tooltip(reset, "Forget your saved locations: SNGX goes back to the app's built-in list, TLGN to taking "
-                       "its locations from each XML.")
+        from rstools.berthing.sets import RESET_TIP
+        Tooltip(reset, RESET_TIP)
         ttk.Button(bar, text="Open berth list in Excel", command=self._berth_list).grid(row=0, column=2)
         cols = [Column("Sheet", 170), Column("Location", 190), Column("Berth", 160), Column("Capacity", 80),
                 Column("TIPLOC", 90), Column("Codes", 100)]
@@ -406,21 +406,7 @@ class BerthingPage(ttk.Frame):
 
     def _describe(self):
         from rstools.berthing import sets
-        op = self.op.get()
-        from rstools.naming import plain_file_name, plural
-        i = sets.info(op)
-        counts = f"{plural(i['sheets'], 'sheet')}, {plural(i['berths'], 'berth')}"     # (B11)
-        if i["saved"]:
-            text = (f"Your {op} locations: {counts}, from {plain_file_name(i['source'])} "
-                    f"({i['made']}). Every {op} chart starts from these; 'Locations on this chart...' leaves "
-                    "some out or adds others.")
-        elif op == "SNGX":
-            text = (f"The app's built-in SNGX locations: {counts}. Change "
-                    "them here and Save to keep your own.")
-        else:
-            text = ("TLGN has no location set yet, so each TLGN chart takes its locations from its XML. Press "
-                    "'Make from XML...' to make the set from a TLGN XML, check it, then Save.")
-        self.info_lbl.configure(text=text)
+        self.info_lbl.configure(text=sets.describe(self.op.get()))
 
     def _make(self):
         paths = filedialog.askopenfilenames(parent=self, title=f"Attune XML for the {self.op.get()} locations",
@@ -462,27 +448,17 @@ class BerthingPage(ttk.Frame):
             self._describe()
             messagebox.showwarning(TITLE, error, parent=self)
             return
-        from rstools.berthing import auto
-        rows = []
-        for sh in sheets:
-            for b in sh.blocks:
-                where = sh.sections[b.section] if len(sh.sections) > 1 and 0 <= b.section < len(sh.sections) else ""
-                rows.append({"Sheet": sh.name, "Location": where, "Berth": b.label, "Capacity": b.capacity,
-                             "TIPLOC": auto.berth_tiploc(sh, b), "Codes": b.codes})
-        self.editor.rows = rows
+        from rstools.berthing import sets
+        self.editor.rows = sets.rows_from_sheets(sheets)
         self.editor._fill()
         self.editor._set_dirty(True)
         self._source = ", ".join(os.path.basename(p) for p in paths)
-        from rstools.naming import plural
-        self.info_lbl.configure(text=f"{plural(len(sheets), 'location')} found in {self._source}. Add capacities, "
-                                     "rename or remove rows as needed, then press Save.")
+        self.info_lbl.configure(text=sets.made_text(len(sheets), self._source))
 
     def _reset(self):
         from rstools.berthing import sets
         op = self.op.get()
-        if not messagebox.askyesno(TITLE, f"Forget your {op} locations? " + (
-                "SNGX charts go back to the app's built-in locations." if op == "SNGX" else
-                "TLGN charts take their locations from each XML again."), parent=self):
+        if not messagebox.askyesno(TITLE, sets.reset_question(op), parent=self):
             return
         sets.reset(op)
         self.editor.reload()

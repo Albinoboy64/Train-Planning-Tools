@@ -389,6 +389,63 @@ def coverage_warning(statement, start: str, end: str) -> Optional[str]:
     return None
 
 
+# ------------------------------------------------------------------ Settings > Rules' words (both windows)
+INTRO = ("The Network Rail rules the app uses. The Section 4 check uses the rule set in use whenever no PDFs are "
+         "chosen: the built-in one, unless you add newer Section 4 PDFs as a rule set (or choose another).")
+NO_SETS = ("No Section 4 rule set has been added. Download the Section 4 PDFs for your routes from the link below, "
+           "then press 'Add Section 4 rule set...'.")
+SET_COLUMNS = (("use", "In use", 60), ("name", "Name", 200), ("periods", "Covers", 170),
+               ("rows", "Possessions", 90), ("files", "From", 300), ("added", "Added", 130))
+
+
+def show_date(text: str) -> str:
+    d = parse_date(text)
+    return f"{d:%d/%m/%Y}" if d else "-"
+
+
+def _show_count(n) -> str:
+    """A count as the rule descriptions write it: 5,848."""
+    return f"{n:,}" if isinstance(n, int) else str(n)
+
+
+def built_in_lines(today: Optional[date] = None) -> List[str]:
+    """The 'Built into the app' lines: each rule book, the built-in Section 4 set and the berthing chart layout."""
+    today = today or date.today()
+    out = []
+    for b in BUILT_IN:
+        until = parse_date(b["to"])
+        stale = until is not None and today > until
+        out.append(f"{b['name']} - {b['use']}. {b['covers']}; {show_date(b['from'])} to {show_date(b['to'])}."
+                   + (" Out of date: a newer app version will carry the new rules." if stale else ""))
+    s4 = next((s for s in list_sets() if s.get("built_in")), None)
+    if s4 is not None:
+        until = parse_date(s4.get("to", ""))
+        stale = until is not None and today > until
+        out.append(f"{BUILT_IN_S4.replace(' (built in)', '')} Section 4 (Standard Possession Opportunities) - the "
+                   f"Section 4 check. {s4.get('possessions', 0):,} possession rows from {len(s4.get('files', []))} "
+                   f"route PDFs; {show_date(s4.get('from', ''))} to {show_date(s4.get('to', ''))}."
+                   + (" Out of date: add the new Section 4 PDFs below." if stale else ""))
+    from rstools.berthing.layout import default_info
+    from rstools.naming import plain_file_name
+    lay = default_info()
+    if lay is not None:
+        out.append(f"Berthing chart layout - used for a new berthing chart when no chart is chosen to take the layout "
+                   f"from: {lay['sheets']} sheets, from {plain_file_name(lay['source'])}.")
+    return out
+
+
+def set_row(s: dict) -> Tuple[str, str, str, str, str, str]:
+    """A rule set's row in Settings > Rules (the columns of SET_COLUMNS)."""
+    return ("Yes" if s["active"] else "", s["name"], f"{show_date(s.get('from', ''))} to {show_date(s.get('to', ''))}",
+            _show_count(s.get("possessions", "")), ", ".join(s.get("files", [])),
+            "Built in" if s.get("built_in") else (s.get("added", "") or "").replace("T", " "))
+
+
+def added_text(info: dict) -> str:
+    return (f"Added '{info['name']}': {info['possessions']} possession rows in {info['sections']} sections, now the "
+            "rule set in use.")
+
+
 if __name__ == "__main__":                       # rebuild the built-in Section 4 rule set from new PDFs
     import sys
     if len(sys.argv) < 2:
