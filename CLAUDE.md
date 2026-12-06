@@ -66,7 +66,8 @@
 - **Pop-ups and menus on Windows 11** get Windows' rounded corners, edge and shadow: a borderless pop-up calls
   `theme.round_popup(win)` (its own edge only where that returns False; Tk puts a pop-up in its outer window only
   when first shown, so the corners are set on each `<Map>`), combobox lists are rounded by a class binding, and
-  `theme._menu_frames` hooks each menu window (#32768) to paint its frame in the menu colour, since Tk draws the
+  `theme._menu_frames` hooks each of Tk's own menu windows (#32768; `theme.tks_menu` leaves the system menu and the
+  file dialogs' right-click menus to Windows) to paint its frame in the menu colour, since Tk draws the
   items itself and Windows would give it the old square frame (white in dark mode); Windows draws parts of that
   frame again without a WM_NCPAINT, so it is repainted after WM_PAINT and two set-up messages. It also redraws
   Tk's two-line dividers (items marked MFT_SEPARATOR) as one line in the edge colour. High contrast keeps Windows'.
@@ -89,7 +90,14 @@
   a notification-area icon, no registry) and `rstools/jumplist.py` (Recent outputs on the taskbar button), all
   through ctypes. The window procedure runs inside Tk's own event handling: it must never call Tk (tkinter's lock
   is held there, so it would deadlock); it makes Windows calls only and hands work to the window through a queue
-  the pump reads. Tests change APPDATA and USERPROFILE: a jump list needs their Recent folder made first.
+  the pump reads (a ctypes callback that calls Tk crashes Python outright: "PyEval_RestoreThread ... the GIL is
+  released"). Tests change APPDATA and USERPROFILE: a jump list needs their Recent folder made first. Opening real
+  menus from a test by posted messages (SC_KEYMENU, a click on the menu bar) ended the test process with or without
+  the app's hook (2026-12-06): test menu decisions as plain functions (`theme.tks_menu`) instead.
+- **Updates** put the new folder in place by renaming (`rstools/install.py`); where Windows refuses, a script does
+  it after the app ends (`updater._install_with_script`): each part remembers what it did, so a try again never
+  moves one twice, and giving up puts the old version back. `tests/test_robustness.py` runs the real script with a
+  file held open. An update waits while another copy runs from the same folder (`install.others_running`).
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller

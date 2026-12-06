@@ -375,6 +375,9 @@ def finish_update(path):
         return
     try:
         updater.install_after_close(path)
+    except updater.UpdateInPlace as exc:                 # installed, but the new version did not start
+        errorlog.write(f"Update installed, not started: {exc}")
+        messagebox.showerror(APP_NAME, str(exc))
     except (updater.UpdateError, OSError) as exc:
         errorlog.write(f"Update not installed: {exc}")
         messagebox.showerror(APP_NAME, f"The update could not be installed:\n\n{exc}\n\n"

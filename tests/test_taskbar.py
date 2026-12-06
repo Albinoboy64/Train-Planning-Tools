@@ -167,3 +167,30 @@ def test_a_file_box_shows_where_dragged_files_will_go(tk_root):
     drop_cue(Target(tk.Frame(tk_root)), None)        # not a file row: nothing bound
     drop_cue(Target(label), [label, button])          # a row with no box: nothing bound
     assert len(bound) == 3
+
+
+def test_dragging_files_over_the_window_leaves_the_keyboard_focus_alone(app):
+    """tkdnd's Windows code gave the focus to each drop target files were dragged over (a Browse button, say), so
+    Alt+Tab back and Space opened a file dialog. Its own drag-enter handler is run here, as Windows calls it."""
+    import tkinter as tk
+    if not app.tk.call("info", "procs", "::tkdnd::olednd::HandleDragEnter"):
+        pytest.skip("tkdnd's Windows code")
+    assert "focus $drop_target" not in app.tk.call("info", "body", "::tkdnd::olednd::HandleDragEnter")
+    entry = tk.Entry(app)
+    target = tk.Button(app, text="Browse...")
+    entry.pack()
+    target.pack()
+    app.tkdnd_test_target = target                       # (kept alive for Tcl)
+    target.drop_target_register("DND_Files")
+    app.update()
+    entry.focus_force()
+    app.update()
+    try:
+        app.tk.call("::tkdnd::olednd::HandleDragEnter", str(target), ["DND_Files"], ["copy"], [], 10, 10, ["CF_HDROP"])
+        app.tk.call("::tkdnd::olednd::HandleDragLeave", str(target))
+        app.update()
+        assert app.focus_get() is entry
+    finally:
+        entry.destroy()
+        target.destroy()
+        del app.tkdnd_test_target

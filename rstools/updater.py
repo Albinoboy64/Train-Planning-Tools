@@ -38,6 +38,10 @@ class UpdateError(Exception):
     pass
 
 
+class UpdateInPlace(UpdateError):
+    """The new version is in place, but it could not be started (the message says what to do)."""
+
+
 @dataclass
 class Release:
     version: str
@@ -383,8 +387,8 @@ def install_and_restart(staging: str):
     try:
         subprocess.Popen([target], env=_fresh_env(), creationflags=_FLAGS, close_fds=True, cwd=root)
     except OSError as exc:
-        raise UpdateError(f"The new version is in place but could not be started ({exc}). Start the app again "
-                          "from its folder.")
+        raise UpdateInPlace(f"The new version is in place but could not be started ({exc}). Open the app again "
+                            "from its folder to use it.")
 
 
 def naming_copies(count: int) -> str:
@@ -446,6 +450,8 @@ def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120
                   f"if defined moved{i} goto put{i}",
                   f'if not exist "{cur}" goto put{i}',
                   f'if exist "{old}\\" (rmdir /s /q "{old}") else if exist "{old}" del /f /q "{old}"',
+                  # an old '.old' not removed (a file in it still open): 'move' would put the part inside it
+                  f'if exist "{old}" goto again',
                   f'move /y "{cur}" "{old}" >nul || goto again',
                   f"set moved{i}=1",
                   f":put{i}",

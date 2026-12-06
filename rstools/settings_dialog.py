@@ -250,7 +250,7 @@ class GeneralPage(ttk.Frame):
 
         def check():
             if not result:
-                self.after(100, check)                    # (until the thread is done: at most a minute)
+                root.after(100, check)                    # (until the thread is done: at most a minute)
                 return
             self._making = False
             ok, text = result[0]
@@ -264,8 +264,10 @@ class GeneralPage(ttk.Frame):
                 messagebox.showinfo(TITLE, f"{APP_NAME} is on the Start menu now: type its name in Start to open "
                                     "it." if where == "start" else
                                     f"There is a shortcut to {APP_NAME} on your desktop now.", parent=top)
+        # the app's own window keeps the timer: Settings may be closed meanwhile (its commands go with it)
+        root = self.nametowidget(".")
         threading.Thread(target=work, daemon=True).start()
-        self.after(100, check)
+        root.after(100, check)
 
 
 # ---------------------------------------------------------------------------- Updates

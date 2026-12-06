@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 STOP_ID = 1
 _TRAY_MSG = 0x8000 + 0x51                  # WM_APP + 0x51: the notification icon's messages
-_state: Dict[str, Any] = {}               # hwnd, old procedure, the callbacks kept alive, the icons
+_state: Dict[str, Any] = {}               # hwnd, old procedure, the callbacks kept alive, the tray state
 _STOP_ICONS: Dict[int, Any] = {}          # the Stop button's picture by size in pixels (a screen of each scaling)
 
 

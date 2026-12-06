@@ -767,7 +767,9 @@ def require_tkdnd(root) -> str:
             os.path.isdir(os.path.join(base, folder + "-tcl9")):
         folder += "-tcl9"                            # (the exe keeps only this one: PKG-1)
     if folder is None or not os.path.isdir(os.path.join(base, folder)):
-        return TkinterDnD._require(root)
+        version = TkinterDnD._require(root)
+        keep_focus_while_dragging(root)
+        return version
     root.tk.call("lappend", "auto_path", os.path.join(base, folder))
     read_tkdnd_index(root, os.path.join(base, folder))
     try:
@@ -775,7 +777,35 @@ def require_tkdnd(root) -> str:
     except tk.TclError:
         raise RuntimeError("Unable to load tkdnd library.")      # (as tkinterdnd2 says it)
     TkinterDnD.TkdndVersion = version
+    keep_focus_while_dragging(root)
     return version
+
+
+_NO_FOCUS = """
+if {[llength [info procs ::tkdnd::olednd::HandleDragEnter]]} {
+    set tpt_args {}
+    foreach tpt_a [info args ::tkdnd::olednd::HandleDragEnter] {
+        if {[info default ::tkdnd::olednd::HandleDragEnter $tpt_a tpt_d]} {
+            lappend tpt_args [list $tpt_a $tpt_d]
+        } else {
+            lappend tpt_args $tpt_a
+        }
+    }
+    proc ::tkdnd::olednd::HandleDragEnter $tpt_args \
+        [string map [list {focus $drop_target} {}] [info body ::tkdnd::olednd::HandleDragEnter]]
+    unset -nocomplain tpt_args tpt_a tpt_d
+}
+"""
+
+
+def keep_focus_while_dragging(root):
+    """tkdnd on Windows gives the keyboard focus to each drop target files are dragged over (its HandleDragEnter
+    calls 'focus'), so dragging files across the window left the focus on, say, a Browse button, and Alt+Tab back
+    with Space then opened a file dialog. The drop does not need the focus, so that call is taken out."""
+    try:
+        root.tk.eval(_NO_FOCUS)
+    except tk.TclError:
+        pass
 
 
 def read_tkdnd_index(root, folder: str, tries: int = 10, wait_s: float = 0.05):

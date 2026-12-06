@@ -809,6 +809,9 @@ def _menu_frames():
             if not old:
                 return 0
             if msg != 0x82 and (hwnd or 0) not in ours:                      # Windows' own menu: as it draws it
+                if msg == 0x113 and wp == _FRAME_TIMER:                      # (our timer, set while it was Tk's)
+                    u.KillTimer(hwnd, _FRAME_TIMER)
+                    return 0
                 return u.CallWindowProcW(old, hwnd, msg, wp, lp)
             try:
                 if msg == 0x85 and CURRENT.get("name") != "contrast":        # WM_NCPAINT

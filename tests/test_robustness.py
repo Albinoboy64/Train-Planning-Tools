@@ -643,6 +643,19 @@ def test_an_update_that_cannot_be_installed_after_closing_is_reported(install, m
     assert shown and "could not be installed" in shown[0] and "unchanged" in shown[0]
 
 
+def test_an_update_in_place_that_did_not_start_is_not_called_not_installed(install, monkeypatch):
+    pytest.importorskip("tkinter")
+    from cwn_compare import gui
+    from rstools import updater
+    shown = []
+    monkeypatch.setattr(updater, "install_after_close", lambda path: (_ for _ in ()).throw(
+        updater.UpdateInPlace("The new version is in place but could not be started (refused).")))
+    monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text, **k: shown.append(text))
+    monkeypatch.setattr(gui.errorlog, "write", lambda text: "")
+    gui.finish_update("TrainPlanningTools-update")
+    assert shown and "in place" in shown[0] and "could not be installed" not in shown[0]
+
+
 def test_when_windows_refuses_a_rename_the_script_takes_over(install, monkeypatch):
     """A file in the app folder still open (antivirus, say): every rename already made is undone and a script does
     the swap once the app has ended."""
@@ -701,6 +714,7 @@ def _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries):
     with open(written[0], encoding="oem", newline="") as fh:
         script = fh.read()
     script = re.sub(r'start "" ("[^"]*")', lambda m: f'echo {m.group(1)}>>"{log}"', script)
+    script = script.replace(":again\r\n", f':again\r\necho retry>>"{tmp_path / "retries.log"}"\r\n')
     with open(written[0], "w", encoding="oem", newline="") as fh:
         fh.write(script)
     _POPEN(["cmd.exe", "/c", written[0]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -726,6 +740,7 @@ def test_the_update_script_tries_a_locked_part_again_and_moves_nothing_twice(ins
     finally:
         held.close()
     assert started == [f'"{exe}"']
+    assert (tmp_path / "retries.log").read_text().split().count("retry") >= 1     # it did try again
     assert exe.read_bytes() == b"exe new" and (root / "TrainPlanningTools-cli.exe").read_bytes() == b"cli new"
     assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
     assert (root / "TrainPlanningTools-app.old" / "python314.dll").read_bytes() == b"dll old"
@@ -748,10 +763,28 @@ def test_an_update_script_that_gives_up_puts_the_old_version_back(install, monke
     assert not (root / "TrainPlanningTools-app.old").exists()
 
 
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="cmd.exe")
+def test_an_old_copy_that_cannot_be_removed_is_never_moved_into(install, monkeypatch, tmp_path):
+    """An app folder left from an earlier update ('.old') with a file in it still open: 'move' would put the app
+    folder inside it and say it worked. The script waits for it instead, and gives up with nothing moved."""
+    from rstools import updater
+    exe, staging, *_ = install
+    monkeypatch.undo()
+    root = exe.parent
+    old = root / "TrainPlanningTools-app.old"
+    old.mkdir()
+    (old / "held.dll").write_bytes(b"x")
+    with open(old / "held.dll", "rb"):
+        started = _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries=2)
+    assert started == [f'"{exe}"']
+    assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll old"
+    assert not (old / "TrainPlanningTools-app").exists() and exe.read_bytes() == b"exe old"
+
+
 @pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows processes")
 def test_an_update_waits_while_another_copy_runs_from_the_folder(install, tmp_path):
     """Another copy of the app open from the same folder (here a copy of Windows' ping named as the app's exe)
-    stops the update before anything moves, and says so."""
+    stops the update before anything moves, and says so. The app's own helper processes do not count."""
     import shutil
 
     from rstools import install as inst
@@ -764,18 +797,31 @@ def test_an_update_waits_while_another_copy_runs_from_the_folder(install, tmp_pa
     copy.unlink()
     shutil.copy(ping, copy)
     shutil.copy(ping, other / "TrainPlanningTools-cli.exe")
-    runs = [_POPEN([str(p), "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            for p in (copy, other / "TrainPlanningTools-cli.exe")]
+    hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    own = _POPEN([str(copy), "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=hidden)
+    # the others are started by a helper that ends at once, so this process is not their parent (the app's own
+    # helper processes, started from its exe, are not other copies)
+    starter = ("import subprocess, sys; print(*(subprocess.Popen([p, '-n', '30', '127.0.0.1'], "
+               "stdout=subprocess.DEVNULL, creationflags=0x08000000).pid for p in sys.argv[1:]))")
+    helper = _POPEN([sys.executable, "-c", starter, str(copy), str(other / "TrainPlanningTools-cli.exe")],
+                    stdout=subprocess.PIPE, creationflags=hidden, text=True)
+    pids = [int(p) for p in helper.communicate(timeout=30)[0].split()]
     try:
-        assert inst.others_running(str(exe.parent)) == 1                  # the one in another folder is not counted
+        assert inst.others_running(str(exe.parent)) == 1     # not its own helper, nor the one in another folder
         with pytest.raises(updater.UpdateError, match="Another copy of the app is open from this folder"):
             updater.install_and_restart(str(staging))
         assert exe.read_bytes() == b"exe old" and started == [] and scripts == []
     finally:
-        for run in runs:
-            run.kill()
-            run.wait()
+        own.kill()
+        own.wait()
+        for pid in pids:
+            with contextlib.suppress(OSError):
+                os.kill(pid, 9)                               # (TerminateProcess)
+    for _ in range(50):                                        # (a process ended goes from the list a moment later)
+        if inst.others_running(str(exe.parent)) == 0:
+            break
+        import time
+        time.sleep(0.05)
     assert inst.others_running(str(exe.parent)) == 0
 
 
@@ -783,7 +829,7 @@ def test_a_new_version_that_cannot_be_started_is_still_reported_in_place(install
     from rstools import updater
     exe, staging, *_ = install
     monkeypatch.setattr(updater.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(OSError("refused")))
-    with pytest.raises(updater.UpdateError, match="in place but could not be started"):
+    with pytest.raises(updater.UpdateInPlace, match="in place but could not be started"):
         updater.install_and_restart(str(staging))
     assert exe.read_bytes() == b"exe new"
 

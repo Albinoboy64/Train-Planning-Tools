@@ -139,7 +139,8 @@ def others_running(root: str) -> int:
         entry.dwSize = ctypes.sizeof(Entry)
         ok = k32.Process32FirstW(snap, ctypes.byref(entry))
         while ok:
-            if entry.th32ProcessID != me and entry.szExeFile.lower() in names:
+            # (this process's own helpers, started from the same exe, are not other copies)
+            if me not in (entry.th32ProcessID, entry.th32ParentProcessID) and entry.szExeFile.lower() in names:
                 proc = k32.OpenProcess(0x1000, False, entry.th32ProcessID)   # PROCESS_QUERY_LIMITED_INFORMATION
                 if proc:
                     try:

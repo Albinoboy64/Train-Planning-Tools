@@ -887,8 +887,8 @@ def drop_cue(widget, row):
             pass
         return event.action
     try:
-        # <<DropPosition>>, not <<DropEnter>>: tkdnd gives the keyboard focus to a widget that binds <<DropEnter>>,
-        # so dragging files over the window moved it (Alt+Tab back then landed on, say, a Browse button)
+        # <<DropPosition>>, not <<DropEnter>>: tkdnd's generic code gives the keyboard focus to a widget that binds
+        # <<DropEnter>> (its Windows code did so for every drop target: gui_shell.keep_focus_while_dragging)
         widget.dnd_bind("<<DropPosition>>", over, add="+")
         widget.dnd_bind("<<DropLeave>>", away, add="+")
         widget.dnd_bind("<<Drop>>", away, add="+")
