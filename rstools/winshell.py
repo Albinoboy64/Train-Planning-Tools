@@ -59,10 +59,12 @@ def install(hwnd: int, events: Callable[[str], None]) -> bool:
         u, _s, _g = _win()
         proto = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
         created = u.RegisterWindowMessageW("TaskbarButtonCreated")
+        _state["restarted"] = u.RegisterWindowMessageW("TaskbarCreated")     # Explorer started again
+        prev = [0]                     # this window's own previous procedure (never another window's, nor none)
 
         @proto
         def proc(h, msg, wp, lp):
-            old = _state.get("old")
+            old = prev[0]
             try:
                 handled = _handle(h, msg, wp, lp, created, events)
                 if handled is not None:
@@ -76,6 +78,7 @@ def install(hwnd: int, events: Callable[[str], None]) -> bool:
         old = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(proc, ctypes.c_void_p))   # GWLP_WNDPROC
         if not old:
             return False
+        prev[0] = old
         _state.update(hwnd=hwnd, old=old, proc=proc, created=created)
         return True
     except (OSError, AttributeError, ValueError):
@@ -96,6 +99,9 @@ def _handle(h, msg, wp, lp, created, events) -> Optional[int]:
         _state["thumb_added"] = False
         if _state.get("thumb_wanted") is not None:
             _thumb_apply()
+        return None
+    if msg and msg == _state.get("restarted"):                  # Explorer restarted: the notification icon is
+        _state["tray"] = False                                   # gone, so the next notification adds it again
         return None
     if msg == 0x0111 and (wp >> 16) & 0xFFFF == 0x1800 and wp & 0xFFFF == STOP_ID:   # WM_COMMAND, THBN_CLICKED
         events("stop")
@@ -230,7 +236,10 @@ def notify(title: str, text: str, ok: bool = True) -> bool:
         flags = (0x4 | 0x20 if ok else 0x3) | 0x80
         info = _notifyicondata(uFlags=0x10, szInfoTitle=title[:63], szInfo=(text or " ")[:255], dwInfoFlags=flags,
                                hBalloonIcon=_app_icon(True) if ok else None)
-        return bool(s.Shell_NotifyIconW(1, ctypes.byref(info)))         # NIM_MODIFY
+        if s.Shell_NotifyIconW(1, ctypes.byref(info)):                  # NIM_MODIFY
+            return True
+        _state["tray"] = False                     # the icon is gone (Explorer restarted unseen): add it next time
+        return False
     except (OSError, AttributeError, ValueError, KeyError):
         return False
 

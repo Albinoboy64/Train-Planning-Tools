@@ -380,6 +380,12 @@ def test_a_briefly_locked_tkdnd_index_is_read_once_it_is_free(tmp_path):
     with pytest.raises(RuntimeError, match="Unable to load tkdnd library: couldn't read file"):
         gui_shell.read_tkdnd_index(other, str(folder), tries=3, wait_s=0.01)
     t.join()
+    empty = tmp_path / "empty"                     # no index at all: said at once, not tried again for a second
+    empty.mkdir()
+    began = time.monotonic()
+    with pytest.raises(RuntimeError, match="Unable to load tkdnd library: couldn't read file"):
+        gui_shell.read_tkdnd_index(tk.Tcl(), str(empty), tries=10, wait_s=0.2)
+    assert time.monotonic() - began < 0.2
 
 
 def test_selftest_opens_the_app_window_with_every_tool(tmp_path, monkeypatch, capsys):

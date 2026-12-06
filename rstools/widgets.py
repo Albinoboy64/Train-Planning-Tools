@@ -570,9 +570,9 @@ class Progress:
     def finish(self, ok: bool = True):
         """The run ended: the bar fills (when it went well), then empties a moment later (UI audit C3: a full bar
         left in the accent colour, red for many users, read as a failure); the line beside it says how it went."""
+        self._live = False               # first: the window has cleared the taskbar button already (set_busy)
         if ok:
             self.set(1.0)
-        self._live = False
         started = self.started
 
         def empty():
@@ -873,7 +873,8 @@ def drop_cue(widget, row):
 
     def over(event):
         try:
-            box.state(["focus"])
+            if not box.instate(["focus"]):
+                box.state(["focus"])
         except tk.TclError:
             pass
         return event.action
@@ -886,7 +887,9 @@ def drop_cue(widget, row):
             pass
         return event.action
     try:
-        widget.dnd_bind("<<DropEnter>>", over, add="+")
+        # <<DropPosition>>, not <<DropEnter>>: tkdnd gives the keyboard focus to a widget that binds <<DropEnter>>,
+        # so dragging files over the window moved it (Alt+Tab back then landed on, say, a Browse button)
+        widget.dnd_bind("<<DropPosition>>", over, add="+")
         widget.dnd_bind("<<DropLeave>>", away, add="+")
         widget.dnd_bind("<<Drop>>", away, add="+")
     except (tk.TclError, AttributeError):

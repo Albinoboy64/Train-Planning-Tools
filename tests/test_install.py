@@ -239,15 +239,16 @@ def test_a_shortcut_points_to_the_app_and_is_made_only_for_the_packaged_app(tmp_
     app = tmp_path / "Train Planning Tools; & 'quoted'"          # a folder name the command text could not take
     installed(str(app))
     exe = str(app / install.EXE)
-    links = tmp_path / "links"
+    links = tmp_path / "Bureau Élodie ü"                     # PowerShell's console code page cannot pass it back
     links.mkdir()
     path = shortcuts.make("desktop", exe=exe, folder=str(links))
     assert path == str(links / shortcuts.NAME) and os.path.isfile(path)
     read = subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0",
                                         "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command",
+                           "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
                            "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); "
                            "[Console]::Out.Write($s.TargetPath + '|' + $s.WorkingDirectory)"],
-                          env=dict(os.environ, LNK=path), capture_output=True, text=True, timeout=60)
+                          env=dict(os.environ, LNK=path), capture_output=True, encoding="utf-8", timeout=60)
     assert read.stdout == f"{exe}|{app}"
     failed = subprocess.CompletedProcess([], 1, "", "Exception calling Save: access denied\nmore")
     with pytest.raises(shortcuts.ShortcutError, match="could not make the shortcut .Exception calling Save"):

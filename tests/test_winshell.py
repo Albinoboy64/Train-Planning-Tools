@@ -84,20 +84,28 @@ def test_the_taskbar_preview_stop_button_and_notification_messages(monkeypatch):
     assert events == ["stop"]
 
 
-def test_the_stop_button_stops_whichever_tool_is_running(app):
+def test_the_stop_button_stops_the_run_the_button_shows(app):
+    """The taskbar button shows a tool's run (Stats Pack here), not a Live View refresh going at the same time: Stop
+    stops that run only. A refresh on its own is stopped when nothing else runs."""
     import queue as q
     app._shell_q = q.Queue()
     stopped = []
-    stats = app.stats_tab
-    stats.running = True
-    stats.stop_run = lambda: stopped.append("stats")
+    tabs = {"stats": app.stats_tab, "live": app.live_tab}
+    for name, tab in tabs.items():
+        tab.running = True
+        tab.stop_run = (lambda n: lambda: stopped.append(n))(name)
     try:
         app._shell_q.put("stop")
         app._shell_events()
+        assert stopped == ["stats"]
+        app.stats_tab.running = False
+        app._shell_q.put("stop")
+        app._shell_events()
+        assert stopped == ["stats", "live"]
     finally:
-        stats.running = False
-        del stats.stop_run
-    assert stopped == ["stats"]
+        for tab in tabs.values():
+            tab.running = False
+            del tab.stop_run
 
 
 def test_a_windows_notification_takes_the_place_of_the_corner_notice(tk_root, monkeypatch):
@@ -155,8 +163,17 @@ def test_the_jump_list_is_written_and_removed(tmp_path):
         assert jumplist.update([], app_id=app_id)
 
 
-def test_the_window_procedure_lets_a_closed_window_go():
+def test_after_explorer_restarts_the_next_notification_adds_its_icon_again(monkeypatch):
+    """'TaskbarCreated' (Explorer started again) means the notification-area icon is gone: without adding it again,
+    every notification failed and the corner notice showed for the rest of the session."""
+    monkeypatch.setattr(winshell, "_state", {"hwnd": 7, "tray": True, "restarted": 0xC0DE})
+    assert winshell._handle(7, 0xC0DE, 0, 0, 0xC123, lambda e: None) is None      # passed on to Tk as well
+    assert winshell._state["tray"] is False
+
+
+def test_the_window_procedure_lets_a_closed_window_go(monkeypatch):
     """After WM_NCDESTROY the module forgets the window (a new one can join), keeping its procedure alive."""
+    monkeypatch.setattr(winshell, "_state", dict(winshell._state))         # (the app's own window keeps its state)
     winshell._state.update(hwnd=7, old=1, proc=object(), thumb_added=True, thumb_wanted=True, tray=True)
     proc = winshell._state["proc"]
     winshell._forget(proc)

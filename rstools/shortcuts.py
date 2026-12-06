@@ -15,6 +15,7 @@ from typing import Callable, Optional
 NAME = "Train Planning Tools.lnk"
 PLACES = {"start": "Programs", "desktop": "Desktop"}        # [Environment]::GetFolderPath's names for them
 _SCRIPT = ("$ErrorActionPreference = 'Stop'; "
+           "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "       # a folder named with an accent comes back whole
            "$dir = if ($env:TPT_SHORTCUT_DIR) { $env:TPT_SHORTCUT_DIR } "
            "else { [Environment]::GetFolderPath($env:TPT_SHORTCUT_PLACE) }; "
            f"$lnk = Join-Path $dir '{NAME}'; "
@@ -55,7 +56,8 @@ def make(where: str, exe: Optional[str] = None, run: Callable = subprocess.run, 
     env = dict(os.environ, TPT_SHORTCUT_PLACE=PLACES[where], TPT_SHORTCUT_TARGET=exe, TPT_SHORTCUT_DIR=folder)
     try:
         done = run([powershell, "-NoProfile", "-NonInteractive", "-Command", _SCRIPT], env=env, capture_output=True,
-                   text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                   encoding="utf-8", errors="replace", timeout=60,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as exc:
         raise ShortcutError(f"Windows could not make the shortcut ({exc}).")
     path = (done.stdout or "").strip()

@@ -398,22 +398,26 @@ class ShellMixin(AppBase):
                 what = self._shell_q.get_nowait()
             except queue.Empty:
                 return
-            if what == "stop":                       # the taskbar preview's Stop button: whichever tool is running
-                for tab in (self, *self.built_tabs()):
-                    if getattr(tab, "running", False):
-                        tab.stop_run()
+            if what == "stop":                       # the taskbar preview's Stop button
+                for tab in self._stop_target():
+                    tab.stop_run()
+
+    def _stop_target(self) -> list:
+        """The run the taskbar preview's Stop button stops: the one whose progress the button shows (a tool's run),
+        not a Live View refresh going at the same time; a refresh only when nothing else runs."""
+        running = [t for t in (self, *self.built_tabs()) if getattr(t, "running", False)]
+        shown = [t for t in running if getattr(getattr(t, "progress", None), "taskbar", False)]
+        return (shown or running)[:1]
 
     def _taskbar_failed(self):
         """The taskbar button full and red after a run failed in the background, until the window is used again."""
         from rstools import taskbar
         taskbar.failed(self)
-        self._taskbar_red = True
         if not self.__dict__.get("_taskbar_watch"):
             self._taskbar_watch = True
 
             def seen(_e=None):
-                if self.__dict__.get("_taskbar_red"):
-                    self._taskbar_red = False
+                if taskbar.has_failed(self):         # (not a run going on: its progress stays)
                     taskbar.clear(self)
             self.bind("<FocusIn>", seen, add="+")
 
@@ -482,11 +486,12 @@ class ShellMixin(AppBase):
             pass
         self.opts.save()
 
-    def open_outputs(self, paths, force: bool = False):
-        """'Open when finished' (or an Open button, with force): open the output, or its folder for many files."""
+    def open_outputs(self, paths, force: bool = False, saved=None):
+        """'Open when finished' (or an Open button, with force): open the output, or its folder for many files.
+        `saved` is the files the run saved where `paths` is only their folder (for Recent outputs)."""
         if not force and paths:
             self._outputs_at = (time.monotonic(), list(paths))       # a run just finished: for the status bar
-            self._remember_outputs(paths)
+            self._remember_outputs(saved or paths)
         if not (force or self.open_var.get()) or not paths:
             return
         for p in (paths if len(paths) <= 3 else [os.path.dirname(paths[0])]):
@@ -575,8 +580,7 @@ class ShellMixin(AppBase):
         busy = busy or self.running or any(t.running for t in self.built_tabs())
         if not busy:
             from rstools import taskbar
-            taskbar.clear(self)                      # every run has ended: no progress on the taskbar button
-            self._taskbar_red = False
+            taskbar.clear(self, keep_failed=True)    # every run has ended: no progress on the taskbar button
         from rstools import winshell
         winshell.thumb_stop(bool(busy))              # the Stop button in the taskbar preview, while a run goes
         try:
@@ -788,7 +792,7 @@ def read_tkdnd_index(root, folder: str, tries: int = 10, wait_s: float = 0.05):
             root.tk.call("apply", lambda_, folder)
             return
         except tk.TclError as exc:
-            if attempt == tries - 1:
+            if attempt == tries - 1 or "permission denied" not in str(exc).lower():   # (only a refusal passes)
                 raise RuntimeError(f"Unable to load tkdnd library: {exc}")
             time.sleep(wait_s)
 

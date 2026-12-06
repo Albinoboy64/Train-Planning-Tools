@@ -7,21 +7,28 @@ thread; anything that goes wrong (another Windows, no taskbar) is left silent, a
 from __future__ import annotations
 
 import sys
+import time
 from typing import Any, Optional
 
 NO_PROGRESS, INDETERMINATE, NORMAL, ERROR, PAUSED = 0, 1, 2, 4, 8      # TBPFLAG
 _STEPS = 1000                                                          # the value is sent as so many thousandths
 
 _list: Any = None                  # the ITaskbarList3 (a COM pointer), made once; False when it cannot be made
+_refused_at = 0.0                  # when Windows last refused it
+RETRY_AFTER = 60.0                 # seconds before asking again (the app started before Explorer, or it restarted)
 _methods: dict = {}
+_red: set = set()                  # windows whose button shows a failed run
 
 
 def _taskbar():
-    """The ITaskbarList3, made on first use (None off Windows or when Windows refuses it)."""
-    global _list
+    """The ITaskbarList3, made on first use (None off Windows or when Windows refuses it; asked again a minute
+    later, as Explorer may not have been ready)."""
+    global _list, _refused_at
+    if _list is False and time.monotonic() - _refused_at >= RETRY_AFTER:
+        _list = None
     if _list is not None:
         return _list or None
-    _list = False
+    _list, _refused_at = False, time.monotonic()
     if not sys.platform.startswith("win"):
         return None
     try:
@@ -69,6 +76,7 @@ def show(window, fraction: Optional[float]):
     bar, hwnd = _taskbar(), _hwnd(window)
     if bar is None or hwnd is None:
         return
+    _red.discard(hwnd)                       # a new run's progress takes the place of a failure shown
     try:
         if fraction is None:
             _methods["state"](bar, hwnd, INDETERMINATE)
@@ -84,6 +92,7 @@ def failed(window):
     bar, hwnd = _taskbar(), _hwnd(window)
     if bar is None or hwnd is None:
         return
+    _red.add(hwnd)
     try:
         _methods["value"](bar, hwnd, _STEPS, _STEPS)
         _methods["state"](bar, hwnd, ERROR)
@@ -91,11 +100,18 @@ def failed(window):
         pass
 
 
-def clear(window):
-    """No progress on the button."""
+def has_failed(window) -> bool:
+    """True while the window's button shows a failed run (`failed`, and no progress or clear since)."""
+    return _hwnd(window) in _red
+
+
+def clear(window, keep_failed: bool = False):
+    """No progress on the button. With `keep_failed`, a failure shown stays (a run that ended well elsewhere, such
+    as a Live View refresh, does not take away the red of one that failed while the window was not looked at)."""
     bar, hwnd = _taskbar(), _hwnd(window)
-    if bar is None or hwnd is None:
+    if bar is None or hwnd is None or (keep_failed and hwnd in _red):
         return
+    _red.discard(hwnd)
     try:
         _methods["state"](bar, hwnd, NO_PROGRESS)
     except (OSError, ValueError):

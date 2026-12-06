@@ -159,6 +159,7 @@ class Options:
                 o.book_group = "TLGN"
             o.recent = {k: [p for p in v if isinstance(p, str)] for k, v in o.recent.items()
                         if isinstance(k, str) and isinstance(v, list)}
+            o.recent_outputs = [p for p in o.recent_outputs if isinstance(p, str) and p.strip()]
             for name in ("berth_leave_out", "berth_add"):
                 setattr(o, name, {k: [p for p in v if isinstance(p, str)] for k, v in getattr(o, name).items()
                                   if isinstance(k, str) and isinstance(v, list)})

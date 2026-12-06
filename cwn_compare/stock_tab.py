@@ -1194,7 +1194,8 @@ class StockToolsMixin(BerthingMixin):
         self._append_log(summary)
         self.notify_done(f"{self._run_task} finished", summary, not failed)
         if results:
-            self.open_outputs([os.path.dirname(results[0]["cwn"])])
+            cwns = [r["cwn"] for r in results]
+            self.open_outputs([os.path.dirname(cwns[0])], saved=cwns)      # the folder; each CWN in Recent outputs
         finished_box(self, APP_NAME, summary, warn=bool(failed or warn))
 
     def _stopped(self):
