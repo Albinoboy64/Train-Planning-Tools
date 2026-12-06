@@ -125,7 +125,10 @@
   choice does not change.
 - **Widgets cost time to make.** A ttk widget takes about 1.9 ms to create on Windows (measured 2026-12-03, in
   Tk's own code: the same in Tk 8.6 and 9, any theme), a classic Tk widget about 0.02 ms. The window's start-up
-  is mostly this, so keep the widget count down in what start-up builds. In output writers, give many cells the
+  is mostly this, so keep the widget count down in what start-up builds. Swapping widget kinds does not pay,
+  though: the start-up tab's 62 ttk labels were replaced on 2026-12-06 by plain Tk labels drawn pixel for pixel
+  alike (making them took 6.7 ms, not 77 ms), and the window built no sooner (0.823 s against 0.819 s, median of
+  three profiles; the frozen exe the same): the time moved to Tk's later work. It was not kept. In output writers, give many cells the
   same look by setting it on one cell and copying its `_style` (as `xlstyle.add_sheet`, `report._table` and the
   station book do): setting fonts, borders and fills cell by cell is the slowest part of a save.
 - **One reader or rule per thing; do not add a second copy:**
