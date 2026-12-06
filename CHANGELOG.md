@@ -2,6 +2,15 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.149** - Audit of 3.42.140 to 3.42.148: updates and the taskbar made safer
+* **Updates**: if Windows still holds a file when the update is put in place, the small script that finishes it now tries again without moving anything twice. If it has to give up, it puts the old version back and opens it. An update now waits while another copy of the app is open from the same folder. When a signing certificate is used, both exes are signed. A new version that is in place but could not be started is reported as such.
+* **Taskbar button**: it no longer stays full and green after a run that went well. A red (failed) button now stays until you come back to the app, even if a Live View refresh ends meanwhile. The preview's Stop button stops the run the button shows, not a Live View refresh as well.
+* **Dragging files**: dragging files over the window no longer moves the keyboard focus to the box or button they pass over.
+* **Recent outputs**: a batch comparison now lists its CWNs, not their folder. One run keeps at most 6 of its outputs in the list, so a run that saves many (20 station books, say) leaves the outputs of other tools listed. A damaged list in the settings file can no longer stop the window opening.
+* **Menus**: the dark menu frame is now only on the app's own menus. The window's system menu (Alt+Space) and the right-click menus in the file dialogs keep Windows' own look.
+* **Smaller fixes**: notifications work again after Explorer restarts. Start menu and desktop shortcuts can be made in folders named with accents, and the window stays usable while one is made. The taskbar's Stop button is drawn at the right size after the window moves to a screen with other scaling.
+* **Checked**: every output of the command line matches 3.42.139. A real update from 3.42.147 to 3.42.148 kept the settings and tidied up after itself. New tests run the real update script with a file held open, and run another copy of the app from the same folder.
+
 **3.42.148** - Recent outputs, a jump list, Stop from the taskbar and Windows notifications
 * **Recent outputs menu**: a new menu (Alt+R) lists the outputs saved lately by any tool, newest first. Click one to open it. One moved or deleted since is greyed, and *Clear list* empties it (as *Clear remembered inputs* does).
 * **Jump list**: right-click the app's taskbar button, or the app pinned to the taskbar or Start, for the same *Recent outputs*, each opening in its own program.

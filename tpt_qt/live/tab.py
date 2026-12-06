@@ -15,8 +15,8 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.live import choices, listing, watch
 from rstools.live.adapters import MODE_GROUPS
@@ -52,6 +52,20 @@ def _small(text: str = "") -> QLabel:
     font.setPointSizeF(font.pointSizeF() * 0.92)
     label.setFont(font)
     return label
+
+
+class OwnWindow(QMainWindow):
+    """The Live View's results in a window of their own: closing it brings them back to the tab."""
+
+    def __init__(self, parent: QWidget, closing) -> None:
+        super().__init__(parent)
+        self.closing = closing
+
+    def closeEvent(self, event) -> None:    # noqa: N802
+        if self.closing is not None:
+            closing, self.closing = self.closing, None
+            closing()                                       # (bring_back closes this window again, then accepted)
+        event.accept()
 
 
 class LiveTab(QWidget):
@@ -94,6 +108,7 @@ class LiveTab(QWidget):
         self.search_timer.setSingleShot(True)
         self.search_timer.timeout.connect(self._fill_list)
         self._build()
+        self.route_tick.setChecked(bool(window.opts.live_route))       # (as it was left)
         mode = window.opts.live_mode if window.opts.live_mode in {m for _g, ms in MODE_GROUPS for m, _l in ms} \
             else "cwn"
         self.task_box.show_mode(mode)
@@ -175,7 +190,11 @@ class LiveTab(QWidget):
         self.status = _small(READY)
         self.status.setAccessibleName("Status")
         lay.addWidget(self.status)
-        # results: the tools, the list and the details
+        # results: the tools, the list, the details and the route, in one holder that can go out into a window of
+        # its own (Pop out) and come back
+        self.results = QWidget()
+        res = QVBoxLayout(self.results)
+        res.setContentsMargins(0, 0, 0, 0)
         tools = QHBoxLayout()
         tools.addWidget(QLabel("Show:"))
         self.filter_box = QComboBox()
@@ -208,7 +227,33 @@ class LiveTab(QWidget):
         self.export_button = QPushButton("Export...")
         self.export_button.clicked.connect(self.export)
         tools.addWidget(self.export_button)
-        lay.addLayout(tools)
+        more = QHBoxLayout()
+        self.route_tick = QCheckBox("Train route")
+        self.route_tick.setToolTip("Show the selected train's whole planned journey from the Attune XML below the "
+                                   "list and details.")
+        self.route_tick.toggled.connect(self._route_toggled)
+        more.addWidget(self.route_tick)
+        self.map_button = QPushButton("Track map view...")
+        self.map_button.setToolTip("The units at a station or siding drawn on a track diagram, through the day.")
+        self.map_button.clicked.connect(self.track_map)
+        more.addWidget(self.map_button)
+        self.pop_button = QPushButton("Pop out")
+        self.pop_button.setToolTip("Show only the results (train list and details) in a window of their own, e.g. "
+                                   "on a second screen.")
+        self.pop_button.clicked.connect(self.toggle_window)
+        more.addWidget(self.pop_button)
+        self.full_button = QPushButton("Full screen (F11)")
+        self.full_button.clicked.connect(self.toggle_full_screen)
+        self.full_button.setVisible(False)
+        more.addWidget(self.full_button)
+        self.on_top = QCheckBox("Always on top")
+        self.on_top.setChecked(bool(self.window_.opts.live_window_on_top))
+        self.on_top.toggled.connect(self._on_top_toggled)
+        self.on_top.setVisible(False)
+        more.addWidget(self.on_top)
+        more.addStretch(1)
+        res.addLayout(tools)
+        res.addLayout(more)
         counts = QHBoxLayout()
         self.count_label = _small("")
         self.count_label.setAccessibleName("Trains shown")
@@ -217,7 +262,7 @@ class LiveTab(QWidget):
         counts.addWidget(self.count_label)
         counts.addWidget(self.progress_label)
         counts.addStretch(1)
-        lay.addLayout(counts)
+        res.addLayout(counts)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.listv = QTreeWidget()
         self.listv.setAccessibleName("Trains")
@@ -227,6 +272,8 @@ class LiveTab(QWidget):
         self.listv.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.listv.currentItemChanged.connect(lambda _a, _b: self._show_selected())
         self.listv.itemClicked.connect(self._list_clicked)
+        self.listv.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.listv.customContextMenuRequested.connect(self._list_menu)
         split.addWidget(self.listv)
         right = QWidget()
         rl = QVBoxLayout(right)
@@ -240,6 +287,7 @@ class LiveTab(QWidget):
         rl.addWidget(self.head)
         self.detail = QTreeWidget()
         self.detail.setAccessibleName("Details")
+        self.detail.setHeaderLabels([""])                # (the columns come with a comparison)
         self.detail.setRootIsDecorated(True)
         self.detail.setUniformRowHeights(True)
         self.detail.currentItemChanged.connect(lambda _a, _b: self._row_picked())
@@ -252,11 +300,21 @@ class LiveTab(QWidget):
         rl.addWidget(self.notes, 1)
         split.addWidget(right)
         split.setSizes([420, 900])
-        lay.addWidget(split, 1)
+        res.addWidget(split, 1)
         legend = _small(LEGEND)                          # the key, on its own line under the results
         legend.setAccessibleName("Colour key")
         legend.setToolTip("Grey: not compared. * or bold: updated by the last refresh. !: changed since confirmed.")
-        lay.addWidget(legend)
+        res.addWidget(legend)
+        from tpt_qt.live.route import RoutePane
+        self.route_pane = RoutePane(self)
+        self.route_pane.setVisible(False)
+        res.addWidget(self.route_pane, 1)
+        lay.addWidget(self.results, 1)
+        self.out_note = QLabel("The results are shown in a window of their own. Bring back puts them here again.")
+        self.out_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.out_note.setVisible(False)
+        lay.addWidget(self.out_note, 1)
+        self.window_out: Optional["OwnWindow"] = None
         for keys, fn in (("F3", lambda: self.step(1)), ("Shift+F3", lambda: self.step(-1)),
                          ("Ctrl+F", self._find_key), ("Space", lambda: self.toggle_confirmed())):
             sc = QShortcut(QKeySequence(keys), self.listv if keys == "Space" else self)
@@ -716,6 +774,8 @@ class LiveTab(QWidget):
             self._detail_item(marked([choices.SAME_ROWS], width, SAME), "muted", None)
         self._item_notes = choices.item_notes(it)
         self._set_notes(self._item_notes)
+        if self.route_tick.isChecked():
+            self.route_pane.show_item(it)
 
     def _detail_item(self, values: Sequence[Any], state: str, parent: Optional[QTreeWidgetItem]) -> QTreeWidgetItem:
         cells = [str(values[-1])] + [str(v) for v in values[:-1]]      # the mark (last value) shown first
@@ -946,6 +1006,226 @@ class LiveTab(QWidget):
         if not self.running:
             self.status.setText(READY)
 
+    # ================================================================================================ route and map
+    def selected_item(self):
+        return self.items.get(self._selected_key())
+
+    def task_xml_files(self) -> Dict[str, str]:
+        from rstools.live import routeview
+        return routeview.task_xml_files(self.mode(), self._boxes())
+
+    def task_xmls(self):
+        from rstools.live import routeview
+        return routeview.task_xmls(self.mode(), self._boxes())
+
+    def _route_toggled(self, on: bool) -> None:
+        self.window_.opts.live_route = bool(on)
+        self.window_.save_app_settings()
+        self.route_pane.setVisible(on)
+        if on:
+            self.route_pane.show_item(self.selected_item())
+        else:
+            self.route_pane.stop()
+
+    def track_map(self) -> None:
+        """The track map, showing the Attune XML compared here (the newer one) when there is one."""
+        from rstools.live import routeview
+        from tpt_qt.trackmap.window import open_view
+        open_view(self.window_, routeview.map_xml(choices.files_now(self.mode(), self._boxes())))
+
+    def _list_menu(self, pos) -> None:
+        """Right-click on a train: its route, the track map, confirming and copying (routeview.list_menu)."""
+
+        row = self.listv.itemAt(pos)
+        if row is None:
+            return
+        self.listv.setCurrentItem(row)
+        menu = self.list_menu_for(str(row.data(0, Qt.ItemDataRole.UserRole)))
+        if menu is not None:
+            menu.exec(self.listv.viewport().mapToGlobal(pos))
+
+    def list_menu_for(self, key: str):
+        """The right-click menu for a train (made, not shown: tests read it)."""
+        from PySide6.QtWidgets import QMenu
+
+        from rstools.live import routeview
+        it = self.items.get(key)
+        if it is None:
+            return None
+        actions = {"route": self._show_route, "show": lambda: self._item_to_map(it, False),
+                   "follow": lambda: self._item_to_map(it, True), "compare": lambda: self._compare_on_map(it),
+                   "choose": lambda: self._compare_on_map(it, True), "confirm": lambda: self.toggle_confirmed(key),
+                   "copy_name": lambda: self._copy(it.label),
+                   "copy_differences": lambda: self._copy(routeview.differences_text(it)),
+                   "next": lambda: self.step(1), "previous": lambda: self.step(-1)}
+        menu = QMenu(self)
+        for entry in routeview.list_menu(it, key in self.confirmed, self.route_pane.xml_path(),
+                                         self.task_xmls() is not None):
+            if entry.separator:
+                menu.addSeparator()
+                continue
+            act = menu.addAction(entry.label)
+            act.setEnabled(entry.enabled)
+            act.triggered.connect(lambda _c=False, f=actions[entry.action]: f())
+        return menu
+
+    def _show_route(self) -> None:
+        if not self.route_tick.isChecked():
+            self.route_tick.setChecked(True)
+        else:
+            self.route_pane.show_item(self.selected_item())
+
+    def _copy(self, text: str) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from rstools.fsutil import clean_cell
+        board = QApplication.clipboard()
+        if board is not None:
+            board.setText(clean_cell(text))
+
+    def _item_to_map(self, it, follow: bool) -> None:
+        """The track map view at the place the train is: at the route pane's time when it shows this train, else
+        just before it leaves its first station."""
+        from rstools.trackmap.route import item_hint
+        pane = self.route_pane
+        if self.route_tick.isChecked() and pane.route is not None and pane._want[1:] == (it.label, it.key):
+            pane.to_map(follow)
+            return
+        code, days, near = item_hint(it.label, it.key)
+        xml = pane.xml_path()
+        if not code or not xml:
+            return
+        from tpt_qt.trackmap.window import open_view
+        page = open_view(self.window_)
+        if follow and pane.live.isChecked():
+            page.play_real_time()
+        page.show_train(xml, code, min(days) if days else None, None, follow=follow, near=near)
+
+    def _compare_xmls(self, choose: bool = False):
+        """The two XMLs to compare a train between: the task's own, else the two chosen before (asked for once, or
+        again with `choose`). None when the user cancels."""
+        own = self.task_xmls()
+        if own and not choose:
+            return own
+        opts = self.window_.opts
+        pair = [getattr(opts, "live_compare_xa", ""), getattr(opts, "live_compare_xb", "")]
+        if choose or not all(p and os.path.isfile(p) for p in pair):
+            for i, which in enumerate(("ORIGINAL", "UPDATED")):
+                path, _f = QFileDialog.getOpenFileName(self, f"Choose the {which} Attune XML to compare",
+                                                       os.path.dirname(pair[i] or pair[0] or ""),
+                                                       "Attune diagram XML (*.xml);;All files (*.*)")
+                if not path:
+                    return None
+                pair[i] = os.path.normpath(path)
+            opts.live_compare_xa, opts.live_compare_xb = pair
+            self.window_.save_app_settings()
+        return pair[0], pair[1]
+
+    def _compare_on_map(self, it, choose: bool = False) -> None:
+        """The train's original and updated versions together on the track map (the original as a ghost)."""
+        from rstools.live import routeview
+        from rstools.trackmap.route import item_hint
+        from tpt_qt.trackmap.window import open_view
+        code, days, near = item_hint(it.label, it.key)
+        if not code and not any(it.versions):
+            return
+        day = min(days) if days else None
+        notes = routeview.compare_notes(it)
+        if not choose and not self.task_xmls() and any(it.versions):      # both trains are here: no XML needed
+            open_view(self.window_).compare_versions(it.versions[0], it.versions[1], day,
+                                                     routeview.version_names(it), notes)
+            return
+        pair = self._compare_xmls(choose)
+        if pair is not None:
+            open_view(self.window_).compare_train(pair[0], pair[1], code, day, near, ("Original", "Updated"), notes)
+
+    # ================================================================================================ own window
+    def toggle_window(self) -> None:
+        if self.window_out is None:
+            self.pop_out()
+        else:
+            self.bring_back()
+
+    def pop_out(self) -> None:
+        """The results (list, details and route) in a window of their own, where they were last (on a screen)."""
+        from PySide6.QtGui import QGuiApplication
+
+        from rstools.live import routeview
+        win = OwnWindow(self.window_, self._own_window_closing)
+        win.setWindowTitle(TITLE)
+        win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        win.setCentralWidget(self.results)
+        self.results.setVisible(True)
+        desk = QGuiApplication.primaryScreen().virtualGeometry()
+        screen = QGuiApplication.primaryScreen().availableGeometry()
+        monitors = [(g.left(), g.top(), g.right() + 1, g.bottom() + 1)
+                    for g in (s.availableGeometry() for s in QGuiApplication.screens())]
+        place = routeview.parse_geometry(routeview.fit_geometry(
+            self.window_.opts.live_window, (desk.x(), desk.y(), desk.width(), desk.height()),
+            (screen.width(), screen.height()), monitors))
+        if place:
+            w, h, x, y = place
+            win.setGeometry(x, y, w, h)
+        self.window_out = win
+        self.out_note.setVisible(True)
+        self.pop_button.setText("Bring back")
+        self.full_button.setVisible(True)
+        self.on_top.setVisible(True)
+        self._apply_on_top()
+        sc = QShortcut(QKeySequence("F11"), win)
+        sc.activated.connect(self.toggle_full_screen)
+        esc = QShortcut(QKeySequence("Escape"), win)
+        esc.activated.connect(lambda: self.toggle_full_screen() if win.isFullScreen() else None)
+        win.show()
+
+    def bring_back(self) -> None:
+        win, self.window_out = self.window_out, None
+        if win is None:
+            return
+        self._save_place(win)
+        win.takeCentralWidget()
+        self.layout().insertWidget(self.layout().indexOf(self.out_note), self.results, 1)    # type: ignore[union-attr]
+        self.results.setVisible(True)
+        self.out_note.setVisible(False)
+        self.pop_button.setText("Pop out")
+        self.full_button.setVisible(False)
+        self.on_top.setVisible(False)
+        win.closing = None                                   # (closed from here: nothing more to do)
+        win.close()
+
+    def _own_window_closing(self) -> None:
+        """The window of its own closed by its own X: the results come back to the tab."""
+        self.bring_back()
+
+    def _save_place(self, win) -> None:
+        if win.isFullScreen():
+            return
+        g = win.geometry()
+        self.window_.opts.live_window = f"{g.width()}x{g.height()}+{g.x()}+{g.y()}"
+        self.window_.save_app_settings()
+
+    def toggle_full_screen(self) -> None:
+        win = self.window_out
+        if win is None:
+            return
+        if win.isFullScreen():
+            win.showNormal()
+            self.full_button.setText("Full screen (F11)")
+        else:
+            win.showFullScreen()
+            self.full_button.setText("Leave full screen (Esc)")
+
+    def _on_top_toggled(self, on: bool) -> None:
+        self.window_.opts.live_window_on_top = bool(on)
+        self.window_.save_app_settings()
+        self._apply_on_top()
+
+    def _apply_on_top(self) -> None:
+        win = self.window_out
+        if win is not None:
+            win.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.on_top.isChecked())
+            win.show()
+
     def close_page(self) -> None:
         if self.running:
             self.q.stop()
@@ -954,6 +1234,8 @@ class LiveTab(QWidget):
             self._autosave()
         self._saver.close()
         self.watch_timer.stop()
+        self.route_pane.stop()
+        self.bring_back()
 
 
 __all__ = ["LiveTab"]

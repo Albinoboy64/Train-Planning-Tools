@@ -154,3 +154,56 @@ def test_saved_settings_round_trip(tab):
     tab.set_state(state)
     assert tab.mode() == "prints" and tab.boxes["a"].text() == "C:/a.pdf" and not tab.check.isChecked()
     assert tab.filter_box.currentText() == "All"                   # nothing judged: every train listed
+
+
+def test_the_route_pane_shows_a_trains_journey_and_the_map_opens_at_it(tab, qtbot, tmp_path, monkeypatch):
+    """0.11: Train route, from the task's own XML (the route reading is tests/test_route.py's plan)."""
+    import test_route
+    from types import SimpleNamespace
+    xml = test_route._plan(tmp_path)
+    tab.window_.opts.live_route_xml = xml
+    tab.route_tick.setChecked(True)
+    assert tab.route_pane.isVisibleTo(tab)
+    pane = tab.route_pane
+    item = SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="", group="",
+                           notes=[])
+    pane.show_item(item)
+    qtbot.waitUntil(lambda: pane.route is not None, timeout=20000)
+    assert pane.table.topLevelItemCount() == len(pane.route.points) and pane.title.text().startswith("1A23")
+    start = pane.t
+    pane.step(1)
+    assert pane.t > start and pane.time_label.text() != "--:--"
+    pane.strip.grab()                                           # the strip draws (routeview.strip_layout)
+    shown = []
+    from tpt_qt.trackmap import window as W
+    monkeypatch.setattr(W.MapPage, "show_train", lambda self, *a, **k: shown.append((a, k)))
+    pane.to_map(True)
+    assert shown and shown[0][0][1] == pane.route.train and shown[0][1]["follow"] is True
+    tab.route_tick.setChecked(False)
+    assert not pane.isVisibleTo(tab) and tab.window_.opts.live_route is False
+
+
+def test_the_results_pop_out_into_a_window_of_their_own_and_come_back(tab, qtbot):
+    tab.toggle_window()
+    win = tab.window_out
+    assert win is not None and tab.results.window() is win and tab.out_note.isVisibleTo(tab)
+    assert tab.pop_button.text() == "Bring back" and tab.full_button.isVisibleTo(win)
+    qtbot.waitExposed(win)
+    win.close()                                                 # its own X brings the results back
+    qtbot.waitUntil(lambda: tab.window_out is None, timeout=5000)
+    assert tab.results.window() is tab.window() and not tab.out_note.isVisibleTo(tab)
+    assert tab.window_.opts.live_window                         # its place kept for next time
+
+
+def test_the_list_menu_offers_the_route_map_and_copying(tab, qtbot, tmp_path, monkeypatch):
+    d = str(tmp_path / "in")
+    os.makedirs(d)
+    _compared(tab, qtbot, d)
+    from PySide6.QtWidgets import QApplication
+    menu = tab.list_menu_for(tab._selected_key())          # (made, not shown: a shown menu waits for a click)
+    labels = [a.text() for a in menu.actions()]
+    assert any("planned route" in t for t in labels) and "Copy the differences" in labels
+    it = tab.selected_item()
+    from rstools.live import routeview
+    tab._copy(routeview.differences_text(it))
+    assert QApplication.clipboard().text().startswith(it.label)

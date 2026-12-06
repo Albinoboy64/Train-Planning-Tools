@@ -17,6 +17,16 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.11** (Live View's route, map and own window)
+- Train route: the picked train's whole planned journey under the results - a strip of its timing points with the
+  train where the plan has it, and every point's times, platform, line and path, junctions marked - at a time on
+  the slider or in real time; Show on track map and Follow on track map open the map there.
+- Right-click on a train: its route, show or follow it on the track map, compare its two versions on the map,
+  confirm it, copy its name or its differences, step to the next or previous difference.
+- Track map view... opens the track map with the XML compared.
+- Pop out puts the results in a window of their own (e.g. on a second screen), with Full screen (F11) and Always on
+  top; its place is kept, and closing it brings the results back.
+
 **0.10** (Live View)
 - Live View, with every task: the comparisons from Stock Tools, Stats Pack and Timing Tools, browsed train by train.
   The list filters and searches, Next and Previous (F3) step between differences, the details show both sides with
