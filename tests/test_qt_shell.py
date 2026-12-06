@@ -1,0 +1,316 @@
+"""The Qt window's shell (tpt_qt 0.2): menus (read as plain data, never opened), shortcuts, settings-qt.json,
+Saved settings, Recent outputs, the theme and text size, Settings, the smaller windows, drops and the Windows shell
+hookups (mocked). Synthetic data only; skipped where PySide6 is not installed."""
+import os
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
+from PySide6.QtGui import QDropEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget  # noqa: E402
+
+from cwn_compare.options import Options  # noqa: E402
+from tpt_qt import app as qt_app, dialogs, menus, settings_file, shell, theme, workers  # noqa: E402
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    qt_app.make_app()
+    for name in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
+    w = shell.MainWindow(Options(), save_settings=False)
+    shown = []
+    monkeypatch.setattr(w.host, "recent", lambda paths: shown.append(list(paths)) or True)
+    w.jump = shown
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    return w
+
+
+def _labels(items):
+    return [i.label for i in items if not i.separator]
+
+
+# ------------------------------------------------------------------------------------------------- menus as data
+def test_the_settings_menu_has_every_item_of_the_tk_window():
+    items = menus.settings_menu("dark", "large")
+    assert _labels(items)[:3] == ["Settings...", "Theme", "Text size"]
+    assert items[0].key == "Ctrl+,"
+    themes = next(i for i in items if i.label == "Theme").children
+    assert [t.label for t in themes] == ["Follow Windows", "Light", "Dark", "High contrast"]
+    assert [t.checked for t in themes] == [False, False, True, False]
+    sizes = next(i for i in items if i.label == "Text size").children
+    assert [s.key for s in sizes if s.key] == ["Ctrl++", "Ctrl+-", "Ctrl+0"]
+    assert next(s for s in sizes if s.checked).data == "large"
+    lists = [i for i in items if i.action == "settings" and i.data != "General"]
+    assert [i.label for i in lists] == [label for label, _p in menus.LIST_ITEMS]
+    greyed = {i.data for i in lists if not i.enabled}
+    assert greyed == {"Berthing locations", "Berthing notes", "Rules"}
+    assert all(i.tip == menus.NOT_YET for i in lists if not i.enabled)
+    assert _labels(items)[-2:] == ["Open settings folder", "Clear remembered inputs..."]
+
+
+def test_the_help_menu():
+    items = menus.help_menu()
+    assert _labels(items) == ["User guide", "Project page on GitHub", "Shortcuts and drag and drop",
+                              "Check for updates...", "Error log...", "Measure drawing speed...",
+                              "Third-party software and licences", "About Train Planning Tools"]
+    assert items[0].key == "F1"
+    assert not next(i for i in items if i.action == "measure").enabled
+
+
+def test_saved_settings_menu_lists_this_tabs_first_and_greys_tabs_not_here():
+    saved = {"0:B": {"tab": 0, "name": "B", "state": {}}, "0:a": {"tab": 0, "name": "a", "state": {}},
+             "1:Pack": {"tab": 1, "name": "Pack", "state": {}}}
+    items = menus.saved_menu(saved, 0, ready=[0])
+    assert items[0].label == "Save Stock Tools settings as..." and items[0].enabled
+    names = [i.label for i in items[3:5]]
+    assert names == ["a", "B"]                                  # A-Z, case ignored
+    assert [c.label for c in items[3].children if not c.separator] == [
+        "Load", "Load and run", "Replace with the current settings", "Rename...", "Delete"]
+    stats = next(i for i in items if i.label == "Stats Pack")
+    pack = stats.children[0]
+    assert not pack.children[0].enabled and pack.children[3].enabled          # can't load here, can rename
+    assert next(i for i in items if i.label.startswith("Timing Tools")).label == "Timing Tools (none saved)"
+    assert not menus.saved_menu({}, 0, ready=[])[0].enabled
+
+
+def test_recent_outputs_menu(tmp_path):
+    there = tmp_path / "a.xlsx"
+    there.write_text("x")
+    items = menus.outputs_menu([str(there), str(tmp_path / "gone.xlsx")])
+    assert items[0].enabled and items[0].action == "open_output" and items[0].data == str(there)
+    assert not items[1].enabled and items[1].label.endswith("(moved or deleted)")
+    assert _labels(items)[-2:] == ["Open the newest output's folder", "Clear list"]
+    assert _labels(menus.outputs_menu([])) == ["No outputs yet"]
+
+
+# ------------------------------------------------------------------------------------------------- the window
+def test_menus_and_shortcuts_are_on_the_window(window):
+    bar = [a.text() for a in window.menuBar().actions()]
+    assert bar == ["&Settings", "S&aved settings", "&Recent outputs", "&Help"]
+    keys = {s.key().toString() for s in window.shortcuts}
+    assert {"F5", "Ctrl+Return", "Esc", "Ctrl+1", "Ctrl+M", "Ctrl+Tab"} <= keys
+    assert "Ctrl+," not in keys and "F1" not in keys           # on their menu items, not twice
+    window.do("tool", "trackmap")
+    assert window.current_tool() == "trackmap"
+    window.do("next_tool", 1)
+    assert window.current_tool() == "stock"
+
+
+def test_theme_and_text_size(window):
+    window.do("text_size", "large")
+    assert window.opts.text_size == "large"
+    assert QApplication.font().pointSizeF() == pytest.approx(9 * 1.2)
+    window.do("text_step", 1)
+    assert window.opts.text_size == "xlarge"
+    window.do("text_step", 0)
+    assert window.opts.text_size == "normal"
+    window.do("theme", "dark")
+    assert window.opts.theme == "dark" and theme.current("dark") == "dark"
+    accent = QApplication.palette().color(QApplication.palette().ColorRole.Accent).name().upper()
+    assert accent == "#4CC2FF"                                  # the app's dark accent (rstools.palette)
+    window.do("theme", "nonsense")
+    assert window.opts.theme == "system"
+
+
+def test_settings_qt_json_starts_as_a_copy_of_settings_json():
+    Options(theme="dark", colour="92D050").save()
+    assert not os.path.exists(settings_file.path())
+    first = settings_file.load()
+    assert first.theme == "dark" and os.path.exists(settings_file.path())
+    first.theme = "light"
+    settings_file.save(first)
+    assert Options.load().theme == "dark"                       # the Tk app's own settings are left alone
+    assert settings_file.load().theme == "light"
+
+
+def test_recent_outputs_and_the_status_bar(window, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: opened.append(p) or "")
+    out = tmp_path / "out.xlsx"
+    out.write_text("x")
+    window.open_outputs([str(out)])
+    assert window.opts.recent_outputs == [str(out)] and window.jump[-1] == [str(out)]
+    assert window.open_output_button.isEnabled() and opened == []          # not opened unless asked
+    window.open_output_button.click()
+    assert opened == [str(out)]
+    window.opts.open_when_done = True
+    window.open_outputs([str(out)])
+    assert opened[-1] == str(out)
+    window.do("clear_outputs")
+    assert window.opts.recent_outputs == [] and window.jump[-1] == []
+
+
+def test_only_documents_and_folders_are_opened(tmp_path):
+    from tpt_qt.winhost import open_path
+    assert "not opened from the app" in open_path(str(tmp_path / "tool.exe"))
+
+
+class _Page(QWidget):
+    """A tool page with saved-settings state, standing in for Stock Tools."""
+
+    def __init__(self):
+        super().__init__()
+        self.state = {"mode": "compare", "original": ""}
+        self.runs = 0
+        self.running = False
+
+    def get_state(self):
+        return dict(self.state)
+
+    def set_state(self, s):
+        self.state = dict(s)
+
+    @staticmethod
+    def files_in_state(s):
+        return [s["original"]] if s.get("original") else []
+
+    def run(self):
+        self.runs += 1
+
+
+def test_saved_settings_save_rename_load_and_delete(window, monkeypatch, qtbot, tmp_path):
+    page = _Page()
+    window.made["stock"] = page
+    monkeypatch.setattr(window, "_ask_name", lambda *a, **k: "Round 1")
+    yes = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(QMessageBox, "question", yes)
+    window.do("saved_save")
+    assert window.opts.saved == {"0:Round 1": {"tab": 0, "name": "Round 1", "state": page.state}}
+    monkeypatch.setattr(window, "_ask_name", lambda *a, **k: "Round 2")
+    window.do("saved_rename", "0:Round 1")
+    assert list(window.opts.saved) == ["0:Round 2"]
+    page.state = {"mode": "batch", "original": ""}
+    window.do("saved_load", "0:Round 2")
+    assert page.state == {"mode": "compare", "original": ""}
+    window.do("saved_run", "0:Round 2")
+    qtbot.waitUntil(lambda: page.runs == 1, timeout=3000)
+    window.opts.saved["0:Round 2"]["state"]["original"] = str(tmp_path / "gone.xlsx")
+    window.do("saved_run", "0:Round 2")
+    qtbot.wait(500)
+    assert page.runs == 1                                        # a file is gone: loaded, not run
+    window.do("saved_delete", "0:Round 2")
+    assert window.opts.saved == {}
+
+
+def test_files_dropped_on_the_window_go_to_the_page_and_keep_the_focus(window, tmp_path):
+    got = []
+    page = _Page()
+    page.take_files = lambda paths, target: got.append(paths)
+    window.made["stock"] = page
+    box = QLineEdit(window)
+    box.show()
+    box.setFocus()
+    f = tmp_path / "a.xlsx"
+    f.write_text("x")
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(f))])
+    event = QDropEvent(QPointF(10, 10), Qt.DropAction.CopyAction, data, Qt.MouseButton.NoButton,
+                       Qt.KeyboardModifier.NoModifier)
+    window.dropEvent(event)
+    assert got == [[os.path.normpath(str(f))]]
+    assert QApplication.focusWidget() is box
+
+
+def test_the_taskbar_stop_button_reaches_the_window(window, monkeypatch):
+    """The window's messages go to winshell through nativeEvent (no subclassing): the preview's Stop button stops
+    the current run."""
+    import ctypes
+    from rstools import winshell
+    from tpt_qt.winhost import _MSG
+    stopped = []
+    monkeypatch.setattr(window, "stop_run", lambda: stopped.append(1))
+    window.host.on_stop = window.stop_run
+    assert window.host.attached
+    msg = _MSG(int(window.winId()), 0x0111, (0x1800 << 16) | winshell.STOP_ID, 0)
+    handled = window.host.native(b"windows_generic_MSG", ctypes.addressof(msg))
+    assert handled == 0 and stopped == [1]
+    other = _MSG(int(window.winId()), 0x0005, 0, 0)
+    assert window.host.native(b"windows_generic_MSG", ctypes.addressof(other)) is None
+
+
+def test_a_run_finishing_in_the_background_notifies(window, monkeypatch):
+    calls = []
+    monkeypatch.setattr(window.host, "notify", lambda t, m, ok=True: calls.append(("notify", t, ok)) or False)
+    monkeypatch.setattr(window.host, "flash", lambda: calls.append(("flash",)) or True)
+    monkeypatch.setattr(window.host, "failed", lambda: calls.append(("failed",)))
+    monkeypatch.setattr(window, "isActiveWindow", lambda: False)
+    window.notify_done("CWN comparison failed", "No sheet", ok=False)
+    assert calls == [("failed",), ("notify", "CWN comparison failed", False), ("flash",)]
+    assert "CWN comparison failed" in window.statusBar().currentMessage()
+
+
+# ------------------------------------------------------------------------------------------------- windows
+def test_the_smaller_windows_open_once_each(window, qtbot):
+    for opener, attr in ((dialogs.about, "about_win"), (dialogs.shortcuts, "shortcuts_win"),
+                         (dialogs.licences, "licences_win")):
+        first = opener(window)
+        qtbot.waitExposed(first)
+        assert opener(window) is first and getattr(window, attr) is first
+        first.close()
+    win = dialogs.guide_window(window, "Stock Tools")
+    assert win.list.count() > 10 and "Stock Tools" in win.page.toHtml()
+    win.search.setText("berthing chart")
+    assert 0 < win.list.count() < len(win.entries)
+    win.close()
+
+
+def test_the_error_log_hides_paths_and_names_until_asked(window, qtbot, tmp_path):
+    from rstools import errorlog
+    errorlog.write(f'Traceback\n  File "{tmp_path}\\secret\\plan.py", line 1\nValueError: boom')
+    win = dialogs.error_log(window)
+    assert win is not None and "boom" in win.shown() and "secret" not in win.shown()
+    win.hide_ticks["paths"].setChecked(False)
+    assert "secret" in win.shown()
+    win.close()
+
+
+def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
+    from tpt_qt.settings_window import PAGES, open_settings
+    win = open_settings(window, "Depots")
+    qtbot.waitExposed(win)
+    page = win.pages["Depots"]
+    assert page.table.rowCount() > 0
+    page.add_row()
+    page.table.setItem(page.table.rowCount() - 1, 0, page.table.item(0, 0).clone())
+    assert page.dirty and page.save() and not page.dirty
+    assert os.path.abspath(page.path) != os.path.abspath(page.spec.default)
+    for name in PAGES:
+        win.show_page(name)
+    assert set(win.pages) == set(PAGES)
+    window.do("settings", "Rules")                               # not in this preview yet: said, not opened
+    assert "not in this preview yet" in window.banner.text.text()
+    win.close()
+
+
+def test_the_signalling_queue_needs_no_polling(qtbot):
+    qt_app.make_app()
+    q = workers.SignalQueue()
+    got = []
+    dispatcher = workers.Dispatcher(q, {"log": got.append})            # (kept: a dispatcher let go of stops reading)
+    t = workers.start(lambda: q.put(("log", "hello")))
+    t.join(5)
+    qtbot.waitUntil(lambda: got == ["hello"], timeout=3000)
+    assert dispatcher.q is q
+    q.stop()
+    from rstools.cancel import Cancelled
+    errors = []
+
+    def worker():
+        try:
+            q.put(("log", "more"))
+        except Cancelled:
+            errors.append("stopped")
+    workers.start(worker).join(5)
+    assert errors == ["stopped"]
+
+
+def test_check_for_updates_says_the_preview_does_not_update(window, monkeypatch):
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
+    window.do("updates")
+    assert "does not update itself" in said[0]

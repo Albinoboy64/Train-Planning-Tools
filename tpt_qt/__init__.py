@@ -4,5 +4,5 @@ backend (cwn_compare, rstools). It never imports tkinter or a Tk window module, 
 Its version is its own (from 0.1), never compared with cwn_compare.__version__: releases to planners stay the Tk app
 until the owner says the Qt window is ready."""
 
-__version__ = "0.1"
+__version__ = "0.2"
 APP_TITLE = "Train Planning Tools Qt 6 (preview)"

@@ -97,8 +97,9 @@ def selftest() -> int:
         from PySide6.QtWidgets import QApplication
 
         from tpt_qt.shell import MainWindow
+        from cwn_compare.options import Options
         app = make_app()
-        window = MainWindow()
+        window = MainWindow(Options(), save_settings=False)       # (the selftest writes no settings)
         window.show()
         QApplication.processEvents()
         if app.style().name().lower() != "windows11":
@@ -122,8 +123,10 @@ def main(argv: Sequence[str] = ()) -> int:
     if "--selftest" in args:
         return selftest()
     from tpt_qt.shell import MainWindow
+    from tpt_qt import theme
     app = make_app([a for a in args])
     sys.excepthook = _excepthook
     window = MainWindow()
+    theme.apply(app, window.opts.theme, window.opts.text_size)
     window.show()
     return int(app.exec())

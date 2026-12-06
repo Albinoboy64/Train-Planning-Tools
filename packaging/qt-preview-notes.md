@@ -17,6 +17,15 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.2** (the window's frame)
+- The menus of Train Planning Tools: Settings, Saved settings, Recent outputs and Help, with the same shortcuts, and
+  Ctrl+M for the track map.
+- Settings: theme, text size, notices, recent files, file limits, and the fleet, depot, stabling, corridor and track
+  map name lists. Berthing locations, berthing notes and rules are greyed until a later version.
+- The user guide (F1, with a search), the error log, About, the licences, and the shortcuts list.
+- The taskbar button shows a run's progress, its preview has a Stop button while a run goes, and a run that ends
+  while you are in another window shows a Windows notification. Recent outputs are on the taskbar button's jump list.
+
 **0.1** (first preview)
 - The main window's frame: the tools rail, with Stats Pack, Timing Tools and Live View greyed out as they are not in
   the preview yet.
