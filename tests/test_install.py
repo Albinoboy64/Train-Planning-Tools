@@ -78,6 +78,7 @@ def test_a_zip_with_a_file_outside_the_app_folder_is_refused(tmp_path, bad, says
 def test_a_zip_that_is_not_the_whole_app_or_not_a_zip_is_refused(tmp_path):
     z = tmp_path / "rel.zip"
     for body, says in ((app_zip(leave_out=[install.EXE]), "not a whole copy"),
+                       (app_zip(leave_out=[install.CLI]), "not a whole copy"),
                        (app_zip(leave_out=["python314.dll", "logo.png"]), "not a whole copy"),
                        (b"<html>Not found</html>", "not a readable zip"), (b"", "not a readable zip")):
         z.write_bytes(body)

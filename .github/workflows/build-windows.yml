@@ -245,7 +245,7 @@ jobs:
           $files = Get-ChildItem dist\TrainPlanningTools -Recurse -File
           "The app folder: {0} files, {1:N1} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)
 
-      - name: Sign TrainPlanningTools.exe (only if a signing certificate secret is set)
+      - name: Sign both exes (only if a signing certificate secret is set)
         if: env.HAS_SIGNING_CERT == 'true'
         shell: pwsh
         env:
@@ -257,10 +257,12 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
             $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
               Sort-Object FullName -Descending | Select-Object -First 1
+            # both exes: once the app is signed, the updater refuses an update whose exes are not
+            $exes = "dist\TrainPlanningTools\TrainPlanningTools.exe", "dist\TrainPlanningTools\TrainPlanningTools-cli.exe"
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
-              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools\TrainPlanningTools.exe
+              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" @exes
             if ($LASTEXITCODE -ne 0) { throw "signing failed" }
-            & $signtool.FullName verify /pa dist\TrainPlanningTools\TrainPlanningTools.exe
+            & $signtool.FullName verify /pa @exes
             if ($LASTEXITCODE -ne 0) { throw "the signature did not verify" }
           } finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue     # the certificate never stays on the runner

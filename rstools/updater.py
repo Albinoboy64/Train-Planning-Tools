@@ -299,8 +299,10 @@ def running_exe_signed() -> bool:
 
 
 def expected_sha256(rel: Release) -> str:
-    """The SHA-256 the download must have: GitHub's own digest of the file, or, for a release made before
-    GitHub published digests, the one printed in the release notes. '' if neither is available."""
+    """The SHA-256 the download must have: GitHub's own digest of the file, or else the first SHA-256 printed in
+    the release notes. '' if neither is available. The notes named the downloaded file's own checksum only up to
+    3.42.142 (the one-file exe); since the folder app they name the exe inside the zip, so a zip release that GitHub
+    gave no digest for is refused as not matching, never taken unchecked."""
     if rel.digest.lower().startswith("sha256:"):
         value = rel.digest.split(":", 1)[1].strip().lower()
         if re.fullmatch(r"[0-9a-f]{64}", value):
@@ -370,11 +372,24 @@ def install_and_restart(staging: str):
     if not os.path.isfile(os.path.join(staging, install.EXE)):
         raise UpdateError("The downloaded update is no longer there. Check for updates again.")
     target = os.path.join(root, install.EXE)
+    others = install.others_running(root)
+    if others:
+        raise UpdateError(f"Another copy of the app is open from this folder ({naming_copies(others)}). Close it, "
+                          "then check for updates again.")
     try:
         install.swap(staging, root)
     except OSError:
         return _install_with_script(staging, root)
-    subprocess.Popen([target], env=_fresh_env(), creationflags=_FLAGS, close_fds=True, cwd=root)
+    try:
+        subprocess.Popen([target], env=_fresh_env(), creationflags=_FLAGS, close_fds=True, cwd=root)
+    except OSError as exc:
+        raise UpdateError(f"The new version is in place but could not be started ({exc}). Start the app again "
+                          "from its folder.")
+
+
+def naming_copies(count: int) -> str:
+    """'1 more copy' / '2 more copies' (no import of the app's naming module: see install_and_restart)."""
+    return f"{count} more cop{'y' if count == 1 else 'ies'}"
 
 
 def install_after_close(staging: str):
@@ -402,41 +417,55 @@ def _cmd_path(path: str) -> str:
     return path.replace("%", "%%")
 
 
-def _install_with_script(staging: str, root: str):
-    """The swap done by a script once this app has ended: for each new part, the one in use is renamed '.old' and the
-    new one takes its name (tried again for a while, as Windows can keep a file locked a moment after the app ends),
-    then the new version is started."""
+def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120, tries: int = 150):
+    """The swap done by a script once this app (process `pid`, this one by default) has ended: for each new part,
+    the one in use is renamed '.old' and the new one takes its name, then the new version is started. A rename
+    Windows refuses (a file still locked a moment after the app ends, by antivirus say) is tried again, about once a
+    second, up to `tries` times; each part remembers what it has done (cmd variables), so a try again never moves a
+    part twice, and if it gives up every part it moved is put back and the version in use is started again.
+    Written in the OEM code page, as cmd reads a batch file (a folder named with an accent was misread in ANSI)."""
     from rstools import install
-    pid = os.getpid()
+    pid = pid or os.getpid()
     # Windows' own tools by their full path: another 'find' earlier on PATH (Git's, say) fails, and the script then
     # went straight on without waiting for the app to end
     tool = '"%SystemRoot%\\System32\\{}"'.format
-    lines = ["@echo off", "set /a tries=0",                      # waits for the app to close (2 minutes at most)
-             ':wait', f'{tool("tasklist.exe")} /FI "PID eq {pid}" | {tool("find.exe")} "{pid}" >nul || goto swap',
-             "set /a tries+=1", "if %tries% geq 120 goto end",
-             f"{tool('PING.EXE')} -n 2 127.0.0.1 >nul", "goto wait",     # 'timeout' needs a console: ping waits
+    wait = f"{tool('PING.EXE')} -n 2 127.0.0.1 >nul"                   # 'timeout' needs a console: ping waits
+    lines = ["@echo off", "set /a waits=0", "set /a tries=0",
+             ":wait", f'{tool("tasklist.exe")} /FI "PID eq {pid}" | {tool("find.exe")} "{pid}" >nul || goto swap',
+             "set /a waits+=1", f"if %waits% geq {waits} goto end", wait, "goto wait",
              ":swap"]
-    for part in install.PARTS + install.EXTRAS:
+    parts = []
+    for i, part in enumerate(install.PARTS + install.EXTRAS):
         new = os.path.join(staging, part)
         if not os.path.lexists(new):
             continue
         cur, new = _cmd_path(os.path.join(root, part)), _cmd_path(new)
         old = cur + ".old"
-        lines += [f'if exist "{old}\\" (rmdir /s /q "{old}") else if exist "{old}" del /f /q "{old}"',
-                  f'if exist "{cur}" move /y "{cur}" "{old}" >nul || goto again',
-                  f'move /y "{new}" "{cur}" >nul || goto again']
-    lines += ["goto start",
-              ":again", "set /a tries+=1", "if %tries% geq 150 goto end",
-              f"{tool('PING.EXE')} -n 2 127.0.0.1 >nul", "goto swap",
-              ":start", f'rmdir /s /q "{_cmd_path(staging)}" 2>nul',
-              f'start "" "{_cmd_path(os.path.join(root, install.EXE))}"',
-              ':end', 'del "%~f0"']
+        parts.append((i, cur, new, old))
+        lines += [f"if defined placed{i} goto done{i}",
+                  f"if defined moved{i} goto put{i}",
+                  f'if not exist "{cur}" goto put{i}',
+                  f'if exist "{old}\\" (rmdir /s /q "{old}") else if exist "{old}" del /f /q "{old}"',
+                  f'move /y "{cur}" "{old}" >nul || goto again',
+                  f"set moved{i}=1",
+                  f":put{i}",
+                  f'move /y "{new}" "{cur}" >nul || goto again',
+                  f"set placed{i}=1",
+                  f":done{i}"]
+    exe = _cmd_path(os.path.join(root, install.EXE))
+    lines += [f'rmdir /s /q "{_cmd_path(staging)}" 2>nul', f'start "" "{exe}"', "goto end",
+              ":again", "set /a tries+=1", f"if %tries% geq {tries} goto giveup", wait, "goto swap",
+              ":giveup"]                                              # put back what was moved: the old version
+    for i, cur, new, old in reversed(parts):
+        lines += [f'if defined placed{i} move /y "{cur}" "{new}" >nul',
+                  f'if defined moved{i} move /y "{old}" "{cur}" >nul']
+    lines += [f'start "" "{exe}"', ":end", 'del "%~f0"']
     fd, script = tempfile.mkstemp(prefix="tpt_update_", suffix=".cmd")     # unique, only this user can write
     os.close(fd)
     try:
-        with open(script, "w", encoding="mbcs", newline="") as fh:      # the lines end CR LF, written as they are
+        with open(script, "w", encoding="oem", newline="") as fh:       # the lines end CR LF, written as they are
             fh.write("\r\n".join(lines) + "\r\n")
-    except (UnicodeError, LookupError) as exc:              # a folder name Windows' code page cannot write
+    except (UnicodeError, LookupError) as exc:              # a folder name the console's code page cannot write
         os.remove(script)
         raise UpdateError("The app's folder name cannot be used by the updater - download the new version "
                           f"from the release page instead. ({exc})")

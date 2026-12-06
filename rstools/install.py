@@ -96,10 +96,64 @@ def unpack(zip_path: str, dest: str, max_bytes: int = 0, max_entries: int = 0) -
     except InstallError:
         remove(dest)
         raise
-    if not (os.path.isfile(os.path.join(dest, EXE)) and os.path.isdir(os.path.join(dest, APP_DIR))):
+    if not (os.path.isfile(os.path.join(dest, EXE)) and os.path.isfile(os.path.join(dest, CLI))
+            and os.path.isdir(os.path.join(dest, APP_DIR))):
         remove(dest)
         raise InstallError("The download is not a whole copy of the app, so it was not used.")
     return dest
+
+
+def others_running(root: str) -> int:
+    """How many other copies of the app (either exe) run from the folder `root`, this process left out. Their files
+    are in use, so swapping the folder would leave them running an old copy that moved under them (and the CLI
+    started by a script would be put in place half-way). 0 where it cannot be told (not Windows)."""
+    if not sys.platform.startswith("win"):
+        return 0
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", wintypes.WCHAR * 260)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                               ctypes.POINTER(wintypes.DWORD)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    names = {EXE.lower(), CLI.lower()}
+    want = {os.path.normcase(os.path.abspath(os.path.join(root, n))) for n in (EXE, CLI)}
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)                 # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return 0
+    count, me = 0, os.getpid()
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if entry.th32ProcessID != me and entry.szExeFile.lower() in names:
+                proc = k32.OpenProcess(0x1000, False, entry.th32ProcessID)   # PROCESS_QUERY_LIMITED_INFORMATION
+                if proc:
+                    try:
+                        buf = ctypes.create_unicode_buffer(32768)
+                        size = wintypes.DWORD(len(buf))
+                        if k32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)) and (
+                                os.path.normcase(os.path.abspath(buf.value)) in want):
+                            count += 1
+                    finally:
+                        k32.CloseHandle(proc)
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return count
 
 
 def remove(path: str) -> bool:

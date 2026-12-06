@@ -92,12 +92,13 @@ def test_the_spec_refuses_a_build_without_the_version_file():
 def test_the_signing_certificate_never_stays_on_the_runner():
     """LOW-86: the .pfx is written to a unique name and removed in a finally block, so a failed signing (or a
     failed check of it) cannot leave it on disk."""
-    step = _step("build", "Sign TrainPlanningTools.exe")
+    step = _step("build", "Sign both exes")
     script = _run_block(step)
     assert "NewGuid()" in script
     body, final = script.split("} finally {")
     assert "WriteAllBytes($pfx" in body and "sign /fd SHA256" in body and "verify /pa" in body
     assert "Remove-Item $pfx" in final and "Remove-Item" not in body
+    assert "TrainPlanningTools-cli.exe" in body          # the updater checks both exes' signatures
 
 
 def test_the_oldest_allowed_versions_are_tested():

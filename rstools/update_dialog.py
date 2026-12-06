@@ -127,6 +127,16 @@ class UpdateDialog(tk.Toplevel):
             if messagebox.askokcancel(TITLE, f"Version {self.release.version} is ready.\n\n"
                                       f"{APP_NAME} will close, update and reopen. Close any other "
                                       f"copies of {APP_NAME} that are open first.{warn}", parent=self):
+                from rstools import install
+                exe = updater.running_exe()
+                others = install.others_running(os.path.dirname(exe)) if exe else 0
+                if others:
+                    messagebox.showinfo(TITLE, f"{APP_NAME} is still open in {updater.naming_copies(others)} "
+                                        "from this folder. Close it, then press Install.", parent=self)
+                    self.sub.configure(text=f"Version {self.release.version} is downloaded. Press Install to "
+                                            "update when you are ready.")
+                    self.install_btn.state(["!disabled"])
+                    return
                 self.app.save_app_settings()            # before the new version starts and reads them
                 # the files are swapped only after the window has closed (see updater.install_after_close):
                 # closing first saves Live View progress and stops helpers while this version's exe is in place
@@ -143,8 +153,8 @@ class UpdateDialog(tk.Toplevel):
             return
         self.sub.configure(text=f"Saved to {path}")
         messagebox.showinfo(TITLE, f"The new version was saved to:\n{path}\n\nClose this app and "
-                            "unzip it, then copy what is in its Train Planning Tools folder over your copy, so the "
-                            "TrainPlanningTools-data folder (your settings) stays beside it.", parent=self)
+                            "unzip the new file, then copy what is in its Train Planning Tools folder over your "
+                            "copy, so the TrainPlanningTools-data folder (your settings) stays beside it.", parent=self)
         try:
             os.startfile(os.path.dirname(path))  # type: ignore[attr-defined]
         except (AttributeError, OSError):
