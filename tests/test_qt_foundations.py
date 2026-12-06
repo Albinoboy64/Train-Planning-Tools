@@ -38,13 +38,13 @@ def test_the_window_is_titled_as_the_preview_with_windows_11_controls(window):
 def test_the_rail_lists_every_tool_and_greys_those_not_ported_yet(window, qtbot):
     names = [window.buttons[k].text() for k, _n, _r in shell.TOOLS]
     assert names == ["Stock Tools", "Stats Pack", "Timing Tools", "Live View", "Track map"]
-    for key in ("live",):
+    for key in ():
         assert not window.buttons[key].isEnabled() and window.buttons[key].toolTip() == shell.NOT_YET
-    assert window.buttons["stats"].isEnabled() and window.buttons["timing"].isEnabled()    # (0.8, 0.9)
+    assert all(window.buttons[k].isEnabled() for k in ("stats", "timing", "live"))    # (0.8, 0.9, 0.10)
     assert window.current_tool() == "stock" and window.buttons["stock"].isChecked()
     window.buttons["trackmap"].click()
     assert window.current_tool() == "trackmap" and not window.buttons["stock"].isChecked()
-    window.show_tool("live")                                   # a greyed tool is left alone
+    window.show_tool("nothing")                                # an unknown tool is left alone
     assert window.current_tool() == "trackmap"
 
 

@@ -203,6 +203,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.158** - Live View's groundwork for the Qt 6 window
+* **No change in use**: the Live View tab looks and works as before. Its rules (where dropped files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the status and note texts and the detail columns' widths) are now in shared code, so the Qt 6 window's Live View follows them too.
+* **Quicker**: a Live View run no longer builds the Stats Pack tab when the task does not use its choices.
+* **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Live View lists the same trains, with the same results, as the app's comparisons.
+
 **3.42.157** - Timing Tools' groundwork for the Qt 6 window
 * **No change in use**: the Timing Tools tab looks and works as before, and every output is the same. Its rules (which boxes each task shows, where dropped files go, the output name hint, the Section 4 rule set note, the checks before a run, the run summaries and its settings) are now in shared code, so the Qt 6 window's Timing Tools follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Timing Tools makes the same files, cell for cell, as the app's engines.
@@ -247,13 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Menus**: the dark menu frame is now only on the app's own menus. The window's system menu (Alt+Space) and the right-click menus in the file dialogs keep Windows' own look.
 * **Smaller fixes**: notifications work again after Explorer restarts. Start menu and desktop shortcuts can be made in folders named with accents, and the window stays usable while one is made. The taskbar's Stop button is drawn at the right size after the window moves to a screen with other scaling.
 * **Checked**: every output of the command line matches 3.42.139. A real update from 3.42.147 to 3.42.148 kept the settings and tidied up after itself. New tests run the real update script with a file held open, and run another copy of the app from the same folder.
-
-**3.42.148** - Recent outputs, a jump list, Stop from the taskbar and Windows notifications
-* **Recent outputs menu**: a new menu (Alt+R) lists the outputs saved lately by any tool, newest first. Click one to open it. One moved or deleted since is greyed, and *Clear list* empties it (as *Clear remembered inputs* does).
-* **Jump list**: right-click the app's taskbar button, or the app pinned to the taskbar or Start, for the same *Recent outputs*, each opening in its own program.
-* **Stop from the taskbar**: hover over the taskbar button while a run goes, and the window's preview has a Stop button. It stops the run as the tool's own Stop button does.
-* **Windows notifications**: a run that finishes while you are in another window now shows a Windows notification in place of the app's own corner notice. It stays in the notification centre, follows Do not disturb, and brings the app to the front when clicked. Where Windows cannot show one, the corner notice is used as before. *Settings > General > Notify me when a run finishes in the background* still turns it off.
-* **Checked**: on the real taskbar, the Stop button's click reached the app, the notification showed, and a jump list was written with an output in it and removed again. The tests check each part, the jump list included.
 
 ## Command line (optional)
 

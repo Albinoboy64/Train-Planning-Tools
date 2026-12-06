@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.148** - Recent outputs, a jump list, Stop from the taskbar and Windows notifications
+* **Recent outputs menu**: a new menu (Alt+R) lists the outputs saved lately by any tool, newest first. Click one to open it. One moved or deleted since is greyed, and *Clear list* empties it (as *Clear remembered inputs* does).
+* **Jump list**: right-click the app's taskbar button, or the app pinned to the taskbar or Start, for the same *Recent outputs*, each opening in its own program.
+* **Stop from the taskbar**: hover over the taskbar button while a run goes, and the window's preview has a Stop button. It stops the run as the tool's own Stop button does.
+* **Windows notifications**: a run that finishes while you are in another window now shows a Windows notification in place of the app's own corner notice. It stays in the notification centre, follows Do not disturb, and brings the app to the front when clicked. Where Windows cannot show one, the corner notice is used as before. *Settings > General > Notify me when a run finishes in the background* still turns it off.
+* **Checked**: on the real taskbar, the Stop button's click reached the app, the notification showed, and a jump list was written with an output in it and removed again. The tests check each part, the jump list included.
+
 **3.42.147** - Progress on the taskbar, a cue for dragged files
 * **Taskbar progress**: while a run goes on Stock Tools, Stats Pack or Timing Tools, the app's taskbar button fills green as the run does, as Windows' own programs show a copy or a download. A long run can be followed with the window minimised or behind others. If a run fails while you are in another window, the button turns red until you come back to the app. Live View's refreshes, which run whenever a file is saved, leave the button alone.
 * **Dragged files**: while files are dragged over a file box (or its label or Browse button), the box shows the accent line it has when typed in, so it is plain where they will go.

@@ -6,8 +6,9 @@ from rstools.guide import BULLET
 CHAPTERS = [
     ("Qt 6 preview", [
         ("What is in this preview", [
-            "This preview is Train Planning Tools' window rebuilt with Qt 6. It has Stock Tools, Stats Pack, Timing "
-            "Tools and the track map; Live View is greyed in the tools list until it is added. Everything it "
+            "This preview is Train Planning Tools' window rebuilt with Qt 6. It has every tool: Stock Tools, Stats "
+            "Pack, Timing Tools, Live View and the track map. Live View's train route, its track map view and its "
+            "window of its own come in a later version. Everything it "
             "saves is made by the same code as Train Planning Tools, so the outputs are the same.",
             "It keeps its own window settings in settings-qt.json, which starts as a copy of your settings.json, and "
             "its Stats Pack and Timing Tools choices in statspack-qt.json and timetable-qt.json, copies of "

@@ -774,8 +774,8 @@ def require_tkdnd(root) -> str:
     read_tkdnd_index(root, os.path.join(base, folder))
     try:
         version = root.tk.call("package", "require", "tkdnd")
-    except tk.TclError:
-        raise RuntimeError("Unable to load tkdnd library.")      # (as tkinterdnd2 says it)
+    except tk.TclError as exc:                       # (as tkinterdnd2 says it, with Tcl's reason)
+        raise RuntimeError(f"Unable to load tkdnd library: {exc}")
     TkinterDnD.TkdndVersion = version
     keep_focus_while_dragging(root)
     return version

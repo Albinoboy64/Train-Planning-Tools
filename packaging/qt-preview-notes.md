@@ -17,6 +17,15 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.10** (Live View)
+- Live View, with every task: the comparisons from Stock Tools, Stats Pack and Timing Tools, browsed train by train.
+  The list filters and searches, Next and Previous (F3) step between differences, the details show both sides with
+  the differences coloured and explained, and Changed rows only hides the rest.
+- Confirm (Space) marks a train as checked; the marks are saved by themselves and come back for the same files, and
+  Save progress... / Load progress... carry them to another PC. Export... saves the list as Excel, PDF or Word.
+- Refresh when a file is saved runs the comparison again a moment after a compared file is saved.
+- Not yet: the train route, the track map view inside Live View and its window of its own.
+
 **0.9** (Timing Tools)
 - Timing Tools, with every task: the timetable checks (against Network Rail, train prints or an Attune train list),
   comparing train prints or VPTs and Attune train lists, the Section 4 check, comparing Section 4 documents and

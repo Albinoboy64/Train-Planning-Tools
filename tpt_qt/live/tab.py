@@ -1,0 +1,959 @@
+"""The Live View tab: any comparison in the app, browsed train by train. Pick a task and its files and press Compare
+(F5): every train (or row) is listed, and the one picked is shown side by side with its differences coloured and
+described. With 'Refresh when a file is saved' ticked, saving a compared file runs the comparison again, keeps the
+train picked and marks what changed.
+
+The comparisons are rstools.live.adapters.compute and every rule is the shared one (rstools.live.choices, listing,
+progress, export, watch), as in the Tk tab. Not in this version yet: the train route pane, the track map view and the
+pop-out window."""
+from __future__ import annotations
+
+import os
+import time
+from typing import Any, Dict, List, Optional, Sequence, Set
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
+
+from rstools.live import choices, listing, watch
+from rstools.live.adapters import MODE_GROUPS
+from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
+from rstools.live.specs import (DIFF_FILTERS, EMPTY_HINT, FILES, FILTERS, LIST_BATCH, MAX_LIST, POLL_MS, READY, SEP,
+                                STATS_MODES, TITLE, _TYPE_NAMES, run_label)
+from rstools.naming import file_label, plural
+from tpt_qt import workers
+from tpt_qt.widgets import FileBox, Pills, RunBar, TaskBox
+
+ALL_BOXES = ("a", "b", "xa", "xb", "ta", "tb")
+STATE_COLOUR = {CHANGED: "d_changed", ADDED: "d_added", REMOVED: "d_removed", ISSUE: "d_issue"}   # (rows' backgrounds)
+LEGEND = ("~ changed   + added   - removed or missing   ? issue   * updated by the last refresh   "
+          "! changed since confirmed")
+TIPS = {
+    "header": "Train header details (days run, train ID, UID, class...). Untick to ignore them: differences in them "
+              "are greyed and do not make a train 'changed'.",
+    "timing": "Arrival, departure and passing times. Untick to compare only the header and the calling points: time "
+              "differences are greyed and do not make a train 'changed'.",
+    "passenger": "Hide passing times and times shown in one file only (intermediate timing points), for comparing "
+                 "timetables where one file does not show them.",
+    "confirm": "Mark the selected train as confirmed (checked), or take the mark off. Marks are saved automatically "
+               "for these files; a train that changes after it was confirmed loses its mark and is listed under "
+               "'Changed since confirmed'.",
+}
+
+
+def _small(text: str = "") -> QLabel:
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setAccessibleName(text or "Note")
+    font = label.font()
+    font.setPointSizeF(font.pointSizeF() * 0.92)
+    label.setFont(font)
+    return label
+
+
+class LiveTab(QWidget):
+    def __init__(self, window) -> None:
+        super().__init__()
+        self.window_ = window
+        self.setAccessibleName("Live View")
+        self.running = False
+        self.result: Any = None
+        self.raw: Any = None
+        self.items: Dict[str, Any] = {}
+        self.fresh: Set[str] = set()
+        self.watching: Dict[str, Any] = {}
+        self._pending_change: Any = None
+        self._days_known: Set[int] = set()
+        self.confirmed: Dict[str, str] = {}
+        self.reopened: Set[str] = set()
+        self._progress_for = ""
+        self._ticks_for: tuple = ("", {})
+        self._save_loaded = False
+        self._result_files: Dict[str, List[str]] = {}
+        self._again = False
+        self._mode_now = ""
+        self._started = 0.0
+        self._fill_gen = 0
+        self._item_notes: List[str] = []
+        from rstools.live.progress import Saver
+        self._saver = Saver()
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {
+            "step": self._step, "done": self._loaded, "error": self._failed, "stopped": self._stopped,
+            "stamps": self._stamps_read, "exported": self._exported}, self)
+        self.watch_timer = QTimer(self)
+        self.watch_timer.setSingleShot(True)
+        self.watch_timer.timeout.connect(self._watch_files)
+        self.autosave_timer = QTimer(self)
+        self.autosave_timer.setSingleShot(True)
+        self.autosave_timer.timeout.connect(lambda: self._autosave(background=True))
+        self.search_timer = QTimer(self)
+        self.search_timer.setSingleShot(True)
+        self.search_timer.timeout.connect(self._fill_list)
+        self._build()
+        mode = window.opts.live_mode if window.opts.live_mode in {m for _g, ms in MODE_GROUPS for m, _l in ms} \
+            else "cwn"
+        self.task_box.show_mode(mode)
+        self._mode_changed()
+
+    # ================================================================================================ layout
+    def _build(self) -> None:
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        files = QGroupBox("1. Files")
+        files.setAccessibleName("Files")
+        grid = QGridLayout(files)
+        grid.addWidget(QLabel("Task:"), 0, 0)
+        self.task_box = TaskBox(MODE_GROUPS)
+        self.task_box.activated.connect(lambda _i: self._task_picked())
+        grid.addWidget(self.task_box, 0, 1, 1, 3)
+        self.labels: Dict[str, QLabel] = {}
+        self.boxes: Dict[str, FileBox] = {}
+        self.clears: Dict[str, QPushButton] = {}
+        for r, key in enumerate(ALL_BOXES, start=1):
+            label = QLabel("")
+            box = FileBox(key, self._recent(key), lambda parent, k=key: self._choose(parent, k))  # type: ignore[misc]
+            box.changed.connect(lambda _t: self._files_changed())
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
+            clear = QPushButton("Clear")
+            clear.setAccessibleName(f"Clear box {key}")
+            clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
+            grid.addWidget(label, r, 0)
+            grid.addWidget(box, r, 1, 1, 2)
+            grid.addWidget(clear, r, 3)
+            self.labels[key], self.boxes[key], self.clears[key] = label, box, clear
+        self.days_label = QLabel("Days:")
+        grid.addWidget(self.days_label, 7, 0)
+        self.days = Pills([(str(i), d) for i, d in enumerate(("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"))],
+                          label="Day")
+        for b in self.days.buttons.values():
+            b.clicked.connect(lambda _c=False: self._days_changed())
+        grid.addWidget(self.days, 7, 1)
+        self.days_note = _small(choices.days_note(None))
+        grid.addWidget(self.days_note, 8, 1, 1, 3)
+        run_row = QHBoxLayout()
+        self.run_bar = RunBar("Compare")
+        self.run_bar.run.clicked.connect(lambda: self.run())
+        self.run_bar.stop.clicked.connect(self.stop_run)
+        run_row.addWidget(self.run_bar, 1)
+        self.auto = QCheckBox("Refresh when a file is saved")
+        self.auto.setChecked(True)
+        self.auto.toggled.connect(lambda _on: self._keep_watching())
+        run_row.addWidget(self.auto)
+        grid.addLayout(run_row, 9, 0, 1, 4)
+        self.opts_box = QWidget()
+        ol = QGridLayout(self.opts_box)
+        ol.setContentsMargins(0, 0, 0, 0)
+        self.ignore = QCheckBox("Leave out trains only in the first file (the original or reference)")
+        self.check = QCheckBox("Check for differences (untick to pair trains for checking by eye)")
+        self.check.setChecked(True)
+        for tick in (self.ignore, self.check):
+            tick.toggled.connect(lambda _on: self._view_changed())
+        self.pax = QCheckBox("Passenger times only")
+        self.pax.setChecked(bool(self.window_.opts.live_passenger_only))
+        self.pax.setToolTip(TIPS["passenger"])
+        self.pax.toggled.connect(lambda on: self._option_changed("live_passenger_only", on))
+        self.hdr = QCheckBox("Check header differences")
+        self.hdr.setChecked(bool(self.window_.opts.live_check_header))
+        self.hdr.setToolTip(TIPS["header"])
+        self.hdr.toggled.connect(lambda on: self._option_changed("live_check_header", on))
+        self.tim = QCheckBox("Check timing differences")
+        self.tim.setChecked(bool(self.window_.opts.live_check_timing))
+        self.tim.setToolTip(TIPS["timing"])
+        self.tim.toggled.connect(lambda on: self._option_changed("live_check_timing", on))
+        ol.addWidget(self.ignore, 0, 0, 1, 2)
+        ol.addWidget(self.check, 0, 2)
+        ol.addWidget(self.pax, 1, 0)
+        ol.addWidget(self.hdr, 1, 1)
+        ol.addWidget(self.tim, 1, 2)
+        grid.addWidget(self.opts_box, 10, 0, 1, 4)
+        grid.setColumnStretch(1, 1)
+        lay.addWidget(files)
+        self.status = _small(READY)
+        self.status.setAccessibleName("Status")
+        lay.addWidget(self.status)
+        # results: the tools, the list and the details
+        tools = QHBoxLayout()
+        tools.addWidget(QLabel("Show:"))
+        self.filter_box = QComboBox()
+        self.filter_box.setAccessibleName("Show")
+        self.filter_box.addItems(list(FILTERS))
+        self.filter_box.activated.connect(lambda _i: self._fill_list())
+        tools.addWidget(self.filter_box)
+        tools.addWidget(QLabel("Find:"))
+        self.find_box = QLineEdit()
+        self.find_box.setAccessibleName("Find")
+        self.find_box.textChanged.connect(lambda _t: self.search_timer.start(250))
+        tools.addWidget(self.find_box, 1)
+        self.changed_only = QCheckBox("Changed rows only")
+        self.changed_only.setChecked(bool(self.window_.opts.live_changed_only))
+        self.changed_only.toggled.connect(self._changed_only_toggled)
+        tools.addWidget(self.changed_only)
+        self.prev_button, self.next_button = QPushButton("< Previous"), QPushButton("Next >")
+        self.prev_button.clicked.connect(lambda: self.step(-1))
+        self.next_button.clicked.connect(lambda: self.step(1))
+        tools.addWidget(self.prev_button)
+        tools.addWidget(self.next_button)
+        self.confirm_button = QPushButton(choices.confirm_text(False))
+        self.confirm_button.setToolTip(TIPS["confirm"])
+        self.confirm_button.clicked.connect(lambda: self.toggle_confirmed())
+        tools.addWidget(self.confirm_button)
+        for text, slot in (("Save progress...", self.save_progress), ("Load progress...", self.load_progress)):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            tools.addWidget(b)
+        self.export_button = QPushButton("Export...")
+        self.export_button.clicked.connect(self.export)
+        tools.addWidget(self.export_button)
+        lay.addLayout(tools)
+        counts = QHBoxLayout()
+        self.count_label = _small("")
+        self.count_label.setAccessibleName("Trains shown")
+        self.progress_label = _small("")
+        self.progress_label.setAccessibleName("Trains confirmed")
+        counts.addWidget(self.count_label)
+        counts.addWidget(self.progress_label)
+        counts.addStretch(1)
+        lay.addLayout(counts)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        self.listv = QTreeWidget()
+        self.listv.setAccessibleName("Trains")
+        self.listv.setRootIsDecorated(False)
+        self.listv.setUniformRowHeights(True)
+        self.listv.setHeaderLabels(["", "Group", "Train", "Result"])
+        self.listv.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.listv.currentItemChanged.connect(lambda _a, _b: self._show_selected())
+        self.listv.itemClicked.connect(self._list_clicked)
+        split.addWidget(self.listv)
+        right = QWidget()
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(0, 0, 0, 0)
+        self.head = QLabel(EMPTY_HINT)
+        self.head.setWordWrap(True)
+        self.head.setAccessibleName("Train shown")
+        font = self.head.font()
+        font.setBold(True)
+        self.head.setFont(font)
+        rl.addWidget(self.head)
+        self.detail = QTreeWidget()
+        self.detail.setAccessibleName("Details")
+        self.detail.setRootIsDecorated(True)
+        self.detail.setUniformRowHeights(True)
+        self.detail.currentItemChanged.connect(lambda _a, _b: self._row_picked())
+        self.detail.itemClicked.connect(self._detail_clicked)
+        rl.addWidget(self.detail, 3)
+        self.notes = QPlainTextEdit()
+        self.notes.setReadOnly(True)
+        self.notes.setAccessibleName("Notes")
+        self.notes.setMaximumHeight(110)
+        rl.addWidget(self.notes, 1)
+        split.addWidget(right)
+        split.setSizes([420, 900])
+        lay.addWidget(split, 1)
+        legend = _small(LEGEND)                          # the key, on its own line under the results
+        legend.setAccessibleName("Colour key")
+        legend.setToolTip("Grey: not compared. * or bold: updated by the last refresh. !: changed since confirmed.")
+        lay.addWidget(legend)
+        for keys, fn in (("F3", lambda: self.step(1)), ("Shift+F3", lambda: self.step(-1)),
+                         ("Ctrl+F", self._find_key), ("Space", lambda: self.toggle_confirmed())):
+            sc = QShortcut(QKeySequence(keys), self.listv if keys == "Space" else self)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(fn)
+        self.setAcceptDrops(True)
+
+    def _recent(self, key: str):
+        def get() -> List[str]:
+            from rstools.recent_choices import recent_choices
+            got = recent_choices(self.window_.opts.recent.get(f"live_{key}", []),
+                                 bool(self.window_.opts.recent_full_path), os.path.exists)
+            return [str(c) for c in got if not c.missing]
+        return get
+
+    def _choose(self, parent: QWidget, key: str):
+        spec = next((s for s in FILES[self.mode()] if s[0] == key), None)
+        if spec is None:
+            return ""
+        _k, label, exts, many = spec
+        kinds = " or ".join(dict.fromkeys(_TYPE_NAMES.get(e, e) for e in exts))
+        filters = f"{kinds} files ({' '.join('*' + e for e in exts)});;All files (*.*)"
+        start = self.window_.opts.live_folder or ""
+        title = "Choose the " + file_label(label)
+        got: Any = (QFileDialog.getOpenFileNames(parent, title, start, filters)[0] if many
+                    else QFileDialog.getOpenFileName(parent, title, start, filters)[0])
+        first = got[0] if isinstance(got, list) and got else got if isinstance(got, str) else ""
+        if first:
+            self.window_.opts.live_folder = os.path.dirname(os.path.normpath(first))
+        return got
+
+    # ================================================================================================ the task
+    def mode(self) -> str:
+        return self.task_box.mode() or "cwn"
+
+    def set_mode(self, mode: str) -> None:
+        self.task_box.show_mode(mode)
+        if mode != self._mode_now:
+            self._mode_changed()
+
+    def _task_picked(self) -> None:
+        mode = self.mode()
+        self.task_box.show_mode(mode)
+        if mode != self._mode_now:
+            self._mode_changed()
+
+    def _mode_changed(self) -> None:
+        mode = self._mode_now = self.mode()
+        self.window_.opts.live_mode = mode
+        label = next((lab for _g, ms in MODE_GROUPS for m, lab in ms if m == mode), "")
+        self.run_bar.set_run_text(run_label(label))
+        spec = {s[0]: s for s in FILES[mode]}
+        for key in ALL_BOXES:
+            on = key in spec
+            box = self.boxes[key]
+            for w in (self.labels[key], box):
+                w.setVisible(on)
+            if on:
+                _k, text, _exts, many = spec[key]
+                self.labels[key].setText(text)
+                box.edit.setAccessibleName(text.rstrip(":"))
+                box.multi = many
+                box.browse.setText("Add..." if many else "Browse...")
+                self.clears[key].setVisible(many)
+                if box.text() and not choices.fits(mode, key, box.text()):
+                    box.set_text("")
+            else:
+                self.clears[key].setVisible(False)
+        look = choices.layout(mode)
+        for part in (self.days_label, self.days, self.days_note):
+            part.setVisible(look.days)
+        self.pax.setVisible(look.passenger)
+        self.hdr.setVisible(look.checks)
+        self.tim.setVisible(look.checks)
+        self.ignore.setVisible(look.paired)
+        self.check.setVisible(look.paired)
+        self.opts_box.setVisible(look.options)
+        self._clear()
+        self._borrow_files()
+
+    def _files_elsewhere(self, mode: str) -> Dict[str, str]:
+        """The files of the same check on the Stock Tools or Timing Tools tab, if built (nothing is built for it)."""
+        made = getattr(self.window_, "made", {})
+        try:
+            stock, timing = made.get("stock"), made.get("timing")
+            if mode == "cwn" and stock is not None and stock.mode() == "compare":
+                return {"a": stock.orig.text(), "b": stock.upd.text()}
+            if timing is None:
+                return {}
+            if mode == "associations":
+                return {"a": timing.as_boxes["base"].text(), "xa": timing.as_boxes["xml"].text(),
+                        "xb": timing.as_boxes["vpt"].text()}
+            if mode == "s4check":
+                s4 = timing.s4_boxes
+                return {"xa": s4["xml"].text(), "a": s4["pdf"].text(), "xb": s4["vpt"].text(),
+                        "tb": s4["others"].text()}
+            if mode == timing.mode():
+                return {"a": timing.cmp_boxes["a"].text(), "b": timing.cmp_boxes["b"].text()}
+        except (AttributeError, KeyError):
+            pass
+        return {}
+
+    def _borrow_files(self) -> None:
+        if self.running:
+            return
+        mode = self.mode()
+        for key, text in choices.borrowed(mode, self._boxes(), self._files_elsewhere(mode)).items():
+            self.boxes[key].set_text(text)
+
+    def showEvent(self, event) -> None:    # noqa: N802
+        super().showEvent(event)
+        self._borrow_files()                         # the tab shown: the files just used elsewhere
+
+    def _boxes(self) -> Dict[str, str]:
+        return {k: self.boxes[k].text() for k in choices.boxes_of(self.mode())}
+
+    def _files_changed(self) -> None:
+        self._days_known = set()
+        self.watching = {}
+        self.days.setEnabled(False)
+
+    def take_files(self, paths: Sequence[str], target=None) -> None:
+        if self.running:
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+            return
+        key = target if isinstance(target, str) else None
+        placed = choices.place_files(self.mode(), [os.path.normpath(p) for p in paths if os.path.isfile(p)],
+                                     self._boxes(), key)
+        if placed.warning:
+            QMessageBox.warning(self, TITLE, placed.warning)
+            return
+        for k, text in placed.files.items():
+            self.boxes[k].set_text(text)
+        if placed.status:
+            self.status.setText(placed.status)
+
+    def _view_options(self) -> Dict[str, bool]:
+        return {"auto": self.auto.isChecked(), "ignore_source_only": self.ignore.isChecked(),
+                "check": self.check.isChecked(), "passenger_only": self.pax.isChecked(),
+                "check_header": self.hdr.isChecked(), "check_timing": self.tim.isChecked()}
+
+    def _option_changed(self, name: str, on: bool) -> None:
+        setattr(self.window_.opts, name, bool(on))
+        self.window_.save_app_settings()
+        if self.result is not None:
+            self.run(refresh=True)
+
+    # ================================================================================================ saved settings
+    def get_state(self) -> dict:
+        return choices.saved_state(self.mode(), self._boxes(), self._view_options())
+
+    def set_state(self, s: dict) -> None:
+        modes = {m for _g, ms in MODE_GROUPS for m, _l in ms}
+        if s.get("mode") in modes:
+            self.set_mode(s["mode"])
+        files, opts = choices.from_state(s, self.pax.isChecked())
+        for k, v in files.items():
+            if k in self.boxes:
+                self.boxes[k].set_text(v)
+        for tick, key in ((self.auto, "auto"), (self.ignore, "ignore_source_only"), (self.check, "check"),
+                          (self.pax, "passenger_only"), (self.hdr, "check_header"), (self.tim, "check_timing")):
+            tick.blockSignals(True)
+            tick.setChecked(opts[key])
+            tick.blockSignals(False)
+        self._view_changed()
+
+    @staticmethod
+    def files_in_state(s: dict) -> List[str]:
+        return choices.files_in_state(s)
+
+    def clear_inputs(self) -> None:
+        for box in self.boxes.values():
+            box.set_text("")
+        self._clear()
+
+    # ================================================================================================ days
+    def _days_changed(self) -> None:
+        known = self._days_known
+        if known and not ({int(k) for k in self.days.chosen()} & known):
+            return
+        if self.result is not None:
+            self.run(refresh=True)
+
+    def _days(self) -> Optional[List[int]]:
+        return choices.days_shown(self.mode(), self._days_known, {int(k) for k in self.days.chosen()})
+
+    # ================================================================================================ the run
+    def run(self, refresh: bool = False) -> None:
+        if self.running:
+            if refresh:
+                self._again = True
+            return
+        mode = self.mode()
+        files, problem = choices.files_for_run(mode, self._boxes())
+        if problem:
+            if not refresh:
+                QMessageBox.warning(self, TITLE, problem)
+            return
+        if not refresh:
+            for key, paths in files.items():
+                self.window_.add_recent(f"live_{key}", *paths[:1])
+        self.running = True
+        self.run_bar.run.setEnabled(False)
+        self.run_bar.stop.setEnabled(True)
+        self.run_bar.bar.setValue(50)
+        self._started = time.monotonic()
+        self.status.setText("Refreshing..." if refresh else "Comparing...")
+        self.window_.host.running(True)
+        days = self._days()
+        stamps = {p: watch.stamp(p) for ps in files.values() for p in ps}
+        seats = pack = None
+        if mode in STATS_MODES:                       # the Stats Pack tab's choices (built for it if need be)
+            from rstools.statspack import choices as sp
+            stats = self.window_.page("stats")
+            seats, pack = sp.seat_state(stats._state()), stats.pack_state()
+        extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack)
+        known_needed = mode == "cwn" and not self._days_known
+        q = self.q
+        self.q.reset()
+
+        def work() -> None:
+            from rstools import errorlog
+            from rstools.errors import user_errors
+            from rstools.live.adapters import compute
+            try:
+                res = compute(mode, files, days, log=lambda m: q.put(("step", m)), **extra)
+                known = None
+                if known_needed:
+                    from cwn_compare.days import days_of_files
+                    known = days_of_files(files[key][0] for key in ("a", "b"))
+                q.put(("done", mode, res, refresh, stamps, known, files))
+            except Exception as exc:              # noqa: BLE001 - readable messages from the readers; else logged
+                msg = str(exc) if isinstance(exc, user_errors()) else errorlog.describe(exc)
+                q.put(("error", msg, refresh, stamps))
+        workers.start(work)
+
+    def _ignore_spacing(self) -> bool:
+        """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""
+        stock = getattr(self.window_, "made", {}).get("stock")
+        tick = getattr(stock, "loose", None)
+        return bool(tick.isChecked()) if tick is not None else bool(getattr(self.window_.opts, "ignore_spacing", True))
+
+    def _step(self, _message: str) -> None:
+        value = self.run_bar.bar.value()
+        self.run_bar.bar.setValue(value + (900 - value) // 3)
+
+    def stop_run(self) -> None:
+        if self.running and not self.q.stopping:
+            self.q.stop()
+            self.run_bar.stop.setEnabled(False)
+            self.status.setText("Stopping...")
+
+    def _finished(self) -> None:
+        self.running = False
+        self.run_bar.run.setEnabled(True)
+        self.run_bar.stop.setEnabled(False)
+        self.run_bar.bar.setValue(0)
+        self.window_.host.running(False)
+        if self._again:
+            self._again = False
+            QTimer.singleShot(50, self, lambda: self.run(refresh=True))
+
+    def _loaded(self, mode, res, refresh, stamps, known, files=None) -> None:
+        self._finished()
+        if mode != self.mode():
+            self.status.setText(READY)
+            return
+        if files and files != choices.files_now(mode, self._boxes()):
+            self._clear()
+            self.status.setText("The files were changed - press F5 to run again.")
+            return
+        old = {k: it.signature() for k, it in self.items.items()} if refresh else {}
+        self._result_files = dict(files or {})
+        self.raw = res
+        paired = choices.layout(mode).paired
+        self.result = res = view(res, paired and self.ignore.isChecked(), self.check.isChecked() or not paired)
+        self.items = {it.key: it for it in res.items}
+        self._restore_progress(mode, files or {})
+        self.fresh = {k for k, it in self.items.items() if refresh and old.get(k) != it.signature()}
+        self.watching = dict(stamps)
+        self._keep_watching()
+        if known is not None:
+            self._days_known = set(known)
+            self.days.set_chosen([str(d) for d in known])
+            self.days.set_enabled_keys([str(d) for d in known])
+            self.days.setEnabled(bool(known))
+            self.days_note.setText(choices.days_note(set(known)))
+        diffs = choices.differences(res.items)
+        self.status.setText(choices.loaded_text(refresh, time.strftime("%H:%M:%S"), time.monotonic() - self._started,
+                                                len(res.items), len(self.fresh), diffs, len(res.warnings),
+                                                len(self.confirmed)))
+        cols = list(res.columns)
+        widths = choices.column_widths(res)
+        self.detail.setColumnCount(len(cols) + 1)
+        self.detail.setHeaderLabels([""] + cols)                  # the change mark first (IMP-15)
+        char = self.detail.fontMetrics().averageCharWidth()
+        self.detail.setColumnWidth(0, char * 3)
+        for i, w in enumerate(widths, start=1):
+            self.detail.setColumnWidth(i, min(char * (w + 2), char * 60))
+        self._fill_list()
+        self.export_button.setEnabled(bool(res.items))
+        if not refresh:
+            self.window_.notify_done("Live View comparison finished",
+                                     f"{plural(len(res.items), 'item')}, {diffs:,} with differences.")
+
+    def _failed(self, msg: str, refresh: bool, stamps) -> None:
+        self._finished()
+        if refresh:                          # e.g. a file saved while half-written: try later
+            self.watching.update(stamps)
+            self._keep_watching()
+            self.status.setText(choices.refresh_failed_text(time.strftime("%H:%M:%S"), msg))
+            return
+        from rstools import run_texts
+        self.status.setText(run_texts.FAILED)
+        self.window_.notify_done("Live View failed", (msg.splitlines() or ["Failed"])[0], False)
+        if self.window_.isActiveWindow():
+            QMessageBox.warning(self, TITLE, msg[:1500])
+
+    def _stopped(self) -> None:
+        self._again = False
+        self._finished()
+        self.status.setText("Stopped")
+
+    # ================================================================================================ the list
+    def _view_changed(self) -> None:
+        want = choices.filter_after_check(self.check.isChecked(), self.filter_box.currentText())
+        if want != self.filter_box.currentText():
+            self.filter_box.setCurrentText(want)
+        if self.raw is None:
+            return
+        paired = choices.layout(self.mode()).paired
+        self.result = view(self.raw, paired and self.ignore.isChecked(), self.check.isChecked() or not paired)
+        self.items = {it.key: it for it in self.result.items}
+        self.fresh &= set(self.items)
+        self._fill_list()
+
+    def _visible(self):
+        return listing.visible(self.items.values(), self.filter_box.currentText(), self.find_box.text(), self.fresh,
+                               self.confirmed, self.reopened)
+
+    def _fill_list(self) -> None:
+        """The trains for the filter and search: the first rows at once, a long list in batches between events."""
+        keep = self._selected_key()
+        self._fill_gen += 1
+        self.listv.clear()
+        rows: List[Any] = []
+        total = 0
+        for it in self._visible():
+            total += 1
+            if len(rows) < MAX_LIST:
+                rows.append(it)
+        self.count_label.setText(choices.count_text(total, len(self.items), len(rows), MAX_LIST))
+        self.progress_label.setText(listing.progress_text(self.items, self.confirmed, self.reopened))
+        want = keep if keep and any(it.key == keep for it in rows) else None
+        self._insert_rows(rows, 0, self._fill_gen, want)
+
+    def _brush(self, state: str) -> Optional[QBrush]:
+        key = STATE_COLOUR.get(state)
+        colours = self.window_.colours()
+        if key is None or key not in colours:
+            return None
+        return QBrush(QColor(colours[key]))
+
+    def _insert_rows(self, rows: List[Any], start: int, gen: int, want: Optional[str]) -> None:
+        if gen != self._fill_gen:
+            return
+        end = min(start + LIST_BATCH, len(rows))
+        for it in rows[start:end]:
+            row = QTreeWidgetItem([listing.tick(it.key, self.confirmed, self.reopened), it.group,
+                                   ("* " if it.key in self.fresh else "") + it.label, it.status])
+            row.setData(0, Qt.ItemDataRole.UserRole, it.key)
+            brush = self._brush(it.state)
+            if brush is not None:
+                for c in range(4):
+                    row.setBackground(c, brush)
+            if it.key in self.fresh:
+                font = row.font(2)
+                font.setBold(True)
+                row.setFont(2, font)
+            self.listv.addTopLevelItem(row)
+        last = end >= len(rows)
+        if start == 0:
+            target = self._row_of(want) if want else (self.listv.topLevelItem(0) if rows else None)
+            if target is not None:
+                self.listv.setCurrentItem(target)
+            elif not rows:
+                self.detail.clear()
+                self.head.setText("Nothing to show" if self.items else EMPTY_HINT)
+                self._set_notes([])
+                self._confirm_label()
+        if not last:
+            QTimer.singleShot(1, self, lambda: self._insert_rows(rows, end, gen, want))
+
+    def _row_of(self, key: Optional[str]) -> Optional[QTreeWidgetItem]:
+        for i in range(self.listv.topLevelItemCount()):
+            row = self.listv.topLevelItem(i)
+            if row is not None and row.data(0, Qt.ItemDataRole.UserRole) == key:
+                return row
+        return None
+
+    def _selected_key(self) -> str:
+        row = self.listv.currentItem()
+        return str(row.data(0, Qt.ItemDataRole.UserRole)) if row is not None else ""
+
+    def keys_listed(self) -> List[str]:
+        out = []
+        for i in range(self.listv.topLevelItemCount()):
+            row = self.listv.topLevelItem(i)
+            if row is not None:
+                out.append(str(row.data(0, Qt.ItemDataRole.UserRole)))
+        return out
+
+    def step(self, direction: int) -> None:
+        from rstools.live.model import step_target
+        keys = self.keys_listed()
+        every = not self.check.isChecked() or self.filter_box.currentText() not in DIFF_FILTERS
+        k = step_target(keys, {k: self.items[k].state for k in keys if k in self.items}, self._selected_key(),
+                        direction, every)
+        row = self._row_of(k) if k is not None else None
+        if row is not None:
+            self.listv.setCurrentItem(row)
+            self.listv.scrollToItem(row)
+
+    def _find_key(self) -> None:
+        self.find_box.setFocus()
+        self.find_box.selectAll()
+
+    # ================================================================================================ details
+    def _changed_only_toggled(self, on: bool) -> None:
+        self.window_.opts.live_changed_only = bool(on)
+        self._show_selected()
+
+    def _show_selected(self) -> None:
+        it = self.items.get(self._selected_key())
+        self.detail.clear()
+        self._confirm_label()
+        if it is None or self.result is None:
+            return
+        self.head.setText(f"{it.label} ({it.group}): {it.status}")
+        width = len(self.result.columns)
+        shown = choices.shown_rows(it, self.changed_only.isChecked())
+        details = choices.details_rows(it)
+        parent: Optional[QTreeWidgetItem] = None
+        if details and (not self.changed_only.isChecked() or any(r in shown for r in details)):
+            is_open = bool(self.window_.opts.live_details_open)
+            heading = choices.details_heading(details, is_open, width,
+                                              ("▼ " if is_open else "▶ ") + choices.DETAILS_TITLES[0])
+            parent = self._detail_item(heading, CHANGED if any(r.state not in (SAME, "muted") for r in details)
+                                       else SAME, None)
+            parent.setData(0, Qt.ItemDataRole.UserRole, "details")
+            parent.setExpanded(is_open)
+        for row in shown:
+            item = self._detail_item(marked(row.cells, width, row.state), row.state,
+                                     parent if row.group == "details" else None)
+            item.setData(0, Qt.ItemDataRole.UserRole + 1, list(row.cells))
+        if self.changed_only.isChecked() and it.rows and not shown:
+            self._detail_item(marked([choices.SAME_ROWS], width, SAME), "muted", None)
+        self._item_notes = choices.item_notes(it)
+        self._set_notes(self._item_notes)
+
+    def _detail_item(self, values: Sequence[Any], state: str, parent: Optional[QTreeWidgetItem]) -> QTreeWidgetItem:
+        cells = [str(values[-1])] + [str(v) for v in values[:-1]]      # the mark (last value) shown first
+        item = QTreeWidgetItem(cells)
+        brush = self._brush(state)
+        if brush is not None:
+            for c in range(len(cells)):
+                item.setBackground(c, brush)
+        if state == "muted":
+            for c in range(len(cells)):
+                item.setForeground(c, QBrush(QColor(self.window_.colours().get("d_muted", "#888888"))))
+        if parent is None:
+            self.detail.addTopLevelItem(item)
+        else:
+            parent.addChild(item)
+        return item
+
+    def _detail_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
+        if item.data(0, Qt.ItemDataRole.UserRole) == "details":
+            self.window_.opts.live_details_open = not bool(self.window_.opts.live_details_open)
+            self.window_.save_app_settings()
+            self._show_selected()
+
+    def _row_picked(self) -> None:
+        item = self.detail.currentItem()
+        if item is None or self.result is None:
+            return
+        if item.data(0, Qt.ItemDataRole.UserRole) == "details":
+            self._set_notes([choices.DETAILS_NOTE, ""] + self._item_notes)
+            return
+        cells = item.data(0, Qt.ItemDataRole.UserRole + 1)
+        if cells:
+            self._set_notes(choices.row_notes(self.result.columns, cells, self._item_notes))
+
+    def _set_notes(self, lines: Sequence[str]) -> None:
+        self.notes.setPlainText("\n".join(lines))
+
+    # ================================================================================================ confirming
+    def _list_clicked(self, item: QTreeWidgetItem, column: int) -> None:
+        if column == 0:
+            self.toggle_confirmed(str(item.data(0, Qt.ItemDataRole.UserRole)))
+
+    def toggle_confirmed(self, key: str = "") -> None:
+        from rstools.live.progress import fingerprint
+        key = key or self._selected_key()
+        it = self.items.get(key)
+        if it is None:
+            return
+        if key in self.confirmed:
+            del self.confirmed[key]
+        else:
+            self.confirmed[key] = fingerprint(it)
+            self.reopened.discard(key)
+        row = self._row_of(key)
+        if row is not None:
+            row.setText(0, listing.tick(key, self.confirmed, self.reopened))
+        self.progress_label.setText(listing.progress_text(self.items, self.confirmed, self.reopened))
+        self._confirm_label()
+        self.autosave_timer.start(800)
+
+    def _confirm_label(self) -> None:
+        key = self._selected_key()
+        self.confirm_button.setText(choices.confirm_text(key in self.confirmed))
+        self.confirm_button.setEnabled(key in self.items)
+
+    def _restore_progress(self, mode: str, files: Dict[str, List[str]]) -> None:
+        from rstools.live.progress import comparison_id, load_auto, reconcile
+        ident = comparison_id(mode, files) if files else ""
+        self._ticks_for = (mode, dict(files))
+        if self._save_loaded and ident == self._progress_for:
+            self._save_loaded = False
+            self.autosave_timer.start(800)
+        if ident != self._progress_for:
+            self._progress_for = ident
+            saved = load_auto(mode, files) if files else None
+            self.confirmed = dict(saved["confirmed"]) if saved else {}
+            self.reopened = set(saved["changed"]) if saved else set()
+        kept, changed = reconcile(self.confirmed, self.items.values())
+        if changed:
+            self.confirmed = kept
+            self.reopened |= changed
+            self.autosave_timer.start(800)
+
+    def _autosave(self, background: bool = False) -> None:
+        from rstools.live.progress import autosave_path
+        mode, files = self._ticks_for
+        if files and self.items:
+            self._saver.save(autosave_path(mode, files), mode, files, dict(self.confirmed), self.get_state(),
+                             set(self.reopened), wait=not background)
+
+    def save_progress(self) -> None:
+        from rstools.fsutil import NETWORK_REFUSED, is_network_path
+        from rstools.live.progress import save
+        if not self.items:
+            QMessageBox.information(self, TITLE, "Compare first, then save your progress.")
+            return
+        path, _f = QFileDialog.getSaveFileName(self, "Save Live View progress",
+                                               f"Live View progress {time.strftime('%d-%m-%Y %H%M')}.json",
+                                               "Live View progress (*.json)")
+        if not path:
+            return
+        if is_network_path(path):
+            QMessageBox.warning(self, TITLE, NETWORK_REFUSED)
+            return
+        if save(path, self.mode(), choices.files_now(self.mode(), self._boxes()), self.confirmed, self.get_state(),
+                self.reopened):
+            self.status.setText(f"Progress saved: {path}")
+        else:
+            QMessageBox.warning(self, TITLE, f"The progress could not be saved to:\n{path}\n\nCheck the folder exists "
+                                             "and you can save there, or choose another folder.")
+
+    def load_progress(self, path: str = "") -> None:
+        from rstools.live.progress import comparison_id, load
+        if self.running:
+            QMessageBox.information(self, TITLE, "A run is in progress. Wait for it to finish (or stop it), then load "
+                                                 "the progress.")
+            return
+        if not path:
+            path, _f = QFileDialog.getOpenFileName(self, "Load Live View progress", "",
+                                                   "Live View progress (*.json);;All files (*.*)")
+        if not path:
+            return
+        try:
+            data = load(path)
+        except ValueError as exc:
+            QMessageBox.warning(self, TITLE, str(exc))
+            return
+        self._clear()
+        state = dict(data["state"])
+        state.setdefault("mode", data["mode"])
+        state["files"] = {k: SEP.join(v) for k, v in data["files"].items()}
+        self.set_state(state)
+        self.confirmed, self.reopened = dict(data["confirmed"]), set(data["changed"])
+        self._progress_for = comparison_id(self.mode(), choices.files_now(self.mode(), self._boxes()))
+        self._save_loaded = True
+        self.status.setText(f"Progress loaded ({len(self.confirmed)} confirmed, saved {data['saved']}).")
+        self.run()
+
+    # ================================================================================================ export
+    def export(self, path: str = "") -> None:
+        if not self.items or self.result is None:
+            return
+        from rstools.fsutil import NETWORK_REFUSED, is_network_path, output_folder
+        from rstools.live.export import export_path
+        if not path:
+            start = os.path.join(output_folder(self.window_.opts.output_dir or ""),
+                                 f"Live View {time.strftime('%d-%m-%Y %H%M')}.xlsx")
+            path, _f = QFileDialog.getSaveFileName(self, "Export the Live View", start,
+                                                   "Excel workbook (*.xlsx);;PDF (*.pdf);;Word document (*.docx)",
+                                                   options=QFileDialog.Option.DontConfirmOverwrite)
+        if not path:
+            return
+        if is_network_path(path):
+            QMessageBox.warning(self, TITLE, NETWORK_REFUSED)
+            return
+        path = export_path(path)
+        items = list(self._visible())
+        res, filt, find = self.result, self.filter_box.currentText(), self.find_box.text().strip()
+        confirmed = set(self.confirmed) & set(self.items)
+        self.status.setText("Exporting...")
+        q = self.q
+
+        def work() -> None:
+            from rstools import errorlog
+            from rstools.live.export import export as write
+            try:
+                write(path, res, items, filt, find, confirmed)
+                q.put(("exported", path, ""))
+            except Exception as exc:              # noqa: BLE001 - shown
+                q.put(("exported", path, errorlog.file_problem(exc) or f"The export failed: {exc}"))
+        workers.start(work)
+
+    def _exported(self, path: str, error: str) -> None:
+        if error:
+            self.status.setText(error)
+            QMessageBox.warning(self, TITLE, error)
+            return
+        from rstools.fsutil import excel_warning
+        self.status.setText(f"Exported to {path}")
+        warn = excel_warning([path])
+        if warn:
+            QMessageBox.warning(self, TITLE, warn)
+        self.window_.open_outputs([path])
+
+    # ================================================================================================ watching
+    def _keep_watching(self) -> None:
+        if self.auto.isChecked() and self.result is not None and self.watching and not self.watch_timer.isActive():
+            self.watch_timer.start(POLL_MS)
+
+    def _watch_files(self) -> None:
+        if not (self.auto.isChecked() and self.result is not None and not self.running and self.watching):
+            self._keep_watching()
+            return
+        paths, q = list(self.watching), self.q
+        workers.start(lambda: q.put(("stamps", watch.read_stamps(paths))))
+
+    def _stamps_read(self, stamps) -> None:
+        try:
+            if self.auto.isChecked() and self.result is not None and not self.running and self.watching:
+                due, self._pending_change = watch.settled(self.watching, stamps, self._pending_change)
+                if due:
+                    self.run(refresh=True)
+        finally:
+            self._keep_watching()
+
+    # ================================================================================================ clearing
+    def _clear(self) -> None:
+        if self.autosave_timer.isActive():               # ticks made just before: saved, not lost
+            self.autosave_timer.stop()
+            self._autosave(background=True)
+        self._fill_gen += 1
+        self.result, self.raw, self.items, self.fresh, self.watching = None, None, {}, set(), {}
+        self.confirmed, self.reopened, self._progress_for = {}, set(), ""
+        self._result_files = {}
+        self._ticks_for, self._save_loaded = ("", {}), False
+        self.days_note.setText(choices.days_note(None))
+        self.progress_label.setText("")
+        self._days_known = set()
+        self.days.setEnabled(False)
+        self.export_button.setEnabled(False)
+        self.confirm_button.setEnabled(False)
+        self.listv.clear()
+        self.detail.clear()
+        self.head.setText(EMPTY_HINT)
+        self._set_notes([])
+        self.count_label.setText("")
+        self.watch_timer.stop()
+        if not self.running:
+            self.status.setText(READY)
+
+    def close_page(self) -> None:
+        if self.running:
+            self.q.stop()
+        if self.autosave_timer.isActive():
+            self.autosave_timer.stop()
+            self._autosave()
+        self._saver.close()
+        self.watch_timer.stop()
+
+
+__all__ = ["LiveTab"]
