@@ -149,7 +149,7 @@ def idle(seconds: float, exes: Dict[str, str]) -> Dict[str, Dict[str, float]]:
     return out
 
 
-def map_frames(frames: int, shapes: bool) -> Dict[str, Dict[str, float]]:
+def map_frames(frames: int, shapes: bool) -> Dict[str, Dict[str, object]]:
     """Frame intervals of the busy sample page while code pans, zooms and plays it (each a third of frames)."""
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QGuiApplication, QSurfaceFormat
@@ -161,26 +161,37 @@ def map_frames(frames: int, shapes: bool) -> Dict[str, Dict[str, float]]:
     lines, labels, routes = sample.page()
     markers = sample.trains(routes)
     keys = list(markers)
-    results: Dict[str, Dict[str, float]] = {}
+    results: Dict[str, Dict[str, object]] = {}
 
-    def run(view: QQuickView, step) -> Dict[str, float]:
+    def run(view: QQuickView, step) -> Dict[str, object]:
         stamps: List[float] = []
         work: List[float] = []
+        from PySide6.QtCore import QTimer
+        # the frames shown are timed from the render thread (only the time is noted there); the changes come from a
+        # timer on the window's thread, asking for a new picture as fast as the screen takes them
+        view.frameSwapped.connect(lambda: stamps.append(time.perf_counter()), Qt.ConnectionType.DirectConnection)
+        ticker = QTimer()
+        ticker.setTimerType(Qt.TimerType.PreciseTimer)
+        count = [0]
 
-        def swapped() -> None:
-            stamps.append(time.perf_counter())
-            if len(stamps) < frames:
-                t = time.perf_counter()
-                step(len(stamps))
-                work.append(time.perf_counter() - t)
-            else:
+        def tick() -> None:
+            if len(stamps) >= frames:
+                ticker.stop()
                 app.quit()
-
-        view.frameSwapped.connect(swapped, Qt.ConnectionType.QueuedConnection)   # (sent from the render thread)
-        step(0)
+                return
+            count[0] += 1
+            t0 = time.perf_counter()
+            step(count[0])
+            work.append(time.perf_counter() - t0)
+        ticker.timeout.connect(tick)
+        ticker.start(1)
+        QTimer.singleShot(120000, app.quit)           # (never waits for ever)
         app.exec()
-        view.frameSwapped.disconnect(swapped)
+        ticker.stop()
         gaps = [b - a for a, b in zip(stamps[10:], stamps[11:])]         # leave the first frames out
+        if len(gaps) < 2:                             # Windows reported the window covered (the display off, or
+            return {"frames": len(stamps),            # the screen locked): Qt draws nothing then
+                    "note": "no frames were shown: run it with the display on and the window in view"}
         hz = view.screen().refreshRate() or 60.0
         budget = 1.0 / hz
         return {"frames": len(gaps), "refresh Hz": hz, "median ms": 1000 * statistics.median(gaps),
@@ -222,7 +233,7 @@ def map_frames(frames: int, shapes: bool) -> Dict[str, Dict[str, float]]:
     return results
 
 
-def _shapes(lines, frames: int, run) -> Dict[str, float]:
+def _shapes(lines, frames: int, run) -> Dict[str, object]:
     """The same strokes as Qt Quick Shapes (one ShapePath per colour and width, its strokes in a PathMultiline)."""
     from PySide6.QtCore import QUrl
     from PySide6.QtQuick import QQuickView
@@ -267,7 +278,7 @@ def size(zip_path: str) -> Dict[str, Dict[str, float]]:
 
 
 # ---------------------------------------------------------------------------------------------- report
-def report(results: Dict[str, Dict[str, float]]) -> str:
+def report(results) -> str:
     lines = []
     for name, values in results.items():
         parts = ", ".join(f"{k} {v:.3f}" if isinstance(v, float) else f"{k} {v}" for k, v in values.items())

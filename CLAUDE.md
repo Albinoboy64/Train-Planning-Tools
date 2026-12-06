@@ -262,6 +262,10 @@ Planning Tools: UI framework options*.
   spike (2026-12-06, a made-up page of 15,000 strokes, 600 names and 200 trains, 4x MSAA, 144 Hz screen): the page
   builds in 11 ms (Qt Quick Shapes: 269 ms), pans, zooms and plays at 144 fps on the RTX 4070 and on WARP alike,
   with 0.1 to 0.3 ms of Python per frame. Trains are nodes that are only moved, never rebuilt.
+- **Measured at 0.5** (2026-12-06, both exes built locally, `qt_timing.py`): window shown in 0.45 s warm, 0.55 s first
+  (Tk 1.16 / 1.24 s); idle CPU 0 % (Tk 0.2 %), working set 95 MB (Tk 101 MB), private 43 MB (Tk 66 MB); preview zip
+  50.7 MB. `qt_timing.py map` needs the display on and the window in view: Windows reports a covered window when the
+  display is off, and Qt then draws no frames (it says so instead of timing).
 - **The preview:** `packaging/TrainPlanningTools-qt.spec` (its own EXCLUDES and DROP lists) builds
   `dist/TrainPlanningTools-qt/`; the workflow's `preview` job builds it from every branch push, runs `--selftest`,
   checks the zip's size (about 49 MB at 0.1, the aim 60 MB) and uploads *TrainPlanningTools-qt-preview*. The

@@ -17,6 +17,17 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.5** (measured)
+- Measured on the owner's PC (Ryzen 7 7800X3D, RTX 4070, 144 Hz screen), both apps built as exes:
+  - the window shows in 0.45 s (0.55 s the first time), against 1.16 s (1.24 s) for Train Planning Tools;
+  - left open, it uses no CPU at all (Train Planning Tools 0.2 %), and 95 MB of memory (101 MB), 43 MB of it its own
+    (66 MB);
+  - the map pans, zooms and plays a busy made-up page (15,000 track strokes, 600 names, 200 trains) at the screen's
+    full 144 frames a second, on the graphics card and on Windows' software drawing alike;
+  - the download is 50.7 MB.
+- Still to be checked on a work laptop: the map on its built-in graphics, Narrator, high contrast and mixed screen
+  scaling.
+
 **0.4** (the track map)
 - The track map as a tool of its own (Ctrl+M), drawn by the graphics card: drag to pan, the wheel to zoom about the
   pointer, the arrow keys to pan, + and - to zoom, Home for the place. Lines are smooth and names sharp at every zoom.
