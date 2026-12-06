@@ -57,11 +57,15 @@ def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]
         elif not a.startswith(("-n", "--numprocesses=")):
             alone.append(a)
     parallel = rest if alone != rest else rest + ["-n", str(workers())]
+    quiet: List[str] = []
     if any(a == "--cov" or a.startswith("--cov=") for a in rest):
         alone.append("--cov-append")
+        # coverage is reported, and its floor checked, once: by the last run, with all three runs' data (the first
+        # run checking the floor alone counted the Qt window's modules as untested, as their tests run later)
+        quiet = ["--cov-report=", "--cov-fail-under=0"]
     no_qt = ["-p", "no:pytest-qt"]
-    qt = alone + ["-n", str(min(workers(), QT_WORKERS)), "-m", "qt"]
-    return [base + parallel + no_qt + ["-m", "not focus and not alone and not qt"], base + qt,
+    qt = alone + quiet + ["-n", str(min(workers(), QT_WORKERS)), "-m", "qt"]
+    return [base + parallel + quiet + no_qt + ["-m", "not focus and not alone and not qt"], base + qt,
             base + alone + no_qt + ["-m", "(focus or alone) and not qt"]]
 
 
