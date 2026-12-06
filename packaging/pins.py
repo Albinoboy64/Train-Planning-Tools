@@ -1,5 +1,5 @@
-"""Read and maintain the hash-pinned requirements files (packaging/build-requirements.txt and
-packaging/audit-requirements.txt).
+"""Read and maintain the hash-pinned requirements files (packaging/build-requirements.txt,
+packaging/audit-requirements.txt and packaging/qt-requirements.txt, the Qt window's).
 
 Every package is pinned as name==version with the SHA-256 of each of its files on PyPI, so pip installs them with
 --require-hashes: a file changed on PyPI (or on the way) is refused. The file keeps pip's own format, as Dependabot
@@ -28,6 +28,7 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 BUILD = os.path.join(ROOT, "packaging", "build-requirements.txt")
 AUDIT = os.path.join(ROOT, "packaging", "audit-requirements.txt")
+QT = os.path.join(ROOT, "packaging", "qt-requirements.txt")     # the Qt window (tpt_qt), installed after BUILD
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*)==([A-Za-z0-9_.\-+!]+)$")
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
@@ -146,7 +147,7 @@ def main(argv: List[str]) -> int:
         print(__doc__)
         return 2
     if argv[0] == "hash":
-        for path in argv[1:] or [BUILD, AUDIT]:
+        for path in argv[1:] or [BUILD, AUDIT, QT]:
             write_hashes(path)
         return 0
     only: Optional[List[str]] = None

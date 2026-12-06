@@ -48,6 +48,9 @@ EXCLUDES = [
     "unittest", "pytest", "doctest", "pdb", "pydoc_data",
     "sqlite3", "_sqlite3", "xmlrpc", "ftplib", "curses",
     "tkinter.test", "idlelib", "lib2to3", "setuptools", "pkg_resources",
+    # the Qt 6 window (tpt_qt) is built by its own spec (TrainPlanningTools-qt.spec), never into the Tk app; remove
+    # these when the Qt window ships (make_sbom.py reads this list)
+    "tpt_qt", "PySide6", "shiboken6", "pytestqt",
 ]
 
 if sys.platform.startswith("win"):

@@ -242,6 +242,34 @@ Planning Tools: UI framework options*.
   or copies changes between `main` and `tk-classic`, in either direction, without the owner's confirmation in chat
   for that change. A fix made on one line is offered to the owner for the other, never brought across unasked.
   Until `tk-classic` exists, the backend is shared on `main` and its fixes reach both windows; that is intended.
+- **Working on it locally:** a worktree's own `.venv` (Python 3.14.10): `python -m venv .venv`, then
+  `.venv\Scripts\python.exe -m pip install --require-hashes -r packaging\build-requirements.txt` and
+  `... --require-hashes --no-deps -r packaging\qt-requirements.txt` (offline from a downloads folder with
+  `--no-index --find-links`). Run commands from PowerShell with that venv's Python (`python` in Git Bash is the
+  Microsoft Store stub). Run the window with `python -m tpt_qt`; `--selftest` opens it and draws a map scene.
+- **Qt tests** are `tests/test_qt_*.py` (each starts with `pytest.importorskip("PySide6")`, so the job with the
+  oldest allowed versions, which installs no Qt, skips them). They use Qt's normal Windows platform on
+  `run_tests.py`'s private desktop, Direct3D 11 on WARP and Qt Quick's basic render loop (`tests/conftest.py`):
+  the off-screen platform draws Qt Quick with the software renderer, which leaves out the map's geometry, and a
+  picture of a Qt Quick window (`grabWindow`) never came back on the private desktop with the render thread. Take
+  a picture only after the window's first frame (`qtbot.waitSignal(view.frameSwapped)`). Scene-graph code keeps a
+  Python reference to every node, geometry, material and attribute set it hands Qt: PySide frees what Python lets go
+  of, and a freed one ends the process. `frameSwapped` comes from the render thread: connect it queued.
+- **The map is drawn with Qt Quick's scene graph from Python** (`tpt_qt/trackmap/scene.py`), chosen by the stage 1
+  spike (2026-12-06, a made-up page of 15,000 strokes, 600 names and 200 trains, 4x MSAA, 144 Hz screen): the page
+  builds in 11 ms (Qt Quick Shapes: 269 ms), pans, zooms and plays at 144 fps on the RTX 4070 and on WARP alike,
+  with 0.1 to 0.3 ms of Python per frame. Trains are nodes that are only moved, never rebuilt.
+- **The preview:** `packaging/TrainPlanningTools-qt.spec` (its own EXCLUDES and DROP lists) builds
+  `dist/TrainPlanningTools-qt/`; the workflow's `preview` job builds it from every branch push, runs `--selftest`,
+  checks the zip's size (about 49 MB at 0.1, the aim 60 MB) and uploads *TrainPlanningTools-qt-preview*. The
+  `make_version_file.py`, `make_notices.py`, `make_sbom.py`, `check_sbom.py` and `make_portable.py` scripts take
+  `--qt` for it. `python packaging/qt_timing.py start|idle|map|size` measures it against the Tk app.
+- **Releasing:** a push that changes only the Qt window keeps `cwn_compare.__version__` and adds no README version
+  history entry: promote merges it into `main`, which builds without a new release. Bump `tpt_qt.__version__` and
+  add its line to `packaging/qt-preview-notes.md` instead. A push that also changes the Tk app or the backend bumps
+  the Tk version as usual.
+- **The Tk spec's EXCLUDES** lists `tpt_qt`, `PySide6`, `shiboken6` and `pytestqt`, and the `build` job fails if
+  any Qt file reaches the Tk folder. Remove them from EXCLUDES when the Qt window ships (`make_sbom.py` reads it).
 
 ## Maintenance commands
 

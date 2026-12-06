@@ -272,3 +272,97 @@ def test_app_code_imports_modules_by_name_so_the_exe_bundles_them():
                             if re.search(r"\bimport_module\(|\b__import__\(", line.split("#")[0]):
                                 found.append(f"{os.path.relpath(path, root)}:{n}")
     assert not found, found
+
+
+# ------------------------------------------------------------------ the Qt window (tpt_qt) and the backend
+def _imports_of(folder: str) -> dict:
+    """{module: the modules it imports} for every module under a top-level package folder (relative imports
+    resolved)."""
+    import ast
+    out = {}
+    for base, _dirs, files in os.walk(os.path.join(ROOT, folder)):
+        for f in files:
+            if not f.endswith(".py"):
+                continue
+            path = os.path.join(base, f)
+            name = os.path.relpath(path, ROOT)[:-3].replace(os.sep, ".").removesuffix(".__init__")
+            here = name if f == "__init__.py" else name.rsplit(".", 1)[0]
+            found = set()
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Import):
+                    found |= {a.name for a in n.names}
+                elif isinstance(n, ast.ImportFrom):
+                    parts = here.split(".")
+                    mod = ".".join(parts[:len(parts) - n.level + 1] + [n.module or ""]).rstrip(".") if n.level \
+                        else n.module or ""
+                    found |= {mod} | {f"{mod}.{a.name}" for a in n.names}
+            out[name] = found
+    return out
+
+
+QT_TOP = ("tpt_qt", "PySide6", "shiboken6")
+
+
+def test_the_backend_and_the_tk_window_never_import_the_qt_window():
+    """Owner's decision (2026-12-06): cwn_compare and rstools never import tpt_qt, PySide6 or shiboken6, not even
+    inside a function, so the Tk app and the command line never load Qt."""
+    found = {m: sorted(i for i in imports if i.split(".")[0] in QT_TOP)
+             for pkg in ("cwn_compare", "rstools") for m, imports in _imports_of(pkg).items()}
+    assert {m: v for m, v in found.items() if v} == {}
+    with open(os.path.join(ROOT, "TrainPlanningTools.py"), encoding="utf-8") as fh:
+        assert not re.search(r"^\s*(from|import)\s+(tpt_qt|PySide6|shiboken6)\b", fh.read(), re.M)
+
+
+def test_the_qt_window_never_imports_tkinter_or_a_tk_window_module():
+    """tpt_qt uses the backend only: never tkinter, tkinterdnd2 or a Tk window module (the test above names them)."""
+    _mods, window = _layers()
+    found = {m: sorted(i for i in imports if i.split(".")[0] in ("tkinter", "_tkinter", "tkinterdnd2")
+                       or i in window or any(i.startswith(w + ".") for w in window))
+             for m, imports in _imports_of("tpt_qt").items()}
+    assert {m: v for m, v in found.items() if v} == {}
+
+
+def _qt_probe(code: str):
+    """code run in a fresh Python with the Qt window's start-up environment; (exit code, stdout, stderr)."""
+    import subprocess
+    pytest = __import__("pytest")
+    pytest.importorskip("PySide6")
+    out = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {ROOT!r})\n{code}"],
+                         capture_output=True, text=True, timeout=180, cwd=ROOT)
+    return out.returncode, out.stdout, out.stderr
+
+
+def test_every_qt_module_imports_and_none_loads_tkinter():
+    """Every tpt_qt module imports on its own (so the preview exe bundles it), and importing them all loads no Tk."""
+    names = sorted(_imports_of("tpt_qt"))
+    code, out, err = _qt_probe(
+        "import importlib\n"
+        f"for m in {names!r}:\n"
+        "    importlib.import_module(m)\n"
+        "print(sorted(m for m in sys.modules if m.split('.')[0] in ('tkinter', '_tkinter', 'tkinterdnd2')))\n")
+    assert code == 0, err
+    assert out.strip().splitlines()[-1] == "[]", out
+
+
+def test_the_qt_window_opens_without_readers_web_code_or_traceback(tmp_path):
+    """As the Tk window: building and showing the Qt window loads none of the tools' readers (station book, Stats
+    Pack, berthing, XML, zipfile), no web code and no traceback (only an error to log needs it). PySide6 loads
+    zipfile and traceback itself when it is imported (its own start-up code), so only what the window adds to
+    PySide6's own modules is checked."""
+    heavy = ["rstools.stationbook", "rstools.statspack.model", "rstools.statspack.trent", "rstools.berthing.auto",
+             "rstools.berthing.layout", "rstools.attune_xml", "xml.etree.ElementTree", "openpyxl", "zipfile",
+             "urllib.request", "http.client", "email.parser", "xml.sax.saxutils", "traceback", "tkinter"]
+    code, out, err = _qt_probe(
+        f"import os; os.environ.update(LOCALAPPDATA={str(tmp_path)!r}, APPDATA={str(tmp_path)!r})\n"
+        "import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, PySide6.QtQuick\n"
+        "before = set(sys.modules)\n"
+        "from tpt_qt import app\n"
+        "from tpt_qt.shell import MainWindow\n"
+        "qapp = app.make_app()\n"
+        "w = MainWindow(); w.show(); qapp.processEvents()\n"
+        f"print(sorted(m for m in {heavy!r} if m in sys.modules and m not in before))\n"
+        "w.close()\n")
+    assert code == 0, err
+    assert out.strip().splitlines()[-1] == "[]", out

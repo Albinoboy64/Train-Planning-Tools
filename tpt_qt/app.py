@@ -1,0 +1,129 @@
+"""Start the Qt window: python -m tpt_qt, or TrainPlanningTools-qt.exe.
+
+    TrainPlanningTools-qt.exe              the window
+    TrainPlanningTools-qt.exe --selftest   opens the window and draws a small map scene on the GPU (or Qt's software
+                                           renderer), then closes: exit code 0 when both worked (checks a built exe)
+    TrainPlanningTools-qt.exe --version
+
+An error no part of the window handled is written to error.log (rstools.errorlog) and shown in a message box."""
+from __future__ import annotations
+
+import os
+import sys
+from typing import List, Optional, Sequence
+
+# a windowed (no console) build has no stdout/stderr: print() would fail
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+from tpt_qt import APP_TITLE, __version__  # noqa: E402
+
+ORG = "TrainPlanningTools"
+
+
+def icon_path() -> str:
+    """The app's icon (several sizes): beside the code when run from source, inside the exe's folder when built."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(base, "packaging", "TrainPlanningTools.ico")
+
+
+def make_app(argv: Optional[Sequence[str]] = None):
+    """The one QApplication (made once; a test's own is reused), with the app's name, icon and look."""
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+
+    from tpt_qt import theme
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([sys.argv[0], *(argv or [])])
+    assert isinstance(app, QApplication)
+    app.setApplicationName(APP_TITLE)
+    app.setApplicationDisplayName(APP_TITLE)
+    app.setOrganizationName(ORG)
+    app.setApplicationVersion(__version__)
+    if os.path.exists(icon_path()):
+        app.setWindowIcon(QIcon(icon_path()))
+    theme.apply(app)
+    return app
+
+
+def _excepthook(kind, value, tb) -> None:
+    """An error nothing handled: written to error.log (errorlog.describe does) and shown; the window carries on."""
+    from rstools import errorlog
+    message = errorlog.describe(value, "".join(errorlog._format(value)))
+    try:
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.critical(None, APP_TITLE, message)
+    except Exception:            # noqa: BLE001 - no window to show it in: the log has it
+        print(message, file=sys.stderr)
+
+
+def render_check(timeout_ms: int = 10000) -> str:
+    """'' when a small scene of map lines draws (on the GPU through Direct3D 11, or with Qt's software renderer),
+    else what went wrong. The selftest's check that the built exe has Qt Quick and its graphics plug-ins."""
+    from PySide6.QtCore import QElapsedTimer
+    from PySide6.QtQuick import QQuickView
+
+    from tpt_qt.trackmap.scene import LineLayer
+    view = QQuickView()
+    try:
+        view.resize(160, 120)
+        layer = LineLayer()
+        layer.setParentItem(view.contentItem())
+        layer.setSize(view.contentItem().size())
+        layer.set_lines([(10.0, 10.0, 150.0, 110.0, 6.0, (200, 0, 0))])
+        view.show()
+        clock = QElapsedTimer()
+        clock.start()
+        image = view.grabWindow()
+        if clock.elapsed() > timeout_ms or image.isNull():
+            return "the map scene could not be drawn"
+        centre = image.pixelColor(80, 60)
+        if not (centre.red() > 150 and centre.green() < 90):
+            return f"the map scene drew nothing (centre {centre.name()})"
+        return ""
+    finally:
+        view.close()
+        view.deleteLater()
+
+
+def selftest() -> int:
+    """Open the main window and draw a map scene: 0 when both worked, 1 (with the reason on stderr) when not. Any
+    error is reported the same way: a windowed exe would otherwise wait on PyInstaller's error box for ever."""
+    problems: List[str] = []
+    try:
+        from PySide6.QtWidgets import QApplication
+
+        from tpt_qt.shell import MainWindow
+        app = make_app()
+        window = MainWindow()
+        window.show()
+        QApplication.processEvents()
+        if app.style().name().lower() != "windows11":
+            problems.append(f"the windows11 style is missing (got {app.style().name()})")
+        problem = render_check()
+        if problem:
+            problems.append(problem)
+        window.close()
+    except Exception as exc:                 # noqa: BLE001 - the selftest reports whatever went wrong
+        problems.append(f"{type(exc).__name__}: {exc}")
+    for p in problems:
+        print("selftest:", p, file=sys.stderr)
+    return 1 if problems else 0
+
+
+def main(argv: Sequence[str] = ()) -> int:
+    args = list(argv)
+    if "--version" in args:
+        print(f"{APP_TITLE} {__version__}")
+        return 0
+    if "--selftest" in args:
+        return selftest()
+    from tpt_qt.shell import MainWindow
+    app = make_app([a for a in args])
+    sys.excepthook = _excepthook
+    window = MainWindow()
+    window.show()
+    return int(app.exec())

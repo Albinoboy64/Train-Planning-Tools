@@ -1,0 +1,152 @@
+"""The Qt window's foundations (tpt_qt 0.1): the main window's frame, its look, and the GPU map scene the track map
+is drawn with. Synthetic data only; skipped where PySide6 is not installed."""
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import QRectF  # noqa: E402
+from PySide6.QtQuick import QQuickView  # noqa: E402
+from PySide6.QtWidgets import QWidget  # noqa: E402
+
+from tpt_qt import APP_TITLE, __version__, app as qt_app, shell, theme  # noqa: E402
+from tpt_qt.trackmap import sample, scene  # noqa: E402
+
+
+@pytest.fixture
+def window(qtbot):
+    qt_app.make_app()
+    w = shell.MainWindow()
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    return w
+
+
+def test_the_version_is_its_own_and_starts_at_0_1():
+    import cwn_compare
+    assert __version__.startswith("0.") and __version__ != cwn_compare.__version__
+    assert qt_app.main(["--version"]) == 0
+
+
+def test_the_window_is_titled_as_the_preview_with_windows_11_controls(window):
+    from PySide6.QtWidgets import QApplication
+    assert window.windowTitle() == APP_TITLE == "Train Planning Tools Qt 6 (preview)"
+    assert QApplication.instance().style().name().lower() == theme.STYLE
+    assert QApplication.instance().font().family() in theme.FAMILIES or not theme.ui_family()
+
+
+def test_the_rail_lists_every_tool_and_greys_those_not_ported_yet(window, qtbot):
+    names = [window.buttons[k].text() for k, _n, _r in shell.TOOLS]
+    assert names == ["Stock Tools", "Stats Pack", "Timing Tools", "Live View", "Track map"]
+    for key in ("stats", "timing", "live"):
+        assert not window.buttons[key].isEnabled() and window.buttons[key].toolTip() == shell.NOT_YET
+    assert window.current_tool() == "stock" and window.buttons["stock"].isChecked()
+    window.buttons["trackmap"].click()
+    assert window.current_tool() == "trackmap" and not window.buttons["stock"].isChecked()
+    window.show_tool("stats")                                  # a greyed tool is left alone
+    assert window.current_tool() == "trackmap"
+
+
+def test_every_control_has_a_name_for_screen_readers(window):
+    from PySide6.QtWidgets import QAbstractButton, QLabel
+    unnamed = [w for w in window.findChildren(QWidget)
+               if isinstance(w, QAbstractButton) and not (w.accessibleName() or w.text())
+               or isinstance(w, QLabel) and not (w.accessibleName() or w.text())]
+    assert unnamed == []
+
+
+def test_light_and_dark_follow_the_setting():
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+    qt_app.make_app()
+    hints = QGuiApplication.styleHints()
+    try:
+        theme.set_scheme("dark")
+        assert hints.colorScheme() == Qt.ColorScheme.Dark and theme.is_dark()
+        theme.set_scheme("light")
+        assert hints.colorScheme() == Qt.ColorScheme.Light and not theme.is_dark()
+    finally:
+        theme.set_scheme("system")
+
+
+# ------------------------------------------------------------------------------------------------- the map scene
+def test_a_stroke_becomes_two_triangles_its_width_wide():
+    got = scene.quads([(0.0, 0.0, 10.0, 0.0, 2.0, (1, 2, 3))])
+    pts = list(got[(1, 2, 3)])
+    assert len(pts) == 12                                       # six corners, x and y each
+    ys = sorted({round(y, 6) for y in pts[1::2]})
+    assert ys == [-1.0, 1.0]
+    halved = list(scene.quads([(0.0, 0.0, 10.0, 0.0, 2.0, (1, 2, 3))], scale=2.0)[(1, 2, 3)])
+    assert sorted({round(y, 6) for y in halved[1::2]}) == [-0.5, 0.5]     # pixel widths: divided by the zoom
+    dot = list(scene.quads([(5.0, 5.0, 5.0, 5.0, 4.0, (0, 0, 0))])[(0, 0, 0)])
+    assert min(dot[0::2]) == 3.0 and max(dot[0::2]) == 7.0       # a stroke of no length is a dot
+
+
+def test_the_selftest_draws_a_map_scene(qtbot):
+    qt_app.make_app()
+    assert qt_app.render_check() == ""
+
+
+def _view(qtbot, w=400, h=300):
+    qt_app.make_app()
+    view = QQuickView()
+    view.resize(w, h)
+    item = scene.MapView(view.contentItem())
+    item.setSize(view.contentItem().size())
+    with qtbot.waitSignal(view.frameSwapped, timeout=10000):   # (a picture taken before the first frame is drawn
+        view.show()                                            # with a scene of its own, then let go)
+    item.setSize(view.contentItem().size())
+    return view, item
+
+
+def test_zooming_keeps_the_point_under_the_pointer_and_fit_shows_the_page(qtbot):
+    view, item = _view(qtbot)
+    try:
+        item.set_page([(0.0, 0.0, 800.0, 600.0, 1.0, (0, 0, 0))], [], QRectF(0, 0, 800, 600))
+        item.fit()
+        assert item.scale_ == pytest.approx(0.5)
+        before = item.to_page(123, 77)
+        item.zoom_at(3.0, 123, 77)
+        assert item.scale_ == pytest.approx(1.5)
+        assert item.to_page(123, 77) == pytest.approx(before)
+        item.zoom_at(1e9, 0, 0)
+        assert item.scale_ == item.MAX_SCALE
+    finally:
+        view.close()
+
+
+def test_a_page_draws_and_markers_move_without_being_rebuilt(qtbot):
+    view, item = _view(qtbot)
+    try:
+        lines, labels, routes = sample.page(tracks=40, labels=20)
+        item.set_page(lines, labels, QRectF(0, 0, sample.WIDTH, sample.HEIGHT))
+        markers = sample.trains(routes, count=10)
+        item.markers.set_markers(markers)
+        item.fit()
+        item.markers.move(sample.places(routes, list(markers), 0.0))
+        first = view.grabWindow()
+        nodes = dict(item.markers._nodes)
+        assert len(nodes) == 10 and item.lines.triangle_count() == 2 * len(lines)
+        item.markers.move(sample.places(routes, list(markers), 30.0))
+        second = view.grabWindow()
+        assert item.markers._nodes == nodes                     # the same nodes, moved
+        assert first != second
+        dark = sum(1 for x in range(0, 400, 3) for y in range(0, 300, 3) if first.pixelColor(x, y).lightness() < 200)
+        assert dark > 50                                        # the track was drawn
+    finally:
+        view.close()
+
+
+def test_the_scene_survives_pages_replaced_many_times(qtbot):
+    """Each new page replaces every node: PySide frees a node Python lets go of, so the layers keep their own
+    references (a freed attribute set or node ended the process in the first spike)."""
+    view, item = _view(qtbot)
+    try:
+        for seed in range(12):
+            lines, labels, routes = sample.page(seed=seed, tracks=20, labels=10)
+            item.set_page(lines, labels, QRectF(0, 0, sample.WIDTH, sample.HEIGHT))
+            item.markers.set_markers(sample.trains(routes, count=5, seed=seed))
+            item.fit()
+            assert not view.grabWindow().isNull()
+    finally:
+        view.close()

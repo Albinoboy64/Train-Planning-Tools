@@ -24,11 +24,11 @@ python_version = "3.14"
 platform = "win32"          # the app is built for Windows (ctypes.windll, winreg)
 ignore_missing_imports = true
 warn_unused_configs = true
-files = ["cwn_compare", "rstools", "TrainPlanningTools.py"]
+files = ["cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools.py"]
 check_untyped_defs = true    # every function's body is checked, the window modules' too (LOW-99)
 
 [tool.coverage.run]
-source = ["cwn_compare", "rstools"]
+source = ["cwn_compare", "rstools", "tpt_qt"]
 branch = false
 
 [tool.coverage.report]

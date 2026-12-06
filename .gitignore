@@ -4,6 +4,7 @@ build/
 dist/
 *.spec
 !packaging/TrainPlanningTools.spec
+!packaging/TrainPlanningTools-qt.spec
 .venv/
 # Never commit real planning data, wherever it appears. The patterns ignore letter case (a.XML, b.XLSX...),
 # since commits made on Linux match case-sensitively.
@@ -56,6 +57,8 @@ dist/
 TrainPlanningTools-data/
 smoke/
 version_info.txt
+version_info-qt.txt
+TrainPlanningTools-qt.cdx.json
 *.log
 *.zip
 

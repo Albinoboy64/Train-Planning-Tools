@@ -14,6 +14,18 @@ import pytest
 
 from rstools import fsutil
 
+# The Qt window's tests (tests/test_qt_*.py, skipped where PySide6 is not installed). Qt's own Windows platform, not
+# its off-screen one: the off-screen platform draws Qt Quick with the software renderer, which leaves out the map's
+# own geometry. packaging/run_tests.py runs them on its private desktop, as it does the Tk windows. Direct3D 11 runs
+# on Windows' WARP rasteriser: the same code path as on a GPU, on any PC and on GitHub's runners, with the same
+# pixels every time.
+os.environ.setdefault("QSG_RHI_BACKEND", "d3d11")
+os.environ.setdefault("QSG_RHI_PREFER_SOFTWARE_RENDERER", "1")
+# Qt Quick draws on the window's own thread in the tests (the app draws on its render thread): on the private desktop
+# a picture taken of a Qt Quick window (grabWindow) never came back with the render thread (checked 2026-12-06), and
+# drawing on one thread makes each test's frames come in a fixed order.
+os.environ.setdefault("QSG_RENDER_LOOP", "basic")
+
 _REAL_DOWNLOADS_DIR = fsutil.downloads_dir
 
 
@@ -154,6 +166,18 @@ def _private_folders(tmp_path_factory, monkeypatch):
             _MADE_TK.clear()
             gc.collect()
             _COLLECT_NEXT.append(1)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _qt_test_paths():
+    """Qt's standard folders point at its test locations, so no Qt test reads or writes a real user's Qt settings."""
+    try:
+        from PySide6.QtCore import QStandardPaths
+    except ImportError:
+        yield
+        return
+    QStandardPaths.setTestModeEnabled(True)
+    yield
 
 
 def _reset_caches():

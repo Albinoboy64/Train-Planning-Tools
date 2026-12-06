@@ -393,8 +393,8 @@ def test_every_pin_is_hash_checked():
     """IMP-26 / LOW-98: every build and audit package is pinned with sha256 hashes (installed with
     --require-hashes), and pip-audit's whole dependency tree is pinned, not only pip-audit."""
     import pins
-    build, audit = pins.read(pins.BUILD), pins.read(pins.AUDIT)
-    for pin in build + audit:
+    build, audit, qt = pins.read(pins.BUILD), pins.read(pins.AUDIT), pins.read(pins.QT)
+    for pin in build + audit + qt:
         assert pin.hashes, pin.name
     names = {pins.norm(p.name) for p in audit}
     assert {"pip-audit", "pip-api", "cyclonedx-python-lib", "requests", "packaging", "pip"} <= names
@@ -402,6 +402,25 @@ def test_every_pin_is_hash_checked():
     installs = re.findall(r"pip install[^\n]*", wf)
     assert installs and all("--require-hashes" in i or "pip==" in i or "lowest.txt" in i for i in installs), installs
     assert sum("lowest.txt" in i for i in installs) == 1          # the one install of the oldest allowed versions
+
+
+def test_the_qt_pins_are_the_approved_three_and_installed_after_the_build_pins():
+    """Owner's decision (2026-12-06): PySide6-Essentials 6.12.1, shiboken6 6.12.1 and pytest-qt 4.5.0, nothing else;
+    pytest-qt's own dependencies are the build file's pins (pip check proves it), so they install with --no-deps.
+    The checks install them; the job with the oldest allowed versions does not (its Qt tests skip), and the dependency
+    audit covers them."""
+    import pins
+    qt = {pins.norm(p.name): p.version for p in pins.read(pins.QT)}
+    assert qt == {"pyside6-essentials": "6.12.1", "shiboken6": "6.12.1", "pytest-qt": "4.5.0"}
+    assert not set(qt) & {pins.norm(p.name) for p in pins.read(pins.BUILD)}
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    want = "--require-hashes --no-deps -r packaging/qt-requirements.txt"
+    for name in ("test", "typecheck"):
+        assert want in jobs[name] and "packaging/qt-requirements.txt" in jobs[name].split("cache-dependency-path")[1]
+        assert jobs[name].index("build-requirements.txt") < jobs[name].index(want)
+    assert want in jobs["promote"]
+    assert "qt-requirements" not in jobs["lowest"]
+    assert "-r packaging/qt-requirements.txt" in jobs["audit"]
 
 
 def test_pins_select_and_render(tmp_path):
@@ -514,3 +533,51 @@ def test_the_notices_refuse_a_package_without_a_licence(monkeypatch):
     monkeypatch.setattr(make_notices, "package_texts", lambda name: [] if name == "pypdf" else [("LICENSE", "x")])
     with _pytest.raises(ValueError, match="no licence file found for: pypdf"):
         make_notices.build(bootloader=False)
+
+
+def test_the_qt_preview_is_built_apart_and_never_released():
+    """Owner's decision (2026-12-06): each branch build makes a Qt 6 preview download of its own; releases and
+    promote stay the Tk app's (nothing waits for the preview), the Tk exe holds no Qt, and the preview is smoke-tested,
+    size-checked and has its own SBOM and notices."""
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    preview = jobs["preview"]
+    assert "needs: reuse" in preview and "refs/heads/main" in preview and "github.event_name == 'push'" in preview
+    for name in ("release", "promote", "release-reused"):
+        assert "preview" not in jobs[name].split("steps:")[0], name
+    for step in ("make_version_file.py version_info-qt.txt --qt",
+                 "make_notices.py build/notices-qt/THIRD_PARTY_NOTICES.txt --qt",
+                 "pyinstaller --noconfirm packaging/TrainPlanningTools-qt.spec", "'--selftest'",
+                 "make_portable.py --qt", "make_sbom.py --qt", "check_sbom.py --qt",
+                 "name: TrainPlanningTools-qt-preview"):
+        assert step in preview, step
+    assert preview.index("--selftest") < preview.index("upload-artifact")
+    assert "TrainPlanningTools-qt" not in jobs["release"] + jobs["release-reused"]
+    assert "Check no part of the Qt window reached the Tk app" in jobs["build"]
+    tk = _read("packaging", "TrainPlanningTools.spec")
+    excludes = tk[tk.index("EXCLUDES = ["):tk.index("\n]", tk.index("EXCLUDES = ["))]
+    for name in ("tpt_qt", "PySide6", "shiboken6"):
+        assert f'"{name}"' in excludes, name
+    qt = _read("packaging", "TrainPlanningTools-qt.spec")
+    assert '"tkinter"' in qt and '"tkinterdnd2"' in qt and "pyside6/qml/" in qt and "opengl32sw" in qt
+
+
+def test_the_preview_sbom_and_notices(tmp_path):
+    """The preview's SBOM lists the backend's runtime packages its spec bundles (not Tk's drag and drop), the two Qt
+    packages (not pytest-qt), Python, PDFium and the bootloader; its notices start with Qt's LGPL terms and carry the
+    LGPL and GPL version 3 texts in full."""
+    pytest.importorskip("PySide6")
+    import check_sbom
+    import make_notices
+    import make_sbom
+    bom = make_sbom.build(make_sbom.preview_pins(), make_sbom.python_version(), make_sbom.app_version(qt=True),
+                          make_sbom.native_parts(qt=True), app=make_sbom.QT_APP)
+    names = {c["name"] for c in bom["components"]}
+    assert {"PySide6-Essentials", "shiboken6", "openpyxl", "pdfium", "python"} <= names
+    assert not names & {"tkinterdnd2", "pytest-qt", "tcl-tk", "tkdnd"}
+    assert check_sbom.problems(bom, qt=True) == []
+    assert check_sbom.problems(bom)                                   # not a Tk SBOM
+    text = make_notices.build(bootloader=False, qt=True)
+    assert text.startswith("Train Planning Tools Qt 6 (preview)")
+    assert "GNU LESSER GENERAL PUBLIC LICENSE" in text and "GNU GENERAL PUBLIC LICENSE" in text
+    assert "https://download.qt.io/official_releases/QtForPython/" in text
+    assert "\nPySide6-Essentials 6.12.1: " in text
