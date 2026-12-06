@@ -235,3 +235,17 @@ def test_the_mover_passes_a_command_on_and_says_when_it_cannot_move(tmp_path, mo
     (tmp_path / "carried" / "TrainPlanningTools-portable.zip").write_bytes(b"damaged")
     assert mover.main([]) == 1 and "nothing was changed" in shown[0] and "portable.zip" in shown[0]
     assert len(calls) == 1
+
+
+def test_every_build_file_the_release_uses_is_in_the_repository():
+    """The mover's spec was once left out by the '*.spec' ignore rule, so the release build could not find it."""
+    import re
+    import subprocess
+    with open(os.path.join(ROOT, ".github", "workflows", "build-windows.yml"), encoding="utf-8") as fh:
+        used = set(re.findall(r"packaging[/\\]([\w.-]+\.(?:spec|py|cmd))", fh.read()))
+    assert {"TrainPlanningTools.spec", "TrainPlanningTools-mover.spec", "make_portable.py"} <= used
+    tracked = subprocess.run(["git", "ls-files", "packaging"], cwd=ROOT, capture_output=True, text=True).stdout
+    if not tracked.strip():
+        pytest.skip("not a git checkout")
+    names = {line.split("/")[-1] for line in tracked.splitlines()}
+    assert used <= names, f"used by the release build but not in the repository: {sorted(used - names)}"
