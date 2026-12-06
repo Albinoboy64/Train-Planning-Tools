@@ -62,6 +62,11 @@
   colours is one `widgets.ColourKey`. A table of tick boxes is one
   `widgets.CheckGrid`, and a row of days, formats or fleets one `widgets.Pills` (`day_pills`), not a control each. Help > Measure drawing speed... runs the
   same measurement in the exe (`cwn_compare/gui_timing.py`), for PCs without Python.
+- **Pop-ups and menus on Windows 11** get Windows' rounded corners, edge and shadow: a borderless pop-up calls
+  `theme.round_popup(win)` (its own edge only where that returns False; Tk puts a pop-up in its outer window only
+  when first shown, so the corners are set on each `<Map>`), combobox lists are rounded by a class binding, and
+  `theme._menu_frames` hooks each menu window (#32768) to paint its frame in the menu colour, since Tk draws the
+  items itself and Windows would give it the old square frame (white in dark mode). High contrast keeps Windows'.
 - **Packaging checks** (run by `build_windows.bat` and the workflow): `python packaging/make_sbom.py <out>.cdx.json`
   then `python packaging/check_sbom.py <out>.cdx.json`. The SBOM must list every runtime pin in
   `packaging/build-requirements.txt` at exactly its version, plus Python, Tcl/Tk, tkdnd, PDFium and the PyInstaller

@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.131** - Section 4 check: no clashes from a station of the same name elsewhere
+* **Changes the Section 4 output**: places in the Section 4 tables are matched to the XML by name, so a section of one place on a line GTR doesn't run could match a station of the same name elsewhere. *Reedham Station Area* on the Norwich to Lowestoft line matched Reedham in Surrey and gave 18 false clashes in the December 2026 check. A section of one place is now checked only when its line of route has a section between two places that are both in the XML. Otherwise it is listed under *Places Not Checked*, saying that the place found may be a different station of the same name. On the 2027 EAS v4 rules this changes only that section: 18 clashes fewer, one more place not checked. Live View's Section 4 check works the same way.
+* **Build check**: the exe's self-test now opens the app's window and builds every tool, so a build that leaves a tool's code out of the exe fails before it is released.
+
 **3.42.130** - Audit fixes: inputs, run messages and the pills' layout
 * **Station book**: on the command line, one station with its platforms in brackets (*London Bridge [10-15]*, as the help shows) now works as it does in a list of stations. Before, it was refused after the whole XML had been read. In the window, the platforms are checked before the XML is read, a ";" typed in the platforms box no longer splits the station list, and F3 prints saved as *.docm* can be chosen and dropped.
 * **Timing Tools on the command line**: `--lists` with more than one file after `--vs` is refused straight away. Before, the second file was quietly left out.

@@ -169,8 +169,10 @@ class Suggest:
             self.popup.attributes("-topmost", True)
         except tk.TclError:
             pass
+        from rstools.theme import round_popup
+        edge = 0 if round_popup(self.popup) else 1          # Windows 11 draws a rounded edge (in show)
         self.box = tk.Listbox(self.popup, activestyle="none", exportselection=False, takefocus=0,
-                              borderwidth=1, relief="solid", highlightthickness=0)
+                              borderwidth=edge, relief="solid", highlightthickness=0)
         self.box.pack(fill="both", expand=True)
         self.box.bind("<ButtonRelease-1>", self._clicked)
         self.box.bind("<Motion>", self._hover)
@@ -272,7 +274,8 @@ class Suggest:
                 tip.attributes("-topmost", True)
             except tk.TclError:
                 pass
-            label = tk.Label(tip, justify="left", borderwidth=1, relief="solid", padx=4, pady=1)
+            edge = 0 if theme.round_popup(tip) else 1
+            label = tk.Label(tip, justify="left", borderwidth=edge, relief="solid", padx=4, pady=1)
             label.pack()
             self._path_tip = (tip, label)
         tip, label = self._path_tip

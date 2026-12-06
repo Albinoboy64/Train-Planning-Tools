@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.141** - Windows 11 look for menus and pop-ups
+* **Menus**: on Windows 11 the menu bar's lists and the right-click menus have small rounded corners, an edge in the theme's colour and Windows' soft shadow, like Windows' own menus. In dark mode they had a bright white square frame. High contrast keeps Windows' own frame.
+* **Pop-ups**: tooltips, a box's list of suggestions and its path tips, drop-down lists and the corner notice shown when a run finishes have the same rounded corners, edge and shadow. Older Windows keeps the square pop-ups with their own edge.
+* **Speed**: the menu look costs under 1 ms at start-up and nothing while a menu is open.
+
 **3.42.140** - File boxes drawn properly at start-up
 * **Cut-off paths**: when the app opened with a file already in a box (the last file used, e.g. the berthing chart's Attune XML), the start of the box was left partly undrawn: the tops of the path's first letters were cut off, and sometimes a piece of another control (the *SNGX* button) was left over the box. The box's *Drop a file here* hint was being placed before the box was drawn, sticking out above it, and Windows left that strip undrawn once the hint went. Hints are now placed only once their box is on the screen.
 * **Hint over a chosen file**: a file chosen with *Browse...*, dropped on a box or restored from saved settings could stay under the *Drop a file here* hint until something redrew the box. The hint now goes as soon as the box has a file.
@@ -246,10 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Changes the CWN compare output**: when one day variant of a train stopped running and the others carried on (say the Thursday variant gone, Monday and Friday unchanged), the compare took Thursday's entry as merged into Friday's. It marked the unchanged Friday row with Thursday's platform and times as changes, and never said that Thursday no longer ran. It now reports *No longer runs on Thursday* (or, the other way, *Now also runs on Thursday*) and leaves the other days alone. Real merges and splits, such as MO and FO becoming MFO, are compared as before. Found by checking the compare with real May 27 CWNs. Live View's CWN comparison works the same way.
 * **Shift+Tab** moved focus nowhere anywhere in the app (since about 3.42.97): a key binding that times Tab presses for the help tips was hiding Windows' own Shift+Tab. Tab and Shift+Tab now both move through the window.
 * **Command line**: a CWN comparison no longer ends by printing a line of internal data.
-
-**3.42.131** - Section 4 check: no clashes from a station of the same name elsewhere
-* **Changes the Section 4 output**: places in the Section 4 tables are matched to the XML by name, so a section of one place on a line GTR doesn't run could match a station of the same name elsewhere. *Reedham Station Area* on the Norwich to Lowestoft line matched Reedham in Surrey and gave 18 false clashes in the December 2026 check. A section of one place is now checked only when its line of route has a section between two places that are both in the XML. Otherwise it is listed under *Places Not Checked*, saying that the place found may be a different station of the same name. On the 2027 EAS v4 rules this changes only that section: 18 clashes fewer, one more place not checked. Live View's Section 4 check works the same way.
-* **Build check**: the exe's self-test now opens the app's window and builds every tool, so a build that leaves a tool's code out of the exe fails before it is released.
 
 ## Command line (optional)
 

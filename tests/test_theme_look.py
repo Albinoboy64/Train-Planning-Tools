@@ -396,3 +396,50 @@ def test_high_contrast_draws_unavailable_controls_in_its_green():
     assert hc["btn_dis"][4] == hc["run_dis"][4] == hc["field_dis"][4] == green
     light = theme._control_specs(dict(theme.PALETTES["light"], name="light"), theme._control_sizes(1.0, False))
     assert light["btn_dis"][4] == theme.PALETTES["light"]["control_edge"]
+
+
+@pytest.mark.parametrize("rounded", [True, False])
+def test_pop_ups_have_windows_rounded_edge_on_windows_11_and_their_own_elsewhere(tk_root, monkeypatch, rounded):
+    """Windows 11 rounds a tooltip's, a suggestion list's and a corner notice's corners and draws their edge (in the
+    theme's colour, with its shadow); they then leave out their own edge, which would show twice. Older Windows
+    keeps square pop-ups with the app's own 1 px edge."""
+    from tkinter import ttk
+    from rstools import autocomplete, widgets
+    monkeypatch.setattr(theme, "rounded_popups", lambda: rounded)
+    p = theme.apply(tk_root, "dark")
+    tk_root.palette = p
+    button = ttk.Button(tk_root, text="Browse...")
+    button.pack()
+    tk_root.deiconify()
+    tk_root.update()
+    tip = widgets.Tooltip(button, "Choose the original CWN.")
+    tip.show()
+    tk_root.update()
+    try:
+        assert tip.tip is not None
+        label = tip.tip.winfo_children()[0]
+        assert int(label.cget("borderwidth")) == (0 if rounded else 1)
+        assert bool(tip.tip.__dict__.get("_rounding")) is rounded     # set again each time it is shown
+    finally:
+        tip.hide()
+    entry = ttk.Entry(tk_root)
+    entry.pack()
+    suggest = autocomplete.Suggest(entry, lambda: ["Brighton", "Bognor Regis"])
+    suggest.show(["Brighton", "Bognor Regis"])
+    tk_root.update()
+    assert suggest.box is not None and int(suggest.box.cget("borderwidth")) == (0 if rounded else 1)
+    suggest.hide()
+
+
+def test_a_drop_down_lists_edge_and_the_menus_are_drawn_by_windows_11(tk_root, monkeypatch):
+    """On Windows 11 a combobox's list loses ttk's square edge for Windows' rounded one, and one hook (made once)
+    gives every menu Windows' rounded corners and the theme's edge in place of its old white frame."""
+    monkeypatch.setattr(theme, "rounded_popups", lambda: True)
+    theme.apply(tk_root, "dark")
+    from tkinter import ttk
+    assert int(ttk.Style(tk_root).lookup("ComboboxPopdownFrame", "borderwidth") or 0) == 0
+    assert tk_root.tk.call("info", "exists", "::tpt_popdown_rounded")
+    hooks = list(theme._MENU_HOOK)
+    assert hooks and hooks[0]                                # (made on this thread: Tk's)
+    theme.apply(tk_root, "light")
+    assert theme._MENU_HOOK == hooks                         # not made twice

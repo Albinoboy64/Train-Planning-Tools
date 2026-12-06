@@ -326,8 +326,9 @@ class Tooltip:
                 self.tip.wm_attributes("-topmost", True)
             except tk.TclError:
                 pass
-            from rstools.theme import px
-            tk.Label(self.tip, text=self.text, background=p["tip"], foreground=p["fg"], relief="solid", bd=1,
+            from rstools.theme import px, round_popup
+            edge = 0 if round_popup(self.tip, p["border"]) else 1      # Windows 11 draws a rounded edge
+            tk.Label(self.tip, text=self.text, background=p["tip"], foreground=p["fg"], relief="solid", bd=edge,
                      wraplength=px(self.widget, 380), justify="left", padx=px(self.widget, 7),
                      pady=px(self.widget, 4)).pack()
             self.tip.update_idletasks()

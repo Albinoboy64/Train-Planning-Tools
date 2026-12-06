@@ -95,7 +95,9 @@ def notify(root: tk.Tk, title: str, message: str, ok: bool = True):
             win.wm_attributes("-topmost", True)
         except tk.TclError:
             pass
-        frame = tk.Frame(win, background=p["panel"], highlightthickness=1,
+        from rstools.theme import round_popup
+        edge = 0 if round_popup(win, p.get("card_edge", p["border"])) else 1   # Windows 11: a rounded edge
+        frame = tk.Frame(win, background=p["panel"], highlightthickness=edge,
                          highlightbackground=p.get("card_edge", p["border"]),
                          padx=14, pady=10, cursor="hand2")
         frame.pack(fill="both", expand=True)

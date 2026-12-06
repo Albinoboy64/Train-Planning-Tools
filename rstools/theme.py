@@ -618,6 +618,167 @@ def _dark_title_bar(root: tk.Misc, dark: bool):
         pass
 
 
+@lru_cache(maxsize=None)
+def rounded_popups() -> bool:
+    """True on Windows 11, where Windows can round a pop-up's corners and draw its edge (a tooltip, a suggestion
+    list, a drop-down list, a corner notice). Windows 10 and older keep square pop-ups with the app's own edge."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        return sys.getwindowsversion().build >= 22000
+    except AttributeError:
+        return False
+
+
+def round_popup(popup: tk.Misc, edge: Optional[str] = None) -> bool:
+    """Windows 11: give a borderless pop-up window small rounded corners and a 1 px edge in the theme's colour,
+    drawn by Windows (as its own menus and tooltips are). True when it will be: the pop-up then leaves out its own
+    edge, which would show twice. Tk puts a pop-up in its outer window only when it is first shown, so the corners
+    are set each time it is shown (in the theme's colour of that moment, or `edge`)."""
+    if not rounded_popups():
+        return False
+    popup.__dict__["_round_edge"] = edge
+    if not popup.__dict__.get("_rounding"):
+        popup.__dict__["_rounding"] = True
+        # (a child's <Map> reaches the pop-up's own binding too: only the pop-up's counts)
+        popup.bind("<Map>", lambda e: e.widget is popup and _round_now(popup), add="+")
+    if popup.winfo_ismapped():
+        _round_now(popup)
+    return True
+
+
+def _round_now(popup: tk.Misc, path: str = ""):
+    """Set the corners and edge now; `path` names a pop-up Tk made with no Python widget (a combobox's list)."""
+    try:
+        import ctypes
+        _user32, _shcore, dwm = win()
+        hwnd = int(popup.tk.call("wm", "frame", path or popup), 16)
+        corner = ctypes.c_int(3)                        # DWMWCP_ROUNDSMALL
+        dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
+        p = CURRENT or PALETTES["light"]
+        r, g, b = rgb((not path and popup.__dict__.get("_round_edge")) or p.get("card_edge") or p["border"])
+        border = ctypes.c_uint(r | g << 8 | b << 16)
+        dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border), ctypes.sizeof(border))   # DWMWA_BORDER_COLOR
+    except (OSError, AttributeError, ValueError, tk.TclError):
+        pass
+
+
+def _round_popdowns(root: tk.Misc):
+    """Every combobox's drop-down list (class ComboboxPopdown, made by Tk when first opened) is rounded when
+    shown; its own edge is taken off in the style (see apply)."""
+    if not rounded_popups():
+        return
+    try:
+        if root.tk.call("info", "exists", "::tpt_popdown_rounded"):
+            return
+        root.bind_class("ComboboxPopdown", "<Map>", lambda e: _round_now(root, str(e.widget)), add="+")
+        root.tk.call("set", "::tpt_popdown_rounded", 1)
+    except tk.TclError:
+        pass
+
+
+_MENU_HOOK: list = []           # the hook and its callbacks, kept alive while the app runs
+
+
+def _menu_frames():
+    """Windows 11: every menu (the menu bar's lists and right-click menus) gets small rounded corners, the theme's
+    edge and its frame painted in the menu colour. Tk draws a menu's items itself, so Windows gives the menu its old
+    square frame (white in dark mode). A hook on this thread sees each menu window made (class #32768) and paints its
+    frame (WM_NCPAINT, and WM_PRINT for the fade-in) until it closes."""
+    if _MENU_HOOK or not rounded_popups():
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes as W
+        u, g, k = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.WinDLL("kernel32")
+        _user32, _shcore, dwm = win()
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+        EVENTPROC = ctypes.WINFUNCTYPE(None, W.HANDLE, W.DWORD, W.HWND, W.LONG, W.LONG, W.DWORD, W.DWORD)
+        protos: List[Tuple[Any, Any, Any]] = [
+                (u.SetWinEventHook, [W.DWORD, W.DWORD, W.HMODULE, EVENTPROC, W.DWORD, W.DWORD, W.DWORD], W.HANDLE),
+                (u.SetWindowLongPtrW, [W.HWND, ctypes.c_int, ctypes.c_void_p], ctypes.c_void_p),
+                (u.CallWindowProcW, [ctypes.c_void_p, W.HWND, W.UINT, W.WPARAM, W.LPARAM], LRESULT),
+                (u.GetWindowDC, [W.HWND], W.HDC), (u.ReleaseDC, [W.HWND, W.HDC], ctypes.c_int),
+                (u.GetWindowRect, [W.HWND, ctypes.POINTER(W.RECT)], W.BOOL),
+                (u.GetClientRect, [W.HWND, ctypes.POINTER(W.RECT)], W.BOOL),
+                (u.ClientToScreen, [W.HWND, ctypes.POINTER(W.POINT)], W.BOOL),
+                (u.GetClassNameW, [W.HWND, W.LPWSTR, ctypes.c_int], ctypes.c_int),
+                (u.RedrawWindow, [W.HWND, ctypes.c_void_p, ctypes.c_void_p, W.UINT], W.BOOL),
+                (u.FillRect, [W.HDC, ctypes.POINTER(W.RECT), W.HBRUSH], ctypes.c_int),
+                (g.CreateSolidBrush, [W.COLORREF], W.HBRUSH), (g.DeleteObject, [W.HGDIOBJ], W.BOOL),
+                (g.SaveDC, [W.HDC], ctypes.c_int), (g.RestoreDC, [W.HDC, ctypes.c_int], W.BOOL),
+                (g.ExcludeClipRect, [W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int], ctypes.c_int)]
+        for fn, args, res in protos:
+            fn.argtypes, fn.restype = args, res
+        old_procs: Dict[int, int] = {}
+
+        def colour(name: str) -> int:
+            p = CURRENT or PALETTES["light"]
+            r, gr, b = rgb(p.get(name) or p["border"])
+            return r | gr << 8 | b << 16
+
+        def paint_frame(hwnd, dc):
+            outer, inner, at = W.RECT(), W.RECT(), W.POINT(0, 0)
+            u.GetWindowRect(hwnd, ctypes.byref(outer))
+            u.GetClientRect(hwnd, ctypes.byref(inner))
+            u.ClientToScreen(hwnd, ctypes.byref(at))
+            x, y = at.x - outer.left, at.y - outer.top
+            saved = g.SaveDC(dc)
+            g.ExcludeClipRect(dc, x, y, x + inner.right, y + inner.bottom)      # the items are Tk's
+            brush = g.CreateSolidBrush(colour("panel"))
+            u.FillRect(dc, ctypes.byref(W.RECT(0, 0, outer.right - outer.left, outer.bottom - outer.top)), brush)
+            g.DeleteObject(brush)
+            g.RestoreDC(dc, saved)
+
+        @WNDPROC
+        def proc(hwnd, msg, wp, lp):
+            old = old_procs.get(hwnd or 0)
+            if not old:
+                return 0
+            try:
+                if msg == 0x85 and CURRENT.get("name") != "contrast":        # WM_NCPAINT
+                    dc = u.GetWindowDC(hwnd)
+                    paint_frame(hwnd, dc)
+                    u.ReleaseDC(hwnd, dc)
+                    return 0
+                if msg == 0x317 and lp & 0x2 and CURRENT.get("name") != "contrast":  # WM_PRINT, PRF_NONCLIENT
+                    done = u.CallWindowProcW(old, hwnd, msg, wp, lp)
+                    paint_frame(hwnd, W.HDC(wp))
+                    return done
+                if msg == 0x82:                                               # WM_NCDESTROY
+                    u.SetWindowLongPtrW(hwnd, -4, old)
+                    old_procs.pop(hwnd or 0, None)
+            except Exception:
+                pass
+            return u.CallWindowProcW(old, hwnd, msg, wp, lp)
+
+        @EVENTPROC
+        def seen(_hook, event, hwnd, obj, _child, _thread, _time):
+            try:
+                if event == 0x8001 or obj != 0 or not hwnd or hwnd in old_procs:     # (EVENT_OBJECT_DESTROY)
+                    return
+                name = ctypes.create_unicode_buffer(16)
+                u.GetClassNameW(hwnd, name, 16)
+                if name.value != "#32768" or CURRENT.get("name") == "contrast":    # (high contrast: Windows')
+                    return
+                old_procs[hwnd] = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(proc, ctypes.c_void_p))
+                corner = ctypes.c_int(3)                                           # DWMWCP_ROUNDSMALL
+                dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
+                edge = ctypes.c_uint(colour("card_edge"))
+                dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(edge), ctypes.sizeof(edge))
+                u.RedrawWindow(hwnd, None, None, 0x1 | 0x100 | 0x400)    # RDW_INVALIDATE | UPDATENOW | FRAME
+            except Exception:
+                pass
+
+        # EVENT_OBJECT_CREATE to EVENT_OBJECT_SHOW, this thread only, called from its own message loop
+        hook = u.SetWinEventHook(0x8000, 0x8002, None, seen, k.GetCurrentProcessId(), k.GetCurrentThreadId(), 0)
+        if hook:
+            _MENU_HOOK.extend((hook, seen, proc, old_procs))
+    except (OSError, AttributeError, ValueError):
+        pass
+
+
 CURRENT: dict = {}             # the palette in use (for widgets made later, e.g. suggestion lists)
 
 
@@ -777,6 +938,10 @@ def apply(root: tk.Tk, mode: str, recolour: bool = True) -> dict:
     root.option_add("*TCombobox*Listbox.foreground", p["fg"])
     root.option_add("*TCombobox*Listbox.selectBackground", p["select"])
     root.option_add("*TCombobox*Listbox.selectForeground", p["select_fg"])
+    if rounded_popups():                # Windows draws the drop-down list's edge (round_popup), not ttk
+        style.configure("ComboboxPopdownFrame", borderwidth=0, relief="flat")
+        _round_popdowns(root)
+        _menu_frames()
     root.configure(background=p["bg"])
     if recolour:
         _recolour(root, p)
