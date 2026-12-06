@@ -290,6 +290,7 @@ class MapPage(QWidget):
         side = QTabWidget()
         side.setAccessibleName("Side panel")
         self.side_head = QLabel("")
+        self.side_head.setAccessibleName("Place shown")
         trains = QWidget()
         tl = QVBoxLayout(trains)
         tl.setContentsMargins(0, 0, 0, 0)

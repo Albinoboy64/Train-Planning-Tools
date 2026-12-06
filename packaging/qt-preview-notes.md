@@ -17,6 +17,11 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.12** (screen readers)
+- Every control on every tool page has a name Narrator can read: a test now builds every tool and checks each
+  button, label, text box, drop-down, list, table and slider (the track map's side panel heading was the one
+  without a name). Still to be tried with Narrator itself.
+
 **0.11** (Live View's route, map and own window)
 - Train route: the picked train's whole planned journey under the results - a strip of its timing points with the
   train where the plan has it, and every point's times, platform, line and path, junctions marked - at a time on

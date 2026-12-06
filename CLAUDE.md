@@ -266,6 +266,17 @@ Planning Tools: UI framework options*.
   a picture only after the window's first frame (`qtbot.waitSignal(view.frameSwapped)`). Scene-graph code keeps a
   Python reference to every node, geometry, material and attribute set it hands Qt: PySide frees what Python lets go
   of, and a freed one ends the process. `frameSwapped` comes from the render thread: connect it queued.
+  With `--cov`, `run_tests.py` reports coverage and checks its floor once, in the last run, so the Qt runs' data is
+  counted (the first run checking it alone failed a build at 74%). A menu is tested as it is made (a function that
+  returns the QMenu, as `LiveTab.list_menu_for`), never shown: a shown menu waits for a click, and patching
+  `QMenu.exec` does not take in PySide.
+- **One set of rules for both windows** (3.42.151-159): what each Tk tab decided is in backend modules both windows
+  call: Stock Tools `cwn_compare/stock_state.py`, `stock_checks.py`, `stock_drop.py`; Stats Pack
+  `rstools/statspack/choices.py`; Timing Tools `rstools/timetable/choices.py`; Live View `rstools/live/choices.py`
+  and `routeview.py`; the track map `rstools/trackmap/style.py`, `playclock.py`, `panel.py`, `session.py`,
+  `picking.py`. A change to a tab's rule, words or checks goes there, never into one window only. Each Qt tab has a
+  parity test: its files the same, cell for cell, as the engine's given the same choices. Since 0.11 every part of
+  the Tk app is in the preview.
 - **The map is drawn with Qt Quick's scene graph from Python** (`tpt_qt/trackmap/scene.py`), chosen by the stage 1
   spike (2026-12-06, a made-up page of 15,000 strokes, 600 names and 200 trains, 4x MSAA, 144 Hz screen): the page
   builds in 11 ms (Qt Quick Shapes: 269 ms), pans, zooms and plays at 144 fps on the RTX 4070 and on WARP alike,

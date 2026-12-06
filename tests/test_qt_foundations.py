@@ -49,11 +49,36 @@ def test_the_rail_lists_every_tool_and_greys_those_not_ported_yet(window, qtbot)
 
 
 def test_every_control_has_a_name_for_screen_readers(window):
-    from PySide6.QtWidgets import QAbstractButton, QLabel
-    unnamed = [w for w in window.findChildren(QWidget)
-               if isinstance(w, QAbstractButton) and not (w.accessibleName() or w.text())
-               or isinstance(w, QLabel) and not (w.accessibleName() or w.text())]
-    assert unnamed == []
+    """Every button, label and input on every tool page has a name Narrator can read (its own text, or an accessible
+    name): text boxes, drop-downs, lists, tables, sliders and text areas too (0.11)."""
+    from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QComboBox, QLabel, QLineEdit,
+                                   QPlainTextEdit)
+    for key, _name, ready in shell.TOOLS:
+        if ready:
+            window.page(key)                                     # every tool built, not only the one shown
+    from PySide6.QtWidgets import QAbstractSpinBox, QHeaderView, QScrollBar
+    inputs = (QLineEdit, QComboBox, QAbstractItemView, QAbstractSlider, QPlainTextEdit)
+
+    def qt_own_part(w) -> bool:
+        """A part Qt makes inside a control and reads out through it: scroll bars, column headings, a drop-down's
+        list and text box, a spin box's text box, a table's corner button."""
+        if isinstance(w, (QScrollBar, QHeaderView)) or w.objectName() == "qt_tableview_cornerbutton":
+            return True
+        up = w.parentWidget()
+        while up is not None:
+            if isinstance(up, (QComboBox, QAbstractSpinBox)):
+                return True
+            up = up.parentWidget()
+        return False
+    unnamed = []
+    for w in window.findChildren(QWidget):
+        if qt_own_part(w):
+            continue
+        if isinstance(w, (QAbstractButton, QLabel)) and not (w.accessibleName() or w.text()) and not w.isHidden():
+            unnamed.append(w)                                    # (a hidden row's label gets its text when shown)
+        elif isinstance(w, inputs) and not w.accessibleName():
+            unnamed.append(w)
+    assert [f"{type(w).__name__} in {type(w.parentWidget()).__name__}" for w in unnamed] == []
 
 
 def test_light_and_dark_follow_the_setting():
