@@ -2,6 +2,13 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.130** - Audit fixes: inputs, run messages and the pills' layout
+* **Station book**: on the command line, one station with its platforms in brackets (*London Bridge [10-15]*, as the help shows) now works as it does in a list of stations. Before, it was refused after the whole XML had been read. In the window, the platforms are checked before the XML is read, a ";" typed in the platforms box no longer splits the station list, and F3 prints saved as *.docm* can be chosen and dropped.
+* **Timing Tools on the command line**: `--lists` with more than one file after `--vs` is refused straight away. Before, the second file was quietly left out.
+* **Stats Pack**: a stats pack saved as *.xlsm* can be chosen for *Compare two stats pack files*, as in Live View.
+* **Run messages**: counts in the timetable comparison, Section 4 and associations summaries have thousands separators and the right plural (*5,852 changed*, *notes on 1 tracker row*).
+* **Pills**: the first pill in a row lines up with the labels and boxes above it again (3.42.129 moved it 3 pixels right to make room for the focus outline).
+
 **3.42.129** - Audit fixes: the new controls, start-up and help tips
 * **Days, formats and fleets (pills)**: the outline that shows where the keyboard is now sits just outside the pill, so it can be seen in high contrast (it was drawn on the pill's own edge). A greyed pill that is ticked is now filled, so it no longer looks almost the same as a greyed one that isn't. Up and Down go to the line above or below, Shift+Tab comes in at the last pill, and moving with the keys shows each pill's help.
 * **Help tips**: after the mouse left the change table or a row of pills and came back over a plain cell or a gap, the last tip showed again under the wrong row. Moving through the change table with the keys now shows each change type's help. A tip opened with a click, Enter or Space on a caption stays open.

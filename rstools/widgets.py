@@ -870,12 +870,13 @@ class Placeholder:
         self.label = tk.Label(entry, text="", anchor="w", borderwidth=0, padx=0, pady=0, cursor="xterm")
         self.label._placeholder = self         # type: ignore[attr-defined]  # recoloured with the theme
         self.label.bind("<Button-1>", lambda _e: self.entry.focus_set())
-        var = entry.cget("textvariable")
+        var = self._var = str(entry.cget("textvariable") or "")
         if var:
             entry.tk.call("trace", "add", "variable", var, "write", entry.register(lambda *_a: self._update()))
         entry.bind("<FocusIn>", lambda _e: self._update(), add="+")
         entry.bind("<FocusOut>", lambda _e: self._update(), add="+")
         entry.bind("<Configure>", lambda _e: self._update(), add="+")
+        entry.bind("<Map>", lambda _e: self._update(), add="+")
         self._update()
 
     def configure(self, text: str = "", **_kw):
@@ -889,9 +890,20 @@ class Placeholder:
 
     def _update(self):
         try:
-            show = bool(self.text) and not self.entry.get()
+            # the variable, not the box: this trace runs before the box's own, so the box still shows the old text
+            # (a file chosen with Browse... or dropped stayed under the hint until something redrew the box)
+            try:
+                value = self.entry.getvar(self._var) if self._var else self.entry.get()
+            except tk.TclError:                         # (a variable not set yet: empty)
+                value = ""
+            show = bool(self.text) and not value
             if not show:
                 self.label.place_forget()
+                return
+            if not self.entry.winfo_ismapped():
+                # placed when the box is shown (<Map>): on Windows a hint placed in a box not yet drawn (1 pixel
+                # high, so the hint sticks out above it) left that part of the box undrawn once a file filled it,
+                # cutting off the tops of the letters
                 return
             from rstools import theme
             p = theme.CURRENT or theme.PALETTES["light"]

@@ -201,6 +201,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.140** - File boxes drawn properly at start-up
+* **Cut-off paths**: when the app opened with a file already in a box (the last file used, e.g. the berthing chart's Attune XML), the start of the box was left partly undrawn: the tops of the path's first letters were cut off, and sometimes a piece of another control (the *SNGX* button) was left over the box. The box's *Drop a file here* hint was being placed before the box was drawn, sticking out above it, and Windows left that strip undrawn once the hint went. Hints are now placed only once their box is on the screen.
+* **Hint over a chosen file**: a file chosen with *Browse...*, dropped on a box or restored from saved settings could stay under the *Drop a file here* hint until something redrew the box. The hint now goes as soon as the box has a file.
+* **Checked**: every hint in the main window and its other windows (88 in all) shows only in an empty box and stays inside it, and no control that the app has hidden is left showing, whichever task or tab the app opens on.
+
 **3.42.139** - Berthing chart: Wall Sidings, and siding location names checked
 * **Brighton – Wall Sidings**: Brighton's second siding location is now *Wall Sidings* (was *Brighton Wall Siding*), as it holds two sidings.
 * **Charts made from an XML (TLGN)**: 3.42.138 wrote out a siding location's short name when a chart was read back (*Orpington Down Sdgs* became *Orpington Down Sidings*), which then no longer matched its TIPLOC line, so a round of changes could put that siding's units under the wrong TIPLOC. It matches again, and new charts write the name out in full in both places.
@@ -245,13 +250,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.131** - Section 4 check: no clashes from a station of the same name elsewhere
 * **Changes the Section 4 output**: places in the Section 4 tables are matched to the XML by name, so a section of one place on a line GTR doesn't run could match a station of the same name elsewhere. *Reedham Station Area* on the Norwich to Lowestoft line matched Reedham in Surrey and gave 18 false clashes in the December 2026 check. A section of one place is now checked only when its line of route has a section between two places that are both in the XML. Otherwise it is listed under *Places Not Checked*, saying that the place found may be a different station of the same name. On the 2027 EAS v4 rules this changes only that section: 18 clashes fewer, one more place not checked. Live View's Section 4 check works the same way.
 * **Build check**: the exe's self-test now opens the app's window and builds every tool, so a build that leaves a tool's code out of the exe fails before it is released.
-
-**3.42.130** - Audit fixes: inputs, run messages and the pills' layout
-* **Station book**: on the command line, one station with its platforms in brackets (*London Bridge [10-15]*, as the help shows) now works as it does in a list of stations. Before, it was refused after the whole XML had been read. In the window, the platforms are checked before the XML is read, a ";" typed in the platforms box no longer splits the station list, and F3 prints saved as *.docm* can be chosen and dropped.
-* **Timing Tools on the command line**: `--lists` with more than one file after `--vs` is refused straight away. Before, the second file was quietly left out.
-* **Stats Pack**: a stats pack saved as *.xlsm* can be chosen for *Compare two stats pack files*, as in Live View.
-* **Run messages**: counts in the timetable comparison, Section 4 and associations summaries have thousands separators and the right plural (*5,852 changed*, *notes on 1 tracker row*).
-* **Pills**: the first pill in a row lines up with the labels and boxes above it again (3.42.129 moved it 3 pixels right to make room for the focus outline).
 
 ## Command line (optional)
 

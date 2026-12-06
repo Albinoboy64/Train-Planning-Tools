@@ -349,6 +349,9 @@ def test_high_contrast_hints_are_set_apart_from_typed_text(tk_root):
     from rstools.widgets import Placeholder
     theme.setup_fonts(tk_root)
     box = ttk.Entry(tk_root)
+    box.pack()
+    tk_root.deiconify()                         # a hint is placed once its box is on the screen
+    tk_root.update()
     hint = Placeholder(box, "Drop a file here")
     for mode in ("light", "dark", "contrast"):
         theme.apply(tk_root, mode)
@@ -356,6 +359,32 @@ def test_high_contrast_hints_are_set_apart_from_typed_text(tk_root):
         assert hint.label.cget("foreground").upper() == theme.PALETTES[mode]["hint"]
         assert hint.label.cget("foreground").upper() != theme.PALETTES[mode]["fg"]
     assert font.nametofont(hint.label.cget("font"), tk_root).actual("slant") == "italic"
+
+
+def test_a_hint_is_placed_only_once_its_box_is_shown(tk_root):
+    """A box filled before it is first shown (a file restored at start-up) never has its hint placed: placed in a
+    box not yet drawn, 1 pixel high, the hint stuck out above it and, once the file filled the box, Windows left
+    that part of the box undrawn (the tops of the path's first letters cut off, or a piece of another control
+    left there). A box shown empty gets its hint, and loses it when filled."""
+    import ctypes
+    import tkinter as tk
+    from tkinter import ttk
+    from rstools.widgets import Placeholder
+    filled, empty = tk.StringVar(), tk.StringVar()
+    early, late = ttk.Combobox(tk_root, textvariable=filled), ttk.Combobox(tk_root, textvariable=empty)
+    hints = Placeholder(early, "Drop a file here"), Placeholder(late, "Drop a file here")
+    assert not any(h.label.winfo_manager() for h in hints)          # nothing placed in a box not shown yet
+    filled.set(r"C:\Users\someone\Desktop\plan.xml")
+    early.pack(fill="x")
+    late.pack(fill="x")
+    tk_root.deiconify()
+    tk_root.update()
+    assert hints[0].label.winfo_manager() == "" and hints[1].label.winfo_manager() == "place"
+    label = hints[1].label
+    assert 0 <= label.winfo_y() and label.winfo_y() + label.winfo_height() <= late.winfo_height()   # inside it
+    empty.set("plan.xml")
+    tk_root.update()
+    assert not label.winfo_ismapped() and not ctypes.windll.user32.IsWindowVisible(int(label.winfo_id()))
 
 
 def test_high_contrast_draws_unavailable_controls_in_its_green():
