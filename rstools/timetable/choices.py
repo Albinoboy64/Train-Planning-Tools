@@ -1,0 +1,449 @@
+"""The Timing Tools tab's rules, shared by the Tk window (rstools.timetable.gui_tab) and the Qt window
+(tpt_qt.timing): its tasks and the boxes each one shows, where dropped files go, the output name hint, the Section 4
+rule set note, the settings (timetable.json and saved settings), the checks before a run and the run's summaries.
+
+No window code: every function takes and returns plain values."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from rstools.fsutil import split_paths
+from rstools.naming import file_label, plural
+
+MODE_TEXT = {
+    "timetables": ("Check the GTR timetable against Network Rail", "Check timetable"),
+    "print_tt": ("Check a timetable against train prints", "Check timetable"),
+    "list_tt": ("Check a timetable against an Attune train list", "Check timetable"),
+    "prints": ("Compare two sets of train prints or VPT exports", "Compare train prints"),
+    "lists": ("Compare two Attune train lists", "Compare train lists"),
+    "s4docs": ("Compare two sets of Section 4 documents", "Compare Section 4 documents"),
+    "tprs": ("Compare two sets of Timetable Planning Rules", "Compare TPRs"),
+}
+SIDES = {
+    "timetables": ("GTR timetable:", "Network Rail timetable:"),
+    "print_tt": ("Train print(s) - reference:", "Timetable to check:"),
+    "list_tt": ("Attune train list - reference:", "Timetable to check:"),
+    "prints": ("Original train print(s) or VPT:", "Updated train print(s) or VPT:"),
+    "lists": ("Original Attune train list:", "Updated Attune train list:"),
+    "s4docs": ("Original Section 4 PDF(s):", "Updated Section 4 PDF(s):"),
+    "tprs": ("Original TPR PDF(s):", "Updated TPR PDF(s):"),
+}
+XL, PR, LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
+PV = PR + (".vpt",)                                    # two sets of train prints: or Attune VPT exports
+FILETYPES = {PV: [("Train prints and VPT exports", "*.pdf *.docx *.docm *.vpt"), ("PDF", "*.pdf"),
+                  ("Word", "*.docx *.docm"), ("Attune VPT export", "*.vpt"), ("All files", "*.*")],
+             XL: [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")],
+             PR: [("Train prints", "*.pdf *.docx *.docm"), ("PDF", "*.pdf"), ("Word", "*.docx *.docm"),
+                  ("All files", "*.*")],
+             LI: [("Excel workbook or CSV", "*.xlsx *.xlsm *.csv"), ("All files", "*.*")],
+             (".pdf",): [("PDF", "*.pdf"), ("All files", "*.*")]}
+EXTS = {"timetables": (XL, XL), "print_tt": (PR, XL), "list_tt": (LI, XL), "prints": (PV, PV),
+        "lists": (LI, LI), "s4docs": ((".pdf",), (".pdf",)), "tprs": ((".pdf",), (".pdf",))}
+MULTI = {"print_tt": (True, False), "prints": (True, True), "s4docs": (True, True),     # boxes that take several
+         "tprs": (True, True)}                                                          # files
+SEP = " ; "
+S4 = "section4"                 # the Section 4 possession check
+ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
+SPECIAL = (S4, ASSOC)           # tasks with their own boxes (not the two-file comparison)
+S4_BOXES = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDF(s):", "Add..."),
+            ("vpt", "GTR VPT (optional):", "Browse..."), ("others", "Other operators (optional):", "Add..."))
+S4_CLEARABLE = ("pdf", "others", "vpt")
+ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
+                [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")]),
+               ("xml", "Attune XML:", (".xml",), [("Attune diagram XML", "*.xml"), ("All files", "*.*")]),
+               ("vpt", "Attune VPT:", (".vpt",), [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
+TASK_GROUPS = [          # the Task list: each group in the order the work goes
+    ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
+                          ("list_tt", MODE_TEXT["list_tt"][0])]),
+    ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
+    ("Section 4 and Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
+                                      ("s4docs", MODE_TEXT["s4docs"][0]), ("tprs", MODE_TEXT["tprs"][0])]),
+    ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
+]
+FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
+PAX_TEXT = "Passenger times only (leave out passing and working-only times)"
+PAX_TIP = ("For prints where one side does not show the intermediate timing points: passing times and calls without "
+           "a public time are not compared.")
+HL_TEXT = "Also save the PDFs with the changes highlighted"
+HL_TIP = ("Saves a copy of the updated PDFs (changes yellow, additions green) and of the original PDFs (removals red) "
+          "beside the report. Each highlight has a note saying what changed.")
+ASSOC_NOTE = "Saved as an updated tracker: the base for the next timetable."
+STOP_TIP = "Stop the run (Esc). Nothing is saved from a stopped run."
+S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDF(s) and any VPT(s)."
+ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the VPT (.vpt)."
+FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
+ONE_FILE = "That box takes one file - the first was used."
+MODES_ALL = tuple(MODE_TEXT) + SPECIAL
+
+
+def settings_path() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "timetable.json")
+
+
+def join(existing: str, new: Sequence[str]) -> str:
+    """Files added to a box's own (each once, in order)."""
+    return SEP.join(dict.fromkeys(split_paths(existing) + list(new)))
+
+
+# ------------------------------------------------------------------------------------------------------ the boxes
+@dataclass
+class Look:
+    """What a task shows."""
+    section: str                       # 'compare', 's4' or 'assoc': which input card
+    cmp: str                           # the comparison its two boxes are set for (kept while another task is shown)
+    labels: Tuple[str, str]
+    multi: Tuple[bool, bool]           # each box takes several files ('Add...' and 'Clear')
+    pax: bool                          # 'Passenger times only'
+    highlight: bool                    # 'Also save the PDFs with the changes highlighted'
+    swap: bool                         # 'Swap the two files'
+    formats: bool                      # the Save as row (a tracker: Excel only)
+    run_text: str
+
+
+def layout(mode: str, last_cmp: str) -> Look:
+    cmp = mode if mode in MODE_TEXT else last_cmp
+    multi = MULTI.get(cmp, (False, False))
+    section = "s4" if mode == S4 else "assoc" if mode == ASSOC else "compare"
+    run_text = "Check Section 4" if mode == S4 else "Check associations" if mode == ASSOC else MODE_TEXT[cmp][1]
+    return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
+                cmp not in ("print_tt", "list_tt"), mode != ASSOC, run_text)
+
+
+def fits(cmp: str, side: int, text: str) -> bool:
+    """The files in a box are of the kind the comparison takes on that side (else the box is emptied)."""
+    return all(p.lower().endswith(EXTS[cmp][side]) for p in split_paths(text))
+
+
+def rule_set_text(pdf_text: str) -> str:
+    """Which Section 4 rules the check will use: the PDFs chosen, else the rule set in use."""
+    from rstools import rules
+    info = rules.active_set_info()
+    if split_paths(pdf_text):
+        return "The PDFs chosen above are used." + (f" (Leave the box blank to use the rule set '{info['name']}'.)"
+                                                   if info else "")
+    if info:
+        return (f"With the PDF box blank, the rule set in Settings > Rules is used: {info['name']} "
+                f"({plural(int(info['possessions']), 'possession row')}).")
+    return "No Section 4 rule set has been added: choose the PDFs, or add them once as a rule set in Settings > Rules."
+
+
+def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str) -> str:
+    """The name the output gets if the name box is left blank."""
+    if mode == S4:
+        xml = s4_xml.strip()
+        return f"Section 4 check - {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
+    if mode == ASSOC:
+        from rstools.associations.engine import default_stem
+        return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] - Associations and RSIDs"
+    if mode == "timetables":
+        return "[NR timetable] Consolidated TT Comparison"
+    if mode in ("print_tt", "list_tt"):
+        return "[reference] vs [timetable] Consolidated TT Comparison"
+    from .engine import default_name
+    return default_name(mode, split_paths(a), split_paths(b)) or "[today's date] [first file] vs [second file]"
+
+
+# ------------------------------------------------------------------------------------------------------ drops
+@dataclass
+class Placed:
+    """Where dropped files go: a warning (nothing usable), the task to show, the boxes' new text, a status line."""
+    warning: str = ""
+    mode: str = ""
+    files: Dict[str, str] = field(default_factory=dict)      # 'a' / 'b', 's4_xml'..., 'as_base'...
+    status: str = ""
+
+
+def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
+    """Which placing dropped files need: 'assoc', 's4', 'pdfs' (all PDFs: read them to tell Section 4 PDFs from
+    train prints, off the window's thread) or 'files'."""
+    xmls = [p for p in paths if p.lower().endswith(".xml")]
+    if mode == ASSOC or (xmls and any(p.lower().endswith(ASSOC_BOXES[0][2]) for p in paths)):
+        return "assoc"
+    if on_s4 or xmls or (mode == S4 and any(p.lower().endswith(".vpt") for p in paths)):
+        return "s4"
+    if paths and all(p.lower().endswith(".pdf") for p in paths):
+        return "pdfs"
+    return "files"
+
+
+def all_section4(paths: Sequence[str]) -> bool:
+    """Every PDF is a Section 4 document (stops at the first that is not; reads the PDFs: off the window's thread)."""
+    from .sniff import is_section4
+    try:
+        return all(is_section4(p) for p in paths)
+    except Exception:                                  # noqa: BLE001 - a PDF that cannot be read is not one
+        return False
+
+
+def place_section4(paths: Sequence[str], boxes: Dict[str, str]) -> Placed:
+    """The Attune XML, Section 4 PDFs and VPTs into the Section 4 check's boxes (`boxes`: their text, by key)."""
+    xmls = [p for p in paths if p.lower().endswith(".xml")]
+    pdfs = [p for p in paths if p.lower().endswith(".pdf")]
+    vpts = [p for p in paths if p.lower().endswith(".vpt")]
+    if not xmls and not pdfs and not vpts:
+        return Placed(warning=S4_DROP)
+    out: Dict[str, str] = {}
+    if vpts:                       # the first goes in "GTR VPT" when it is empty, the rest are other operators'
+        if not boxes.get("vpt", "").strip():
+            out["vpt"] = vpts.pop(0)
+        if vpts:
+            out["others"] = join(boxes.get("others", ""), vpts)
+    if xmls:
+        out["xml"] = xmls[0]
+    if pdfs:
+        out["pdf"] = join(boxes.get("pdf", ""), pdfs)
+    return Placed(mode=S4, files=out)
+
+
+def place_associations(paths: Sequence[str]) -> Placed:
+    out = {}
+    for key, _text, exts, _ft in ASSOC_BOXES:
+        found = [p for p in paths if p.lower().endswith(exts)]
+        if found:
+            out[key] = found[0]
+    return Placed(mode=ASSOC, files=out) if out else Placed(warning=ASSOC_DROP)
+
+
+def _older_newer(paths: Sequence[str], boxes: Dict[str, str]) -> Dict[str, str]:
+    """Files of two versions: the older half are the originals, the newer half the updated ones; one file goes in
+    the empty box (the updated one when both are empty or both filled)."""
+    found = sorted(paths, key=os.path.getmtime)
+    if len(found) >= 2:
+        half = len(found) // 2
+        return {"a": SEP.join(found[:half]), "b": SEP.join(found[half:])}
+    empty = [k for k in ("a", "b") if not boxes.get(k, "").strip()]
+    return {(empty or ["b"])[0]: found[0]}
+
+
+def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optional[str] = None) -> Placed:
+    """Dropped timetables, train lists, prints or VPTs into the comparison's boxes, switching the comparison when the
+    files say so (timetables are told apart by reading them: rstools.timetable.sniff)."""
+    from .sniff import sniff_timetable
+    prints = [p for p in paths if p.lower().endswith(PR)]
+    vpts = [p for p in paths if p.lower().endswith(".vpt")]
+    sheets = [p for p in paths if p.lower().endswith(LI)]
+    if not prints and not sheets and not vpts:
+        return Placed(warning=FILES_DROP)
+    cur = mode if mode in MODE_TEXT else ""
+    if vpts:                                            # VPT exports are compared as train prints
+        return Placed(mode="prints", files=_older_newer(vpts + prints, boxes))
+    if key and cur:                                     # dropped on a box that takes these files: they go there
+        side = 0 if key == "a" else 1
+        good = [p for p in paths if p.lower().endswith(EXTS[cur][side])]
+        if good and len(good) == len(paths):
+            many = MULTI.get(cur, (False, False))[side]
+            return Placed(mode=cur, files={key: join(boxes.get(key, ""), good) if many else good[0]},
+                          status=ONE_FILE if not many and len(good) > 1 else "")
+    if cur in ("s4docs", "tprs") and all(p.lower().endswith(".pdf") for p in paths):
+        return Placed(mode=cur, files=_older_newer(paths, boxes))
+    kinds = {p: sniff_timetable(p) for p in sheets}
+    tts = sorted((p for p in sheets if kinds[p]), key=lambda p: kinds[p] != "gtr")      # GTR first
+    lists = [p for p in sheets if not kinds[p]]
+    if prints and (tts or cur == "print_tt"):
+        out = {"a": join("" if tts else boxes.get("a", ""), prints)}
+        if tts:
+            out["b"] = tts[0]
+        return Placed(mode="print_tt", files=out)
+    if prints:
+        return Placed(mode="prints", files=_older_newer(prints, boxes))
+    if tts and lists:
+        return Placed(mode="list_tt", files={"a": lists[0], "b": tts[0]})
+    if tts:
+        if cur in ("print_tt", "list_tt") and len(tts) == 1:
+            return Placed(mode=cur, files={"b": tts[0]})
+        out = {}
+        gtr = [p for p in tts if kinds[p] == "gtr"]
+        nr = [p for p in tts if kinds[p] == "nr"]
+        if gtr:
+            out["a"] = gtr[0]
+        if nr:
+            out["b"] = nr[0]
+        return Placed(mode="timetables", files=out)
+    if cur == "list_tt" and len(lists) == 1:
+        return Placed(mode=cur, files={"a": lists[0]})
+    if len(lists) >= 2:
+        older, newer = sorted(lists[:2], key=os.path.getmtime)
+        return Placed(mode="lists", files={"a": older, "b": newer})
+    empty = [k for k in ("a", "b") if not boxes.get(k, "").strip()]
+    return Placed(mode="lists", files={(empty or ["b"])[0]: lists[0]})
+
+
+# ------------------------------------------------------------------------------------------------------ settings
+def defaults() -> Dict[str, Any]:
+    return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
+            "as_base": "", "as_xml": "", "as_vpt": "", "fmt": "xlsx", "output_dir": "", "output_name": "",
+            "last_dir": "", "passenger_only": False, "highlight_pdfs": False}
+
+
+FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt")
+
+
+def from_settings(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """timetable.json read back: what is missing or not valid keeps the value in `base` (else the default)."""
+    out = dict(defaults() if base is None else base)
+    if not isinstance(s, dict):
+        return out
+    if s.get("mode") in MODES_ALL:
+        out["mode"] = s["mode"]
+    if s.get("fmt") in dict(FORMATS):
+        out["fmt"] = s["fmt"]
+    for key in ("output_dir", "last_dir"):
+        if isinstance(s.get(key), str):
+            out[key] = s[key]
+    for key in ("passenger_only", "highlight_pdfs"):
+        if isinstance(s.get(key), bool):
+            out[key] = s[key]
+    return out
+
+
+def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
+    """A saved setting loaded: its files, folder and name replace the tab's (blank where it has none)."""
+    out = dict(base)
+    if not isinstance(s, dict):
+        return out
+    if s.get("mode") in MODES_ALL:
+        out["mode"] = s["mode"]
+    for key in FILE_KEYS + ("output_dir", "output_name"):
+        out[key] = s.get(key, "") if isinstance(s.get(key), str) else ""
+    if s.get("fmt") in dict(FORMATS):
+        out["fmt"] = s["fmt"]
+    out["passenger_only"] = s.get("passenger_only") is True
+    out["highlight_pdfs"] = s.get("highlight_pdfs") is True
+    return out
+
+
+def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
+    """What timetable.json keeps."""
+    return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
+            "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
+            "highlight_pdfs": state["highlight_pdfs"]}
+
+
+def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
+    """A saved setting (Saved settings > Save)."""
+    return {"mode": state["mode"], **{k: state[k] for k in FILE_KEYS}, "fmt": state["fmt"],
+            "output_dir": state["output_dir"], "output_name": state["output_name"],
+            "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"]}
+
+
+def files_in_state(s: Dict[str, Any]) -> List[str]:
+    if s.get("mode") == S4:
+        return (split_paths(s.get("s4_xml", "")) + split_paths(s.get("s4_pdf", ""))
+                + split_paths(s.get("s4_vpt", "")) + split_paths(s.get("s4_others", "")))
+    if s.get("mode") == ASSOC:
+        return [p for key, *_r in ASSOC_BOXES for p in split_paths(s.get(f"as_{key}", ""))]
+    return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
+
+
+def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Settings > Clear remembered inputs: every file box, the folder and the name emptied; options kept."""
+    return {**state, **{k: "" for k in FILE_KEYS}, "output_dir": "", "output_name": "", "last_dir": ""}
+
+
+# ------------------------------------------------------------------------------------------------------ checks
+def check_compare(mode: str, a: str, b: str) -> str:
+    """What stops a comparison ('' when it can run)."""
+    sides = {"a": split_paths(a), "b": split_paths(b)}
+    for side, (key, label) in enumerate(zip(("a", "b"), SIDES[mode])):
+        what = file_label(label)
+        if not sides[key]:
+            return f"Choose the {what}."
+        if not MULTI.get(mode, (False, False))[side] and len(sides[key]) > 1:
+            return f"Choose one file for the {what}."
+        for p in sides[key]:
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(EXTS[mode][side]):
+                return f"The {what} should be a {' / '.join(EXTS[mode][side])} file:\n{p}"
+    if set(sides["a"]) & set(sides["b"]):
+        return "The same file is chosen in both boxes. Choose two different files."
+    return ""
+
+
+def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str]) -> str:
+    from rstools import rules
+    if not xml:
+        return "Choose the Attune XML."
+    if not pdfs and not rules.active_set_info():
+        return ("Choose the Section 4 PDF(s), or add a Section 4 rule set in Settings > Rules.\n\nThe latest rules "
+                f"can be downloaded from Network Rail:\n{rules.RULES_URL}")
+    for p in [xml, *pdfs]:
+        if not os.path.isfile(p):
+            return f"This file could not be found:\n{p}"
+    if not xml.lower().endswith(".xml"):
+        return f"The Attune XML should be a .xml file:\n{xml}"
+    bad = [p for p in pdfs if not p.lower().endswith(".pdf")]
+    if bad:
+        return f"The Section 4 file(s) should be PDFs:\n{bad[0]}"
+    for p in ([vpt] if vpt else []) + list(others):
+        if not os.path.isfile(p):
+            return f"This file could not be found:\n{p}"
+        if not p.lower().endswith(".vpt") and not (p in others and p.lower().endswith(PR)):
+            return (f"The VPT should be a .vpt file:\n{p}" if p == vpt else
+                    f"Other operators' files should be VPTs (.vpt) or Attune F3 prints (.pdf / .docx):\n{p}")
+    return ""
+
+
+def check_associations(files: Dict[str, str]) -> str:
+    for key, text, exts, _ft in ASSOC_BOXES:
+        p = files.get(key, "")
+        what = file_label(text)
+        if not p:
+            return f"Choose the {what}."
+        if not os.path.isfile(p):
+            return f"This file could not be found:\n{p}"
+        if not p.lower().endswith(exts):
+            return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
+    return ""
+
+
+def section4_inputs(state: Dict[str, Any]) -> Tuple[str, List[str], str, List[str]]:
+    """(xml, pdfs, vpt, others) from the boxes."""
+    return (state["s4_xml"].strip().strip('"'), split_paths(state["s4_pdf"]), state["s4_vpt"].strip().strip('"'),
+            split_paths(state["s4_others"]))
+
+
+def associations_inputs(state: Dict[str, Any]) -> Dict[str, str]:
+    return {key: state[f"as_{key}"].strip().strip('"') for key, *_r in ASSOC_BOXES}
+
+
+# ------------------------------------------------------------------------------------------------------ summaries
+def compare_summary(differences: int) -> str:
+    return f"{plural(differences, 'difference')} found." if differences else "No differences found."
+
+
+def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
+    """(the log lines, the summary, how many warnings) of a Section 4 check's result."""
+    every = sum(1 for c in res.clashes if c.all_lines)
+    lines = [f"{plural(len(st.possessions), 'possession row')} read; {res.checked:,} checked against the XML "
+             f"(periods: {', '.join(p.name for p in res.periods) or 'none'})."]
+    lines += [f"WARNING: {w}" for w in st.warnings + res.warnings]
+    summary = (f"{plural(res.trains, 'train')} {'runs' if res.trains == 1 else 'run'} in a Section 4 possession "
+               f"window: {plural(every, 'clash')} where every line is blocked, {len(res.clashes) - every:,} where "
+               "only some lines are (check the line used)." if res.clashes else
+               "No train runs in a Section 4 possession window.")
+    if res.by_line:
+        summary += f" {plural(res.by_line, 'clash')} cleared by the running lines in the VPT."
+    if res.exempt or res.skipped:
+        summary += (f" {plural(len(res.exempt), 'clash')} cleared by the possession remarks; "
+                    f"{plural(len(res.skipped), 'train')} not checked (runs as required or MAINT).")
+    return lines, summary, len(st.warnings + res.warnings)
+
+
+def associations_issues(res: Any) -> int:
+    return len(res.rsid) + len(res.dwells) + len(res.cross_check) + len(res.tracker_issues)
+
+
+def readable_error(exc: BaseException, readers: bool = True) -> str:
+    """A run's error for the window: the tool's own message (and, with `readers`, any file reader's), else the error
+    log's description (which keeps the details there)."""
+    from rstools import errorlog
+    from rstools.errors import user_errors
+    from .engine import TimetableRunError
+    from .section4 import Section4Error
+    if isinstance(exc, (TimetableRunError, Section4Error)) or (readers and isinstance(exc, user_errors())):
+        return str(exc)
+    return errorlog.describe(exc)

@@ -393,3 +393,72 @@ def test_the_stats_pack_fleet_list_greys_fleets_not_in_the_print():
     assert greyed and listing.note.startswith("Greyed out - not in this TRENT print: ")
     assert choices.chosen_fleets(listing.info, {"377": True}) == {"377"}
     assert choices.chosen_fleets({}, {"377": True}) is None
+
+
+# ---------------------------------------------------------------------------------------- Timing Tools (3.42.157)
+def test_the_timing_tools_boxes_each_task_shows():
+    from rstools.timetable import choices
+    prints = choices.layout("prints", "timetables")
+    assert prints.section == "compare" and prints.multi == (True, True) and prints.pax and prints.swap
+    assert prints.run_text == "Compare train prints" and prints.labels == choices.SIDES["prints"]
+    s4 = choices.layout(choices.S4, "tprs")
+    assert s4.section == "s4" and s4.cmp == "tprs" and s4.run_text == "Check Section 4" and s4.formats
+    assoc = choices.layout(choices.ASSOC, "lists")
+    assert assoc.section == "assoc" and not assoc.formats and assoc.run_text == "Check associations"
+    assert not choices.layout("print_tt", "x").swap and choices.layout("s4docs", "x").highlight
+    assert choices.fits("timetables", 0, "a.xlsx") and not choices.fits("timetables", 0, "a.pdf")
+    assert choices.name_hint(choices.S4, "", "", "C:/x/plan.xml", "") == "Section 4 check - plan"
+    assert choices.name_hint("timetables", "", "", "", "") == "[NR timetable] Consolidated TT Comparison"
+
+
+def test_timing_tools_drops_go_where_they_belong(tmp_path):
+    import os
+    import time
+
+    from rstools.timetable import choices
+    assert choices.drop_route(["a.xml", "t.xlsx"], "timetables") == "assoc"
+    assert choices.drop_route(["a.xml"], "timetables") == "s4"
+    assert choices.drop_route(["a.pdf", "b.pdf"], "timetables") == "pdfs"
+    assert choices.drop_route(["a.xlsx"], "timetables") == "files"
+    s4 = choices.place_section4(["p.xml", "s4.pdf", "gtr.vpt", "other.vpt"], {"vpt": "", "others": "", "pdf": "x.pdf"})
+    assert s4.mode == choices.S4 and s4.files == {"vpt": "gtr.vpt", "others": "other.vpt", "xml": "p.xml",
+                                                  "pdf": "x.pdf ; s4.pdf"}
+    assert choices.place_section4(["notes.txt"], {}).warning == choices.S4_DROP
+    assoc = choices.place_associations(["t.xlsx", "p.xml", "p.vpt"])
+    assert assoc.mode == choices.ASSOC and assoc.files == {"base": "t.xlsx", "xml": "p.xml", "vpt": "p.vpt"}
+    old, new = tmp_path / "old.vpt", tmp_path / "new.vpt"
+    old.write_text("x")
+    new.write_text("x")
+    os.utime(old, (time.time() - 100, time.time() - 100))
+    placed = choices.place_files([str(new), str(old)], "timetables", {"a": "", "b": ""})
+    assert placed.mode == "prints" and placed.files == {"a": str(old), "b": str(new)}
+    one = choices.place_files(["a.xlsx", "b.xlsx"], "timetables", {"a": "", "b": ""}, key="a")
+    assert one.files == {"a": "a.xlsx"} and one.status == choices.ONE_FILE
+    assert choices.place_files(["x.txt"], "timetables", {}).warning == choices.FILES_DROP
+
+
+def test_timing_tools_settings_checks_and_summaries(tmp_path):
+    from types import SimpleNamespace
+
+    from rstools.timetable import choices
+    st = choices.from_settings({"mode": "prints", "fmt": "pdf", "passenger_only": True, "output_dir": 5})
+    assert st["mode"] == "prints" and st["fmt"] == "pdf" and st["passenger_only"] and st["output_dir"] == ""
+    saved = choices.saved_state(dict(st, a="a.pdf", output_name="Mine"))
+    back = choices.from_saved(saved, choices.defaults())
+    assert back["a"] == "a.pdf" and back["output_name"] == "Mine" and back["mode"] == "prints"
+    assert choices.files_in_state({"mode": choices.S4, "s4_xml": "p.xml", "s4_pdf": "a.pdf ; b.pdf"}) == \
+        ["p.xml", "a.pdf", "b.pdf"]
+    gone = choices.cleared(dict(back, s4_xml="p.xml"))
+    assert gone["a"] == gone["s4_xml"] == gone["output_name"] == "" and gone["fmt"] == back["fmt"]
+    assert choices.check_compare("timetables", "", "") == "Choose the GTR timetable."
+    f = tmp_path / "t.xlsx"
+    f.write_text("x")
+    assert choices.check_compare("timetables", str(f), str(f)).startswith("The same file is chosen")
+    assert choices.check_compare("timetables", f"{f} ; {f}", str(f)) == "Choose one file for the GTR timetable."
+    assert choices.check_section4("", [], "", []) == "Choose the Attune XML."
+    assert choices.check_associations({}) == "Choose the associations tracker."
+    assert choices.compare_summary(0) == "No differences found."
+    assert choices.compare_summary(2) == "2 differences found."
+    res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0)
+    lines, summary, nwarn = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=["w"]))
+    assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "WARNING: w"
