@@ -22,11 +22,11 @@ from rstools.naming import file_label, plural
 
 from .tab_review import ReviewMixin
 from . import watch
-from .listing import detail_width
-from .model import DIFF_STATES, view
+from .model import view
+from . import choices
 from .specs import *  # noqa: F401,F403  (the public names of specs are kept here too)
-from .specs import (CHECK_MODES, DROP_EXTS, EMPTY_HINT, FILES, OPTIONAL, PASSENGER_MODES, POLL_MS, PREFERRED, READY,
-                    STATS_MODES, run_label, TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join, _split)
+from .specs import (EMPTY_HINT, FILES, POLL_MS, PREFERRED, READY,
+                    STATS_MODES, run_label, TITLE, UNPAIRED_MODES, _TYPE_NAMES, _join)
 
 
 class LiveTab(ReviewMixin):
@@ -111,8 +111,7 @@ class LiveTab(ReviewMixin):
                     self.clear_btns[key].grid(row=r + 1, column=3, padx=(4, 0), pady=1)
                 else:
                     self.clear_btns[key].grid_remove()
-                exts = spec[r][2]
-                if self.vars[key].get() and not all(p.lower().endswith(exts) for p in _split(self.vars[key].get())):
+                if self.vars[key].get() and not choices.fits(mode, key, self.vars[key].get()):
                     self.vars[key].set("")
             else:
                 lab.grid_remove()
@@ -122,18 +121,17 @@ class LiveTab(ReviewMixin):
         for key, *_s in spec:                       # the Tab key follows the rows in the order shown
             for w in (*self.rows[key], self.clear_btns[key]):
                 w.lift()
+        look = choices.layout(mode)
         for w in (self.days_label, self.days_frame, self.ctl_frame, self.opts_frame):    # ... then the rest
             w.lift()
             if w in (self.days_label, self.days_frame):
-                (w.grid if mode == "cwn" else w.grid_remove)()
-        (self.pax_cb.grid if mode in PASSENGER_MODES else self.pax_cb.grid_remove)()
+                (w.grid if look.days else w.grid_remove)()
+        (self.pax_cb.grid if look.passenger else self.pax_cb.grid_remove)()
         for cb in (self.hdr_cb, self.tim_cb):
-            (cb.grid if mode in CHECK_MODES else cb.grid_remove)()
-        paired = mode not in UNPAIRED_MODES          # C6: no pairing options where nothing is paired ...
-        for cb in (self.ignore_cb, self.check_cb):
-            (cb.grid if paired else cb.grid_remove)()
-        any_opt = paired or mode in PASSENGER_MODES or mode in CHECK_MODES
-        (self.opts_frame.grid if any_opt else self.opts_frame.grid_remove)()     # ... and no blank row left
+            (cb.grid if look.checks else cb.grid_remove)()
+        for cb in (self.ignore_cb, self.check_cb):    # C6: no pairing options where nothing is paired ...
+            (cb.grid if look.paired else cb.grid_remove)()
+        (self.opts_frame.grid if look.options else self.opts_frame.grid_remove)()     # ... and no blank row left
         self._clear()
         self._borrow_files()
 
@@ -160,18 +158,13 @@ class LiveTab(ReviewMixin):
 
     def _borrow_files(self):
         """Fill this task's boxes, when they are all empty, with the files the same check last used on another tab
-        (the boxes' own file types still apply). Nothing is compared until Compare is pressed."""
+        (choices.borrowed). Nothing is compared until Compare is pressed."""
         if self.running:
             return
         mode = self.mode()
-        keys = [k for k, *_s in FILES[mode]]
-        if any(self.vars[k].get().strip() for k in keys):
-            return
-        exts = {k: e for k, _l, e, _m in FILES[mode]}
-        for key, text in self._files_elsewhere(mode).items():
-            paths = _split(text or "")
-            if key in exts and paths and all(p.lower().endswith(exts[key]) for p in paths):
-                self.vars[key].set(text)
+        boxes = {k: self.vars[k].get() for k in choices.boxes_of(mode)}
+        for key, text in choices.borrowed(mode, boxes, self._files_elsewhere(mode)).items():
+            self.vars[key].set(text)
 
     def _files_changed(self):
         self._days_known = set()
@@ -242,82 +235,58 @@ class LiveTab(ReviewMixin):
     def place_files(self, paths, key=None):
         """Dropped on a box: the files go in that box (a box taking several train prints adds them all).
         Dropped anywhere else: they fill this comparison's boxes in order, each by its file type."""
-        spec = FILES[self.mode()]
-        target = next((s for s in spec if s[0] == key), None)
-        if target is not None:
-            _k, label, exts, many = target
-            fits = [p for p in paths if p.lower().endswith(exts)]
-            if fits:
-                self.vars[key].set(_join(self.vars[key].get(), fits) if many else fits[0])
-                if not many and len(fits) > 1:
-                    self.status.configure(text=f"{label.rstrip(':')} takes one file - the first was used.")
-                return
-            messagebox.showwarning(TITLE, f"The {file_label(label)} box takes {' / '.join(exts)} files.",
-                                   parent=self)
-            return
-        from rstools.dropping import Slot, route_drop
         mode = self.mode()
-        slots = [Slot(self.vars[k], lambda p, e=DROP_EXTS.get((mode, k), exts): p.lower().endswith(e),  # type: ignore[misc]  # noqa: B008
-                      multi=many) for k, _l, exts, many in spec]
-        _placed, left = route_drop(paths, slots, join=lambda fs: _join("", fs))
-        if left:
-            self.status.configure(text=f"{plural(len(left), 'file')} did not fit a box for this task and "
-                                       + ("was" if len(left) == 1 else "were") + " left out.")
+        placed = choices.place_files(mode, paths, {k: self.vars[k].get() for k in choices.boxes_of(mode)}, key)
+        if placed.warning:
+            messagebox.showwarning(TITLE, placed.warning, parent=self)
+            return
+        for k, text in placed.files.items():
+            self.vars[k].set(text)
+        if placed.status:
+            self.status.configure(text=placed.status)
 
     def _files(self):
-        out = {}
         mode = self.mode()
-        for key, label, exts, many in FILES[mode]:
-            paths = _split(self.vars[key].get())
-            what = file_label(label)
-            if not paths and (mode, key) in OPTIONAL:
-                continue
-            if not paths:
-                raise ValueError(f"Choose the {what}.")
-            if not many and len(paths) > 1:
-                raise ValueError(f"Choose one file for the {what}.")
-            for p in paths:
-                if not os.path.isfile(p):
-                    raise ValueError(f"This file could not be found:\n{p}")
-                if not p.lower().endswith(exts):
-                    raise ValueError(f"The {what} should be a {' / '.join(exts)} file:\n{p}")
-            out[key] = paths
-        return out
+        files, problem = choices.files_for_run(mode, {k: self.vars[k].get() for k in choices.boxes_of(mode)})
+        if problem:
+            raise ValueError(problem)
+        return files
 
     # ------------------------------------------------------------------ saved comparisons
     def get_state(self) -> dict:
-        keys = [k for k, *_r in FILES[self.mode()]]
-        return {"mode": self.mode(), "files": {k: self.vars[k].get() for k in keys}, "auto": self.auto_var.get(),
-                "ignore_source_only": self.ignore_var.get(), "check": self.check_var.get(),
-                "passenger_only": self.pax_var.get(), "check_header": self.hdr_var.get(),
-                "check_timing": self.tim_var.get()}
+        mode = self.mode()
+        boxes = {k: self.vars[k].get() for k in choices.boxes_of(mode)}
+        return choices.saved_state(mode, boxes, self._view_options())
+
+    def _view_options(self) -> Dict[str, bool]:
+        return {"auto": self.auto_var.get(), "ignore_source_only": self.ignore_var.get(),
+                "check": self.check_var.get(), "passenger_only": self.pax_var.get(),
+                "check_header": self.hdr_var.get(), "check_timing": self.tim_var.get()}
 
     def set_state(self, s: dict):
         if s.get("mode") in self.mode_names:
             self.mode_box.show(s["mode"])
             self._mode_changed()
-        for k, v in (s.get("files") or {}).items():
-            if k in self.vars and isinstance(v, str):
+        files, opts = choices.from_state(s, self.pax_var.get())
+        for k, v in files.items():
+            if k in self.vars:
                 self.vars[k].set(v)
-        self.auto_var.set(bool(s.get("auto", True)))
-        self.ignore_var.set(bool(s.get("ignore_source_only", False)))
-        self.check_var.set(bool(s.get("check", True)))
-        if isinstance(s.get("passenger_only"), bool):
-            self.pax_var.set(s["passenger_only"])
-        self.hdr_var.set(s.get("check_header") is not False)
-        self.tim_var.set(s.get("check_timing") is not False)
+        self.auto_var.set(opts["auto"])
+        self.ignore_var.set(opts["ignore_source_only"])
+        self.check_var.set(opts["check"])
+        self.pax_var.set(opts["passenger_only"])
+        self.hdr_var.set(opts["check_header"])
+        self.tim_var.set(opts["check_timing"])
         self._view_changed()
 
     @staticmethod
     def files_in_state(s: dict) -> list:
-        return [p for v in (s.get("files") or {}).values() for p in _split(v)]
+        return choices.files_in_state(s)
 
     # ------------------------------------------------------------------ days (CWN)
     def _days(self):
-        if self.mode() != "cwn" or not self._days_known:
-            return None
-        ticked = {i for i, v in enumerate(self.day_vars) if v.get()} & self._days_known
-        return None if ticked == self._days_known else sorted(ticked)
+        return choices.days_shown(self.mode(), self._days_known,
+                                  {i for i, v in enumerate(self.day_vars) if v.get()})
 
     def _pick_days(self, test):
         if not self._days_known:
@@ -380,15 +349,10 @@ class LiveTab(ReviewMixin):
         self.app.set_busy(True)
         days = self._days()
         stamps = {p: self._stamp(p) for ps in files.values() for p in ps}
-        extra = dict(passenger_only=mode in PASSENGER_MODES and self.pax_var.get(),
-                     header=self.hdr_var.get() or mode not in CHECK_MODES,
-                     timing=self.tim_var.get() or mode not in CHECK_MODES,
-                     loose=self._ignore_spacing())
-        tab = getattr(self.app, "stats_tab", None)
-        if mode == "capacity":                       # the group / corridor / window chosen on the Stats Pack tab
-            extra["seats"] = tab._seat_state() if tab is not None and hasattr(tab, "_seat_state") else {}
-        if mode in STATS_MODES and tab is not None and hasattr(tab, "pack_state"):
-            extra["pack"] = tab.pack_state()          # its days, operators, fleets, reports and mileage flag
+        tab = getattr(self.app, "stats_tab", None) if mode in STATS_MODES else None   # (built only when needed)
+        seats = tab._seat_state() if tab is not None and hasattr(tab, "_seat_state") else None
+        pack = tab.pack_state() if tab is not None and hasattr(tab, "pack_state") else None
+        extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack)
         self.app.pump.start(self._work, mode, files, days, refresh, stamps, extra)
         self.app.pump.kick()
 
@@ -459,30 +423,14 @@ class LiveTab(ReviewMixin):
                 var.set(i in known)
             for b in self.day_btns:
                 b.state(["!disabled"] if known else ["disabled"])
-            from cwn_compare.days import label
-            self.days_note.configure(text=f"The CWNs cover {label(known)}. Untick days to show only trains "
-                                          "running on the ticked days.")
-        diffs = sum(1 for it in res.items if it.state in DIFF_STATES)
-        stamp = time.strftime("%H:%M:%S")
-        took = time.monotonic() - self._started
-        if refresh:
-            self.status.configure(text=f"Refreshed {stamp} ({took:.1f} s): {plural(len(self.fresh), 'item')} "
-                                       f"changed since the last refresh; {plural(diffs, 'difference')} in all.")
-        else:
-            self.status.configure(text=f"Compared {stamp} ({took:.1f} s): {plural(len(res.items), 'item')}, "
-                                       f"{diffs:,} with differences."
-                                       + (f" {plural(len(res.warnings), 'note')}." if res.warnings else "")
-                                       + (f" {len(self.confirmed)} confirmed earlier (restored)." if self.confirmed
-                                          else ""))
+            self.days_note.configure(text=choices.days_note(known))
+        diffs = choices.differences(res.items)
+        self.status.configure(text=choices.loaded_text(refresh, time.strftime("%H:%M:%S"),
+                                                       time.monotonic() - self._started, len(res.items),
+                                                       len(self.fresh), diffs, len(res.warnings),
+                                                       len(self.confirmed)))
         cols = list(res.columns)
-        seen: List[List[int]] = [[] for _c in cols]     # columns sized to what they hold
-        step = max(1, len(res.items) // 400)           # a spread of up to ~400 items is enough to size by
-        for it in res.items[::step]:
-            for row in it.rows:
-                cap = 24 if row.state == "muted" else 200      # long train details (operator name...) may be
-                for i, cell in enumerate(row.cells[:len(cols)]):   # cut short rather than widen every column
-                    seen[i].append(min(cap, len(str(cell))))
-        widths = [detail_width(c, s, last=i == len(cols) - 1) for i, (c, s) in enumerate(zip(cols, seen))]
+        widths = choices.column_widths(res)              # columns sized to what they hold
         names = [f"c{i}" for i in range(len(cols))]
         # the change mark (~ + - ?) is the last value but shown first, so colour is not the only cue (IMP-15)
         self.detail.configure(columns=names + ["mark"], displaycolumns=["mark"] + names)
@@ -557,7 +505,7 @@ class LiveTab(ReviewMixin):
         self._result_files = {}
         self._ticks_for, self._save_loaded = ("", {}), False
         if hasattr(self, "days_note"):
-            self.days_note.configure(text="Days can be picked after Compare.")
+            self.days_note.configure(text=choices.days_note(None))
         if hasattr(self, "progress_lbl"):
             self.progress_lbl.configure(text="")
         self._days_known = set()
@@ -655,9 +603,7 @@ class LiveTab(ReviewMixin):
                     if refresh:                          # e.g. a file saved while half-written: try later
                         self.watch.update(stamps)
                         self._keep_watching()
-                        first = (msg.splitlines() or ["Failed"])[0]
-                        self.status.configure(text=f"Refresh failed at {time.strftime('%H:%M:%S')}: {first} - "
-                                                   "will try again when the file is saved.")
+                        self.status.configure(text=choices.refresh_failed_text(time.strftime('%H:%M:%S'), msg))
                     else:
                         self.status.configure(text=FAILED)
                         self.app.notify_done("Live View failed", (msg.splitlines() or ["Failed"])[0], False)

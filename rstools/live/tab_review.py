@@ -6,13 +6,12 @@ import time
 from typing import Any, Dict, List
 from tkinter import filedialog, messagebox
 
-from rstools.naming import plural
 from rstools.widgets import restripe, stripe_tag
 
 from .tab_map import MapMixin
-from . import listing
+from . import choices, listing
 from .model import CHANGED, SAME, marked, view
-from .specs import (DIFF_FILTERS, EMPTY_HINT, FILES, LIST_BATCH, MAX_LIST, SEP, TICK, TITLE, _split)
+from .specs import (DIFF_FILTERS, EMPTY_HINT, LIST_BATCH, MAX_LIST, SEP, TITLE)
 
 
 
@@ -25,10 +24,9 @@ class ReviewMixin(MapMixin):
 
     def _view_changed(self):
         """A toggle changed: show the same comparison again with it (no need to read the files again)."""
-        if not self.check_var.get() and self.filter_box.get() == "Differences only":
-            self.filter_box.set("All")                 # paired trains are what is checked by eye
-        elif self.check_var.get() and self.filter_box.get() == "Paired (check by eye)":
-            self.filter_box.set("Differences only")
+        want = choices.filter_after_check(self.check_var.get(), self.filter_box.get())
+        if want != self.filter_box.get():               # paired trains are what is checked by eye
+            self.filter_box.set(want)
         if self.raw is None:
             return
         self.result = view(self.raw, self.ignore_var.get(), self.check_var.get())
@@ -53,8 +51,7 @@ class ReviewMixin(MapMixin):
             total += 1
             if len(rows) < MAX_LIST:
                 rows.append(it)
-        extra = f" (first {MAX_LIST:,} shown - search to narrow)" if total > len(rows) else ""
-        self.count_lbl.configure(text=f"{total:,} shown of {len(self.items):,}{extra}")
+        self.count_lbl.configure(text=choices.count_text(total, len(self.items), len(rows), MAX_LIST))
         self._progress_text()
         want = keep[0] if keep and any(it.key == keep[0] for it in rows) else None
         self._insert_rows(rows, 0, self._fill_gen, want)
@@ -122,11 +119,12 @@ class ReviewMixin(MapMixin):
         """'Confirm' for a train not yet confirmed, 'Unconfirm' for one that is."""
         sel = self.listv.selection()
         done = bool(sel) and sel[0] in self.confirmed
-        self.confirm_btn.configure(text="Unconfirm (Space)" if done else f"{TICK} Confirm (Space)")
+        self.confirm_btn.configure(text=choices.confirm_text(done))
         self.confirm_btn.state(["!disabled"] if sel and sel[0] in self.items else ["disabled"])   # a train picked
 
     def _files_now(self) -> Dict[str, List[str]]:
-        return {k: _split(self.vars[k].get()) for k, *_r in FILES[self.mode()] if _split(self.vars[k].get())}
+        mode = self.mode()
+        return choices.files_now(mode, {k: self.vars[k].get() for k in choices.boxes_of(mode)})
 
     def _restore_progress(self, mode: str, files: Dict[str, List[str]]):
         """After a comparison: the confirmations for these files (restored from the automatic save the first time),
@@ -226,8 +224,8 @@ class ReviewMixin(MapMixin):
                             **({"wraplength": width - 16} if width > 216 else {}))
         self._rows, self._details_iid = {}, ""
         only = self.changed_only.get()
-        shown = [r for r in it.rows if not only or r.state not in (SAME, "muted")]
-        details = [r for r in it.rows if r.group == "details"]
+        shown = choices.shown_rows(it, only)
+        details = choices.details_rows(it)
         if details and (not only or any(r in shown for r in details)):
             # train prints: the train's details under one heading
             self._details_iid = self.detail.insert("", "end", values=self._details_label(details),
@@ -239,12 +237,10 @@ class ReviewMixin(MapMixin):
                                      tags=(row.state,) if row.state != SAME else ())
             self._rows[iid] = row
         if only and it.rows and not shown:
-            self.detail.insert("", "end", values=marked(["(every row is the same on both sides)"], width, SAME),
-                               tags=("muted",))
+            self.detail.insert("", "end", values=marked([choices.SAME_ROWS], width, SAME), tags=("muted",))
         restripe(self.detail)
         # the status is in the list and the heading already: the notes box keeps only what they don't say (C5)
-        notes = [n for n in (it.notes or []) if n.strip() != it.status.strip()]
-        self._item_notes = notes or (["No differences."] if it.state == SAME else [])
+        self._item_notes = choices.item_notes(it)
         self._set_notes(self._item_notes)
         if self.route_var.get():
             self.route_pane.show_item(it)
@@ -261,18 +257,10 @@ class ReviewMixin(MapMixin):
         return next((t for t in options if f.measure(t) <= room), options[-1])
 
     def _details_label(self, details):
-        differ = sum(1 for r in details if r.state not in (SAME, "muted"))
         arrow = "▼ " if self._details_open() else "▶ "
-        title = self._fit([arrow + "Train Header Details", arrow + "Header Details", arrow + "Header"], "c0")
-        info = (plural(len(details), "item")
-                + (f" - {differ} {'differs' if differ == 1 else 'differ'}" if differ else "")
-                + ("" if self._details_open() else "   (click to show)"))
-        cells = [title] + [""] * (len(self.result.columns) - 1 if self.result else 0)
-        if len(cells) > 2:
-            cells[2] = info                        # in a wide column: nothing is clipped by the next one
-        else:
-            cells[0] = title + f" ({len(details)})"
-        return marked(cells, len(cells), CHANGED if differ else SAME)
+        title = self._fit([arrow + t for t in choices.DETAILS_TITLES], "c0")
+        return choices.details_heading(details, self._details_open(), len(self.result.columns) if self.result else 1,
+                                       title)
 
     def _details_tags(self, details):
         return ("dhead",) + ((CHANGED,) if any(r.state not in (SAME, "muted") for r in details) else ())
@@ -296,8 +284,7 @@ class ReviewMixin(MapMixin):
         if not sel:
             return
         if sel[0] == self._details_iid:
-            self._set_notes(["Train Header Details: click the heading (or press Enter) to show or hide them.", ""]
-                            + list(getattr(self, "_item_notes", [])))
+            self._set_notes([choices.DETAILS_NOTE, ""] + list(getattr(self, "_item_notes", [])))
             return
         row = self._rows.get(sel[0])
         if row is None or self.result is None:
@@ -305,9 +292,7 @@ class ReviewMixin(MapMixin):
         for iid in self.detail.tag_has("picked"):
             self.detail.item(iid, tags=tuple(t for t in self.detail.item(iid, "tags") if t != "picked"))
         self.detail.item(sel[0], tags=tuple(self.detail.item(sel[0], "tags")) + ("picked",))
-        cols = self.result.columns
-        shown = [f"{c}: {v}" for c, v in zip(cols, row.cells) if str(v).strip()]
-        self._set_notes(["Selected row - " + "   |   ".join(shown), ""] + list(getattr(self, "_item_notes", [])))
+        self._set_notes(choices.row_notes(self.result.columns, row.cells, getattr(self, "_item_notes", [])))
 
     def _set_notes(self, lines):
         self.notes.configure(state="normal")

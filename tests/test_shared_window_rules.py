@@ -462,3 +462,56 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
     res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0)
     lines, summary, nwarn = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=["w"]))
     assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "WARNING: w"
+
+
+# ---------------------------------------------------------------------------------------- Live View (3.42.158)
+def test_live_view_boxes_drops_and_files_for_a_run(tmp_path):
+    from rstools.live import choices
+    assert choices.layout("cwn").days and choices.layout("cwn").passenger
+    assert not choices.layout("s4check").paired and choices.layout("prints").checks
+    assert choices.filter_after_check(False, "Differences only") == "All"
+    assert choices.filter_after_check(True, "Paired (check by eye)") == "Differences only"
+    on_box = choices.place_files("prints", ["a.pdf", "b.pdf"], {"a": "x.pdf", "b": ""}, key="a")
+    assert on_box.files == {"a": "x.pdf ; a.pdf ; b.pdf"}
+    one = choices.place_files("cwn", ["a.xlsx", "b.xlsx"], {"a": "", "b": ""}, key="a")
+    assert one.files == {"a": "a.xlsx"} and "takes one file" in one.status
+    assert choices.place_files("cwn", ["a.pdf"], {}, key="a").warning.startswith("The original CWN box takes")
+    spread = choices.place_files("cwn", ["a.xlsx", "b.xlsx", "c.docx"], {"a": "", "b": ""})
+    assert spread.files == {"a": "a.xlsx", "b": "b.xlsx"} and spread.status.startswith("1 file did not fit")
+    assert choices.files_for_run("cwn", {"a": "", "b": ""}) == ({}, "Choose the original CWN.")
+    f = tmp_path / "a.xlsx"
+    f.write_text("x")
+    files, problem = choices.files_for_run("s4check", {"xa": str(tmp_path / "p.xml")})
+    assert problem.startswith("This file could not be found")
+    assert choices.borrowed("cwn", {"a": "", "b": ""}, {"a": str(f), "b": "x.pdf"}) == {"a": str(f)}
+    assert choices.borrowed("cwn", {"a": "held.xlsx", "b": ""}, {"a": str(f)}) == {}
+
+
+def test_live_view_settings_days_options_and_texts():
+    from types import SimpleNamespace
+
+    from rstools.live import choices
+    opts = {"auto": False, "ignore_source_only": True, "check": False, "passenger_only": True, "check_header": False,
+            "check_timing": True}
+    state = choices.saved_state("prints", {"a": "a.pdf", "b": "b.pdf", "xa": "not shown"}, opts)
+    assert state["files"] == {"a": "a.pdf", "b": "b.pdf"} and choices.files_in_state(state) == ["a.pdf", "b.pdf"]
+    files, back = choices.from_state(state, passenger_now=False)
+    assert files == state["files"] and back == opts
+    assert choices.from_state({}, passenger_now=True)[1]["passenger_only"] is True
+    assert choices.days_shown("cwn", {0, 1, 2}, {0, 1, 2, 5}) is None
+    assert choices.days_shown("cwn", {0, 1, 2}, {1}) == [1] and choices.days_shown("prints", {0}, set()) is None
+    assert choices.days_note(None) == "Days can be picked after Compare."
+    extra = choices.run_options("capacity", opts, True, {"kind": "Corridor"}, {"days": [0]})
+    assert extra["seats"] == {"kind": "Corridor"} and extra["pack"] == {"days": [0]} and extra["loose"] is True
+    assert choices.run_options("prints", opts, False, None, None)["header"] is False
+    assert choices.run_options("lists", opts, False, None, None)["header"] is True       # not a choice there
+    assert choices.loaded_text(False, "10:00:00", 1.25, 3, 0, 1, 0, 2) == \
+        "Compared 10:00:00 (1.2 s): 3 items, 1 with differences. 2 confirmed earlier (restored)."
+    assert choices.refresh_failed_text("10:00:00", "Locked\nmore").startswith("Refresh failed at 10:00:00: Locked")
+    row = SimpleNamespace(state="same", group="details", cells=["A", "B"])
+    item = SimpleNamespace(rows=[row], notes=["Same"], status="Same", state="same")
+    assert choices.item_notes(item) == ["No differences."]
+    assert choices.shown_rows(item, True) == [] and choices.details_rows(item) == [row]
+    assert choices.details_heading([row], False, 3, "Header")[0:3] == ["Header", "", "1 item   (click to show)"]
+    assert choices.row_notes(["Time", "Place"], ["05:00", ""], ["n"]) == ["Selected row - Time: 05:00", "", "n"]
+    assert choices.count_text(30000, 30000, 20000, 20000).endswith("(first 20,000 shown - search to narrow)")
