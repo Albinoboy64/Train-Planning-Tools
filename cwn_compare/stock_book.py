@@ -10,7 +10,6 @@ from typing import Dict, List, Optional
 from rstools import theme
 from rstools.autocomplete import Suggest
 from rstools.branding import APP_NAME
-from rstools.naming import plural
 from rstools.widgets import Pill, Pills, Placeholder, Tooltip, folder_ready
 
 from . import stock_jobs
@@ -163,17 +162,16 @@ class StationBookMixin(SavedMixin):
 
     def _book_group_changed(self):
         """A services text that is one operator's default is cleared, so the book uses the new operator's."""
-        from rstools.book_operators import BOOK_OPERATORS
-        if self.book_vars["services"].get().strip() in {v[1] for v in BOOK_OPERATORS.values() if v[1]}:
+        from .stock_state import is_services_default
+        if is_services_default(self.book_vars["services"].get()):
             self.book_vars["services"].set("")
         self._show_services_default()
         self._update_name_hint()
 
     def _show_services_default(self):
         """The operator's own services line, greyed in the empty box: what the book uses when it is left blank."""
-        from rstools.book_operators import BOOK_OPERATORS
-        default = BOOK_OPERATORS.get(self._book_group_key(), ("", ""))[1]
-        self.book_services_hint.configure(text=default or "(none)")
+        from .stock_state import services_default
+        self.book_services_hint.configure(text=services_default(self._book_group_key()) or "(none)")
 
     def _book_merge_changed(self):
         """Read the operators of the other operators' files (in the background, once typing stops)."""
@@ -221,20 +219,13 @@ class StationBookMixin(SavedMixin):
                 self.book_hidden_ops.remove(op)
             elif not v.get() and op not in self.book_hidden_ops:
                 self.book_hidden_ops.append(op)
-        shown = [op for op, v in self.book_ops_vars.items() if v.get()]
-        if not self.book_ops_vars:
-            text = "(none added)"
-        elif len(shown) == len(self.book_ops_vars):
-            text = "All: " + ", ".join(shown)
-        else:
-            text = ", ".join(shown) if shown else "None"
-        self.book_ops_button.configure(text=text if len(text) <= 60 else text[:57] + "...")
+        from .stock_state import ops_text
+        self.book_ops_button.configure(text=ops_text(list(self.book_ops_vars), self.book_hidden_ops))
 
     def book_other_operators(self) -> Optional[List[str]]:
         """The merged operators to show (None: all of them, including any not read yet)."""
-        if not any(op in self.book_hidden_ops for op in self._book_ops):
-            return None
-        return [op for op in self._book_ops if op not in self.book_hidden_ops]
+        from .stock_state import shown_operators
+        return shown_operators(self._book_ops, self.book_hidden_ops)
 
     def _add_book_merge(self):
         """Add other operators' files (Attune XML, VPT, CIF or F3 print) to merge into the station book."""
@@ -252,15 +243,11 @@ class StationBookMixin(SavedMixin):
 
     def _add_book_station(self):
         """Add the chosen station (and any platforms) to the list of books to make in one run."""
-        station = self.book_vars["station"].get().strip()
-        if not station:
+        from .stock_state import add_station
+        if not self.book_vars["station"].get().strip():
             return
-        plats = self.book_vars["platforms"].get().strip().replace(";", ",")   # ';' separates the stations
-        entry = station + (f" [{plats}]" if plats else "")
-        current = [e.strip() for e in self.book_vars["list"].get().split(";") if e.strip()]
-        if entry not in current:
-            current.append(entry)
-        self.book_vars["list"].set("; ".join(current))
+        self.book_vars["list"].set(add_station(self.book_vars["list"].get(), self.book_vars["station"].get(),
+                                               self.book_vars["platforms"].get()))
         self.book_vars["station"].set("")
         self.book_vars["platforms"].set("")
 
@@ -294,12 +281,8 @@ class StationBookMixin(SavedMixin):
         self.book_station_box.configure(values=stations)
         if timetable and not self.book_vars["timetable"].get().strip():
             self.book_vars["timetable"].set(timetable)
-        from rstools.days import DAY_NAMES
-        missing = [DAY_NAMES[d] for d in range(7) if d not in days]
-        self.book_note.configure(text=f"{plural(len(stations), 'station')} in the XML. " + (
-            "It has unit diagrams for every day." if not missing else
-            "It has no unit diagrams for " + ", ".join(missing) + ", so stock and inward workings will be "
-            "missing on those days - export the XML with every day's unit diagrams."))
+        from .stock_state import book_note
+        self.book_note.configure(text=book_note(stations, days))
 
     def _run_station_book(self, o: Options):
         from . import stock_checks, stock_state
@@ -321,6 +304,4 @@ class StationBookMixin(SavedMixin):
         self.pump.kick()
 
 
-def _entries(text: str) -> List[str]:
-    """The entries of a ';'-separated list (stations, or files), in order."""
-    return [e.strip() for e in text.split(";") if e.strip()]
+from .stock_state import entries as _entries  # noqa: E402  (the shared rule)

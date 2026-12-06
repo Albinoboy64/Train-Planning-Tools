@@ -17,6 +17,14 @@ Run it on the PC itself, not over Remote Desktop.
 
 ## What is in each version
 
+**0.3** (Stock Tools)
+- The whole Stock Tools tab: all 11 tasks, with the same checks, messages and outputs as Train Planning Tools (each
+  task's files are checked to be the same, cell for cell).
+- Reading in the background, as before: the days the CWNs cover, the pairs two folders give, earlier rounds, the
+  station book's XML and the other operators' files.
+- Drop files anywhere on the tab, or on a box; *Locations on this chart...* for berthing charts; Saved settings load
+  and run Stock Tools settings.
+
 **0.2** (the window's frame)
 - The menus of Train Planning Tools: Settings, Saved settings, Recent outputs and Help, with the same shortcuts, and
   Ctrl+M for the track map.

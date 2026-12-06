@@ -8,6 +8,8 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Callable, List, Optional, Sequence, Tuple
 
+from rstools.run_texts import DAY_PICKS, FAILED, READY, STOPPED, duration, took  # noqa: F401
+
 from rstools.theme import Frame as PlainFrame
 
 
@@ -586,7 +588,7 @@ class Progress:
 
     def took(self) -> str:
         """'Finished in 3.2 s' (or '2 min 5 s'): how long the run took since begin()."""
-        return "Finished in " + duration(time.monotonic() - self.started)
+        return took(time.monotonic() - self.started)
 
     def message(self, msg: str):
         if self.label is not None and msg and msg != self._msg:
@@ -600,16 +602,6 @@ class Progress:
         if self.taskbar and self._live:
             from rstools import taskbar
             taskbar.show(self.bar, f)
-
-
-def duration(seconds: float) -> str:
-    """3.2 s, 45 s, 2 min 5 s."""
-    if seconds < 10:
-        return f"{seconds:.1f} s"
-    if seconds < 60:
-        return f"{seconds:.0f} s"
-    m, s = divmod(int(round(seconds)), 60)
-    return f"{m} min {s} s"
 
 
 def log_box(parent, **grid) -> tk.Text:
@@ -794,15 +786,6 @@ def debounce(widget, name: str, ms: int, fn: Callable[[], None]):
         jobs[name] = None
         fn()
     jobs[name] = widget.after(ms, run)
-
-
-DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend", lambda d: d >= 5),
-             ("None", lambda d: False))
-
-
-READY = "Ready - press F5 to run"
-STOPPED = "Stopped - nothing was saved"
-FAILED = "Failed - see the message"
 
 
 def _app_name() -> str:

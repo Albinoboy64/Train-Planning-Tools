@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.152** - More groundwork for the Qt 6 window
+* **No change in use**: the app looks and works as before, and every output is the same. More of Stock Tools' rules moved into shared code, so the Qt 6 window's Stock Tools tab follows them too: which berthing chart options each task shows, how saved settings fill the boxes, the station book's lists and notes, the *Locations on this chart...* window's rules, and the status line's words.
+* **Checked**: the full test suite passes. The Qt 6 preview's Stock Tools tab makes every one of the 11 tasks' files the same, cell for cell, as the app.
+
 **3.42.151** - Groundwork for the Qt 6 window
 * **No change in use**: the app looks and works as before, and every output is the same. Rules that lived inside the window's own code are now in shared code, so the Qt 6 window being built beside it makes exactly the same decisions: Stock Tools' checks before a run and their messages, which boxes each task shows, the output name hint, the days the CWNs cover, batch pairs, where dropped files go, saved settings names, recent-file suggestions, the taskbar button and the colour palettes.
 * **Builds**: each branch build now also makes a separate *Train Planning Tools Qt 6 (preview)* download for trying the new window. It is not part of this release, and the app you download is still the one you know. The build also checks that nothing from the Qt window ends up in the released app.
@@ -253,10 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Copies from before this version** move to the folder app by themselves at their next update, with their settings kept. *TrainPlanningTools.exe* on the release page is now what does this: run in a folder, it sets the folder app up there. To start from scratch, download *TrainPlanningTools-portable.zip* and unzip it.
 * **Command line**: `TrainPlanningTools-cli.cmd` is beside the exe as before, and now runs one process instead of two.
 * **Checked**: the folder app, its zip and the mover were built and run as the release build does. An older one-file copy was moved to the folder app with its settings kept, and the command passed on to it ran. The folder was renamed while the app was open, as an update does.
-
-**3.42.142** - Menus: darker dividers, and no light strip
-* **Dividers**: the line between groups of menu items is now one thin line in the menu edge's colour, set in from the sides as in Windows 11's own menus. It was two lines, one of them bright grey in dark mode.
-* **Light strip**: in most menus opened on Windows 11 with 3.42.141, a 2-pixel strip at the top of the menu was still Windows' light grey, even in dark mode. Windows drew that part of the frame again after the app had painted it; the app now paints it after Windows each time.
 
 ## Command line (optional)
 

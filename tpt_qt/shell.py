@@ -64,6 +64,8 @@ class MainWindow(QMainWindow):
         from tpt_qt.winhost import Host
         self.opts = opts if opts is not None else settings_file.load()
         self.save_settings = save_settings              # (the tests keep their own Options)
+        from rstools import imported
+        imported.ENABLED = bool(self.opts.keep_imported)
         self.setWindowTitle(APP_TITLE)
         self.setObjectName("main")
         self.host = Host(lambda: int(self.winId()), self.stop_run)
@@ -126,7 +128,10 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------------------------------------ pages
     def _build_page(self, key: str) -> QWidget:
-        """A tool's page (Stock Tools and the track map arrive in later preview versions)."""
+        """A tool's page (the track map arrives in a later preview version)."""
+        if key == "stock":
+            from tpt_qt.stock.tab import StockTab
+            return StockTab(self)
         page = QWidget()
         lay = QVBoxLayout(page)
         name = dict((k, n) for k, n, _r in TOOLS)[key]
@@ -264,7 +269,18 @@ class MainWindow(QMainWindow):
 
     def set_option(self, key: str, value) -> None:
         setattr(self.opts, key, value)
+        if key == "keep_imported":
+            from rstools import imported
+            imported.ENABLED = bool(value)
         self.save_app_settings()
+
+    def add_recent(self, kind: str, *paths: str) -> None:
+        """Files a run used, first in their kind's recent files (eight kept), as in the Tk window."""
+        lst = [p for p in self.opts.recent.get(kind, []) if p not in paths]
+        self.opts.recent[kind] = ([os.path.normpath(p) for p in paths if p] + lst)[:8]
+
+    def colours(self) -> Dict[str, str]:
+        return theme.colours(self.opts.theme)
 
     def save_app_settings(self) -> None:
         if self.save_settings:

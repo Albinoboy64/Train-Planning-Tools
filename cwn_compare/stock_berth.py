@@ -116,40 +116,34 @@ class BerthingMixin(StationBookMixin):
             var.trace_add("write", lambda *_a: self._update_name_hint())
 
     def _show_berth_rows(self, mode: str):
+        from .stock_state import berth_card
         for m, mode_rows in self.berth_rows.items():
             for w in (x for row in mode_rows for x in row):
                 (w.grid if m == mode else w.grid_remove)()
-        on = mode in ("berth_make", "berth_round", "berth_blank")
-        for w in (self.berth_issue_lbl, self.berth_issue_entry):
-            (w.grid if on else w.grid_remove)()
-        (self.berth_edit_btn.grid_remove if mode in ("work_berth", "add_others") else self.berth_edit_btn.grid)()
-        (self.berth_counts_cb.grid_remove if mode in ("work_berth", "add_others", "berth_blank")
-         else self.berth_counts_cb.grid)()                             # chart-only options
-        for w in (self.berth_tt_lbl, self.berth_tt_entry):
-            (w.grid if mode == "berth_blank" else w.grid_remove)()
-        (self.use_others_cb.grid if mode in ("berth_make", "berth_round", "work_berth")
-         else self.use_others_cb.grid_remove)()
-        for w in (self.berth_op_lbl, self.berth_op_frame, self.berth_places_btn, self.berth_places_lbl):
-            (w.grid if mode in ("berth_make", "berth_blank") else w.grid_remove)()
-        for w in (self.berth_notes_cb, self.berth_notes_btn):          # charts made from XML
-            (w.grid if mode in ("berth_make", "berth_round", "berth_blank") else w.grid_remove)()
-        (self.berth_summary_cb.grid if mode in ("berth_make", "berth_round", "berth_blank", "berth_compare")
-         else self.berth_summary_cb.grid_remove)()                     # every chart the app saves
+        card = berth_card(mode, self.berth_operator.get())             # (the shared rules: stock_state)
+        shown = {"issue": (self.berth_issue_lbl, self.berth_issue_entry), "edit_sets": (self.berth_edit_btn,),
+                 "counts": (self.berth_counts_cb,), "timetable": (self.berth_tt_lbl, self.berth_tt_entry),
+                 "use_others": (self.use_others_cb,),
+                 "operator": (self.berth_op_lbl, self.berth_op_frame, self.berth_places_btn, self.berth_places_lbl),
+                 "notes": (self.berth_notes_cb, self.berth_notes_btn), "summary": (self.berth_summary_cb,)}
+        for key, ws in shown.items():
+            for w in ws:
+                (w.grid if getattr(card, key) else w.grid_remove)()
         self._berth_operator_changed()
 
     def _berth_operator_changed(self):
         """TLGN charts are laid out from the XML, so the layout-chart box is not used; the line under Choose
         locations says what is left out and added."""
+        from .stock_state import berth_card, places_text
         op = self.berth_operator.get()
         mode = self.mode.get()
         at = LAYOUT_ROW.get(mode)
         rows = self.berth_rows.get(mode, [])
         if at is not None and len(rows) > at:
             for w in rows[at]:
-                (w.grid_remove if op != "SNGX" else w.grid)()
-        out, add = self.berth_leave_out.get(op, []), self.berth_add.get(op, [])
-        parts = ([f"{len(out)} left out"] if out else []) + ([f"{len(add)} added"] if add else [])
-        self.berth_places_lbl.configure(text="Locations: " + (", ".join(parts) if parts else "the default"))
+                (w.grid if at in berth_card(mode, op).rows else w.grid_remove)()
+        self.berth_places_lbl.configure(text=places_text(self.berth_leave_out.get(op, []),
+                                                         self.berth_add.get(op, [])))
 
     def _choose_locations(self):
         op = self.berth_operator.get()

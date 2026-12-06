@@ -1,0 +1,290 @@
+"""The Qt window's Stock Tools tab (tpt_qt 0.3): what each task shows, its checks, drops, saved settings, and output
+parity: each of the 11 tasks run through the Qt tab gives the same files, cell for cell (date stamps and the folder
+aside), as the same task run straight through cwn_compare.stock_jobs with the Options the Tk tab would make.
+Synthetic data only; skipped where PySide6 is not installed."""
+import os
+import sys
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
+
+from cwn_compare import stock_jobs, stock_state  # noqa: E402
+from cwn_compare.options import Options  # noqa: E402
+from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS  # noqa: E402
+from tpt_qt import app as qt_app, shell  # noqa: E402
+
+
+@pytest.fixture
+def boxes(monkeypatch):
+    said = []
+
+    def say(*a, **k):
+        said.append(a[2] if len(a) > 2 else "")
+        return QMessageBox.StandardButton.Ok
+    for name in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(say))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    return said
+
+
+@pytest.fixture
+def tab(qtbot, boxes, monkeypatch):
+    qt_app.make_app()
+    w = shell.MainWindow(Options(), save_settings=False)
+    monkeypatch.setattr(w.host, "recent", lambda paths: True)
+    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    t = w.page("stock")
+    t.said = boxes
+    return t
+
+
+def test_every_task_shows_its_own_cards_and_run_button(tab):
+    for mode, _label in STOCK_TASKS:
+        tab.set_mode(mode)
+        look = stock_state.layout(mode)
+        assert tab.run_bar.run.text() == look.run_text, mode
+        assert tab.cmp_card.isVisibleTo(tab) == ("compare" in look.cards), mode
+        assert tab.berth_card.isVisibleTo(tab) == ("berth" in look.cards), mode
+        assert tab.book_box.isVisibleTo(tab) == ("book" in look.cards), mode
+        assert tab.cats_card.isVisibleTo(tab) == ("categories" in look.cards), mode
+        assert tab.run_card.title() == look.run_card and tab.out_card.title() == look.out_card
+        if mode in BERTH_MODES:
+            shown = [i for i, box in enumerate(tab.berth_boxes[mode]) if box.isVisibleTo(tab)]
+            assert tuple(shown) == stock_state.berth_card(mode, tab.operator.value() or "SNGX").rows, mode
+
+
+def test_the_layout_box_goes_for_a_tlgn_chart(tab):
+    tab.set_mode("berth_make")
+    tab.operator.buttons["TLGN"].click()
+    assert not tab.berth_boxes["berth_make"][2].isVisibleTo(tab)
+    assert tab.places_lbl.text() == "Locations: the default"
+    tab.operator.buttons["SNGX"].click()
+    assert tab.berth_boxes["berth_make"][2].isVisibleTo(tab)
+
+
+def test_the_checks_before_a_run_say_what_is_missing(tab, tmp_path):
+    tab.set_mode("compare")
+    tab.run()
+    assert tab.said[-1] == "Choose the original and the updated CWN." and not tab.running
+    tab.set_mode("reorder")
+    tab.run()
+    assert tab.said[-1] == "Choose the CWN first."
+    tab.set_mode("berth_round")
+    tab.run()
+    assert tab.said[-1] == "Choose the berthing chart."
+
+
+def test_the_name_hint_follows_the_boxes(tab):
+    tab.set_mode("batch")
+    assert tab.out_name.placeholderText().startswith("[today's date]")
+    tab.set_mode("station")
+    tab.book["station"].setText("Alpha")
+    assert tab.out_name.placeholderText().endswith("Station Working Book - Alpha")
+
+
+def test_two_dropped_cwns_go_in_date_order_and_an_xml_makes_a_station_book(tab, tmp_path):
+    import test_compare as tc
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    tc.make(a, tc.BTN_ORIG, tc.VIC_ORIG)
+    tc.make(b, *tc._upd_rows())
+    os.utime(a, (2_000_000, 2_000_000))
+    os.utime(b, (1_000_000, 1_000_000))
+    tab.take_files([a, b], None)
+    assert (tab.orig.text(), tab.upd.text()) == (b, a)
+    x = tmp_path / "plan.xml"
+    x.write_text("<x/>")
+    tab.take_files([str(x)], None)
+    assert tab.mode() == "station" and tab.util.text() == str(x)
+
+
+def test_saved_state_round_trip(tab, tmp_path):
+    tab.set_mode("reorder")
+    tab.util.set_text(str(tmp_path / "m.xlsx"))
+    tab.by_time.setChecked(True)
+    state = tab.get_state()
+    assert state["mode"] == "reorder" and state["variant_order"] == "time"
+    assert tab.files_in_state(state) == [str(tmp_path / "m.xlsx")]
+    tab.set_mode("compare")
+    tab.set_state(state)
+    assert tab.mode() == "reorder" and tab.util.text() == str(tmp_path / "m.xlsx") and tab.by_time.isChecked()
+
+
+# ------------------------------------------------------------------------------------------------- output parity
+def _inputs(d: str) -> dict:
+    """Every task's synthetic inputs, made in folder d."""
+    import openpyxl
+    import others_fixture
+    import test_berthing as tb
+    import test_compare as tc
+    import test_stationbook as tsb
+    import workings_fixture
+    os.makedirs(d, exist_ok=True)
+    f = {k: os.path.join(d, v) for k, v in (("a", "a.xlsx"), ("b", "b.xlsx"), ("multi", "multi.xlsx"),
+                                             ("swb", "swb.xml"), ("berth", "berth.xml"), ("chart", "chart.xlsx"),
+                                             ("chart2", "chart2.xlsx"), ("cif", "se.cif"))}
+    tc.make(f["a"], tc.BTN_ORIG, tc.VIC_ORIG)
+    tc.make(f["b"], *tc._upd_rows())
+    tc.make_multi_day(f["multi"])
+    tsb.write_xml(f["swb"])
+    trains, diagrams = tb.base_plan()
+    with open(f["berth"], "w") as fh:
+        fh.write(tb.xml(trains, diagrams))
+    tb.make_chart(f["chart"])
+    tb.make_chart(f["chart2"])
+    wb = openpyxl.load_workbook(f["chart2"])
+    wb["Brighton"]["D2"] = "4 387 0510"
+    wb.save(f["chart2"])
+    workings_fixture.make_smoke(d)
+    f["wk"] = os.path.join(d, "wk_a.xlsx")
+    others_fixture.southeastern_cif(f["cif"])
+    from cwn_compare.engine import run as compare_run
+    prev = os.path.join(d, "prev")
+    os.makedirs(prev, exist_ok=True)
+    f["prev"] = compare_run(Options(original=f["a"], updated=f["b"], output_dir=prev, output_name="round1"))["cwn"]
+    for side in ("bo", "bu"):
+        os.makedirs(os.path.join(d, side), exist_ok=True)
+    for n in ("BTN", "VIC"):
+        tc.make(os.path.join(d, "bo", f"{n} Proof 1.xlsx"), tc.BTN_ORIG, tc.VIC_ORIG)
+        tc.make(os.path.join(d, "bu", f"{n} Proof 2.xlsx"), *tc._upd_rows())
+    return f
+
+
+def _tasks(f: dict, d: str):
+    """(mode, the boxes to fill as {box: text}, the Options the Tk tab makes from them)."""
+    berth = {"berth_make": [f["berth"], "", "", ""], "berth_blank": ["", ""],
+             "berth_round": [f["chart"], f["berth"], f["berth"], ""], "berth_compare": [f["chart"], f["chart2"]],
+             "work_berth": [f["wk"], "", ""], "add_others": [f["wk"], f["cif"]]}
+    out = [("compare", {"orig": f["a"], "upd": f["b"]}, dict(original=f["a"], updated=f["b"])),
+           ("batch", {"orig": os.path.join(d, "bo"), "upd": os.path.join(d, "bu")},
+            dict(original=os.path.join(d, "bo"), updated=os.path.join(d, "bu"))),
+           ("cumulative", {"orig": f["prev"], "upd": f["b"]},
+            dict(original=f["prev"], updated=f["b"], colour=_next_colour())),
+           ("reorder", {"util": f["multi"]}, dict(original=f["multi"])),
+           ("station", {"util": f["swb"], "station": "Alpha"}, dict(original=f["swb"], book_station="Alpha"))]
+    for mode, files in berth.items():
+        out.append((mode, {"berth": files}, dict(berth_files={m: list(v) if m == mode else [""] * len(v)
+                                                              for m, v in berth.items()})))
+    return out
+
+
+def _next_colour() -> str:
+    """A new round is highlighted in the first of the app's colours the earlier rounds have not used (yellow, the
+    first round's here), as both windows pick it once the earlier comparison is read."""
+    from cwn_compare.options import PRESET_COLOURS
+    return next(v for v in PRESET_COLOURS.values() if v != "FFFF00")
+
+
+def _direct(o: Options, mode: str) -> None:
+    """The task run straight through stock_jobs, as the Tk tab runs it (a plain queue; batch pairs as found)."""
+    from cwn_compare import stock_checks
+    from rstools.cancel import StopQueue
+    q = StopQueue()
+    if mode == "compare" or mode == "cumulative":
+        stock_jobs.compare(o, q)
+    elif mode == "reorder":
+        stock_jobs.reorder(o, q)
+    elif mode == "station":
+        _p, entries = stock_checks.station_book(o)
+        stock_jobs.station_books(o, entries, [], None, q)
+    elif mode == "batch":
+        from cwn_compare.batch import pair_files
+        pairs, _l, _r = pair_files(o.original, o.updated)
+        stock_jobs.batch(pairs, o, q)
+    else:
+        stock_jobs.berthing(mode, stock_checks.berthing_files(o, o.berth_files[mode]), o, q)
+    while not q.empty():
+        item = q.get()
+        assert item[0] != "error", item
+
+
+def _outputs(d: str) -> dict:
+    """{name: cells} of every workbook in folder d (stamps and the folder taken out)."""
+    import test_outputs
+    return {n: test_outputs._values(os.path.join(d, n)) for n in sorted(os.listdir(d)) if n.endswith(".xlsx")}
+
+
+def _first_difference(a: dict, b: dict) -> str:
+    for sheet in a:
+        rows_a, rows_b = a[sheet], b.get(sheet)
+        if rows_a != rows_b:
+            if not isinstance(rows_a, list) or not isinstance(rows_b, list):
+                return f"{sheet}: {str(rows_a)[:300]} | {str(rows_b)[:300]}"
+            for i, (x, y) in enumerate(zip(rows_a, rows_b)):
+                if x != y:
+                    return f"{sheet} row {i}: {x} | {y}"
+            return f"{sheet}: {len(rows_a)} rows | {len(rows_b)} rows"
+    return "sheets differ"
+
+
+def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
+    d = str(tmp_path / "in")
+    f = _inputs(d)
+    for i, (mode, fill, made) in enumerate(_tasks(f, d)):
+        qt_out, direct_out = str(tmp_path / f"qt{i}"), str(tmp_path / f"direct{i}")
+        os.makedirs(qt_out)
+        os.makedirs(direct_out)
+        tab.set_mode(mode)
+        tab.colour.set("FFFF00")                         # (a new round before changed it, as it should)
+        for key, value in fill.items():
+            if key == "berth":
+                for box, text in zip(tab.berth_boxes[mode], value):
+                    box.set_text(text)
+            elif key == "station":
+                tab.book["station"].setText(value)
+            else:
+                getattr(tab, key).set_text(value)
+        tab.out_dir.set_text(qt_out)
+        tab.out_name.setText(f"out{i}")
+        if mode in ("compare", "cumulative"):
+            qtbot.waitUntil(lambda: bool(tab.available_days), timeout=20000)      # the CWNs' days read
+        if mode == "cumulative":                                  # as after Browse or a drop: the earlier rounds read
+            tab._read_prev_info()
+            qtbot.waitUntil(lambda: tab.colour.value != "FFFF00", timeout=20000)
+        tab.run()
+        qtbot.waitUntil(lambda: not tab.running and tab.status.text().startswith(("Finished", "Failed",
+                                                                                     "Stopped")), timeout=120000)
+        assert tab.status.text().startswith("Finished"), (mode, tab.log.toPlainText())
+        expected = Options(mode=mode, output_dir=direct_out, output_name=f"out{i}", **made)
+        assert stock_state.collect(tab._fields(), Options()).berth_files == stock_state.collect(
+            stock_state.fields_from(expected), Options()).berth_files
+        _direct(expected, mode)
+        qt_files, direct_files = _outputs(qt_out), _outputs(direct_out)
+        assert qt_files, (mode, os.listdir(qt_out))
+        assert sorted(qt_files) == sorted(direct_files), mode
+        for name in qt_files:
+            assert qt_files[name] == direct_files[name], (mode, name, _first_difference(qt_files[name],
+                                                                                    direct_files[name]))
+        # the next task starts from empty boxes
+        tab.clear_inputs()
+
+
+def test_every_control_on_the_tab_has_a_name_for_screen_readers(tab):
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QLineEdit, QListWidget, QTableWidget, QWidget
+    unnamed = []
+    for w in tab.findChildren(QWidget):
+        if isinstance(w, QAbstractButton) and not (w.accessibleName() or w.text()):
+            unnamed.append(w)
+        elif isinstance(w, (QComboBox, QListWidget, QTableWidget)) and not w.accessibleName():
+            unnamed.append(w)
+        elif isinstance(w, QLineEdit) and not w.accessibleName() and not isinstance(w.parent(), QComboBox):
+            unnamed.append(w)
+    assert unnamed == [], [type(w).__name__ for w in unnamed]
+
+
+def test_f1_opens_the_chosen_tasks_section(tab):
+    from rstools import guide
+    tab.set_mode("berth_make")
+    tab.window_.open_guide()
+    win = tab.window_.guide_win
+    chapter, section = guide.place_for("Stock Tools", "berth_make")
+    item = win.list.currentItem()
+    assert item is not None and item.data(0x0100)[:2] == (chapter, section)
+    win.close()

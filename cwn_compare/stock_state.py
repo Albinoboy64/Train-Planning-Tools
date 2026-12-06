@@ -294,3 +294,159 @@ def chosen_days(available: set, ticked: set) -> List[int]:
         return []
     ticked = set(ticked) & set(available)
     return [] if ticked == set(available) else sorted(ticked)
+
+
+# ------------------------------------------------------------------------------------------------- berthing card
+@dataclass(frozen=True)
+class BerthCard:
+    """What the berthing card shows for a task: the indexes of its file boxes shown (a TLGN chart is laid out from
+    the XML, so its layout box is not), and whether each option is."""
+    rows: tuple
+    issue: bool
+    edit_sets: bool
+    counts: bool
+    timetable: bool
+    use_others: bool
+    operator: bool
+    notes: bool
+    summary: bool
+
+
+def berth_card(mode: str, operator: str) -> BerthCard:
+    from .stock_specs import LAYOUT_ROW
+    rows = list(range(len(BERTH_MODES[mode][1]))) if mode in BERTH_MODES else []
+    if mode in LAYOUT_ROW and operator != "SNGX":
+        rows.remove(LAYOUT_ROW[mode])
+    chart = mode in ("berth_make", "berth_round", "berth_blank")
+    return BerthCard(tuple(rows), chart, mode not in ("work_berth", "add_others"),
+                     mode not in ("work_berth", "add_others", "berth_blank"), mode == "berth_blank",
+                     mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
+                     mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"))
+
+
+def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
+    """The line under 'Locations on this chart...': what is left out and added."""
+    parts = ([f"{len(leave_out)} left out"] if leave_out else []) + ([f"{len(add)} added"] if add else [])
+    return "Locations: " + (", ".join(parts) if parts else "the default")
+
+
+# ------------------------------------------------------------------------------------------------- station book
+def entries(text: str) -> List[str]:
+    """The entries of a ';'-separated list (stations, or files), in order."""
+    return [e.strip() for e in text.split(";") if e.strip()]
+
+
+def add_station(stations: str, station: str, platforms: str) -> str:
+    """The list of books to make with a station (and any platforms) added once."""
+    station = station.strip()
+    if not station:
+        return stations
+    plats = platforms.strip().replace(";", ",")            # ';' separates the stations
+    entry = station + (f" [{plats}]" if plats else "")
+    current = entries(stations)
+    if entry not in current:
+        current.append(entry)
+    return "; ".join(current)
+
+
+def book_note(stations: Sequence[str], days: Sequence[int]) -> str:
+    """What the XML read for a station book holds: its stations, and the days it has no unit diagrams for."""
+    from rstools.days import DAY_NAMES
+    from rstools.naming import plural
+    missing = [DAY_NAMES[d] for d in range(7) if d not in days]
+    return f"{plural(len(stations), 'station')} in the XML. " + (
+        "It has unit diagrams for every day." if not missing else
+        "It has no unit diagrams for " + ", ".join(missing) + ", so stock and inward workings will be "
+        "missing on those days - export the XML with every day's unit diagrams.")
+
+
+def services_default(group: str) -> str:
+    from rstools.book_operators import BOOK_OPERATORS
+    return BOOK_OPERATORS.get(group, ("", ""))[1]
+
+
+def is_services_default(text: str) -> bool:
+    """A services line that is one operator's own: it follows the operator chosen, so it is cleared."""
+    from rstools.book_operators import BOOK_OPERATORS
+    return text.strip() in {v[1] for v in BOOK_OPERATORS.values() if v[1]}
+
+
+def ops_text(ops: Sequence[str], hidden: Sequence[str]) -> str:
+    """'Operators shown': all, some or none of the operators found in the other operators' files."""
+    shown = [op for op in ops if op not in hidden]
+    if not ops:
+        text = "(none added)"
+    elif len(shown) == len(ops):
+        text = "All: " + ", ".join(shown)
+    else:
+        text = ", ".join(shown) if shown else "None"
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def shown_operators(ops: Sequence[str], hidden: Sequence[str]) -> Optional[List[str]]:
+    """The merged operators to show (None: all of them, including any not read yet)."""
+    if not any(op in hidden for op in ops):
+        return None
+    return [op for op in ops if op not in hidden]
+
+
+# ------------------------------------------------------------------------------------------------- saved state
+def fields_from(o: Options) -> Fields:
+    """The boxes as saved settings fill them: a task, output type, format or order that is not one the tab has is
+    the default, and a services line that is an operator's own is left blank (it follows the operator)."""
+    from .stock_specs import BERTH_MODES as _BM, HAS_OLD
+    util = mode_of(o) in ("reorder", "station")
+    berth_files = {}
+    for mode, spec in _BM.items():
+        saved = o.berth_files.get(mode) if isinstance(o.berth_files, dict) else None
+        berth_files[mode] = [saved[i] if isinstance(saved, list) and i < len(saved) and isinstance(saved[i], str)
+                             else "" for i in range(len(spec[1]))]
+    book = {k: getattr(o, f"book_{k}", "") or "" for k in BOOK_KEYS}
+    if is_services_default(book["services"]):
+        book["services"] = ""
+    cats = {k: {w: (o.cat(k, w) if w != "show_old" or HAS_OLD[k] else True) for w in ("cwn", "show_old", "report")}
+            for k in HAS_OLD}
+    return Fields(mode=mode_of(o), original="" if util else o.original, updated="" if util else o.updated,
+                  util=o.original if util else "", variant_order=o.variant_order if o.variant_order in ("day", "time")
+                  else "day", merge_variants=bool(o.merge_variants), merge_diagrams=bool(o.merge_diagrams),
+                  merge_berths=bool(o.merge_berths), merge_berth_diagrams=bool(o.merge_berth_diagrams),
+                  berth_files=berth_files, berth_issue=o.berth_issue, berth_timetable=o.berth_timetable,
+                  berth_counts=bool(o.berth_counts), berth_summary=bool(o.berth_summary),
+                  use_others=bool(o.use_others), berth_operator=o.berth_operator,
+                  berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
+                  berth_add={k: list(v) for k, v in o.berth_add.items()}, berth_notes=bool(o.berth_notes),
+                  output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
+                  colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
+                  keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS
+                  else "xlsx", ignore_spacing=o.ignore_spacing, output_dir=o.output_dir,
+                  output_name=o.output_name, days=list(o.days), categories=cats, book=book,
+                  book_group=o.book_group if o.book_group in dict(BOOK_GROUPS) else BOOK_GROUPS[0][0],
+                  book_hidden_ops=[x for x in (o.book_hidden_ops or []) if isinstance(x, str)],
+                  book_days=[x for x in (o.book_days or []) if isinstance(x, str)],
+                  open_when_done=o.open_when_done)
+
+
+def state_of(o: Options) -> dict:
+    """The tab's saved settings (Saved settings): every option but the app-wide ones."""
+    return {k: v for k, v in dataclasses.asdict(o).items() if k not in APP_WIDE and k != "open_when_done"}
+
+
+def options_from_state(s: dict, current: Options) -> Options:
+    """Saved settings back as Options: values of the wrong type are left at the default; the app-wide settings
+    are the current ones."""
+    defaults = Options()
+    o = Options()
+    for k, v in s.items():
+        if k not in APP_WIDE and hasattr(o, k) and isinstance(v, type(getattr(defaults, k))):
+            setattr(o, k, v)
+    return dataclasses.replace(o, **{k: getattr(current, k) for k in APP_WIDE})
+
+
+def files_in_state(s: dict) -> List[str]:
+    """The files saved settings name (checked before 'Load and run')."""
+    if s.get("mode") in BERTH_MODES:
+        files = (s.get("berth_files") or {}).get(s["mode"]) or []
+        return [p.strip() for f in files if isinstance(f, str) for p in f.split(";") if p.strip()]
+    if s.get("mode") in ("reorder", "station"):
+        return [s["original"]] if s.get("original") else []
+    return [p for p in (s.get("original", ""), s.get("updated", "")) if p]

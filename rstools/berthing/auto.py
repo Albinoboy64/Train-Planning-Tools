@@ -389,3 +389,44 @@ def merge_places(rows: List[Choice], found: Sequence[Place], operator: str, from
 def chosen(rows: Sequence[Choice]) -> Tuple[List[str], List[str]]:
     """(leave out, add) from the ticks."""
     return ([r.key for r in rows if r.default and not r.ticked], [r.key for r in rows if not r.default and r.ticked])
+
+
+def intro(operator: str) -> str:
+    """What the Locations on this chart window says first."""
+    if operator == "SNGX":
+        return ("Untick a location to leave it off the chart. 'Find berthing locations' lists where units berth "
+                "overnight in the XML; tick one to add it. A location added gets a sheet with a berth for each "
+                "platform or siding road the XML uses there.")
+    return ("The TLGN chart has a sheet for every place TLGN units berth overnight in the XML, except depots. "
+            "'Find berthing locations' lists them: untick one to leave it off, or tick a depot to add it.")
+
+
+def add_typed(rows: List[Choice], text: str) -> bool:
+    """A location typed in (name or TIPLOC): added ticked, or the one already listed ticked. False when blank."""
+    text = " ".join(text.split())
+    if not text:
+        return False
+    hits = [r for r in rows if norm(r.key) == norm(text)]
+    if not hits:
+        rows.append(Choice(text, f"{text} (added)", False, True))
+    for r in hits:
+        r.ticked = True
+    return True
+
+
+def back_to_built_in(rows: Sequence[Choice]) -> List[Choice]:
+    """The usual locations ticked again, and any added by hand taken off."""
+    out = [r for r in rows if r.default or not r.text.endswith("(added)")]
+    for r in out:
+        r.ticked = r.default
+    return out
+
+
+def found_text(found: Sequence[object]) -> str:
+    return f"{len(found)} berthing location{'s' if len(found) != 1 else ''} found."
+
+
+def from_xml(operator: str) -> bool:
+    """A chart whose sheets are made from the XML: TLGN with no saved location set."""
+    from . import sets
+    return operator.upper() != "SNGX" and not sets.has_set(operator)

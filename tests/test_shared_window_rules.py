@@ -217,3 +217,33 @@ def test_list_pages_and_file_limits_are_shared(tmp_path):
         assert cols and all(c.width >= 80 for c in cols)
     assert limits_edit.parse_limit("XML_MAX_BYTES", "2") == 2 * 1024 * 1024
     assert limits_edit.parse_limit("PDF_MAX_PAGES", "inf") is None
+
+
+def test_the_berthing_card_book_texts_and_saved_state():
+    card = stock_state.berth_card("berth_make", "TLGN")
+    assert card.rows == (0, 1, 3) and card.operator and card.issue and not card.timetable    # no layout for TLGN
+    assert stock_state.berth_card("berth_make", "SNGX").rows == (0, 1, 2, 3)
+    assert stock_state.berth_card("berth_blank", "SNGX").timetable and not stock_state.berth_card("work_berth",
+                                                                                                    "SNGX").edit_sets
+    assert stock_state.places_text([], []) == "Locations: the default"
+    assert stock_state.places_text(["a"], ["b", "c"]) == "Locations: 1 left out, 2 added"
+    assert stock_state.add_station("Alpha", " Beta ", "1;2") == "Alpha; Beta [1,2]"
+    assert stock_state.add_station("Alpha", "Alpha", "") == "Alpha"
+    assert stock_state.book_note(["A", "B"], range(7)) == "2 stations in the XML. It has unit diagrams for every day."
+    assert "no unit diagrams for Sunday" in stock_state.book_note(["A"], range(6))
+    assert stock_state.ops_text([], []) == "(none added)" and stock_state.ops_text(["SE", "XC"], ["XC"]) == "SE"
+    assert stock_state.shown_operators(["SE"], []) is None
+    assert stock_state.shown_operators(["SE", "XC"], ["XC"]) == ["SE"]
+    o = Options(mode="nonsense", output_type="odd", book_services=stock_state.services_default("TLGN"),
+                book_group="XYZ", berth_files={"berth_make": ["a.xml"]})
+    f = stock_state.fields_from(o)
+    assert (f.mode, f.output_type, f.book["services"], f.book_group) == ("compare", "full", "", "TLGN")
+    assert f.berth_files["berth_make"] == ["a.xml", "", "", ""]
+    current = Options(theme="dark")
+    state = stock_state.state_of(Options(mode="reorder", original="m.xlsx", theme="light"))
+    assert "theme" not in state and "open_when_done" not in state
+    back = stock_state.options_from_state(dict(state, days="wrong"), current)
+    assert back.theme == "dark" and back.days == [] and back.original == "m.xlsx"
+    assert stock_state.files_in_state(state) == ["m.xlsx"]
+    assert stock_state.files_in_state({"mode": "berth_round", "berth_files": {"berth_round": ["c.xlsx", "a ; b"]}}) \
+        == ["c.xlsx", "a", "b"]

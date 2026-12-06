@@ -1,0 +1,136 @@
+"""Berthing charts > Locations on this chart...: tick the locations on the chart, find where units berth overnight
+in the XML, or type one in. The rules are rstools.berthing.auto's, as in the Tk window's dialog."""
+from __future__ import annotations
+
+from typing import Callable, List, Optional, Sequence, Tuple
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                               QPushButton, QVBoxLayout)
+
+from rstools.berthing import auto
+from tpt_qt import APP_TITLE, workers
+
+
+class LocationsDialog(QDialog):
+    """`find()` reads the XML(s) for the places units berth (None when no XML is chosen yet). `result_` is
+    (leave out, add) after OK, else None."""
+
+    def __init__(self, parent, operator: str, rows: List[auto.Choice],
+                 find: Optional[Callable[[], Sequence[auto.Place]]] = None) -> None:
+        super().__init__(parent)
+        self.operator, self.rows, self.find_places = operator, rows, find
+        self.result_: Optional[Tuple[List[str], List[str]]] = None
+        self.setWindowTitle(f"{APP_TITLE} - Locations on the {operator} berthing chart")
+        lay = QVBoxLayout(self)
+        text = QLabel(auto.intro(operator))
+        text.setWordWrap(True)
+        lay.addWidget(text)
+        self.list = QListWidget()
+        self.list.setAccessibleName("Locations")
+        self.list.setMinimumSize(520, 320)
+        self.list.itemChanged.connect(self._ticked)
+        lay.addWidget(self.list, 1)
+        tools = QHBoxLayout()
+        self.find_button = QPushButton("Find berthing locations in the XML")
+        self.find_button.setEnabled(find is not None)
+        self.find_button.clicked.connect(self._find)
+        self.status = QLabel("" if find else "Choose the Attune XML first to list where units berth.")
+        tools.addWidget(self.find_button)
+        tools.addWidget(self.status, 1)
+        lay.addLayout(tools)
+        add = QHBoxLayout()
+        add.addWidget(QLabel("Add a location (name or TIPLOC):"))
+        self.typed = QLineEdit()
+        self.typed.setAccessibleName("Add a location")
+        self.typed.returnPressed.connect(self._add)
+        add_button = QPushButton("Add")
+        add_button.clicked.connect(self._add)
+        add.addWidget(self.typed, 1)
+        add.addWidget(add_button)
+        lay.addLayout(add)
+        bar = QHBoxLayout()
+        reset = QPushButton("Back to built-in")
+        reset.setToolTip("Tick the usual locations again and take off any you added.")
+        reset.clicked.connect(self._reset)
+        ok, cancel = QPushButton("OK"), QPushButton("Cancel")
+        ok.setDefault(True)
+        ok.clicked.connect(self._ok)
+        cancel.clicked.connect(self.reject)
+        bar.addWidget(reset)
+        bar.addStretch(1)
+        bar.addWidget(ok)
+        bar.addWidget(cancel)
+        lay.addLayout(bar)
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"found": self._found, "find_error": self._find_error}, self)
+        self._draw()
+
+    def _draw(self) -> None:
+        self.list.blockSignals(True)
+        self.list.clear()
+        if not self.rows:
+            self.list.addItem("No locations yet: find them in the XML or type one below.")
+        on = [r for r in self.rows if r.default]
+        off = [r for r in self.rows if not r.default]
+        for head, group in (("On the chart by default", on), ("Not on the chart unless ticked", off)):
+            if not group:
+                continue
+            title = QListWidgetItem(head)
+            font = title.font()
+            font.setBold(True)
+            title.setFont(font)
+            title.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.list.addItem(title)
+            for r in group:
+                item = QListWidgetItem("    " + r.text)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if r.ticked else Qt.CheckState.Unchecked)
+                item.setData(Qt.ItemDataRole.UserRole, self.rows.index(r))
+                self.list.addItem(item)
+        self.list.blockSignals(False)
+
+    def _ticked(self, item: QListWidgetItem) -> None:
+        i = item.data(Qt.ItemDataRole.UserRole)
+        if isinstance(i, int):
+            self.rows[i].ticked = item.checkState() == Qt.CheckState.Checked
+
+    def _find(self) -> None:
+        find = self.find_places
+        if find is None:
+            return
+        self.find_button.setEnabled(False)
+        self.status.setText("Reading the XML...")
+
+        def work() -> None:
+            try:
+                self.q.put(("found", list(find())))
+            except Exception as exc:          # noqa: BLE001 - a message in the window, not a traceback
+                self.q.put(("find_error", str(exc)))
+        workers.start(work)
+
+    def _found(self, found) -> None:
+        self.find_button.setEnabled(True)
+        self.rows = auto.merge_places(self.rows, found, self.operator, auto.from_xml(self.operator))
+        self.status.setText(auto.found_text(found))
+        self._draw()
+        if self.operator == "SNGX":
+            self.list.scrollToBottom()
+
+    def _find_error(self, text: str) -> None:
+        self.find_button.setEnabled(True)
+        self.status.setText("")
+        QMessageBox.warning(self, APP_TITLE, text)
+
+    def _add(self) -> None:
+        if auto.add_typed(self.rows, self.typed.text()):
+            self.typed.clear()
+            self._draw()
+
+    def _reset(self) -> None:
+        self.rows = auto.back_to_built_in(self.rows)
+        self._draw()
+
+    def _ok(self) -> None:
+        self.result_ = auto.chosen(self.rows)
+        self.accept()

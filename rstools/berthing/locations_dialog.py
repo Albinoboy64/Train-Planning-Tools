@@ -34,11 +34,7 @@ class LocationsDialog(tk.Toplevel):
             self.configure(background=palette["bg"])
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
-        intro = ("Untick a location to leave it off the chart. 'Find berthing locations' lists where units berth "
-                 "overnight in the XML; tick one to add it. A location added gets a sheet with a berth for each "
-                 "platform or siding road the XML uses there.") if operator == "SNGX" else (
-                "The TLGN chart has a sheet for every place TLGN units berth overnight in the XML, except depots. "
-                "'Find berthing locations' lists them: untick one to leave it off, or tick a depot to add it.")
+        intro = auto.intro(operator)
         ttk.Label(self, text=intro, wraplength=px(self, 520), justify="left").grid(
             row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(10, 6))
         frame = theme.Frame(self)
@@ -165,10 +161,8 @@ class LocationsDialog(tk.Toplevel):
                 messagebox.showwarning(APP_NAME, out["error"], parent=self)
                 return
             found = out.get("found") or []
-            from . import sets
-            from_xml = self.operator.upper() != "SNGX" and not sets.has_set(self.operator)
-            self.rows = auto.merge_places(self.rows, found, self.operator, from_xml)
-            self.status.configure(text=f"{len(found)} berthing location{'s' if len(found) != 1 else ''} found.")
+            self.rows = auto.merge_places(self.rows, found, self.operator, auto.from_xml(self.operator))
+            self.status.configure(text=auto.found_text(found))
             self._draw()
             if self.operator == "SNGX":                 # the new ones are at the end of the list
                 self.update_idletasks()
@@ -178,22 +172,13 @@ class LocationsDialog(tk.Toplevel):
         wait()
 
     def _add(self):
-        text = " ".join(self.typed.get().split())
-        if not text:
+        if not auto.add_typed(self.rows, self.typed.get()):
             return
-        if not any(auto.norm(r.key) == auto.norm(text) for r in self.rows):
-            self.rows.append(auto.Choice(text, f"{text} (added)", False, True))
-        else:
-            for r in self.rows:
-                if auto.norm(r.key) == auto.norm(text):
-                    r.ticked = True
         self.typed.set("")
         self._draw()
 
     def _reset(self):
-        self.rows = [r for r in self.rows if r.default or not r.text.endswith("(added)")]
-        for r in self.rows:
-            r.ticked = r.default
+        self.rows = auto.back_to_built_in(self.rows)
         self._draw()
 
     def _ok(self):

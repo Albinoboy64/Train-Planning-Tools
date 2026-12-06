@@ -2,7 +2,6 @@
 the berthing and station book tasks are `stock_berth` and `stock_book`)."""
 from __future__ import annotations
 
-import dataclasses
 import os
 import queue
 import tkinter as tk
@@ -24,7 +23,7 @@ from .loader import FILE_TYPES, SUPPORTED_EXT
 from .meta import is_comparison_output
 from . import stock_checks, stock_drop, stock_jobs, stock_state
 from .options import PRESET_COLOURS, Options, default_categories
-from .stock_specs import (APP_WIDE, BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, HAS_OLD, REPORT_FORMATS,
+from .stock_specs import (BERTH_MODES, CATEGORY_GROUPS, DAY_MODES, HAS_OLD, REPORT_FORMATS,
                           STOCK_GROUPS)
 from .stock_berth import BerthingMixin
 
@@ -355,49 +354,42 @@ class StockToolsMixin(BerthingMixin):
 
     # ------------------------------------------------------------ helpers
     def _load_into_widgets(self):
-        o = self.opts
-        self.mode.set(o.mode if o.mode in ("compare", "cumulative", "batch", "reorder", "station", *BERTH_MODES)
-                      else "compare")
+        f = stock_state.fields_from(self.opts)          # (the shared rules: tasks, formats and defaults checked)
+        self.mode.set(f.mode)
         for mode, vars_ in self.berth_vars.items():
-            saved_files = o.berth_files.get(mode) if isinstance(o.berth_files, dict) else None
-            for i, var in enumerate(vars_):
-                var.set(saved_files[i] if isinstance(saved_files, list) and i < len(saved_files)
-                        and isinstance(saved_files[i], str) else "")
-        self.berth_issue.set(o.berth_issue)
-        self.berth_timetable.set(o.berth_timetable)
-        self.berth_counts.set(bool(o.berth_counts))
-        self.berth_summary.set(bool(o.berth_summary))
-        self.use_others.set(bool(o.use_others))
-        self.berth_operator.set(o.berth_operator)
-        self.berth_leave_out = {k: list(v) for k, v in o.berth_leave_out.items()}
-        self.berth_add = {k: list(v) for k, v in o.berth_add.items()}
-        self.berth_notes.set(bool(o.berth_notes))
+            for var, path in zip(vars_, f.berth_files[mode]):
+                var.set(path)
+        self.berth_issue.set(f.berth_issue)
+        self.berth_timetable.set(f.berth_timetable)
+        self.berth_counts.set(f.berth_counts)
+        self.berth_summary.set(f.berth_summary)
+        self.use_others.set(f.use_others)
+        self.berth_operator.set(f.berth_operator)
+        self.berth_leave_out, self.berth_add = f.berth_leave_out, f.berth_add
+        self.berth_notes.set(f.berth_notes)
         for k, var in self.book_vars.items():
-            var.set(getattr(o, f"book_{k}", "") or "")
-        from rstools.book_operators import BOOK_OPERATORS
-        if self.book_vars["services"].get().strip() in {v[1] for v in BOOK_OPERATORS.values() if v[1]}:
-            self.book_vars["services"].set("")         # an operator's default: follows the operator chosen
-        self.book_group.set(dict(BOOK_GROUPS).get(o.book_group, BOOK_GROUPS[0][1]))
-        self.book_hidden_ops = [x for x in (o.book_hidden_ops or []) if isinstance(x, str)]
+            var.set(f.book[k])
+        self.book_group.set(stock_state.book_group_shown(f.book_group))
+        self.book_hidden_ops = f.book_hidden_ops
         for dt, v in self.book_day_vars.items():
-            v.set(dt in (o.book_days or []))
-        self.variant_order.set(o.variant_order if o.variant_order in ("day", "time") else "day")
-        self.merge_var.set(bool(o.merge_variants))
-        self.merge_diag_var.set(bool(o.merge_diagrams))
-        self.merge_berth_var.set(bool(o.merge_berths))
-        self.merge_bdiag_var.set(bool(o.merge_berth_diagrams))
-        self.out_type.set(o.output_type if o.output_type in ("full", "highlight", "acwn") else "full")
-        self.colour.set(o.colour)
-        self.tabs_var.set(o.highlight_tabs)
-        self.report_var.set(o.make_report)
-        self.links_var.set(o.keep_links)
-        self.report_fmt.set(o.report_format if o.report_format in REPORT_FORMATS else "xlsx")
-        self.loose_var.set(o.ignore_spacing)
-        self.out_dir.set(o.output_dir)
+            v.set(dt in f.book_days)
+        self.variant_order.set(f.variant_order)
+        self.merge_var.set(f.merge_variants)
+        self.merge_diag_var.set(f.merge_diagrams)
+        self.merge_berth_var.set(f.merge_berths)
+        self.merge_bdiag_var.set(f.merge_berth_diagrams)
+        self.out_type.set(f.output_type)
+        self.colour.set(f.colour)
+        self.tabs_var.set(f.highlight_tabs)
+        self.report_var.set(f.make_report)
+        self.links_var.set(f.keep_links)
+        self.report_fmt.set(f.report_format)
+        self.loose_var.set(f.ignore_spacing)
+        self.out_dir.set(f.output_dir)
         for k, vs in self.cat_vars.items():
             for what, v in vs.items():
                 if what != "show_old" or HAS_OLD[k]:
-                    v.set(o.cat(k, what))
+                    v.set(f.categories[k][what])
         self._mode_changed()
 
     def _fields(self) -> stock_state.Fields:
@@ -784,18 +776,11 @@ class StockToolsMixin(BerthingMixin):
 
     # ------------------------------------------------------------ saved comparisons (this tab)
     def get_state(self) -> dict:
-        o = self._collect()
-        state = {k: v for k, v in dataclasses.asdict(o).items() if k not in APP_WIDE and k != "open_when_done"}
-        return state
+        return stock_state.state_of(self._collect())
 
     def set_state(self, s: dict):
-        defaults = Options()
-        o = Options()
-        for k, v in s.items():
-            if k not in APP_WIDE and hasattr(o, k) and isinstance(v, type(getattr(defaults, k))):
-                setattr(o, k, v)
         keep = self.opts
-        self.opts = dataclasses.replace(o, **{k: getattr(keep, k) for k in APP_WIDE})
+        o = self.opts = stock_state.options_from_state(s, keep)
         self._load_into_widgets()
         if o.mode in ("reorder", "station"):
             self.util.set(o.original)
@@ -808,12 +793,7 @@ class StockToolsMixin(BerthingMixin):
 
     @staticmethod
     def files_in_state(s: dict) -> list:
-        if s.get("mode") in BERTH_MODES:
-            files = (s.get("berth_files") or {}).get(s["mode"]) or []
-            return [p.strip() for f in files if isinstance(f, str) for p in f.split(";") if p.strip()]
-        if s.get("mode") in ("reorder", "station"):
-            return [s["original"]] if s.get("original") else []
-        return [p for p in (s.get("original", ""), s.get("updated", "")) if p]
+        return stock_state.files_in_state(s)
 
     # ------------------------------------------------------------ days of the week
     def _schedule_days(self):
