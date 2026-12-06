@@ -681,11 +681,24 @@ _MENU_HOOK: list = []           # the hook and its callbacks, kept alive while t
 _FRAME_TIMER = 0x7470           # the id of the menu frame's one repaint (WM_TIMER)
 
 
+def tks_menu(flags: int, owner_class: Optional[str]) -> bool:
+    """Whether a menu being shown is one of Tk's, from Windows' GUITHREADINFO: its flags and the class of the window
+    that owns the menu. Tk's right-click menus are owned by its 'MenuWindowClass' window and the menu bar's lists by
+    the 'TkTopLevel' window; the system menu (Alt+Space) has the same owner as the menu bar but is flagged
+    GUI_SYSTEMMENUMODE, and a file dialog's right-click menus are owned by the dialog's own windows (each kind
+    opened and looked at on 2026-12-06). Not told (no owner): as before, Tk's."""
+    if flags & 0x8:                                                     # GUI_SYSTEMMENUMODE
+        return False
+    return owner_class is None or owner_class in ("MenuWindowClass", "TkTopLevel")
+
+
 def _menu_frames():
     """Windows 11: every menu (the menu bar's lists and right-click menus) gets small rounded corners, the theme's
     edge and its frame painted in the menu colour. Tk draws a menu's items itself, so Windows gives the menu its old
     square frame (white in dark mode). A hook on this thread sees each menu window made (class #32768) and paints its
-    frame (WM_NCPAINT, and WM_PRINT for the fade-in) until it closes."""
+    frame (WM_NCPAINT, and WM_PRINT for the fade-in) until it closes. Only Tk's own menus: the window's system menu
+    (Alt+Space) and the right-click menus of the file dialogs (on this thread too) are Windows' own, light in a dark
+    theme, and keep their own frame."""
     if _MENU_HOOK or not rounded_popups():
         return
     try:
@@ -716,10 +729,28 @@ def _menu_frames():
                 (u.GetMenuItemInfoW, [W.HMENU, W.UINT, W.BOOL, ctypes.c_void_p], W.BOOL),
                 (u.GetMenuItemRect, [W.HWND, W.HMENU, W.UINT, ctypes.POINTER(W.RECT)], W.BOOL),
                 (u.SetTimer, [W.HWND, ctypes.c_size_t, W.UINT, ctypes.c_void_p], ctypes.c_size_t),
+                (u.GetGUIThreadInfo, [W.DWORD, ctypes.c_void_p], W.BOOL),
                 (u.KillTimer, [W.HWND, ctypes.c_size_t], W.BOOL)]
         for fn, args, res in protos:
             fn.argtypes, fn.restype = args, res
         old_procs: Dict[int, int] = {}
+        ours: set = set()                  # the menu windows showing one of Tk's menus now (a window is reused)
+
+        class GUITHREADINFO(ctypes.Structure):
+            _fields_ = [("cbSize", W.DWORD), ("flags", W.DWORD), ("hwndActive", W.HWND), ("hwndFocus", W.HWND),
+                        ("hwndCapture", W.HWND), ("hwndMenuOwner", W.HWND), ("hwndMoveSize", W.HWND),
+                        ("hwndCaret", W.HWND), ("rcCaret", W.RECT)]
+
+        def tk_menu() -> bool:
+            """True when the menu now shown is Tk's: owned by Tk's menu window (a right-click menu) or a Tk
+            top-level (the menu bar's lists), and not the system menu (checked 2026-12-06 on each kind)."""
+            info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+            if not u.GetGUIThreadInfo(k.GetCurrentThreadId(), ctypes.byref(info)):
+                return True
+            name = ctypes.create_unicode_buffer(32)
+            if info.hwndMenuOwner:
+                u.GetClassNameW(info.hwndMenuOwner, name, 32)
+            return tks_menu(info.flags, name.value if info.hwndMenuOwner else None)
 
         def colour(name: str) -> int:
             p = CURRENT or PALETTES["light"]
@@ -777,6 +808,8 @@ def _menu_frames():
             old = old_procs.get(hwnd or 0)
             if not old:
                 return 0
+            if msg != 0x82 and (hwnd or 0) not in ours:                      # Windows' own menu: as it draws it
+                return u.CallWindowProcW(old, hwnd, msg, wp, lp)
             try:
                 if msg == 0x85 and CURRENT.get("name") != "contrast":        # WM_NCPAINT
                     dc = u.GetWindowDC(hwnd)
@@ -809,6 +842,7 @@ def _menu_frames():
                 if msg == 0x82:                                               # WM_NCDESTROY
                     u.SetWindowLongPtrW(hwnd, -4, old)
                     old_procs.pop(hwnd or 0, None)
+                    ours.discard(hwnd or 0)
             except Exception:
                 pass
             return u.CallWindowProcW(old, hwnd, msg, wp, lp)
@@ -818,15 +852,21 @@ def _menu_frames():
             try:
                 if not hwnd:
                     return
-                if hwnd in old_procs:            # a menu window Windows keeps and shows again: its frame again
-                    u.RedrawWindow(hwnd, None, None, 0x1 | 0x100 | 0x400)
-                    u.SetTimer(hwnd, _FRAME_TIMER, 15, None)
-                    return
                 name = ctypes.create_unicode_buffer(16)
                 u.GetClassNameW(hwnd, name, 16)
                 if name.value != "#32768" or CURRENT.get("name") == "contrast":    # (high contrast: Windows')
                     return
-                old_procs[hwnd] = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(proc, ctypes.c_void_p))
+                mine = tk_menu()
+                if not mine:
+                    if hwnd in ours:             # a window that showed one of Tk's menus, now Windows' own
+                        ours.discard(hwnd)
+                        for attr, value in ((33, 0), (34, 0xFFFFFFFF)):            # its own corners and edge
+                            v = ctypes.c_uint(value)
+                            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
+                    return
+                ours.add(hwnd)
+                if hwnd not in old_procs:        # (a menu window Windows keeps and shows again is hooked already)
+                    old_procs[hwnd] = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(proc, ctypes.c_void_p))
                 corner = ctypes.c_int(3)                                           # DWMWCP_ROUNDSMALL
                 dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
                 edge = ctypes.c_uint(colour("card_edge"))
@@ -841,7 +881,7 @@ def _menu_frames():
         # during Tk's own work closing a window, where a worker of the tests crashed)
         hook = u.SetWinEventHook(0x0006, 0x0006, None, seen, k.GetCurrentProcessId(), k.GetCurrentThreadId(), 0)
         if hook:
-            _MENU_HOOK.extend((hook, seen, proc, old_procs))
+            _MENU_HOOK.extend((hook, seen, proc, old_procs, ours))
     except (OSError, AttributeError, ValueError):
         pass
 

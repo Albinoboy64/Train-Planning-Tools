@@ -6,18 +6,22 @@ import os
 from typing import Callable, List, Sequence, Tuple
 
 KEEP = 12
+PER_RUN = 6        # one run's outputs at most: a run saving many (20 station books) leaves other tools' outputs listed
 
 
-def add(paths: Sequence[str], saved: Sequence[str], keep: int = KEEP) -> List[str]:
-    """`saved` with `paths` (one run's outputs) put first, each file once (whatever its letter case), at most
-    `keep`."""
+def add(paths: Sequence[str], saved: Sequence[str], keep: int = KEEP, per_run: int = PER_RUN) -> List[str]:
+    """`saved` with `paths` (one run's outputs, its first `per_run`) put first, each file once (whatever its letter
+    case), at most `keep`."""
     out: List[str] = []
     seen = set()
-    for p in [str(p) for p in paths if p] + [str(p) for p in saved if p]:
-        key = os.path.normcase(os.path.abspath(p))
-        if key not in seen:
-            seen.add(key)
-            out.append(os.path.abspath(p))
+    for group, most in (([str(p) for p in paths if p], per_run), ([str(p) for p in saved if p], keep)):
+        taken = 0
+        for p in group:
+            key = os.path.normcase(os.path.abspath(p))
+            if key not in seen and taken < most:
+                seen.add(key)
+                out.append(os.path.abspath(p))
+                taken += 1
     return out[:keep]
 
 

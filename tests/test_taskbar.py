@@ -12,8 +12,9 @@ import pytest
 def calls(monkeypatch):
     """What Windows is told about the button, through the module's own logic (only the COM calls are recorded):
     ('state', flag) and ('value', fraction)."""
-    from rstools import taskbar
+    from rstools import taskbar, winshell
     seen: list = []
+    monkeypatch.setattr(winshell, "thumb_stop", lambda running: None)     # (it would use the made-up taskbar)
     monkeypatch.setattr(taskbar, "_taskbar", lambda: "list")
     monkeypatch.setattr(taskbar, "_hwnd", lambda w: 1)
     monkeypatch.setattr(taskbar, "_red", set())

@@ -17,7 +17,11 @@ def test_recent_outputs_put_the_newest_first_once_each_and_keep_twelve(tmp_path)
     saved = recent_outputs.add([b, a.upper()], saved)            # the same file in other letters: once
     assert saved == [b, os.path.abspath(a.upper())] or saved == [b, a]
     many = recent_outputs.add([str(tmp_path / f"{i}.xlsx") for i in range(20)], saved)
-    assert len(many) == recent_outputs.KEEP and many[0].endswith("0.xlsx")
+    assert many[:recent_outputs.PER_RUN] == [str(tmp_path / f"{i}.xlsx") for i in range(recent_outputs.PER_RUN)]
+    assert many[recent_outputs.PER_RUN:] == saved                 # a big run leaves the earlier outputs listed
+    for n in range(3):
+        many = recent_outputs.add([str(tmp_path / f"run{n}-{i}.xlsx") for i in range(5)], many)
+    assert len(many) == recent_outputs.KEEP and many[0].endswith("run2-0.xlsx")
 
 
 def test_two_outputs_of_one_name_show_their_folders_and_a_missing_one_is_marked(tmp_path):
@@ -180,3 +184,36 @@ def test_the_window_procedure_lets_a_closed_window_go(monkeypatch):
     assert not any(k in winshell._state for k in ("hwnd", "old", "proc", "thumb_added", "thumb_wanted", "tray"))
     assert proc in winshell._state["kept"]
     _ = queue                                                    # (used by the app's own queue, above)
+
+
+def test_a_shortcut_is_made_while_the_window_stays_usable(app, monkeypatch):
+    """PowerShell takes about a second to start: the shortcut is made by a helper thread, the window answering
+    meanwhile, and a second click while it is made does nothing."""
+    import threading
+    import time
+    from rstools import settings_dialog
+    said = []
+    monkeypatch.setattr(settings_dialog.messagebox, "showinfo", lambda title, text, **k: said.append(text))
+    release = threading.Event()
+    made = []
+
+    def slow(where):
+        made.append(where)
+        release.wait(5)
+        return "C:\\links\\Train Planning Tools.lnk"
+    win = app.open_settings("General")
+    try:
+        page = win.pages["General"]
+        page._shortcut("desktop", make=slow)
+        page._shortcut("desktop", make=slow)                  # (already being made)
+        app.update()                                           # the window answers: the thread holds nothing
+        assert said == []
+        release.set()
+        end = time.monotonic() + 5
+        while not said and time.monotonic() < end:
+            app.update()
+            time.sleep(0.02)
+        assert made == ["desktop"] and said and "desktop" in said[0]
+    finally:
+        release.set()
+        win.close()

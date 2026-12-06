@@ -443,3 +443,15 @@ def test_a_drop_down_lists_edge_and_the_menus_are_drawn_by_windows_11(tk_root, m
     assert hooks and hooks[0]                                # (made on this thread: Tk's)
     theme.apply(tk_root, "light")
     assert theme._MENU_HOOK == hooks                         # not made twice
+
+
+def test_only_tks_own_menus_get_the_theme_frame():
+    """The menu bar's lists and Tk's right-click menus get the dark frame; the window's system menu (Alt+Space) and
+    a file dialog's right-click menus are Windows' own, light in a dark theme, and keep their own frame. The flags
+    and owners are the ones Windows gave for each kind, opened for real on 2026-12-06."""
+    assert theme.tks_menu(0x14, "MenuWindowClass")              # a right-click menu (tk_popup)
+    assert theme.tks_menu(0x4, "TkTopLevel")                    # the menu bar's File list
+    assert not theme.tks_menu(0xC, "TkTopLevel")                # the system menu: GUI_SYSTEMMENUMODE
+    assert not theme.tks_menu(0x14, "SHELLDLL_DefView")         # a file dialog's right-click menu
+    assert not theme.tks_menu(0x14, "#32770")
+    assert theme.tks_menu(0x14, None)                            # not told: as before

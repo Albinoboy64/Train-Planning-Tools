@@ -203,6 +203,15 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.149** - Audit of 3.42.140 to 3.42.148: updates and the taskbar made safer
+* **Updates**: if Windows still holds a file when the update is put in place, the small script that finishes it now tries again without moving anything twice. If it has to give up, it puts the old version back and opens it. An update now waits while another copy of the app is open from the same folder. When a signing certificate is used, both exes are signed. A new version that is in place but could not be started is reported as such.
+* **Taskbar button**: it no longer stays full and green after a run that went well. A red (failed) button now stays until you come back to the app, even if a Live View refresh ends meanwhile. The preview's Stop button stops the run the button shows, not a Live View refresh as well.
+* **Dragging files**: dragging files over the window no longer moves the keyboard focus to the box or button they pass over.
+* **Recent outputs**: a batch comparison now lists its CWNs, not their folder. One run keeps at most 6 of its outputs in the list, so a run that saves many (20 station books, say) leaves the outputs of other tools listed. A damaged list in the settings file can no longer stop the window opening.
+* **Menus**: the dark menu frame is now only on the app's own menus. The window's system menu (Alt+Space) and the right-click menus in the file dialogs keep Windows' own look.
+* **Smaller fixes**: notifications work again after Explorer restarts. Start menu and desktop shortcuts can be made in folders named with accents, and the window stays usable while one is made. The taskbar's Stop button is drawn at the right size after the window moves to a screen with other scaling.
+* **Checked**: every output of the command line matches 3.42.139. A real update from 3.42.147 to 3.42.148 kept the settings and tidied up after itself. New tests run the real update script with a file held open, and run another copy of the app from the same folder.
+
 **3.42.148** - Recent outputs, a jump list, Stop from the taskbar and Windows notifications
 * **Recent outputs menu**: a new menu (Alt+R) lists the outputs saved lately by any tool, newest first. Click one to open it. One moved or deleted since is greyed, and *Clear list* empties it (as *Clear remembered inputs* does).
 * **Jump list**: right-click the app's taskbar button, or the app pinned to the taskbar or Start, for the same *Recent outputs*, each opening in its own program.
@@ -247,12 +256,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Cut-off paths**: when the app opened with a file already in a box (the last file used, e.g. the berthing chart's Attune XML), the start of the box was left partly undrawn: the tops of the path's first letters were cut off, and sometimes a piece of another control (the *SNGX* button) was left over the box. The box's *Drop a file here* hint was being placed before the box was drawn, sticking out above it, and Windows left that strip undrawn once the hint went. Hints are now placed only once their box is on the screen.
 * **Hint over a chosen file**: a file chosen with *Browse...*, dropped on a box or restored from saved settings could stay under the *Drop a file here* hint until something redrew the box. The hint now goes as soon as the box has a file.
 * **Checked**: every hint in the main window and its other windows (88 in all) shows only in an empty box and stays inside it, and no control that the app has hidden is left showing, whichever task or tab the app opens on.
-
-**3.42.139** - Berthing chart: Wall Sidings, and siding location names checked
-* **Brighton – Wall Sidings**: Brighton's second siding location is now *Wall Sidings* (was *Brighton Wall Siding*), as it holds two sidings.
-* **Charts made from an XML (TLGN)**: 3.42.138 wrote out a siding location's short name when a chart was read back (*Orpington Down Sdgs* became *Orpington Down Sidings*), which then no longer matched its TIPLOC line, so a round of changes could put that siding's units under the wrong TIPLOC. It matches again, and new charts write the name out in full in both places.
-* **Two siding locations of one name**: where two TIPLOCs on a sheet have the same name (Cambridge's two *Cambridge Carriage Sidings*), the second now has its TIPLOC after its name. Before, reading such a chart back for a round of changes lost both names and moved Cambridge's rows. Names made from berths never clash either: where two would both be *Sidings*, each keeps its range (*Siding 1 to Siding 2*).
-* **Checked**: every command-line output, run on the real timetable files, matches 3.42.136 apart from these names and the front page. Every front page (December 2026, May 2026, a round of changes, blank, and a TLGN chart) agrees, location by location and day by day, with a count made separately from the sheets' cells, and a round on a TLGN chart made by 3.42.136 gives the same units as 3.42.136 does.
 
 ## Command line (optional)
 

@@ -227,22 +227,45 @@ class GeneralPage(ttk.Frame):
                   wraplength=520, justify="left").grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.columnconfigure(1, weight=1)
 
-    def _shortcut(self, where: str):
-        """Make the app's shortcut on the Start menu or the desktop (rstools.shortcuts), and say how it went."""
+    def _shortcut(self, where: str, make=None):
+        """Make the app's shortcut on the Start menu or the desktop (rstools.shortcuts), and say how it went. It is
+        made by a helper thread (PowerShell takes about a second to start), so the window stays usable."""
+        import threading
+
         from rstools import shortcuts
+        if self.__dict__.get("_making"):
+            return
+        self._making = True
         top = self.winfo_toplevel()
         top.configure(cursor="watch")
-        top.update_idletasks()
-        try:
-            shortcuts.make(where)
-        except shortcuts.ShortcutError as exc:
-            messagebox.showerror(TITLE, str(exc), parent=top)
-            return
-        finally:
-            top.configure(cursor="")
-        messagebox.showinfo(TITLE, f"{APP_NAME} is on the Start menu now: type its name in Start to open it."
-                            if where == "start" else f"There is a shortcut to {APP_NAME} on your desktop now.",
-                            parent=top)
+        result: list = []
+
+        def work():
+            try:
+                result.append((True, (make or shortcuts.make)(where)))
+            except shortcuts.ShortcutError as exc:
+                result.append((False, str(exc)))
+            except Exception as exc:                      # (said, never lost in the thread)
+                result.append((False, f"Windows could not make the shortcut ({exc})."))
+
+        def check():
+            if not result:
+                self.after(100, check)                    # (until the thread is done: at most a minute)
+                return
+            self._making = False
+            ok, text = result[0]
+            try:
+                top.configure(cursor="")
+            except tk.TclError:
+                return
+            if not ok:
+                messagebox.showerror(TITLE, text, parent=top)
+            else:
+                messagebox.showinfo(TITLE, f"{APP_NAME} is on the Start menu now: type its name in Start to open "
+                                    "it." if where == "start" else
+                                    f"There is a shortcut to {APP_NAME} on your desktop now.", parent=top)
+        threading.Thread(target=work, daemon=True).start()
+        self.after(100, check)
 
 
 # ---------------------------------------------------------------------------- Updates

@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 STOP_ID = 1
 _TRAY_MSG = 0x8000 + 0x51                  # WM_APP + 0x51: the notification icon's messages
 _state: Dict[str, Any] = {}               # hwnd, old procedure, the callbacks kept alive, the icons
+_STOP_ICONS: Dict[int, Any] = {}          # the Stop button's picture by size in pixels (a screen of each scaling)
 
 
 def _win():
@@ -165,11 +166,13 @@ def _thumb_apply():
     class THUMBBUTTON(ctypes.Structure):
         _fields_ = [("dwMask", W.DWORD), ("iId", W.UINT), ("iBitmap", W.UINT), ("hIcon", W.HICON),
                     ("szTip", W.WCHAR * 260), ("dwFlags", W.DWORD)]
-    if "stop_icon" not in _state:
-        u, _s, _g = _win()
-        _state["stop_icon"] = _stop_icon(max(16, round(16 * (u.GetDpiForWindow(hwnd) or 96) / 96)))
+    u, _s, _g = _win()
+    size = max(16, round(16 * (u.GetDpiForWindow(hwnd) or 96) / 96))  # the window's screen now (moved since?)
+    icons = _STOP_ICONS
+    if size not in icons:
+        icons[size] = _stop_icon(size)                                # one per size, made once, kept
     flags = 0x2 if _state.get("thumb_wanted") else 0x8               # THBF_DISMISSONCLICK, or THBF_HIDDEN
-    button = THUMBBUTTON(0x2 | 0x4 | 0x8, STOP_ID, 0, _state["stop_icon"], "Stop the run", flags)
+    button = THUMBBUTTON(0x2 | 0x4 | 0x8, STOP_ID, 0, icons[size], "Stop the run", flags)
     table = ctypes.cast(ctypes.cast(bar, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
     index = 16 if _state.get("thumb_added") else 15                  # ThumbBarUpdateButtons / ThumbBarAddButtons
     call = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, W.HWND, W.UINT, ctypes.c_void_p)(table[index])
