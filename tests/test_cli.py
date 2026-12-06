@@ -240,18 +240,6 @@ def test_other_names_of_the_operator_and_others_options(monkeypatch, tmp_path):
     assert seen["s4"] == [["x.vpt"]] * 6
 
 
-# --------------------------------------------------------------------------- #
-# LOW-91: one way to close the exe's start-up picture
-# --------------------------------------------------------------------------- #
-def test_one_close_splash(monkeypatch):
-    from cwn_compare import gui
-    from rstools import branding
-    assert not hasattr(gui, "_close_splash")
-    monkeypatch.delenv("PYINSTALLER_SUPPRESS_SPLASH_SCREEN", raising=False)
-    T.close_splash()
-    assert os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] == "1" and branding.close_splash
-
-
 def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
     """reorder --merge: the last line says how many variants were merged, as the window's message does."""
     monkeypatch.setattr("cwn_compare.reorder.reorder_cwn", lambda *a, **k: {

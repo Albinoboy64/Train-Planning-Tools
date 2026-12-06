@@ -11,7 +11,7 @@ import tkinter as tk
 from typing import Any, List
 from tkinter import messagebox, ttk
 
-from rstools import branding, errorlog, theme, updater, widgets
+from rstools import errorlog, theme, updater, widgets
 from rstools.branding import APP_NAME
 from rstools.widgets import QueuePump, ScrollPage
 
@@ -123,7 +123,6 @@ class App(StockToolsMixin):
         self.bind_class("TPTMain", "<Configure>", self._moved)
         self.bindtags(("TPTMain",) + self.bindtags())
         self.update_idletasks()
-        branding.close_splash()                                  # the packaged exe's 'Starting...' picture
         self._ready = True                                       # a tab built from now on is set up by _make_tab
         self.deiconify()
         theme.title_bar(self, self.palette["name"] != "light")      # dark title bar before the first paint

@@ -4,7 +4,7 @@ The exe is a windowed program, so it has no console of its own: started from a C
 sent to a file, what it prints went nowhere. In command-line mode it now joins the console of the program that
 started it (AttachConsole on the nearest process above it that has a console), so the summary, WARNING: and
 ERROR: lines show there. A stream that was already sent to a file or a pipe is left as it is.
-TrainPlanningTools-cli.cmd, beside the exe, makes the prompt wait for it and keeps its exit code.
+TrainPlanningTools-cli.exe, the console exe beside it (3.42.145), is the one a prompt waits for.
 """
 import sys
 from typing import Any, Callable, Dict, List, Optional, TextIO

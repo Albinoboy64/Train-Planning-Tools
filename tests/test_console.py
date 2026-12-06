@@ -74,7 +74,6 @@ def test_the_entry_point_attaches_only_for_a_command(monkeypatch):
     monkeypatch.setattr("rstools.console.attach", lambda o, e: calls.append((o, e)))
     monkeypatch.setattr(tpt, "_NO_STDOUT", True)
     monkeypatch.setattr(tpt, "_NO_STDERR", False)
-    monkeypatch.setattr(tpt, "close_splash", lambda: None)
     monkeypatch.setattr(tpt, "_open_window", lambda: calls.append("window"))
     tpt.main([])
     assert calls == ["window"]
@@ -88,7 +87,6 @@ def test_the_console_exe_shows_the_options_and_prints_the_version(monkeypatch, c
     --version prints the version for IT and scripts."""
     import TrainPlanningTools as tpt
     from cwn_compare import __version__
-    monkeypatch.setattr(tpt, "close_splash", lambda: None)
     monkeypatch.setattr("rstools.console.attach", lambda o, e: None)
     monkeypatch.setattr(tpt, "_open_window", lambda: pytest.fail("a window was opened"))
     monkeypatch.setattr(sys, "executable",

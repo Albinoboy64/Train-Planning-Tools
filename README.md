@@ -203,6 +203,12 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.150** - Final checks of the folder app's changes
+* **Dragging files**: dragging files over the window now really leaves the keyboard focus where it was. The fix in 3.42.149 covered only part of the drag-and-drop code, and on Windows the focus still moved to each box or button the files passed over.
+* **Updates**: *Install* no longer reports another copy of the app while a long run's helper processes are working. If the new version is in place but cannot be started, the message now says so instead of saying the update was not installed. If an old copy left from an earlier update cannot be removed, the update script now waits for it instead of moving the app inside it.
+* **Smaller fixes**: closing Settings while a shortcut is being made no longer leaves an error behind. The app's start-up code that closed the old "Starting..." picture is gone; the folder app has not shown one since 3.42.143.
+* **Checked**: 3.42.148 updated itself to 3.42.149 from the real release, keeping its settings. Every command-line output matches 3.42.148, and 82 of 90 window pictures are identical to the earlier set; the others differ only in the version number and the title bar's colour.
+
 **3.42.149** - Audit of 3.42.140 to 3.42.148: updates and the taskbar made safer
 * **Updates**: if Windows still holds a file when the update is put in place, the small script that finishes it now tries again without moving anything twice. If it has to give up, it puts the old version back and opens it. An update now waits while another copy of the app is open from the same folder. When a signing certificate is used, both exes are signed. A new version that is in place but could not be started is reported as such.
 * **Taskbar button**: it no longer stays full and green after a run that went well. A red (failed) button now stays until you come back to the app, even if a Live View refresh ends meanwhile. The preview's Stop button stops the run the button shows, not a Live View refresh as well.
@@ -251,11 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Menus**: on Windows 11 the menu bar's lists and the right-click menus have small rounded corners, an edge in the theme's colour and Windows' soft shadow, like Windows' own menus. In dark mode they had a bright white square frame. High contrast keeps Windows' own frame.
 * **Pop-ups**: tooltips, a box's list of suggestions and its path tips, drop-down lists and the corner notice shown when a run finishes have the same rounded corners, edge and shadow. Older Windows keeps the square pop-ups with their own edge.
 * **Speed**: the menu look costs under 1 ms at start-up and nothing while a menu is open.
-
-**3.42.140** - File boxes drawn properly at start-up
-* **Cut-off paths**: when the app opened with a file already in a box (the last file used, e.g. the berthing chart's Attune XML), the start of the box was left partly undrawn: the tops of the path's first letters were cut off, and sometimes a piece of another control (the *SNGX* button) was left over the box. The box's *Drop a file here* hint was being placed before the box was drawn, sticking out above it, and Windows left that strip undrawn once the hint went. Hints are now placed only once their box is on the screen.
-* **Hint over a chosen file**: a file chosen with *Browse...*, dropped on a box or restored from saved settings could stay under the *Drop a file here* hint until something redrew the box. The hint now goes as soon as the box has a file.
-* **Checked**: every hint in the main window and its other windows (88 in all) shows only in an empty box and stays inside it, and no control that the app has hidden is left showing, whichever task or tab the app opens on.
 
 ## Command line (optional)
 

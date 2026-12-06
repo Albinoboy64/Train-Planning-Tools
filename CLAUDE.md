@@ -75,7 +75,7 @@
   (`TrainPlanningTools.exe` and its contents folder `TrainPlanningTools-app`, no splash; the Python code stays packed
   inside the exe, so nothing in the folder is kept open and it can be renamed while the app runs).
   `packaging/make_portable.py` zips it reproducibly as `TrainPlanningTools-portable.zip` (one folder,
-  *Train Planning Tools*, with `TrainPlanningTools-cli.cmd`, the README, licence and notices), which the updater
+  *Train Planning Tools*, with both exes and the README), which the updater
   downloads, unpacks beside the app (`TrainPlanningTools-update`) and puts in place by renaming
   (`rstools/install.py`: each part becomes `.old`, undone if a rename fails; a script does it after the app ends if
   Windows refuses). From 3.42.143 to 3.42.146 each release also had a single `TrainPlanningTools.exe` (the

@@ -1021,12 +1021,6 @@ COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "ber
             "other-trains", "associations", "selftest")
 
 
-def close_splash():
-    """Close the 'Starting...' picture the packaged exe shows while it unpacks (rstools.branding.close_splash)."""
-    from rstools.branding import close_splash as close
-    close()
-
-
 def main(argv):
     """Open the window (no arguments), run a subcommand, or compare two CWNs (arguments starting with --).
     TrainPlanningTools-cli.exe (the same app built for a Command Prompt) shows the options instead of a window;
@@ -1040,7 +1034,6 @@ def main(argv):
         print(f"Train Planning Tools {__version__}")
         return
     if argv:
-        close_splash()                 # a command: no picture while it runs (the window closes it when shown)
         from rstools.console import attach
         attach(_NO_STDOUT, _NO_STDERR)   # what it prints shows in the Command Prompt that started it
     first = argv[0].lower() if argv else ""
@@ -1070,7 +1063,6 @@ def _open_window():
     except Exception as exc:
         import traceback
         from rstools import errorlog
-        close_splash()
         errorlog.write(traceback.format_exc())
         try:
             import tkinter as tk
