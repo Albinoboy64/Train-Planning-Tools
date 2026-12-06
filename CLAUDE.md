@@ -294,7 +294,8 @@ Planning Tools: UI framework options*.
   display is off, and Qt then draws no frames (it says so instead of timing).
 - **The preview:** `packaging/TrainPlanningTools-qt.spec` (its own EXCLUDES and DROP lists) builds
   `dist/TrainPlanningTools-qt/`; the workflow's `preview` job builds it from every branch push, runs `--selftest`,
-  checks the zip's size (about 49 MB at 0.1, the aim 60 MB) and uploads *TrainPlanningTools-qt-preview*. The
+  checks the zip's size (about 49 MB at 0.1, the aim 60 MB) and uploads `TrainPlanningTools-qt-preview.zip` as it is (`archive: false`, so the download is one zip, not a zip
+  in GitHub's zip; the SBOM is *TrainPlanningTools-qt-sbom*). The
   `make_version_file.py`, `make_notices.py`, `make_sbom.py`, `check_sbom.py` and `make_portable.py` scripts take
   `--qt` for it. `python packaging/qt_timing.py start|idle|map|size` measures it against the Tk app.
 - **Releasing:** a push that changes only the Qt window keeps `cwn_compare.__version__` and adds no README version

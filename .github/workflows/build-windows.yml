@@ -559,12 +559,18 @@ jobs:
           "TrainPlanningTools-qt-preview.zip: {0:N1} MB (the aim is 60 MB or less)" -f $mb
           if ($mb -gt 70) { throw ("the preview zip has grown to {0:N1} MB: check the spec's DROP list" -f $mb) }
 
+      # the zip uploaded as it is (archive: false), so the download is the zip itself, not a zip holding it: opened
+      # inside GitHub's own zip, File Explorer asked the owner for a password (2026-12-06)
+      - name: Upload the preview (TrainPlanningTools-qt-preview.zip, one zip)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          path: TrainPlanningTools-qt-preview.zip
+          archive: false
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: TrainPlanningTools-qt-preview
-          path: |
-            TrainPlanningTools-qt-preview.zip
-            TrainPlanningTools-qt.cdx.json
+          name: TrainPlanningTools-qt-sbom
+          path: TrainPlanningTools-qt.cdx.json
 
   # The release of what 'build' made, once every check and test of this commit has passed (version tags, a manual run
   # with a release tag, or a new version on main). Releases of main run one after another (a waiting older one is

@@ -660,8 +660,10 @@ def test_the_qt_preview_is_built_apart_and_never_released():
                  "make_notices.py build/notices-qt/THIRD_PARTY_NOTICES.txt --qt",
                  "pyinstaller --noconfirm packaging/TrainPlanningTools-qt.spec", "'--selftest'",
                  "make_portable.py --qt", "make_sbom.py --qt", "check_sbom.py --qt",
-                 "name: TrainPlanningTools-qt-preview"):
+                 "path: TrainPlanningTools-qt-preview.zip", "name: TrainPlanningTools-qt-sbom"):
         assert step in preview, step
+    upload = preview[preview.index("path: TrainPlanningTools-qt-preview.zip"):]
+    assert upload.splitlines()[1].strip() == "archive: false"     # the download is the zip itself, not a zip in a zip
     assert preview.index("--selftest") < preview.index("upload-artifact")
     assert "TrainPlanningTools-qt" not in jobs["release"] + jobs["release-reused"]
     assert "Check no part of the Qt window reached the Tk app" in jobs["build"]
