@@ -203,6 +203,9 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.144** - Drag and drop always loads
+* **Drag and drop**: now and then (seen on busy test PCs) drag and drop did not load when the app opened. To load it, Tcl reads a small index file, and if Windows would not open that file at that moment (another program reading it just then, such as antivirus), Tcl skipped it without saying why and reported drag and drop as not found. The app now reads that file itself and tries again for up to half a second. If it still cannot, the error log says why. The test that failed now and then for this reason holds the file locked to show both the old fault and the fix.
+
 **3.42.143** - The app is now a folder: it opens and runs about twice as fast
 * **A folder, not one exe**: the app is now the *Train Planning Tools* folder: `TrainPlanningTools.exe` with its *TrainPlanningTools-app* folder beside it, next to the *TrainPlanningTools-data* folder it already kept there. The window shows in about 1.2 seconds, where the single exe took about 2 (and up to 4 when antivirus checked it again). A single exe had to unpack itself into a temporary folder at every start, and antivirus checked those files each time. Commands from the command line take about half as long (a blank berthing chart 1.0 s, not 1.9 s), and so do the jobs the app shares out over the PC's cores (four station books at once 0.7 s, not 1.6 s). The app now also runs on PCs where IT does not allow programs to start from the temporary folder, and leaves nothing behind there. The download is a little smaller (23 MB).
 * **Updates**: *Help > Check for updates* downloads the zip, checks it against GitHub's checksum and unpacks it beside the app. Once the window has closed it puts the new version in place in a moment, by renaming. If any step fails, the version you had is put back as it was. The settings folder is never touched.
@@ -250,12 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Capacity**: Night was red where some of a location's sidings have a note instead of a number for their capacity (Tilgate's *NO ATTACH*, for example), as their units were counted against the others' capacity. Only the sidings with a capacity are added up now, and a capacity changed to a note in Excel no longer shows an error.
 * **Reading units**: a unit written *L 5 377* (with a space after the L) is counted, a note such as *3 car max* in a day column is not, and the first row of a siding no longer takes *Berth* from the siding above it.
 * **Checked on the real charts**: the front pages of the December 2026, May 2026 and STP charts and of your May 27 charts now agree, location by location and day by day, with a count made separately from the sheets' cells. Every other output is unchanged.
-
-**3.42.134** - Berthing chart: a front page with each location's counts
-* **New option, *Add a front page with each location's counts*** (or `--summary`), for every berthing chart the app saves (new, blank, a round of changes, a comparison). A *Summary* sheet after the cover lists every location with its capacity in cars and, for each day of the week, the units leaving in the morning (Out), arriving at night (In) and there overnight (Night), and how many of its sidings and platforms are over their capacity that night (Full).
-* **Highlights**: Night is red when the location's cars are more than its sidings and platforms hold together; Full is red when one of them is over, and that siding's cells are red on its own sheet too; Out is amber when the units there in the morning are not the units that were there the night before.
-* **Against the diagrams**: below the locations, each unit type's units on the chart each night against the most diagrams it has on any day in the XML, red where the chart has more.
-* **Follows your changes**: the counts are Excel formulas, so they change as you change the chart in Excel. On the December 2026 chart every location's arrivals match the XML, night by night. These are the only live formulas the app writes; any other text that looks like a formula is still saved as plain text.
 
 ## Command line (optional)
 

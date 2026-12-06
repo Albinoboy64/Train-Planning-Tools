@@ -675,12 +675,32 @@ def require_tkdnd(root) -> str:
     if folder is None or not os.path.isdir(os.path.join(base, folder)):
         return TkinterDnD._require(root)
     root.tk.call("lappend", "auto_path", os.path.join(base, folder))
+    read_tkdnd_index(root, os.path.join(base, folder))
     try:
         version = root.tk.call("package", "require", "tkdnd")
     except tk.TclError:
         raise RuntimeError("Unable to load tkdnd library.")      # (as tkinterdnd2 says it)
     TkinterDnD.TkdndVersion = version
     return version
+
+
+def read_tkdnd_index(root, folder: str, tries: int = 10, wait_s: float = 0.05):
+    """Read tkdnd's pkgIndex.tcl from `folder` into `root` (which tells Tcl where the package is) before it is
+    required. Left to Tcl's own search of auto_path, an index file Windows will not open just then (another program
+    reading it at that moment, antivirus say) is skipped without a word (package.tcl: 'trap {POSIX EACCES} ...
+    silently ignore'), and 'package require' then says it cannot find tkdnd: drag and drop went missing now and then
+    on a busy PC. Here such a refusal is tried again a few times, and anything else is an error that says what went
+    wrong."""
+    import time
+    lambda_ = ("dir", "source -encoding utf-8 [file join $dir pkgIndex.tcl]")    # $dir is what the index expects
+    for attempt in range(tries):
+        try:
+            root.tk.call("apply", lambda_, folder)
+            return
+        except tk.TclError as exc:
+            if attempt == tries - 1:
+                raise RuntimeError(f"Unable to load tkdnd library: {exc}")
+            time.sleep(wait_s)
 
 
 # ------------------------------------------------------- files brought in are kept (rstools.imported)

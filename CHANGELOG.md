@@ -2,6 +2,12 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.134** - Berthing chart: a front page with each location's counts
+* **New option, *Add a front page with each location's counts*** (or `--summary`), for every berthing chart the app saves (new, blank, a round of changes, a comparison). A *Summary* sheet after the cover lists every location with its capacity in cars and, for each day of the week, the units leaving in the morning (Out), arriving at night (In) and there overnight (Night), and how many of its sidings and platforms are over their capacity that night (Full).
+* **Highlights**: Night is red when the location's cars are more than its sidings and platforms hold together; Full is red when one of them is over, and that siding's cells are red on its own sheet too; Out is amber when the units there in the morning are not the units that were there the night before.
+* **Against the diagrams**: below the locations, each unit type's units on the chart each night against the most diagrams it has on any day in the XML, red where the chart has more.
+* **Follows your changes**: the counts are Excel formulas, so they change as you change the chart in Excel. On the December 2026 chart every location's arrivals match the XML, night by night. These are the only live formulas the app writes; any other text that looks like a formula is still saved as plain text.
+
 **3.42.133** - Third code audit closed
 * **Audit closed**: the third code audit (3.42.129 to 3.42.132) is finished. What was left open, the outputs that still need real files to check them, two checks on screen and the improvements suggested, is listed under *Parked for later* in CHANGELOG.md. Nothing in the app changes in this version.
 

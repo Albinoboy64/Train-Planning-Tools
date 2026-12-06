@@ -3,6 +3,7 @@ just after (or the moment one is chosen), and come out exactly as if built at st
 from __future__ import annotations
 
 import sys
+import time
 
 import pytest
 
@@ -205,15 +206,25 @@ def test_tkdnd_loads_from_tkinterdnd2s_own_folder_without_asking_windows_what_ma
     try:
         theirs.withdraw()
         ours.withdraw()
-        want = TkinterDnD._require(theirs)
+        # tkinterdnd2's own loader leaves the reading of tkdnd's index file to Tcl's search, which skips a file Windows
+        # will not open just then without a word (see test_a_briefly_locked_tkdnd_index_is_read_once_it_is_free):
+        # it is given a few tries here, as it is not the app's code
+        for attempt in range(6):
+            try:
+                want = TkinterDnD._require(theirs)
+                break
+            except RuntimeError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05)
         if sys.platform == "win32":
             def asked():
                 raise AssertionError("platform was asked")
             monkeypatch.setattr(platform, "system", asked)
             monkeypatch.setattr(platform, "machine", asked)
         assert gui_shell.require_tkdnd(ours) == want
-        added = [p for p in ours.tk.splitlist(ours.tk.call("set", "auto_path")) if "tkdnd" in str(p)]
-        assert added == [p for p in theirs.tk.splitlist(theirs.tk.call("set", "auto_path")) if "tkdnd" in str(p)]
+        added = [str(p) for p in ours.tk.splitlist(ours.tk.call("set", "auto_path")) if "tkdnd" in str(p)]
+        assert added == [str(p) for p in theirs.tk.splitlist(theirs.tk.call("set", "auto_path")) if "tkdnd" in str(p)]
     finally:
         ours.destroy()
         theirs.destroy()
@@ -316,17 +327,59 @@ def test_tkdnd_quick_load_works_with_the_exes_folders(monkeypatch):
         pytest.skip("no display")
     try:
         root.withdraw()
-        # the real load can fail once on a busy build PC (the app tries it twice, see the test above): a few tries,
-        # each a real load from the -tcl9 folder (the slow loader would fail the test with its AssertionError)
-        for attempt in range(4):
-            try:
-                assert gui_shell.require_tkdnd(root)
-                break
-            except RuntimeError:
-                if attempt == 3:
-                    raise
+        assert gui_shell.require_tkdnd(root)       # (the slow loader would fail with its AssertionError)
     finally:
         root.destroy()
+
+
+def _locked(path, seconds):
+    """Hold `path` open with no sharing (as another program reading it at that moment can) for `seconds` in a
+    thread; returns the thread, started once the file is locked."""
+    import ctypes
+    import threading
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    handle = k32.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)     # GENERIC_READ, no sharing, OPEN_EXISTING
+    assert handle not in (None, wintypes.HANDLE(-1).value)
+
+    def hold():
+        time.sleep(seconds)
+        k32.CloseHandle(wintypes.HANDLE(handle))
+    t = threading.Thread(target=hold)
+    t.start()
+    return t
+
+
+def test_a_briefly_locked_tkdnd_index_is_read_once_it_is_free(tmp_path):
+    """Why drag and drop went missing now and then on a busy PC: Tcl's own search skips an index file Windows will
+    not open just then, without a word, and tkdnd is then 'not found'. The app reads the index itself and tries
+    again; a file that stays locked is an error that says why, not a silent 'not found'."""
+    tk = pytest.importorskip("tkinter")
+    tkinterdnd2 = pytest.importorskip("tkinterdnd2")
+    import os
+    import shutil
+    from cwn_compare import gui_shell
+    if sys.platform != "win32" or int(str(tk.Tcl().call("info", "tclversion")).split(".")[0]) < 9:
+        pytest.skip("Windows with Tcl 9 only")
+    folder = tmp_path / "win-x64-tcl9"           # a copy: the real one is read by the other tests meanwhile
+    shutil.copytree(os.path.join(os.path.dirname(tkinterdnd2.__file__), "tkdnd", "win-x64-tcl9"), folder)
+    index = folder / "pkgIndex.tcl"
+    plain = tk.Tcl()
+    plain.call("lappend", "auto_path", str(folder))
+    t = _locked(index, 0.2)
+    with pytest.raises(tk.TclError, match="can't find package"):       # Tcl's own search: skipped, no reason given
+        plain.call("package", "require", "tkdnd::utils")
+    gui_shell.read_tkdnd_index(plain, str(folder))                        # waits for the file, then reads it
+    t.join()
+    assert plain.call("package", "ifneeded", "tkdnd", "2.10.3")         # registered: Tcl knows where tkdnd is
+    other = tk.Tcl()
+    t = _locked(index, 1.0)
+    with pytest.raises(RuntimeError, match="Unable to load tkdnd library: couldn't read file"):
+        gui_shell.read_tkdnd_index(other, str(folder), tries=3, wait_s=0.01)
+    t.join()
 
 
 def test_selftest_opens_the_app_window_with_every_tool(tmp_path, monkeypatch, capsys):
