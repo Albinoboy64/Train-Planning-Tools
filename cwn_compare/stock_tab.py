@@ -338,7 +338,7 @@ class StockToolsMixin(BerthingMixin):
         Tooltip(self.stop_btn, "Stop the run (Esc). Nothing is saved from a stopped run.")
         self.status = ttk.Label(rf, text=READY, style="Small.TLabel")
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
-        self.progress = Progress(self.prog, self.status)
+        self.progress = Progress(self.prog, self.status, taskbar=True)
         self.log = log_box(rf, row=2, column=0, sticky="nsew")
         ob = theme.Frame(rf)
         ob.grid(row=3, column=0, sticky="w", pady=(6, 0))
@@ -611,13 +611,14 @@ class StockToolsMixin(BerthingMixin):
         if not self._dnd:
             return
         rows = {}                                      # widget -> the box variable it stands for
+        cue_rows: dict = {}                            # widget -> its row's widgets (the box shows where files go)
         for box, var in ((self.orig_entry, self.orig), (self.upd_entry, self.upd), (self.util_entry, self.util)):
             for w in self._row_of(box):
-                rows[w] = var
+                rows[w], cue_rows[w] = var, self._row_of(box)
         for mode, mode_rows in self.berth_rows.items():
             for i, row in enumerate(mode_rows):
                 for w in row:
-                    rows[w] = self.berth_vars[mode][i]
+                    rows[w], cue_rows[w] = self.berth_vars[mode][i], row
 
         def register(widget, section=None):
             if isinstance(widget, tk.Text):
@@ -634,6 +635,7 @@ class StockToolsMixin(BerthingMixin):
                 widget.dnd_bind("<<Drop>>", lambda e, t=target, sec=section: self._on_drop(e, t, sec))
             except (tk.TclError, AttributeError):
                 return
+            widgets.drop_cue(widget, cue_rows.get(box_of(widget)))
             for child in widget.winfo_children():
                 register(child, section)
         register(outer)

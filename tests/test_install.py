@@ -1,6 +1,6 @@
 """The folder app's updates (rstools/install.py): unpacking a release zip safely, putting it in place by renaming
 (undone if a rename fails), tidying what an update leaves, the release zip itself (packaging/make_portable.py) and
-the one-file exe that moves a copy from before 3.42.143 to the folder app (packaging/move_to_folder.py)."""
+Start menu and desktop shortcuts."""
 from __future__ import annotations
 
 import io
@@ -212,54 +212,13 @@ def test_the_release_zip_holds_one_folder_and_is_the_same_each_build(tmp_path, m
     install.unpack(str(tmp_path / "a.zip"), str(tmp_path / "check"))         # the updater accepts it
 
 
-def _mover():
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
-    import move_to_folder
-    return move_to_folder
-
-
-def test_the_mover_turns_a_one_file_copy_into_the_folder_app(tmp_path, monkeypatch):
-    """What a copy from before 3.42.143 goes through: its updater put the mover in its place (the old exe became
-    TrainPlanningTools.exe.old) and started it; the folder app takes its place and the data stays."""
-    mover = _mover()
-    (tmp_path / install.EXE).write_text("the mover")
-    (tmp_path / (install.EXE + ".old")).write_text("the old one-file app")
-    (tmp_path / "TrainPlanningTools-data").mkdir()
-    (tmp_path / "TrainPlanningTools-data" / "settings.json").write_text("{}")
-    carried = tmp_path / "carried.zip"
-    carried.write_bytes(app_zip())
-    exe = mover.move(str(tmp_path), str(carried))
-    assert exe == str(tmp_path / install.EXE) and read(exe) == "exe new"
-    assert read(tmp_path, install.EXE + ".old") == "the mover"              # deleted when the folder app starts
-    assert read(tmp_path, "TrainPlanningTools-data", "settings.json") == "{}"
-    assert not (tmp_path / install.STAGING).exists()
-
-
-def test_the_mover_passes_a_command_on_and_says_when_it_cannot_move(tmp_path, monkeypatch):
-    mover = _mover()
-    calls, shown = [], []
-    monkeypatch.setattr(mover.sys, "executable", str(tmp_path / install.EXE))
-    monkeypatch.setattr(mover.sys, "_MEIPASS", str(tmp_path / "carried"), raising=False)
-    (tmp_path / "carried").mkdir()
-    (tmp_path / "carried" / "TrainPlanningTools-portable.zip").write_bytes(app_zip())
-    (tmp_path / install.EXE).write_text("the mover")
-    monkeypatch.setattr(mover.subprocess, "call", lambda argv, **k: calls.append(argv) or 3)
-    monkeypatch.setattr(mover.subprocess, "Popen", lambda argv, **k: calls.append(argv))
-    monkeypatch.setattr(mover, "_message", shown.append)
-    assert mover.main(["berthing", "--blank"]) == 3                          # the command's own exit code
-    assert calls == [[str(tmp_path / install.EXE), "berthing", "--blank"]] and shown == []
-    (tmp_path / "carried" / "TrainPlanningTools-portable.zip").write_bytes(b"damaged")
-    assert mover.main([]) == 1 and "nothing was changed" in shown[0] and "portable.zip" in shown[0]
-    assert len(calls) == 1
-
-
 def test_every_build_file_the_release_uses_is_in_the_repository():
-    """The mover's spec was once left out by the '*.spec' ignore rule, so the release build could not find it."""
+    """A spec of the release build was once left out by the '*.spec' ignore rule, so the build could not find it."""
     import re
     import subprocess
     with open(os.path.join(ROOT, ".github", "workflows", "build-windows.yml"), encoding="utf-8") as fh:
         used = set(re.findall(r"packaging[/\\]([\w.-]+\.(?:spec|py|cmd))", fh.read()))
-    assert {"TrainPlanningTools.spec", "TrainPlanningTools-mover.spec", "make_portable.py"} <= used
+    assert {"TrainPlanningTools.spec", "make_portable.py"} <= used
     tracked = subprocess.run(["git", "ls-files", "packaging"], cwd=ROOT, capture_output=True, text=True).stdout
     if not tracked.strip():
         pytest.skip("not a git checkout")

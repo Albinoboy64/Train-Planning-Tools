@@ -419,62 +419,15 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $out -notmatch '--original') { throw "with no options the console exe did not show them: $out" }
           $PSNativeCommandUseErrorActionPreference = $true
 
-      - name: Package (the release zip, and TrainPlanningTools.exe that moves older copies to the folder app)
+      - name: Package (the release zip)
         # TrainPlanningTools-portable.zip holds one folder, 'Train Planning Tools': the app (its exe and its
         # TrainPlanningTools-app folder with the licence and notices), TrainPlanningTools-cli.exe and the README. The app
-        # keeps everything it saves (its TrainPlanningTools-data folder) in that same folder. Copies from before
-        # 3.42.143 were one exe and their updater downloads TrainPlanningTools.exe: that is the mover, which carries
-        # the zip and sets the folder app up in their place (packaging/move_to_folder.py).
+        # keeps everything it saves (its TrainPlanningTools-data folder) in that same folder.
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python packaging/make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip
-          pyinstaller --noconfirm packaging/TrainPlanningTools-mover.spec
-          "TrainPlanningTools.exe (the mover): {0:N1} MB" -f ((Get-Item dist\TrainPlanningTools.exe).Length / 1MB)
-
-      - name: Sign the mover TrainPlanningTools.exe (only if a signing certificate secret is set)
-        if: env.HAS_SIGNING_CERT == 'true'
-        shell: pwsh
-        env:
-          PFX_B64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
-          PFX_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "signing-$([guid]::NewGuid()).pfx"
-          try {
-            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
-            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
-              Sort-Object FullName -Descending | Select-Object -First 1
-            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD `
-              /tr http://timestamp.digicert.com /td SHA256 /d "Train Planning Tools" dist\TrainPlanningTools.exe
-            if ($LASTEXITCODE -ne 0) { throw "signing failed" }
-            & $signtool.FullName verify /pa dist\TrainPlanningTools.exe
-            if ($LASTEXITCODE -ne 0) { throw "the signature did not verify" }
-          } finally {
-            Remove-Item $pfx -Force -ErrorAction SilentlyContinue     # the certificate never stays on the runner
-          }
-
-      - name: Smoke test the mover (a copy from before 3.42.143 becomes the folder app)
-        shell: pwsh
-        run: |
-          # a folder as an older copy's updater leaves it: its old exe renamed '.old', the mover in its place, the
-          # data folder beside it; the mover sets the folder app up, then runs the command given to it
-          $old = Join-Path $env:RUNNER_TEMP 'older-copy'
-          New-Item -ItemType Directory -Force -Path "$old\TrainPlanningTools-data" | Out-Null
-          Set-Content "$old\TrainPlanningTools-data\keep.txt" 'settings'
-          Set-Content "$old\TrainPlanningTools.exe.old" 'the old one-file app'
-          Copy-Item dist\TrainPlanningTools.exe "$old\TrainPlanningTools.exe"
-          $p = Start-Process -FilePath "$old\TrainPlanningTools.exe" -ArgumentList 'berthing','--blank','--out',$old,'--name','moved' -PassThru
-          $null = $p.Handle
-          if (!$p.WaitForExit(300000)) { $p.Kill(); throw "the mover timed out" }
-          $p.WaitForExit()
-          if ($p.ExitCode -ne 0) { throw "the mover or the command it passed on exited with $($p.ExitCode)" }
-          foreach ($f in 'TrainPlanningTools-app', 'TrainPlanningTools-cli.exe', 'README.md', 'moved.xlsx') {
-            if (!(Test-Path "$old\$f")) { throw "$f is missing after the move" }
-          }
-          if ((Get-Item "$old\TrainPlanningTools.exe").Length -ge (Get-Item dist\TrainPlanningTools.exe).Length) {
-            throw "the mover is still in place of the app"
-          }
-          if ((Get-Content "$old\TrainPlanningTools-data\keep.txt") -ne 'settings') { throw "the data folder changed" }
+          "TrainPlanningTools-portable.zip: {0:N1} MB" -f ((Get-Item TrainPlanningTools-portable.zip).Length / 1MB)
 
       - name: SBOM (CycloneDX) and checksums
         # the SBOM lists the app, Python and the pinned runtime packages; check_sbom fails the build if any pin is
@@ -484,7 +437,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python packaging/make_sbom.py TrainPlanningTools.cdx.json
           python packaging/check_sbom.py TrainPlanningTools.cdx.json
-          $files = 'dist\TrainPlanningTools.exe', 'TrainPlanningTools-portable.zip', 'TrainPlanningTools.cdx.json'
+          $files = 'TrainPlanningTools-portable.zip', 'TrainPlanningTools.cdx.json'
           $lines = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
           Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
           Get-Content SHA256SUMS.txt
@@ -496,7 +449,6 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: |
-            dist/TrainPlanningTools.exe
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
 
@@ -504,7 +456,6 @@ jobs:
         with:
           name: TrainPlanningTools-portable
           path: |
-            dist/TrainPlanningTools.exe
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
             SHA256SUMS.txt
@@ -594,7 +545,6 @@ jobs:
           target_commitish: ${{ inputs.sha || github.sha }}
           body_path: release_notes.md
           files: |
-            dist/TrainPlanningTools.exe
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
             SHA256SUMS.txt
@@ -625,9 +575,7 @@ jobs:
       - name: Check the files against the branch build's checksums
         run: |
           set -euo pipefail
-          cp dist/TrainPlanningTools.exe TrainPlanningTools.exe
           tr -d "\r" < SHA256SUMS.txt | sha256sum --strict -c -       # (written on Windows: CRLF lines)
-          rm TrainPlanningTools.exe
 
       - name: Work out the release tag (this commit's version, once)
         id: rel
@@ -658,7 +606,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           body_path: release_notes.md
           files: |
-            dist/TrainPlanningTools.exe
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
             SHA256SUMS.txt

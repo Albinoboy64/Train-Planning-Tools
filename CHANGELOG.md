@@ -2,6 +2,11 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.137** - Berthing front page: Stabled, and a row for every siding location
+* **Stabled instead of Night**: the front page's third count is now *Stabled*, the units that stay at the location all day without moving. Night counted every unit there overnight, which In and Stabled together already give. This changes the text and figures on the Summary sheet; nothing else in the chart changes.
+* **Every siding location on its own row**: a sheet that holds more than one siding location now has a row for each, so Streatham Shed and Streatham Dn Sdgs, Bognor's platforms and sidings, or Horsham's five groups are counted and checked apart. Each name links to that siding location on its sheet, and a grey line marks where one sheet's rows end. The totals row is *All siding locations*.
+* **Clearer page**: full day names, a key that says what each count and colour means, and In (not Night) turns red when a siding location holds more cars than its sidings and platforms. The user guide, the tick box's help tip and `--summary` use the same words.
+
 **3.42.136** - Berthing front page: tidied, and checked further
 * **Tidier code** behind the front page, and the unit types and location names on it are cleaned as all other text from the inputs is. The front page itself is unchanged.
 * **More checks**: new tests cover the tick box (shown for the four tasks that save a chart, kept with the saved settings, and used when the chart is made), a location sheet whose name has an apostrophe, the *All locations* totals and the units of each type against the diagrams.

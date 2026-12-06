@@ -536,10 +536,13 @@ class QueuePump:
 
 class Progress:
     """A progress bar that shows real progress steadily: during a run it never goes back, it is redrawn only
-    when it has moved visibly, and the status text changes only when the message does."""
+    when it has moved visibly, and the status text changes only when the message does. With `taskbar`, the window's
+    taskbar button shows the same progress while a run goes (rstools.taskbar; the window clears it when the run ends,
+    gui_shell.set_busy). Live View's refreshes leave it out: they run whenever a file is saved."""
 
-    def __init__(self, bar: ttk.Progressbar, label=None):
-        self.bar, self.label = bar, label
+    def __init__(self, bar: ttk.Progressbar, label=None, taskbar: bool = False):
+        self.bar, self.label, self.taskbar = bar, label, taskbar
+        self._live = False               # a run is going (begin() to finish())
         self.mirrors: list = []          # other bars showing the same progress (the Live View's pop-out window)
         self.started = time.monotonic()
         self.value = 0.0
@@ -550,6 +553,7 @@ class Progress:
         self.started = time.monotonic()
         self.value = 0.0
         self._msg = None
+        self._live = True
         self._draw(0.0)
         self.message(msg)
 
@@ -568,6 +572,7 @@ class Progress:
         left in the accent colour, red for many users, read as a failure); the line beside it says how it went."""
         if ok:
             self.set(1.0)
+        self._live = False
         started = self.started
 
         def empty():
@@ -592,6 +597,9 @@ class Progress:
         self._shown = f
         for bar in [self.bar, *self.mirrors]:
             bar["value"] = f
+        if self.taskbar and self._live:
+            from rstools import taskbar
+            taskbar.show(self.bar, f)
 
 
 def duration(seconds: float) -> str:
@@ -853,6 +861,36 @@ class TaskBox(ttk.Combobox):
         text = self.label_of(mode)
         if text and self.get() != text:
             self.set(text)
+
+
+def drop_cue(widget, row):
+    """While files are dragged over a file box's row (its label, the box, its hint or its Browse button), the box
+    shows the accent line it has when typed in (Windows 11's focus line), so it is plain where the files will go; it
+    goes when they leave or are dropped. `widget` is already a drop target (tkdnd); `row` is its row's widgets."""
+    box = next((w for w in row or () if isinstance(w, ttk.Entry)), None)       # (a combobox is an entry too)
+    if box is None:
+        return
+
+    def over(event):
+        try:
+            box.state(["focus"])
+        except tk.TclError:
+            pass
+        return event.action
+
+    def away(event):
+        try:
+            if box.focus_get() is not box:              # (the box typed in keeps its line)
+                box.state(["!focus"])
+        except (tk.TclError, KeyError):
+            pass
+        return event.action
+    try:
+        widget.dnd_bind("<<DropEnter>>", over, add="+")
+        widget.dnd_bind("<<DropLeave>>", away, add="+")
+        widget.dnd_bind("<<Drop>>", away, add="+")
+    except (tk.TclError, AttributeError):
+        pass
 
 
 def box_of(widget):

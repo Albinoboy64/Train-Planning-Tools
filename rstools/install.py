@@ -1,5 +1,4 @@
-"""Putting a new version of the app in place: by the updater, and by the single TrainPlanningTools.exe that moves a
-copy from before 3.42.143 (one file) to the folder app.
+"""Putting a new version of the app in place (the updater).
 
 The app is a folder holding TrainPlanningTools.exe, TrainPlanningTools-cli.exe (the same app for a Command Prompt)
 and TrainPlanningTools-app (Python, the libraries, the app's own data, its licence and notices), with the README,
@@ -12,7 +11,6 @@ the version in use is renamed '<name>.old' and the new part takes its name. Wind
 if any rename fails every one already made is undone, leaving the version in use as it was. The '.old' parts are
 deleted when the new version starts.
 
-Only the standard library is used here, so the small exe that moves an older copy can carry this module alone.
 """
 from __future__ import annotations
 
@@ -40,7 +38,7 @@ class InstallError(Exception):
 
 
 def is_folder_app() -> bool:
-    """True when running as the packaged folder app (not from source, not the one-file mover)."""
+    """True when running as the packaged folder app (not from source)."""
     base = getattr(sys, "_MEIPASS", "")
     return bool(getattr(sys, "frozen", False) and base) and os.path.basename(os.path.normpath(base)) == APP_DIR
 
@@ -68,7 +66,7 @@ def unpack(zip_path: str, dest: str, max_bytes: int = 0, max_entries: int = 0) -
     """Unpack a release zip into the empty folder `dest` (an older one there is removed first) and check it holds
     the whole app. Returns dest. Raises InstallError (nothing left in dest) when the zip is not a whole, safe copy.
     The limits on its unpacked size and number of files are rstools.limits' UPDATE_MAX_BYTES and ZIP_MAX_ENTRIES
-    (the updater passes the ones in use; the mover, which reads no settings, takes the defaults)."""
+    (the updater passes the ones in use; the defaults otherwise)."""
     from rstools.limits import DEFAULTS                  # (only json and os: nothing of the app's settings)
     max_bytes = max_bytes or DEFAULTS["UPDATE_MAX_BYTES"]
     max_entries = max_entries or DEFAULTS["ZIP_MAX_ENTRIES"]

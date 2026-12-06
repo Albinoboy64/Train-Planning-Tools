@@ -11,7 +11,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, theme, icons
 from rstools.widgets import (FAILED, READY, STOPPED, Pill, Pills, Placeholder, box_of, Progress, TaskBox, Tooltip,
-                             debounce, folder_ready, duration, local_folder_box, log_box)
+                             debounce, drop_cue, folder_ready, duration, local_folder_box, log_box)
 from rstools.branding import APP_NAME, settings_dir
 from rstools.notify import failed_box, finished_box
 from rstools.naming import file_label, output_stem, plural
@@ -234,7 +234,7 @@ class TimetableTab(ttk.Frame):
         Tooltip(self.stop_btn, "Stop the run (Esc). Nothing is saved from a stopped run.")
         self.status = ttk.Label(rf, text=READY, style="Small.TLabel")
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
-        self.progress = Progress(self.prog, self.status)
+        self.progress = Progress(self.prog, self.status, taskbar=True)
         self.log = log_box(rf, row=2, column=0, sticky="nsew")
         ob = theme.Frame(rf)
         ob.grid(row=3, column=0, sticky="w", pady=(6, 0))
@@ -264,6 +264,7 @@ class TimetableTab(ttk.Frame):
             widget.dnd_bind("<<Drop>>", lambda e, k=key, u=util: self._on_drop(e, k, u))
         except (tk.TclError, AttributeError):
             return
+        drop_cue(widget, self.rows.get(key) if key else None)
         for child in widget.winfo_children():
             self._add_drop_target(child, util)
 

@@ -6,8 +6,7 @@
 # TrainPlanningTools-app/ (Python, the libraries and the app's data, shared by both). Each exe carries its own copy of
 # the app's packed Python code (7.6 MB): shared as loose files in the folder instead, the window opened 0.15 s later
 # and an update took a second to unpack its 1,085 files (measured 2026-12-06).
-# packaging/make_portable.py zips it for the release; packaging/TrainPlanningTools-mover.spec then makes the single
-# TrainPlanningTools.exe that moves copies from before 3.42.143 (one file) to the folder app.
+# packaging/make_portable.py zips it for the release.
 #
 # A folder rather than one file: the app opens in about 1.2 s, not 2 s (nothing is unpacked to a temporary folder
 # first, so antivirus does not check the same files again at every start), and it runs on PCs where programs may not

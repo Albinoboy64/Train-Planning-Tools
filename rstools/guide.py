@@ -1106,6 +1106,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Start menu and desktop (Settings > General > Add to Start menu, Add to desktop): a shortcut to the '
              "app, so it can be found by typing its name in Start. Add it again after moving the app's folder; "
              'an update keeps it working.'),
+            ("• Taskbar: while a run goes, the app's taskbar button fills green as it does, so a long run can be "
+             'followed with the window minimised or behind others. If a run fails while you are in another '
+             'window, the button turns red until you come back to the app.'),
+            ('• Dragging files: while files are dragged over a file box (or its label or Browse button), the box '
+             'shows the accent line it has when typed in, so you can see where they will go.'),
         ]),
     ]),
     ('Live View', [

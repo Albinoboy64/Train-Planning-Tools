@@ -17,7 +17,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from rstools import errorlog, icons
 from rstools.notify import failed_box
-from rstools.widgets import FAILED, box_of
+from rstools.widgets import FAILED, box_of, drop_cue
 from rstools.naming import file_label, plural
 
 from .tab_review import ReviewMixin
@@ -230,6 +230,7 @@ class LiveTab(ReviewMixin):
             widget.dnd_bind("<<Drop>>", lambda e, k=key: self._on_drop(e, k))
         except (tk.TclError, AttributeError):
             return
+        drop_cue(widget, self.rows.get(key) if key else None)
         for child in widget.winfo_children():
             self._add_drop_target(child)
 

@@ -77,9 +77,9 @@
   *Train Planning Tools*, with `TrainPlanningTools-cli.cmd`, the README, licence and notices), which the updater
   downloads, unpacks beside the app (`TrainPlanningTools-update`) and puts in place by renaming
   (`rstools/install.py`: each part becomes `.old`, undone if a rename fails; a script does it after the app ends if
-  Windows refuses). `packaging/TrainPlanningTools-mover.spec` builds the release's single `TrainPlanningTools.exe`:
-  it carries the zip (`packaging/move_to_folder.py`) and sets the folder app up in place of a one-file copy from
-  before 3.42.143, whose updater fetches that name. Keep the mover while such copies may be out.
+  Windows refuses). From 3.42.143 to 3.42.146 each release also had a single `TrainPlanningTools.exe` (the
+  "mover") that set the folder app up in place of a one-file copy; the owner retired it in 3.42.147, so a copy from
+  before 3.42.143 is moved by hand (README, Updates). A release has three files: the zip, the SBOM, SHA256SUMS.
   Since 3.42.145 the spec also builds `TrainPlanningTools-cli.exe` (console) into the same folder; each exe carries
   its own 7.6 MB copy of the packed code: sharing it as loose files (`noarchive`) opened the window 0.15 s later and
   made an update unpack 1,085 files (1.1 s, not 0.15 s). The licence and notices are inside `TrainPlanningTools-app`;

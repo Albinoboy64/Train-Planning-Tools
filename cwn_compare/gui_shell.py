@@ -367,9 +367,26 @@ class ShellMixin(AppBase):
         """Flash the taskbar and show a corner notice when a run ends while the app is in the background."""
         at = time.monotonic()
         self.after_idle(lambda: self._status_done(title, message, ok, at))      # after its outputs are known
+        from rstools.notify import app_in_front
+        if not ok and not app_in_front(self):
+            self.after_idle(self._taskbar_failed)    # (after the run's end has cleared the bar)
         if self.opts.notify_done:
             from rstools.notify import notify
             notify(self, title, message, ok)
+
+    def _taskbar_failed(self):
+        """The taskbar button full and red after a run failed in the background, until the window is used again."""
+        from rstools import taskbar
+        taskbar.failed(self)
+        self._taskbar_red = True
+        if not self.__dict__.get("_taskbar_watch"):
+            self._taskbar_watch = True
+
+            def seen(_e=None):
+                if self.__dict__.get("_taskbar_red"):
+                    self._taskbar_red = False
+                    taskbar.clear(self)
+            self.bind("<FocusIn>", seen, add="+")
 
     def _notify_changed(self):
         self.opts.notify_done = self.notify_var.get()
@@ -489,6 +506,10 @@ class ShellMixin(AppBase):
                 except tk.TclError:
                     pass
         busy = busy or self.running or any(t.running for t in self.built_tabs())
+        if not busy:
+            from rstools import taskbar
+            taskbar.clear(self)                      # every run has ended: no progress on the taskbar button
+            self._taskbar_red = False
         try:
             self.configure(cursor="watch" if busy else "")
             if busy:

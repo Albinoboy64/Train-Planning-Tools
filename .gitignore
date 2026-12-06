@@ -4,7 +4,6 @@ build/
 dist/
 *.spec
 !packaging/TrainPlanningTools.spec
-!packaging/TrainPlanningTools-mover.spec
 .venv/
 # Never commit real planning data, wherever it appears. The patterns ignore letter case (a.XML, b.XLSX...),
 # since commits made on Linux match case-sensitively.

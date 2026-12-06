@@ -1,7 +1,6 @@
 """Zip the built folder app for the release: TrainPlanningTools-portable.zip, one folder 'Train Planning Tools'
 holding the app (TrainPlanningTools.exe, TrainPlanningTools-cli.exe and TrainPlanningTools-app, which holds the
-licence and the third-party notices) with the README beside it. The updater unpacks this zip (rstools/install.py),
-and the one-file mover (packaging/TrainPlanningTools-mover.spec) carries it.
+licence and the third-party notices) with the README beside it. The updater unpacks this zip (rstools/install.py).
 
     python packaging/make_portable.py dist/TrainPlanningTools TrainPlanningTools-portable.zip
 

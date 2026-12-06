@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from rstools import errorlog, theme
 from rstools.autocomplete import Suggest
 from rstools.widgets import FAILED, READY, STOPPED, Pill, Pills, Progress, box_of, TaskBox, Tooltip, day_pills, \
-    debounce, Placeholder, duration, folder_ready, local_folder_box, log_box
+    debounce, drop_cue, Placeholder, duration, folder_ready, local_folder_box, log_box
 from rstools.branding import APP_NAME
 from rstools.notify import failed_box, finished_box
 from rstools.naming import file_label, plural
@@ -310,7 +310,7 @@ class StatsPackTab(ttk.Frame):
         Tooltip(self.stop_btn, "Stop the run (Esc). Nothing is saved from a stopped run.")
         self.status = ttk.Label(rf, text=READY, style="Small.TLabel")
         self.status.grid(row=1, column=0, sticky="w", pady=(4, 2))
-        self.progress = Progress(self.prog, self.status)
+        self.progress = Progress(self.prog, self.status, taskbar=True)
         self.log = log_box(rf, row=2, column=0, sticky="nsew")
         ob = theme.Frame(rf)
         ob.grid(row=3, column=0, sticky="w", pady=(6, 0))
@@ -339,6 +339,7 @@ class StatsPackTab(ttk.Frame):
             widget.dnd_bind("<<Drop>>", lambda e, k=entry_key: self._on_drop(e, k))
         except (tk.TclError, AttributeError):
             return
+        drop_cue(widget, self.file_rows.get(entry_key) if entry_key else None)
         for child in widget.winfo_children():
             self._add_drop_target(child)
 

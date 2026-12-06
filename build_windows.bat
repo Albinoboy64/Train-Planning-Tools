@@ -1,6 +1,6 @@
 @echo off
-REM Optional: build the app yourself on a Windows PC (no admin rights needed): the folder dist\TrainPlanningTools,
-REM TrainPlanningTools-portable.zip and the mover dist\TrainPlanningTools.exe, as the release does.
+REM Optional: build the app yourself on a Windows PC (no admin rights needed): the folder dist\TrainPlanningTools
+REM and TrainPlanningTools-portable.zip, as the release does.
 REM Mirrors the release build (.github\workflows\build-windows.yml): Python 3.14, the same pinned packages
 REM (packaging\build-requirements.txt), lint, type-check, tests with coverage, build, smoke tests of the exe and the SBOM.
 REM One deliberate difference: the release compiles PyInstaller's bootloader from source (fewer false virus
@@ -220,29 +220,13 @@ if errorlevel 1 (
     echo The built exe could not read an Attune print, find its built-in rules or berthing layout, or open a window with drag and drop.
     goto :failed
 )
-REM the release zip, and the mover (TrainPlanningTools.exe on its own) that sets the folder app up in place of a
-REM copy from before 3.42.143: tested on a folder as an older copy's updater leaves it
+REM the release zip
 python packaging\make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip || goto :failed
-pyinstaller --noconfirm packaging\TrainPlanningTools-mover.spec || goto :failed
-if exist smoke\older-copy rmdir /s /q smoke\older-copy
-mkdir smoke\older-copy\TrainPlanningTools-data
-echo settings> smoke\older-copy\TrainPlanningTools-data\keep.txt
-echo the old one-file app> smoke\older-copy\TrainPlanningTools.exe.old
-copy /y dist\TrainPlanningTools.exe smoke\older-copy\ >nul || goto :failed
-start /wait "" smoke\older-copy\TrainPlanningTools.exe berthing --blank --out smoke\older-copy --name moved
-if errorlevel 1 (
-    echo The mover could not set the folder app up, or the command it passed on failed.
-    goto :failed
-)
-for %%f in (TrainPlanningTools-app TrainPlanningTools-cli.exe moved.xlsx TrainPlanningTools-data\keep.txt) do if not exist smoke\older-copy\%%f (
-    echo smoke\older-copy\%%f is missing after the move.
-    goto :failed
-)
 REM the software bill of materials (as attached to releases), checked against the pinned runtime packages
 python packaging\make_sbom.py dist\TrainPlanningTools.cdx.json || goto :failed
 python packaging\check_sbom.py dist\TrainPlanningTools.cdx.json || goto :failed
 echo.
-echo Built: dist\TrainPlanningTools (the app), TrainPlanningTools-portable.zip and the mover dist\TrainPlanningTools.exe
+echo Built: dist\TrainPlanningTools (the app) and TrainPlanningTools-portable.zip
 echo SBOM: dist\TrainPlanningTools.cdx.json
 pause
 exit /b 0
