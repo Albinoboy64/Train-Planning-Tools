@@ -363,6 +363,12 @@ def test_days_formats_and_fleets_are_pills_drawn_as_one_control(app):
     i_mon = row.items.index(row.days[0])
     click(row, i_mon)
     assert stock.day_vars[0].get()
+    # a read of the CWNs' days still due (500 ms after a box changed) or under way would grey the days again with no
+    # CWNs chosen, if it came due during the update below: on a slow PC it did (the oldest-versions build job)
+    if stock._days_after:
+        stock.after_cancel(stock._days_after)
+        stock._days_after = None
+    stock._days_token += 1
     stock._show_days({0, 1, 2, 3, 4}, "The CWNs cover MTWThFO.")
     app.update()
     assert not row.days[0].instate(["disabled"]) and row.days[5].instate(["disabled"])
