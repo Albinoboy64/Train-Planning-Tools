@@ -562,3 +562,44 @@ def test_live_view_menu_xml_choice_and_window_place(tmp_path):
     assert routeview.lookup_problem("Notes", "", "x.xml").startswith("'Notes' is not a train")
     assert routeview.fit_geometry("800x600+100+100", (0, 0, 1920, 1080), (1920, 1080)) == "800x600+100+100"
     assert routeview.fit_geometry("800x600+5000+100", (0, 0, 1920, 1080), (1920, 1080)) == "1500x920+210+53"
+
+
+# -------------------------------------------------------------------------------------- the audit's findings (3.42.160)
+def test_a_dropped_print_or_list_goes_in_the_box_the_task_switch_leaves_empty(tmp_path):
+    """Audit: the Tk tab switched the task first (emptying boxes the new task does not take), then chose the empty
+    box; the shared rule chose it from the boxes as they were before the switch."""
+    from rstools.timetable import choices
+    pdf = tmp_path / "print.pdf"
+    pdf.write_text("x")
+    full = {"a": "old.xlsx", "b": "new.xlsx"}
+    placed = choices.place_files([str(pdf)], "lists", full)
+    assert placed.mode == "prints" and placed.files == {"a": str(pdf)}       # both lists let go: the first box
+    lst = tmp_path / "list.csv"
+    lst.write_text("not a timetable\n")
+    placed = choices.place_files([str(lst)], "print_tt", {"a": "print.pdf", "b": "tt.xlsx"})
+    assert placed.mode == "lists" and placed.files == {"a": str(lst)}         # the print let go, the timetable kept
+    assert choices.kept({"a": "p.pdf", "b": "t.xlsx"}, "lists") == {"a": "", "b": "t.xlsx"}
+
+
+def test_a_file_dropped_again_is_given_to_its_box_again():
+    from rstools.live import choices as live
+    from rstools.statspack import choices as sp
+    boxes = {k: "" for k in sp.BOXES}
+    boxes["trent_a"] = "x.docx"
+    assert sp.drop_plan(["x.docx"], "create", False, boxes).files == {"trent_a": "x.docx"}
+    assert live.place_files("cwn", ["a.xlsx"], {"a": "a.xlsx", "b": "b.xlsx"}).files    # (given again: told)
+
+
+def test_stats_pack_checks_options_after_the_folder_and_keeps_options_when_cleared():
+    from rstools.statspack import choices
+    st = choices.defaults()
+    st["mode"] = "units"
+    st["unit_reports"] = {k: False for k in st["unit_reports"]}
+    assert choices.check(st, None, "before") == "Choose the TRENT VL29 print."
+    assert choices.check(st, None, "after") == "Tick at least one unit report."
+    st.update(unit_period="days", unit_possible="off", wash_carry=True, two_plans=True, flag_on=False)
+    gone = choices.cleared(st)
+    assert (gone["unit_period"], gone["unit_possible"], gone["wash_carry"], gone["two_plans"], gone["flag_on"]) == \
+        ("days", "off", True, True, False)
+    back = choices.normalise({"mode": "create"}, dict(st, last_dir="C:/was", output_dir="C:/out"))
+    assert back["last_dir"] == "" and back["output_dir"] == ""                # (not saved: none, as the Tk tab read it)

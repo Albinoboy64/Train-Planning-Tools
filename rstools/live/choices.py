@@ -72,12 +72,14 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
     class _Box:
         def __init__(self, text: str) -> None:
             self.text = text
+            self.touched = False         # set by the drop, even to the same text (the window reacts to it)
 
         def get(self) -> str:
             return self.text
 
         def set(self, text: str) -> None:
             self.text = text
+            self.touched = True
     held = {k: _Box(boxes.get(k, "")) for k, *_r in spec}
     takes = {k: DROP_EXTS.get((mode, k), exts) for k, _l, exts, _m in spec}   # (a box may take a kind only by hand)
     slots = [Slot(held[k], lambda p, e=takes[k]: p.lower().endswith(e), multi=many)  # type: ignore[misc]
@@ -85,7 +87,7 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
     _placed, left = route_drop(paths, slots, join=lambda fs: _join("", fs))
     status = (f"{plural(len(left), 'file')} did not fit a box for this task and "
               + ("was" if len(left) == 1 else "were") + " left out.") if left else ""
-    return Placed(files={k: b.get() for k, b in held.items() if b.get() != boxes.get(k, "")}, status=status)
+    return Placed(files={k: b.get() for k, b in held.items() if b.touched}, status=status)
 
 
 def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]], str]:

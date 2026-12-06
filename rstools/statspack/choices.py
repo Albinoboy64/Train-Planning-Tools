@@ -205,12 +205,14 @@ class _Box:
 
     def __init__(self, text: str) -> None:
         self.text = text
+        self.touched = False             # set by the drop, even to the same text (the window reads its file again)
 
     def get(self) -> str:
         return self.text
 
     def set(self, text: str) -> None:
         self.text = text
+        self.touched = True
 
 
 @dataclass
@@ -247,7 +249,7 @@ def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str,
             continue
         slots = [Slot(held[k], lambda p, e=EXT[kind]: p.lower().endswith(e)) for k in keys]    # type: ignore[misc]
         route_drop(found, slots)
-    return DropPlan(mode=mode, files={k: b.get() for k, b in held.items() if b.get() != boxes.get(k, "")})
+    return DropPlan(mode=mode, files={k: b.get() for k, b in held.items() if b.touched})
 
 
 # ------------------------------------------------------------------------------------------------------ reading
@@ -436,9 +438,10 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         out["mode"] = s["mode"]
     if s.get("output") in OUTPUTS:
         out["output"] = s["output"]
-    for key in ("output_dir", "last_dir", "output_name"):
-        if isinstance(s.get(key), str):
-            out[key] = s[key]
+    for key in ("output_dir", "last_dir"):          # (not given: none, as the Tk tab has always read them)
+        out[key] = s[key] if isinstance(s.get(key), str) else ""
+    if "output_name" in s:
+        out["output_name"] = s["output_name"] if isinstance(s["output_name"], str) else ""
     if isinstance(s.get("files"), dict):
         out["files"] = {k: (s["files"].get(k) if isinstance(s["files"].get(k), str) else out["files"].get(k, ""))
                         for k in BOXES}
@@ -545,7 +548,7 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     """Settings > Clear remembered inputs: files, folder, name, groups, corridors, stations, times, fleets and mileage
     dates back to empty or their defaults; the task and the options kept; every day ticked."""
-    out = normalise({}, state)
+    out = {**state, "seats": dict(state["seats"]), "mileage": dict(state["mileage"])}    # the options kept
     out["files"] = {k: "" for k in BOXES}
     out["output_dir"] = out["output_name"] = out["last_dir"] = ""
     seats = dict(out["seats"])
@@ -559,11 +562,15 @@ def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------------ the run
-def check(state: Dict[str, Any], fleets: Optional[set]) -> str:
-    """What stops a run, as the message shown ('' when it can run): files, the mileage period, days, operators,
-    fleets, the mileage flag, the unit reports and the capacity report's choices. (The output folder is checked by
-    the window, which can offer to make it.)"""
+def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> str:
+    """What stops a run, as the message shown ('' when it can run). part 'before': the files, the mileage period,
+    days, operators and fleets; 'after': the mileage flag, the unit reports and the capacity report's choices. The
+    window checks the output folder (offering to make it) between the two, as the Tk tab always has."""
+    if part == "all":
+        return check(state, fleets, "before") or check(state, fleets, "after")
     mode, two = state["mode"], bool(state["two_plans"])
+    if part == "after":
+        return _check_options(state)
     files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
     for key, label in files_for(mode, two):
         if not files.get(key):
@@ -595,6 +602,11 @@ def check(state: Dict[str, Any], fleets: Optional[set]) -> str:
             return "Tick at least one operator."
         if fleets is not None and not fleets:
             return "Tick at least one fleet."
+    return ""
+
+
+def _check_options(state: Dict[str, Any]) -> str:
+    mode = state["mode"]
     if mode in ("plans", "packs") and state["flag_on"]:
         try:
             float(f"{state['flag_miles']}")

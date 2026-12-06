@@ -875,11 +875,14 @@ class StatsPackTab(ttk.Frame):
             return
         state = self._state()
         fleets = self._fleets_ticked()
-        problem = choices.check(state, fleets)
+        problem = choices.check(state, fleets, "before")
         if problem:
             return messagebox.showwarning(TITLE, problem, parent=self)
         if not folder_ready(self, TITLE, state["output_dir"].strip().strip('"')):    # a missing one offered (C16)
             return
+        problem = choices.check(state, fleets, "after")
+        if problem:
+            return messagebox.showwarning(TITLE, problem, parent=self)
         files, opts, extra = choices.run_args(state, fleets)
         mode = state["mode"]
         for kind, path in choices.recent_files(state):

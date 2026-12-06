@@ -218,6 +218,15 @@ def _older_newer(paths: Sequence[str], boxes: Dict[str, str]) -> Dict[str, str]:
     return {(empty or ["b"])[0]: found[0]}
 
 
+def kept(boxes: Dict[str, str], mode: str) -> Dict[str, str]:
+    """The boxes as they are once the task is switched to `mode`: a box whose files that task does not take there is
+    emptied (as the window does), so a dropped file then goes in the box left empty."""
+    if mode not in MODE_TEXT:
+        return dict(boxes)
+    return {k: (text if fits(mode, 0 if k == "a" else 1, text) else "") if k in ("a", "b") else text
+            for k, text in boxes.items()}
+
+
 def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optional[str] = None) -> Placed:
     """Dropped timetables, train lists, prints or VPTs into the comparison's boxes, switching the comparison when the
     files say so (timetables are told apart by reading them: rstools.timetable.sniff)."""
@@ -229,7 +238,7 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
         return Placed(warning=FILES_DROP)
     cur = mode if mode in MODE_TEXT else ""
     if vpts:                                            # VPT exports are compared as train prints
-        return Placed(mode="prints", files=_older_newer(vpts + prints, boxes))
+        return Placed(mode="prints", files=_older_newer(vpts + prints, kept(boxes, "prints")))
     if key and cur:                                     # dropped on a box that takes these files: they go there
         side = 0 if key == "a" else 1
         good = [p for p in paths if p.lower().endswith(EXTS[cur][side])]
@@ -243,12 +252,12 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
     tts = sorted((p for p in sheets if kinds[p]), key=lambda p: kinds[p] != "gtr")      # GTR first
     lists = [p for p in sheets if not kinds[p]]
     if prints and (tts or cur == "print_tt"):
-        out = {"a": join("" if tts else boxes.get("a", ""), prints)}
+        out = {"a": join("" if tts else kept(boxes, "print_tt").get("a", ""), prints)}
         if tts:
             out["b"] = tts[0]
         return Placed(mode="print_tt", files=out)
     if prints:
-        return Placed(mode="prints", files=_older_newer(prints, boxes))
+        return Placed(mode="prints", files=_older_newer(prints, kept(boxes, "prints")))
     if tts and lists:
         return Placed(mode="list_tt", files={"a": lists[0], "b": tts[0]})
     if tts:
@@ -267,7 +276,8 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
     if len(lists) >= 2:
         older, newer = sorted(lists[:2], key=os.path.getmtime)
         return Placed(mode="lists", files={"a": older, "b": newer})
-    empty = [k for k in ("a", "b") if not boxes.get(k, "").strip()]
+    held = kept(boxes, "lists")
+    empty = [k for k in ("a", "b") if not held.get(k, "").strip()]
     return Placed(mode="lists", files={(empty or ["b"])[0]: lists[0]})
 
 
