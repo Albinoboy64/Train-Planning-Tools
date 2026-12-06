@@ -18,16 +18,19 @@ from typing import List, Optional, Tuple
 # files no part of the app, its build or its tests reads as code (the README's version history and the CHANGELOG are
 # checked by tests/test_release.py, which the prose run keeps)
 PROSE = frozenset({"README.md", "CHANGELOG.md", "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md",
-                   "packaging/qt-preview-notes.md", ".github/pull_request_template.md"})
+                   "packaging/qt-preview-notes.md"})
 # the files that set the oldest versions the app allows (requirements.txt) or the Python and test set-up
 LOWEST = frozenset({"requirements.txt", "pyproject.toml"})
+# never prose, whatever PROSE says: this script, the workflows and the tests (an edit widening PROSE must not
+# be able to mark itself as prose and skip the checks that test it)
+NEVER_PROSE = ("packaging/ci_scope.py", ".github/", "tests/")
 
 
 def decide(files: Optional[List[str]]) -> Tuple[bool, bool]:
     """(prose, lowest) for the files a push changed; None (not known) or nothing changed: everything runs."""
     if not files:
         return False, True
-    prose = all(f in PROSE for f in files)
+    prose = all(f in PROSE and not f.startswith(NEVER_PROSE) for f in files)
     return prose, not prose and any(f in LOWEST for f in files)
 
 
@@ -43,12 +46,27 @@ def changed(event: str, ref: str, before: str, sha_input: str, cwd: Optional[str
         if ref == "refs/heads/main":
             if not before or set(before) == {"0"}:
                 return None
+            if not _released(cwd):
+                return None              # this version is not released yet (its run failed?): the full build makes it
             base = before
         else:
             base = _git("merge-base", "origin/main", "HEAD", cwd=cwd)
-        return [f for f in _git("diff", "--name-only", base, "HEAD", cwd=cwd).splitlines() if f]
+        # --no-renames: a renamed file is its old path deleted and its new one added (code renamed to a .md name
+        # is not prose)
+        return [f for f in _git("diff", "--name-only", "--no-renames", base, "HEAD", cwd=cwd).splitlines() if f]
     except (subprocess.CalledProcessError, OSError):
         return None
+
+
+def _released(cwd: Optional[str] = None) -> bool:
+    """The version in cwn_compare/__init__.py has its release tag (v<version>)."""
+    import re
+    try:
+        text = _git("show", "HEAD:cwn_compare/__init__.py", cwd=cwd)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    m = re.search(r'__version__\s*=\s*"([^"]+)"', text)
+    return bool(m) and bool(_git("tag", "-l", f"v{m.group(1)}", cwd=cwd))
 
 
 def main() -> int:

@@ -10,14 +10,14 @@ import os
 import sys
 from typing import List
 
-QT_TOP = ("tpt_qt", "PySide6", "shiboken6")
+QT_TOP = ("tpt_qt", "pyside6", "shiboken6")             # (matched in lower case: pyside6.abi3.dll too)
 
 
 def files(folder: str) -> List[str]:
     out = []
     for base, dirs, names in os.walk(folder):
         for name in dirs + names:
-            if name.startswith(QT_TOP) or name.lower().startswith("qt6"):
+            if name.lower().startswith(QT_TOP) or name.lower().startswith("qt6"):
                 out.append(os.path.relpath(os.path.join(base, name), folder))
     return sorted(out)
 

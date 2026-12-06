@@ -369,7 +369,7 @@ def test_main_reuses_only_a_green_branch_build_of_the_same_commit(tmp_path):
     def reuse(**env):
         base = {"PATH_FIRST": str(stubs), "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main",
                 "GITHUB_SHA": "abc", "GITHUB_RUN_ID": "9", "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "t",
-                "RUNS": "41", "BUILT": "1", "FILES": "1"}
+                "RUNS": "41", "BUILT": "5", "FILES": "1"}     # the build and its four checks passed
         proc, out = _run_step(tmp_path, script, str(tmp_path), dict(base, **env))
         assert proc.returncode == 0, proc.stdout + proc.stderr
         return out.get("run", "")
@@ -379,6 +379,7 @@ def test_main_reuses_only_a_green_branch_build_of_the_same_commit(tmp_path):
     assert reuse(GITHUB_EVENT_NAME="workflow_dispatch") == ""
     assert reuse(RUNS="") == ""                                  # a merge commit no branch built
     assert reuse(BUILT="0") == ""                                # its build failed or was cancelled
+    assert reuse(BUILT="4") == ""                                # built, but a check failed (audit finding F)
     assert reuse(FILES="0") == ""                                # its files have expired
     job = _jobs(_read(".github", "workflows", "build-windows.yml"))
     assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in job["lint"]
@@ -418,6 +419,15 @@ def test_release_and_promote_never_count_a_skipped_check_as_passed():
 
 def test_ci_scope_decides_prose_only_and_the_oldest_versions_run():
     import ci_scope
+    # the script, the workflows and the tests are never prose, whatever PROSE holds (audit finding A)
+    for path in ("packaging/ci_scope.py", ".github/workflows/build-windows.yml", "tests/test_x.py"):
+        assert path not in ci_scope.PROSE and ci_scope.decide([path])[0] is False
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    prose = jobs["prose"]
+    for tests in ("test_release.py", "test_audit.py", "test_hygiene.py", "test_supply_chain.py"):   # finding C
+        assert f"tests/{tests}" in prose, tests
+    assert "--no-renames" in _read("packaging", "ci_scope.py")                                      # finding B
+    assert '"$built" == "5"' in jobs["reuse"]                                                       # finding F
     assert ci_scope.decide(None) == (False, True)               # not known: everything
     assert ci_scope.decide([]) == (False, True)
     assert ci_scope.decide(["CLAUDE.md"]) == (True, False)
@@ -458,8 +468,21 @@ def test_ci_scope_compares_a_branch_with_main_and_main_with_its_last_commit(tmp_
     (tmp_path / "work" / "app.py").write_text("x = 2\n")
     git("commit", "-qam", "code")
     assert sorted(ci_scope.changed("push", "refs/heads/claude/x", "", "", cwd=work)) == ["README.md", "app.py"]
-    assert sorted(ci_scope.changed("push", "refs/heads/main", first, "", cwd=work) or []) == ["README.md", "app.py"]
+    # main: nothing released for this version yet (no cwn_compare, no tag here): in full, so a failed release is made
+    assert ci_scope.changed("push", "refs/heads/main", first, "", cwd=work) is None          # (audit finding D)
+    os.makedirs(tmp_path / "work" / "cwn_compare")
+    (tmp_path / "work" / "cwn_compare" / "__init__.py").write_text('__version__ = "9.9.9"\n')
+    git("add", ".")
+    git("commit", "-qm", "version")
+    git("tag", "v9.9.9")                                        # released: a main push is compared with its last
+    assert sorted(ci_scope.changed("push", "refs/heads/main", first, "", cwd=work) or []) == [
+        "README.md", "app.py", "cwn_compare/__init__.py"]
     assert ci_scope.changed("push", "refs/heads/main", "1" * 40, "", cwd=work) is None   # a base not there
+    # a rename is its old path deleted and its new one added: code renamed to a .md name is not prose (finding B)
+    git("mv", "app.py", "SECURITY.md")
+    git("commit", "-qm", "renamed")
+    assert sorted(ci_scope.changed("push", "refs/heads/claude/x", "", "", cwd=work) or []) == [
+        "README.md", "SECURITY.md", "app.py", "cwn_compare/__init__.py"]
 
 
 def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():

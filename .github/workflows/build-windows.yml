@@ -59,11 +59,12 @@ jobs:
             exit 0
           fi
           for id in $runs; do
+            # the exe built, and every check of that run passed (the build waits for none of them)
             built=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-              -q '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length') || built=""
+              -q '[.jobs[] | select(.conclusion == "success" and (.name == "build" or .name == "lint" or .name == "typecheck" or .name == "test" or .name == "audit"))] | length') || built=""
             files=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" \
               -q '[.artifacts[] | select(.name == "TrainPlanningTools-portable" and .expired == false)] | length') || files=""
-            if [[ "$built" == "1" && "$files" == "1" ]]; then
+            if [[ "$built" == "5" && "$files" == "1" ]]; then
               echo "Run $id built and smoke-tested this commit ($GITHUB_SHA): its exe is released, nothing is rebuilt."
               echo "run=$id" >> "$GITHUB_OUTPUT"
               exit 0
@@ -219,8 +220,10 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install pip==26.3
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
-      - name: The release and audit tests
-        run: python -m pytest -q -p no:randomly tests/test_release.py tests/test_audit.py
+      - name: The tests that read the prose files, and the build's own rules
+        run: >-
+          python -m pytest -q -p no:randomly tests/test_release.py tests/test_audit.py tests/test_hygiene.py
+          tests/test_supply_chain.py
 
   build:
     # Built and smoke-tested while the checks and tests run (it waits for none of them): nothing it makes is released
