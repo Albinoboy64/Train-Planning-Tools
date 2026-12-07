@@ -95,7 +95,12 @@
   `rstools/trackmap/spacing.py` (trains kept apart), `signs.py` (signals, points, crossings), and its
   `rstools/trackmap/style.py`, `playclock.py`, `panel.py` (the hover card too), `session.py`, `picking.py`,
   `follow.py`, `find.py`, and the network view's `rstools/network/model.py` and `paths.py` (the way along the
-  rails; drawn by `tpt_qt/trackmap/network.py`).
+  rails; drawn by `tpt_qt/trackmap/network.py`), and Live's `rstools/livefeed/onmap.py` (where a real train is drawn,
+  its lateness colour and card).
+- **Live** (4.9.0, `rstools/livefeed/`): a STOMP client of the app's own (`stomp.py`) for Network Rail's TD and TRUST
+  feeds, with each planner's own account (`account.py`: the password kept with `updater.protect`, never logged or put
+  in an address). It connects only while Live is on; the tests use a fake feed on a local port (`tests/test_livefeed.py`
+  `FakeFeed`), never the real one. Real times are kept by day in the settings folder (`model.keep`), never shipped.
 - **Windows that open and close leave nothing behind, and can open again.** A window closed with
   `WA_DeleteOnClose` is gone though Python still holds it: check `widgets.alive(win)` before asking it anything (the
   walk-through test found Settings could not be opened twice). Timers run only while there is work, and helper

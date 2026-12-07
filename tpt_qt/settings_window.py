@@ -22,7 +22,7 @@ from tpt_qt.widgets import JobControls
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
 TITLE = f"{APP_TITLE} - Settings"
-PAGES = ("General", "Updates", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
+PAGES = ("General", "Updates", "Live data", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
          "Berthing locations", "Berthing notes", "Track map names", "Rules")
 CHART_TYPES = ("SNGX", "TLGN")
 
@@ -133,6 +133,145 @@ class UpdatesPage(QWidget):
         text = self.token.text().strip()
         self.window_.set_option("github_token", updater.protect(text))
         self.status.setText("Token saved." if text else "Token removed.")
+
+
+class LiveDataPage(QWidget):
+    """The planner's own Network Rail open data account for Live (rstools.livefeed.account: the password kept with
+    Windows' protection), the SMART and CORPUS reference files, the days of real train times to keep, and a test
+    of the connection."""
+
+    TEST_SECS = 20
+
+    def __init__(self, window) -> None:
+        super().__init__()
+        from rstools.livefeed import account
+        self.window_ = window
+        lay = QVBoxLayout(self)
+        email, password = account.load()
+        smart, corpus = account.files()
+        form = QFormLayout()
+        self.email = QLineEdit(email)
+        self.email.setAccessibleName("Account email")
+        self.email.setMinimumWidth(320)
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password.setAccessibleName("Account password")
+        self.password.setPlaceholderText("Saved (type to change it)" if password else "")
+        form.addRow("Email:", self.email)
+        form.addRow("Password:", self.password)
+        self.smart, self.corpus = QLineEdit(smart), QLineEdit(corpus)
+        for box, name in ((self.smart, "SMART file"), (self.corpus, "CORPUS file")):
+            box.setAccessibleName(name)
+            row = QHBoxLayout()
+            row.addWidget(box, 1)
+            browse = QPushButton("Browse...")
+            browse.setAccessibleName(f"Choose the {name}")
+            browse.clicked.connect(lambda _c=False, b=box, n=name: self._browse(b, n))
+            row.addWidget(browse)
+            form.addRow(f"{name}:", row)
+        from PySide6.QtWidgets import QSpinBox
+        self.days = QSpinBox()
+        self.days.setRange(1, 3650)
+        self.days.setValue(account.keep_days())
+        self.days.setSuffix(" days")
+        self.days.setAccessibleName("Days of real train times to keep")
+        form.addRow("Keep real times for:", self.days)
+        lay.addLayout(form)
+        buttons = QHBoxLayout()
+        save = QPushButton("Save")
+        save.setProperty("role", "primary")
+        save.clicked.connect(self.save)
+        self.test_button = QPushButton("Test the connection")
+        self.test_button.clicked.connect(self.test)
+        forget = QPushButton("Forget the account")
+        forget.clicked.connect(self.forget)
+        for b in (save, self.test_button, forget):
+            buttons.addWidget(b)
+        buttons.addStretch(1)
+        lay.addLayout(buttons)
+        lay.addWidget(_note(
+            "Live shows real trains now on the track map's network and track diagrams. It needs your own free "
+            f"account on Network Rail's open data platform ({account.SIGN_UP}), with the TD and train movements "
+            "feeds switched on for it. The password is kept protected for your Windows login and is only sent to "
+            "Network Rail."))
+        lay.addWidget(_note(
+            "SMART and CORPUS are Network Rail's reference files, downloaded from the same platform with your "
+            "account: they say where each signal berth and each TIPLOC is, so trains can be placed. Real train "
+            "times are kept on this PC only, one file a day, for the days set here."))
+        self.status = _note("")
+        self.status.setAccessibleName("Live data status")
+        lay.addWidget(self.status)
+        lay.addStretch(1)
+        self._test: Optional[object] = None             # rstools.livefeed.stomp.Client while a test runs
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"state": self._tested}, self)
+
+    def _browse(self, box: QLineEdit, name: str) -> None:
+        path, _f = QFileDialog.getOpenFileName(self, f"Choose the {name}", box.text(),
+                                               "Network Rail reference files (*.json *.gz);;All files (*)")
+        if path:
+            box.setText(os.path.normpath(path))
+
+    def save(self) -> bool:
+        from rstools.livefeed import account
+        email = self.email.text().strip()
+        typed = self.password.text()
+        try:
+            account.save(email, typed if typed else None, self.days.value())
+            account.set_files(self.smart.text(), self.corpus.text())
+        except OSError as exc:
+            self.status.setText(f"The account could not be saved: {exc}")
+            return False
+        self.password.clear()
+        if typed:
+            self.password.setPlaceholderText("Saved (type to change it)")
+        self.status.setText("Saved." if email else "Saved. Add your account's email to use Live.")
+        return True
+
+    def forget(self) -> None:
+        from rstools.livefeed import account
+        account.forget()
+        self.email.clear()
+        self.password.clear()
+        self.password.setPlaceholderText("")
+        self.status.setText("The account is forgotten. The days to keep and the reference files stay.")
+
+    def test(self) -> None:
+        """Connect with the account typed (or saved) for a moment, and say what the feed answered."""
+        from rstools.livefeed import account, stomp
+        email = self.email.text().strip()
+        password = self.password.text() or account.load()[1]
+        if not email or not password:
+            self.status.setText("Type the account's email and password first.")
+            return
+        if self._test is not None:
+            return
+        self.status.setText("Connecting to Network Rail...")
+        self.test_button.setEnabled(False)
+        client = stomp.Client(email, password, [], lambda _t, _b: None, lambda text: self.q.put(("state", text)),
+                              once=True)
+        self._test = client
+        client.start()
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(self.TEST_SECS * 1000, self, lambda: self._tested(""))
+
+    def _tested(self, text: str) -> None:
+        client, self._test = self._test, None
+        if client is None:
+            return
+        client.stop(wait=2.0)                            # type: ignore[attr-defined]
+        if not text:
+            text = "Network Rail did not answer. Check the internet connection and try again."
+        elif text == "Connected":
+            text = "Connected: the account works."
+        self.status.setText(text)
+        self.test_button.setEnabled(True)
+
+    def closeEvent(self, event) -> None:    # noqa: N802
+        if self._test is not None:
+            self._test.stop(wait=2.0)                    # type: ignore[attr-defined]
+            self._test = None
+        super().closeEvent(event)
 
 
 class LimitsPage(QWidget):
@@ -927,6 +1066,7 @@ class SettingsWindow(QDialog):
     def _make(self, page: str) -> QWidget:
         maker: Dict[str, Callable[[], QWidget]] = {"General": lambda: GeneralPage(self.window_),
                                                     "Updates": lambda: UpdatesPage(self.window_),
+                                                    "Live data": lambda: LiveDataPage(self.window_),
                                                     "File limits": lambda: LimitsPage(self.window_),
                                                     "Berthing locations": lambda: BerthingPage(self.window_),
                                                     "Berthing notes": lambda: NotesPage(self.window_),

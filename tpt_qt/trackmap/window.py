@@ -251,6 +251,15 @@ class MapPage(QWidget):
         self.network_button.setToolTip("Every train of the day on a map of the network, at the time shown (N)")
         self.network_button.toggled.connect(self.show_network)
         bar_row.addWidget(self.network_button)
+        self.live_button = QPushButton("Live")
+        self.live_button.setCheckable(True)
+        self.live_button.setAccessibleName("Live trains")
+        self.live_button.setToolTip("Real trains now on the network and the track diagrams, from Network Rail's feeds "
+                                    "with your own account (Settings > Live data)")
+        self.live_button.toggled.connect(self.show_live)
+        bar_row.addWidget(self.live_button)
+        self.feed: Any = None                           # the live feed (tpt_qt.trackmap.live; made when first used)
+        self._live_signals: Tuple[Any, Dict[str, Any]] = (None, {})   # (a page, its signals by name), for Live
         self.plans_button = QPushButton("Plans")
         self.plans_button.setAccessibleName("Plans on the network")
         self.plans_button.setToolTip("More Attune XMLs shown on the network with this one (the rest of GTR)")
@@ -1025,6 +1034,16 @@ class MapPage(QWidget):
             if where not in written:
                 half = bold_metrics.horizontalAdvance(name) / 2
                 words.append((x + r + 4 + half, y, name, font_px, rgb(style.DEPOT), True))
+        if self.feed is not None and self.feed.on:      # Live: real trains at their berths' signals
+            from rstools.livefeed.onmap import colour as late_colour
+            for sign, tr in self.live_on_page():
+                x, y = self._xy(sign.at)
+                if not (-20 <= x <= cw + 20 and -20 <= y <= ch + 20):
+                    continue
+                w = bold_metrics.horizontalAdvance(tr.headcode) + 8
+                edge = rgb(late_colour(tr.late))
+                boxes.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4, label_fill, edge, 2))
+                words.append((x, y - line_h / 2 - 5, tr.headcode, font_px, edge, True))
         self.map.overlay.set_items(polys, boxes, dots, words)
         self._fill_panel(sc)
 
@@ -1405,6 +1424,79 @@ class MapPage(QWidget):
         if self.network_button.isChecked() != on:
             self.network_button.setChecked(on)
 
+    # ================================================================================================ Live
+    def show_live(self, on: bool) -> None:
+        """Real trains now from Network Rail's feeds (the planner's own account): the network shown at today's time,
+        the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
+        if not on:
+            if self.feed is not None and self.feed.on:
+                self.feed.stop()
+                if self.network is not None:
+                    self.network.set_live([])
+                self._draw_units()
+                self.status.setText("Live is off: the plan's trains are shown.")
+            return
+        if not self._routes:
+            self.status.setText("Choose the Attune XML first: live trains are shown on the network of its plan.")
+            self.live_button.setChecked(False)
+            return
+        if self.feed is None:
+            from tpt_qt.trackmap.live import LiveFeed
+            self.feed = LiveFeed(self)
+            self.feed.changed.connect(self._live_moved)
+            self.feed.stateChanged.connect(self._live_state)
+        why = self.feed.start()
+        if why:
+            self.status.setText(why)
+            self.live_button.setChecked(False)
+            return
+        if self.playing:
+            self.toggle_play()
+        if not self.network_shown():
+            self.show_network(True)
+        self._live_moved()
+
+    def _live_state(self, text: str) -> None:
+        self.status.setText(f"Live: {text}")
+        if text.startswith("Refused"):
+            self.live_button.setChecked(False)
+
+    def _live_moved(self) -> None:
+        """The map's clock to now, then the live trains drawn where the feed last put them."""
+        from rstools.livefeed.onmap import now_on_the_day, spots
+        feed = self.feed
+        if feed is None or not feed.on:
+            return
+        t, weekday = now_on_the_day()
+        if self.day.currentIndex() != weekday:
+            self.day.setCurrentIndex(weekday)
+        trains = feed.trains()
+        if self.network is not None and self.network_shown():
+            self.set_time(t)
+            self.network.set_live(spots(self.network.net, trains, t))
+        else:
+            self.set_time(t)
+
+    def live_on_page(self) -> list:
+        """The live trains on the page shown, at the signals their berths are named after: (Sign, LiveTrain)."""
+        from rstools.livefeed.onmap import berth_signal
+        feed, v = self.feed, self.view
+        if feed is None or not feed.on or v is None:
+            return []
+        page, index = self._live_signals
+        if page is not v.page:
+            from rstools.trackmap.signs import signal_index
+            index = signal_index(v.page)
+            self._live_signals = (v.page, index)
+        if not index:
+            return []
+        out = []
+        for tr in feed.trains():
+            sign = berth_signal(index, tr.area, tr.berth)
+            if sign is not None:
+                out.append((sign, tr))
+        return out
+
     def _network_status(self) -> None:
         from rstools.naming import plural
         from rstools.trackmap.engine import clock_day
@@ -1451,7 +1543,17 @@ class MapPage(QWidget):
         and the way back to the track diagram. Made, not shown, so the tests can use it."""
         net = self.network
         menu = QMenu(self)
-        if what is not None and what[0] == "train" and 0 <= what[1] < len(net.net.routes):
+        if what is not None and what[0] == "live":
+            tr = what[1].train
+            head = menu.addAction(f"{tr.headcode} (live)")
+            head.setEnabled(False)
+            planned = what[1].planned
+            plan = menu.addAction("Show its planned route")
+            plan.setEnabled(planned is not None)
+            plan.triggered.connect(lambda _c=False: net.show_route(planned))
+            menu.addAction("Copy its headcode").triggered.connect(lambda _c=False: self._copy(tr.headcode))
+            menu.addSeparator()
+        elif what is not None and what[0] == "train" and 0 <= what[1] < len(net.net.routes):
             i = what[1]
             r = net.net.routes[i]
             pts = r.points
@@ -1620,6 +1722,24 @@ class MapPage(QWidget):
         net = self.network.net
         win.show_stretch(net.routes, a, b, net.names, self.day.currentIndex())
         return win
+
+    def late_running(self) -> str:
+        """The late running report from the real times kept (rstools.livefeed.report), saved as Excel in the
+        output folder and opened; the path, or '' when no times are kept yet."""
+        from rstools.fsutil import output_folder, unique_stem
+        from rstools.livefeed import model, report
+        kept = model.kept()
+        if not kept:
+            self.status.setText("No live times are kept yet: switch Live on, and the real times are kept as trains "
+                                "run.")
+            return ""
+        names = self.network.net.names if self.network is not None else {}
+        folder = output_folder(self.window_.opts.output_dir or "")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
+        report.write(path, kept, lambda tip: names.get(tip, tip))
+        self._stretch_saved(path)
+        return path
 
     def _stretch_saved(self, path: str) -> None:
         self.status.setText(f"Saved to {path}")
@@ -2406,6 +2526,9 @@ class MapPage(QWidget):
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
                        "than BPLAN's running times")
         tpr.triggered.connect(self._ask_tpr)
+        late = m.addAction("Late running from the live times kept")
+        late.setToolTip("An Excel report of each place's late running, from the real times kept while Live was on")
+        late.triggered.connect(lambda _c=False: self.late_running())
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
         appendix = m.addAction("Add Sectional Appendix PDFs...")
         appendix.setToolTip("Read line speeds and signalling for the network view's place details")
@@ -2906,6 +3029,8 @@ class MapPage(QWidget):
                                              "from the next start (a little slower). The cause is in the error log.")
 
     def close_page(self) -> None:
+        if self.feed is not None:
+            self.feed.stop()
         self.playing = False
         self.play_timer.stop()
         self.map.stop(settle=False)

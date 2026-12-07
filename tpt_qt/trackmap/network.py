@@ -5,7 +5,7 @@ track map page (window.py) drives its time, day and Find, opens a place's track 
 or zoomed right into, and makes the menu a right-click asks for."""
 from __future__ import annotations
 
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QSurfaceFormat
@@ -79,6 +79,7 @@ class NetworkView(QWidget):
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
+        self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
         self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
         self._tracks_on = False                          # every track is among the static lines now
         lay = QVBoxLayout(self)
@@ -351,10 +352,21 @@ class NetworkView(QWidget):
             if s.index == self.picked:
                 picked = (x, y)
                 continue
+            if self.live:                                # (Live: the plan's trains faint, the real ones over them)
+                colour = _mix(colour, back, 0.65)
             trains.append((x, y, size, colour, back))
         dots += trains
         if picked is not None:
             dots.append((picked[0], picked[1], PICKED_R if k >= 0.8 else PICKED_R - 1.5, _rgb(style.PICKED), back))
+        if self.live:
+            from rstools.livefeed.onmap import colour as late_colour
+            for spot in self.live:
+                x, y = to((spot.x, spot.y))
+                if not seen(x, y):
+                    continue
+                dots.append((x, y, size + 1.0, _rgb(late_colour(spot.train.late)), ink))
+                if k >= NAMES_FROM:
+                    words.append((x + size + 4, y - size - 4, spot.train.headcode, 9, ink, True))
         self.map.overlay.set_items(polys, [], dots, words + self._words)
 
     def _overview(self) -> None:
@@ -388,6 +400,11 @@ class NetworkView(QWidget):
 
     def running(self) -> int:
         return len(self.spots)
+
+    def set_live(self, found: list) -> None:
+        """The real trains now (onmap.LiveSpot; [] takes them off)."""
+        self.live = list(found)
+        self._draw()
 
     # ------------------------------------------------------------------------------------------- moving about
     def fit(self) -> None:
@@ -463,8 +480,14 @@ class NetworkView(QWidget):
         return px / max(self.map.scale_, 1e-6)
 
     def what_at(self, x: float, y: float) -> Optional[Tuple[str, object]]:
-        """What is under the screen point: ('train', route index), ('place', TIPLOC) or None."""
+        """What is under the screen point: ('live', onmap.LiveSpot), ('train', route index), ('place', TIPLOC) or
+        None."""
         here = self.map.to_page(x, y)
+        if self.live:
+            from rstools.livefeed.onmap import at_point
+            got = at_point(self.live, here, self._reach(TRAIN_PX))
+            if got is not None:
+                return "live", got
         spot = model.train_at(self.spots, here, self._reach(TRAIN_PX))
         if spot is not None:
             return "train", spot.index
@@ -479,6 +502,15 @@ class NetworkView(QWidget):
         from rstools.trackmap.engine import clock
         self._pointer = (x, y)
         what = self.what_at(x, y)
+        if what is not None and what[0] == "live":
+            from rstools.livefeed.onmap import card as live_card
+            self.container.setCursor(Qt.CursorShape.PointingHandCursor)
+            got: Any = what[1]
+            tr = got.train
+            self.card.show_at(("live", tr.headcode, int(tr.seen)),
+                              live_card(got, self.net, lambda t: self.net.names.get(t, t), clock), x, y,
+                              self.colours)
+            return
         if what is not None and what[0] == "train":
             spot = next(s for s in self.spots if s.index == what[1])
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)

@@ -208,6 +208,30 @@ def test_train_movements_give_lateness_and_are_kept():
     assert [model.lateness_band(x) for x in (None, 0, 3, 9, -2)] == [0, 0, 1, 2, 3]
 
 
+def test_trains_heard_of_before_the_reference_files_are_placed_once_they_are_read():
+    live = model.LiveState()
+    live.take("TD_ALL_SIG_AREA", TD)
+    live.take("TRAIN_MVT_ALL_TOC", TRUST.replace(b'"871A23MZ07"', b'"872C99MZ07"'))
+    assert all(not t.tiploc for t in live.now(at=1765100100))
+    live.set_ref(_ref())
+    got = {t.headcode: t.tiploc for t in live.now(at=1765100100)}
+    assert got == {"1A23": "TESTA", "2B45": "TESTB", "2C99": "TESTA"}
+
+
+def test_a_test_of_the_account_connects_once_and_ends():
+    feed = FakeFeed()
+    states: list = []
+    c = stomp.Client("me@example.com", "right", [], lambda t, b: None, states.append, host="127.0.0.1",
+                     port=feed.port, once=True)
+    try:
+        c.start()
+        assert _wait(lambda: not c._thread.is_alive())
+        assert states == ["Connected"] and len(feed.connects) == 1 and feed.subscribed == []
+    finally:
+        c.stop()
+        feed.close()
+
+
 def test_bad_messages_are_left_out():
     live = model.LiveState()
     for body in (b"not json", b"[1, 2]", b'[{"header": {"msg_type": "0001"}, "body": {}}]',
@@ -257,3 +281,21 @@ def test_the_account_is_kept_protected(tmp_path):
     assert account.load(where)[1] == "s3cret pass"
     account.forget(where)
     assert account.load(where) == ("", "") and account.keep_days(where) == 30
+
+
+def test_late_running_by_place_and_hour(tmp_path):
+    from rstools.livefeed import report
+    day = 1765100000
+    ms = [model.Movement("871A23MZ07", "1A23", "TESTA", "1", "departure", day, day, 0),
+          model.Movement("872B45MZ07", "2B45", "TESTA", "1", "departure", day + 60, day, 9),
+          model.Movement("873C67MZ07", "3C67", "TESTB", "2", "arrival", day + 120, day, 3),
+          model.Movement("874D89MZ07", "4D89", "", "3", "pass", day, day, 2),          # (no place: left out)
+          model.Movement("875E01MZ07", "5E01", "TESTB", "2", "pass", day, None, None)]  # (no lateness)
+    places, hours = report.tallies(ms)
+    assert places["TESTA"].row() == ["2", "2", "50%", "0", "1", "4.5", "9"]
+    assert places["TESTB"].row() == ["1", "1", "0%", "1", "0", "3.0", "3"]
+    assert sum(t.reports for t in hours.values()) == 3
+    secs = report.sections(ms, {"TESTA": "Test A"}.get)
+    assert secs[0].rows[0][:2] == ["Test A", "TESTA"]
+    path = report.write(str(tmp_path / "late.xlsx"), ms, lambda t: t)
+    assert os.path.getsize(path) > 0

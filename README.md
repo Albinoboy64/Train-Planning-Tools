@@ -206,6 +206,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.9.0** - Live trains from Network Rail's feeds
+* **Live** (track map): the real trains now on the network, over the plan's trains, coloured by lateness (green on time, amber up to 5 minutes late, red later, blue early), with a hover card (last reported place, lateness, planned journey) and a menu of their own; on a track diagram page a real train is shown at the signal its berth is named after. From Network Rail's train describer and train movements feeds, with each planner's own free account; Live connects only while it is on.
+* **Settings > Live data**: the account (the password kept protected for the Windows login), Test the connection, Network Rail's SMART and CORPUS reference files, and how many days of real times to keep (90 by default).
+* **Late running**: the real times are kept on this PC while Live is on, one file a day; *Maps > Late running from the live times kept* saves each place's and each hour's late running to Excel.
+* **Checked**: a fake feed on this PC tests the connection (reconnecting, a wrong password not tried again), the messages, the account and the kept times; every output is the same as 4.8.0's.
+
 **4.8.0** - The timetable checked against the Timetable Planning Rules
 * **Check an Attune XML against the Timetable Planning Rules** (Timing Tools): reads the headway tables of the route TPR PDFs and lists every pair of trains following each other through a section closer than its headway (the stopping headway behind a train that stops in the section), with the rule and the page it is on; trains on different platforms or lines are not a following pair. Each leg is also checked against Network Rail's sectional running times (BPLAN) for the train's unit type and listed to check where it is faster. Excel, PDF or Word, Live View, the command line (`timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf`), and *Maps > Check the trains against the TPRs...* marks the places on the network in red. Junction margins, dwells and turnrounds are not checked yet.
 
@@ -265,16 +271,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map: Network** (N): every train of the day on a map of the network at the time shown, for the whole of GTR. Each station and junction sits at its real location (stations from the Department for Transport's NaPTAN data), joined along the routes the trains take, and each train moves along them in its operator's colour, other operators' trains included. Where SNGX and TLGN come in separate XMLs, *Plans > Add an Attune XML...* shows both together. Play, the time bar and Find work on it; hover a train for where it runs, where it is and its next stop, and double-click a place to open its track diagram.
 * **Live View**: the detail columns fit their text as it is drawn (not a count of characters), the last one takes the spare width, and a column you widen or narrow by hand keeps that width the next time.
 * **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.1's.
-
-**4.1.1** - Every page checked: layout, high contrast, file boxes and wording
-* **Track map**: a moving train's label no longer turns into a solid block of colour hiding its headcode (seen at London Victoria), labels keep clear of a train's front, and the overview shows no outline when the whole page is in view. The place box finds any part of a name (victoria finds London Victoria).
-* **File boxes**: click in an empty box (or press Down) to pick from the files used there before; Browse... opens in the folder of the file shown; a path pasted with quotes round it is taken as it is.
-* **Layout**: one set of day names (Mon to Sun) on every tool; Stock Tools' change types table shows every row; the boxes in each card line up; the track map no longer makes the window wider.
-* **High contrast**: fields, buttons and lists have a visible edge, and disabled controls look disabled.
-* **Settings**: each page has a heading, Save is in the same place on every page, Berthing locations can be searched, and list columns fit their text.
-* **Shortcuts and wording**: the Shortcuts window lists Live View's and the track map's keys; messages no longer say PDF(s) and the like, and two save failures say what to do next.
-* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.0's.
-
 
 ## Command line (optional)
 

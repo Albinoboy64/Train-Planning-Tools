@@ -131,6 +131,15 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.1.1** - Every page checked: layout, high contrast, file boxes and wording
+* **Track map**: a moving train's label no longer turns into a solid block of colour hiding its headcode (seen at London Victoria), labels keep clear of a train's front, and the overview shows no outline when the whole page is in view. The place box finds any part of a name (victoria finds London Victoria).
+* **File boxes**: click in an empty box (or press Down) to pick from the files used there before; Browse... opens in the folder of the file shown; a path pasted with quotes round it is taken as it is.
+* **Layout**: one set of day names (Mon to Sun) on every tool; Stock Tools' change types table shows every row; the boxes in each card line up; the track map no longer makes the window wider.
+* **High contrast**: fields, buttons and lists have a visible edge, and disabled controls look disabled.
+* **Settings**: each page has a heading, Save is in the same place on every page, Berthing locations can be searched, and list columns fit their text.
+* **Shortcuts and wording**: the Shortcuts window lists Live View's and the track map's keys; messages no longer say PDF(s) and the like, and two save failures say what to do next.
+* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.0's.
+
 **4.1.0** - The track map upgraded, and the last of the old window's ways
 * **Track map: more room**: the controls above the map are one slim bar; the XML, VPT and other operators' files fold away once the XML is read (*Files* shows them). The side panel hides with a button or F9, and F11 fills the screen with the map (F11 or Esc to come back).
 * **Track map: Find** (Ctrl+F): type a headcode or a place and the map glides there; a train at the place is picked, one elsewhere is followed.

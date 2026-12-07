@@ -107,6 +107,20 @@ def find_signal(page, number: str, graph=None) -> Optional[Sign]:
     return None
 
 
+def signal_index(page, graph=None) -> Dict[str, Sign]:
+    """The page's signals by what a train describer's berth may call them: as written ('TVS1069') and by number
+    ('1069'); the first of each kept. Made once for a page, for finding many berths quickly."""
+    out: Dict[str, Sign] = {}
+    for s in signs_of(page, graph):
+        if s.kind == "signal":
+            text = s.text.replace(" ", "").upper()
+            m = _SIGNAL.match(text)
+            if m:
+                out.setdefault(text, s)
+                out.setdefault(m.group(2) + m.group(3), s)
+    return out
+
+
 def _near(p: Point, pts) -> float:
     best = math.inf
     for a, b in zip(pts, pts[1:]):

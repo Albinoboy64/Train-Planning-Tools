@@ -32,6 +32,8 @@ class LiveTrain:
     late: Optional[int] = None      # minutes late (negative: early), from TRUST
     train_id: str = ""              # TRUST's ten-character ID
     event: str = ""                 # 'arrival', 'departure' or 'pass' (TRUST), or 'berth' (TD)
+    stanox: str = ""                # the place TRUST last named (kept to find its TIPLOC once CORPUS is read)
+    came_from: str = ""             # the berth it stepped from (a step's place, once SMART is read)
 
 
 @dataclass
@@ -107,6 +109,19 @@ class LiveState:
         self.messages = 0
         self._lock = threading.Lock()
 
+    def set_ref(self, ref: Reference) -> None:
+        """The reference files once read (messages may come first): trains not yet placed are placed now."""
+        with self._lock:
+            self.ref = ref
+            for t in self.trains.values():
+                if t.tiploc:
+                    continue
+                step = ref.steps.get((t.area, t.came_from, t.berth)) if t.came_from else None
+                stanox = t.stanox or (step[0] if step else ref.berths.get((t.area, t.berth), ""))
+                t.tiploc = ref.tiploc(stanox)
+                if step and step[1] and t.tiploc:
+                    t.platform = step[1]
+
     def take(self, topic: str, body: bytes) -> None:
         """One message's body from the feed."""
         try:
@@ -143,6 +158,7 @@ class LiveState:
         self.berths[(area, b)] = descr
         t = self.trains.get(descr) or LiveTrain(descr, when)
         t.seen, t.area, t.berth, t.event = when, area, b, "berth"
+        t.came_from = a if kind == "CA" else ""
         step = self.ref.steps.get((area, a, b)) if kind == "CA" else None
         stanox = step[0] if step else self.ref.berths.get((area, b), "")
         tip = self.ref.tiploc(stanox)
@@ -172,7 +188,7 @@ class LiveState:
         event = {"ARRIVAL": "arrival", "DEPARTURE": "departure"}.get(str(body.get("event_type", "")).upper(), "pass")
         plat = str(body.get("platform", "")).strip()
         t = self.trains.get(headcode) or LiveTrain(headcode, actual)
-        t.seen, t.late, t.train_id, t.event = actual, late, train_id, event
+        t.seen, t.late, t.train_id, t.event, t.stanox = actual, late, train_id, event, stanox
         if tip:
             t.tiploc, t.platform = tip, plat or t.platform
         self.trains[headcode] = t

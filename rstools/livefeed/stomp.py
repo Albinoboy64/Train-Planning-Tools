@@ -78,8 +78,9 @@ class Reader:
                 if k and _unescape(k) not in headers:          # (the first of a repeated header counts)
                     headers[_unescape(k)] = _unescape(v)
             start = end + 2
-            if "content-length" in headers and headers["content-length"].isdecimal():
-                stop = start + int(headers["content-length"])
+            length = headers.get("content-length", "")
+            if length.isascii() and length.isdecimal():
+                stop = start + int(length)
                 if len(self.buf) < stop + 1:
                     return out
                 body = self.buf[start:stop]
@@ -97,15 +98,17 @@ class Reader:
 
 class Client:
     """One connection to the feed, in a thread of its own. on_message(topic, body) is called (in that thread) for
-    each message; on_state(text) as it connects, is refused or drops. stop() closes it."""
+    each message; on_state(text) as it connects, is refused or drops. stop() closes it. `once`: a test of the
+    account, which connects, says so and disconnects, and is not tried again."""
 
     def __init__(self, login: str, passcode: str, topics: Sequence[str], on_message: Callable[[str, bytes], None],
-                 on_state: Callable[[str], None] = lambda s: None, host: str = HOST, port: int = PORT,
-                 tls: bool = False, client_id: str = "") -> None:
+                 on_state: Callable[[str], None] = lambda s: None, host: str = "", port: int = 0,
+                 tls: bool = False, client_id: str = "", once: bool = False) -> None:
         self.login, self.passcode, self.topics = login, passcode, list(topics)
         self.on_message, self.on_state = on_message, on_state
-        self.host, self.port, self.tls = host, port, tls
+        self.host, self.port, self.tls = host or HOST, port or PORT, tls
         self.client_id = client_id or f"{login}-tpt"
+        self.once = once                                 # only a test: connect once, then disconnect
         self._stop = threading.Event()
         self._sock: Optional[socket.socket] = None
         self._thread: Optional[threading.Thread] = None
@@ -144,9 +147,12 @@ class Client:
             except OSError as e:
                 if self._stop.is_set():
                     return
-                self.on_state(f"Connection lost ({e.strerror or e}); trying again")
+                self.on_state(f"Could not connect ({e.strerror or e})" if self.once else
+                              f"Connection lost ({e.strerror or e}); trying again")
             finally:
                 self._close()
+            if self.once:
+                return
             self.connected = False
             wait = WAITS[min(tries, len(WAITS) - 1)]
             tries += 1
@@ -182,6 +188,9 @@ class Client:
             raise StompError(f"the feed answered {first.command}")
         self.connected = True
         self.on_state("Connected")
+        if self.once:
+            sock.sendall(encode(Frame("DISCONNECT", {"receipt": "bye"})))
+            return
         for n, topic in enumerate(self.topics):
             sock.sendall(encode(Frame("SUBSCRIBE", {"destination": f"/topic/{topic}", "id": str(n), "ack": "auto"})))
         pending: List[Frame] = []
@@ -229,4 +238,4 @@ def parse_address(text: str) -> Tuple[str, int]:
     host, _, port = (text or "").strip().rpartition(":")
     if not host:
         return (text or HOST).strip() or HOST, PORT
-    return host, int(port) if port.isdecimal() else PORT
+    return host, int(port) if port.isascii() and port.isdecimal() else PORT

@@ -1636,6 +1636,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "• Maps read by an older version: on opening, the map offers to read them again from their PDFs "
             "where they still are; any whose PDF has moved are listed under the files, to drop again.",
         ]),
+        ('Live trains', [
+            "• Live shows the real trains now, from Network Rail's own feeds: the train describer (each train's "
+            "headcode stepping from signal to signal) and train movements (each train's real time at each place, "
+            "and so its lateness). It needs your own free account on Network Rail's open data platform "
+            "(publicdatafeeds.networkrail.co.uk), with the TD and train movements feeds switched on for it.",
+            "• Settings > Live data: type the account's email and password (the password is kept protected for your "
+            "Windows login and only ever sent to Network Rail), then Test the connection. Add Network Rail's SMART "
+            "and CORPUS files, downloaded from the same platform: they say where each signal berth and each place "
+            "is, so trains can be placed.",
+            "• With the Attune XML chosen, the Live button shows the network at today's time, the plan's trains "
+            "faint and the real ones over them: green on time, amber up to 5 minutes late, red later, blue early. "
+            "Hover over a real train for where it was last reported, its lateness and its planned journey; "
+            "right-click to show its planned route. On a track diagram page a real train is shown at the signal "
+            "its berth is named after. Live connects only while it is on, and switching it off goes back to the "
+            "plan.",
+            "• Real times kept: while Live is on, the train movements are kept on this PC, one file a day, for the "
+            "days set in Settings > Live data (90 by default). Maps > Late running from the live times kept saves "
+            "an Excel report of each place's late running and of each hour's, as evidence for a timetable change.",
+        ]),
     ]),
 ]
 

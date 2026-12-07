@@ -767,3 +767,62 @@ def test_tpr_breaches_marked_on_the_network(page, qtbot, world):
     qtbot.waitUntil(lambda: page.status.text().startswith(("TPRs:", "The TPR check failed")), timeout=60000)
     assert page.status.text().startswith("TPRs:") and page.network_shown()
     page.network_button.setChecked(False)
+
+
+def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeypatch):
+    """Live: without the XML or an account it says what to do; with both it connects (a fake feed on this PC),
+    puts the real trains on the network at today's time, in their lateness colours, with a card and menu of their
+    own; switched off, they go and the connection closes."""
+    import json
+    import time as clock_time
+
+    import test_livefeed as tl
+
+    from rstools.livefeed import account, stomp
+    page.live_button.setChecked(True)
+    assert not page.live_button.isChecked() and "Attune XML" in page.status.text()
+    _shown(page, qtbot, world)
+    page.live_button.setChecked(True)
+    assert not page.live_button.isChecked() and "Settings > Live data" in page.status.text()
+    now = int(clock_time.time() * 1000)
+    td = json.dumps([{"CC_MSG": {"time": str(now), "area_id": "ZZ", "to": "0001", "descr": "1A23"}}]).encode()
+    trust = json.dumps([{"header": {"msg_type": "0003"},
+                         "body": {"train_id": "872C99MZ07", "loc_stanox": "99001", "actual_timestamp": str(now),
+                                  "planned_timestamp": str(now - 420000), "timetable_variation": "7",
+                                  "variation_status": "LATE", "event_type": "ARRIVAL"}}]).encode()
+    (world / "smart.json").write_text(json.dumps({"BERTHDATA": [{"TD": "ZZ", "FROMBERTH": "", "TOBERTH": "0001",
+                                                                 "STANOX": "99001"}]}))
+    (world / "corpus.json").write_text(json.dumps({"TIPLOCDATA": [{"STANOX": "99001", "TIPLOC": "BRGHTN"}]}))
+    feed = tl.FakeFeed(frames=[("TD_ALL_SIG_AREA", td), ("TRAIN_MVT_ALL_TOC", trust)])
+    monkeypatch.setattr(stomp, "HOST", "127.0.0.1")
+    monkeypatch.setattr(stomp, "PORT", feed.port)
+    account.save("me@example.com", "right", 30)
+    account.set_files(str(world / "smart.json"), str(world / "corpus.json"))
+    try:
+        page.live_button.setChecked(True)
+        assert page.live_button.isChecked() and page.network_shown()
+        qtbot.waitUntil(lambda: len(page.network.live) == 2, timeout=20000)
+        net = page.network
+        assert {s.train.headcode for s in net.live} == {"1A23", "2C99"}
+        assert next(s for s in net.live if s.train.headcode == "2C99").train.late == 7
+        assert abs(page.t - (clock_time.localtime().tm_hour * 3600 + clock_time.localtime().tm_min * 60)) < 120
+        spot = net.live[0]
+        x, y = net.map.to_screen((spot.x, spot.y))
+        what = net.what_at(x, y)
+        assert what is not None and what[0] == "live"
+        texts = [a.text() for a in page.network_menu_for(what).actions()]
+        assert texts[0].endswith("(live)") and "Copy its headcode" in texts
+        net._hovered(x, y)
+        page.show_network(False)
+        assert page.live_on_page() == []                           # (the synthetic page draws no signals)
+        page.live_button.setChecked(False)
+        assert not page.feed.on and page.status.text().startswith("Live is off")
+        opened: list = []
+        monkeypatch.setattr(page.window_, "open_outputs", opened.extend)
+        qtbot.waitUntil(lambda: bool(__import__("rstools.livefeed.model", fromlist=["kept"]).kept()), timeout=10000)
+        path = page.late_running()                                 # (the real times kept while Live was on)
+        assert path.endswith(".xlsx") and os.path.isfile(path) and opened == [path]
+    finally:
+        if page.feed is not None:
+            page.feed.stop()
+        feed.close()
