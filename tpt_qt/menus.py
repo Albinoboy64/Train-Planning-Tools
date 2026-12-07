@@ -118,6 +118,21 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
 )
 
 
+# the keys a tool's page sets up itself (only while it is shown), for the Shortcuts window; each page's own list of
+# keys is checked against these (tests/test_qt_shell.py)
+PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
+    ("Live View", (("F3 or Shift+F3", "The next or previous train"), ("Ctrl+F", "Find a train"),
+                   ("Space", "Confirm the train selected (in the list)"),
+                   ("F11", "Full screen (the window of its own)"),
+                   ("Ctrl+Shift+P", "Bring the window of its own back"))),
+    ("Track map", (("Space", "Play or pause"), ("Left or Right", "The previous or next time something happens"),
+                   ("+ or -", "Zoom in or out"), ("Home", "The place in view"),
+                   ("Up, Down, Ctrl+Left, Ctrl+Right", "Move the map"), ("Ctrl+F", "Find a train or place"),
+                   ("F9", "Show or hide the side panel"), ("F11", "Full screen"),
+                   ("Esc", "Leave full screen, or stop picking a track"))),
+)
+
+
 def shortcut_rows() -> List[Tuple[str, str]]:
     """(keys, what they do) for the Shortcuts window: each action once, with every key that does it."""
     rows: List[Tuple[str, str]] = []

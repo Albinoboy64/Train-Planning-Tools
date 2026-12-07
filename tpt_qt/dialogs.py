@@ -121,6 +121,19 @@ def shortcuts(parent: QWidget) -> QDialog:
         grid.addWidget(k, r, 0)
         grid.addWidget(QLabel(what), r, 1)
     lay.addLayout(grid)
+    for tool, rows in menus.PAGE_SHORTCUTS:
+        lay.addSpacing(theme.GAP)
+        lay.addWidget(heading(tool))
+        page_grid = QGridLayout()
+        page_grid.setHorizontalSpacing(18)
+        page_grid.setVerticalSpacing(4)
+        for r, (keys, what) in enumerate(rows):
+            k = QLabel(keys)
+            k.setFont(bold)
+            page_grid.addWidget(k, r, 0)
+            page_grid.addWidget(QLabel(what), r, 1)
+        page_grid.setColumnMinimumWidth(0, grid.columnMinimumWidth(0) or 160)
+        lay.addLayout(page_grid)
     lay.addSpacing(theme.GAP)
     lay.addWidget(heading("Drag and drop"))
     text = QLabel(DROP_TEXT)
@@ -283,9 +296,9 @@ class GuideWindow(QDialog):
         self.page.setOpenExternalLinks(True)
         split.addWidget(self.list)
         split.addWidget(self.page)
-        split.setSizes([280, 660])
+        split.setSizes([360, 700])                 # (wide enough for the sections' names)
         lay.addWidget(split, 1)
-        self.resize(1000, 660)
+        self.resize(1100, 700)
         self.entries: List[Tuple[str, Optional[str], List[str]]] = []
         for chapter, sections in guide_chapters():
             self.entries.append((chapter, None, [p for _s, ps in sections for p in ps]))

@@ -9,7 +9,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QDropEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMessageBox, QWidget  # noqa: E402
 
 from cwn_compare.options import Options  # noqa: E402
 from tpt_qt import app as qt_app, dialogs, menus, settings_file, shell, theme, workers  # noqa: E402
@@ -548,3 +548,44 @@ def test_reading_tasks_started_from_settings_and_the_locations_window_show_their
     qtbot.waitUntil(lambda: dlg.find_button.isEnabled())
     assert not dlg.job.isVisible() and dlg.status.text() != "Stopped: no locations were added."
     dlg.close()
+
+
+def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_set(window):
+    """Each page's own keys (QShortcuts on the page) are in tpt_qt.menus.PAGE_SHORTCUTS, which the Shortcuts window
+    shows under the tool's name."""
+    import re
+    from PySide6.QtGui import QShortcut
+    listed = {tool: " ".join(k for k, _w in rows) for tool, rows in menus.PAGE_SHORTCUTS}
+    for tool, key in (("Track map", "trackmap"), ("Live View", "live")):
+        page = window.page(key)
+        keys = {sc.key().toString() for sc in page.findChildren(QShortcut)}
+        words = set(re.split(r"[ ,]+", listed[tool].replace(" or ", " ")))
+        missing = [k for k in keys if k and k.replace("Esc", "Escape") not in words and k not in words
+                   and not (k == "Escape" and "Esc" in words) and not (k == "=" and "+" in words)]
+        assert not missing, (tool, missing)
+    win = dialogs.shortcuts(window)
+    texts = [w.text() for w in win.findChildren(QLabel)]
+    assert "Track map" in texts and "Find a train or place" in texts and "Live View" in texts
+    win.close()
+
+
+def test_a_file_box_takes_a_quoted_path_offers_its_recent_files_and_browses_from_its_folder(window, qtbot, tmp_path):
+    """Windows' Copy as path puts quotes round a path: they go. A click in the empty box (or Down) lists the recent
+    files without typing; Browse opens in the folder of the file shown, else of the newest recent one."""
+    from tpt_qt import widgets
+    old = tmp_path / "old"
+    old.mkdir()
+    recent = [str(old / "a.xlsx"), str(tmp_path / "b.xlsx")]
+    (old / "a.xlsx").write_bytes(b"")
+    box = widgets.FileBox("Original CWN:", lambda: recent, widgets.open_files("Choose", "Excel (*.xlsx)"))
+    qtbot.addWidget(box)
+    box.show()
+    box.edit.setText(f'"{tmp_path / "c.xlsx"}"')
+    box.edit.editingFinished.emit()
+    assert box.text() == str(tmp_path / "c.xlsx") and box.edit.text() == box.text()
+    assert widgets.start_folder(box) == str(tmp_path)                      # the file shown's folder
+    box.edit.setText("")
+    assert widgets.start_folder(box) == str(old)                           # else the newest recent file's
+    box.show_recent()
+    assert box.edit.completer().popup().isVisible() and box.model.stringList() == recent
+    box.edit.completer().popup().hide()

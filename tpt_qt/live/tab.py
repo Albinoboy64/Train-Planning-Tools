@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, Q
                                QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
                                QTreeView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from rstools.days import DAY_LABELS
 from rstools.live import choices, listing, watch
 from rstools.live.adapters import MODE_GROUPS
 from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
@@ -146,7 +147,7 @@ class LiveTab(QWidget):
             self.labels[key], self.boxes[key], self.clears[key] = label, box, clear
         self.days_label = QLabel("Days:")
         grid.addWidget(self.days_label, 7, 0)
-        self.days = Pills([(str(i), d) for i, d in enumerate(("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"))],
+        self.days = Pills([(str(i), d) for i, d in enumerate(DAY_LABELS)],
                           label="Day")
         for b in self.days.buttons.values():
             b.clicked.connect(lambda _c=False: self._days_changed())

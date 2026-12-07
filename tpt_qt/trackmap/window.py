@@ -167,13 +167,18 @@ class MapPage(QWidget):
         self.place.setAccessibleName("Place")
         self.place.setMinimumWidth(140)
         self.place.activated.connect(lambda _i: self._manual_show())
+        self.place.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        place_finder = self.place.completer()
+        if place_finder is not None:                  # any part of the name: 'victoria' finds London Victoria
+            place_finder.setFilterMode(Qt.MatchFlag.MatchContains)
+            place_finder.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         line = self.place.lineEdit()
         if line is not None:
             line.returnPressed.connect(self._manual_show)
-            line.setPlaceholderText("Type or pick a station or siding")
+            line.setPlaceholderText("Type or pick a place")
         self.page_box = QComboBox()
         self.page_box.setAccessibleName("Page")
-        self.page_box.setMinimumWidth(120)
+        self.page_box.setMinimumWidth(100)
         self.page_box.activated.connect(lambda _i: self._page_picked())
         self.day = QComboBox()
         self.day.setAccessibleName("Day")
@@ -206,7 +211,7 @@ class MapPage(QWidget):
         self.find_box.setPlaceholderText("Find a train or place")
         self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map glides there (Ctrl+F)")
         self.find_box.setClearButtonEnabled(True)
-        self.find_box.setMinimumWidth(150)
+        self.find_box.setMinimumWidth(120)
         self._find_words = QStringListModel(self)
         finder = QCompleter(self._find_words, self.find_box)
         finder.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -343,6 +348,7 @@ class MapPage(QWidget):
         side.setAccessibleName("Side panel")
         self.side_head = QLabel("")
         self.side_head.setAccessibleName("Place shown")
+        self.side_head.hide()                         # (shown with the place's heading)
         trains = QWidget()
         tl = QVBoxLayout(trains)
         tl.setContentsMargins(0, 0, 0, 0)
@@ -937,6 +943,7 @@ class MapPage(QWidget):
         from rstools.trackmap.panel import heading, rows as panel_rows
         view = self.view
         self.side_head.setText(heading(view, self.t))
+        self.side_head.setVisible(bool(self.side_head.text()))
         rows, self._hand_keys = panel_rows(view, sc, self.t, self._show_flags(), self.picked,
                                            self.following is not None, self._route_only(), self._elsewhere,
                                            [c.name for c in self._choices], self._compare_rows())

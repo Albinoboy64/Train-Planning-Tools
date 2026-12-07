@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
 
 from rstools import run_texts
 from rstools.cancel import Cancelled
-from rstools.days import DAY_NAMES, DAYS
+from rstools.days import DAY_LABELS, DAYS
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
@@ -99,9 +99,17 @@ class StatsTab(QWidget):
         right.addStretch(1)
         outer.addWidget(self._build_run())
 
+    @staticmethod
+    def _label_width() -> int:
+        """The Input and Output cards' label column: as wide as the widest label any task shows there."""
+        texts = [label for boxes in choices.FILES.values() for _k, label in boxes]
+        texts += ["Save to folder:", "Output name:", "Save as:"]
+        return max(QLabel(t).sizeHint().width() for t in texts)
+
     def _build_input(self, left: QVBoxLayout) -> None:
         self.in_card = _card("Input")
         grid = QGridLayout(self.in_card)
+        grid.setColumnMinimumWidth(0, self._label_width())
         self.box_labels: Dict[str, QLabel] = {}
         self.boxes: Dict[str, FileBox] = {}
         self.clears: Dict[str, QPushButton] = {}
@@ -309,6 +317,7 @@ class StatsTab(QWidget):
         from rstools.statspack.engine import OUTPUTS
         self.out_card = _card("Output")
         grid = QGridLayout(self.out_card)
+        grid.setColumnMinimumWidth(0, self._label_width())          # (its boxes in line with the Input card's)
         self.output_group = QButtonGroup(self)
         self.outputs_shown: Dict[str, QRadioButton] = {}
         for i, (key, text) in enumerate(OUTPUTS.items()):
@@ -366,7 +375,7 @@ class StatsTab(QWidget):
         self.sel_card = _card("Days, operators and fleets")
         lay = QVBoxLayout(self.sel_card)
         lay.addWidget(QLabel("Diagram days:"))
-        self.days = Pills([(str(i), DAY_NAMES[i][:3]) for i in range(len(DAYS))], label="Diagram day")
+        self.days = Pills([(str(i), DAY_LABELS[i]) for i in range(len(DAYS))], label="Diagram day")
         for b in self.days.buttons.values():
             b.clicked.connect(lambda _c=False: self._days_changed())
         lay.addWidget(self.days)

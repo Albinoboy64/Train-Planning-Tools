@@ -34,9 +34,11 @@ def keep(paths: Sequence[str]) -> None:
 
 
 class FileBox(QWidget):
-    """A file box: a text box that offers the recent files of its kind as one types (by name, or by full path), a
-    Browse... button, and files dropped on it replace what it holds (dropped elsewhere, the page routes them).
-    `choose()` returns the path(s) Browse picks ('' or [] when cancelled)."""
+    """A file box: a text box that offers the recent files of its kind as one types (by name, or by full path), or
+    all of them on a click in the empty box or the Down key; a Browse... button that starts in the folder of the
+    file shown; and files dropped on it replace what it holds (dropped elsewhere, the page routes them). A path
+    pasted with quotes round it (Windows' Copy as path) loses them. `choose()` returns the path(s) Browse picks
+    ('' or [] when cancelled)."""
 
     changed = Signal(str)
     dropped = Signal(list)
@@ -62,15 +64,38 @@ class FileBox(QWidget):
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.edit.setCompleter(completer)
         self.edit.installEventFilter(self)
+        self.edit.editingFinished.connect(self._unquote)
         self.setAcceptDrops(True)
 
     def eventFilter(self, obj, event) -> bool:    # noqa: N802
-        if obj is self.edit and event.type() == event.Type.FocusIn:
-            self.model.setStringList(self.recent())
+        if obj is self.edit:
+            kind = event.type()
+            if kind == event.Type.FocusIn:
+                self.model.setStringList(self.recent())
+            clicked_empty = kind == event.Type.MouseButtonRelease and not self.edit.text()
+            down = kind == event.Type.KeyPress and event.key() == Qt.Key.Key_Down \
+                and not self.edit.completer().popup().isVisible()
+            if kind != event.Type.FocusIn and (clicked_empty or down):
+                self.show_recent()
+                return kind == event.Type.KeyPress
         return False
 
+    def show_recent(self) -> None:
+        """The recent files of this box's kind in a list under it (nothing when there are none)."""
+        self.model.setStringList(self.recent())
+        completer = self.edit.completer()
+        if self.model.rowCount():
+            completer.setCompletionPrefix("" if not self.edit.text() else self.edit.text())
+            completer.complete()
+
+    def _unquote(self) -> None:
+        clean = self.text()
+        if clean != self.edit.text():
+            self.edit.setText(clean)
+
     def text(self) -> str:
-        return self.edit.text()
+        """What the box holds, without quotes (a Windows path never holds one) or spaces at its ends."""
+        return self.edit.text().replace('"', "").strip()
 
     def set_text(self, text: str) -> None:
         if text != self.edit.text():
@@ -104,16 +129,43 @@ class FileBox(QWidget):
             event.acceptProposedAction()
 
 
+_LAST_FOLDER = {"path": ""}               # where Browse last found a file (any box), for a box with nothing in it
+
+
+def start_folder(parent: Optional[QWidget], start: str = "") -> str:
+    """Where Browse opens: the folder of the file (or the folder) the box shows, else of its newest recent file,
+    else `start`, else where Browse last found a file."""
+    if isinstance(parent, FileBox):
+        shown = [p.strip() for p in parent.text().split(";") if p.strip()] + list(parent.recent())
+        for p in shown:
+            folder = p if os.path.isdir(p) else os.path.dirname(p)
+            if folder and os.path.isdir(folder):
+                return folder
+    return start or _LAST_FOLDER["path"]
+
+
+def _remember(path: str) -> str:
+    if path:
+        _LAST_FOLDER["path"] = path if os.path.isdir(path) else os.path.dirname(path)
+    return path
+
+
 def open_files(title: str, filters: str, start: str = "") -> Callable[[QWidget], str]:
-    return lambda parent: QFileDialog.getOpenFileName(parent, title, start, filters)[0]
+    return lambda parent: _remember(QFileDialog.getOpenFileName(parent, title, start_folder(parent, start),
+                                                                filters)[0])
 
 
 def open_many(title: str, filters: str, start: str = "") -> Callable[[QWidget], List[str]]:
-    return lambda parent: QFileDialog.getOpenFileNames(parent, title, start, filters)[0]
+    def pick(parent: QWidget) -> List[str]:
+        got = QFileDialog.getOpenFileNames(parent, title, start_folder(parent, start), filters)[0]
+        if got:
+            _remember(got[0])
+        return got
+    return pick
 
 
 def open_folder(title: str, start: str = "") -> Callable[[QWidget], str]:
-    return lambda parent: QFileDialog.getExistingDirectory(parent, title, start)
+    return lambda parent: _remember(QFileDialog.getExistingDirectory(parent, title, start_folder(parent, start)))
 
 
 class Pills(QWidget):
@@ -188,6 +240,9 @@ class CheckGrid(QTableWidget):
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # tall enough for every row: the card grows with it rather than scrolling inside it
+        self.setSizeAdjustPolicy(QAbstractItemView.SizeAdjustPolicy.AdjustToContents)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for r, (key, label, tip) in enumerate(rows):
             name = QTableWidgetItem(label)
             name.setToolTip(tip)

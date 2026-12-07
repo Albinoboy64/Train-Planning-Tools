@@ -189,6 +189,9 @@ def stylesheet(c: Dict[str, str]) -> str:
     contrast = c["name"] == "contrast"
     if contrast:
         c = dict(c, **PALETTE_ROLES)
+        app = QApplication.instance()
+        if isinstance(app, QApplication):             # (a stylesheet cannot name the disabled colours' group)
+            c["disabled"] = app.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText).name()
     edge = c["border"] if contrast else c["card_edge"]
     nav_sel = c["accent"] if contrast else c["hover"]
     nav_sel_fg = c["accent_fg"] if contrast else c["fg"]
@@ -251,6 +254,25 @@ QFrame#resultBar[state="ok"] {{ background: {c["d_added"]}; border-color: {c["ok
 QFrame#resultBar[state="warn"] {{ background: {c["d_changed"]}; border-color: {c["warn"]}; }}
 QFrame#resultBar[state="error"] {{ background: {c["d_removed"]}; border-color: {c["error"]}; }}
 QFrame#banner {{ background: {c["d_changed"]}; border: 1px solid {c["warn"]}; border-radius: 6px; }}
+""" + (_CONTRAST_EDGES.format(disabled=c["disabled"]) if contrast else "")
+
+
+# high contrast only: every box, button and list gets an edge in the text colour (Qt's own style draws them nearly
+# black on black), selected items and hovered buttons the highlight, and disabled ones the disabled colour
+_CONTRAST_EDGES = """
+QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QAbstractItemView, QAbstractSpinBox {{
+    border: 1px solid palette(window-text); }}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QAbstractItemView:focus {{
+    border: 2px solid palette(highlight); }}
+QPushButton:!flat {{
+    background: palette(button); color: palette(button-text); border: 1px solid palette(button-text);
+    border-radius: 4px; padding: 4px 12px; }}
+QPushButton:hover {{ background: palette(highlight); color: palette(highlighted-text); }}
+QPushButton:focus {{ border: 2px solid palette(highlight); }}
+QPushButton:checked {{ background: palette(highlight); color: palette(highlighted-text); }}
+QPushButton:disabled {{ color: {disabled}; border-color: {disabled}; background: palette(button); }}
+QListWidget::item:selected, QTreeView::item:selected, QTableView::item:selected {{
+    background: palette(highlight); color: palette(highlighted-text); }}
 """
 
 

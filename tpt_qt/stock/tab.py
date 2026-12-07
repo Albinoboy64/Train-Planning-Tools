@@ -32,7 +32,7 @@ OTHER_FILTER = "Attune XML, VPT or CIF (*.xml *.vpt *.cif *.mca *.txt);;All file
 MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.docm);;Attune XML (*.xml);;"
                 "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
                 "All files (*.*)")
-SHORT_DAYS = [d[:2] if d != "Thu" else "Th" for d in DAY_LABELS]
+SHORT_DAYS = list(DAY_LABELS)                  # (the same day names on every page: rstools.days)
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
 
@@ -283,6 +283,7 @@ class StockTab(QWidget):
         cl.addWidget(self.links, 3, 0, 1, 2)
         lay.addWidget(self.cmp_options)
         colour = QHBoxLayout()
+        colour.setContentsMargins(0, 0, 0, 0)
         self.colour_lbl = QLabel("Highlight colour:")
         self.colour = ColourPicker(self.window_.opts.colour)
         colour.addWidget(self.colour_lbl)
@@ -303,7 +304,14 @@ class StockTab(QWidget):
         self.days_row = QWidget()
         dl = QGridLayout(self.days_row)
         dl.setContentsMargins(0, 0, 0, 0)
-        dl.addWidget(QLabel("Days to check:"), 0, 0)
+        days_lbl = QLabel("Days to check:")
+        dl.addWidget(days_lbl, 0, 0)
+        # the output card's labels one width, so its boxes start on one line
+        widest = max(QLabel(t).sizeHint().width() for t in ("Highlight colour:", "Save to folder:", "Output name:",
+                                                             "Days to check:"))
+        for grid in (out, dl):
+            grid.setColumnMinimumWidth(0, widest)
+        self.colour_lbl.setMinimumWidth(widest)
         self.days = Pills([(str(i), d) for i, d in enumerate(SHORT_DAYS)], label="Day")
         dl.addWidget(self.days, 0, 1)
         picks = QHBoxLayout()
@@ -418,7 +426,6 @@ class StockTab(QWidget):
         self.cat_grid = CheckGrid(heads, [[(key, by_key[key][1], by_key[key][3]) for key in keys]
                                           for keys in CATEGORY_GROUPS], {},
                                   fixed_off={(key, "show_old") for key in by_key if not by_key[key][2]})
-        self.cat_grid.setMinimumHeight(330)
         lay.addWidget(self.cat_grid)
         self.loose = QCheckBox("Ignore differences only in spacing or punctuation")
         self.loose.setToolTip("Destinations, routing and notes that differ only in spaces or punctuation (e.g. "

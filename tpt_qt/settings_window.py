@@ -25,6 +25,14 @@ PAGES = ("General", "Updates", "File limits", "Fleet data", "Depots", "Stabling 
 CHART_TYPES = ("SNGX", "TLGN")
 
 
+def _fit_columns(table, least: Sequence[int], most: int = 320) -> None:
+    """Each column as wide as its widest text (never narrower than `least` gives it, nor wider than `most`); the
+    last one takes the space left."""
+    table.resizeColumnsToContents()
+    for i in range(table.model().columnCount()):
+        table.setColumnWidth(i, min(max(table.columnWidth(i) + 12, least[i] if i < len(least) else 60), most))
+
+
 def _note(text: str) -> QLabel:
     label = QLabel(text)
     label.setWordWrap(True)
@@ -149,8 +157,8 @@ class LimitsPage(QWidget):
         reset.clicked.connect(self.reset)
         save.clicked.connect(self.save)
         bar.addWidget(reset)
-        bar.addWidget(save)
         bar.addStretch(1)
+        bar.addWidget(save)
         lay.addLayout(bar)
         self.status = QLabel("")
         lay.addWidget(self.status)
@@ -227,6 +235,7 @@ class ListPage(QWidget):
         self.table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)   # the file's own order until a heading is clicked
         for i, c in enumerate(self.columns):
             self.table.setColumnWidth(i, c.width)
+        self.table.horizontalHeader().setStretchLastSection(True)
         lay.addWidget(self.table, 1)
         bar = QHBoxLayout()
         for text, slot in (("Add row", self.add_row), ("Remove rows", self.remove_rows),
@@ -260,6 +269,7 @@ class ListPage(QWidget):
             self.model.appendRow([QStandardItem(row.get(col.name, "")) for col in self.columns])
         self.model.blockSignals(False)
         self.proxy.invalidate()
+        _fit_columns(self.table, [c.width for c in self.columns])
         self.dirty = False
         self.filter()
 
@@ -381,11 +391,20 @@ class BerthingPage(QWidget):
         reset.clicked.connect(self.reset)
         berth_list = QPushButton("Open berth list in Excel")
         berth_list.clicked.connect(self._berth_list)
-        for b in (self.make_button, reset, berth_list):
-            bar.addWidget(b)
+        bar.addWidget(self.make_button)
         self.job = JobControls(self.info, self)
         bar.addWidget(self.job)
         bar.addStretch(1)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search this list")
+        self.search.setAccessibleName("Search berthing locations")
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(320)
+        self.search.textChanged.connect(lambda _t: self.filter())
+        self.shown = QLabel("")
+        self.shown.setProperty("role", "note")
+        bar.addWidget(self.shown)
+        bar.addWidget(self.search)
         lay.addLayout(bar)
         self.table = QTableWidget(0, len(sets.FIELDS))
         self.table.setAccessibleName("Berthing locations")
@@ -401,6 +420,8 @@ class BerthingPage(QWidget):
             b = QPushButton(text)
             b.clicked.connect(slot)
             bottom.addWidget(b)
+        bottom.addWidget(reset)
+        bottom.addWidget(berth_list)
         bottom.addStretch(1)
         save = QPushButton("Save")
         save.setProperty("role", "primary")
@@ -429,6 +450,19 @@ class BerthingPage(QWidget):
                 value = row.get(name, "")
                 self.table.setItem(r, c, QTableWidgetItem("" if value is None else str(value)))
         self.table.blockSignals(False)
+        _fit_columns(self.table, (120, 120, 100, 70, 80, 90))
+        self.filter()
+
+    def filter(self) -> None:
+        """Only the rows with the searched text in any column (any letter case); every row when it is empty."""
+        text = self.search.text().strip().casefold()
+        total, hidden = self.table.rowCount(), 0
+        for r in range(total):
+            cells = (self.table.item(r, c) for c in range(self.table.columnCount()))
+            miss = bool(text) and not any(i is not None and text in i.text().casefold() for i in cells)
+            self.table.setRowHidden(r, miss)
+            hidden += miss
+        self.shown.setText(f"Showing {total - hidden:,} of {plural(total, 'row')}" if text else "")
 
     def rows(self) -> List[Dict[str, str]]:
         from rstools.berthing import sets
@@ -472,14 +506,17 @@ class BerthingPage(QWidget):
         self.reload()
 
     def add_row(self) -> None:
+        self.search.clear()                  # (the new row is never hidden by the search)
         self.table.insertRow(self.table.rowCount())
         self.table.scrollToBottom()
         self.dirty = True
 
     def remove_rows(self) -> None:
-        for r in sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True):
+        for r in sorted({i.row() for i in self.table.selectedIndexes() if not self.table.isRowHidden(i.row())},
+                        reverse=True):
             self.table.removeRow(r)
             self.dirty = True
+        self.filter()
 
     def save(self) -> bool:
         from rstools.berthing import sets
@@ -727,6 +764,7 @@ class RulesPage(QWidget):
         self.table.verticalHeader().hide()
         for i, (_c, _t, w) in enumerate(rules.SET_COLUMNS):
             self.table.setColumnWidth(i, w)
+        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemSelectionChanged.connect(self._buttons)
         sl.addWidget(self.table, 1)
         bar = QHBoxLayout()
@@ -861,8 +899,14 @@ class SettingsWindow(QDialog):
         self.nav.addItems(list(PAGES))
         self.nav.setMaximumWidth(200)
         self.stack = QStackedWidget()
+        self.heading = QLabel("")
+        self.heading.setProperty("role", "title")
+        self.heading.setAccessibleName("Settings page")
+        right = QVBoxLayout()
+        right.addWidget(self.heading)
+        right.addWidget(self.stack, 1)
         lay.addWidget(self.nav)
-        lay.addWidget(self.stack, 1)
+        lay.addLayout(right, 1)
         self.pages: Dict[str, QWidget] = {}
         self.nav.currentTextChanged.connect(self.show_page)
         self.resize(940, 600)
@@ -883,6 +927,7 @@ class SettingsWindow(QDialog):
             self.pages[page] = self._make(page)
             self.stack.addWidget(self.pages[page])
         self.stack.setCurrentWidget(self.pages[page])
+        self.heading.setText(page)
         items = self.nav.findItems(page, Qt.MatchFlag.MatchExactly)
         if items and self.nav.currentItem() is not items[0]:
             self.nav.setCurrentItem(items[0])
