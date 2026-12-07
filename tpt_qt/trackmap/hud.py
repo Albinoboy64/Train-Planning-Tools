@@ -1,0 +1,286 @@
+"""What is drawn over the track map, inside its Qt Quick scene (a widget cannot sit over the map's window):
+
+* MapCorner: in the bottom right corner, zoom in, zoom out and fit buttons beside an overview of the whole page, with
+  the part in view outlined; a click or a drag on the overview moves the view there;
+* HoverCard: the card beside the pointer over a train (what panel.card says about it).
+
+Both are QQuickPaintedItems: Qt keeps each as one texture and paints it again only when update() is called (the view
+moved, the pointer went over another train), so an idle map does no work for them."""
+from __future__ import annotations
+
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtQuick import QQuickItem, QQuickPaintedItem
+
+from rstools.trackmap import style
+from tpt_qt import icons
+
+MARGIN = 12                      # from the map's edges
+BUTTON = 32                      # a zoom button's size
+GAP = 6
+OVERVIEW = (200, 130)            # the overview's largest size
+ROUND = 8
+
+
+def _font(px: float, bold: bool = False) -> QFont:
+    font = QFont("Segoe UI")
+    font.setPixelSize(max(int(round(px)), 1))
+    font.setBold(bold)
+    return font
+
+
+def overview_image(page, colours: Dict[str, str], size: Tuple[int, int] = OVERVIEW) -> QImage:
+    """The whole page drawn small (its tracks, not its platforms), fitted in `size`."""
+    from rstools.trackmap import raster
+    w, h = size
+    k = min(w / max(page.width, 1), h / max(page.height, 1))
+    image = QImage(max(int(page.width * k), 1) + 1, max(int(page.height * k), 1) + 1, QImage.Format.Format_ARGB32)
+    image.fill(QColor(colours["background"]))
+    p = QPainter(image)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for s in raster.strokes(page.tracks):
+        if s.kind == "platform":
+            continue
+        p.setPen(QPen(QColor(colours.get(s.kind, "#777777")), 1))
+        for a, b in zip(s.pts, s.pts[1:]):
+            p.drawLine(QPointF(a[0] * k, a[1] * k), QPointF(b[0] * k, b[1] * k))
+    p.end()
+    return image
+
+
+class MapCorner(QQuickPaintedItem):
+    """Zoom in, zoom out and fit, and the overview, in the map's bottom right corner. `view_box()` gives the part of
+    the page in view (page units) and `page_size()` the page's size; zoomIn, zoomOut, fitAll and centreOn(x, y in
+    page units) ask the map to move."""
+
+    zoomIn = Signal()
+    zoomOut = Signal()
+    fitAll = Signal()
+    centreOn = Signal(float, float)
+    hint = Signal(str)                       # the button under the pointer's tip ('' when it leaves them)
+
+    BUTTONS = (("zoom_in", "Zoom in (+)"), ("zoom_out", "Zoom out (-)"), ("fit", "Fit the place in view (Home)"))
+
+    def __init__(self, parent: QQuickItem, view_box: Callable[[], Tuple[float, float, float, float]],
+                 page_size: Callable[[], Tuple[float, float]]) -> None:
+        super().__init__(parent)
+        self.view_box, self.page_size = view_box, page_size
+        self.image: Optional[QImage] = None
+        self.k = 1.0
+        self.colours: Dict[str, str] = {}
+        self.show_overview = True
+        self._hot = ""                        # the button under the pointer
+        self._dragging = False
+        self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
+        self.setAcceptHoverEvents(True)
+        self.setAntialiasing(True)
+        self.setVisible(False)
+
+    # what it shows
+    def set_page(self, page, colours: Dict[str, str]) -> None:
+        self.colours = dict(colours)
+        self.image = overview_image(page, colours) if page is not None else None
+        if self.image is not None:
+            self.k = self.image.width() / max(page.width, 1)
+        self.place()
+        self.update()
+
+    def set_colours(self, colours: Dict[str, str]) -> None:
+        self.colours = dict(colours)
+        self.update()
+
+    def set_overview(self, on: bool) -> None:
+        self.show_overview = on
+        self.place()
+
+    def _overview_size(self) -> Tuple[float, float]:
+        if not self.show_overview or self.image is None:
+            return 0.0, 0.0
+        return float(self.image.width()), float(self.image.height())
+
+    def place(self) -> None:
+        """Its size and place in the bottom right corner of the map (hidden while the map is too small for it)."""
+        parent = self.parentItem()
+        if parent is None:
+            return
+        ow, oh = self._overview_size()
+        w = BUTTON + 2 * GAP + (ow + GAP if ow else 0)
+        h = max(3 * BUTTON + 4 * GAP, oh + 2 * GAP)
+        self.setSize(QRectF(0, 0, w, h).size())
+        self.setPosition(QPointF(parent.width() - w - MARGIN, parent.height() - h - MARGIN))
+        self.setVisible(self.image is not None and parent.width() > w + 160 and parent.height() > h + 80)
+
+    # where things are
+    def _buttons(self) -> List[Tuple[str, QRectF]]:
+        top = (self.height() - (3 * BUTTON + 2 * GAP)) / 2
+        return [(name, QRectF(GAP, top + i * (BUTTON + GAP), BUTTON, BUTTON))
+                for i, (name, _tip) in enumerate(self.BUTTONS)]
+
+    def _overview_rect(self) -> QRectF:
+        ow, oh = self._overview_size()
+        return QRectF(BUTTON + 2 * GAP, (self.height() - oh) / 2, ow, oh)
+
+    def tip(self, name: str) -> str:
+        return dict(self.BUTTONS).get(name, "")
+
+    # drawing
+    def paint(self, p: QPainter) -> None:    # noqa: D102 (Qt's)
+        c = self.colours
+        if not c:
+            return
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        card = QColor(c.get("label", "#FFFFFF"))
+        edge = QColor(c.get("label_edge", "#A0A0A0"))
+        ink = QColor(c.get("label_text", "#202020"))
+        p.setPen(QPen(edge, 1))
+        p.setBrush(card)
+        p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), ROUND, ROUND)
+        fam = icons.family()
+        glyph = {"zoom_in": chr(0xE8A3), "zoom_out": chr(0xE71F), "fit": chr(0xE9A6)}
+        text = {"zoom_in": "+", "zoom_out": "-", "fit": "[ ]"}
+        for name, r in self._buttons():
+            if name == self._hot:
+                hot = QColor(ink)
+                hot.setAlpha(28)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(hot)
+                p.drawRoundedRect(r, 6, 6)
+            p.setPen(ink)
+            if fam:
+                font = QFont(fam)
+                font.setPixelSize(16)
+                p.setFont(font)
+                p.drawText(r, Qt.AlignmentFlag.AlignCenter, glyph[name])
+            else:
+                p.setFont(_font(16, True))
+                p.drawText(r, Qt.AlignmentFlag.AlignCenter, text[name])
+        o = self._overview_rect()
+        if self.image is not None and o.width() > 0:
+            clip = QPainterPath()
+            clip.addRoundedRect(o, 4, 4)
+            p.save()
+            p.setClipPath(clip)
+            p.drawImage(o.topLeft(), self.image)
+            x0, y0, x1, y1 = self.view_box()
+            box = QRectF(o.left() + x0 * self.k, o.top() + y0 * self.k, (x1 - x0) * self.k, (y1 - y0) * self.k)
+            fill = QColor(style.PICKED)
+            fill.setAlpha(36)
+            p.setBrush(fill)
+            p.setPen(QPen(QColor(style.PICKED), 1.5))
+            p.drawRect(box.intersected(o.adjusted(-2, -2, 2, 2)))
+            p.restore()
+            p.setPen(QPen(edge, 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(o, 4, 4)
+
+    # the pointer
+    def _button_at(self, pos: QPointF) -> str:
+        return next((name for name, r in self._buttons() if r.contains(pos)), "")
+
+    def _centre(self, pos: QPointF) -> None:
+        o = self._overview_rect()
+        x = min(max(pos.x(), o.left()), o.right()) - o.left()
+        y = min(max(pos.y(), o.top()), o.bottom()) - o.top()
+        self.centreOn.emit(x / self.k, y / self.k)
+
+    def mousePressEvent(self, event) -> None:    # noqa: N802
+        pos = event.position()
+        name = self._button_at(pos)
+        if name:
+            {"zoom_in": self.zoomIn, "zoom_out": self.zoomOut, "fit": self.fitAll}[name].emit()
+        elif self._overview_rect().contains(pos):
+            self._dragging = True
+            self._centre(pos)
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:    # noqa: N802
+        if self._dragging:
+            self._centre(event.position())
+
+    def mouseReleaseEvent(self, event) -> None:    # noqa: N802
+        self._dragging = False
+
+    def hoverMoveEvent(self, event) -> None:    # noqa: N802
+        hot = self._button_at(event.position())
+        if hot != self._hot:
+            self._hot = hot
+            self.hint.emit(self.tip(hot))
+            self.update()
+
+    def hoverLeaveEvent(self, event) -> None:    # noqa: N802
+        if self._hot:
+            self._hot = ""
+            self.hint.emit("")
+            self.update()
+
+
+class HoverCard(QQuickPaintedItem):
+    """The card beside the pointer over a train: rows of (text, kind), kind 'title' (bold, larger), 'warn' (in the
+    over-length colour) or '' (a plain line). Never takes the pointer: the map under it still gets it."""
+
+    PAD = 10
+    WIDTH_MAX = 320
+
+    def __init__(self, parent: QQuickItem) -> None:
+        super().__init__(parent)
+        self.rows: List[Tuple[str, str]] = []
+        self.colours: Dict[str, str] = {}
+        self.key: object = None               # what it is about (the same train: not drawn again)
+        self.setAntialiasing(True)
+        self.setVisible(False)
+        self.setZ(10)
+
+    def _metrics(self, kind: str) -> QFontMetricsF:
+        return QFontMetricsF(_font(14 if kind == "title" else 12, kind == "title"))
+
+    def show_at(self, key: object, rows: Sequence[Tuple[str, str]], x: float, y: float,
+                colours: Dict[str, str]) -> None:
+        """Show the rows beside (x, y), kept inside the map; the same key again only moves it."""
+        if not rows:
+            self.hide_card()
+            return
+        if key != self.key or colours != self.colours:
+            self.key, self.rows, self.colours = key, list(rows), dict(colours)
+            w = min(max(self._metrics(k).horizontalAdvance(t) for t, k in self.rows) + 2 * self.PAD + 8,
+                    self.WIDTH_MAX)
+            h = sum(self._metrics(k).lineSpacing() for _t, k in self.rows) + 2 * self.PAD + 2
+            self.setSize(QRectF(0, 0, w, h).size())
+            self.update()
+        parent = self.parentItem()
+        pw = parent.width() if parent is not None else 1e9
+        ph = parent.height() if parent is not None else 1e9
+        left = x + 16 if x + 16 + self.width() < pw - 4 else x - 16 - self.width()
+        top = min(max(y + 16, 4), max(ph - self.height() - 4, 4))
+        self.setPosition(QPointF(max(left, 4), top))
+        self.setVisible(True)
+
+    def hide_card(self) -> None:
+        self.key = None
+        self.setVisible(False)
+
+    def paint(self, p: QPainter) -> None:    # noqa: D102 (Qt's)
+        c = self.colours
+        if not c or not self.rows:
+            return
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        shade = QColor(0, 0, 0, 40)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(shade)
+        p.drawRoundedRect(QRectF(1.5, 2.5, self.width() - 2, self.height() - 2), ROUND, ROUND)
+        p.setPen(QPen(QColor(c.get("label_edge", "#A0A0A0")), 1))
+        p.setBrush(QColor(c.get("label", "#FFFFFF")))
+        p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 2, self.height() - 2), ROUND, ROUND)
+        y = float(self.PAD)
+        for text, kind in self.rows:
+            m = self._metrics(kind)
+            p.setFont(_font(14 if kind == "title" else 12, kind == "title"))
+            p.setPen(QColor(style.OVER if kind == "warn" else c.get("label_text", "#202020")))
+            p.drawText(QRectF(self.PAD, y, self.width() - 2 * self.PAD - 2, m.lineSpacing()),
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                       m.elidedText(text, Qt.TextElideMode.ElideRight, self.width() - 2 * self.PAD - 2))
+            y += m.lineSpacing()
+
+
+__all__ = ["HoverCard", "MapCorner", "overview_image"]

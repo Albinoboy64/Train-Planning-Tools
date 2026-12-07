@@ -75,7 +75,7 @@ def test_a_place_is_found_on_its_best_page_and_its_trains_drawn(page, qtbot, wor
     assert page.map.lines.triangle_count() > 0               # the track
     assert "At Brighton at" in page.side_head.text()
     assert page.table.rowCount() == len(page.scene.trains)
-    assert page.minimap.image is not None
+    assert page.minimap.image is not None and page.minimap.isVisible()
 
 
 def test_play_step_and_real_time_move_the_day(page, qtbot, world):
@@ -382,3 +382,75 @@ def test_a_track_map_upkeep_job_fills_a_progress_bar_and_stops_between_maps(page
     finally:
         go.set()
         W._UPKEEP["busy"] = False
+
+
+# ------------------------------------------------------------------------------------------- 4.1: the map upgraded
+def test_find_glides_to_a_train_drawn_now_and_picks_it_and_shows_another_place(page, qtbot, world):
+    _shown(page, qtbot, world)
+    page.set_time(3 * 3600)
+    sc = page.scene
+    code = next(s.leaves_as or s.arrived_as for tr in sc.trains for s in tr.stands if s.leaves_as or s.arrived_as)[:4]
+    page.map.animations = False
+    page._find_suggestions()
+    assert code in page._find_words.stringList() and "Brighton" in page._find_words.stringList()
+    page.find_on_map(code)
+    assert page.picked is not None and code in page.status.text()
+    tr = page.scene.trains[page.picked]
+    mid = ((tr.a[0] + tr.b[0]) / 2, (tr.a[1] + tr.b[1]) / 2)
+    x, y = page.map.to_screen(mid)
+    assert abs(x - page.map.width() / 2) < page.map.width() / 4
+    assert abs(y - page.map.height() / 2) < page.map.height() / 4
+    page.find_on_map("no such place at all")
+    assert page.status.text().startswith("No train or place called")
+
+
+def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_controls(page, qtbot, world):
+    _shown(page, qtbot, world)
+    page.side_button.setChecked(False)
+    assert not page.side.isVisible() and page.window_.opts.trackmap_side is False
+    page.side_button.setChecked(True)
+    assert page.side.isVisible() and page.window_.opts.trackmap_side is True
+    host = page.window()
+    page.toggle_full_screen()
+    qtbot.waitUntil(lambda: host.isFullScreen(), timeout=5000)
+    assert not page.controls.isVisible() and not page.side.isVisible() and not host.rail.isVisible()
+    assert not host.menuBar().isVisible() and page.slider.isVisible()          # the time bar stays
+    page._escape()                                                              # Esc: back as it was
+    qtbot.waitUntil(lambda: not host.isFullScreen(), timeout=5000)
+    assert page.controls.isVisible() and page.side.isVisible() and host.rail.isVisible()
+
+
+def test_the_overview_and_zoom_buttons_move_the_map_and_the_files_fold_away(page, qtbot, world):
+    from PySide6.QtCore import QPointF
+    _shown(page, qtbot, world)
+    m, corner = page.map, page.minimap
+    m.animations = False
+    assert corner.isVisible() and not page.files_row.isVisible()            # an XML chosen: the files folded away
+    page.files_button.setChecked(True)
+    assert page.files_row.isVisible()
+    k = m.scale_
+    corner.zoomIn.emit()
+    assert m.scale_ == pytest.approx(k * 1.25)
+    corner.zoomOut.emit()
+    assert m.scale_ == pytest.approx(k)
+    w, h = page._page_size()
+    corner.centreOn.emit(w / 4, h / 4)
+    assert m.to_screen((w / 4, h / 4)) == pytest.approx((m.width() / 2, m.height() / 2), abs=1.0)
+    name, rect = corner._buttons()[0]
+    assert name == "zoom_in" and corner._button_at(rect.center()) == "zoom_in"
+    assert corner._button_at(QPointF(-5, -5)) == ""
+    page.show_ticks["overview"].setChecked(False)                             # Show > Overview off: buttons only
+    assert corner.width() < 3 * 32 + 60
+
+
+def test_the_card_over_a_train_says_what_it_is_and_goes_when_the_pointer_leaves(page, qtbot, world):
+    _shown(page, qtbot, world)
+    page.set_time(3 * 3600)
+    assert page._hit
+    i, pts = page._hit[0]
+    x, y = pts[0]
+    page._hovered(x, y)
+    assert page.card.isVisible() and page.card.rows[0][1] == "title"
+    assert any(t.startswith("At ") for t, _k in page.card.rows) and any(t.endswith(" cars") for t, _k in page.card.rows)
+    page.map.left.emit()
+    assert not page.card.isVisible()

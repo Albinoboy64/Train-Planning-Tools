@@ -30,6 +30,13 @@ GLYPHS: Dict[str, str] = {
     "swap": chr(0xE8AB),        # Switch
     "add": chr(0xE710),         # Add
     "search": chr(0xE721),      # Search
+    "zoom_in": chr(0xE8A3),     # ZoomIn
+    "zoom_out": chr(0xE71F),    # ZoomOut
+    "fit": chr(0xE9A6),         # FitPage
+    "full_screen": chr(0xE740),     # FullScreen
+    "back_to_window": chr(0xE73F),  # BackToWindow
+    "side_panel": chr(0xE8A0),  # OpenPane
+    "files": chr(0xE8B7),       # Folder
 }
 _cache: Dict[Tuple[str, str, int, float, int], QIcon] = {}
 

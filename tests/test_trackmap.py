@@ -1432,3 +1432,54 @@ def test_every_train_on_its_way_over_the_page_is_drawn_moving():
     cmp = NS(a=None, b=route("1A05"), names=["Old", "New"])
     assert all(s != "other" for _r, s, _l, _c in runs(cmp, None, False, False, True, False, locate,
                                                        lambda t: False, "#000", "#F00", others=others))
+
+
+def test_find_takes_a_train_drawn_a_train_of_the_day_a_name_on_the_page_or_a_place():
+    from types import SimpleNamespace as NS
+    from rstools.trackmap.find import find, suggestions
+    stand = NS(leaves_as="2C08XX", arrived_as="2C05XX")
+    scene = NS(trains=[NS(stands=[stand])])
+    route = NS(train="1A23XX", headcode="1A23", runs=lambda d: d == 0, label=lambda: "1A23 06:12 Brighton - Victoria")
+    names = [((10.0, 20.0), "BRIGHTON"), ((50.0, 60.0), "LOVERS WALK")]
+    places = ["Brighton", "Hove", "Lovers Walk depot"]
+    assert find("2c08", scene, [route], names, places, 0).kind == "train"
+    got = find("1A23 06:12 Brighton - Victoria", scene, [route], names, places, 0)
+    assert got.kind == "route" and got.train == "1A23XX"
+    assert find("1A23", scene, [route], names, places, 3).text == "No train 1A23 runs on this day."
+    assert find("lovers", scene, [route], names, places).where == (50.0, 60.0)          # a name on this page
+    assert find("hove", scene, [route], names, places).place == "Hove"                  # a place elsewhere
+    assert find("zzz", scene, [], names, places).kind == ""
+    assert find("  ", scene, [], names, places).kind == ""
+    words = suggestions(scene, [route], ["BRIGHTON"], places, 0)
+    assert words[:2] == ["2C08", "1A23 06:12 Brighton - Victoria"] and "Hove" in words
+
+
+def test_the_card_beside_a_train_names_its_next_working_stop_and_units():
+    from types import SimpleNamespace as NS
+    from rstools.trackmap.panel import card
+    from rstools.trackmap.route import Point, Route
+    st = NS(unit="BI19", fleet="377/4", start=8 * 3600, end=8 * 3600 + 1800, arrived_as="2C05XX", leaves_as="2C08XX",
+            next_train="", next_unit="", next_time=-1, next_day="", formation=("BI19",), order=0, was="")
+    tr = NS(key=("BRGHTN", "7"), stands=[st], cars=4, over=True, a=(0, 0), b=(1, 0), path=[])
+    view = NS(night=False, roads={}, locations={"BRGHTN": "Brighton"})
+    out_route = Route("2C08XX", "k", "LTP", {0}, [Point("BRGHTN", "Brighton", None, 8 * 3600 + 1800),
+                                                   Point("PRSP", "Preston Park", 8 * 3600 + 2040, 8 * 3600 + 2070),
+                                                   Point("HSKS", "Haywards Heath", 8 * 3600 + 3000, None)])
+    in_route = Route("2C05XX", "k2", "LTP", {0}, [Point("LITLHPT", "Littlehampton", None, 7 * 3600),
+                                                  Point("BRGHTN", "Brighton", 8 * 3600, None)])
+
+    def clock(t: int) -> str:
+        return f"{t // 3600:02d}:{t % 3600 // 60:02d}"
+    rows = card(view, tr, [out_route, in_route], 0, clock)
+    text = [t for t, _k in rows]
+    assert rows[0] == ("2C08 to Haywards Heath", "title")
+    assert "At Brighton 7" in text and "Here from 08:00 to 08:30" in text
+    assert "Next stop Preston Park at 08:34" in text and "Came in as 2C05 from Littlehampton" in text
+    assert "4 cars" in text and rows[-1] == ("Longer than the platform or siding", "warn")
+
+
+def test_a_moving_train_has_an_arrow_ahead_of_its_front_the_way_it_goes():
+    from rstools.trackmap.style import arrow_head
+    left, tip, right = arrow_head([(0.0, 0.0), (10.0, 0.0)], (10.0, 0.0), 5.0)
+    assert tip[0] > 10 + 5 and abs(tip[1]) < 1e-9 and left[1] * right[1] < 0    # ahead, along the way, either side
+    assert arrow_head([(10.0, 0.0)], (10.0, 0.0), 5.0) is None                   # no way to tell

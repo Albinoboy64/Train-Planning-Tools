@@ -12,19 +12,21 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QPen, QShortcut,
+from PySide6.QtCore import QRectF, QStringListModel, Qt, QTimer
+from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QShortcut,
                            QSurfaceFormat)
 from PySide6.QtQuick import QQuickView
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-                               QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider, QSplitter,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolTip, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider,
+                               QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolTip,
+                               QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
 from rstools.trackmap import playclock, style
-from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import JobControls
+from tpt_qt import APP_TITLE, icons, workers
+from tpt_qt.trackmap.hud import HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
+from tpt_qt.widgets import JobControls
 
 TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
@@ -80,6 +82,8 @@ class MapPage(QWidget):
         self._track_labels: List[Tuple[Tuple[float, float], str, float]] = []
         self._outdated: List[str] = []    # kept maps an older version read (drop their PDFs again)
         self._restore: Optional[Dict[str, Any]] = None    # the page and view to show again (a map moved here)
+        self._full: Optional[Tuple[List[QWidget], bool]] = None   # full screen: what was hidden, and if maximised
+        self._folded_for = ""             # the XML whose files were last folded away
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
             else ""
@@ -110,6 +114,8 @@ class MapPage(QWidget):
             self.place.setCurrentText(opts.trackmap_place or "")
         else:
             self._hint()
+        self.files_button.setChecked(not os.path.isfile(self.xml.text().strip()))
+        self.files_row.setVisible(self.files_button.isChecked())
         self._fill_notes()
         if not in_window:                 # (once, on the main window's map on opening)
             QTimer.singleShot(200, self._check_outdated)
@@ -123,8 +129,9 @@ class MapPage(QWidget):
         top = QGroupBox()
         top.setObjectName("mapControls")
         top.setAccessibleName("Plan and place")
-        grid = QGridLayout(top)
-        grid.setHorizontalSpacing(theme.GAP)
+        self.controls = top
+        rows = QVBoxLayout(top)
+        rows.setSpacing(theme.GAP)
         self.xml = QLineEdit()
         self.xml.setAccessibleName("Attune XML")
         self.xml.setPlaceholderText("Drop the Attune XML here, or Browse...")
@@ -144,16 +151,21 @@ class MapPage(QWidget):
         self.others_menu.aboutToShow.connect(self._fill_others_menu)
         self.others_button.setMenu(self.others_menu)
         self._others_note()
-        grid.addWidget(QLabel("Attune XML"), 0, 0)
-        grid.addWidget(self.xml, 0, 1, 1, 3)
-        grid.addWidget(browse, 0, 4)
-        grid.addWidget(QLabel("VPT"), 0, 5)
-        grid.addWidget(self.vpt, 0, 6, 1, 2)
-        grid.addWidget(self.others_button, 0, 8)
+        # the files (folded away once the XML is chosen: Files shows them again)
+        self.files_row = QWidget()
+        files = QHBoxLayout(self.files_row)
+        files.setContentsMargins(0, 0, 0, 0)
+        files.setSpacing(theme.GAP)
+        files.addWidget(QLabel("Attune XML"))
+        files.addWidget(self.xml, 3)
+        files.addWidget(browse)
+        files.addWidget(QLabel("VPT"))
+        files.addWidget(self.vpt, 2)
+        files.addWidget(self.others_button)
         self.place = QComboBox()
         self.place.setEditable(True)
         self.place.setAccessibleName("Place")
-        self.place.setMinimumWidth(150)
+        self.place.setMinimumWidth(140)
         self.place.activated.connect(lambda _i: self._manual_show())
         line = self.place.lineEdit()
         if line is not None:
@@ -161,7 +173,7 @@ class MapPage(QWidget):
             line.setPlaceholderText("Type or pick a station or siding")
         self.page_box = QComboBox()
         self.page_box.setAccessibleName("Page")
-        self.page_box.setMinimumWidth(150)
+        self.page_box.setMinimumWidth(120)
         self.page_box.activated.connect(lambda _i: self._page_picked())
         self.day = QComboBox()
         self.day.setAccessibleName("Day")
@@ -188,18 +200,41 @@ class MapPage(QWidget):
             self.new_window.setToolTip("Another map in a window of its own, at this place")
             self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
                                                                 self.place.currentText()))
-        grid.addWidget(QLabel("Place"), 1, 0)
-        grid.addWidget(self.place, 1, 1)
-        grid.addWidget(QLabel("Page"), 1, 2)
-        grid.addWidget(self.page_box, 1, 3, 1, 2)
-        grid.addWidget(QLabel("Day"), 1, 5)
-        grid.addWidget(self.day, 1, 6)
-        grid.addWidget(self.mode, 1, 7)
-        grid.addWidget(self.maps_button, 1, 8)
-        grid.addWidget(self.new_window, 1, 9)
-        grid.setColumnStretch(1, 3)
-        grid.setColumnStretch(3, 2)
-        grid.setColumnStretch(6, 1)
+        # Find: a train or a place, and the map glides there
+        self.find_box = QLineEdit()
+        self.find_box.setAccessibleName("Find a train or place")
+        self.find_box.setPlaceholderText("Find a train or place")
+        self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map glides there (Ctrl+F)")
+        self.find_box.setClearButtonEnabled(True)
+        self.find_box.setMinimumWidth(150)
+        self._find_words = QStringListModel(self)
+        finder = QCompleter(self._find_words, self.find_box)
+        finder.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        finder.setFilterMode(Qt.MatchFlag.MatchContains)
+        finder.setMaxVisibleItems(12)
+        finder.activated.connect(self.find_on_map)
+        self.find_box.setCompleter(finder)
+        self.find_box.returnPressed.connect(lambda: self.find_on_map(self.find_box.text()))
+        self.find_box.textEdited.connect(lambda _t: self._find_suggestions())
+        self.files_button = QPushButton("Files")
+        self.files_button.setCheckable(True)
+        self.files_button.setAccessibleName("Show the files")
+        self.files_button.setToolTip("Show or hide the Attune XML, VPT and other operators' files")
+        self.files_button.toggled.connect(self.files_row.setVisible)
+        bar_row = QHBoxLayout()
+        bar_row.setSpacing(theme.GAP)
+        bar_row.addWidget(QLabel("Place"))
+        bar_row.addWidget(self.place, 3)
+        bar_row.addWidget(QLabel("Page"))
+        bar_row.addWidget(self.page_box, 2)
+        bar_row.addWidget(self.day)
+        bar_row.addWidget(self.mode)
+        bar_row.addWidget(self.find_box, 2)
+        bar_row.addWidget(self.maps_button)
+        bar_row.addWidget(self.new_window)
+        bar_row.addWidget(self.files_button)
+        rows.addLayout(bar_row)
+        rows.addWidget(self.files_row)
         lay.addWidget(top)
         self.old_note = QLabel("")
         self.old_note.setWordWrap(True)
@@ -294,10 +329,17 @@ class MapPage(QWidget):
         hl.addWidget(self.container, 1)
         self.quick.contentItem().widthChanged.connect(self._resized)
         self.quick.contentItem().heightChanged.connect(self._resized)
-        self.minimap = Minimap(self)
-        hl.addWidget(self.minimap)
+        self.minimap = MapCorner(self.quick.contentItem(), self._view_box, self._page_size)
+        self.minimap.zoomIn.connect(lambda: self._zoom_key(1.25))
+        self.minimap.zoomOut.connect(lambda: self._zoom_key(1 / 1.25))
+        self.minimap.fitAll.connect(self.fit)
+        self.minimap.centreOn.connect(self._centre_on)
+        self.minimap.hint.connect(self._corner_hint)
+        self.card = HoverCard(self.quick.contentItem())
+        self.map.left.connect(self.card.hide_card)
         split.addWidget(holder)
         side = QTabWidget()
+        self.side = side
         side.setAccessibleName("Side panel")
         self.side_head = QLabel("")
         self.side_head.setAccessibleName("Place shown")
@@ -331,6 +373,9 @@ class MapPage(QWidget):
         side.addTab(listing, "List")
         split.addWidget(side)
         split.setSizes([900, 340])
+        split.setCollapsible(0, False)
+        self.split = split
+        side.setVisible(bool(self.window_.opts.trackmap_side))
         lay.addWidget(split, 1)
         # the bar under the map: the time on its first row; following, what is shown, export and print on its second
         bar = QFrame()
@@ -355,6 +400,20 @@ class MapPage(QWidget):
             b = QPushButton(text)
             b.clicked.connect(slot)
             more.addWidget(b)
+        self.side_button = QPushButton()
+        self.side_button.setCheckable(True)
+        self.side_button.setChecked(side.isVisibleTo(self) or bool(self.window_.opts.trackmap_side))
+        self.side_button.setAccessibleName("Side panel")
+        self.side_button.setToolTip("Show or hide the side panel (F9)")
+        self.side_button.toggled.connect(self.show_side)
+        self.full_button = QPushButton()
+        self.full_button.setAccessibleName("Full screen")
+        self.full_button.setToolTip("Fill the screen with the map (F11)")
+        self.full_button.clicked.connect(self.toggle_full_screen)
+        for b in (self.side_button, self.full_button):
+            b.setFixedWidth(36)
+            more.addWidget(b)
+        self._button_icons()
         bl.addLayout(more)
         lay.addWidget(bar)
         for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)), ("Space", self.toggle_play),
@@ -362,7 +421,8 @@ class MapPage(QWidget):
                          ("-", lambda: self._zoom_key(1 / 1.25)), ("Home", self.fit),
                          ("Escape", self._escape), ("Up", lambda: self.map.pan(0, 60)),
                          ("Down", lambda: self.map.pan(0, -60)), ("Ctrl+Left", lambda: self.map.pan(60, 0)),
-                         ("Ctrl+Right", lambda: self.map.pan(-60, 0))):
+                         ("Ctrl+Right", lambda: self.map.pan(-60, 0)), ("F9", lambda: self.side_button.toggle()),
+                         ("F11", self.toggle_full_screen), ("Ctrl+F", self._focus_find)):
             sc = QShortcut(QKeySequence(keys), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
@@ -375,6 +435,11 @@ class MapPage(QWidget):
         self._dark = theme.current(self.window_.opts.theme) == "dark"
         colours = style.DARK if self._dark else style.LIGHT
         self.quick.setColor(QColor(colours["background"]))
+        if self.view is not None:
+            self.minimap.set_page(self.view.page, colours)
+        self.minimap.set_colours(colours)
+        self.card.hide_card()
+        self._button_icons()
         self._rebuild_static()
         self._draw_units()
 
@@ -442,6 +507,10 @@ class MapPage(QWidget):
             return
         _r, places, trains, day, matched, note, then_show = value
         self._routes, self._vpt_matched = trains, matched
+        xml = self.xml.text().strip()
+        if xml != self._folded_for:                    # a new XML read: its files fold away (Files shows them)
+            self._folded_for = xml
+            self.files_button.setChecked(False)
         if note:
             QMessageBox.warning(self, TITLE, note)
         if self.day.currentIndex() != day:
@@ -565,7 +634,9 @@ class MapPage(QWidget):
         self._page_routes = None
         self._names = self._track_labels = []
         self.map.set_page([], [], QRectF(0, 0, view.page.width, view.page.height))
-        self.minimap.set_page(view.page)
+        self.minimap.set_page(view.page, self.colours())
+        self.minimap.set_overview(self.show_ticks["overview"].isChecked())
+        self.card.hide_card()
         restore, self._restore = self._restore, None
         if restore is not None and restore.get("view") and (restore.get("page") in (None, shown)):
             self.map.set_view(*restore["view"])
@@ -601,6 +672,7 @@ class MapPage(QWidget):
 
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
+        self.minimap.place()
         if self.view is not None and self.map.scale_ == 1.0:
             self.fit()
 
@@ -612,6 +684,7 @@ class MapPage(QWidget):
     def _view_moved(self) -> None:
         self._draw_units()
         self.minimap.update()
+        self.card.hide_card()
         self.settle_timer.start(SETTLE_MS)
 
     def _settled(self) -> None:
@@ -724,6 +797,9 @@ class MapPage(QWidget):
                 polys.append((pts, width + 2, rgb(col)))
             fx, fy = self._xy(run.front)
             dots.append((fx, fy, width / 2 + 3, rgb(style.GHOST_LINE if kind == "ghost" else col), (255, 255, 255)))
+            arrow = style.arrow_head(pts, (fx, fy), width / 2 + 3)       # which way it is going
+            if arrow:
+                polys.append((arrow, 2, rgb(style.GHOST_LINE if kind == "ghost" else col)))
             for p, q in zip(pts, pts[1:] or pts):
                 bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
         if show["length"]:
@@ -939,19 +1015,135 @@ class MapPage(QWidget):
         return train_at(self._hit, (x, y), max(6.0, style.bar_width(self.map.scale_)))
 
     def _hovered(self, x: float, y: float) -> None:
-        """A tooltip over a train (its label's lines), and the pointer shows what a click does."""
-        from rstools.trackmap.engine import clock
-        from rstools.trackmap.scene import train_text
+        """The card beside a train under the pointer (panel.card), and the pointer shows what a click does."""
         if self._picking is not None:
             self.container.setCursor(Qt.CursorShape.CrossCursor)
             return
         i = self._train_under(x, y)
         self.container.setCursor(Qt.CursorShape.PointingHandCursor if i is not None else Qt.CursorShape.ArrowCursor)
         if i is not None and self.scene is not None and self.view is not None:
-            flags = dict(self._show_flags(), headcodes=True, diagrams=True, types=True, times=True)
-            text = "\n".join(train_text(self.scene.trains[i], flags, clock, self.view.night))
-            QToolTip.showText(self.container.mapToGlobal(self.container.rect().topLeft()) + _point(x, y), text,
-                              self.container)
+            self.card.show_at((self.t, i, self.view.night), self.card_rows(i), x, y, self.colours())
+        else:
+            self.card.hide_card()
+
+    def card_rows(self, i: int) -> List[Tuple[str, str]]:
+        """What the card says about the ith train drawn (panel.card)."""
+        from rstools.trackmap.engine import clock
+        from rstools.trackmap.panel import card
+        if self.scene is None or self.view is None or not 0 <= i < len(self.scene.trains):
+            return []
+        return card(self.view, self.scene.trains[i], self._routes, self.day.currentIndex(), clock)
+
+    # ================================================================================================ find
+    def _focus_find(self) -> None:
+        if self._full is not None:
+            self.toggle_full_screen()
+        self.find_box.setFocus()
+        self.find_box.selectAll()
+
+    def _page_names(self) -> List[Tuple[Tuple[float, float], str]]:
+        from rstools.trackmap.pdfmap import map_text
+        if self.view is None:
+            return []
+        return [((lb.x, lb.y), map_text(lb.text)) for lb in self.view.page.labels if map_text(lb.text).strip()]
+
+    def _places(self) -> List[str]:
+        return [self.place.itemText(i) for i in range(self.place.count())]
+
+    def _find_suggestions(self) -> None:
+        from rstools.trackmap.find import suggestions
+        words = suggestions(self.scene, self._routes, [t for _w, t in self._page_names()], self._places(),
+                            self.day.currentIndex())
+        if words != self._find_words.stringList():
+            self._find_words.setStringList(words)
+
+    def find_on_map(self, text: str) -> None:
+        """Go to the train or place typed in Find (rstools.trackmap.find): a train drawn now is picked and the map
+        glides to it; a train elsewhere is followed; a name on the page is glided to and ringed; another place is
+        shown."""
+        from rstools.trackmap.find import find
+        got = find(text, self.scene, self._routes, self._page_names(), self._places(), self.day.currentIndex())
+        self.status.setText(got.text)
+        if got.kind == "train" and self.scene is not None:
+            tr = self.scene.trains[got.index]
+            pts = tr.path or [tr.a, tr.b]
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            first = tr.stands[0]
+            self._pick_key = (first.unit, first.start)
+            self.map.fly_to(QRectF(min(xs) - 40, min(ys) - 40, max(xs) - min(xs) + 80, max(ys) - min(ys) + 80))
+            self._draw_units()
+        elif got.kind == "route":
+            self.follow_train(got.train)
+        elif got.kind == "name":
+            x, y = got.where
+            self.map.fly_to(QRectF(x - 60, y - 40, 120, 80))
+        elif got.kind == "place":
+            self.place.setCurrentText(got.place)
+            self._manual_show()
+
+    # ================================================================================================ room for the map
+    def _button_icons(self) -> None:
+        from PySide6.QtGui import QPalette
+        ink = self.palette().color(QPalette.ColorRole.ButtonText).name()      # (light, dark or high contrast)
+        full = self._full is not None
+        self.side_button.setIcon(icons.icon("side_panel", ink))
+        self.full_button.setIcon(icons.icon("back_to_window" if full else "full_screen", ink))
+        for b, text in ((self.side_button, "Panel"), (self.full_button, "Full")):
+            b.setText("" if not b.icon().isNull() else text)
+        self.full_button.setToolTip("Back to the window (F11 or Esc)" if full else "Fill the screen with the map (F11)")
+
+    def show_side(self, on: bool) -> None:
+        """The side panel (Trains, List) shown or hidden; remembered."""
+        self.side.setVisible(on)
+        self.window_.opts.trackmap_side = bool(on)
+        if self.side_button.isChecked() != on:
+            self.side_button.setChecked(on)
+
+    def toggle_full_screen(self) -> None:
+        """The map fills the screen: the window goes full screen and hides its tools list, menus, status bar, the
+        map's controls and side panel (the time bar under the map stays). Again (or Esc): back as it was."""
+        host = self.window()
+        if self._full is None:
+            hide: List[QWidget] = [w for w in (self.controls, self.old_note, self.side) if w.isVisible()]
+            if isinstance(host, QMainWindow):
+                rail = getattr(host, "rail", None)
+                hide += [w for w in (rail, host.menuBar(), host.statusBar()) if w is not None and w.isVisible()]
+            for w in hide:
+                w.hide()
+            self._full = (hide, host.isMaximized())
+            host.showFullScreen()
+        else:
+            shown, was_max = self._full
+            self._full = None
+            for w in shown:
+                w.show()
+            if was_max:
+                host.showMaximized()
+            else:
+                host.showNormal()
+        self._button_icons()
+
+    # ================================================================================================ the overview
+    def _view_box(self) -> Tuple[float, float, float, float]:
+        m = self.map
+        x0, y0 = m.to_page(0, 0)
+        x1, y1 = m.to_page(m.width(), m.height())
+        return x0, y0, x1, y1
+
+    def _page_size(self) -> Tuple[float, float]:
+        page = self.view.page if self.view is not None else None
+        return (page.width, page.height) if page is not None else (1.0, 1.0)
+
+    def _centre_on(self, x: float, y: float) -> None:
+        m = self.map
+        m.stop(settle=False)
+        m.set_view(m.scale_, m.width() / 2 - x * m.scale_, m.height() / 2 - y * m.scale_)
+        self.settle_timer.start(SETTLE_MS)
+
+    def _corner_hint(self, text: str) -> None:
+        from PySide6.QtGui import QCursor
+        if text:
+            QToolTip.showText(QCursor.pos(), text, self.container)
         else:
             QToolTip.hideText()
 
@@ -1016,6 +1208,9 @@ class MapPage(QWidget):
                             "right-click a train on it to change or forget it.")
 
     def _escape(self) -> None:
+        if self._full is not None:
+            self.toggle_full_screen()
+            return
         if self._picking is not None:
             self._picking = None
             self.container.setCursor(Qt.CursorShape.ArrowCursor)
@@ -1051,6 +1246,8 @@ class MapPage(QWidget):
 
     def _shown_changed(self, key: str) -> None:
         self.window_.opts.trackmap_show = self._show_flags()
+        if key == "overview":
+            self.minimap.set_overview(self.show_ticks["overview"].isChecked())
         self._legend()
         if key == "alltext":
             self._names = []
@@ -1933,58 +2130,6 @@ class MapPage(QWidget):
         self.play_timer.stop()
         self.map.stop(settle=False)
         self.window_.save_app_settings()
-
-
-class Minimap(QLabel):
-    """The whole page small, with the part in view outlined; a click there moves the view."""
-
-    SIZE = (220, 130)
-
-    def __init__(self, page: MapPage) -> None:
-        super().__init__()
-        self.page_ = page
-        self.setAccessibleName("Minimap")
-        self.setFixedHeight(self.SIZE[1])
-        self.image: Optional[QImage] = None
-        self.k = 1.0
-
-    def set_page(self, page) -> None:
-        from rstools.trackmap import raster
-        w, h = self.SIZE
-        self.k = min(w / max(page.width, 1), h / max(page.height, 1))
-        image = QImage(int(page.width * self.k) + 1, int(page.height * self.k) + 1, QImage.Format.Format_RGB32)
-        image.fill(QColor(self.page_.colours()["background"]))
-        p = QPainter(image)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for s in raster.strokes(page.tracks):
-            if s.kind == "platform":
-                continue
-            p.setPen(QPen(QColor(self.page_.colours().get(s.kind, "#777777")), 1))
-            for a, b in zip(s.pts, s.pts[1:]):
-                p.drawLine(int(a[0] * self.k), int(a[1] * self.k), int(b[0] * self.k), int(b[1] * self.k))
-        p.end()
-        self.image = image
-        self.setFixedWidth(image.width())
-        self.update()
-
-    def paintEvent(self, event) -> None:    # noqa: N802
-        if self.image is None:
-            return
-        p = QPainter(self)
-        p.drawImage(0, 0, self.image)
-        m = self.page_.map
-        if m.width() > 0:
-            x0, y0 = m.to_page(0, 0)
-            x1, y1 = m.to_page(m.width(), m.height())
-            p.setPen(QPen(QColor(style.PICKED), 2))
-            p.drawRect(QRectF(x0 * self.k, y0 * self.k, (x1 - x0) * self.k, (y1 - y0) * self.k))
-        p.end()
-
-    def mousePressEvent(self, event) -> None:    # noqa: N802
-        m = self.page_.map
-        px, py = event.position().x() / self.k, event.position().y() / self.k
-        m.set_view(m.scale_, m.width() / 2 - px * m.scale_, m.height() / 2 - py * m.scale_)
-        m.settle()
 
 
 SOFTWARE_FLAG = "qt-software-renderer"         # in the data folder: the map is drawn without the graphics card

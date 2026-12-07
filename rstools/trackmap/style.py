@@ -24,7 +24,7 @@ SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
-        ("otherops", "Other operators", True))
+        ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True))
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
 MIN_ZOOM, MAX_ZOOM = 0.2, 40.0                   # screen pixels per page point
 
@@ -86,3 +86,20 @@ DARK = {"background": "#1E1E1E", "running": "#A5A5B8", "siding": "#7CC864", "poi
         "label_text": "#F0F0F0", "label_edge": "#5A5A5A"}
 LIGHT = {"background": "#FFFFFF", **COLOURS, "map_text": MAP_TEXT, "track_text": TRACK_TEXT, "label": "#FFFFFF",
          "label_text": TEXT, "label_edge": LABEL_EDGE}
+
+
+def arrow_head(body, front, gap: float, size: float = 7.0):
+    """A chevron just ahead of a moving train's front dot, pointing the way it goes (along the last part of its
+    body to its front): its three points on screen, or None when the way cannot be told."""
+    import math
+    fx, fy = front
+    back = next(((x, y) for x, y in reversed(list(body)) if math.hypot(fx - x, fy - y) > 1.0), None)
+    if back is None:
+        return None
+    dx, dy = fx - back[0], fy - back[1]
+    n = math.hypot(dx, dy)
+    ux, uy = dx / n, dy / n
+    tip = (fx + ux * (gap + size), fy + uy * (gap + size))
+    base = (fx + ux * (gap + 1), fy + uy * (gap + 1))
+    return [(base[0] - uy * size * 0.6, base[1] + ux * size * 0.6), tip,
+            (base[0] + uy * size * 0.6, base[1] - ux * size * 0.6)]
