@@ -12,10 +12,13 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+import math
 import os
 import re
 import sys
 from typing import Dict, Tuple
+
+from rstools import limits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIONS_FILE = os.path.join(HERE, "stations.json.gz")
@@ -23,7 +26,6 @@ ATTRIBUTION = ("Station locations: NaPTAN, Department for Transport. Contains pu
                "under the Open Government Licence v3.0.")
 _CODE = re.compile(r"^9100([A-Z0-9]{3,7})$")
 _TAIL = re.compile(r"\s+(rail station|railway station|station)$", re.I)
-MAX_BYTES = 2 * 1024 * 1024                   # (the shipped list is ~60 KB; a larger one is not read)
 
 Station = Tuple[str, float, float]            # (name, easting, northing)
 _CACHE: Dict[str, Dict[str, Station]] = {}
@@ -62,12 +64,15 @@ def load(path: str = STATIONS_FILE) -> Dict[str, Station]:
         return _CACHE[path]
     out: Dict[str, Station] = {}
     try:
-        if os.path.getsize(path) <= MAX_BYTES:
-            with gzip.open(path, "rt", encoding="utf-8") as fh:
-                raw = json.load(fh).get("stations", {})
-            for k, v in raw.items():
+        most = limits.get("STATIONS_MAX_BYTES")
+        with gzip.open(path, "rb") as fh:
+            unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
+        if len(unpacked) <= most:
+            data = json.loads(unpacked.decode("utf-8"))
+            raw = data.get("stations") if isinstance(data, dict) else None
+            for k, v in (raw.items() if isinstance(raw, dict) else ()):
                 if isinstance(k, str) and isinstance(v, list) and len(v) == 3 and isinstance(v[0], str) \
-                        and all(isinstance(x, (int, float)) for x in v[1:]):
+                        and all(type(x) in (int, float) and math.isfinite(x) for x in v[1:]):
                     out[k] = (v[0], float(v[1]), float(v[2]))
     except (OSError, ValueError, EOFError):
         out = {}

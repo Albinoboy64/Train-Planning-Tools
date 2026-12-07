@@ -186,8 +186,9 @@ class Options:
             if not isinstance(o.live_window_state, str):
                 o.live_window_state = ""
             widths = o.live_widths if isinstance(o.live_widths, dict) else {}
-            o.live_widths = {k: list(v)[:40] for k, v in widths.items()
-                             if isinstance(k, str) and isinstance(v, list) and all(isinstance(w, int) for w in v)}
+            kept = [(k, v[:40]) for k, v in widths.items()      # pixels; the 50 column sets used last
+                    if isinstance(k, str) and isinstance(v, list) and all(type(w) is int and 0 <= w <= 4000 for w in v)]
+            o.live_widths = dict(kept[-50:])
             o.trackmap_show = {k: v for k, v in o.trackmap_show.items() if isinstance(k, str) and isinstance(v, bool)}
             o.saved = {k: v for k, v in o.saved.items() if isinstance(k, str) and isinstance(v, dict)
                        and isinstance(v.get("tab"), int) and isinstance(v.get("state"), dict)}

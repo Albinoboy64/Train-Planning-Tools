@@ -158,3 +158,44 @@ def test_a_signal_named_after_a_station_stays_near_it_but_not_one_named_after_a_
     assert km("THBD288", "THBDGS") <= 2.5 + 1e-6
     assert km("SHPRTBJ", "CAMBSTH") < km("SHPRTBJ", "SHPRTH")              # between Foxton and Cambridge South
     assert km("NPLE813", "SHPDSB") < 2 and km("NPLE813", "NDULWCH") > 5
+
+
+def test_edge_cases_found_in_the_4_2_audit(tmp_path):
+    h = 3600
+    st = dict(STATIONS, CLJ=("Clapham Junction", 530000.0, 100000.0), LRB=("London Road", 540000.0, 100000.0),
+              LRG=("London Road", 400000.0, 200000.0))
+    # a depot whose nearest placed point is at the same place as the next ('Alpha Platform 3', then Alpha) is still
+    # put past the end of the line, not on the station
+    dep = _route("5A01XX", [("DEP", "Somewhere Depot", None, 8 * h),
+                            ("AP3", "Alpha Platform 3", 8 * h + 60, 8 * h + 90),
+                            ("AAA", "Alpha", 8 * h + 120, 8 * h + 150), ("BBB", "Beta", 8 * h + 600, None)])
+    # sidings at a station whose name says Junction are at that station; a name two far-apart stations share
+    # (not called at by the plan) finds neither
+    yard = _route("5A02XX", [("CCC", "Gamma", None, 9 * h), ("CLJ", "Clapham Junction", 9 * h + 300, 9 * h + 360),
+                             ("CLJYD", "Clapham Junction Yard", 9 * h + 420, None)])
+    road = _route("5A03XX", [("AAA", "Alpha", None, 10 * h), ("LRSDG", "London Road Sidings", 10 * h + 300, None)])
+    net = model.build([dep, yard, road], st)
+    assert net.places["DEP"][0] < net.places["AAA"][0] - 1
+    assert net.places["CLJYD"] == net.places["CLJ"]
+    assert net.places["LRSDG"] == net.places["AAA"]                         # by its one placed neighbour
+    # Find: punctuation only finds nothing; a full train ID finds the train
+    assert model.find(net, "-", 9 * h, None)[0] == ""
+    assert model.find(net, "5A02XX", 9 * h + 100, None)[0] == "train"
+    # the card's arrival reads in the past once the train has arrived
+    spot = model.Spot(1, 0, 0, 0, True)
+    assert any(text.startswith("Arrived at") for text, _k in model.card(net, spot, 9 * h + 500))
+    # the station list: a file unpacking past the limit, or with NaN places, gives no stations or leaves them out
+    from rstools import limits
+    big = tmp_path / "big.json.gz"
+    with gzip.open(big, "wt", encoding="utf-8") as fh:
+        fh.write('{"stations": {"AAA": ["Alpha", 1, 2]}, "pad": "' + " " * 2000 + '"}')
+    nan = tmp_path / "nan.json.gz"
+    with gzip.open(nan, "wt", encoding="utf-8") as fh:
+        fh.write('{"stations": {"AAA": ["Alpha", NaN, 2], "BBB": ["Beta", 3, 4]}}')
+    limits.use({"STATIONS_MAX_BYTES": 1000})
+    try:
+        assert stations.load(str(big)) == {}
+    finally:
+        limits.reload()
+    assert stations.load(str(nan)) == {"BBB": ("Beta", 3.0, 4.0)}
+

@@ -5,7 +5,7 @@ at a moment (no window code; the window draws it, tpt_qt/trackmap/network.py).
 Places are in network units of 100 m, x east and y south (so the map reads as a map), from the stations' British
 National Grid places (stations.py). A timing point that is not a station (a junction, a siding, a platform's own
 code) is put at the station its name starts with ('Bognor Regis Middle Road' at Bognor Regis), else between the
-placed points either side of it on the trains' routes, by time (averaged over every route through it); a route's
+placed points either side of it on the trains' routes, by time (the median of every route through it); a route's
 first or last points past its placed ones (a depot) just beyond the end of the line; a point on a short move with
 only one placed point (empty stock to its sidings) at that point; else it is left out and trains run past it."""
 from __future__ import annotations
@@ -31,7 +31,7 @@ DAY = 86400
 # a name saying trains stand there (sidings, a depot, a platform), or only pass (a junction, a signal, a box)
 _STANDS = re.compile(r"\b(sidings?|sdgs?|depot|t&rsmd|tmd|t&rs|yard|carriage|chs|cs|plat|platform|p\d+|"
                      r"loop|bay|road|rd|\d+)\b", re.I)
-_PASSED = re.compile(r"\b(jn|jcn|junction|signal|sig|s\.?b\.?|box|tlw\d*|crossover|xover)\b", re.I)
+_PASSED = re.compile(r"\b(jn|jcn|junction|signal|sig|s\.? ?b\.?|box|tlw\d*|crossover|xover)\b", re.I)
 
 
 def _norm(name: str) -> str:
@@ -64,23 +64,44 @@ _GENERIC = {"north", "south", "east", "west", "upper", "lower", "new", "old", "g
             "london", "kings", "port", "high", "low", "the"}
 
 
+class _Names:
+    """Stations' names ((name, TIPLOC)) made ready once for finding the one a timing point is named after. With
+    `unique`, a name two stations share far apart ('London Road' at Brighton and at Guildford) finds neither."""
+
+    def __init__(self, candidates: Sequence[Tuple[str, str]], places: Optional[Dict[str, Point]] = None,
+                 unique: bool = False):
+        self.full: Dict[str, Optional[str]] = {}
+        firsts: Dict[str, List[str]] = {}
+        for cname, tip in candidates:
+            for v in _variants(cname):
+                had = self.full.setdefault(v, tip)
+                if unique and had is not None and had != tip and places is not None \
+                        and math.dist(places[had], places[tip]) > NEAR_STATION:
+                    self.full[v] = None
+            firsts.setdefault(_norm(cname).split(" ", 1)[0], []).append(tip)
+        self.firsts = firsts
+
+    def match(self, name: str, loose: bool = True) -> Tuple[Optional[str], str]:
+        """The station (TIPLOC) a timing point's name starts with, the longest name first, and the rest of the name
+        after it; else (loose) the one whose first word it shares, when no other station starts with that word
+        and the word is not a common one ('North', 'St')."""
+        own = _norm(name)
+        words = own.split(" ")
+        for n in range(len(words), 0, -1):
+            v = " ".join(words[:n])
+            if v in self.full:
+                tip = self.full[v]
+                return tip, (" ".join(words[n:]) if tip is not None else own)
+        first = words[0]
+        if not loose or len(first) < 4 or first in _GENERIC:
+            return None, own
+        same = self.firsts.get(first, [])
+        return (same[0], " ".join(words[1:])) if len(same) == 1 else (None, own)
+
+
 def _named_after(name: str, candidates: Sequence[Tuple[str, str]], loose: bool = True) -> Optional[str]:
-    """The station (TIPLOC) of `candidates` ((name, TIPLOC)) a timing point's name starts with, the longest name
-    first; else (loose) the one whose first word it shares, when no other candidate starts with that word and the
-    word is not a common one ('North', 'St')."""
-    own = _norm(name)
-    best: Optional[Tuple[int, str]] = None
-    for cname, tip in candidates:
-        for v in _variants(cname):
-            if (own == v or own.startswith(v + " ")) and (best is None or len(v) > best[0]):
-                best = (len(v), tip)
-    if best is not None:
-        return best[1]
-    first = own.split(" ", 1)[0] if own else ""
-    if not loose or len(first) < 4 or first in _GENERIC:
-        return None
-    same = [tip for cname, tip in candidates if _norm(cname).split(" ", 1)[0] == first]
-    return same[0] if len(same) == 1 else None
+    """The station (TIPLOC) of `candidates` a timing point's name starts with (see _Names.match)."""
+    return _Names(candidates).match(name, loose)[0]
 
 
 @dataclass
@@ -134,19 +155,24 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     # a place trains stand at named after a station of this network (its sidings, a platform's own code): at that
     # station; never a junction or signal named after one (Littlehampton Jn is not at Littlehampton)
     ends = {p.loc for r in routes if r.points for p in (r.points[0], r.points[-1])}
-    ours = [(net.names[t], t) for t in net.places]
-    everyone = [(name, t) for t, (name, _e, _n) in stations.items() if t not in net.places]
+    ours = _Names([(net.names[t], t) for t in net.places])
+    grid = {t: (east / UNIT, (north - nth) / UNIT) for t, (_name, east, nth) in stations.items()}
+    everyone: Optional[_Names] = None
     for tip, name in net.names.items():
-        if tip in net.places or _PASSED.search(name) or not (_STANDS.search(name) or tip in ends):
+        if tip in net.places or not (_STANDS.search(name) or tip in ends):
             continue
-        hit = _named_after(name, ours)
-        if hit is not None:
+        hit, rest = ours.match(name)
+        if hit is not None and not _PASSED.search(rest):     # 'Clapham Junction Yard' is at Clapham Junction
             net.places[tip] = net.places[hit]
             continue
-        hit = _named_after(name, everyone)               # a station no train of the plan calls at ('Ore Up Siding')
         if hit is not None:
-            _n, east, nth = stations[hit]
-            net.places[tip] = (east / UNIT, (north - nth) / UNIT)
+            continue
+        if everyone is None:                             # a station no train of the plan calls at ('Ore Up Siding')
+            everyone = _Names([(n, t) for t, (n, _e, _n) in stations.items() if t not in net.places], grid,
+                              unique=True)
+        hit, rest = everyone.match(name)
+        if hit is not None and not _PASSED.search(rest):
+            net.places[tip] = grid[hit]
     # else between its placed neighbours on the routes, by time (the median of every route through it: one odd
     # timing does not move it)
     sums: Dict[str, List[Point]] = {}
@@ -166,7 +192,7 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
         if tip not in net.places and found:
             net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
             # a signal or junction named after a station (not after a line) is near it, whatever the timings say
-            named = None if _LINE.search(net.names[tip]) else _named_after(net.names[tip], ours, loose=False)
+            named = None if _LINE.search(net.names[tip]) else ours.match(net.names[tip], loose=False)[0]
             if named is not None:
                 net.places[tip] = _within(net.places[named], net.places[tip], NEAR_STATION)
     # a route's first or last points beyond its placed ones (a depot or sidings): just past the end of the line
@@ -176,10 +202,15 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
         known = [i for i, p in enumerate(pts) if p.loc in net.places]
         if len(known) < 2:
             continue
-        for edge, inner, outer in ((range(known[0]), known[0], known[1]),
-                                   (range(known[-1] + 1, len(pts)), known[-1], known[-2])):
-            (ix, iy), (ox, oy) = net.places[pts[inner].loc], net.places[pts[outer].loc]
-            length = math.hypot(ix - ox, iy - oy) or 1.0
+        for edge, inner, inwards in ((range(known[0]), known[0], known[1:]),
+                                     (range(known[-1] + 1, len(pts)), known[-1], known[-2::-1])):
+            ix, iy = net.places[pts[inner].loc]
+            # the line's direction from the nearest placed point at another place ('Alpha Platform 3' then Alpha)
+            outer = next((net.places[pts[k].loc] for k in inwards if net.places[pts[k].loc] != (ix, iy)), None)
+            if outer is None:
+                continue
+            ox, oy = outer
+            length = math.hypot(ix - ox, iy - oy)
             for step, k in enumerate(reversed(edge) if inner == known[0] else edge, start=1):
                 tip = pts[k].loc
                 if tip in net.places:
@@ -304,7 +335,7 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     if nxt is not None:
         rows.append((f"Next stop {nxt.name} at {clock(nxt.first)}", ""))
     rows.append((f"{'Left' if t >= r.start else 'Leaves'} {first} at {clock(r.start)}", ""))
-    rows.append((f"Arrives {last} at {clock(r.end)}", ""))
+    rows.append((f"{'Arrived at' if t >= r.end else 'Arrives'} {last} at {clock(r.end)}", ""))
     if r.units:
         fleets = list(r.fleets) + [""] * len(r.units)
         rows.append((" + ".join(f"{f} {u}".strip() for f, u in zip(fleets, r.units)), ""))
@@ -319,7 +350,7 @@ def find(net: Network, text: str, t: float, day: Optional[int]) -> Tuple[str, ob
     q = text.strip()
     if not q:
         return "", ""
-    m = re.match(r"^\s*(\d[A-Z]\d{2})\b", q, re.I)
+    m = re.match(r"^\s*(\d[A-Z]\d{2})(?![0-9])", q, re.I)       # '1A01' or a full train ID ('1A01XX')
     if m:
         code = m.group(1).upper()
         now = {s.index: s for s in trains_at(net, t, day)}
@@ -331,6 +362,8 @@ def find(net: Network, text: str, t: float, day: Optional[int]) -> Tuple[str, ob
             return "route", mine[0]
         return "", f"No train {code} runs on this day."
     folded = _norm(q)
+    if not folded:                                  # punctuation only: no place is called that
+        return "", f"No train or place called {q} is on the network."
     order = sorted(net.places, key=lambda tip: (not net.stations.get(tip), -net.stops[tip]))
     for test in (lambda n: n == folded, lambda n: n.startswith(folded), lambda n: folded in n):
         hit_tip = next((tip for tip in order if test(_norm(net.names.get(tip, tip)))), None)
