@@ -214,10 +214,10 @@ python -c "import glob; n = [p for p in glob.glob('smoke/bout/*Proof*.xlsx') if 
     echo The built exe batch comparison did not produce two CWNs.
     goto :failed
 )
-REM selftest: reads an Attune print with PDFium, finds the built-in Section 4 rules and berthing layout, opens a window with drag and drop
+REM selftest: reads an Attune print with PDFium, finds the built-in Section 4 rules and berthing layout, opens the window with every tool and draws a track map scene
 start /wait "" dist\TrainPlanningTools\TrainPlanningTools.exe selftest smoke\attune.pdf
 if errorlevel 1 (
-    echo The built exe could not read an Attune print, find its built-in rules or berthing layout, or open a window with drag and drop.
+    echo The built exe could not read an Attune print, find its built-in rules or berthing layout, or open its window.
     goto :failed
 )
 REM the release zip

@@ -431,7 +431,7 @@ def test_ci_scope_decides_prose_only_and_the_oldest_versions_run():
     assert ci_scope.decide(None) == (False, True)               # not known: everything
     assert ci_scope.decide([]) == (False, True)
     assert ci_scope.decide(["CLAUDE.md"]) == (True, False)
-    assert ci_scope.decide(["README.md", "CHANGELOG.md", "packaging/qt-preview-notes.md"]) == (True, False)
+    assert ci_scope.decide(["README.md", "CHANGELOG.md", "CLAUDE.md"]) == (True, False)
     assert ci_scope.decide(["README.md", "cwn_compare/__init__.py"]) == (False, False)
     assert ci_scope.decide(["docs/notes.md"]) == (False, False)          # only the files named are prose
     assert ci_scope.decide(["requirements.txt"]) == (False, True)

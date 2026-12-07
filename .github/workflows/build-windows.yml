@@ -361,7 +361,7 @@ jobs:
           $p = Run-Exe @('timetable','--s4-check','smoke\s4plan.xml','--s4','smoke\s4_old.pdf','--other','smoke\attune.pdf','--out','smoke','--name','s4check_f3')
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke\s4check_f3.xlsx)) { throw "exe did not run the Section 4 check with an F3 print for another operator" }
           $p = Run-Exe @('selftest','smoke\attune.pdf')
-          if ($p.ExitCode -ne 0) { throw "the exe could not read an Attune print with PDFium, find its built-in Section 4 rules or berthing layout, or open a window with drag and drop" }
+          if ($p.ExitCode -ne 0) { throw "the exe could not read an Attune print with PDFium, find its built-in Section 4 rules or berthing layout, or open its window with every tool" }
           python -c "import sys, os; sys.path.insert(0,'tests'); import test_compare as t; [os.makedirs(f'smoke/{d}', exist_ok=True) for d in ('bo', 'bu', 'bout')]; b, v = t._upd_rows(); [t.make(f'smoke/bo/{n} Proof 1.xlsx', t.BTN_ORIG, t.VIC_ORIG) or t.make(f'smoke/bu/{n} Proof 2.xlsx', b, v) for n in ('BTN', 'VIC')]"
           $p = Run-Exe @('--original-folder','smoke\bo','--updated','smoke\bu','--out','smoke\bout')
           if ((Get-ChildItem smoke\bout -Filter *Proof*.xlsx | Where-Object { $_.Name -notlike '*Change Report*' }).Count -ne 2) { throw "exe batch comparison did not produce two CWNs" }

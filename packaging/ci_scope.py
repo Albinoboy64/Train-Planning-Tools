@@ -17,8 +17,7 @@ from typing import List, Optional, Tuple
 
 # files no part of the app, its build or its tests reads as code (the README's version history and the CHANGELOG are
 # checked by tests/test_release.py, which the prose run keeps)
-PROSE = frozenset({"README.md", "CHANGELOG.md", "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md",
-                   "packaging/qt-preview-notes.md"})
+PROSE = frozenset({"README.md", "CHANGELOG.md", "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md"})
 # the files that set the oldest versions the app allows (requirements.txt) or the Python and test set-up
 LOWEST = frozenset({"requirements.txt", "pyproject.toml"})
 # never prose, whatever PROSE says: this script, the workflows and the tests (an edit widening PROSE must not

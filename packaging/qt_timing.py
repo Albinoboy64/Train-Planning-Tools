@@ -1,16 +1,17 @@
-"""Measure the Qt window (tpt_qt) and compare it with the Tk app, on a private desktop of its own unless --visible.
+"""Measure the app's window, on a private desktop of its own unless --visible.
 
-    python packaging/qt_timing.py start [--runs 5] [--exe PATH] [--tk-exe PATH]
-        start to window shown: the first run (cold) and the median of the rest (warm), Qt and Tk side by side
-    python packaging/qt_timing.py idle [--seconds 10] [--exe PATH] [--tk-exe PATH]
+    python packaging/qt_timing.py start [--runs 5] [--exe PATH] [--old-exe PATH]
+        start to window shown: the first run (cold) and the median of the rest (warm); with --old-exe, an older
+        copy (for example 3.42.161's TrainPlanningTools.exe) is measured beside it
+    python packaging/qt_timing.py idle [--seconds 10] [--exe PATH] [--old-exe PATH]
         working set and CPU time of each app left idle after it opens
-    python packaging/qt_timing.py map [--frames 400] [--shapes]
+    python packaging/qt_timing.py map [--frames 400]
         frame times of the GPU map on a made-up busy page while it pans, zooms and plays, driven by code (no input
-        is sent); --shapes also times the same page drawn with Qt Quick Shapes, for comparison
+        is sent)
     python packaging/qt_timing.py size ZIP
-        the preview zip's size
+        the zip's size
 
-Without --exe the Qt window runs from source (python -m tpt_qt), and the Tk one from TrainPlanningTools.py.
+Without --exe the window runs from source (python -m tpt_qt).
 "start to window" is from starting the process until its main window is visible (polled every 2 ms). Only
 Windows' own calls are used (ctypes): nothing is installed and no key or click is sent."""
 from __future__ import annotations
@@ -22,12 +23,11 @@ import subprocess
 import sys
 import time
 from ctypes import wintypes as W
-from typing import Dict, List, Sequence
+from typing import Dict, List, Mapping, Sequence
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
-QT_TITLE = "Train Planning Tools Qt 6 (preview)"
-TK_TITLE = "Train Planning Tools"
+TITLE = "Train Planning Tools"
 
 
 # ---------------------------------------------------------------------------------------------- processes and windows
@@ -90,21 +90,16 @@ def cpu_seconds(pid: int) -> float:
     return sum((x.dwHighDateTime << 32 | x.dwLowDateTime) for x in t[2:]) / 1e7
 
 
-def _command(which: str, exe: str) -> List[str]:
-    if exe:
-        return [exe]
-    if which == "qt":
-        return [sys.executable, "-m", "tpt_qt"]
-    return [sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")]
+def _command(exe: str) -> List[str]:
+    return [exe] if exe else [sys.executable, "-m", "tpt_qt"]
 
 
 def _open(which: str, exe: str, timeout: float = 60.0):
     """(process, seconds until its window was visible)."""
-    title = QT_TITLE if which == "qt" else TK_TITLE
     t0 = time.perf_counter()
-    proc = subprocess.Popen(_command(which, exe), cwd=ROOT)
+    proc = subprocess.Popen(_command(exe), cwd=ROOT)
     while time.perf_counter() - t0 < timeout:
-        if _visible_window(proc.pid, title):
+        if _visible_window(proc.pid, TITLE):
             return proc, time.perf_counter() - t0
         if proc.poll() is not None:
             raise SystemExit(f"{which}: the app ended (exit {proc.returncode}) before its window showed")
@@ -149,7 +144,7 @@ def idle(seconds: float, exes: Dict[str, str]) -> Dict[str, Dict[str, float]]:
     return out
 
 
-def map_frames(frames: int, shapes: bool) -> Dict[str, Dict[str, object]]:
+def map_frames(frames: int) -> Dict[str, Dict[str, object]]:
     """Frame intervals of the busy sample page while code pans, zooms and plays it (each a third of frames)."""
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QGuiApplication, QSurfaceFormat
@@ -228,53 +223,11 @@ def map_frames(frames: int, shapes: bool) -> Dict[str, Dict[str, object]]:
     results["scene graph"] = {**run(view, gpu_step), "build ms": 1000 * build,
                               "triangles": item.lines.triangle_count()}
     view.close()
-    if shapes:
-        results["Qt Quick Shapes"] = _shapes(lines, frames, run)
     return results
 
 
-def _shapes(lines, frames: int, run) -> Dict[str, object]:
-    """The same strokes as Qt Quick Shapes (one ShapePath per colour and width, its strokes in a PathMultiline)."""
-    from PySide6.QtCore import QUrl
-    from PySide6.QtQuick import QQuickView
-    by: Dict[tuple, List[str]] = {}
-    for x1, y1, x2, y2, w, c in lines:
-        by.setdefault((c, w), []).append(f"[Qt.point({x1:.1f},{y1:.1f}),Qt.point({x2:.1f},{y2:.1f})]")
-    paths = "\n".join(
-        f"ShapePath {{ strokeColor: '#{c[0]:02x}{c[1]:02x}{c[2]:02x}'; strokeWidth: {w}; fillColor: 'transparent';"
-        f" PathMultiline {{ paths: [{','.join(segs)}] }} }}" for (c, w), segs in by.items())
-    qml = ("import QtQuick\nimport QtQuick.Shapes\nItem { id: root; width: 1600; height: 1000;"
-           " property real s: 0.4; property real dx: 0; property real dy: 0\n"
-           " Shape { preferredRendererType: Shape.GeometryRenderer; antialiasing: true;"
-           " transform: [Scale { xScale: root.s; yScale: root.s }, Translate { x: root.dx; y: root.dy }]\n"
-           f"{paths}\n }} }}\n")
-    path = os.path.join(os.environ.get("TEMP", "."), f"qt_timing_shapes_{os.getpid()}.qml")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(qml)
-    try:
-        view = QQuickView()
-        t = time.perf_counter()
-        view.setSource(QUrl.fromLocalFile(path))
-        view.show()
-        build = time.perf_counter() - t
-        root = view.rootObject()
-        third = frames // 3
-
-        def step(n: int) -> None:
-            if n < third:
-                root.setProperty("dx", -n * 4.0)
-            else:
-                root.setProperty("s", 0.4 + 1.2 * abs(((n - third) % 120) - 60) / 60.0)
-
-        out = {**run(view, step), "build ms": 1000 * build}
-        view.close()
-        return out
-    finally:
-        os.remove(path)
-
-
 def size(zip_path: str) -> Dict[str, Dict[str, float]]:
-    return {"preview zip": {"MB": os.path.getsize(zip_path) / 1024 / 1024}}
+    return {"zip": {"MB": os.path.getsize(zip_path) / 1024 / 1024}}
 
 
 # ---------------------------------------------------------------------------------------------- report
@@ -317,20 +270,25 @@ def main(argv: Sequence[str]) -> int:
         return code
     output = _option(args, "--output")
     what = args.pop(0)
-    exes = {"qt": _option(args, "--exe"), "tk": _option(args, "--tk-exe")}
+    exes = {"this version": _option(args, "--exe")}
+    old = _option(args, "--old-exe")
+    if old:
+        exes["older copy"] = old
+    results: Mapping[str, Mapping[str, object]]
     if what == "start":
         results = start(int(_option(args, "--runs", "5")), exes)
     elif what == "idle":
         results = idle(float(_option(args, "--seconds", "10")), exes)
     elif what == "map":
-        results = map_frames(int(_option(args, "--frames", "400")), "--shapes" in args)
+        results = map_frames(int(_option(args, "--frames", "400")))
     else:
         results = size(args[0])
     text = report(results) + "\n"
-    if output:
+    if output:                       # (the run on the private desktop: the first process prints it)
         with open(output, "w", encoding="utf-8") as fh:
             fh.write(text)
-    print(text, end="")
+    else:
+        print(text, end="")
     return 0
 
 

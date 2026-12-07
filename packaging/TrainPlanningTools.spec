@@ -67,7 +67,17 @@ DROP = ("pyside6/qml/", "pyside6/plugins/designer/", "pyside6/plugins/sqldrivers
         "pyside6/lrelease", "pyside6/qmlls", "pyside6/qmlformat", "pyside6/qmllint", "pyside6/qsb",
         "pyside6/svgtoqml", "pyside6/balsam", "pyside6/qmlcachegen", "pyside6/qmlimportscanner",
         "pyside6/rcc", "pyside6/uic", "pyside6/examples/", "pyside6/include/", "pyside6/typesystems/",
-        "pyside6/glue/", "pyside6/scripts/", "pyside6/support/generate_pyi", "shiboken6/include/")
+        "pyside6/glue/", "pyside6/scripts/", "pyside6/support/generate_pyi", "shiboken6/include/",
+        # Qt Quick and QML helpers the map's scene graph never loads (nothing bundled links to them)
+        "pyside6/qt6qmlcore", "pyside6/qt6qmldesignsupport", "pyside6/qt6qmllocalstorage", "pyside6/qt6qmlnetwork",
+        "pyside6/qt6qmlxmllistmodel", "pyside6/qt6quickeffects", "pyside6/qt6quicknativestyle",
+        "pyside6/qt6quickshapes", "pyside6/qt6quicktest", "pyside6/qt6quickvectorimage", "pyside6/qt6svg",
+        # plug-ins: the window reads only its .ico and writes PNG (built in); no SVG, touch over the network or
+        # off-screen drawing
+        "pyside6/plugins/iconengines/", "pyside6/plugins/generic/", "pyside6/plugins/platforms/qoffscreen",
+        "pyside6/plugins/imageformats/qgif", "pyside6/plugins/imageformats/qicns", "pyside6/plugins/imageformats/qjpeg",
+        "pyside6/plugins/imageformats/qsvg", "pyside6/plugins/imageformats/qtga", "pyside6/plugins/imageformats/qtiff",
+        "pyside6/plugins/imageformats/qwbmp", "pyside6/plugins/imageformats/qwebp")
 
 
 def _kept(dest: str) -> bool:
@@ -108,7 +118,8 @@ a = Analysis(
 )
 
 DROP_BINARIES = ("_avif", "_webp", "_imagingft", "_imagingcms", "_imagingmath", "_imagingmorph", "_imagingtk",
-                 "_tkinter", "tcl9", "tk9")
+                 "_tkinter", "tcl9", "tk9",
+                 "libcrypto-3-x64", "libssl-3-x64")      # Qt's own OpenSSL, for its TLS plug-in (left out above)
 a.binaries = [t for t in a.binaries if _kept(t[0])
               and not any(x in os.path.basename(t[0]).lower() for x in DROP_BINARIES)]
 a.datas = [t for t in a.datas if _kept(t[0])
