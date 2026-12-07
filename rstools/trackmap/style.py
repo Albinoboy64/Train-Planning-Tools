@@ -34,6 +34,7 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False),
         ("netdetail", "Network: every track, points and mileposts when zoomed in", True),
         ("planlines", "Network: the plan's lines (wide where busy)", True),
+        ("background", "Network: background map (coast, towns, rivers, roads, place names)", True),
         ("tph", "Network: colour the lines by trains in their busiest hour", False),
         ("possessions", "Network: Section 4 possessions", False),
         ("seats", "Network: colour the lines by seats through the day", False),

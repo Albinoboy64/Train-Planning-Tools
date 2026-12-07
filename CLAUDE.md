@@ -261,9 +261,14 @@ them in new text; the README's version history has the detail.
   same `network-model.gpkg`'s VectorNodes and Waymarks; OGL v3): `python -m rstools.network.infra network-model.gpkg`
 - Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.gz`: signals, level crossings,
   platforms, tunnels and bridges, and the tracks Network Rail's model leaves out (`rails`, kept only more than
-  `osm.GAP` metres from every track of `tracks.json.gz`, so rebuild it after that file), from Geofabrik's county
-  extracts, read by the module's own PBF reader; ODbL,
+  `osm.GAP` metres from every track of `tracks.json.gz`, so rebuild it after that file), from Geofabrik's Great
+  Britain extract (about 2.2 GB, some 17 minutes), read by the module's own PBF reader; ODbL,
   credited in the notices): `python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]`
+- Rebuild the network view's background map (writes `rstools/network/basemap.json.gz`: land, towns, lakes, national
+  parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
+  the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`
+- Rebuild Live's timing points of Great Britain (writes `rstools/network/places.json.gz` from a BPLAN geography
+  file's LOC records): `python -m rstools.network.places Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
 - Rebuild the track maps' running lines and sectional running times (writes `rstools/network/bplan.json.gz`, the
   GTR area's lines and electric units' running times, from a BPLAN geography file, `Geography_*.txt` from the Open
   Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:

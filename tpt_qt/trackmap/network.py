@@ -81,6 +81,9 @@ class NetworkView(QWidget):
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
         self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
+        self.background_on = False                       # the background map under the network (Show)
+        self._background: Any = None                     # its shapes (tpt_qt.trackmap.basemap.Background)
+        self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -134,9 +137,8 @@ class NetworkView(QWidget):
         """The day's trains (route.Route); the network is made again only when they changed, and the view kept
         where it was unless the network was empty."""
         key = tuple(id(r) for r in routes)
-        self.colours = dict(colours)
+        self._set_colours(colours)
         self.op_colours = dict(op_colours or {})
-        self.quick.setColor(QColor(colours["background"]))
         if key == self._routes_key and self.net.routes:
             self._static()
             return
@@ -161,11 +163,61 @@ class NetworkView(QWidget):
         self.set_time(self.t)
 
     def recolour(self, colours: Dict[str, str]) -> None:
-        self.colours = dict(colours)
-        self.quick.setColor(QColor(colours["background"]))
+        self._set_colours(colours)
         self._colour_trains()
         self._static()
         self.set_time(self.t)
+        self._paint_background()
+
+    def _set_colours(self, colours: Dict[str, str]) -> None:
+        """The map's colours: the theme's, with the background map's land in place of the plain background (so
+        the lines' casings and the stations' rings match it) and its sea round it, when it is shown."""
+        self._theme = dict(colours)
+        self.colours = dict(colours)
+        sea = colours["background"]
+        if self.background_on:
+            from tpt_qt.trackmap.basemap import colours_for
+            bg = colours_for(colours["background"])
+            self.colours["background"], sea = bg["land"], bg["sea"]
+        self.quick.setColor(QColor(sea))
+
+    # ------------------------------------------------------------------------------------------- background map
+    def set_background(self, on: bool) -> None:
+        """The background map (coast, towns, rivers, roads, place names) under the network, or not."""
+        if on == self.background_on:
+            return
+        self.background_on = on
+        self._set_colours(self._theme or self.colours)
+        self._colour_trains()
+        if self.net.places:
+            self._static()
+            self.set_time(self.t)
+        self._paint_background()
+
+    def _background_shapes(self):
+        if self._background is None or self._background.north != self.net.north:
+            from rstools.network import basemap
+            data = basemap.load()
+            if not data or not self.net.north:
+                return None
+            from tpt_qt.trackmap.basemap import Background
+            self._background = Background(data, self.net.north)
+        return self._background
+
+    def _paint_background(self) -> None:
+        """The background of the view (and a margin round it) painted for the zoom now, under the tracks."""
+        bg = self._background_shapes() if self.background_on else None
+        if bg is None or self.map.width() <= 0:
+            self.map.backdrop.set_image(None, QRectF())
+            return
+        from tpt_qt.trackmap.basemap import MARGIN, around, colours_for, rect_of
+        x0, y0 = self.map.to_page(0, 0)
+        x1, y1 = self.map.to_page(self.map.width(), self.map.height())
+        box = around((x0, y0, x1, y1))
+        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
+        size = (self.map.width() * (1 + 2 * MARGIN) * ratio, self.map.height() * (1 + 2 * MARGIN) * ratio)
+        image = bg.render(box, size, self.map.scale_, colours_for(self._theme.get("background", "#FFFFFF")))
+        self.map.backdrop.set_image(image, rect_of(box))
 
     def _colour_trains(self) -> None:
         default = style.UNIT[0]
@@ -295,6 +347,24 @@ class NetworkView(QWidget):
             spots.add(place)
             calls = station and net.stops[tip] > 0
             words.append((sx + 9 + wide / 2, sy, text, px, ink if station else quiet, calls))
+        bg = self._background if self.background_on else None
+        if bg is not None:                               # the background's place names, under the stations', quiet
+            x0, y0 = self.map.to_page(0, 0)
+            x1, y1 = self.map.to_page(w, h)
+            soft = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.45)
+            for px_, py_, kind, text in bg.names_in((x0, y0, x1, y1), k):
+                size = (14, 13, 11, 10, 10)[kind]
+                sx, sy = self.map.to_screen((px_, py_))
+                half = QFontMetricsF(_font(size)).horizontalAdvance(text) / 2
+                box = (sx - half, sy - size / 2, sx + half, sy + size / 2)
+                cells = [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
+                         for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
+                if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
+                       for c in cells for b in grid.get(c, ())):
+                    continue
+                for c in cells:
+                    grid.setdefault(c, []).append(box)
+                words.append((sx, sy, text, size, soft, kind <= 1))
         self._words = words
         self._draw()
 
@@ -596,6 +666,7 @@ class NetworkView(QWidget):
         self.corner.place()
         if self.map.scale_ == 1.0 and self.net.places:
             self.fit()
+        self._paint_background()
 
     def _moved(self) -> None:
         self.corner.update()
@@ -603,8 +674,10 @@ class NetworkView(QWidget):
         self._names()
 
     def _settled(self) -> None:
-        """After a zoom or a move: the lines and names for it (zooming never opens a track diagram)."""
+        """After a zoom or a move: the lines and names for it, and the background map (zooming never opens a track
+        diagram)."""
         self._rescaled()
+        self._paint_background()
 
     def _view_box(self) -> Tuple[float, float, float, float]:
         ox, oy = self._ov_origin

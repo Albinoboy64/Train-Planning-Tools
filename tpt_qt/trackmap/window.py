@@ -491,6 +491,7 @@ class MapPage(QWidget):
         self.card.hide_card()
         self._button_icons()
         if self.network is not None:
+            self.network.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
             self.network.recolour(colours)
         self._rebuild_static()
         self._draw_units()
@@ -1926,7 +1927,7 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
-        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators"):
+        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background"):
             self._network_flags()
         if key == "stabling":
             self._stabling()
@@ -2053,6 +2054,7 @@ class MapPage(QWidget):
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
         seats = self.show_ticks["seats"].isChecked()
         plan = self.show_ticks["planlines"].isChecked()
+        net.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
         if net.live_by_operator != self.show_ticks["liveoperators"].isChecked():
             net.live_by_operator = not net.live_by_operator
             net._draw()

@@ -65,6 +65,8 @@ Running lines, sectional running times and timing points (the track map's choice
   XML gives no line for, and where Live places each train): Network Rail BPLAN geography, as published on the Open
   Rail Data wiki. Contains information of Network Rail Infrastructure Limited, released under the Open Government
   Licence v3.0.
+Background map (the network view, Show): Contains OS data (c) Crown copyright and database right. Made from Ordnance
+  Survey's OS Open Zoomstack, released under the Open Government Licence v3.0.
 Live trains (Live, only with the planner's own account): Network Rail's open data feeds (train describer and train
   movements) and reference files (SMART, CORPUS). Contains information of Network Rail Infrastructure Limited,
   licensed under Network Rail's data feeds licence. Nothing from them ships with the app.

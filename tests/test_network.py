@@ -444,3 +444,52 @@ def test_other_tools_results_marked_on_the_network():
     assert day == [0, 1] and marks.unit_day(net, "XX9") == []
     assert marks.on_now(net, day, 8 * 3600 + 100) == 0 and marks.on_now(net, day, 8.5 * 3600) == 0
     assert marks.on_now(net, day, 9 * 3600 + 200) == 1 and marks.on_now(net, day, 3600) == 0
+
+
+def _gp(kind: int, body: bytes) -> bytes:
+    """A GeoPackage geometry: the 'GP' header (no envelope) and little-endian WKB."""
+    import struct
+    return b"GP\x00\x01" + struct.pack("<i", 27700) + struct.pack("<BI", 1, kind) + body
+
+
+def _ring(points) -> bytes:
+    import struct
+    return struct.pack("<I", len(points)) + b"".join(struct.pack("<dd", x, y) for x, y in points)
+
+
+def test_the_background_map_made_from_os_open_zoomstack(tmp_path):
+    """The background's layers are read from an OS Open Zoomstack GeoPackage: areas (with their holes) and lines
+    simplified, small islands left out, names kept by kind; stored small and read back in metres."""
+    import sqlite3
+    import struct
+
+    from rstools.network import basemap
+    path = tmp_path / "zoomstack.gpkg"
+    db = sqlite3.connect(str(path))
+    big = [(500000, 100000), (510000, 100000), (510000, 110000), (500000, 110000), (500000, 100000)]
+    lake = [(502000, 102000), (503000, 102000), (503000, 103000), (502000, 103000), (502000, 102000)]
+    islet = [(520000, 100000), (520100, 100000), (520100, 100100), (520000, 100000)]
+    for table in ("land", "urban_areas", "surfacewater", "national_parks", "waterlines", "roads_national"):
+        db.execute(f'CREATE TABLE "{table}" (id INTEGER, geom BLOB, type TEXT)')
+    db.execute('CREATE TABLE "names" (id INTEGER, geom BLOB, type TEXT, name1 TEXT)')
+    db.execute("INSERT INTO land VALUES (1, ?, NULL)", (_gp(3, struct.pack("<I", 2) + _ring(big) + _ring(lake)),))
+    db.execute("INSERT INTO land VALUES (2, ?, NULL)", (_gp(3, struct.pack("<I", 1) + _ring(islet)),))
+    road = [(500000, 105000), (505000, 105010), (510000, 105000)]
+    db.execute("INSERT INTO roads_national VALUES (1, ?, 'Motorway')", (_gp(2, _ring(road)),))
+    db.execute("INSERT INTO roads_national VALUES (2, ?, 'Primary')", (_gp(2, _ring(road)),))
+    db.execute("INSERT INTO names VALUES (1, ?, 'City', 'Testchester')", (_gp(1, struct.pack("<dd", 505000, 105000)),))
+    db.execute("INSERT INTO names VALUES (2, ?, 'Hamlet', 'Nowhere')", (_gp(1, struct.pack("<dd", 505000, 105000)),))
+    db.commit()
+    db.close()
+    data = basemap.from_gpkg(str(path))
+    assert len(data["land"]) == 1 and len(data["land"][0]) == 2              # (the islet left out; the lake a hole)
+    assert len(data["motorways"]) == 1 and len(data["primary"]) == 1 and data["urban"] == []
+    assert data["names"] == [[505000, 105000, basemap.NAMES.index("City"), "Testchester"]]
+    out = str(tmp_path / "basemap.json.gz")
+    basemap.write(data, out)
+    got = basemap.load(out)
+    assert got["land"][0][0][:4] == big[:4] and len(got["motorways"][0][0]) == 2   # (simplified: a straight road)
+    assert got["names"] == [(505000, 105000, 1, "Testchester")]
+    assert basemap.unpack(basemap._pack([(1234, 5678), (1234, 5678), (1300, 5700)])) == [(1230, 5680), (1300, 5700)]
+    assert basemap.load(str(tmp_path / "missing.json.gz")) == {}
+    assert len(basemap.load()["names"]) > 10000                       # (the shipped background: all of GB)

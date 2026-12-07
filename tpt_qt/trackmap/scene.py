@@ -103,6 +103,10 @@ class ImageLayer(QQuickItem):
         self.matrix = QMatrix4x4()
         self._dirty = True
         self._keep: list = []               # the node and texture handed to Qt (freed by Python otherwise)
+        self._gone: list = []               # ... and the last ones taken off, kept until the next change (the
+        #                                     renderer may still hold them for the frame it is drawing)
+        self._watched: Any = None           # the window whose scene graph's end lets the textures go
+        self._ending: Any = None            # ... the function it calls (kept while connected)
 
     def set_image(self, image: Optional[QImage], rect: QRectF) -> None:
         self.image, self.rect = image, QRectF(rect)
@@ -113,15 +117,34 @@ class ImageLayer(QQuickItem):
         self.matrix = QMatrix4x4(matrix)
         self.update()
 
+    def _release(self) -> None:
+        """The scene graph is ending (the window closes or loses its graphics): the textures go now, while the
+        graphics they belong to are still there, and are made again if it starts again."""
+        self._keep, self._gone = [], []
+        self._dirty = True
+
+    def releaseResources(self) -> None:    # noqa: N802 (Qt's name)
+        self._release()
+
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802 (Qt's name)
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
         root.setMatrix(self.matrix)
         if old is None:
             self._dirty = True
         win = self.window()
+        if win is not None and win is not self._watched:   # (textures freed while the graphics are still there,
+            import weakref                                  # never after; by a weak reference, so a layer gone
+            me = weakref.ref(self)                          # first is not called)
+
+            def ending() -> None:
+                layer = me()
+                if layer is not None:
+                    layer._release()
+            win.sceneGraphInvalidated.connect(ending, Qt.ConnectionType.DirectConnection)
+            self._watched, self._ending = win, ending
         if self._dirty and win is not None:
             root.removeAllChildNodes()
-            self._keep = []
+            self._gone, self._keep = self._keep, []
             if self.image is not None and not self.image.isNull():
                 texture = win.createTextureFromImage(self.image)
                 node = win.createImageNode()
