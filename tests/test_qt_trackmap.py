@@ -963,3 +963,38 @@ def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, wo
     stop.trigger()
     assert net.unit_shown == "" and net.unit_routes == []
     page.network_button.setChecked(False)
+
+
+
+def test_every_route_from_network_rails_timetable_on_the_network(page, qtbot, world):
+    """With today's national timetable kept (Live fetched it), the network shows every station, colours each
+    route's stretches by their busiest hour, and a station off the plan has its trains in its card and Details."""
+    from rstools.livefeed import schedule
+    h = 3600
+    plans = [schedule.Plan(f"N{i}", f"2N{i:02d}", "SE", "OO", "EMU", [
+        schedule.Call("LEWES", None, 8 * h + i * 600, None, "1", "", True),
+        schedule.Call("SEAFORD", 8 * h + i * 600 + 1200, None, None, "1", "", True)]) for i in range(4)]
+    schedule.save_day(plans, schedule.today())
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    assert net.national is not None and len(net.national.plans) == 4
+    assert net.net.extra and "SEAFORD" in net.net.places                 # (every station, the plan's or not)
+    x0, y0, x1, y1 = net.net.box
+    assert all(x0 <= p[0] <= x1 for t, p in net.net.places.items() if t not in net.net.extra)
+    assert net.national.busiest() == {("LEWES", "SEAFORD"): 4}             # (4 trains in the 08:00 hour)
+    tip = "SEAFORD"
+    x, y = net.map.to_screen(net.net.places[tip])
+    net._hovered(x, y)
+    details = page.place_details(tip)
+    rows = [details.table.item(r, 0).text() for r in range(details.table.rowCount())]
+    assert "Network Rail's timetable" in rows
+    details.close()
+    page.show_ticks["nationallines"].setChecked(False)
+    assert not net.national_on
+    page.show_ticks["nationallines"].setChecked(True)
+    net.show_plan(plans[0])
+    assert len(net.plan_shown) >= 2
+    net.show_plan(None)
+    assert net.plan_shown == []
+    page.network_button.setChecked(False)

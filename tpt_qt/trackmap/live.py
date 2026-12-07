@@ -22,6 +22,7 @@ class LiveFeed(QObject):
     changed = Signal()
     stateChanged = Signal(str)
     restrictionsChanged = Signal()                       # a new batch of speed restrictions (TSR)
+    timetableRead = Signal()                             # today's national timetable is read (and kept)
     punctualityChanged = Signal()                        # a new punctuality snapshot (RTPPM)
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
@@ -192,6 +193,7 @@ class LiveFeed(QObject):
         else:
             from rstools.naming import plural
             self.stateChanged.emit(f"Timetable read: {plural(len(plans), 'train')} today across Great Britain.")
+            self.timetableRead.emit()
 
     def _tsr_in(self, live) -> None:
         if live is not self.live:

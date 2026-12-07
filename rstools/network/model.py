@@ -118,6 +118,7 @@ class Network:
     timelines: List[Tuple[List[float], List[Point]]] = field(default_factory=list)   # per route: times, places
     north: float = 0.0                                            # the grid northing the places' y counts down from
     traffic: Counter = field(default_factory=Counter)             # line -> trains of the day running along it
+    extra: set = field(default_factory=set)                       # stations added that no train of the plan uses
     shapes: Dict[Tuple[str, str], List[Point]] = field(default_factory=dict)  # each line's way, from its first
     #                                                                           point to its second, along the rails
 
@@ -126,8 +127,10 @@ class Network:
         """(x0, y0, x1, y1) round every place."""
         if not self.places:
             return 0.0, 0.0, 1.0, 1.0
-        xs = [p[0] for p in self.places.values()]
-        ys = [p[1] for p in self.places.values()]
+        own = [p for t, p in self.places.items() if t not in self.extra] if self.routes else []
+        pts = own or list(self.places.values())          # (the plan's own area; the rest only with no plan)
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
         return min(xs), min(ys), max(xs), max(ys)
 
 
@@ -596,6 +599,21 @@ class Detail:
     platforms: List[Tuple[List[Point], str]] = field(default_factory=list)
     tunnels: List[Tuple[List[Point], str]] = field(default_factory=list)
     bridges: List[Tuple[List[Point], str]] = field(default_factory=list)
+
+
+def add_stations(net: Network, stations: Optional[Dict[str, station_list.Station]] = None) -> Network:
+    """Every station of Great Britain added to a plan's network (at its place, no train of the plan calling), so
+    each route's stations can be found and looked at (net.extra lists them)."""
+    if not net.north:
+        return net
+    stations = station_list.load() if stations is None else stations
+    for tip, (name, east, nth) in stations.items():
+        if tip not in net.places:
+            net.places[tip] = (east / UNIT, (net.north - nth) / UNIT)
+            net.names.setdefault(tip, name)
+            net.stations[tip] = True
+            net.extra.add(tip)
+    return net
 
 
 def railway_only(stations: Optional[Dict[str, station_list.Station]] = None) -> Network:

@@ -73,7 +73,7 @@ class NetworkView(QWidget):
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
-        self._marks: List[Tuple[Tuple[float, float], bool, bool]] = []     # (place, a busy one, a station) to draw
+        self._marks: List[Tuple[Tuple[float, float], bool, bool, bool]] = []   # (place, busy, a station, quiet)
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
@@ -89,6 +89,17 @@ class NetworkView(QWidget):
         self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
+        self.national: Any = None                        # the day's national timetable (rstools.mapdata.national)
+        self.national_on = True                          # ... every route coloured by its busiest hour (Show)
+        self.plan_shown: List[Tuple[float, float]] = []  # a national train's planned way, drawn (Show its route)
+        self._nat_ways: Dict[Tuple[str, str], Optional[List[Tuple[float, float]]]] = {}   # stretches' ways
+        self._nat_wanted: List[Tuple[str, str]] = []     # ... still to find (a few each tick, while there are any)
+        self._nat_place: Any = None                      # (place and way finders for the network now)
+        self._nat_way: Any = None
+        from PySide6.QtCore import QTimer
+        self._nat_timer = QTimer(self)
+        self._nat_timer.setInterval(60)
+        self._nat_timer.timeout.connect(self._warm_national)
         self.signalling: list = []                       # learned signals, occupied track (onmap.SignalMark): Live
         self.background_on = False                       # the background map under the network (Show)
         self._background: Any = None                     # its shapes (tpt_qt.trackmap.basemap.Background)
@@ -161,7 +172,7 @@ class NetworkView(QWidget):
         picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None
         shown = old[self.route_shown] if self.route_shown is not None and self.route_shown < len(old) else None
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
-        self.net = model.build(list(routes))
+        self.net = model.add_stations(model.build(list(routes)))     # (every station of GB, the plan's or not)
         self._wide = {}
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
@@ -278,6 +289,8 @@ class NetworkView(QWidget):
             from rstools.mapdata.seats import line_seats, seat_band
             from rstools.statspack.fleet import FleetTable
             seated = {k: seat_band(v) for k, v in line_seats(net.routes, net.places, FleetTable.load()).items()}
+        if self.national is not None and self.national_on:    # every route: its busiest hour's trains
+            casing += self._national_lines(back)
         for key in net.lines if self.plan_lines else ():
             pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
             width = model.line_width(net.traffic.get(key, 0), busiest)
@@ -289,9 +302,9 @@ class NetworkView(QWidget):
         self.map.lines.set_lines(faint + casing + lines)
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
-        self._marks = sorted(((net.places[t], t in busy, True) for t in net.places if net.stations.get(t)),
-                             key=lambda m: m[1])
-        self._marks += [(net.places[t], False, False) for t in net.places if not net.stations.get(t)]
+        self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t]) for t in net.places
+                              if net.stations.get(t)), key=lambda m: m[1])
+        self._marks += [(net.places[t], False, False, False) for t in net.places if not net.stations.get(t)]
         self._names()
         self._overview()
 
@@ -436,6 +449,10 @@ class NetworkView(QWidget):
                     way = [to(p) for p in model.route_way(net, i)]
                     if len(way) > 1:
                         polys.append((way, 4.0, day_ink))
+        if self.plan_shown:                              # a national train's planned way
+            way = [to(p) for p in self.plan_shown]
+            if len(way) > 1:
+                polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
         if self.route_shown is not None and self.route_shown < len(net.timelines):
             way = [to(p) for p in model.route_way(net, self.route_shown)]
             if len(way) > 1:
@@ -476,9 +493,9 @@ class NetworkView(QWidget):
                 dots.append((x, y, 1.4, quiet, None))
                 words.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False))
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
-        for place, busy, station in self._marks:         # small ring, so the lines are not strings of beads
-            if (not station and k < ALL_FROM) or (not net.routes and k < NAMES_FROM):
-                continue                                 # (no plan: no dots zoomed out, the lines alone)
+        for place, busy, station, hushed in self._marks:  # small ring, so the lines are not strings of beads
+            if (not station and k < ALL_FROM) or (hushed and k < NAMES_FROM):
+                continue                                 # (a station no train of the plan calls at: zoomed in)
             x, y = to(place)
             if not seen(x, y):
                 continue
@@ -833,8 +850,13 @@ class NetworkView(QWidget):
         if isinstance(tip, str):
             from rstools.naming import plural
             calls, name = self.net.stops[tip], self.net.names.get(tip, tip)
-            rows = [(name, "title"),
-                    (f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping", "")]
+            if tip in self.net.extra or not self.net.routes:       # (not on the plan: Network Rail's timetable)
+                n = self.national.calls(tip) if self.national is not None else 0
+                said = (f"{plural(n, 'call')} today, all operators" if n else
+                        "No train calls here today" if self.national is not None else "No train of the plan calls here")
+            else:
+                said = f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping"
+            rows = [(name, "title"), (said, "")]
             rows.append(("Right-click to open its track diagram, and more" if self.has_page(name) else
                          "Right-click for more", ""))
             self.card.show_at(("place", tip), rows, x, y, self.colours)
@@ -864,6 +886,93 @@ class NetworkView(QWidget):
 
     def pick(self, index: Optional[int]) -> None:
         self.picked = index
+        self._draw()
+
+    # ------------------------------------------------------------------------------------------- every route
+    def set_national(self, national) -> None:
+        """The day's national timetable (rstools.mapdata.national.National, or None): every route's stretches
+        coloured by their busiest hour, and each station's trains in its Details."""
+        self.national = national
+        self._nat_ways, self._nat_wanted = {}, []
+        if self.net.places:
+            self._static()
+
+    def _finders(self):
+        if self._nat_place is None or getattr(self, "_nat_for", None) is not self.net:
+            from rstools.livefeed.position import place_finder, way_finder
+            self._nat_place, self._nat_way, self._nat_for = place_finder(self.net), way_finder(self.net), self.net
+            self._nat_ways, self._nat_wanted = {}, []
+        return self._nat_place, self._nat_way
+
+    def national_leg(self, a: str, b: str, find: bool = False) -> List[Tuple[float, float]]:
+        """A stretch's way between two timing points: along the rails once found (`find` finds it now), else
+        straight (and queued to be found)."""
+        place, way = self._finders()
+        pa, pb = place(a), place(b)
+        if pa is None or pb is None:
+            return []
+        key = (a, b) if a < b else (b, a)
+        if key not in self._nat_ways and find:
+            got = way(place(key[0]), place(key[1]))
+            self._nat_ways[key] = got
+        got = self._nat_ways.get(key)
+        if got and len(got) > 1:
+            return got if key == (a, b) else got[::-1]
+        if key not in self._nat_ways and key not in self._nat_wanted:
+            self._nat_wanted.append(key)
+        return [pa, pb]
+
+    def _national_lines(self, back) -> list:
+        """The national stretches as strokes, coloured by their trains in the busiest hour: straight zoomed out,
+        along the rails (as found) zoomed in, only round the view."""
+        place, _way = self._finders()
+        k = self.map.scale_
+        bands = [_rgb(x) for x in style.TPH_COLOURS]
+        box = self._around_view() if k >= model.TRACKS_FROM else None
+        out = []
+        for (a, b), n in self.national.busiest().items():
+            pa, pb = place(a), place(b)
+            if pa is None or pb is None:
+                continue
+            if box is not None:
+                inside = lambda p: box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]   # noqa: E731
+                if not inside(pa) and not inside(pb):
+                    continue
+                pts = self.national_leg(a, b)
+            else:
+                pts = [pa, pb]
+            colour = bands[model.tph_band(n)]
+            width = 1.4 + min(n, 12) * 0.15
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                out.append((ax, ay, bx, by, width, colour))
+        if self._nat_wanted and not self._nat_timer.isActive():
+            self._nat_timer.start()
+        return out
+
+    def _warm_national(self) -> None:
+        """A few more stretches' ways along the rails (60 ms a tick at most), drawn again when some were found."""
+        import time as _time
+        place, way = self._finders()
+        end, found = _time.monotonic() + 0.04, 0
+        while self._nat_wanted and _time.monotonic() < end:
+            key = self._nat_wanted.pop()
+            if key not in self._nat_ways:
+                pa, pb = place(key[0]), place(key[1])
+                self._nat_ways[key] = way(pa, pb) if pa is not None and pb is not None else None
+                found += 1
+        if not self._nat_wanted:
+            self._nat_timer.stop()
+        if found and not self._nat_wanted:
+            self._static()
+
+    def show_plan(self, plan) -> None:
+        """A national train's whole planned way drawn along the rails (None takes it off)."""
+        if plan is None:
+            self.plan_shown = []
+        else:
+            from rstools.mapdata.national import plan_way
+            place, _way = self._finders()
+            self.plan_shown = plan_way(plan, place, lambda a, b: self.national_leg(a, b, find=True))
         self._draw()
 
     def show_route(self, index: Optional[int]) -> None:

@@ -1419,6 +1419,7 @@ class MapPage(QWidget):
                 self._map_holder.addWidget(self.network, 1)
                 self.network.has_page = self._has_page
                 self._network_flags()
+                self._load_national()
             if not self.network.isHidden():
                 return
             self.container.hide()
@@ -1471,6 +1472,7 @@ class MapPage(QWidget):
             self.feed.changed.connect(self._live_moved)
             self.feed.stateChanged.connect(self._live_state)
             self.feed.restrictionsChanged.connect(self._live_restrictions)
+            self.feed.timetableRead.connect(self._load_national)
             self.feed.punctualityChanged.connect(self._live_punctuality)
         why = self.feed.start()
         if why:
@@ -1660,9 +1662,16 @@ class MapPage(QWidget):
             head = menu.addAction(f"{tr.headcode} (live)")
             head.setEnabled(False)
             planned = what[1].planned
-            plan = menu.addAction("Show its planned route")
-            plan.setEnabled(planned is not None)
-            plan.triggered.connect(lambda _c=False: net.show_route(planned))
+            national_plan = what[1].plan
+            shown = bool(net.plan_shown) or net.route_shown is not None
+            plan = menu.addAction("Hide its planned route" if shown else "Show its planned route")
+            plan.setEnabled(shown or planned is not None or national_plan is not None)
+            if shown:
+                plan.triggered.connect(lambda _c=False: (net.show_route(None), net.show_plan(None)))
+            elif planned is not None:
+                plan.triggered.connect(lambda _c=False: net.show_route(planned))
+            else:
+                plan.triggered.connect(lambda _c=False: net.show_plan(national_plan))
             menu.addAction("Copy its headcode").triggered.connect(lambda _c=False: self._copy(tr.headcode))
             menu.addSeparator()
         elif what is not None and what[0] == "train" and 0 <= what[1] < len(net.net.routes):
@@ -1740,8 +1749,18 @@ class MapPage(QWidget):
             pdf, number = appendix.file_of(entry), int(entry[1].get("page", 0))
             title = f"{entry[2].get('name', '')}: {os.path.basename(pdf)} page {number + 1}"
             page = (lambda: self._table_a_page(pdf, number, title))
-        return show(self, net.names.get(tip, tip), place_details(net, tip, clock=clock_day, appendix=appendix),
-                    page)
+        rows = place_details(net, tip, clock=clock_day, appendix=appendix)
+        if self.network.national is not None:         # every route's trains, from Network Rail's timetable
+            rows += self.network.national.place_rows(tip, self.t, self.network.place_name, clock_day)
+        return show(self, net.names.get(tip, tip), rows, page)
+
+    def _load_national(self) -> None:
+        """The day's national timetable on the network, when Live has fetched it today (kept on this PC)."""
+        if self.network is None:
+            return
+        from rstools.mapdata import national
+        self.network.national_on = self.show_ticks["nationallines"].isChecked()
+        self.network.set_national(national.load_today())
 
     def _appendix(self):
         """What the Sectional Appendix PDFs read hold (rstools.network.appendix.Appendix), read again only when its
@@ -2048,6 +2067,9 @@ class MapPage(QWidget):
             self._backdrop()
         if key == "livetsr":
             self._live_restrictions()
+        if key == "nationallines" and self.network is not None:
+            self.network.national_on = self.show_ticks["nationallines"].isChecked()
+            self.network._static()
         if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):

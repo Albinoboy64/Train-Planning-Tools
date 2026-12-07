@@ -1612,6 +1612,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "can colour the lines by seats through the day, and draw the Section 4 possessions of the rule set in "
             "use (Settings > Rules): amber while one is in force at the time shown, red while a train runs through "
             "it.",
+            "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
+            "once zoomed in). Once Live has fetched Network Rail's timetable for the day (it is kept on this PC), "
+            "every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "
+            "Network: every route coloured...), straight between timing points zoomed out and along the rails "
+            "zoomed in; any station's card says how many trains call there today, and its Details add Network "
+            "Rail's timetable: calls and passes, operators, first and last, the busiest hour, platforms and the next "
+            "departures. Right-click a real train for Show its planned route, along the rails.",
             "• Stabling and diagrams on the network: Show > Network: units stabled overnight counts, at each place, "
             "the unit diagrams whose last train of the day ends there (hover a count for the diagrams). Right-click "
             "a train for Show diagram ...'s day: every train that diagram works is drawn, the one it is on is "

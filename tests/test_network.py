@@ -493,3 +493,39 @@ def test_the_background_map_made_from_os_open_zoomstack(tmp_path):
     assert basemap.unpack(basemap._pack([(1234, 5678), (1234, 5678), (1300, 5700)])) == [(1230, 5680), (1300, 5700)]
     assert basemap.load(str(tmp_path / "missing.json.gz")) == {}
     assert len(basemap.load()["names"]) > 10000                       # (the shipped background: all of GB)
+
+
+def test_every_routes_detail_from_network_rails_timetable(tmp_path, monkeypatch):
+    """The day's national timetable: each place's trains (calls, operators, platforms, busiest hour, next
+    departures), each stretch's busiest hour, any train found by headcode and its whole planned way."""
+    import datetime as dt
+
+    from rstools.livefeed import schedule
+    from rstools.mapdata import national
+    h = 3600
+
+    def plan(uid, head, op, start, plat="1"):
+        return schedule.Plan(uid, head, op, "OO", "EMU", [
+            schedule.Call("AAA", None, start, None, plat, "", True),
+            schedule.Call("JNC", None, None, start + 300),
+            schedule.Call("BBB", start + 600, None, None, "2", "", True)])
+    plans = [plan("U1", "1A01", "SN", 8 * h), plan("U2", "1A02", "SN", 8 * h + 900),
+             plan("U3", "2B01", "SE", 9 * h, plat="3"), plan("U4", "1A01", "SN", 18 * h)]
+    nat = national.National(plans)
+    assert nat.calls("AAA") == 4 and nat.calls("JNC") == 0
+    assert nat.busiest() == {("AAA", "JNC"): 2, ("BBB", "JNC"): 2}
+    assert nat.find("1a01", 18 * h + 60).uid == "U4" and nat.find("9Z99", 0) is None
+    hhmm = lambda s: f"{s // 3600:02d}:{s % 3600 // 60:02d}"          # noqa: E731
+    rows = dict(nat.place_rows("AAA", 8 * h + 600, {"BBB": "Beta"}.get, hhmm))
+    assert rows["Network Rail's timetable"] == "4 calls and 0 passes today, all operators"
+    assert rows["Operators"] == "Southern 3, Southeastern 1" and rows["Busiest hour"].startswith("08:00 to 09:00")
+    assert rows["Platforms"] == "1 (3), 3 (1)" and rows["Next 08:15"].startswith("1A02 to Beta, platform 1")
+    assert nat.place_rows("ZZZ", 0) == [("Network Rail's timetable", "No train is timed here today.")]
+    places = {"AAA": (0.0, 0.0), "JNC": (5.0, 0.0), "BBB": (10.0, 0.0)}
+    way = national.plan_way(plans[0], places.get, lambda a, b: [places[a], places[b]])
+    assert way == [(0.0, 0.0), (5.0, 0.0), (10.0, 0.0)]
+    monkeypatch.setattr(schedule, "store_dir", lambda: str(tmp_path))
+    assert national.load_today(dt.date(2026, 12, 7)) is None
+    schedule.save_day(plans, dt.date(2026, 12, 7))
+    got = national.load_today(dt.date(2026, 12, 7))
+    assert got is not None and len(got.plans) == 4

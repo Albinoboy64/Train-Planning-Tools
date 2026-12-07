@@ -42,7 +42,9 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("liveoperators", "Live: colour the trains by operator (not lateness)", False),
         ("livesignals", "Live: signals on the network (red or green, where learned)", True),
         ("livetrack", "Live: occupied track circuits on the network (where learned)", False),
-        ("livetsr", "Live: temporary speed restrictions", True))
+        ("livetsr", "Live: temporary speed restrictions", True),
+        ("nationallines", "Network: every route coloured by trains in its busiest hour (Network Rail's timetable)",
+         True))
 TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour
 ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
 ORIGINAL_LINES = 0.35                            # ... with the map's own lines this opaque over it
