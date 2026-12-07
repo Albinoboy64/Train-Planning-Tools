@@ -27,6 +27,10 @@ UNIT = 100.0                        # metres in a network unit
 LONG_GAP = 600.0                    # a line between two points further apart than this (60 km) is not drawn
 END_STEP = 8.0                      # a depot or sidings past the end of the line: this far (800 m) beyond it
 NEAR_STATION = 25.0                 # a point named after a station is put no further than this (2.5 km) from it
+MAX_KMH = 161.0                     # no GTR train runs faster than 100 mph ...
+MAX_KMH_SOUTH = 145.0               # ... or 90 mph south of the Thames
+THAMES = 180000.0                   # the Thames through London, as a British National Grid northing (roughly)
+ROUNDING = 30.0                     # seconds: timings are to the half-minute, so a leg may be this much longer
 DAY = 86400
 
 
@@ -202,8 +206,11 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     # a junction where trains' ways part (or meet): two trains from the same place through it that go on to
     # different next points leave each other's way at the junction itself, which the rails show to the metre
     if rail is not None:
+        limits = _reaches(routes, net, north)
         for tip, found in _splits(routes, net, way).items():
-            net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
+            found = _fitting(found, limits.get(tip, ()))         # (a parting no train's time allows is not it)
+            if found:
+                net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
     # else between its placed neighbours on the routes, by time, along the rails between them where they are known
     # (the median of every route through it: one odd timing does not move it). Trains passing both neighbours run
     # at an even speed, so only theirs are used where there are any: a train starting from a stop is still slow
@@ -211,6 +218,7 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     # Bridges, not 3)
     sums: Dict[str, List[Point]] = {}
     steady: Dict[str, List[Point]] = {}
+    reach = _reaches(routes, net, north)                  # how far from each neighbour a GTR train can be
     for r in routes:
         pts = r.points
         known = [i for i, p in enumerate(pts) if p.loc in net.places]
@@ -223,12 +231,16 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             for k in range(a + 1, b):
                 frac = (pts[k].first - ta) / (tb - ta) if tb > ta else (k - a) / (b - a)
                 frac = min(max(frac, 0.0), 1.0)
+                if run and not getattr(r, "operator", ""):
+                    frac = _within_speed(frac, railway_paths.length(run), pts[k].first - ta, tb - pts[k].first,
+                                         north - (ay + by) / 2 * UNIT)
                 at = railway_paths.along(run, frac) if run else (ax + (bx - ax) * frac, ay + (by - ay) * frac)
                 sums.setdefault(pts[k].loc, []).append(at)
                 if not pts[a].stops and not pts[b].stops and tb > ta:
                     steady.setdefault(pts[k].loc, []).append(at)
     for tip, found in sums.items():
         found = steady.get(tip) or found
+        found = _fitting(found, reach.get(tip, ())) or found
         if tip not in net.places and found:
             net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
             # a signal or junction named after a station (not after a line) is near it, whatever the timings say;
@@ -299,6 +311,59 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     legs: Dict[Tuple[str, str], Tuple[List[Point], List[float]]] = {}
     net.timelines = [_timeline(r, net.places, net.shapes, legs) for r in routes]
     return net
+
+
+Reach = Tuple[Point, float, Point, float]     # a placed point before, how far from it, one after, how far from it
+
+
+def _reaches(routes: Sequence, net: Network, north: float) -> Dict[str, List[Reach]]:
+    """For each point not yet placed, how far each GTR train through it can be from its placed neighbours either
+    side, in the time it takes (at its line speed, given half-minute timings)."""
+    out: Dict[str, List[Reach]] = {}
+    for r in routes:
+        if getattr(r, "operator", ""):
+            continue
+        pts = r.points
+        known = [i for i, p in enumerate(pts) if p.loc in net.places]
+        for a, b in zip(known, known[1:]):
+            (ax, ay), (bx, by) = net.places[pts[a].loc], net.places[pts[b].loc]
+            per = _per_second(north - (ay + by) / 2 * UNIT)
+            for k in range(a + 1, b):
+                if pts[k].loc not in net.places:
+                    out.setdefault(pts[k].loc, []).append(
+                        ((ax, ay), (pts[k].first - pts[a].time + ROUNDING) * per,
+                         (bx, by), (pts[b].first - pts[k].first + ROUNDING) * per))
+    return out
+
+
+def _fitting(found: Sequence[Point], reaches: Sequence[Reach]) -> List[Point]:
+    """The places of `found` every GTR train through the point can be at in its time (the fastest trains pin it
+    down best); a straight distance is never more than the way along the rails, so none is wrongly left out."""
+    tightest: Dict[Point, float] = {}                      # each neighbour once, with the least reach from it
+    for a, ra, b, rb in reaches:
+        tightest[a] = min(ra, tightest.get(a, math.inf))
+        tightest[b] = min(rb, tightest.get(b, math.inf))
+    return [c for c in found if all(math.dist(c, p) <= r + 0.5 for p, r in tightest.items())]
+
+
+def _per_second(northing: float) -> float:
+    """The network units a GTR train can run in a second at that northing (MAX_KMH, or MAX_KMH_SOUTH south of the
+    Thames)."""
+    return (MAX_KMH_SOUTH if northing < THAMES else MAX_KMH) / 3.6 / UNIT
+
+
+def _within_speed(frac: float, length: float, after: float, before: float, northing: float) -> float:
+    """A share of the way along a run of `length` (network units) moved, where it must be, to where a GTR train
+    can be: no further from the start than it can run in the seconds `after` it, nor from the end in the seconds
+    `before` it (at most MAX_KMH, or MAX_KMH_SOUTH south of the Thames, each time given ROUNDING more)."""
+    if length <= 0:
+        return frac
+    reach = _per_second(northing)
+    most = min(1.0, (max(after, 0.0) + ROUNDING) * reach / length)
+    least = max(0.0, 1.0 - (max(before, 0.0) + ROUNDING) * reach / length)
+    if least > most:                                          # (the timings ask more than the trains can do)
+        return frac
+    return min(max(frac, least), most)
 
 
 SPLIT = 0.3                         # two ways more than this apart (30 m) have parted (parallel tracks are ~5 m)

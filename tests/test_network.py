@@ -269,3 +269,16 @@ def test_the_network_on_rails_places_a_junction_where_ways_part_and_moves_trains
     assert net.traffic[("AAA", "JN")] == 2 and model.line_width(2, 2) > model.line_width(1, 2)
     flat = model.build([one, two], st, tracks={})                             # no rails: straight lines, as before
     assert flat.shapes[("AAA", "JN")] == [flat.places["AAA"], flat.places["JN"]]
+
+
+def test_a_point_placed_by_timings_is_kept_where_a_gtr_train_can_be_in_its_time():
+    """No GTR train runs above 100 mph (90 mph south of the Thames): a point a train reaches a minute after passing
+    a station is no further from it than that allows, given half-minute timings, however the timings share out."""
+    per = model._per_second(model.THAMES - 1)                 # south of the Thames: 90 mph
+    one_minute = (60 + model.ROUNDING) * per                  # how far a train gets in a minute (and a half-minute)
+    assert one_minute == pytest.approx(145 / 3.6 * 90 / 100, rel=1e-6)
+    assert model._within_speed(0.9, 100.0, 60, 600, model.THAMES - 1) == pytest.approx(one_minute / 100)
+    assert model._within_speed(0.3, 100.0, 60, 600, model.THAMES - 1) == 0.3     # already within reach
+    a, b = (0.0, 0.0), (100.0, 0.0)
+    near, far = (30.0, 0.0), (80.0, 0.0)
+    assert model._fitting([near, far], [(a, one_minute, b, 999.0), (a, 999.0, b, 999.0)]) == [near]
