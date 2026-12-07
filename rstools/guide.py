@@ -1336,7 +1336,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'point) is on another page is drawn running off the page along its line to the edge it leaves by - '
              'the one the page points to it by (To Battersea Park, See 2), or in the strip books the side its '
              'next page lies beyond - for up to two and a half minutes; one arriving runs in from the edge it '
-             'comes by, and one passing over the page between two of its edges is drawn crossing it. '
+             'comes by, and one passing over the page between two of its edges is drawn crossing it. A train '
+             "going off the page and back between two stops drawn on it (to Eastbourne and back to Hampden Park) "
+             'leaves by the page\'s edge and comes back the same way. Where the Attune XML gives no line, the line '
+             "Network Rail's BPLAN says the train most likely runs on is used. A train that would be drawn on "
+             'another is held back behind it, and one standing at another station on the page is drawn there. '
+             'Hover over a moving train for where it is going and its next stop; right-click it to follow it. '
              'A train runs over the drawn track as '
              'a train can: through a junction or crossover the way it leads, never turning back through a set '
              'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '

@@ -168,7 +168,8 @@ def guess_lines(points: Sequence, fleets: Sequence[str], lines: Optional[Lines] 
         pd, pa, qa, qd = (getattr(x, k, None) for x, k in ((p, "dep"), (p, "arr"), (q, "arr"), (q, "dep")))
         dep, arr = pd if pd is not None else pa, qa if qa is not None else qd
         planned = arr - dep if dep is not None and arr is not None and arr >= dep else None
-        got.append(lines.line_for(p.loc, q.loc, planned, traction, bool(getattr(p, "stops", True)), bool(getattr(q, "stops", True))))
+        starts, stops = bool(getattr(p, "stops", True)), bool(getattr(q, "stops", True))
+        got.append(lines.line_for(p.loc, q.loc, planned, traction, starts, stops))
     for _ in range(3):                      # a leg it cannot tell keeps to the kind of line of the leg either side
         for i, code in enumerate(got):      # (a train stays on the Fast or the Slow between junctions)
             if code or getattr(points[i], "line", ""):

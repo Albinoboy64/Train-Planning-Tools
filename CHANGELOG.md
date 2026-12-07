@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**3.42.159** - Live View's train route and own window: groundwork for the Qt 6 window
+* **No change in use**: Live View's train route, its right-click menu and its window of its own look and work as before. Their rules (which XML a route is read from, the route's rows, where the train is drawn on the strip, stepping along the route, the menu and where the window opens) are now in shared code, so the Qt 6 window follows them too.
+* **Checked**: the full test suite passes, with tests for the shared rules.
+
 **3.42.158** - Live View's groundwork for the Qt 6 window
 * **No change in use**: the Live View tab looks and works as before. Its rules (where dropped files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the status and note texts and the detail columns' widths) are now in shared code, so the Qt 6 window's Live View follows them too.
 * **Quicker**: a Live View run no longer builds the Stats Pack tab when the task does not use its choices.

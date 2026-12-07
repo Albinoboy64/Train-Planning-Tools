@@ -111,3 +111,38 @@ def test_a_train_standing_at_another_stop_on_the_page_is_drawn():
     drawn = follow.runs(None, None, False, False, True, False, lambda r, linger: standing,
                         lambda train: True, "#111111", "#222222", others=[route])
     assert drawn == []
+
+
+def test_signals_points_and_crossings_named_on_a_page():
+    """A page's signal numbers (not a platform's or a line of route's code), points numbers beside a crossover and
+    level crossings, each on the track it is written beside; a signal found by a train describer's berth number."""
+    from rstools.trackmap import signs
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    assert [signs.kind_of(t) for t in ("TVS1069", "VS283", "TL2537BR", "SO280", "P 10", "6044", "364A",
+                                        "Ashurst LC", "BRIGHTON", "VTB1")] == [
+        "signal", "signal", "signal", None, None, "points", "points", "crossing", None, None]
+    line = Track("running", [(0.0, 100.0), (400.0, 100.0)])
+    cross = Track("points", [(100.0, 100.0), (140.0, 140.0)])
+    other = Track("running", [(0.0, 140.0), (400.0, 140.0)])
+    labels = [Label("TVS1069", 50, 92, 5), Label("6044", 125, 118, 5), Label("6050", 300, 120, 5),
+              Label("TVS9999", 50, 300, 5), Label("Ashurst LC", 350, 95, 5), Label("P 2", 60, 135, 5)]
+    page = MapPage(1, 842, 595, "Test 1", [line, cross, other], labels)
+    got = {(s.kind, s.text): s.on for s in signs.signs_of(page)}
+    assert set(got) == {("signal", "TVS1069"), ("points", "6044"), ("crossing", "Ashurst LC")}
+    assert got[("signal", "TVS1069")] == (50.0, 100.0)
+    assert signs.find_signal(page, "1069").text == "TVS1069" and signs.find_signal(page, "TVS1069") is not None
+    assert signs.find_signal(page, "2000") is None and signs.signs_of(page) is signs.signs_of(page)
+
+
+def test_a_platform_named_beside_another_label_of_its_station_is_found():
+    """Crystal Palace (Sussex 43): 'Plat 1' is written nearer the CRYSTAL PALACE beside the line than the title the
+    station is found by, and the train was put on the nearest line to the title (an out-of-use platform)."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.running import Places, TrackGraph
+    top, low = Track("running", [(0.0, 180.0), (500.0, 180.0)]), Track("running", [(0.0, 300.0), (500.0, 300.0)])
+    labels = [Label("CRYSTAL PALACE", 260, 130, 12), Label("Platform 6", 260, 170, 5),
+              Label("CRYSTAL PALACE", 120, 310, 6), Label("Plat 1", 150, 292, 5)]
+    page = MapPage(49, 842, 595, "Sussex 43", [top, low], labels)
+    places = Places(page, TrackGraph(page), {}, {"CRYSTLP": "Crystal Palace"})
+    assert places.where("CRYSTLP", "Crystal Palace", "1")[1] == 300.0
+    assert places.where("CRYSTLP", "Crystal Palace", "6")[1] == 180.0

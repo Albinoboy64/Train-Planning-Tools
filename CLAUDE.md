@@ -92,6 +92,7 @@
   its checks, its words), put it in a backend module and call it from the window: the shared rules modules are
   `cwn_compare/stock_state.py`, `stock_checks.py`, `stock_drop.py`, `rstools/statspack/choices.py`,
   `rstools/timetable/choices.py`, `rstools/live/choices.py` and `routeview.py`, and the track map's
+  `rstools/trackmap/spacing.py` (trains kept apart), `signs.py` (signals, points, crossings), and its
   `rstools/trackmap/style.py`, `playclock.py`, `panel.py` (the hover card too), `session.py`, `picking.py`,
   `follow.py`, `find.py`, and the network view's `rstools/network/model.py` and `paths.py` (the way along the
   rails; drawn by `tpt_qt/trackmap/network.py`).
@@ -290,7 +291,11 @@ When asked for a cleanup, audit, or debloat pass:
   timetables is remembered, `--data` names it the first time). It re-reads every book and compares every page,
   every place each XML uses and every VPT leg with the last accepted result, and lists what moved. Every change it
   lists must be one the fix intends; then `python packaging/trackmap_check.py accept`. Its results are made from
-  real data and stay outside the repository (it refuses a folder inside it).
+  real data and stay outside the repository (it refuses a folder inside it). Its movement report counts, page by
+  page, trains hidden while they should be on the page, drawn off the line or over another train, and legs only a
+  turning-back or straight way finds (4.4.0: off line 12, overlap 2,019, turn back 99, straight 14); a change must
+  not raise them. `python packaging/trackmap_ink.py OUT` pictures the drawn track a kept map leaves out, page by page
+  (signal heads, frames and the bands over lines still show there; it finds gaps, not a count to drive to nil).
 - **Track map book profiles:** each book is read as one drawing family (`pdfmap.book_family`: track bands,
   line bands, thin lines or strip), using only that family's style rules (`pdfmap.FAMILY_RULES`, less any
   rule a book's name leaves out in `BOOK_RULES_LEFT_OUT`). A new way of reading a drawing is a new named rule
