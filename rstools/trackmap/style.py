@@ -18,6 +18,8 @@ SIGNAL_MARK = "#C0392B"                          # a signal named on the page (S
 POINTS_MARK = "#7D3C98"                          # ... a set of points
 CROSSING_MARK = "#D68910"                        # ... a level crossing
 PLATFORM_NET = "#A569BD"                         # a platform's outline on the network (OpenStreetMap)
+POSSESSION_ON = "#E0A030"                        # a Section 4 possession in force at the time shown (network)
+POSSESSION_CLASH = "#D0342C"                     # ... with a train of the plan running through it
 LEADER = "#9AA5B8"                               # the line from a label placed away to its train
 LABEL_EDGE = "#C8CFDA"
 ROAD_BADGE = ("#EEF3E9", "#5DAA45", "#2F6B1F")    # a counted road's number: fill, edge, text
@@ -32,7 +34,8 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False),
         ("netdetail", "Network: every track, points and mileposts when zoomed in", True),
         ("autoopen", "Network: open the track diagram when zoomed right in", True),
-        ("tph", "Network: colour the lines by trains in their busiest hour", False))
+        ("tph", "Network: colour the lines by trains in their busiest hour", False),
+        ("possessions", "Network: Section 4 possessions", False))
 TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour
 ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
 ORIGINAL_LINES = 0.35                            # ... with the map's own lines this opaque over it

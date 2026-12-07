@@ -556,6 +556,9 @@ class Clash:
     line_verdict: str = ""      # s4lines.BLOCKED / OPEN / UNKNOWN ('' when no VPT line was found)
     line_why: str = ""
     operator: str = ""          # another operator's train (from its VPT)
+    tips_a: Tuple[str, ...] = ()    # the TIPLOCs each end was found as (for the map: rstools.mapdata.possessions)
+    tips_b: Tuple[str, ...] = ()
+    minutes: Tuple[int, int] = (0, 0)   # minutes from Monday 00:00 the train is at the first and last end
 
     @property
     def all_lines(self) -> bool:
@@ -574,6 +577,8 @@ class CheckResult:
     skipped: List[Tuple[str, str]] = field(default_factory=list)   # (train, why it was not checked)
     by_line: int = 0                         # clashes a VPT's running lines settled (blocked or open)
     other_trains: int = 0                    # trains of other operators checked
+    placed: List[Tuple[Possession, List[Tuple[str, ...]]]] = field(default_factory=list)   # each possession checked,
+    #                                                                   its ends' TIPLOCs (for the map)
 
 
 def maint_trains(plan) -> Set[str]:
@@ -702,6 +707,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     found: List[Tuple[int, Any, int]] = []
     not_found: Dict[str, List[str]] = {}
     checked = 0
+    placed: List[Tuple[Possession, List[Tuple[str, ...]]]] = []
     # lines of route the timetable reaches: a section between two places both in the XML. A section of one place
     # ('Reedham Station Area') is checked only on such a line: matched by its name alone, it found another station
     # of the same name (Reedham in Surrey for the Norwich - Lowestoft line, BUG-11)
@@ -723,6 +729,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                 not_found.setdefault(e, []).append(f"{p.number} {p.section}")
             continue
         checked += 1
+        placed.append((p, [tuple(sorted(e)) for e in ends]))
         want = p.direction
         for t, times in versions:
             hit_a = [x for tip in ends[0] for x in times.get(tip, [])]
@@ -746,7 +753,9 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                         if not _valid_in(t, per, start, end) or _superseded(t, day, per, rivals.get(id(t), ()),
                                                                            start, end):
                             continue
-                        c = Clash(p, per, w, t.id, day, _when(day, ta), _when(day, tb), direction, operator=t.operator)
+                        c = Clash(p, per, w, t.id, day, _when(day, ta), _when(day, tb), direction, operator=t.operator,
+                                  tips_a=tuple(sorted(ends[0])), tips_b=tuple(sorted(ends[-1])),
+                                  minutes=(day * 1440 + lo, day * 1440 + hi))
                         if not p.every_line:
                             codes = _vpt_lines(t, by_id, ends, ta, day) if t.operator == "" else \
                                 [x for _i, x in sorted(line_codes(t, ia, ib).items())]
@@ -785,7 +794,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                         "MAINT diagram) - see 'Trains Not Checked'.")
     other_trains = len({(c.operator, c.train) for c in kept if c.operator})
     return CheckResult(kept, not_found, checked, trains, used, warnings, exempt, sorted(skipped.items()), settled,
-                       other_trains)
+                       other_trains, placed)
 
 
 def _vpt_lines(t, by_id, ends, minute: int, day: int) -> Optional[List[str]]:

@@ -75,6 +75,8 @@ class NetworkView(QWidget):
         self.detail = True                               # the railway's own details when zoomed in (Show)
         self.auto_open = True                            # zoomed right into a place, its track diagram opens
         self.tph = False                                 # the lines coloured by trains in their busiest hour
+        self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
+        self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
         self._tracks_on = False                          # every track is among the static lines now
         lay = QVBoxLayout(self)
@@ -253,6 +255,14 @@ class NetworkView(QWidget):
         def seen(x: float, y: float, pad: float = 12) -> bool:
             return -pad <= x <= w + pad and -pad <= y <= h + pad
         polys: list = []
+        if self.bands:                                   # Section 4 possessions: grey, amber in force, red clashing
+            from rstools.mapdata.possessions import CLASH, ON, state_at
+            minute = int(self.day * 1440 + self.t // 60)
+            shade = {ON: _rgb(style.POSSESSION_ON), CLASH: _rgb(style.POSSESSION_CLASH)}
+            for band in self.bands:
+                state = state_at(band, minute)
+                colour = shade.get(state, _mix(_rgb(style.POSSESSION_ON), back, 0.75))
+                polys.append(([to(p) for p in band.path], 9.0 if state != "off" else 7.0, colour))
         if self.route_shown is not None and self.route_shown < len(net.timelines):
             way = [to(p) for p in model.route_way(net, self.route_shown)]
             if len(way) > 1:

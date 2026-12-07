@@ -364,3 +364,22 @@ def test_the_lines_coloured_by_trains_in_their_busiest_hour():
     hours = model.busiest_hours(net)
     assert hours and all(v >= 1 for v in hours.values())
     assert [model.tph_band(n) for n in (1, 2, 3, 4, 5, 8, 9)] == [0, 0, 1, 1, 2, 2, 3]
+
+
+def test_section4_possessions_on_the_network():
+    """A possession checked (CheckResult.placed) drawn along a train's way between its ends; amber while in force,
+    red while a train clashes, grey otherwise, the week round."""
+    from types import SimpleNamespace as NS
+    from rstools.mapdata import possessions as P
+    net = model.build(_routes(), STATIONS)
+    route = net.routes[0]
+    tips = [p.loc for p in route.points if p.loc in net.places]
+    a, b = tips[0], tips[-1]
+    poss = NS(number="110.3", section="Alpha - Gamma", windows=[NS(start=60, end=120)])
+    result = NS(placed=[(poss, [(a,), (b,)]), (NS(number="9", section="Nowhere", windows=[]), [("XXX",), ("YYY",)])],
+                clashes=[NS(possession=poss, minutes=(90, 95), train="1A00XX")])
+    bands = P.bands(result, net)
+    assert len(bands) == 1 and bands[0].label == "110.3 Alpha - Gamma" and len(bands[0].path) >= 2
+    band = bands[0]
+    assert [P.state_at(band, m) for m in (30, 70, 92, 119, 120)] == [P.OFF, P.ON, P.CLASH, P.ON, P.OFF]
+    assert P.state_at(band, 92 + P.WEEK) == P.CLASH                    # (the week round)

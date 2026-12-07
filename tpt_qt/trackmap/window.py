@@ -103,6 +103,7 @@ class MapPage(QWidget):
                                                       "maps_progress": self._maps_progress,
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "backdrop": self._backdrop_in,
+                                                      "possessions": self._possessions_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -1801,7 +1802,49 @@ class MapPage(QWidget):
             self._backdrop()
         if key in ("netdetail", "autoopen", "tph"):
             self._network_flags()
+        if key == "possessions":
+            self._possessions()
         self._draw_units()
+
+    def _possessions(self) -> None:
+        """Section 4 possessions on the network (Show): the plan checked against the rule set in use in a helper
+        thread, then drawn; taken away when unticked."""
+        net = self.network
+        if net is None:
+            return
+        if not self.show_ticks["possessions"].isChecked():
+            net.bands = []
+            net._draw()
+            return
+        xml = self.xml.text().strip()
+        if not os.path.isfile(xml):
+            self.status.setText("Choose the Attune XML first: its trains are checked against Section 4.")
+            return
+        self.status.setText("Checking the trains against Section 4...")
+        vpt = self._vpt
+
+        def work() -> None:
+            from rstools.mapdata.possessions import check_plan
+            try:
+                self.q.put(("possessions", check_plan(xml, vpt), ""))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("possessions", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _possessions_in(self, value, error: str) -> None:
+        net = self.network
+        if error or value is None or net is None:
+            self.status.setText("Section 4 could not be checked: " + (error.splitlines() or ["failed"])[0])
+            return
+        from rstools.mapdata.possessions import bands
+        from rstools.naming import plural
+        net.bands = bands(value, net.net)
+        net.day = self.day.currentIndex()
+        net._draw()
+        self.status.setText(f"Section 4: {plural(len(net.bands), 'possession section')} on the network, "
+                            f"{plural(len(value.clashes), 'clash', 'clashes')}. Amber: in force at the time shown; "
+                            "red: a train runs through it then.")
 
     def _network_flags(self) -> None:
         """The network view's Show ticks: its details when zoomed in, and opening the track diagram from it."""

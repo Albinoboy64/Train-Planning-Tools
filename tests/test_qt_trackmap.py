@@ -736,3 +736,17 @@ def test_seats_on_a_stretch_picked_on_the_network(page, qtbot, world, monkeypatc
     assert "No train runs" in win.note.text() and not win.save_buttons[0].isEnabled()
     win.close()
     page.network_button.setChecked(False)
+
+
+def test_section4_possessions_shown_on_the_network(page, qtbot, world):
+    """Show > Network: Section 4 possessions checks the plan against the rule set in use and draws it; unticked,
+    it goes."""
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    page.show_ticks["possessions"].setChecked(True)
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Section 4:", "Section 4 could not")), timeout=60000)
+    assert page.status.text().startswith("Section 4:")
+    page.network.set_time(3 * 3600)
+    page.show_ticks["possessions"].setChecked(False)
+    assert page.network.bands == []
+    page.network_button.setChecked(False)
