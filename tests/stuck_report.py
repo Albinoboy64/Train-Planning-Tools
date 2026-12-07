@@ -46,9 +46,7 @@ def native_stack(thread_id: int, most: int = 48) -> List[str]:
     dbg = ctypes.WinDLL("dbghelp", use_last_error=True)
     k32.OpenThread.restype = W.HANDLE
     k32.GetCurrentProcess.restype = W.HANDLE
-    for name in ("SuspendThread", "ResumeThread", "CloseHandle"):
-        getattr(k32, name).argtypes = [W.HANDLE]
-    k32.GetThreadContext.argtypes = [W.HANDLE, ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [W.HANDLE]
     k32.GetModuleFileNameW.argtypes = [W.HMODULE, W.LPWSTR, W.DWORD]
     dbg.SymInitializeW.argtypes = [W.HANDLE, W.LPCWSTR, W.BOOL]
     dbg.SymCleanup.argtypes = [W.HANDLE]
@@ -64,7 +62,7 @@ def native_stack(thread_id: int, most: int = 48) -> List[str]:
         return ["  (native stack: 64-bit Python only)"]
     proc = k32.GetCurrentProcess()
     dbg.SymSetOptions(0x2 | 0x4)                 # SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS
-    dbg.SymInitializeW(proc, None, True)         # (before the thread is held: it allocates)
+    dbg.SymInitializeW(proc, None, True)
     thread = k32.OpenThread(0x0002 | 0x0008 | 0x0040, False, thread_id)  # suspend/resume, get context, query
     if not thread:
         return [f"  (native stack: thread not opened, error {ctypes.get_last_error()})"]
@@ -73,10 +71,18 @@ def native_stack(thread_id: int, most: int = 48) -> List[str]:
     ctypes.c_uint32.from_address(ctx + 0x30).value = 0x10000B            # CONTEXT_FULL
     frame = ctypes.create_string_buffer(512)                             # STACKFRAME64, flat addresses
     pcs: List[int] = []
-    k32.SuspendThread(thread)
+    # Held only for its registers, through Python's lock: PyDLL calls keep the GIL, so the thread can never be
+    # paused while holding it with this one waiting to take it back (a deadlock: the report never came, CI
+    # 2026-12-06). The stack is walked after it runs on: a stuck thread has not moved, so it reads the same.
+    held = ctypes.PyDLL("kernel32")
+    held.SuspendThread.argtypes = held.ResumeThread.argtypes = [W.HANDLE]
+    held.GetThreadContext.argtypes = [W.HANDLE, ctypes.c_void_p]
     try:
-        if not k32.GetThreadContext(thread, ctx):
-            return [f"  (native stack: no context, error {ctypes.get_last_error()})"]
+        held.SuspendThread(thread)
+        got = held.GetThreadContext(thread, ctx)
+        held.ResumeThread(thread)
+        if not got:
+            return ["  (native stack: no context)"]
         fa = ctypes.addressof(frame)
         for off, reg in ((0, 0xF8), (32, 0xA0), (48, 0x98)):           # AddrPC=Rip, AddrFrame=Rbp, AddrStack=Rsp
             ctypes.c_uint64.from_address(fa + off).value = ctypes.c_uint64.from_address(ctx + reg).value
@@ -89,7 +95,6 @@ def native_stack(thread_id: int, most: int = 48) -> List[str]:
                 break
             pcs.append(pc)
     finally:
-        k32.ResumeThread(thread)
         k32.CloseHandle(thread)
 
     class SYMBOL_INFO(ctypes.Structure):
@@ -123,7 +128,7 @@ def _window_text(hwnd) -> str:
     u32 = ctypes.windll.user32
     title = ctypes.create_unicode_buffer(200)
     cls = ctypes.create_unicode_buffer(100)
-    u32.GetWindowTextW(hwnd, title, 200)
+    u32.InternalGetWindowText(hwnd, title, 200)    # (GetWindowText sends a message: a stuck window never answers)
     u32.GetClassNameW(hwnd, cls, 100)
     pid = ctypes.c_ulong(0)
     u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))

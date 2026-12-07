@@ -162,7 +162,38 @@ def test_a_stuck_test_reports_the_native_stack_and_the_windows_not_responding():
     assert done.wait(60)                       # reports after 0.2 s (reading the modules' exports takes a while)
     cancel()
     assert "what the main thread is waiting on" in written[0]
-    cancel = stuck_report.start(stuck_report.LEAD + 0.2, written.append)
+    timers = threading.active_count()
+    cancel = stuck_report.start(stuck_report.LEAD + 30, written.append)    # (long: a busy PC can pause this test)
+    assert threading.active_count() == timers + 1
     cancel()                                   # a test that ends in time: nothing more is written
-    time.sleep(0.5)
-    assert len(written) == 1
+    for _ in range(100):
+        if threading.active_count() == timers:
+            break
+        time.sleep(0.05)
+    assert threading.active_count() == timers and len(written) == 1, written
+
+
+def test_the_stuck_report_names_this_processs_own_windows_that_do_not_answer():
+    """The windows not responding include the stuck test's own (its thread is the one stuck): naming one must not
+    send it a message (GetWindowText does, and nothing answers), or the report itself never comes."""
+    import sys
+    import threading
+    import stuck_report
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.title("stuck report check")
+        root.update()
+        found: list = []
+        reader = threading.Timer(5.5, lambda: found.extend(stuck_report.hung_windows()))   # Windows: 5 s
+        reader.start()
+        reader.join(30)                        # this thread waits without reading its window's messages
+        assert not reader.is_alive(), "the report waited on a window that cannot answer"
+        assert any("stuck report check" in line for line in found), found
+    finally:
+        root.destroy()
