@@ -1563,8 +1563,9 @@ class MapPage(QWidget):
 
             def place() -> None:                         # (in a helper thread: the window only draws them)
                 try:
+                    spots = feed.spots(plan_net, when)          # (builds the berth places the signals use)
                     marks = self._signalling_marks(feed, plan_net, *shown) if due else None
-                    self.q.put(("live_spots", feed.spots(plan_net, when), plan_net, "", marks))
+                    self.q.put(("live_spots", spots, plan_net, "", marks))
                 except Exception as exc:      # noqa: BLE001 - in the error log; the trains stay where they were
                     from rstools import errorlog
                     self.q.put(("live_spots", None, plan_net, errorlog.describe(exc), None))
@@ -1584,15 +1585,16 @@ class MapPage(QWidget):
                 net.set_signalling(marks)
 
     @staticmethod
-    def _signalling_marks(feed, plan_net, signals: bool, tracks: bool) -> list:
+    def _signalling_marks(feed, plan_net, signals: bool, tracks: bool, build: bool = True) -> list:
         """The learned signals (and occupied track circuits) to draw on the network `plan_net` (safe to make in a
-        helper thread: the feed's state is read under its lock)."""
+        helper thread: the feed's state is read under its lock); `build` False uses the berth places only if the
+        helper thread has made them."""
         from rstools.livefeed.onmap import network_signalling
         states = feed.signalling() if feed is not None and feed.on and (signals or tracks) else []
         if not states:
             return []
         return network_signalling(plan_net, states, feed.live.ref, signals, tracks,
-                                  berth_at=feed.berth_places(plan_net))
+                                  berth_at=feed.berth_places(plan_net, build=build))
 
     def _network_signalling(self) -> None:
         """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show), now (when
@@ -1602,7 +1604,7 @@ class MapPage(QWidget):
             return
         self._signalling_at = time.monotonic()
         net.set_signalling(self._signalling_marks(self.feed, net.net, self.show_ticks["livesignals"].isChecked(),
-                                                  self.show_ticks["livetrack"].isChecked()))
+                                                  self.show_ticks["livetrack"].isChecked(), build=False))
 
     def _live_restrictions(self) -> None:
         """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""

@@ -275,12 +275,13 @@ them in new text; the README's version history has the detail.
   Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:
   `python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
 - Rebuild Live's platforms and running lines (writes `rstools/network/tps.json.gz`: each timing point's tracks, with
-  platform, line code and order across the railway, and every plain stretch of track between points with its length,
-  the way its signals face and a point every 250 m placed by ELR mileage (`mileage.json.gz`, so rebuild
-  mileages first if both change), and every numbered signal's place, facing and track (Live's berths: berth 0273 is
-  signal T273, matched near SMART's place for it in `tps.BerthSignals`); from Network Rail's TPS network model, the tar.bz2 served at
-  `SupportingFileAuthenticate?type=TPS` with the owner's account, downloaded by the owner; Network Rail's data feeds
-  licence, credited in the notices; bz2 is unpacked only in this builder):
+  platform, line code and order across the railway; every plain stretch of track between points with its length,
+  the way its signals face, each edge's line speed (EMU where TPS gives one) and a point every 250 m placed by ELR
+  mileage (`mileage.json.gz`, so rebuild mileages first if both change); and every numbered signal's place, facing
+  and track (Live's berths: berth 0273 is signal T273, matched near SMART's place for it in `tps.BerthSignals`).
+  From Network Rail's TPS network model, the tar.bz2 served at `SupportingFileAuthenticate?type=TPS` with the
+  owner's account, downloaded by the owner; Network Rail's data feeds licence, credited in the notices; bz2 is
+  unpacked only in this builder):
   `python -m rstools.network.tps TPS_Data.tar.bz2`
 - Generate app icons:
   `python packaging/make_icon.py`

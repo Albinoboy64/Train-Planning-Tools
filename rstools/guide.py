@@ -1673,7 +1673,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "Attune XML (with one, the plan's trains are drawn faint under the real ones). Once a day Live fetches "
             "Network Rail's whole timetable (the SCHEDULE feed, with your account), so each train moves smoothly "
             "along the rails between reports, where its timetable and lateness put it now; short-notice trains "
-            "(VSTP) are added as they are planned. Trains are arrows pointing the way they go: green on time, "
+            "(VSTP) are added as they are planned. A train that set off before Live was turned on is matched to "
+            "its timetable by its headcode, the time and where it was reported. Trains are arrows pointing the "
+            "way they go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
             "the operators' colours).",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
@@ -1684,7 +1686,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "timing points.",
             "• Berths at their signals: a train in a train describer berth runs along the track from the signal it "
             "last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal "
-            "T273), at the speed it made through the berth before, and waits just before that signal until it "
+            "T273), at the line speeds TPS gives along the way, slowed as much as it was through the berth before, "
+            "and waits just before that signal until it "
             "steps on, whether or not its timetable is read: the berth is where the train really is. "
             "Learned signals on the network are drawn there too. Where each signal is comes from TPS; a berth is "
             "matched to the signal of its number nearest the place Network Rail's SMART file gives it. A berth with "

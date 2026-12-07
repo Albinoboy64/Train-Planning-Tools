@@ -346,6 +346,7 @@ class BerthPlaces:
         self._signals: Optional[tps.BerthSignals] = None
         self._at: Dict[Tuple[str, str], Optional[Tuple[float, float, float]]] = {}
         self._ways: Dict[Tuple[str, str, str], Optional[List[Point]]] = {}
+        self._times: Dict[Tuple[str, str, str], Optional[Tuple[List[float], List[float]]]] = {}
 
     def _ready(self) -> Optional[tps.BerthSignals]:
         if self._signals is None:
@@ -361,6 +362,10 @@ class BerthPlaces:
             self._signals = tps.BerthSignals(self.placer.model.signals, known)
         return self._signals
 
+    def ready(self) -> bool:
+        """The berths are matched to their signals (so `at` reads nothing more)."""
+        return self._signals is not None
+
     def at(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
         key = (area, berth)
         if key not in self._at:
@@ -374,6 +379,34 @@ class BerthPlaces:
         if key not in self._ways:
             self._ways[key] = self._between(area, a, b)
         return self._ways[key]
+
+    def timing(self, area: str, a: str, b: str) -> Optional[Tuple[List[float], List[float]]]:
+        """TPS's route from berth a's signal to berth b's at line speed (tps.Router.timing: metres along it and
+        seconds to get there), or None when either signal or the route is not known. Its distance can differ from
+        the run between the two on the map (`between`): each signal is placed by its own mileage, and where TPS's
+        lengths and mileages disagree the two do not meet; so it gives the speeds along the way, and the map's run
+        the distance."""
+        key = (area, a, b)
+        if key not in self._times:
+            self._times[key] = self._timing(area, a, b)
+        return self._times[key]
+
+    def _timing(self, area: str, a: str, b: str) -> Optional[Tuple[List[float], List[float]]]:
+        from rstools.network.model import UNIT
+        signals = self._ready()
+        pa, pb = self.at(area, a), self.at(area, b)
+        if signals is None or pa is None or pb is None:
+            return None
+        sa, sb = signals.find(area, a), signals.find(area, b)
+        if sa is None or sb is None:
+            return None
+        if self.placer._router is None:
+            self.placer._router = tps.Router(self.placer.model)
+        router = self.placer._router
+        steps = router.between_signals(sa, sb, math.dist(pa[:2], pb[:2]) * UNIT * STEP_ROOM + STEP_SLACK * UNIT)
+        if not steps or tps.length(steps) <= 0:
+            return None
+        return router.timing(steps)
 
     def _between(self, area: str, a: str, b: str) -> Optional[List[Point]]:
         pa, pb = self.at(area, a), self.at(area, b)
