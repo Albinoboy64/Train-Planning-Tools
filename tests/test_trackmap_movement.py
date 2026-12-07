@@ -191,3 +191,8 @@ def test_a_trains_seats_and_those_on_a_stretch_each_hour():
     assert seats.line_seats([up, down], {"AAA": 1, "BBB": 1}, fleet) == {("AAA", "BBB"): 440}
     secs = seats.sections("Alpha", "Beta", 0, 86399, rows, lambda t: f"{t // 3600:02d}{t % 3600 // 60:02d}")
     assert secs[0].rows[0][:4] == ["Alpha to Beta", "07:00", "1", "440"] and len(secs[1].rows) == 2
+
+
+def test_seat_bands():
+    from rstools.mapdata.seats import seat_band
+    assert [seat_band(n) for n in (0, 5000, 5001, 15001, 30001)] == [0, 0, 1, 2, 3]

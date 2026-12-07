@@ -1578,6 +1578,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "points, buffer stops, quarter-mile posts, signals, level crossings, platforms, tunnels and bridges "
             "(Show > Network: every track, points and mileposts). Show can also colour the lines by trains in their "
             "busiest hour, and stop the track diagram opening when you zoom right in.",
+            "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
+            "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
+            "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "
+            "can colour the lines by seats through the day, and draw the Section 4 possessions of the rule set in "
+            "use (Settings > Rules): amber while one is in force at the time shown, red while a train runs through "
+            "it.",
             "• Line speeds and signalling: Maps > Add Sectional Appendix PDFs... (or dropping a PDF whose name says "
             "Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add, about "
             "half a minute a book. A place's Details... then also shows its Table A entry: the line of route and "

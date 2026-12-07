@@ -206,6 +206,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.7.0** - Seats and Section 4 on the map
+* **Seats on a stretch**: on the network, right-click a place for *Seats from here to...*, then another place for *Seats between...*: the trains, seats and standing room each way in each hour between two times you choose, saved to Excel, PDF or Word. A train's seats come from its units in the Attune XML and the fleet list (Settings > Fleet data); a train that splits or joins on the way is counted with its whole formation.
+* **Seats on the lines**: *Show > Network: colour the lines by seats through the day*. A moving train's hover card gives its seats and standing room.
+* **Section 4 possessions**: *Show > Network: Section 4 possessions* checks the plan against the Section 4 rule set in use (Settings > Rules) and draws each section along the rails: amber while a possession is in force at the time shown, red while one of the plan's trains runs through it.
+
 **4.6.0** - The network view in full detail
 * **Every track**: zoom in on the network and every track of the railway is drawn, faint, under the lines the day's trains run on (Network Rail's own track data; tracks it marked out of use were being left out at random, as that marking is muddled in its published copy, so every track is now kept).
 * **The railway's details**: closer in, Network Rail's points and diamond crossings, buffer stops and quarter-mile posts with their ELR and mileage; and from OpenStreetMap, signals with their numbers where mapped, level crossings, platform outlines, tunnels and bridges.
@@ -275,16 +280,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map: Stop**: *Regenerate maps*, *Trim maps* and reading older maps again can be stopped; the maps being read are finished and the rest kept as they were.
 * **Settings lists**: a click on a column's heading sorts the list shown (the file keeps its own order).
 * **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.0.0's.
-
-**4.0.0** - A new window
-* **New window**: Train Planning Tools has a new window, built with Qt 6. The five tools are listed down the left with an icon each (Ctrl+1 to Ctrl+5), and each tool's page has its name and what it is for at the top, its choices in cards, and a bar at the foot with the run button, progress, Stop and the outputs. A run ends with what it made shown above that bar instead of a message box; *Details* shows what the run did. Light, dark and high contrast follow Windows or your choice, and the window is sharp at every display scaling. Every tool makes exactly the same files as before: the planning calculations have not changed.
-* **Track map**: the track map is a tool of its own in the list (it was opened from Live View), with the plan and place at the top, the map below, and the time, following a train, what is shown and export at its foot. It is drawn by the graphics card.
-* **Live View**: a long train list shows at once, and *Refresh when a file is saved* now notices a save straight away.
-* **Settings and updates**: your settings, saved settings and lists carry over. Each settings list has a search box. *Check for updates* says when a newer version is out in a line at the top of the window, rather than opening a window at start-up.
-* **Progress and Stop**: *Make from XML...*, *Add Section 4 rule set...* and *Find berthing locations in the XML* name each file as they read it, with Stop beside them, and the track map's *Regenerate maps* and *Trim maps* fill a progress bar.
-* **Quicker and smaller**: the window opens in about 0.6 seconds (1.4 seconds before), and the download is 52 MB.
-* **Train Planning Tools Classic**: the previous window is kept, as Train Planning Tools Classic, for anyone who prefers it. It is released on its own (TrainPlanningTools-classic-portable.zip on the Releases page) and makes the same files; a Classic copy is only ever offered Classic updates.
-* **Checked**: the full test suite passes, including every output compared with 3.42.161's and an automated walk through every tool, task, menu item and window.
 
 
 ## Command line (optional)

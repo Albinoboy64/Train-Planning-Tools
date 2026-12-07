@@ -131,6 +131,16 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.0.0** - A new window
+* **New window**: Train Planning Tools has a new window, built with Qt 6. The five tools are listed down the left with an icon each (Ctrl+1 to Ctrl+5), and each tool's page has its name and what it is for at the top, its choices in cards, and a bar at the foot with the run button, progress, Stop and the outputs. A run ends with what it made shown above that bar instead of a message box; *Details* shows what the run did. Light, dark and high contrast follow Windows or your choice, and the window is sharp at every display scaling. Every tool makes exactly the same files as before: the planning calculations have not changed.
+* **Track map**: the track map is a tool of its own in the list (it was opened from Live View), with the plan and place at the top, the map below, and the time, following a train, what is shown and export at its foot. It is drawn by the graphics card.
+* **Live View**: a long train list shows at once, and *Refresh when a file is saved* now notices a save straight away.
+* **Settings and updates**: your settings, saved settings and lists carry over. Each settings list has a search box. *Check for updates* says when a newer version is out in a line at the top of the window, rather than opening a window at start-up.
+* **Progress and Stop**: *Make from XML...*, *Add Section 4 rule set...* and *Find berthing locations in the XML* name each file as they read it, with Stop beside them, and the track map's *Regenerate maps* and *Trim maps* fill a progress bar.
+* **Quicker and smaller**: the window opens in about 0.6 seconds (1.4 seconds before), and the download is 52 MB.
+* **Train Planning Tools Classic**: the previous window is kept, as Train Planning Tools Classic, for anyone who prefers it. It is released on its own (TrainPlanningTools-classic-portable.zip on the Releases page) and makes the same files; a Classic copy is only ever offered Classic updates.
+* **Checked**: the full test suite passes, including every output compared with 3.42.161's and an automated walk through every tool, task, menu item and window.
+
 **3.42.161** - Drag and drop on a busy PC, and the tests' clipboard and stuck tests
 * **Drag and drop**: on a busy PC Windows could, for a moment, report drag and drop's own start-up file as missing although it was there, and the window then opened without drag and drop. The file is now read again in that case, as it already was when Windows refused it for a moment; a file that is really missing is still reported at once.
 * **For developers**: the tests copy to a clipboard of their own, so a test run no longer replaces what you had copied (Windows has one clipboard for the whole session, the tests' private desktop included). A test that is stuck now also reports what it was waiting for inside Windows (its native call stack, the windows not responding and who holds the clipboard), so the next rare stuck window test on the build can be traced.

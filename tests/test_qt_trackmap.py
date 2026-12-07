@@ -700,6 +700,9 @@ def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     m.set_view(k, m.width() / 2 - x * k, m.height() / 2 - y * k)
     m.settle()
     assert page.network_shown() and net._tracks_on
+    page.show_ticks["seats"].setChecked(True)
+    assert net.seats
+    page.show_ticks["seats"].setChecked(False)
     page.show_ticks["tph"].setChecked(True)
     assert net.tph
     page.show_ticks["netdetail"].setChecked(False)

@@ -35,7 +35,8 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("netdetail", "Network: every track, points and mileposts when zoomed in", True),
         ("autoopen", "Network: open the track diagram when zoomed right in", True),
         ("tph", "Network: colour the lines by trains in their busiest hour", False),
-        ("possessions", "Network: Section 4 possessions", False))
+        ("possessions", "Network: Section 4 possessions", False),
+        ("seats", "Network: colour the lines by seats through the day", False))
 TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour
 ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
 ORIGINAL_LINES = 0.35                            # ... with the map's own lines this opaque over it

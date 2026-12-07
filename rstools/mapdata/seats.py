@@ -8,7 +8,7 @@ a train; this is the quick look."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 DAY = 86400
 
@@ -96,7 +96,7 @@ def by_hour(rows: Sequence[Passing]) -> List[Hour]:
     return [got[k] for k in sorted(got)]
 
 
-def line_seats(routes: Sequence, places: Dict[str, object], fleet, start: int = 0, end: int = DAY
+def line_seats(routes: Sequence, places: Mapping[str, object], fleet, start: int = 0, end: int = DAY
                ) -> Dict[Tuple[str, str], int]:
     """Each line of the network (a pair of TIPLOCs next to each other on a train's way, both in `places`), the seats
     of the trains running along it, both ways, between `start` and `end`."""
@@ -112,6 +112,14 @@ def line_seats(routes: Sequence, places: Dict[str, object], fleet, start: int = 
             key = (p.loc, q.loc) if p.loc < q.loc else (q.loc, p.loc)
             out[key] = out.get(key, 0) + seats
     return out
+
+
+SEAT_STEPS = (5000, 15000, 30000)   # seats a day along a line: its colour changes past each (network, Show)
+
+
+def seat_band(seats: int) -> int:
+    """Which of the SEAT_STEPS bands a line's seats are in: 0 (up to 5,000 a day) to 3 (more than 30,000)."""
+    return sum(1 for s in SEAT_STEPS if seats > s)
 
 
 def sections(a_name: str, b_name: str, start: int, end: int, rows: Sequence[Passing], clock) -> list:

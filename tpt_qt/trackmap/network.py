@@ -75,6 +75,7 @@ class NetworkView(QWidget):
         self.detail = True                               # the railway's own details when zoomed in (Show)
         self.auto_open = True                            # zoomed right into a place, its track diagram opens
         self.tph = False                                 # the lines coloured by trains in their busiest hour
+        self.seats = False                               # ... or by seats through the day (rstools.mapdata.seats)
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
@@ -171,10 +172,16 @@ class NetworkView(QWidget):
                     faint.append((ax, ay, bx, by, 1.0, pale))
         hours = model.busiest_hours(net) if self.tph else {}
         bands = [_rgb(x) for x in style.TPH_COLOURS]
+        seated: dict = {}
+        if self.seats and not self.tph:
+            from rstools.mapdata.seats import line_seats, seat_band
+            from rstools.statspack.fleet import FleetTable
+            seated = {k: seat_band(v) for k, v in line_seats(net.routes, net.places, FleetTable.load()).items()}
         for key in net.lines:
             pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
             width = model.line_width(net.traffic.get(key, 0), busiest)
-            colour = bands[model.tph_band(hours.get(key, 0))] if self.tph else line
+            colour = (bands[model.tph_band(hours.get(key, 0))] if self.tph else
+                      bands[seated.get(key, 0)] if self.seats else line)
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 casing.append((ax, ay, bx, by, width + 2.5, back))
                 lines.append((ax, ay, bx, by, width, colour))

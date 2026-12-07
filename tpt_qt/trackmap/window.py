@@ -1800,7 +1800,7 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
-        if key in ("netdetail", "autoopen", "tph"):
+        if key in ("netdetail", "autoopen", "tph", "seats"):
             self._network_flags()
         if key == "possessions":
             self._possessions()
@@ -1852,11 +1852,15 @@ class MapPage(QWidget):
         if net is None:
             return
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
+        seats = self.show_ticks["seats"].isChecked()
         net.auto_open = self.show_ticks["autoopen"].isChecked()
-        if (detail, tph) != (net.detail, net.tph):
-            net.detail, net.tph = detail, tph
+        if (detail, tph, seats) != (net.detail, net.tph, net.seats):
+            net.detail, net.tph, net.seats = detail, tph, seats
             if net.net.places:
                 net._static()
+        if seats and not tph:
+            self.status.setText("Lines coloured by seats through the day: pale blue up to 5,000, blue to 15,000, "
+                                "orange to 30,000, red more than 30,000.")
         if tph:
             self.status.setText("Lines coloured by trains in their busiest hour: pale blue up to 2, blue 3 to 4, "
                                 "orange 5 to 8, red more than 8.")
