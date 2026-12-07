@@ -39,6 +39,9 @@ class LiveTrain:
     came_from: str = ""             # the berth it stepped from (a step's place, once SMART is read)
     uid: str = ""                   # its timetable's train UID (from TRUST's activation), to find its plan
     cancelled: bool = False         # TRUST reported it cancelled
+    stepped: float = 0.0            # when it last stepped into a berth (train describer; 0: not known)
+    step_secs: float = 0.0          # how long it took over the berth before (0: not known)
+    before: str = ""                # the berth it was in before came_from (with step_secs, how fast it is going)
 
 
 @dataclass
@@ -198,6 +201,11 @@ class LiveState:
                 self.signalling.step(area, a, b, when)
         self.berths[(area, b)] = descr
         t = self.trains.get(descr) or LiveTrain(descr, when)
+        if kind == "CA" and t.area == area and t.berth == a and t.stepped and when > t.stepped:
+            t.step_secs, t.before = when - t.stepped, t.came_from      # (the step into a, and how long it stayed)
+        else:
+            t.step_secs, t.before = 0.0, ""
+        t.stepped = when
         t.seen, t.area, t.berth, t.event = when, area, b, "berth"
         t.came_from = a if kind == "CA" else ""
         step = self.ref.steps.get((area, a, b)) if kind == "CA" else None

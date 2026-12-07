@@ -1681,9 +1681,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "points it follows the tracks TPS routes it along: the way the signals face, straight on rather than "
             "over a crossover, onto the next booked platform or line. Where TPS does not know the platform or line, "
             "or its route cannot be followed on the map, the train keeps to the track nearest its timing points.",
-            "• Berths at their signals: a train in a train describer berth is drawn just before the signal the berth "
-            "is named after (berth 0273 in Three Bridges' area is signal T273), on that signal's track and pointing "
-            "the way trains pass it, whether or not its timetable is read: the berth is where the train really is. "
+            "• Berths at their signals: a train in a train describer berth runs along the track from the signal it "
+            "last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal "
+            "T273), at the speed it made through the berth before, and waits just before that signal until it "
+            "steps on, whether or not its timetable is read: the berth is where the train really is. "
             "Learned signals on the network are drawn there too. Where each signal is comes from TPS; a berth is "
             "matched to the signal of its number nearest the place Network Rail's SMART file gives it. A berth with "
             "no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the "

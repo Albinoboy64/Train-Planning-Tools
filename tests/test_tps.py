@@ -418,3 +418,59 @@ def test_a_timetabled_train_is_snapped_to_its_berths_signal_when_it_is_near():
     one = got["1A01"]
     assert (one.x, one.y, one.heading, one.plan) == (pytest.approx(110.0 - onmap.BEHIND_SIGNAL), 0.0, 0.0, "plan 1")
     assert (got["1A02"].x, got["1A02"].heading) == (100.0, 3.0) and (got["1A03"].x, got["1A03"].heading) == (100.0, 3.0)
+
+
+def test_each_trains_berth_steps_are_timed_and_it_runs_between_its_berths_signals():
+    import json
+
+    from rstools.livefeed import model, onmap
+    from rstools.livefeed.model import LiveTrain
+
+    def step(when, a, b):
+        return json.dumps([{"CA_MSG": {"time": str(when * 1000), "area_id": "TB", "msg_type": "CA", "from": a,
+                                       "to": b, "descr": "1A23"}}]).encode()
+    live = model.LiveState()
+    live.take("TD_ALL_SIG_AREA", step(1000, "0001", "0002"))
+    (tr,) = live.now(at=1000)
+    assert (tr.stepped, tr.step_secs, tr.before, tr.came_from) == (1000, 0.0, "", "0001")    # (the first: not timed)
+    live.take("TD_ALL_SIG_AREA", step(1050, "0002", "0003"))
+    (tr,) = live.now(at=1050)
+    assert (tr.stepped, tr.step_secs, tr.before, tr.came_from) == (1050, 50, "0001", "0002")  # 50 s in berth 0002
+    # signals 1,000 m apart along a straight track: 0001 at x 0, 0002 at x 10, 0003 at x 20 (network units)
+    signals = {"0001": (0.0, 0.0, 0.0), "0002": (10.0, 0.0, 0.0), "0003": (20.0, 0.0, 0.0)}
+
+    def berth_at(area, berth):
+        return signals.get(berth)
+
+    def berth_way(area, a, b):
+        return [signals[a][:2], signals[b][:2]] if a in signals and b in signals else None
+    net = __import__("rstools.network.model", fromlist=["Network"]).Network()
+    at = {s.train.headcode: s for s in onmap.spots(net, [tr], 0.0, {}, berth_at, berth_way, now=1060)}["1A23"]
+    assert (at.x, at.y, at.heading) == (pytest.approx(12.0), pytest.approx(0.0), pytest.approx(0.0))  # 20 m/s, 10 s on
+    at = onmap.spots(net, [tr], 0.0, {}, berth_at, berth_way, now=2000)[0]
+    assert at.x == pytest.approx(20.0 - onmap.BEHIND_SIGNAL)            # waits just before the signal
+    unknown = LiveTrain("2B01", 0.0, area="TB", berth="0003", came_from="0002", stepped=1050)
+    at = onmap.spots(net, [unknown], 0.0, {}, berth_at, berth_way, now=1060)[0]
+    assert at.x == pytest.approx(10.0 + onmap.STEP_SPEED * 10 / 100)   # (its speed not known: STEP_SPEED)
+    lost = LiveTrain("2B02", 0.0, area="TB", berth="0003", came_from="0099", stepped=1050)
+    assert onmap.spots(net, [lost], 0.0, {}, berth_at, berth_way, now=1060)[0].x == pytest.approx(
+        20.0 - onmap.BEHIND_SIGNAL)                                    # (no run from its last berth: at its signal)
+
+
+def test_the_run_between_two_berths_signals_on_the_shipped_tracks():
+    from rstools.livefeed import position
+    from rstools.network import model as network
+    placer = position.placer_for(network.railway_only())
+    assert placer is not None
+
+    class Ref:
+        berths = {("TB", "0287"): "87920", ("TB", "0273"): "87920"}
+
+        def tiploc(self, stanox):
+            return "THBDGS"
+    places = position.BerthPlaces(placer, Ref())
+    a, b = places.at("TB", "0287"), places.at("TB", "0273")         # (a step SMART lists at Three Bridges)
+    assert a is not None and b is not None
+    way = places.between("TB", "0287", "0273")
+    assert way is not None and way[0] == a[:2] and way[-1] == b[:2]
+    assert places.between("TB", "0273", "9999") is None

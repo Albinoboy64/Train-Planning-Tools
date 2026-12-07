@@ -19,6 +19,9 @@ SNAP_REACH = 30.0                   # a berth's signal further than this (3 km) 
 #                                     is not used for that train
 BEHIND_SIGNAL = 0.3                 # a train in a berth is drawn this far (30 m) before the berth's signal
 BerthAt = Callable[[str, str], Optional[Tuple[float, float, float]]]   # (area, berth) -> x, y, heading
+BerthWay = Callable[[str, str, str], Optional[List[Point]]]          # (area, from, to) -> the run between their signals
+STEP_SPEED = 20.0                   # metres a second a train in a berth is taken to run at when its speed is not known
+STEP_SLOWEST, STEP_FASTEST = 4.0, 55.0   # ... and the speeds it is kept within (about 9 to 125 mph)
 NEAR_PLAN = 15 * 60                 # seconds: the plan's train with this headcode, running within this of now
 
 
@@ -89,9 +92,13 @@ def planned_index(net, headcode: str, t: float) -> Optional[int]:
 
 def spots(net, trains: Sequence[LiveTrain], t: float,
           stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
-          berth_at: Optional[BerthAt] = None) -> List[LiveSpot]:
-    """Where each live train is drawn: in its train describer berth, just before the signal the berth is named after
-    (berth_at, from TPS), else at the place last reported (a train whose place is not known is left out)."""
+          berth_at: Optional[BerthAt] = None, berth_way: Optional[BerthWay] = None,
+          now: Optional[float] = None) -> List[LiveSpot]:
+    """Where each live train is drawn: in its train describer berth, running from the signal it last passed toward
+    the signal the berth is named after and stopping just before it (berth_at and berth_way, from TPS; `now` the
+    feed's time, seconds since 1970), else at the place last reported (a train whose place is not known is left
+    out)."""
+    now = time.time() if now is None else now
     at: Dict[str, List[LiveTrain]] = {}
     out: List[LiveSpot] = []
     in_berth: Dict[Tuple[str, str], int] = {}
@@ -101,6 +108,9 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
             n = in_berth[(tr.area, tr.berth)] = in_berth.get((tr.area, tr.berth), -1) + 1
             back = BEHIND_SIGNAL + n * SPREAD * 0.5                  # (before the signal, the way trains come)
             x, y, h = sig[0] - back * math.cos(sig[2]), sig[1] - back * math.sin(sig[2]), sig[2]
+            moving = _in_step(tr, berth_way, now) if n == 0 else None
+            if moving is not None:
+                x, y, h = moving
             out.append(LiveSpot(x, y, tr, planned_index(net, tr.headcode, t), h))
         elif tr.tiploc:
             at.setdefault(tr.tiploc, []).append(tr)
@@ -119,9 +129,34 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
     return out
 
 
+def _in_step(tr: LiveTrain, berth_way: Optional[BerthWay], now: float) -> Optional[Tuple[float, float, float]]:
+    """Where a train is between the signal it last passed and its berth's: as far along as it would have gone since
+    it stepped, at the speed it made over the berth before (STEP_SPEED when not known), stopping BEHIND_SIGNAL
+    short; None when the run between the two is not known."""
+    from rstools.livefeed.position import along
+    from rstools.network.model import UNIT
+    if berth_way is None or not tr.came_from or not tr.stepped:
+        return None
+    way = berth_way(tr.area, tr.came_from, tr.berth)
+    if not way:
+        return None
+    total = sum(math.dist(p, q) for p, q in zip(way, way[1:]))
+    if total <= 0:
+        return None
+    speed = STEP_SPEED
+    if tr.before and tr.step_secs > 0:
+        last = berth_way(tr.area, tr.before, tr.came_from)
+        if last:
+            speed = sum(math.dist(p, q) for p, q in zip(last, last[1:])) * UNIT / tr.step_secs
+    speed = min(max(speed, STEP_SLOWEST), STEP_FASTEST)
+    gone = min(max(now - tr.stepped, 0.0) * speed / UNIT, max(total - BEHIND_SIGNAL, 0.0))
+    return along(way, gone / total)
+
+
 def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str, Any]] = None, positioner=None,
            stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
-           berth_at: Optional[BerthAt] = None) -> List[LiveSpot]:
+           berth_at: Optional[BerthAt] = None, berth_way: Optional[BerthWay] = None,
+           now: Optional[float] = None) -> List[LiveSpot]:
     """Every live train on the map: in its train describer berth, just before the signal the berth is named after
     (berth_at, from TPS), where that is known; else, for a train whose timetable is known (plans by UID), where it
     would be now along its way given how late it is (rstools.livefeed.position); else at the place last reported
@@ -139,7 +174,7 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
             rest.append(tr)                 # (in its berth, or, with no timetable, at its place: spots)
             continue
         out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan))
-    for s in spots(net, rest, t, stations, berth_at):
+    for s in spots(net, rest, t, stations, berth_at, berth_way, now):
         s.plan = plans.get(s.train.uid) if plans and s.train.uid else None
         out.append(s)
     return out

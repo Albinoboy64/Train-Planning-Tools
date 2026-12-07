@@ -145,6 +145,11 @@ class Positioner:
         return math.atan2(b[1] - a[1], b[0] - a[0])
 
 
+def along(way: Sequence[Point], f: float) -> Tuple[float, float, float]:
+    """The point a fraction f of the way along a line, and the line's heading there (radians, y down)."""
+    return _along(way, f)
+
+
 def _along(way: Sequence[Point], f: float) -> Tuple[float, float, float]:
     """The point a fraction f of the way along a line, and the line's heading there."""
     if len(way) < 2:
@@ -206,6 +211,8 @@ ACROSS_EDGE = 0.1                   # network units (10 m) looked across past th
 ACROSS_EACH = 0.08                  # ... and this much (8 m) for each track TPS has there
 ACROSS_GAP = 0.2                    # tracks further apart than this (20 m) are not of the same railway
 MID_REACH = 1.0                     # a stretch's middle this far (100 m) from every shipped track is not placed
+STEP_ROOM = 2.0                     # a run between two berths' signals this many times the straight distance, plus ...
+STEP_SLACK = 2.0                    # ... this much (200 m), is a long way round: the train is not taken along it
 LEG_ROOM = 3.0                      # a leg's route may be this many times the straight distance, plus ...
 LEG_SLACK = 3000.0                  # ... this many metres
 PIECE_ROOM = 1.25                   # a run to a stretch's middle this many times the straight distance, plus ...
@@ -335,6 +342,7 @@ class BerthPlaces:
         self.placer, self.ref = placer, ref
         self._signals: Optional[tps.BerthSignals] = None
         self._at: Dict[Tuple[str, str], Optional[Tuple[float, float, float]]] = {}
+        self._ways: Dict[Tuple[str, str, str], Optional[List[Point]]] = {}
 
     def _ready(self) -> Optional[tps.BerthSignals]:
         if self._signals is None:
@@ -355,6 +363,25 @@ class BerthPlaces:
         if key not in self._at:
             self._at[key] = self._place(area, berth)
         return self._at[key]
+
+    def between(self, area: str, a: str, b: str) -> Optional[List[Point]]:
+        """The run along the tracks from berth a's signal to berth b's (a train stepping from a to b runs it), or
+        None when either is not placed or the run is a long way round (STEP_ROOM)."""
+        key = (area, a, b)
+        if key not in self._ways:
+            self._ways[key] = self._between(area, a, b)
+        return self._ways[key]
+
+    def _between(self, area: str, a: str, b: str) -> Optional[List[Point]]:
+        pa, pb = self.at(area, a), self.at(area, b)
+        rail = self.placer.rail
+        if pa is None or pb is None or rail is None or pa[:2] == pb[:2]:
+            return None
+        way = rail.way(pa[:2], pb[:2], exact=True)
+        if way is None:
+            return None
+        far = sum(math.dist(p, q) for p, q in zip(way, way[1:]))
+        return way if far <= math.dist(pa[:2], pb[:2]) * STEP_ROOM + STEP_SLACK else None
 
     def _place(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
         from rstools.network.model import UNIT
