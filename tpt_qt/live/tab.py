@@ -16,12 +16,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QMenu, QHeaderView,
                                QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QTreeView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.live import choices, listing, watch
 from rstools.live.adapters import MODE_GROUPS
 from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
-from rstools.live.specs import (DIFF_FILTERS, EMPTY_HINT, FILES, FILTERS, LIST_BATCH, MAX_LIST, POLL_MS, READY, SEP,
+from rstools.live.specs import (DIFF_FILTERS, EMPTY_HINT, FILES, FILTERS, MAX_LIST, POLL_MS, READY, SEP,
                                 STATS_MODES, TITLE, _TYPE_NAMES, run_label)
 from rstools.naming import file_label, plural
 from tpt_qt import workers
@@ -32,6 +32,7 @@ from tpt_qt.widgets import note as _small
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
 
 ALL_BOXES = ("a", "b", "xa", "xb", "ta", "tb")
+FALLBACK_MS = 10_000             # the compared files looked at this often when Windows says nothing
 STATE_COLOUR = {CHANGED: "d_changed", ADDED: "d_added", REMOVED: "d_removed", ISSUE: "d_issue"}   # (rows' backgrounds)
 LEGEND = ("~ changed   + added   - removed or missing   ? issue   * updated by the last refresh   "
           "! changed since confirmed")
@@ -85,7 +86,6 @@ class LiveTab(QWidget):
         self._again = False
         self._mode_now = ""
         self._started = 0.0
-        self._fill_gen = 0
         self._item_notes: List[str] = []
         from rstools.live.progress import Saver
         self._saver = Saver()
@@ -96,6 +96,11 @@ class LiveTab(QWidget):
         self.watch_timer = QTimer(self)
         self.watch_timer.setSingleShot(True)
         self.watch_timer.timeout.connect(self._watch_files)
+        # Windows says when a compared file is saved (QFileSystemWatcher); the files are also looked at every
+        # FALLBACK_MS, for a folder that sends no such notice (some network shares)
+        from PySide6.QtCore import QFileSystemWatcher
+        self.fs_watch = QFileSystemWatcher(self)
+        self.fs_watch.fileChanged.connect(self._file_saved)
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.timeout.connect(lambda: self._autosave(background=True))
@@ -269,14 +274,17 @@ class LiveTab(QWidget):
         counts.addStretch(1)
         res.addLayout(counts)
         split = QSplitter(Qt.Orientation.Horizontal)
-        self.listv = QTreeWidget()
+        from tpt_qt.live.trains import TrainList
+        self.trains = TrainList(self._brush, self)
+        self.listv = QTreeView()
+        self.listv.setModel(self.trains)
         self.listv.setAccessibleName("Trains")
         self.listv.setRootIsDecorated(False)
         self.listv.setUniformRowHeights(True)
-        self.listv.setHeaderLabels(["", "Group", "Train", "Result"])
+        self.listv.setAllColumnsShowFocus(True)
         self.listv.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self.listv.currentItemChanged.connect(lambda _a, _b: self._show_selected())
-        self.listv.itemClicked.connect(self._list_clicked)
+        self.listv.selectionModel().currentChanged.connect(lambda _a, _b: self._show_selected())
+        self.listv.clicked.connect(self._list_clicked)
         self.listv.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.listv.customContextMenuRequested.connect(self._list_menu)
         split.addWidget(self.listv)
@@ -663,10 +671,9 @@ class LiveTab(QWidget):
                                self.confirmed, self.reopened)
 
     def _fill_list(self) -> None:
-        """The trains for the filter and search: the first rows at once, a long list in batches between events."""
+        """The trains for the filter and search, at once (the list's model gives Qt only the rows in view)."""
         keep = self._selected_key()
-        self._fill_gen += 1
-        self.listv.clear()
+        self.trains.clear()
         rows: List[Any] = []
         total = 0
         for it in self._visible():
@@ -675,8 +682,17 @@ class LiveTab(QWidget):
                 rows.append(it)
         self.count_label.setText(choices.count_text(total, len(self.items), len(rows), MAX_LIST))
         self.progress_label.setText(listing.progress_text(self.items, self.confirmed, self.reopened))
-        want = keep if keep and any(it.key == keep for it in rows) else None
-        self._insert_rows(rows, 0, self._fill_gen, want)
+        from tpt_qt.live.trains import Row
+        self.trains.set_rows([Row(it.key, listing.tick(it.key, self.confirmed, self.reopened), it.group, it.label,
+                                  it.status, it.state, it.key in self.fresh) for it in rows])
+        want = keep if keep and self.trains.row_of(keep) >= 0 else (rows[0].key if rows else None)
+        if want is not None:
+            self._select(want)
+        else:
+            self.detail.clear()
+            self.head.setText("Nothing to show" if self.items else EMPTY_HINT)
+            self._set_notes([])
+            self._confirm_label()
 
     def _brush(self, state: str) -> Optional[QBrush]:
         key = STATE_COLOUR.get(state)
@@ -685,54 +701,22 @@ class LiveTab(QWidget):
             return None
         return QBrush(QColor(colours[key]))
 
-    def _insert_rows(self, rows: List[Any], start: int, gen: int, want: Optional[str]) -> None:
-        if gen != self._fill_gen:
-            return
-        end = min(start + LIST_BATCH, len(rows))
-        for it in rows[start:end]:
-            row = QTreeWidgetItem([listing.tick(it.key, self.confirmed, self.reopened), it.group,
-                                   ("* " if it.key in self.fresh else "") + it.label, it.status])
-            row.setData(0, Qt.ItemDataRole.UserRole, it.key)
-            brush = self._brush(it.state)
-            if brush is not None:
-                for c in range(4):
-                    row.setBackground(c, brush)
-            if it.key in self.fresh:
-                font = row.font(2)
-                font.setBold(True)
-                row.setFont(2, font)
-            self.listv.addTopLevelItem(row)
-        last = end >= len(rows)
-        if start == 0:
-            target = self._row_of(want) if want else (self.listv.topLevelItem(0) if rows else None)
-            if target is not None:
-                self.listv.setCurrentItem(target)
-            elif not rows:
-                self.detail.clear()
-                self.head.setText("Nothing to show" if self.items else EMPTY_HINT)
-                self._set_notes([])
-                self._confirm_label()
-        if not last:
-            QTimer.singleShot(1, self, lambda: self._insert_rows(rows, end, gen, want))
-
-    def _row_of(self, key: Optional[str]) -> Optional[QTreeWidgetItem]:
-        for i in range(self.listv.topLevelItemCount()):
-            row = self.listv.topLevelItem(i)
-            if row is not None and row.data(0, Qt.ItemDataRole.UserRole) == key:
-                return row
-        return None
+    def _select(self, key: Optional[str]) -> bool:
+        """Pick the train in the list (and bring it into view); False when it is not listed."""
+        r = self.trains.row_of(key)
+        if r < 0:
+            return False
+        at = self.trains.index(r, 0)
+        self.listv.setCurrentIndex(at)
+        self.listv.scrollTo(at)
+        return True
 
     def _selected_key(self) -> str:
-        row = self.listv.currentItem()
-        return str(row.data(0, Qt.ItemDataRole.UserRole)) if row is not None else ""
+        at = self.listv.currentIndex()
+        return self.trains.key_at(at.row()) if at.isValid() else ""
 
     def keys_listed(self) -> List[str]:
-        out = []
-        for i in range(self.listv.topLevelItemCount()):
-            row = self.listv.topLevelItem(i)
-            if row is not None:
-                out.append(str(row.data(0, Qt.ItemDataRole.UserRole)))
-        return out
+        return self.trains.keys()
 
     def step(self, direction: int) -> None:
         from rstools.live.model import step_target
@@ -740,10 +724,8 @@ class LiveTab(QWidget):
         every = not self.check.isChecked() or self.filter_box.currentText() not in DIFF_FILTERS
         k = step_target(keys, {k: self.items[k].state for k in keys if k in self.items}, self._selected_key(),
                         direction, every)
-        row = self._row_of(k) if k is not None else None
-        if row is not None:
-            self.listv.setCurrentItem(row)
-            self.listv.scrollToItem(row)
+        if k is not None:
+            self._select(k)
 
     def _find_key(self) -> None:
         self.find_box.setFocus()
@@ -821,9 +803,9 @@ class LiveTab(QWidget):
         self.notes.setPlainText("\n".join(lines))
 
     # ================================================================================================ confirming
-    def _list_clicked(self, item: QTreeWidgetItem, column: int) -> None:
-        if column == 0:
-            self.toggle_confirmed(str(item.data(0, Qt.ItemDataRole.UserRole)))
+    def _list_clicked(self, at) -> None:
+        if at.isValid() and at.column() == 0:
+            self.toggle_confirmed(self.trains.key_at(at.row()))
 
     def toggle_confirmed(self, key: str = "") -> None:
         from rstools.live.progress import fingerprint
@@ -836,9 +818,7 @@ class LiveTab(QWidget):
         else:
             self.confirmed[key] = fingerprint(it)
             self.reopened.discard(key)
-        row = self._row_of(key)
-        if row is not None:
-            row.setText(0, listing.tick(key, self.confirmed, self.reopened))
+        self.trains.set_tick(key, listing.tick(key, self.confirmed, self.reopened))
         self.progress_label.setText(listing.progress_text(self.items, self.confirmed, self.reopened))
         self._confirm_label()
         self.autosave_timer.start(800)
@@ -969,8 +949,22 @@ class LiveTab(QWidget):
 
     # ================================================================================================ watching
     def _keep_watching(self) -> None:
-        if self.auto.isChecked() and self.result is not None and self.watching and not self.watch_timer.isActive():
-            self.watch_timer.start(POLL_MS)
+        """Look at the compared files again soon: at once after Windows says one was saved, every POLL_MS while one
+        is settling (a file still being saved is never read half-written: watch.settled), else every FALLBACK_MS."""
+        if not (self.auto.isChecked() and self.result is not None and self.watching):
+            if self.fs_watch.files():
+                self.fs_watch.removePaths(self.fs_watch.files())
+            return
+        wanted = [p for p in self.watching if os.path.exists(p)]
+        missing = [p for p in wanted if p not in set(self.fs_watch.files())]     # (a save by renaming drops one)
+        if missing:
+            self.fs_watch.addPaths(missing)
+        if not self.watch_timer.isActive():
+            self.watch_timer.start(POLL_MS if self._pending_change else FALLBACK_MS)
+
+    def _file_saved(self, _path: str) -> None:
+        if self.auto.isChecked() and self.result is not None and self.watching:
+            self.watch_timer.start(150)                 # look now (and again POLL_MS later, while it settles)
 
     def _watch_files(self) -> None:
         if not (self.auto.isChecked() and self.result is not None and not self.running and self.watching):
@@ -988,12 +982,15 @@ class LiveTab(QWidget):
         finally:
             self._keep_watching()
 
+    def recolour(self) -> None:
+        """The list's shading in the new theme's colours."""
+        self.trains.restyle()
+
     # ================================================================================================ clearing
     def _clear(self) -> None:
         if self.autosave_timer.isActive():               # ticks made just before: saved, not lost
             self.autosave_timer.stop()
             self._autosave(background=True)
-        self._fill_gen += 1
         self.result, self.raw, self.items, self.fresh, self.watching = None, None, {}, set(), {}
         self.confirmed, self.reopened, self._progress_for = {}, set(), ""
         self._result_files = {}
@@ -1004,14 +1001,14 @@ class LiveTab(QWidget):
         self.days.setEnabled(False)
         self.export_button.setEnabled(False)
         self.confirm_button.setEnabled(False)
-        self.listv.clear()
+        self.trains.clear()
         self.detail.clear()
         self.head.setText(EMPTY_HINT)
         self._set_notes([])
         self.count_label.setText("")
         self.watch_timer.stop()
         if hasattr(self, "route_pane"):
-            self.route_pane.show_item(None)          # (as the Tk tab: no route of a train no longer listed)
+            self.route_pane.show_item(None)          # (no route of a train no longer listed)
         if not self.running:
             self.status.setText(READY)
 
@@ -1045,11 +1042,11 @@ class LiveTab(QWidget):
     def _list_menu(self, pos) -> None:
         """Right-click on a train: its route, the track map, confirming and copying (routeview.list_menu)."""
 
-        row = self.listv.itemAt(pos)
-        if row is None:
+        at = self.listv.indexAt(pos)
+        if not at.isValid():
             return
-        self.listv.setCurrentItem(row)
-        menu = self.list_menu_for(str(row.data(0, Qt.ItemDataRole.UserRole)))
+        self.listv.setCurrentIndex(at)
+        menu = self.list_menu_for(self.trains.key_at(at.row()))
         if menu is not None:
             menu.exec(self.listv.viewport().mapToGlobal(pos))
 

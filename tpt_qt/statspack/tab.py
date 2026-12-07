@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
                                QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from rstools import run_texts
+from rstools.cancel import Cancelled
 from rstools.days import DAY_NAMES, DAYS
 from rstools.naming import plural
 from rstools.statspack import choices
@@ -908,6 +909,8 @@ class StatsTab(QWidget):
                 for msg in warnings:
                     q.put(("log", "WARNING: " + msg, "warn"))
                 q.put(("done", outs, warnings, summary))
+            except Cancelled:
+                return                            # (Stop: the queue has said 'stopped' already)
             except StatsPackError as exc:
                 q.put(("error", str(exc)))
             except Exception as exc:              # noqa: BLE001 - shown, and in the error log

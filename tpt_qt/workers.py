@@ -69,3 +69,12 @@ def start(fn: Callable[[], None], name: str = "tpt-qt-worker") -> threading.Thre
 
 def busy() -> bool:
     return any(t.is_alive() for t in _threads)
+
+
+def wait(timeout: float = 15.0) -> None:
+    """Wait (at most `timeout` seconds in all) for the helper threads started here to end (the tests, between
+    tests: one test's work never runs on into the next)."""
+    import time
+    end = time.monotonic() + timeout
+    for t in list(_threads):
+        t.join(max(0.0, end - time.monotonic()))

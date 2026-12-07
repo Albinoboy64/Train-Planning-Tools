@@ -1,7 +1,7 @@
 """The track map in Qt: a place on its track diagram page, its units at the time shown, played through the day, drawn
 by the GPU (tpt_qt.trackmap.scene, Qt Quick on Direct3D 11).
 
-Everything the map shows comes from the same backend as the Tk window: the XML's places and trains
+Everything the map shows comes from the backend: the XML's places and trains
 (rstools.trackmap.session), the page and its scene at a time (engine.build, view.at), where labels go
 (scene.place_labels), the side panel's rows (panel), following a train (route, follow), the colours and sizes
 (style) and the play clock (playclock). The page is a tool page of the main window, and any number more open in
@@ -110,7 +110,7 @@ class MapPage(QWidget):
         else:
             self._hint()
         self._fill_notes()
-        if not in_window:                 # (once, on the main window's map, as the Tk window does on opening)
+        if not in_window:                 # (once, on the main window's map on opening)
             QTimer.singleShot(200, self._check_outdated)
 
     # ================================================================================================ layout
@@ -1523,7 +1523,7 @@ class MapPage(QWidget):
         m.clear()
         m.addAction("Add PDFs...").triggered.connect(self._add_pdfs)
         m.addAction("Coverage report").triggered.connect(self._coverage)
-        busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map (as the Tk map greys them)
+        busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
         regen = m.addAction("Regenerate maps...")
         regen.triggered.connect(self._ask_regenerate)
         regen.setEnabled(not busy)
@@ -2039,7 +2039,7 @@ def open_window(window, xml: str = "", place: str = "") -> MapWindow:
 
 
 def open_view(window, xml: str = "") -> MapPage:
-    """The track map page of the main window, shown (with this XML): as the Tk window's open_view."""
+    """The track map page of the main window, shown (with this XML)."""
     window.show_tool("trackmap")
     page = window.page("trackmap")
     if xml and isinstance(page, MapPage):

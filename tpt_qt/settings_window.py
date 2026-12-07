@@ -2,7 +2,7 @@
 Imported files), Updates, File limits, the settings lists (fleet data, depots, stabling locations, corridors, track
 map names), each list in a table that draws only the rows in view, Berthing locations, Berthing notes and Rules. The
 lists, their checks, words and files are the backend's (rstools.list_pages, rstools.table_rows, rstools.limits_edit,
-rstools.berthing.sets and notes, rstools.rules), as in the Tk window."""
+rstools.berthing.sets and notes, rstools.rules)."""
 from __future__ import annotations
 
 import os
@@ -73,12 +73,50 @@ class GeneralPage(QWidget):
 
 
 class UpdatesPage(QWidget):
+    """Checking for updates at start-up, a check now, and the optional GitHub access token (for a private copy of
+    the repository), kept encrypted for the Windows login (rstools.updater.protect)."""
+
     def __init__(self, window) -> None:
         super().__init__()
+        from rstools import updater
+        self.window_ = window
         lay = QVBoxLayout(self)
-        lay.addWidget(_note("This preview does not update itself: each new preview is a separate download from the "
-                            "branch build. Train Planning Tools checks for its own updates as before."))
+        self.at_start = QCheckBox("Check for updates when the app starts")
+        self.at_start.setChecked(bool(window.opts.check_updates))
+        self.at_start.toggled.connect(lambda on: window.set_option("check_updates", bool(on)))
+        lay.addWidget(self.at_start)
+        now = QPushButton("Check for updates now...")
+        now.clicked.connect(window.check_for_updates)
+        row = QHBoxLayout()
+        row.addWidget(now)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addSpacing(12)
+        tokens = QHBoxLayout()
+        tokens.addWidget(QLabel("GitHub access token (optional):"))
+        self.token = QLineEdit(updater.unprotect(window.opts.github_token))
+        self.token.setEchoMode(QLineEdit.EchoMode.Password)
+        self.token.setAccessibleName("GitHub access token")
+        self.token.setMinimumWidth(320)
+        save = QPushButton("Save token")
+        save.setProperty("role", "primary")
+        save.clicked.connect(self.save)
+        tokens.addWidget(self.token, 1)
+        tokens.addWidget(save)
+        lay.addLayout(tokens)
+        lay.addWidget(_note("Not needed for updates from the public project page. Add one only for a private copy of "
+                            "the repository: a fine-grained token with read-only 'Contents' access to "
+                            f"{updater.REPO}. It is stored encrypted for your Windows login; clear the box and save "
+                            "to remove it."))
+        self.status = _note("")
+        lay.addWidget(self.status)
         lay.addStretch(1)
+
+    def save(self) -> None:
+        from rstools import updater
+        text = self.token.text().strip()
+        self.window_.set_option("github_token", updater.protect(text))
+        self.status.setText("Token saved." if text else "Token removed.")
 
 
 class LimitsPage(QWidget):
@@ -747,7 +785,7 @@ class RulesPage(QWidget):
             self._tell_timing()
 
     def _tell_timing(self) -> None:
-        """The Timing Tools tab's note of the rule set in use (if the tab is built), as the Tk Rules page does."""
+        """The Timing Tools tab's note of the rule set in use (if the tab is built)."""
         tab = getattr(self.window_, "made", {}).get("timing")
         if tab is not None and hasattr(tab, "show_rule_set"):
             tab.show_rule_set()
@@ -813,8 +851,9 @@ class SettingsWindow(QDialog):
 
 
 def open_settings(window, page: str = "General") -> SettingsWindow:
+    from tpt_qt.widgets import alive
     win: Optional[SettingsWindow] = getattr(window, "settings_win", None)
-    if not isinstance(win, SettingsWindow) or not win.isVisible():
+    if not isinstance(win, SettingsWindow) or not alive(win) or not win.isVisible():
         win = SettingsWindow(window)
         window.settings_win = win
         win.show()

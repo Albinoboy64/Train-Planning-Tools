@@ -1,5 +1,5 @@
 """Berthing charts > Locations on this chart...: tick the locations on the chart, find where units berth overnight
-in the XML, or type one in. The rules are rstools.berthing.auto's, as in the Tk window's dialog."""
+in the XML, or type one in. The rules are rstools.berthing.auto's."""
 from __future__ import annotations
 
 from typing import Callable, List, Optional, Sequence, Tuple

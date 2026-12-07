@@ -1,10 +1,10 @@
 """The Stock Tools page: its header (with the task), the input card, the output card and the change types in two
 columns, and the action bar at its foot.
 
-Every decision is the backend's, as in the Tk tab: what each task shows (stock_state.layout, berth_card), the
+Every decision is the backend's: what each task shows (stock_state.layout, berth_card), the
 Options a run is made from (stock_state.collect), its checks (stock_checks, fsutil.check_output_folder), the jobs
 (stock_jobs, on a helper thread, reporting through a SignalQueue: the tab reads it only when something arrives)
-and the texts of the results. So every output is byte for byte the Tk tab's."""
+and the texts of the results. So every output is byte for byte the command line's."""
 from __future__ import annotations
 
 import os
@@ -461,7 +461,7 @@ class StockTab(QWidget):
 
     # ================================================================================================ state
     def load(self, o: Options) -> None:
-        """The boxes from settings (stock_state.fields_from checks each value, as for the Tk tab)."""
+        """The boxes from settings (stock_state.fields_from checks each value)."""
         f = stock_state.fields_from(o)
         self._show_mode(f.mode)
         for mode, boxes in self.berth_boxes.items():
@@ -1135,7 +1135,7 @@ class StockTab(QWidget):
         head, _sep, rest = text.partition("\n\n")
         self.action_bar.result.say(head, rest.strip(), warn)
 
-    # the jobs' answers (stock_jobs), as the Tk tab's _poll handlers
+    # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:
         from rstools.fsutil import excel_warning
         from rstools.naming import plural

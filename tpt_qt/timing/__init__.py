@@ -1,1 +1,1 @@
-"""The Qt window's Timing Tools tab."""
+"""The Timing Tools page."""

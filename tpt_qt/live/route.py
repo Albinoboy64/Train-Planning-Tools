@@ -2,7 +2,7 @@
 Attune XML - a strip of its timing points with the train where the plan has it, and a table of every point with its
 times, platform, line and path, junctions marked - at a time picked on the slider or in real time. The reading is
 rstools.trackmap.route and every rule (rows, states, the strip's layout, stepping) is rstools.live.routeview, as in
-the Tk pane; this only draws."""
+the shared rules; this only draws."""
 from __future__ import annotations
 
 import os

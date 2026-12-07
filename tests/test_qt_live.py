@@ -233,3 +233,23 @@ def test_audit_the_route_drops_a_lookup_for_a_train_no_longer_picked_and_the_pop
     assert {"F3", "Shift+F3", "Ctrl+F"} <= keys                      # (they went out with the results)
     tab.bring_back()
     assert tab.window_out is None
+
+
+def test_saving_a_compared_file_refreshes_the_comparison(tab, qtbot, tmp_path, monkeypatch):
+    """Windows says when a compared file is saved (QFileSystemWatcher), and the comparison runs again once the file
+    has stopped changing; the files are also looked at every FALLBACK_MS for a folder that sends no notice."""
+    import time
+    from tpt_qt.live import tab as live_tab
+    d = str(tmp_path / "in")
+    os.makedirs(d)
+    g_path, _n = _compared(tab, qtbot, d)
+    assert tab.auto.isChecked() and os.path.normcase(g_path) in {os.path.normcase(p) for p in tab.fs_watch.files()}
+    assert tab.watch_timer.interval() == live_tab.FALLBACK_MS          # nothing changing: the slow look only
+    runs = []
+    real = tab.run
+    monkeypatch.setattr(tab, "run", lambda refresh=False: runs.append(refresh) or real(refresh))
+    time.sleep(1.1)                                  # (a new modified time, whatever the file system's resolution)
+    with open(g_path, "ab") as fh:
+        fh.write(b" ")
+    qtbot.waitUntil(lambda: runs == [True], timeout=15000)
+    qtbot.waitUntil(lambda: not tab.running, timeout=60000)

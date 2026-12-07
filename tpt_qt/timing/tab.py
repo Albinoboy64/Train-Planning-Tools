@@ -1,6 +1,6 @@
 """The Timing Tools page: its header (with the task), the input card (two files to compare, the Section 4 check's
 files or the associations check's) beside the output card, and the action bar at its foot. Every rule is the shared one
-(rstools.timetable.choices) and every run calls the same engines as the Tk tab (engine.run, section4.run_check,
+(rstools.timetable.choices) and every run calls the same engines as the command line (engine.run, section4.run_check,
 associations.engine.run), so the files it makes are the same.
 
 Its choices are kept in timetable.json in the settings folder."""

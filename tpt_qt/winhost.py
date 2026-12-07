@@ -1,4 +1,4 @@
-"""The Qt window's place in the Windows shell, through the app's existing ctypes code: progress on its taskbar
+"""The window's place in the Windows shell, through the app's existing ctypes code: progress on its taskbar
 button (rstools.taskbar, by window handle), the Stop button in its taskbar preview and Windows notifications
 (rstools.winshell) and the Recent outputs jump list (rstools.jumplist).
 
@@ -80,7 +80,7 @@ class Host:
 
 def open_path(path: str) -> str:
     """Open an output or a folder as if double-clicked: only folders and document files, never a program or
-    script, as the Tk window. '' when opened, else the message to show."""
+    script. '' when opened, else the message to show."""
     from cwn_compare.stock_specs import OPENABLE
     if not (os.path.isdir(path) or os.path.splitext(path)[1].lower() in OPENABLE):
         return ("This kind of file is not opened from the app (only folders, workbooks, PDF, Word and text files):"

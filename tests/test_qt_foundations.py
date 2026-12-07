@@ -192,3 +192,25 @@ def test_the_packaged_exe_runs_only_the_helper_when_it_starts_one():
     first = guard.body[0]
     assert isinstance(first, ast.Expr) and ast.unparse(first.value) == "multiprocessing.freeze_support()"
     assert "isolate.run(os.getpid" in inspect.getsource(qt_app.selftest)
+
+
+def test_the_built_app_loads_qt_plugins_only_from_its_own_folder(monkeypatch, tmp_path):
+    """In the built app, QT_PLUGIN_PATH and the like are ignored and Qt's plug-in search is the app's own folder
+    only, so nothing on the PC can make the window load another plug-in or QML."""
+    import os
+    import sys
+    from PySide6.QtCore import QCoreApplication
+    before = QCoreApplication.libraryPaths()
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    for name in qt_app.FOREIGN_CODE_PATHS:
+        monkeypatch.setenv(name, str(tmp_path / "elsewhere"))
+    try:
+        qt_app.own_plugins_only()
+        assert not any(name in os.environ for name in qt_app.FOREIGN_CODE_PATHS)
+        assert [os.path.normcase(p) for p in QCoreApplication.libraryPaths()] == [
+            os.path.normcase(str(tmp_path / "PySide6" / "plugins")).replace("\\", "/")] or \
+            [os.path.normcase(os.path.normpath(p)) for p in QCoreApplication.libraryPaths()] == [
+            os.path.normcase(str(tmp_path / "PySide6" / "plugins"))]
+    finally:
+        QCoreApplication.setLibraryPaths(before)

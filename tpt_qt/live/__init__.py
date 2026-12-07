@@ -1,1 +1,1 @@
-"""The Qt window's Live View tab."""
+"""The Live View page."""

@@ -31,6 +31,24 @@ def icon_path() -> str:
     return os.path.join(base, "packaging", "TrainPlanningTools.ico")
 
 
+# environment variables that would make Qt load plugins or QML from elsewhere: never followed by the built app
+FOREIGN_CODE_PATHS = ("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH",
+                      "QT_QPA_PLATFORMTHEME", "QT_QUICK_CONTROLS_STYLE_PATH")
+
+
+def own_plugins_only() -> None:
+    """In the built app, Qt loads its plug-ins only from the app's own folder (TrainPlanningTools-app/PySide6/plugins),
+    whatever the PC's environment says; from source, Qt's own search is left as it is. Called before the
+    QApplication is made."""
+    if not getattr(sys, "frozen", False):
+        return
+    for name in FOREIGN_CODE_PATHS:
+        os.environ.pop(name, None)
+    base = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    from PySide6.QtCore import QCoreApplication
+    QCoreApplication.setLibraryPaths([os.path.join(base, "PySide6", "plugins")])
+
+
 def make_app(argv: Optional[Sequence[str]] = None):
     """The one QApplication (made once; a test's own is reused), with the app's name, icon and look."""
     from PySide6.QtGui import QIcon
@@ -39,6 +57,7 @@ def make_app(argv: Optional[Sequence[str]] = None):
     from tpt_qt import theme
     app = QApplication.instance()
     if app is None:
+        own_plugins_only()
         app = QApplication([sys.argv[0], *(argv or [])])
     assert isinstance(app, QApplication)
     app.setApplicationName(APP_TITLE)

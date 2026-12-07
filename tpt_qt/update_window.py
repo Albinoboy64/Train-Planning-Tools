@@ -172,8 +172,9 @@ class UpdateWindow(QDialog):
 
 def check_now(window, release: "Optional[updater.Release]" = None) -> UpdateWindow:
     """Help > Check for updates (or the banner's Update...): the update window, one at a time."""
+    from tpt_qt.widgets import alive
     win = getattr(window, "update_win", None)
-    if isinstance(win, UpdateWindow) and win.isVisible():
+    if isinstance(win, UpdateWindow) and alive(win) and win.isVisible():
         win.raise_()
         win.activateWindow()
         return win

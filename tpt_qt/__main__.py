@@ -1,4 +1,4 @@
-"""python -m tpt_qt, and the preview exe's entry point (packaging/TrainPlanningTools-qt.spec)."""
+"""python -m tpt_qt: the window from source (the exe starts it from TrainPlanningTools.py)."""
 import multiprocessing
 import sys
 

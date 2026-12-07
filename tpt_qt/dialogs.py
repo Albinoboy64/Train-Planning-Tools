@@ -29,8 +29,9 @@ DROP_TEXT = ("Drop files anywhere on a tool and each goes to the box it belongs 
 
 def _one(parent: QWidget, attr: str) -> Optional[QDialog]:
     """The window already open under this name (brought to the front), or None."""
+    from tpt_qt.widgets import alive
     win = getattr(parent, attr, None)
-    if isinstance(win, QDialog) and win.isVisible():
+    if isinstance(win, QDialog) and alive(win) and win.isVisible():
         win.raise_()
         win.activateWindow()
         return win

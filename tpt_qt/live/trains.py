@@ -1,0 +1,96 @@
+"""Live View's list of trains as a model (Qt asks for only the rows in view, so a long list shows at once): its tick,
+group, train and result columns, each row shaded by its state, a train updated by the last refresh in bold and
+starred. The rows and their texts are the shared ones (rstools.live.listing)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional
+
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
+from PySide6.QtGui import QBrush, QFont
+
+HEADINGS = ("", "Group", "Train", "Result")
+KEY_ROLE = Qt.ItemDataRole.UserRole
+NO_PARENT = QModelIndex()
+
+
+@dataclass
+class Row:
+    key: str
+    tick: str
+    group: str
+    label: str
+    status: str
+    state: str
+    fresh: bool
+
+
+class TrainList(QAbstractTableModel):
+    def __init__(self, brush: Callable[[str], Optional[QBrush]], parent=None) -> None:
+        super().__init__(parent)
+        self.rows: List[Row] = []
+        self.where: Dict[str, int] = {}
+        self.brush = brush
+
+    # -------------------------------------------------------------------------------------- the model's answers
+    def rowCount(self, parent: Any = NO_PARENT) -> int:    # noqa: N802 (Qt's names)
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent: Any = NO_PARENT) -> int:    # noqa: N802
+        return 0 if parent.isValid() else len(HEADINGS)
+
+    def headerData(self, section: int, orientation, role: int = Qt.ItemDataRole.DisplayRole):    # noqa: N802
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return HEADINGS[section]
+        return None
+
+    def data(self, index: "QModelIndex | QPersistentModelIndex", role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        row = self.rows[index.row()]
+        col = index.column()
+        if role == Qt.ItemDataRole.DisplayRole:
+            return (row.tick, row.group, ("* " if row.fresh else "") + row.label, row.status)[col]
+        if role == KEY_ROLE:
+            return row.key
+        if role == Qt.ItemDataRole.BackgroundRole:
+            return self.brush(row.state)
+        if role == Qt.ItemDataRole.FontRole and col == 2 and row.fresh:
+            font = QFont()
+            font.setBold(True)
+            return font
+        if role == Qt.ItemDataRole.ToolTipRole and col == 0:
+            return "Click to mark this train confirmed, or to take the mark off (Space)"
+        return None
+
+    # -------------------------------------------------------------------------------------- the tab's calls
+    def set_rows(self, rows: List[Row]) -> None:
+        self.beginResetModel()
+        self.rows = rows
+        self.where = {r.key: i for i, r in enumerate(rows)}
+        self.endResetModel()
+
+    def clear(self) -> None:
+        self.set_rows([])
+
+    def row_of(self, key: Optional[str]) -> int:
+        return self.where.get(key, -1) if key else -1
+
+    def key_at(self, row: int) -> str:
+        return self.rows[row].key if 0 <= row < len(self.rows) else ""
+
+    def keys(self) -> List[str]:
+        return [r.key for r in self.rows]
+
+    def set_tick(self, key: str, tick: str) -> None:
+        r = self.row_of(key)
+        if r >= 0:
+            self.rows[r].tick = tick
+            at = self.index(r, 0)
+            self.dataChanged.emit(at, at, [Qt.ItemDataRole.DisplayRole])
+
+    def restyle(self) -> None:
+        """The rows' shading again (after a change of theme)."""
+        if self.rows:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self.rows) - 1, len(HEADINGS) - 1),
+                                  [Qt.ItemDataRole.BackgroundRole])

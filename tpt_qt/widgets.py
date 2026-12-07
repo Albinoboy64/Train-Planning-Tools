@@ -17,8 +17,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorD
 from tpt_qt import theme
 
 
+def alive(widget) -> bool:
+    """The window (or widget) is still there: one closed with WA_DeleteOnClose is gone though Python still holds it,
+    and asking it anything then raises RuntimeError."""
+    from shiboken6 import isValid
+    return widget is not None and isValid(widget)
+
+
 def keep(paths: Sequence[str]) -> None:
-    """Files brought in are copied into Imported files in the background (rstools.imported), as the Tk window does."""
+    """Files brought in are copied into Imported files in the background (rstools.imported)."""
     try:
         from rstools.imported import keep as keep_files
         keep_files([p for p in paths if p])
@@ -159,7 +166,7 @@ class Pills(QWidget):
 
 class CheckGrid(QTableWidget):
     """A table of ticks: a row for each item, a column for each choice. A click on a row's name ticks or clears the
-    whole row, on a heading the whole column (as the Tk window's CheckGrid). Cells listed in fixed_off are greyed."""
+    whole row, on a heading the whole column. Cells listed in fixed_off are greyed."""
 
     def __init__(self, columns: Sequence[Tuple[str, str, str]], groups: Sequence[Sequence[Tuple[str, str, str]]],
                  values: Dict[str, Dict[str, bool]], fixed_off=frozenset(), parent: Optional[QWidget] = None) -> None:

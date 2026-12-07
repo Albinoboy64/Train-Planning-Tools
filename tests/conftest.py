@@ -84,6 +84,8 @@ def _private_folders(tmp_path_factory, monkeypatch):
     try:
         yield folder
     finally:
+        if "tpt_qt.workers" in sys.modules:   # a window's helper threads end with its test, not in a later one
+            sys.modules["tpt_qt.workers"].wait()
         clipboard.undo()
         _reset_caches()
 
