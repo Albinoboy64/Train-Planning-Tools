@@ -22,7 +22,8 @@ from .model import OPERATOR_DEPOTS, OPERATORS, OTHER
 # the files fill in]
 NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable] Mileage [period]",
                  "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
-                 "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
+                 "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]",
+                 "summary": "Timetable summary - [XML]", "summaries": "Timetable summary - [first XML] vs [second XML]"}
 EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a pack saved with macros too)
 FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
@@ -34,16 +35,23 @@ MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel",
                    "Create unit reports"),
          "seats": ("Create a capacity report: by headcode group, corridor or station to station",
-                   "Create capacity report")}
+                   "Create capacity report"),
+         "summary": ("Create a timetable summary: service groups, trains per hour, diagrams and stock",
+                     "Create timetable summary"),
+         "summaries": ("Compare two timetable summaries: what changed in the passenger timetable",
+                       "Compare timetable summaries")}
 TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),
-               ("Reports", [(m, MODES[m][0]) for m in ("units", "seats")])]
+               ("Reports", [(m, MODES[m][0]) for m in ("units", "seats")]),
+               ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")])]
 FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
          "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 print(s):"),
                    ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 print(s):")],
          "packs": [("pack_a", "Original stats pack:"), ("pack_b", "Updated stats pack:")],
          "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
          "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT VL29 print(s):")],
-         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")]}
+         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
+         "summary": [("xml_a", "Attune XML:")],
+         "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
 MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("custom", "From:"))
 UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"), ("off", "Off"))
@@ -154,6 +162,12 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
             name = seats_name(prints[0], what, list(ticked), win)
         elif mode == "plans" and len(prints) == 2:
             name = plans_name(prints[0], prints[1], get.get("xml_a", ""), get.get("xml_b", ""), list(ticked))
+        elif mode == "summary" and get.get("xml_a"):
+            from .engine import summary_name
+            name = summary_name(get["xml_a"])
+        elif mode == "summaries" and get.get("xml_a") and get.get("xml_b"):
+            from .engine import summaries_name
+            name = summaries_name(get["xml_a"], get["xml_b"])
     except Exception:                                # noqa: BLE001 - an example is shown instead
         name = None
     return name or NAME_EXAMPLES.get(mode, NAME_EXAMPLES["create"])

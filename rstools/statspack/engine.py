@@ -610,6 +610,67 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     return [path], warnings, f"{per.label}: {plural(per.days, 'day')}, {miles}."
 
 
+def _summary_trains(routes, opts: PackOptions):
+    """The trains a summary counts: worked by a unit of a ticked operator (by its depot) and a ticked fleet; a
+    train with no unit diagram stays in (its stock is not known)."""
+    from .model import operator_of
+    out = []
+    for r in routes:
+        if not r.units:
+            out.append(r)
+            continue
+        fleets = r.unit_fleets if r.unit_fleets and all(r.unit_fleets) else list(r.fleets) or [""] * len(r.units)
+        for unit, fleet in zip(r.units, fleets + [""] * (len(r.units) - len(fleets))):
+            depot = "".join(ch for ch in unit if ch.isalpha())
+            if operator_of(depot) in opts.operators and (opts.fleets is None or not fleet or fleet in opts.fleets):
+                out.append(r)
+                break
+    return out
+
+
+def summary_name(xml: str) -> str:
+    return f"Timetable summary - {_safe(os.path.splitext(os.path.basename(xml))[0])}"
+
+
+def summaries_name(old_xml: str, new_xml: str) -> str:
+    a, b = (_safe(os.path.splitext(os.path.basename(p))[0]) for p in (old_xml, new_xml))
+    return f"Timetable summary - {a} vs {b}"
+
+
+def timetable_summary(files: dict, opts: PackOptions, compare: bool,
+                      progress: Callable[[float, str], None] = lambda f, m: None) -> Tuple[List[str], List[str], str]:
+    """The timetable summary of the Attune XML (xml_a) for each ticked day, or what changed between two plans
+    (xml_a the original, xml_b the updated); see rstools.statspack.summary. Raises StatsPackError."""
+    from rstools.trackmap.route import RouteError, trains_on
+    from . import summary
+    from .seats import default_headcode_groups
+    descriptions = dict(default_headcode_groups())
+    cars_of, available = summary.fleet_figures()
+    paths = [files["xml_a"]] + ([files["xml_b"]] if compare else [])
+    reports: list = []
+    changes = 0
+    days = sorted(opts.days)
+    for i, day in enumerate(days):
+        progress(0.1 + 0.8 * i / max(len(days), 1), f"Reading the trains of {DAY_NAMES[day]}...")
+        try:
+            got = [summary.summarise(_summary_trains(trains_on(p, day), opts), day, descriptions, cars_of, available)
+                   for p in paths]
+        except RouteError as exc:
+            raise StatsPackError(str(exc))
+        if compare:
+            reps, n = summary.compare_reports(got[0], got[1])
+            reports += reps
+            changes += n
+        else:
+            reports += summary.summary_reports(got[0])
+    progress(0.92, "Writing the summary...")
+    stem = opts.output_name or (summaries_name(*paths) if compare else summary_name(paths[0]))
+    path = _save_reports(reports, opts, stem)
+    if compare:
+        return [path], [], f"{plural(changes, 'change')} found between the timetables."
+    return [path], [], f"Timetable summary created for {', '.join(DAY_NAMES[d] for d in days)}."
+
+
 def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = None, version: str = "",
              progress: Callable[[float, str], None] = lambda f, m: None,
              log: Callable[..., None] = lambda m, *tag: None,
@@ -626,6 +687,8 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
         out, n = compare_packs(files["pack_a"], files["pack_b"], opts.output_dir, opts.output_name, opts.compare,
                                opts.fmt)
         return [out], [], f"{plural(n, 'difference')} found between the stats packs."
+    if mode in ("summary", "summaries"):
+        return timetable_summary(files, opts, mode == "summaries", progress)
     progress(0.02, "Reading the files...")
     plans = [load_plan(PlanInputs(files["xml_a"], files["trent_a"]), log, xml_optional=mode == "units")]
     two = mode == "plans" or bool(extra.get("two_plans"))

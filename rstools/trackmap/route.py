@@ -60,6 +60,7 @@ class Route:
     fleets: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)      # what the XML left out and how it was filled in
     operator: str = ""                  # another operator's train (its code), from its own file; '' for GTR's own
+    unit_fleets: List[str] = field(default_factory=list)     # each unit's fleet, as `units` ('' where not known)
 
     @property
     def headcode(self) -> str:
@@ -153,7 +154,8 @@ class Plan:
     path: str
     locations: Dict[str, str]
     trains: Dict[str, List[Route]]      # headcode -> its versions (units not yet filled)
-    workings: Dict[str, List[Tuple[Set[int], List[str], List[str]]]]   # trainKey -> (days, units, fleets)
+    # trainKey -> (days, units, fleets, the unit diagram that worked it: its fleet is its own)
+    workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str]]]
 
 
 def clock(t: int) -> str:
@@ -333,7 +335,7 @@ def read_plan(path: str) -> Plan:
     name = os.path.basename(path)
     locations: Dict[str, str] = {}
     raw: List[Tuple[str, str, str, Set[int], List[dict]]] = []
-    workings: Dict[str, List[Tuple[Set[int], List[str], List[str]]]] = {}
+    workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str]]] = {}
     units = AX.UnitDiagramParser()
     cur: Optional[dict] = None
     legs: List[dict] = []
@@ -345,7 +347,8 @@ def read_plan(path: str) -> Plan:
                 days = days_of_mask(got.days_mask)
                 for m in got.moves:
                     if m.key and days:
-                        workings.setdefault(m.key, []).append((days, list(m.coupled) or [got.key], [got.fleet]))
+                        workings.setdefault(m.key, []).append((days, list(m.coupled) or [got.key], [got.fleet],
+                                                               got.key))
                 continue
             if units.inside:
                 continue
@@ -398,7 +401,9 @@ def _with_units(plan: Plan, r: Route, day: Optional[int]) -> Route:
     work = [w for w in plan.workings.get(r.key, []) if day is None or day in w[0]]
     units = list(dict.fromkeys(u for w in work for u in w[1]))
     fleets = list(dict.fromkeys(f for w in work for f in w[2] if f))
-    return Route(r.train, r.key, r.plan, r.days, r.points, units, fleets, r.notes)
+    own = {w[3]: w[2][0] for w in work if w[2] and w[2][0]}         # each unit diagram's own fleet
+    return Route(r.train, r.key, r.plan, r.days, r.points, units, fleets, r.notes,
+                 unit_fleets=[own.get(u, "") for u in units])
 
 
 def routes_for(path: str, headcode: str, day: Optional[int] = None, near: Optional[int] = None) -> List[Route]:
@@ -791,7 +796,8 @@ def with_running_lines(routes: Sequence[Route], vpt: Sequence[Route]) -> Tuple[L
             own = plats.get(p.loc)
             plat = (own.pop(0) if own else "") or p.plat
             pts.append(Point(p.loc, p.name, p.arr, p.dep, plat, p.stops, p.passenger, p.line, p.path, p.junction))
-        out.append(Route(r.train, r.key, r.plan, set(r.days), pts, list(r.units), list(r.fleets), list(r.notes)))
+        out.append(Route(r.train, r.key, r.plan, set(r.days), pts, list(r.units), list(r.fleets), list(r.notes),
+                         unit_fleets=list(r.unit_fleets)))
         matched += 1
     return out, matched
 

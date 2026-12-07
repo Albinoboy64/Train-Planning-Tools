@@ -106,9 +106,11 @@ def _para(text: str, style: str = "") -> str:
 
 
 def column_weights(sec: Section) -> List[float]:
-    """Relative column widths from the longest text in each (headings count less - they wrap)."""
+    """Relative column widths from the longest text in each (headings count less - they wrap - but never less than
+    their longest word, which cannot: 'Trains' broken into 'Trai' and 'ns')."""
     n = len(sec.headers)
-    want = [max([len(sec.headers[c]) * 0.6] + [len(_cell(r[c])) for r in sec.rows[:2000] if c < len(r)]) + 2
+    want = [max([len(sec.headers[c]) * 0.6, max((len(w) for w in str(sec.headers[c]).split()), default=0) * 1.15]
+                + [len(_cell(r[c])) for r in sec.rows[:2000] if c < len(r)]) + 2
             for c in range(n)]
     want = [min(w, 60) for w in want]
     total = sum(want) or 1

@@ -65,7 +65,7 @@ def _show(tab, qtbot, mode, files, **more):
                                  "days": list(range(7))}, **more), tab._state())
     tab._apply(st)
     tab._mode_changed()
-    if mode != "packs":
+    if mode not in ("packs", "summary", "summaries"):       # (the summaries read no TRENT print)
         qtbot.waitUntil(lambda: tab.print_days is not None and bool(tab._prints), timeout=30000)
 
 
@@ -175,7 +175,8 @@ def test_every_task_gives_the_same_files_as_the_engine(tab, qtbot, tmp_path):
     f = _plans(str(tmp_path / "in"))
     one = {"xml_a": f["xml_a"], "trent_a": f["trent_a"]}
     tasks = [("create", one, {}), ("mileage", one, {"mileage": {"kind": "month", "month": "January 2027"}}),
-             ("plans", f, {}), ("units", one, {}), ("units", f, {"two_plans": True}), ("seats", one, {})]
+             ("plans", f, {}), ("units", one, {}), ("units", f, {"two_plans": True}), ("seats", one, {}),
+             ("summary", {"xml_a": f["xml_a"]}, {}), ("summaries", {"xml_a": f["xml_a"], "xml_b": f["xml_b"]}, {})]
     packs = []
     for i, (mode, files, more) in enumerate(tasks):
         qt_out, direct_out = str(tmp_path / f"qt{i}"), str(tmp_path / f"direct{i}")
