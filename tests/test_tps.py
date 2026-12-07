@@ -14,7 +14,7 @@ from rstools.network import paths, tps
 class _Miles:
     """Mileages that put every ELR due north from (530000, 180000), a mile a mile."""
 
-    def place(self, elr, miles):
+    def place(self, elr, miles, slack=0.05):
         return (530000.0, 180000.0 + miles * tps.MILE) if elr == "TST1" else None
 
 
@@ -47,7 +47,8 @@ def _xml() -> bytes:
     for a, b, metres in [(91, 92, 10), (92, 3, 1000), (3, 4, 10), (4, 93, 1000), (93, 94, 10), (1, 2, 10),
                          (5, 6, 10), (7, 8, 10)]:
         out += [directed("edge", a, b, f'length="{metres}"'), directed("edge", b, a, f'length="{metres}"')]
-    out += [directed("signal", 92, 3, 'name="SIG: T1"'), directed("signal", 3, 4, 'name="SIG: T2"')]
+    out += [directed("signal", 92, 3, 'name="SIG: T1"'), directed("signal", 3, 4, 'name="SIG : T 2"'),
+            directed("signal", 5, 6, 'name="POINTS: 1740A"')]
     out += ['<station abbrev="TESTS" stanox="1">' + "".join(tracks) + "</station>",
             '<station abbrev="TESTN"><track longname="ML" salinecode="5" roplinecode="7"><way><point nodeid="91"/>'
             '<point nodeid="92"/></way></track></station>',
@@ -310,3 +311,166 @@ def test_a_mileage_on_an_elr_is_placed_on_its_line():
     assert miles.place("TST1", 0.5) == (500.0, 0.0) and miles.place("TST1", 1.25) == (1000.0, 250.0)
     assert miles.place("TST1", 1.52) == (1000.0, 500.0)                # (just past its end)
     assert miles.place("TST1", 2.0) is None and miles.place("NONE", 0.5) is None
+
+
+def test_signals_with_their_place_the_way_trains_pass_and_their_track():
+    signals = {sg.name: sg for sg in _model().signals}
+    assert sorted(signals) == ["T1", "T2"]                             # (points and the like are not signals)
+    t2 = signals["T2"]                                                 # on platform 2, passed southbound in the plan
+    assert (t2.east, t2.north) == (530000, round(180000 + 1050 / tps.MILE * tps.MILE))
+    assert t2.heading == 90.0                                          # its mileage rises northward on the map
+    assert (t2.frac, t2.of) == (pytest.approx(2 / 3, abs=1e-3), 4)
+    assert (signals["T1"].frac, signals["T1"].of) == (0.5, 1)
+    assert tps.plate("T273") == ("T", 273, "") and tps.plate("0273") == ("", 273, "") and tps.plate("1069A")[2] == "A"
+    assert tps.plate("COUT") is None and tps.plate("") is None
+
+
+def test_each_berth_is_matched_to_the_signal_it_is_named_after():
+    def sig(name, east, north):
+        return tps.Signal(name, east, north, 90.0, 0.5, 2)
+    here, far = sig("T273", 530000, 180000), sig("T273", 580000, 180000)
+    others = [sig("T275", 530500, 180000), sig("D275", 530400, 180000), sig("T999", 531000, 180000),
+              sig("T888", 530200, 180000), sig("D888", 530300, 180000)]
+    known = {("TB", "0273"): (530100.0, 180000.0), ("TB", "0275"): (530500.0, 180100.0),
+             ("TB", "T999"): (531000.0, 180000.0), ("ZZ", "0273"): (580000.0, 180000.0)}
+    berths = tps.BerthSignals([here, far] + others, known)
+    assert berths.find("TB", "0273") is here and berths.find("ZZ", "0273") is far    # the one near its SMART place
+    assert berths.prefixes["TB"] == {"T"}                              # (learned from berths with one signal near)
+    assert berths.find("TB", "0275").name == "T275"                    # two of its number near: its area's letters
+    assert berths.find("TB", "0888").name == "T888"                    # not in SMART: one near its area's berths
+    assert berths.find("TB", "A273") is None and berths.find("TB", "COUT") is None
+    assert berths.find("XX", "0273") is None                           # an area SMART knows nothing of
+
+
+def test_live_trains_and_learned_signals_are_drawn_at_their_berths_signal():
+    from rstools.livefeed import onmap
+    from rstools.livefeed.model import LiveTrain
+    from rstools.network import model as network
+    net = network.Network()
+    net.places["TESTA"] = (50.0, 50.0)
+    east = 0.0
+
+    def berth_at(area, berth):
+        return (10.0, 20.0, east) if (area, berth) == ("TB", "0273") else None
+    trains = [LiveTrain("1A23", 0.0, area="TB", berth="0273", tiploc="TESTA"),
+              LiveTrain("1A25", 0.0, area="TB", berth="0273"),
+              LiveTrain("2B01", 0.0, area="TB", berth="0999", tiploc="TESTA")]
+    got = {s.train.headcode: s for s in onmap.spots(net, trains, 0.0, {}, berth_at)}
+    a, b = got["1A23"], got["1A25"]
+    assert (a.x, a.y, a.heading) == (pytest.approx(10.0 - onmap.BEHIND_SIGNAL), 20.0, east)  # just before it
+    assert b.x < a.x and b.y == 20.0                                   # (a second train in the berth behind it)
+    assert (got["2B01"].x, got["2B01"].y) == (50.0, 50.0)              # a berth with no signal: at its place
+
+    class Bit:
+        on = True
+    marks = onmap.network_signalling(net, [], None, berth_at=berth_at)
+    assert marks == []
+    import rstools.livefeed.sclass as sclass
+    keep = sclass.signals_by_berth, sclass.tracks_by_berth
+    try:
+        sclass.signals_by_berth = lambda states: {("TB", "0273"): [Bit()]}
+        sclass.tracks_by_berth = lambda states: {("TB", "0273"): [Bit()]}
+        marks = onmap.network_signalling(net, [object()], None, True, True, {}, berth_at)
+    finally:
+        sclass.signals_by_berth, sclass.tracks_by_berth = keep
+    where = {m.kind: (m.x, m.y) for m in marks}
+    assert where["signal"] == (10.0, 20.0) and where["track"] == (pytest.approx(10.0 - onmap.BEHIND_SIGNAL), 20.0)
+
+
+def test_berths_are_placed_on_their_signals_track_by_the_shipped_tps():
+    from rstools.livefeed import position
+    from rstools.network import model as network
+    net = network.railway_only()
+    placer = position.placer_for(net)
+    assert placer is not None
+
+    class Ref:
+        berths = {("TB", "0273"): "87920"}                             # Three Bridges
+
+        def tiploc(self, stanox):
+            return "THBDGS" if stanox == "87920" else ""
+    at = position.BerthPlaces(placer, Ref()).at("TB", "0273")
+    assert at is not None and placer.rail is not None
+    near = placer.rail.locate(at[:2], 1.0)
+    assert near is not None and near[3] < 0.01                          # on a track
+    three_bridges = placer.place("THBDGS")
+    assert three_bridges is not None and math.dist(at[:2], three_bridges) < 15.0   # within 1.5 km of the station
+
+
+def test_a_timetabled_train_is_snapped_to_its_berths_signal_when_it_is_near():
+    from rstools.livefeed import onmap, position
+    from rstools.livefeed.model import LiveTrain
+    from rstools.network import model as network
+    net = network.Network()
+
+    class Plans:
+        def fix(self, plan, t):
+            return position.Fix(100.0, 0.0, 3.0, False, 0)      # the timetable has every train at (100, 0)
+    signals = {("TB", "0001"): (110.0, 0.0, 0.0), ("TB", "0002"): (100.0 + onmap.SNAP_REACH + 5, 0.0, 0.0)}
+
+    def berth_at(area, berth):
+        return signals.get((area, berth))
+    trains = [LiveTrain("1A01", 0.0, area="TB", berth="0001", uid="U1"),     # its berth's signal near: there
+              LiveTrain("1A02", 0.0, area="TB", berth="0002", uid="U2"),     # ... far: matched wrong, timetable
+              LiveTrain("1A03", 0.0, uid="U3")]                              # no berth: timetable
+    plans = {"U1": "plan 1", "U2": "plan 2", "U3": "plan 3"}
+    got = {s.train.headcode: s for s in onmap.placed(net, trains, 0.0, plans, Plans(), {}, berth_at)}
+    one = got["1A01"]
+    assert (one.x, one.y, one.heading, one.plan) == (pytest.approx(110.0 - onmap.BEHIND_SIGNAL), 0.0, 0.0, "plan 1")
+    assert (got["1A02"].x, got["1A02"].heading) == (100.0, 3.0) and (got["1A03"].x, got["1A03"].heading) == (100.0, 3.0)
+
+
+def test_each_trains_berth_steps_are_timed_and_it_runs_between_its_berths_signals():
+    import json
+
+    from rstools.livefeed import model, onmap
+    from rstools.livefeed.model import LiveTrain
+
+    def step(when, a, b):
+        return json.dumps([{"CA_MSG": {"time": str(when * 1000), "area_id": "TB", "msg_type": "CA", "from": a,
+                                       "to": b, "descr": "1A23"}}]).encode()
+    live = model.LiveState()
+    live.take("TD_ALL_SIG_AREA", step(1000, "0001", "0002"))
+    (tr,) = live.now(at=1000)
+    assert (tr.stepped, tr.step_secs, tr.before, tr.came_from) == (1000, 0.0, "", "0001")    # (the first: not timed)
+    live.take("TD_ALL_SIG_AREA", step(1050, "0002", "0003"))
+    (tr,) = live.now(at=1050)
+    assert (tr.stepped, tr.step_secs, tr.before, tr.came_from) == (1050, 50, "0001", "0002")  # 50 s in berth 0002
+    # signals 1,000 m apart along a straight track: 0001 at x 0, 0002 at x 10, 0003 at x 20 (network units)
+    signals = {"0001": (0.0, 0.0, 0.0), "0002": (10.0, 0.0, 0.0), "0003": (20.0, 0.0, 0.0)}
+
+    def berth_at(area, berth):
+        return signals.get(berth)
+
+    def berth_way(area, a, b):
+        return [signals[a][:2], signals[b][:2]] if a in signals and b in signals else None
+    net = __import__("rstools.network.model", fromlist=["Network"]).Network()
+    at = {s.train.headcode: s for s in onmap.spots(net, [tr], 0.0, {}, berth_at, berth_way, now=1060)}["1A23"]
+    assert (at.x, at.y, at.heading) == (pytest.approx(12.0), pytest.approx(0.0), pytest.approx(0.0))  # 20 m/s, 10 s on
+    at = onmap.spots(net, [tr], 0.0, {}, berth_at, berth_way, now=2000)[0]
+    assert at.x == pytest.approx(20.0 - onmap.BEHIND_SIGNAL)            # waits just before the signal
+    unknown = LiveTrain("2B01", 0.0, area="TB", berth="0003", came_from="0002", stepped=1050)
+    at = onmap.spots(net, [unknown], 0.0, {}, berth_at, berth_way, now=1060)[0]
+    assert at.x == pytest.approx(10.0 + onmap.STEP_SPEED * 10 / 100)   # (its speed not known: STEP_SPEED)
+    lost = LiveTrain("2B02", 0.0, area="TB", berth="0003", came_from="0099", stepped=1050)
+    assert onmap.spots(net, [lost], 0.0, {}, berth_at, berth_way, now=1060)[0].x == pytest.approx(
+        20.0 - onmap.BEHIND_SIGNAL)                                    # (no run from its last berth: at its signal)
+
+
+def test_the_run_between_two_berths_signals_on_the_shipped_tracks():
+    from rstools.livefeed import position
+    from rstools.network import model as network
+    placer = position.placer_for(network.railway_only())
+    assert placer is not None
+
+    class Ref:
+        berths = {("TB", "0287"): "87920", ("TB", "0273"): "87920"}
+
+        def tiploc(self, stanox):
+            return "THBDGS"
+    places = position.BerthPlaces(placer, Ref())
+    a, b = places.at("TB", "0287"), places.at("TB", "0273")         # (a step SMART lists at Three Bridges)
+    assert a is not None and b is not None
+    way = places.between("TB", "0287", "0273")
+    assert way is not None and way[0] == a[:2] and way[-1] == b[:2]
+    assert places.between("TB", "0273", "9999") is None

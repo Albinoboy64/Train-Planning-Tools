@@ -38,6 +38,7 @@ import heapq
 import json
 import math
 import os
+import re
 import sys
 from collections import defaultdict
 from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
@@ -56,6 +57,9 @@ AGAINST = 4.0                               # a stretch run against its signals 
 TURN = 150.0                                # metres a turn off at a junction counts (so a train keeps to its line)
 TURN_FROM = 35.0                            # degrees in the plan: a turn this sharp is a turn off
 MILE = 1609.344
+SIGNAL_STEP = 20.0                          # metres either side of a signal its way is taken over (along its ELR)
+_PLATE = re.compile(r"^([A-Z]{0,4})0*(\d{1,5})([A-Z]{0,2})$")
+_SIGNAL = re.compile(r"^\s*SIG\s*:?\s*([A-Z]{0,4}\s*\d{1,5}[A-Z]{0,2})\s*$", re.I)
 _NOT_SET = {"", "NOT SET", "_", "-", "---"}
 _CACHE: Dict[str, "Model"] = {}
 
@@ -93,9 +97,22 @@ class Chain(NamedTuple):
     mid: Optional[Mid]
 
 
+class Signal(NamedTuple):
+    """A signal with a number (its plate: T273), where it is on the map (British National Grid), which way trains
+    pass it there (degrees from east, anticlockwise, on the grid), and how far across the railway its track is,
+    looking that way (0 the far left to 1 the far right), of how many."""
+    name: str
+    east: float
+    north: float
+    heading: float
+    frac: float
+    of: int
+
+
 class Model(NamedTuple):
     tracks: Dict[str, List[Track]]
     chains: List[Chain]
+    signals: List[Signal] = []
 
 
 # ------------------------------------------------------------------------------------------- reading the extract
@@ -142,6 +159,7 @@ class _Raw(NamedTuple):
     edges: Dict[Tuple[str, str], float]                     # (lower id, higher id) -> metres
     signals: Set[Tuple[str, str]]                           # (from, to): a signal facing that way
     stations: Dict[str, List[Tuple[str, str, List[str]]]]   # TIPLOC -> (platform, line, plan points)
+    named: List[Tuple[str, str, str]] = []                  # each signal's name and its edge (from, to)
 
 
 def _read_raw(stream, name: str) -> _Raw:
@@ -151,6 +169,7 @@ def _read_raw(stream, name: str) -> _Raw:
     rop: Dict[str, str] = {}
     edges: Dict[Tuple[str, str], float] = {}
     signals: Set[Tuple[str, str]] = set()
+    named: List[Tuple[str, str, str]] = []
     raw: Dict[str, List[Tuple[str, str, str, List[str]]]] = {}
     node_elr: Dict[str, str] = {}
     depth, root = 0, None
@@ -184,6 +203,7 @@ def _read_raw(stream, name: str) -> _Raw:
             ends = _ends(el)
             if ends is not None:
                 signals.add(ends)
+                named.append((el.get("name") or "", ends[0], ends[1]))
         elif tag == "kmregionmasterdesc":
             elrs[el.get("id", "")] = _code(el.get("vanillatext") or el.get("text"))
         elif tag == "salinecodedesc":
@@ -204,7 +224,7 @@ def _read_raw(stream, name: str) -> _Raw:
     for i, (x, y, _e, km) in nodes.items():
         nodes[i] = (x, y, elrs.get(node_elr.get(i, ""), ""), km)
     stations = {tip: [(p, sa.get(s, "") or rop.get(r, ""), pts) for p, s, r, pts in rows] for tip, rows in raw.items()}
-    return _Raw(nodes, {k: v for k, v in edges.items() if k[0] in nodes and k[1] in nodes}, signals, stations)
+    return _Raw(nodes, {k: v for k, v in edges.items() if k[0] in nodes and k[1] in nodes}, signals, stations, named)
 
 
 def _heading(a: Sequence, b: Sequence) -> float:
@@ -327,6 +347,25 @@ def build(raw: _Raw, mileages=None) -> Model:
                 mid = Mid(round(at[0]), round(at[1]), round(side[0], 3), side[1])
         chains.append(Chain(tuple(number[n] for n in path), tuple(round(r) for r in run), way,
                             _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), mid))
+    signals: List[Signal] = []
+    for name, a, b in raw.named:
+        m = _SIGNAL.match(name)
+        if not m or a not in raw.nodes or b not in raw.nodes:
+            continue
+        (ax, ay, ae, ak), (bx, by, be, bk) = raw.nodes[a], raw.nodes[b]
+        if not ae or ae != be or ak == bk:
+            continue                            # (which way it faces is taken from its ELR's mileage)
+        km, ahead = (ak + bk) / 2, (1.0 if bk > ak else -1.0)
+        at = mileages.place(ae, km / MILE, 0.0)
+        p, q = (mileages.place(ae, (km - ahead * SIGNAL_STEP) / MILE, 0.0),
+                mileages.place(ae, (km + ahead * SIGNAL_STEP) / MILE, 0.0))
+        d = math.hypot(bx - ax, by - ay)
+        side = grid.across((ax + bx) / 2, (ay + by) / 2, (bx - ax) / d, (by - ay) / d) if d else None
+        if at is None or p is None or q is None or p == q or side is None:
+            continue
+        signals.append(Signal(re.sub(r"\s+", "", m.group(1).upper()), round(at[0]), round(at[1]),
+                              round(math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])), 1), round(side[0], 3),
+                              side[1]))
     tracks: Dict[str, List[Track]] = {}
     for tip, rows in raw.stations.items():
         got: List[Track] = []
@@ -343,7 +382,7 @@ def build(raw: _Raw, mileages=None) -> Model:
                              tuple(number[i] for i in ids if i in number)))
         if got:
             tracks[tip] = sorted(set(got))
-    return Model(dict(sorted(tracks.items())), chains)
+    return Model(dict(sorted(tracks.items())), chains, sorted(set(signals)))
 
 
 def read(stream, name: str = "TPS XML", mileages=None) -> Model:
@@ -361,9 +400,10 @@ def from_file(path: str, mileages=None) -> Model:
 def write(model: Model, path: str = TPS_FILE) -> None:
     rows = {tip: [list(t[:6]) + [list(t.nodes)] for t in tracks] for tip, tracks in model.tracks.items()}
     chains = [[c.way, c.h0, c.h1, list(c.mid) if c.mid else None, list(c.nodes), list(c.run)] for c in model.chains]
+    signals = [list(sg) for sg in model.signals]
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
-        fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains}, separators=(",", ":"),
-                            sort_keys=True).encode("utf-8"))
+        fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals},
+                            separators=(",", ":"), sort_keys=True).encode("utf-8"))
 
 
 def _number(v) -> bool:
@@ -390,6 +430,12 @@ def _chain(row) -> Optional[Chain]:
                  Mid(float(mid[0]), float(mid[1]), float(mid[2]), int(mid[3])) if mid else None)
 
 
+def _signal(row) -> Optional[Signal]:
+    if not (isinstance(row, list) and len(row) == 6 and isinstance(row[0], str) and all(_number(v) for v in row[1:])):
+        return None
+    return Signal(row[0], float(row[1]), float(row[2]), float(row[3]), float(row[4]), int(row[5]))
+
+
 def load_model(path: str = TPS_FILE) -> Model:
     """The shipped model (empty when the file is missing or not readable)."""
     if path in _CACHE:
@@ -408,7 +454,8 @@ def load_model(path: str = TPS_FILE) -> Model:
                 if got:
                     tracks[str(tip)] = got
             chains = [c for c in (_chain(r) for r in data.get("chains") or []) if c is not None]
-            out = Model(tracks, chains)
+            signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
+            out = Model(tracks, chains, signals)
     except (OSError, ValueError, EOFError):
         out = Model({}, [])
     _CACHE[path] = out
@@ -625,6 +672,86 @@ class Router:
         return out
 
 
+# ------------------------------------------------------------------------------------------- train describer berths
+BERTH_REACH = 3000.0                        # metres: a berth's signal is this near the place SMART gives the berth
+AREA_ROOM = 1000.0                          # ... or, for a berth SMART does not list, this near its area's berths
+PREFIX_SHARE = 0.2                          # a plate letter this share of an area's matched berths is one it uses
+
+
+def plate(text: str) -> Optional[Tuple[str, int, str]]:
+    """A signal plate or berth name as its letters, number and suffix: 'T273' and berth '0273' are ('T', 273, '')
+    and ('', 273, ''); None when it is not a number with letters round it."""
+    m = _PLATE.match((text or "").strip().upper())
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else None
+
+
+class BerthSignals:
+    """The signal each train describer berth is named after (berth 0273 in area TB is signal T273 at Three
+    Bridges). `known` gives the place (British National Grid) SMART puts each berth it lists: the berth's signal is
+    the TPS signal of its number nearest there (within BERTH_REACH), with the plate letters its area uses most
+    (learned from the berths with one signal of their number near); a berth SMART does not list is matched only
+    when one signal of its number, with its area's letters, is near the area's other berths."""
+
+    def __init__(self, signals: Sequence[Signal], known: Dict[Tuple[str, str], Tuple[float, float]]):
+        self.known = known
+        self.by_number: Dict[int, List[Tuple[str, str, Signal]]] = defaultdict(list)
+        for sg in signals:
+            got = plate(sg.name)
+            if got is not None:
+                self.by_number[got[1]].append((got[0], got[2], sg))
+        places: Dict[str, List[Tuple[float, float]]] = defaultdict(list)
+        votes: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        for (area, berth), at in known.items():
+            places[area].append(at)
+            near = self._near(berth, at, BERTH_REACH)
+            if len(near) == 1:
+                votes[area][near[0][0]] += 1
+        self.areas: Dict[str, Tuple[float, float, float]] = {}            # area -> centre, how far its berths go
+        for area, pts in places.items():
+            cx, cy = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+            self.areas[area] = (cx, cy, max(math.hypot(p[0] - cx, p[1] - cy) for p in pts))
+        self.prefixes: Dict[str, Set[str]] = {}
+        for area, count in votes.items():
+            total = sum(count.values())
+            self.prefixes[area] = {k for k, n in count.items() if n >= PREFIX_SHARE * total}
+        self._found: Dict[Tuple[str, str], Optional[Signal]] = {}
+
+    def _near(self, berth: str, at: Tuple[float, float], reach: float) -> List[Tuple[str, str, Signal, float]]:
+        got = plate(berth)
+        if got is None:
+            return []
+        out = []
+        for prefix, suffix, sg in self.by_number.get(got[1], ()):
+            d = math.hypot(sg.east - at[0], sg.north - at[1])
+            if d <= reach and (not got[2] or suffix == got[2]):
+                out.append((prefix, suffix, sg, d))
+        return sorted(out, key=lambda c: c[3])
+
+    def find(self, area: str, berth: str) -> Optional[Signal]:
+        """The signal the berth is named after, or None when it is not known."""
+        key = (area, berth)
+        if key not in self._found:
+            self._found[key] = self._find(area, berth)
+        return self._found[key]
+
+    def _find(self, area: str, berth: str) -> Optional[Signal]:
+        got = plate(berth)
+        if got is None:
+            return None
+        if (area, berth) in self.known:
+            near, alone = self._near(berth, self.known[(area, berth)], BERTH_REACH), False
+        elif area in self.areas:
+            cx, cy, spread = self.areas[area]
+            near, alone = self._near(berth, (cx, cy), spread + AREA_ROOM), True
+        else:
+            return None
+        letters = {got[0]} if got[0] else self.prefixes.get(area, set())
+        near = [c for c in near if c[0] in letters] or ([] if alone else near)
+        if not near or (alone and len(near) != 1):
+            return None
+        return near[0][2]
+
+
 def length(steps: Iterable[Step]) -> float:
     return sum(abs(s.b - s.a) for s in steps)
 
@@ -637,7 +764,8 @@ def main(argv: Sequence[str]) -> int:
     write(model)
     mids = sum(1 for c in model.chains if c.mid)
     print(f"{len(model.tracks):,} timing points, {sum(len(v) for v in model.tracks.values()):,} tracks, "
-          f"{len(model.chains):,} stretches of track ({mids:,} placed) written to {TPS_FILE} "
+          f"{len(model.chains):,} stretches of track ({mids:,} placed), {len(model.signals):,} signals written to "
+          f"{TPS_FILE} "
           f"({os.path.getsize(TPS_FILE) // 1024} KB)")
     return 0
 

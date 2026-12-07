@@ -145,6 +145,11 @@ class Positioner:
         return math.atan2(b[1] - a[1], b[0] - a[0])
 
 
+def along(way: Sequence[Point], f: float) -> Tuple[float, float, float]:
+    """The point a fraction f of the way along a line, and the line's heading there (radians, y down)."""
+    return _along(way, f)
+
+
 def _along(way: Sequence[Point], f: float) -> Tuple[float, float, float]:
     """The point a fraction f of the way along a line, and the line's heading there."""
     if len(way) < 2:
@@ -206,6 +211,8 @@ ACROSS_EDGE = 0.1                   # network units (10 m) looked across past th
 ACROSS_EACH = 0.08                  # ... and this much (8 m) for each track TPS has there
 ACROSS_GAP = 0.2                    # tracks further apart than this (20 m) are not of the same railway
 MID_REACH = 1.0                     # a stretch's middle this far (100 m) from every shipped track is not placed
+STEP_ROOM = 2.0                     # a run between two berths' signals this many times the straight distance, plus ...
+STEP_SLACK = 2.0                    # ... this much (200 m), is a long way round: the train is not taken along it
 LEG_ROOM = 3.0                      # a leg's route may be this many times the straight distance, plus ...
 LEG_SLACK = 3000.0                  # ... this many metres
 PIECE_ROOM = 1.25                   # a run to a stretch's middle this many times the straight distance, plus ...
@@ -221,9 +228,9 @@ class Placer:
     on the tracks TPS routes it along. Made for the network `net` (its grid origin and places); TPS is read when
     it is first needed (about a third of a second), not when the Placer is made."""
 
-    def __init__(self, net):
+    def __init__(self, net, bad: Optional[set] = None):
         self.net, self.north = net, net.north
-        self.place = place_finder(net)
+        self.place = place_finder(net, bad)
         self.rail: Optional[paths.Railway] = None
         self._router: Optional[tps.Router] = None
         self._loaded = False
@@ -326,13 +333,83 @@ class Placer:
         return piece if far <= math.dist(a, b) * PIECE_ROOM + PIECE_SLACK else None
 
 
+class BerthPlaces:
+    """Where each train describer berth's signal is on the network (tps.BerthSignals, from the berths SMART lists in
+    `ref`, rstools.livefeed.model.Reference): `at(area, berth)` gives (x, y, heading), the signal on its track in
+    the network's units with the way trains pass it (radians, y down), or None. Read when first asked for."""
+
+    def __init__(self, placer: Placer, ref):
+        self.placer, self.ref = placer, ref
+        self._signals: Optional[tps.BerthSignals] = None
+        self._at: Dict[Tuple[str, str], Optional[Tuple[float, float, float]]] = {}
+        self._ways: Dict[Tuple[str, str, str], Optional[List[Point]]] = {}
+
+    def _ready(self) -> Optional[tps.BerthSignals]:
+        if self._signals is None:
+            from rstools.network import places
+            if not self.placer._load():
+                return None
+            gb = places.load()
+            known: Dict[Tuple[str, str], Tuple[float, float]] = {}
+            for (area, berth), stanox in getattr(self.ref, "berths", {}).items():
+                p = gb.get(self.ref.tiploc(stanox))
+                if p is not None:
+                    known[(area, berth)] = (p.east, p.north)
+            self._signals = tps.BerthSignals(self.placer.model.signals, known)
+        return self._signals
+
+    def at(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
+        key = (area, berth)
+        if key not in self._at:
+            self._at[key] = self._place(area, berth)
+        return self._at[key]
+
+    def between(self, area: str, a: str, b: str) -> Optional[List[Point]]:
+        """The run along the tracks from berth a's signal to berth b's (a train stepping from a to b runs it), or
+        None when either is not placed or the run is a long way round (STEP_ROOM)."""
+        key = (area, a, b)
+        if key not in self._ways:
+            self._ways[key] = self._between(area, a, b)
+        return self._ways[key]
+
+    def _between(self, area: str, a: str, b: str) -> Optional[List[Point]]:
+        pa, pb = self.at(area, a), self.at(area, b)
+        rail = self.placer.rail
+        if pa is None or pb is None or rail is None or pa[:2] == pb[:2]:
+            return None
+        way = rail.way(pa[:2], pb[:2], exact=True)
+        if way is None:
+            return None
+        far = sum(math.dist(p, q) for p, q in zip(way, way[1:]))
+        return way if far <= math.dist(pa[:2], pb[:2]) * STEP_ROOM + STEP_SLACK else None
+
+    def _place(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
+        from rstools.network.model import UNIT
+        signals = self._ready()
+        sg = signals.find(area, berth) if signals is not None else None
+        if sg is None:
+            return None
+        here = (sg.east / UNIT, (self.placer.north - sg.north) / UNIT)
+        a = math.radians(sg.heading)
+        way = (math.cos(a), -math.sin(a))                           # (the grid's north is up; the network's y down)
+        got = self.placer._across(here, (here[0] - way[0], here[1] - way[1]), here, sg.frac, sg.of, MID_REACH)
+        p = got[0] if got else here
+        return p[0], p[1], math.atan2(way[1], way[0])
+
+
+def placer_for(net, bad: Optional[set] = None) -> Optional[Placer]:
+    """A Placer for the network `net`, leaving out the timing points in `bad` (placed wrongly); None when TPS is not
+    shipped or the network has no grid origin."""
+    if not net.north or not os.path.isfile(tps.TPS_FILE):
+        return None
+    return Placer(net, bad)
+
+
 def on_booked_lines(net) -> Tuple[Optional[TrackFinder], Optional[LegFinder]]:
     """A Positioner's `track` and `leg` for the network `net`, from TPS (None, None when TPS or the tracks are not
     shipped)."""
-    if not net.north or not os.path.isfile(tps.TPS_FILE):
-        return None, None
-    placer = Placer(net)
-    return placer.track, placer.leg
+    placer = placer_for(net)
+    return (placer.track, placer.leg) if placer is not None else (None, None)
 
 
 def _railway_at(lines: List[Point], q: Point) -> List[Point]:

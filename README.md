@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.24.0** - Live without the lag
+* **Smoother Live**: the live trains are now placed in a helper thread, so the window only draws them; their updates wait while you drag or zoom the map and catch up as soon as it stops; and the network is drawn once a tick instead of twice.
+* **Fixed**: after quick zooms, two background maps could be painted at once from the same shapes, which could corrupt memory and end the app; they are now painted one at a time, the latest view next.
+
+**4.23.0** - Train describer berths at their signals
+* **Berths at their signals**: a Live train in a train describer berth now runs smoothly along the track from the signal it last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273), at the speed it made through the berth before, and waits just before that signal until it steps on. So it shows where it really is rather than where its timetable and lateness put it, or round the station. Learned signals on the network are drawn at the signal too. Where each signal is comes from Network Rail's Train Planning System network model (TPS, built in). A berth with no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the train is drawn by its timetable, or at its station, as before.
+
 **4.22.0** - Live quick and steady, and the map back in shape
 * **No more hang**: with every train in Great Britain on the map, each frame of Live took over half a second, four times a second, so the window stopped answering and Windows closed it. A frame now takes about a twentieth of a second, the trains are moved every 0.4 seconds, the background map and the track index are made in helper threads, and working out ways along the rails takes at most 15 ms in every 100.
 * **Lines across the country gone**: Network Rail's BPLAN puts about one timing point in six in the wrong place (Amington Jn in the Highlands). Those off every track, and those far from their neighbours in the timetable, are now left out, so routes and live trains stay on the railway.
@@ -242,15 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.14.0** - Signals and track circuits in Live
 * **Signals in Live**: the train describer's signalling data (S-class) is now read. Network Rail does not publish what each bit means, so Live learns it on your PC from the trains' berth steps: a bit that changes just after a train steps past a signal, and back before the next one does, is that signal; one that changes as a train enters a berth and back as it leaves, its track circuit. Learned signals show red (on) or green (off) at the signal on track diagram pages, and occupied track circuits as a red stretch of track; hover over a signal for its state, when it last changed and how sure the meaning is. On the network they show when zoomed in (*Show > Live: signals on the network*, on; *Show > Live: occupied track circuits on the network*, off). What is learned is kept in the Live data folder and grows each time Live is on; a meaning that stops fitting, after resignalling say, is learned again.
-
-**4.13.1** - The background map without a pause
-* **Smoother zooming**: the background map is painted in a helper thread after each zoom or move, so the map no longer pauses for it (about a third of a second at a time); until it is ready the last picture is scaled.
-
-**4.13.0** - A background map, and the railway's detail across Great Britain
-* **Background map** (network and Live): land and sea, towns, lakes, national parks, rivers, motorways, main roads and place names under the railway, made from Ordnance Survey's OS Open Zoomstack (OGL), in the theme's light or dark colours. *Show > Network: background map* takes it away; it is off in high contrast.
-* **Great Britain in detail**: signals, level crossings, platforms, bridges and tunnels from OpenStreetMap now show across the whole country when zoomed in, and the tracks Network Rail's data leaves out are drawn there too.
-* **Fixed**: a picture under the map (the background, or the page as drawn) could end the app some time after its window was closed; its graphics are now let go while the window's graphics are still there.
-* The release download is about 3 MB larger (the build's limit is raised from 60 MB to 70 MB).
 
 ## Command line (optional)
 
