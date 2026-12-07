@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.14.0** - Signals and track circuits in Live
+* **Signals in Live**: the train describer's signalling data (S-class) is now read. Network Rail does not publish what each bit means, so Live learns it on your PC from the trains' berth steps: a bit that changes just after a train steps past a signal, and back before the next one does, is that signal; one that changes as a train enters a berth and back as it leaves, its track circuit. Learned signals show red (on) or green (off) at the signal on track diagram pages, and occupied track circuits as a red stretch of track; hover over a signal for its state, when it last changed and how sure the meaning is. On the network they show when zoomed in (*Show > Live: signals on the network*, on; *Show > Live: occupied track circuits on the network*, off). What is learned is kept in the Live data folder and grows each time Live is on; a meaning that stops fitting, after resignalling say, is learned again.
+
 **4.13.1** - The background map without a pause
 * **Smoother zooming**: the background map is painted in a helper thread after each zoom or move, so the map no longer pauses for it (about a third of a second at a time); until it is ready the last picture is scaled.
 
@@ -250,9 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Settings > Live data**: the account (the password kept protected for the Windows login), Test the connection, Network Rail's SMART and CORPUS reference files, and how many days of real times to keep (90 by default).
 * **Late running**: the real times are kept on this PC while Live is on, one file a day; *Maps > Late running from the live times kept* saves each place's and each hour's late running to Excel.
 * **Checked**: a fake feed on this PC tests the connection (reconnecting, a wrong password not tried again), the messages, the account and the kept times; every output is the same as 4.8.0's.
-
-**4.8.0** - The timetable checked against the Timetable Planning Rules
-* **Check an Attune XML against the Timetable Planning Rules** (Timing Tools): reads the headway tables of the route TPR PDFs and lists every pair of trains following each other through a section closer than its headway (the stopping headway behind a train that stops in the section), with the rule and the page it is on; trains on different platforms or lines are not a following pair. Each leg is also checked against Network Rail's sectional running times (BPLAN) for the train's unit type and listed to check where it is faster. Excel, PDF or Word, Live View, the command line (`timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf`), and *Maps > Check the trains against the TPRs...* marks the places on the network in red. Junction margins, dwells and turnrounds are not checked yet.
 
 ## Command line (optional)
 

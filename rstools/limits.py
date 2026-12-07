@@ -114,7 +114,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
           "BPLAN_MAX_BYTES": "BPLAN file", "OSM_MAX_BYTES": "OpenStreetMap file",
           "LIVE_REFERENCE_MAX_BYTES": "Live reference file", "LIVE_KEPT_MAX_BYTES": "Live times kept a day",
-          "LIVE_SCHEDULE_MAX_BYTES": "Live timetable file", 
+          "LIVE_SCHEDULE_MAX_BYTES": "Live timetable file",
           "LIVE_SIGNALLING_MAX_BYTES": "Live signalling learned", "BASEMAP_MAX_BYTES": "Background map",
           "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
           "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
