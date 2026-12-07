@@ -3,8 +3,7 @@
 This puts the product name, description, version and publisher into the exe's
 Properties > Details tab and into the information Windows shows about it.
 
-    python packaging/make_version_file.py version_info.txt            the Tk app (cwn_compare.__version__)
-    python packaging/make_version_file.py version_info-qt.txt --qt    the Qt 6 preview (tpt_qt.__version__)
+    python packaging/make_version_file.py version_info.txt            (cwn_compare.__version__)
 """
 import os
 import sys
@@ -16,15 +15,10 @@ from cwn_compare import __version__  # noqa: E402
 PUBLISHER = os.environ.get("CWN_PUBLISHER", "GTR Train Planning")
 
 
-def template(qt: bool = False) -> str:
-    if qt:
-        from tpt_qt import APP_TITLE
-        from tpt_qt import __version__ as version
-        description, internal, product = APP_TITLE, "TrainPlanningTools-qt", APP_TITLE
-    else:
-        version = __version__
-        description = "Train Planning Tools - Stock Tools, Stats Pack, Timing Tools and Live View"
-        internal, product = "TrainPlanningTools", "Train Planning Tools"
+def template() -> str:
+    version = __version__
+    description = "Train Planning Tools - Stock Tools, Stats Pack, Timing Tools, Live View and the track map"
+    internal, product = "TrainPlanningTools", "Train Planning Tools"
     parts = [int(p) for p in version.replace("-", ".").split(".") if p.isdigit()]
     ver_tuple = tuple((parts + [0, 0, 0, 0])[:4])
     return f"""# UTF-8
@@ -50,9 +44,7 @@ VSVersionInfo(
 TEMPLATE = template()
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--qt"]
-    qt = "--qt" in sys.argv[1:]
-    out = args[0] if args else ("version_info-qt.txt" if qt else "version_info.txt")
+    out = sys.argv[1] if sys.argv[1:] else "version_info.txt"
     with open(out, "w", encoding="utf-8") as fh:
-        fh.write(template(qt))
+        fh.write(template())
     print(f"wrote {out}")

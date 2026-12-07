@@ -5,9 +5,7 @@ import json
 import os
 import re
 import sys
-import tempfile
 
-import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -102,82 +100,6 @@ def test_no_count_with_s_in_brackets_followed_by_a_verb():
                             if pattern.search(line):
                                 bad.append(f"{f}:{n}")
     assert not bad, bad
-
-
-def test_suggestion_lists_close_on_task_tab_and_hide():
-    tk = pytest.importorskip("tkinter")
-    from tkinter import ttk
-    from rstools import autocomplete, widgets
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        frame = ttk.Frame(root)
-        frame.pack()
-        entry = ttk.Entry(frame)
-        entry.pack()
-        s = autocomplete.Suggest(entry, lambda: ["Brighton", "Bedford", "Bognor Regis"])
-        root.update()
-        s.show(["Brighton", "Bedford"])
-        root.update()
-        assert s.shown
-        widgets.close_popups()                       # a task or tab change, Load/Save, the window moving
-        root.update()
-        assert not s.shown
-        s.show(["Brighton"])
-        root.update()
-        entry.pack_forget()                          # its row hidden by a tick box
-        root.update()
-        assert not s.shown
-    finally:
-        root.destroy()
-
-
-def test_tip_not_shown_for_a_hidden_control():
-    tk = pytest.importorskip("tkinter")
-    from tkinter import ttk
-    from rstools.widgets import Tooltip
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        b = ttk.Button(root, text="x")
-        tip = Tooltip(b, "help")
-        root.update()
-        tip.show()
-        assert tip.tip is None                       # never mapped: no tip
-    finally:
-        root.destroy()
-
-
-def test_app_clear_remembered_inputs(monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    with tempfile.TemporaryDirectory() as d:
-        monkeypatch.setenv("LOCALAPPDATA", d)
-        try:
-            import cwn_compare.gui as g
-            app = g.App()
-        except tk.TclError:
-            pytest.skip("no display")
-        try:
-            app.orig.set("a.xlsx")
-            app.out_dir.set(d)
-            app.book_vars["station"].set("Brighton")
-            app.colour.set("00FF00")
-            app.opts.recent = {"cwn": ["a.xlsx"]}
-            app.stats_tab.seat_station.set("Brighton")
-            app.stats_tab.out_dir.set(d)
-            app.tt_tab.vars["a"].set("p.pdf")
-            assert app.clear_remembered(ask=False)
-            assert app.orig.get() == "" and app.out_dir.get() == "" and app.book_vars["station"].get() == ""
-            assert app.colour.value == "00FF00" or app.colour.get() == "00FF00"
-            assert app.opts.recent == {}
-            assert app.stats_tab.seat_station.get() == "London Victoria" and app.stats_tab.out_dir.get() == ""
-            assert app.tt_tab.vars["a"].get() == ""
-        finally:
-            app._on_close(ask=False)
 
 
 def test_old_menu_names_are_not_shown():

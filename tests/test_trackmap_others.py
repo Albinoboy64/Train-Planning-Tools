@@ -95,35 +95,6 @@ def test_each_other_operator_has_its_own_colour_every_time():
     assert other_colours(["SE"]) == {"SE": other_colour("SE")}
 
 
-def test_the_window_lists_other_operators_and_shows_them_on_the_legend(home, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    import rstools.trackmap.window as w
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        app = NS(opts=NS(trackmap_xml="", trackmap_place="", trackmap_show={}, trackmap_others=[], save=lambda: None))
-        monkeypatch.setattr(w, "_opts", lambda _app: app.opts)
-        win = w.TrackMapWindow(root)
-        win.day_var.set(w.DAY_NAMES[0])     # a Monday: the window starts on today, and these trains run weekdays
-        assert win.others_btn.cget("text") == "Other operators' files..."
-        path = _cif(str(home / "sw.cif"))
-        win._set_others([path])
-        assert app.opts.trackmap_others == [path] and win.others_btn.cget("text").endswith("(1)...")
-        from waiting import wait_until
-        assert wait_until(root, lambda: bool(win._other_routes), 30)
-        from rstools.trackmap.operators import other_colour
-        assert win._other_colours == {"SW": other_colour("SW")}
-        assert any(isinstance(c, tk.Frame) for c in win.other_legend.winfo_children())
-        assert win._all_routes == win._routes + win._other_routes
-        win._set_others([])
-        assert win._other_routes == [] and not win.other_legend.winfo_children()
-        win._close()
-    finally:
-        root.destroy()
-
-
 def test_a_vpt_of_the_same_timetable_gives_the_xmls_trains_their_running_lines():
     """The Attune XML gives no running lines: with a VPT of the same timetable each XML train takes the VPT train's
     timing points (its passing points, platforms and line codes), matched by headcode, first point and start (within
@@ -146,39 +117,6 @@ def test_a_vpt_of_the_same_timetable_gives_the_xmls_trains_their_running_lines()
     assert [p.loc for p in first.points] == ["BRGHTN", "PRST", "VICTRIC"]
     assert [p.plat for p in first.points] == ["7", "", "15"] and [p.line for p in first.points][:2] == ["UFL", "UFL"]
     assert first.train == "1A23XX" and first.units == ["U1"] and first.operator == "" and not first.points[1].stops
-
-
-def test_the_window_takes_running_lines_from_the_vpt_chosen(home, monkeypatch):
-    """The optional VPT box: empty with a note on what it is for; a VPT chosen by hand is used and kept; one beside
-    the XML is found by itself when none was chosen by hand; clearing the box stops using it."""
-    tk = pytest.importorskip("tkinter")
-    import rstools.trackmap.window as w
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        app = NS(opts=NS(trackmap_xml="", trackmap_place="", trackmap_show={}, trackmap_others=[], trackmap_vpt="",
-                         trackmap_vpt_by_hand=False, save=lambda: None))
-        monkeypatch.setattr(w, "_opts", lambda _app: app.opts)
-        win = w.TrackMapWindow(root)
-        assert win.vpt_var.get() == "" and win.vpt_info.cget("text") == ""
-        path = str(home / "plan.vpt")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write("not a vpt")
-        win._set_vpt(path)
-        assert app.opts.trackmap_vpt == path and app.opts.trackmap_vpt_by_hand and win.vpt_var.get() == path
-        assert "chosen" in win.vpt_info.cget("text")
-        win._set_vpt("")
-        assert app.opts.trackmap_vpt == "" and not app.opts.trackmap_vpt_by_hand and win.vpt_var.get() == ""
-        xml = home / "timetable.xml"
-        xml.write_text("<x/>", encoding="utf-8")
-        win.xml_var.set(str(xml))                   # a VPT beside the XML: found by itself
-        assert win._vpt_path == path and not app.opts.trackmap_vpt_by_hand
-        assert "found beside the XML" in win.vpt_info.cget("text")
-        win._close()
-    finally:
-        root.destroy()
 
 
 def test_the_vpt_beside_an_xml_is_found():

@@ -163,29 +163,6 @@ def test_track_map_pdf_size_is_checked_before_it_is_opened(tmp_path, monkeypatch
 
 
 # --------------------------------------------------------------------------- #
-# TEST-04: settings CSVs with stray and missing fields (MED-07)
-# --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp1252"])
-def test_settings_csv_with_extra_and_short_fields(tmp_path, encoding):
-    from rstools import table_editor
-    from rstools.berthing import mapping
-    from rstools.statspack import fleet, stabling, units
-    path = tmp_path / "list.csv"
-    path.write_text("A,B\r\n1,2,3\r\n4\r\nCafé,x\r\n", encoding=encoding)
-    expected = [{"A": "1", "B": "2"}, {"A": "4", "B": ""}, {"A": "Café", "B": "x"}]
-    assert table_editor.read_csv(str(path)) == expected               # the Settings page opens
-    assert stabling.read_rows(str(path)) == expected
-    assert fleet._read_csv(str(path)) == (["A", "B"], expected)
-    assert units._read_depot_rows(str(path)) == (["A", "B"], expected)
-    berths = tmp_path / "berth_locations.csv"
-    berths.write_text("Sheet,Berth,TIPLOC,Codes,Note\r\nBrighton,Plat 7,BRGHTN,7;7F,a note, with a comma\r\n"
-                      "Hove,Siding 1\r\n", encoding=encoding)
-    found = mapping.load(str(berths))                                 # every berthing run reads this
-    assert not found.warning
-    assert found.sheets["brighton"]["plat 7"].tiploc == "BRGHTN"
-
-
-# --------------------------------------------------------------------------- #
 # TEST-06 (CSV part): formula-like text in the settings CSVs stays text (MED-12)
 # --------------------------------------------------------------------------- #
 EVIL = ["=cmd|' /C calc'!A0", "+SUM(1,1)", "-2+3", "@SUM(A1)", "\tTAB"]
@@ -219,50 +196,6 @@ def test_every_settings_list_is_read_by_one_reader(tmp_path, monkeypatch):
     monkeypatch.setattr(units, "DEFAULT_DEPOTS", str(tmp_path / "none.csv"))
     table = units.Depots.load({}, str(depots))
     assert table.depot_of("TESTDEP") == "Café depot"
-
-
-def _excel_formulas(path):
-    """The cells Excel would run as a formula: values starting '=', '+', '-' or '@' that are not numbers."""
-    import csv
-    from rstools.csvfile import _number
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        cells = [c for row in csv.reader(fh) for c in row]
-    return [c for c in cells if c and c[0] in "=+-@\t\r" and not _number(c)]
-
-
-def test_formula_like_text_in_every_settings_csv_stays_text(tmp_path, monkeypatch):
-    from rstools import table_editor
-    from rstools.statspack import stabling
-    from rstools.timetable import base
-    from rstools.trackmap import mapnames
-    from types import SimpleNamespace
-    # the Settings tables (fleet, depots, units, map names: all saved through the table editor)
-    cols = [table_editor.Column("Name"), table_editor.Column("Count", number=True)]
-    p = str(tmp_path / "table.csv")
-    assert table_editor.write_csv(p, cols, [{"Name": v, "Count": "-5"} for v in EVIL])
-    assert not _excel_formulas(p)
-    assert [r["Name"] for r in table_editor.read_csv(p)] == [v.strip() for v in EVIL]
-    assert {r["Count"] for r in table_editor.read_csv(p)} == {"-5"}
-    # stabling places learned from an XML's location names
-    sp = str(tmp_path / "stabling.csv")
-    added = stabling.add_rows([{"TIPLOC": f"X{i}", "Location": v, "Operator": "SNGX"} for i, v in enumerate(EVIL)],
-                              sp)
-    assert len(added) == len(EVIL) and not _excel_formulas(sp)
-    assert {r["Location"] for r in stabling.read_rows(sp)} >= {v.strip() for v in EVIL}
-    # TIPLOC names learned from an Attune print
-    tip = tmp_path / "tiplocs.csv"
-    monkeypatch.setattr(base, "_user_tiplocs", lambda: str(tip))
-    rows = [SimpleNamespace(tiploc=f"EVIL{i}", name=v) for i, v in enumerate(EVIL)]
-    base.learn_tiplocs([SimpleNamespace(rows=rows)])
-    assert not _excel_formulas(str(tip))
-    learned = base.load_tiplocs()
-    assert [learned[f"EVIL{i}"] for i in range(len(EVIL))] == EVIL          # exactly as learned
-    # the track map names list (saved through the table editor too)
-    names = tmp_path / "names.csv"
-    assert table_editor.write_csv(str(names), [table_editor.Column(c) for c in mapnames.COLUMNS],
-                                  [{"XML location": "BRGHTN", "Map label": EVIL[0], "Notes": EVIL[3]}])
-    assert not _excel_formulas(str(names))
-    assert mapnames._rows(str(names))[0]["Map label"] == EVIL[0]
 
 
 def test_learned_tiplocs_with_a_byte_order_mark_are_not_added_again(tmp_path, monkeypatch):
@@ -346,20 +279,6 @@ def test_damaged_live_progress_file_is_ignored(tmp_path):
             continue
         assert isinstance(loaded["confirmed"], dict) and isinstance(loaded["files"], dict)
         assert isinstance(loaded["changed"], list) and isinstance(loaded["state"], dict)
-
-
-# --------------------------------------------------------------------------- #
-# TEST-10: the File limits page with hostile values (LOW-19)
-# --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("typed,expected", [("inf", None), ("nan", None), ("1e400", None), ("-1", None),
-                                            ("0", None), ("0.0000001", None), ("abc", None), ("1,024", 1024),
-                                            (" 500 ", 500)])
-def test_parse_limit_hostile_values(typed, expected):
-    pytest.importorskip("tkinter")
-    from rstools.settings_dialog import parse_limit
-    assert parse_limit("PDF_MAX_PAGES", typed) == expected
-    mb = parse_limit("XML_MAX_BYTES", typed)                          # sizes are typed in MB
-    assert mb == (None if expected is None else expected * 1024 * 1024)
 
 
 # --------------------------------------------------------------------------- #

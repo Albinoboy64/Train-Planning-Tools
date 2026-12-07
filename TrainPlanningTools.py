@@ -938,13 +938,13 @@ def other_trains_cli(argv):
 
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
-    Section 4 rule set is inside it, and a window opens with drag and drop (the tkdnd files bundled must match the
-    exe's Tcl/Tk)."""
+    Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
+    scene and starts a helper process (tpt_qt.app.selftest)."""
     from rstools.timetable.prints import _pdfium_lines
     if argv and argv[0] in ("-h", "--help"):
         print("usage: TrainPlanningTools selftest ATTUNE_PRINT.pdf\n\nChecks the built exe: it reads an Attune print "
-              "with PDFium, finds its built-in Section 4 rules and berthing layout, and opens a window with drag "
-              "and drop. Exits with 1 if anything is wrong.")
+              "with PDFium, finds its built-in Section 4 rules and berthing layout, and opens the window with every "
+              "tool and a track map scene. Exits with 1 if anything is wrong.")
         return
     path = argv[0] if argv else ""
     pages = _pdfium_lines(path) if path else None
@@ -964,57 +964,9 @@ def selftest_cli(argv):
         print("ERROR: the built-in berthing chart layout is missing from the exe")
         sys.exit(1)
     print(f"Layout OK: berthing chart layout from {lay['source']}, {lay['sheets']} sheets")
-    import tkinter as tk
-    try:
-        root = tk.Tk()
-    except tk.TclError as exc:
-        print("SKIPPED window check (no display):", exc)
-        return
-    try:
-        from tkinterdnd2 import TkinterDnD
-        version = TkinterDnD._require(root)
-        from rstools import icons, theme             # the window's icons and controls are SVG drawn by Tk
-        tk.PhotoImage(master=root, data=icons.draw("info", 16, "#000000"), format=theme.IMAGE_FORMAT)
-        print(f"Window OK: Tcl/Tk {root.tk.call('info', 'patchlevel')}, drag and drop (tkdnd {version}), "
-              "SVG images")
-    except Exception as exc:
-        print("ERROR: the window could not be set up (drag and drop or SVG images):", exc)
+    from tpt_qt.app import selftest
+    if selftest(report=print) != 0:
         sys.exit(1)
-    finally:
-        root.destroy()
-    _selftest_app_window()
-
-
-def _selftest_app_window():
-    """The app's own window, opened and closed with every tool built (PKG-2: a 3.42.128 build left the tools' code
-    out of the exe, and only opening the exe showed it). Its settings go to a temporary folder, so nothing is left
-    beside the exe or in the user's settings."""
-    import shutil
-    import tempfile
-    from rstools import branding
-    home = tempfile.mkdtemp(prefix="tpt_selftest_")
-    os.environ["LOCALAPPDATA"] = os.environ["APPDATA"] = home
-    portable = branding._portable_dir()
-    if portable:
-        branding._chosen[portable] = home
-    try:
-        from cwn_compare import gui
-        gui.App._startup_update_check = lambda self: None          # type: ignore[method-assign]
-        app = gui.App()
-        try:
-            app.update()
-            tools = [app.stats_tab, app.tt_tab, app.live_tab, app.live_window]   # built, as a click would
-            for i in range(4):
-                app.show_page(i)
-                app.update()
-            print(f"App window OK: {plural(len(tools) - 1, 'tool')} built besides Stock Tools")
-        finally:
-            app._on_close(ask=False)
-    except Exception as exc:
-        print(f"ERROR: the app's window could not be opened with every tool: {type(exc).__name__}: {exc}")
-        sys.exit(1)
-    finally:
-        shutil.rmtree(home, ignore_errors=True)
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
@@ -1055,25 +1007,22 @@ def main(argv):
 
 
 def _open_window():
-    """The window. The exe has no console, so a failure while it opens goes in error.log and a message box -
-    never a silent exit."""
+    """The window (tpt_qt). The exe has no console, so a failure while it opens goes in error.log and a message
+    box - never a silent exit."""
     try:
-        from cwn_compare.gui import main as open_window
-        open_window()
+        from tpt_qt.app import main as open_window
+        code = open_window()
     except Exception as exc:
-        import traceback
         from rstools import errorlog
-        errorlog.write(traceback.format_exc())
+        errorlog.write(errorlog.format_exc())
         try:
-            import tkinter as tk
-            from tkinter import messagebox
-            root = tk.Tk()
-            root.withdraw()
-            messagebox.showerror("Train Planning Tools", errorlog.describe(exc), parent=root)
-            root.destroy()
+            from PySide6.QtWidgets import QApplication, QMessageBox
+            QApplication.instance() or QApplication([sys.argv[0]])
+            QMessageBox.critical(None, "Train Planning Tools", errorlog.describe(exc))
         except Exception:
             pass
         sys.exit(1)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

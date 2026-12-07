@@ -8,8 +8,10 @@ full licence texts follow this list (they are also at the project pages listed).
 Python - Python Software Foundation License
   https://www.python.org/  (licence: https://docs.python.org/3/license.html)
 
-Tcl/Tk and tkinter - BSD-style Tcl/Tk licence
-  https://www.tcl.tk/  (licence: https://www.tcl.tk/software/tcltk/license.html)
+Qt and Qt for Python (PySide6-Essentials, shiboken6) - GNU Lesser General Public License v3 (LGPL-3.0)
+  https://www.qt.io/   https://doc.qt.io/qtforpython-6/
+  Qt's libraries are separate files in the TrainPlanningTools-app\PySide6 folder and may be replaced with
+  another build of the same Qt version.
 
 openpyxl - MIT License
   https://foss.heptapod.net/openpyxl/openpyxl
@@ -25,9 +27,6 @@ pyxlsb - GNU Lesser General Public License v3 or later (LGPL-3.0-or-later)
   pyxlsb is used unmodified to read Excel binary (.xlsb) workbooks. Its source code is available at the
   address above; the source code of Train Planning Tools, including how pyxlsb is used, is on GitHub, so
   the program can be rebuilt with a different or modified version of pyxlsb.
-
-tkinterdnd2 - MIT License, with the tkdnd library - BSD-style licence
-  https://github.com/Eliav2/tkinterdnd2   https://github.com/petasis/tkdnd
 
 ReportLab - BSD License
   https://www.reportlab.com/

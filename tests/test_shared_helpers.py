@@ -42,15 +42,6 @@ def test_each_output_is_named_by_one_function():
     assert reorder.default_stem("x/DEC26 CWN.xlsx", True, True) == "DEC26 CWN (variants by time, merged)"
 
 
-def test_the_window_hint_shows_an_ltp_and_stp_charts_name(app):
-    """The hint for a chart from an LTP and an STP XML ends ' STP', as the saved chart's name does (it did not)."""
-    app.mode.set("berth_make")
-    app._mode_changed()
-    app.berth_vars["berth_make"][0].set("ltp.xml ; stp.xml")
-    app._update_name_hint()
-    assert app.name_hint.label.cget("text") == "Berthing Chart [timetable] STP"
-
-
 def test_one_colour_name_and_one_path_splitter():
     from cwn_compare.options import colour_name
     from rstools.fsutil import split_paths

@@ -3,10 +3,6 @@ holding the app (TrainPlanningTools.exe, TrainPlanningTools-cli.exe and TrainPla
 licence and the third-party notices) with the README beside it. The updater unpacks this zip (rstools/install.py).
 
     python packaging/make_portable.py dist/TrainPlanningTools TrainPlanningTools-portable.zip
-    python packaging/make_portable.py --qt dist/TrainPlanningTools-qt TrainPlanningTools-qt-preview.zip
-
---qt zips the Qt 6 preview instead: one folder 'Train Planning Tools Qt 6 (preview)' with TrainPlanningTools-qt.exe,
-its TrainPlanningTools-qt-app folder and packaging/qt-preview-notes.md as its README.md.
 
 The same build gives the same zip: the files are in name order, with one fixed date and the same permissions."""
 from __future__ import annotations
@@ -22,9 +18,6 @@ sys.path.insert(0, ROOT)
 from rstools import install  # noqa: E402
 
 STAMP = (2026, 1, 1, 0, 0, 0)
-QT_PARTS = ("TrainPlanningTools-qt-app", "TrainPlanningTools-qt.exe")
-QT_FOLDER = "Train Planning Tools Qt 6 (preview)"
-QT_NOTES = os.path.join(ROOT, "packaging", "qt-preview-notes.md")
 
 
 def files(app: str, parts: Sequence[str] = install.PARTS, extras: Dict[str, str] | None = None):
@@ -48,11 +41,8 @@ def files(app: str, parts: Sequence[str] = install.PARTS, extras: Dict[str, str]
     return sorted(out, key=lambda pair: pair[1].lower())
 
 
-def make(app: str, out: str, qt: bool = False):
-    if qt:
-        listed, top = files(app, QT_PARTS, {"README.md": QT_NOTES}), QT_FOLDER
-    else:
-        listed, top = files(app), install.ZIP_FOLDER
+def make(app: str, out: str):
+    listed, top = files(app), install.ZIP_FOLDER
     tmp = out + ".part"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for path, name in listed:
@@ -67,7 +57,7 @@ def make(app: str, out: str, qt: bool = False):
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--qt"]
+    args = sys.argv[1:]
     if len(args) != 2:
         raise SystemExit(__doc__)
-    make(args[0], args[1], qt="--qt" in sys.argv[1:])
+    make(args[0], args[1])

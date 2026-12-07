@@ -162,100 +162,6 @@ def test_the_readme_points_to_the_guide_in_the_app():
     assert all(paras for _c, sections in guide.GUIDE for _s, paras in sections)
 
 
-def test_f1_has_a_guide_section_for_every_task():
-    """IMP-42: every task in the Stock Tools, Stats Pack and Timing Tools lists opens a section that is in the guide,
-    in that tab's chapter."""
-    import pytest
-    pytest.importorskip("tkinter")
-    from cwn_compare.stock_specs import STOCK_GROUPS
-    from rstools import guide
-    from rstools.statspack.gui_tab import TASK_GROUPS as STATS
-    from rstools.timetable.gui_tab import TASK_GROUPS as TIMING
-    have = {(c, s) for c, sections in guide.GUIDE for s, _p in sections}
-    for tab, groups in (("Stock Tools", STOCK_GROUPS), ("Stats Pack", STATS), ("Timing Tools", TIMING)):
-        for _group, tasks in groups:
-            for mode, _label in tasks:
-                chapter, section = guide.place_for(tab, mode)
-                assert (chapter, section) in have, (tab, mode, section)
-    assert set(guide.TASK_SECTIONS) <= {(t, m) for t, gs in (("Stock Tools", STOCK_GROUPS), ("Stats Pack", STATS),
-                                                             ("Timing Tools", TIMING)) for _g, ts in gs for m, _l in ts}
-    assert guide.place_for("Live View", "cwn") == ("Live View", None)
-
-
-def _layers():
-    """{module: (path, imported modules)} for cwn_compare and rstools, and the window modules (those importing
-    tkinter or tkinterdnd2 anywhere in them)."""
-    import ast
-    mods = {}
-    for pkg in ("cwn_compare", "rstools"):
-        for folder, _dirs, files in os.walk(os.path.join(ROOT, pkg)):
-            for f in files:
-                if not f.endswith(".py"):
-                    continue
-                path = os.path.join(folder, f)
-                name = os.path.relpath(path, ROOT)[:-3].replace(os.sep, ".").removesuffix(".__init__")
-                here = name if f == "__init__.py" else name.rsplit(".", 1)[0]
-                found = set()
-                with open(path, encoding="utf-8") as fh:
-                    tree = ast.parse(fh.read())
-                for n in ast.walk(tree):
-                    if isinstance(n, ast.Import):
-                        found |= {a.name for a in n.names}
-                    elif isinstance(n, ast.ImportFrom):
-                        parts = here.split(".")
-                        base = ".".join(parts[:len(parts) - n.level + 1] + [n.module or ""]) if n.level else \
-                            n.module or ""
-                        base = base.rstrip(".")
-                        found |= {base} | {f"{base}.{a.name}" for a in n.names}
-                mods[name] = (path, found)
-    window = {m for m, (_p, found) in mods.items()
-              if any(i.split(".")[0] in ("tkinter", "_tkinter", "tkinterdnd2") for i in found)}
-    return mods, window
-
-
-def test_the_backend_never_loads_the_window_code():
-    """Every module outside the window code (parsing, matching, calculating, writing outputs) is free of tkinter: it
-    imports neither tkinter nor a window module, not even inside a function, and importing all of them together
-    loads no tkinter. So each tool's work runs, and is tested, with no window (the command line, helper processes)."""
-    import subprocess
-    mods, window = _layers()
-    assert {"cwn_compare.gui", "rstools.trackmap.window", "rstools.live.gui_tab"} <= window
-    backend = sorted(set(mods) - window)
-    assert len(backend) > 100
-    mixed = {m: sorted(i for i in mods[m][1] if i in window) for m in backend}
-    assert not {m: v for m, v in mixed.items() if v}, "backend modules importing window code"
-    probe = ("import importlib, sys\n"
-             f"for m in {backend!r}:\n"
-             "    importlib.import_module(m)\n"
-             "sys.exit(1 if [m for m in sys.modules if m.split('.')[0] in ('tkinter', '_tkinter')] else 0)\n")
-    assert subprocess.run([sys.executable, "-c", probe], cwd=ROOT, timeout=300).returncode == 0
-
-
-def test_only_modules_named_as_window_code_load_tkinter():
-    """Audit 2 (TEST-51): the test above counts any module importing tkinter as window code, so a backend module
-    that started importing it would only move sides. Every one must be named as the window code is in CLAUDE.md."""
-    import re
-    _mods, window = _layers()
-    named = re.compile(r"gui.*|tab_.*|popout|routepane|stock_.*|.*_?window|.*_?dialogs?|widgets|theme|icons|notify|"
-                       r"help_text|autocomplete|table_editor")
-    assert sorted(m for m in window if not named.fullmatch(m.rsplit(".", 1)[-1])) == []
-
-
-def test_start_up_does_not_load_the_web_or_error_report_code():
-    """Starting the window loads no web code (urllib, http, email: only a check for updates needs it; xml.sax.saxutils
-    loads it too) and no traceback (only an error to log needs it): about 75 ms of every start. A fresh Python, as
-    the app starts."""
-    import subprocess
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    code = ("import sys; import cwn_compare.gui; "
-            "print(sorted(m for m in ('urllib.request', 'http.client', 'email.parser', 'xml.sax.saxutils', "
-            "'traceback') if m in sys.modules))")
-    out = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {root!r}); {code}"],
-                         capture_output=True, text=True, timeout=120, cwd=root)
-    assert out.returncode == 0, out.stderr
-    assert out.stdout.strip() == "[]", out.stdout
-
-
 def test_app_code_imports_modules_by_name_so_the_exe_bundles_them():
     """PyInstaller puts in the exe only the modules it sees imported. One loaded through importlib.import_module or
     __import__ is left out: the window of a 3.42.128 build failed to open (No module named
@@ -305,23 +211,51 @@ def _imports_of(folder: str) -> dict:
 QT_TOP = ("tpt_qt", "PySide6", "shiboken6")
 
 
-def test_the_backend_and_the_tk_window_never_import_the_qt_window():
-    """Owner's decision (2026-12-06): cwn_compare and rstools never import tpt_qt, PySide6 or shiboken6, not even
-    inside a function, so the Tk app and the command line never load Qt."""
+TK_TOP = ("tkinter", "_tkinter", "tkinterdnd2")
+
+
+def test_no_module_loads_tk():
+    """Since 4.0 the window is Qt's only (Train Planning Tools Classic, the tk-classic branch, keeps the Tk one):
+    nothing in the app imports tkinter or tkinterdnd2, not even inside a function."""
+    found = {m: sorted(i for i in imports if i.split(".")[0] in TK_TOP)
+             for pkg in ("cwn_compare", "rstools", "tpt_qt") for m, imports in _imports_of(pkg).items()}
+    assert {m: v for m, v in found.items() if v} == {}
+    assert not re.search(r"^\s*(from|import)\s+(tkinter|_tkinter|tkinterdnd2)\b", _read("TrainPlanningTools.py"), re.M)
+
+
+def test_the_backend_never_imports_the_window():
+    """cwn_compare and rstools never import tpt_qt, PySide6 or shiboken6, not even inside a function: the window
+    calls the backend, never the other way round (CLAUDE.md, Architecture)."""
     found = {m: sorted(i for i in imports if i.split(".")[0] in QT_TOP)
              for pkg in ("cwn_compare", "rstools") for m, imports in _imports_of(pkg).items()}
     assert {m: v for m, v in found.items() if v} == {}
-    with open(os.path.join(ROOT, "TrainPlanningTools.py"), encoding="utf-8") as fh:
-        assert not re.search(r"^\s*(from|import)\s+(tpt_qt|PySide6|shiboken6)\b", fh.read(), re.M)
 
 
-def test_the_qt_window_never_imports_tkinter_or_a_tk_window_module():
-    """tpt_qt uses the backend only: never tkinter, tkinterdnd2 or a Tk window module (the test above names them)."""
-    _mods, window = _layers()
-    found = {m: sorted(i for i in imports if i.split(".")[0] in ("tkinter", "_tkinter", "tkinterdnd2")
-                       or i in window or any(i.startswith(w + ".") for w in window))
-             for m, imports in _imports_of("tpt_qt").items()}
-    assert {m: v for m, v in found.items() if v} == {}
+def test_the_command_line_loads_qt_only_to_open_the_window():
+    """TrainPlanningTools.py imports the window only inside the two functions that need it (opening it, and the
+    selftest's window check), so TrainPlanningTools-cli.exe and every command run without loading Qt."""
+    import ast
+    tree = ast.parse(_read("TrainPlanningTools.py"))
+    where = {}
+    for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+        for n in ast.walk(fn):
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
+                if any(x.split(".")[0] in QT_TOP for x in names):
+                    where.setdefault(fn.name, set()).update(names)
+    top = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert not [n for n in top if any((a.name if isinstance(n, ast.Import) else (n.module or "")).split(".")[0]
+                                      in QT_TOP for a in n.names)]
+    assert set(where) == {"_open_window", "selftest_cli"}, where
+    code, out, err = _qt_probe("import runpy; sys.argv = ['TrainPlanningTools.py', '--version']\n"
+                               "try:\n"
+                               "    runpy.run_path('TrainPlanningTools.py', run_name='__main__')\n"
+                               "except SystemExit:\n"
+                               "    pass\n"
+                               "print(sorted({m.split('.')[0] for m in sys.modules} & {'PySide6', 'shiboken6', "
+                               "'tpt_qt'}))\n")
+    assert code == 0, err
+    assert out.strip().splitlines()[-1] == "[]", out
 
 
 def _qt_probe(code: str):
@@ -335,7 +269,7 @@ def _qt_probe(code: str):
 
 
 def test_every_qt_module_imports_and_none_loads_tkinter():
-    """Every tpt_qt module imports on its own (so the preview exe bundles it), and importing them all loads no Tk."""
+    """Every tpt_qt module imports on its own (so the exe bundles it), and importing them all loads no Tk."""
     names = sorted(_imports_of("tpt_qt"))
     code, out, err = _qt_probe(
         "import importlib\n"
@@ -347,7 +281,7 @@ def test_every_qt_module_imports_and_none_loads_tkinter():
 
 
 def test_the_qt_window_opens_without_readers_web_code_or_traceback(tmp_path):
-    """As the Tk window: building and showing the Qt window loads none of the tools' readers (station book, Stats
+    """Building and showing the window loads none of the tools' readers (station book, Stats
     Pack, berthing, XML, zipfile), no web code and no traceback (only an error to log needs it). PySide6 loads
     zipfile and traceback itself when it is imported (its own start-up code), so only what the window adds to
     PySide6's own modules is checked."""

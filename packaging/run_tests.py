@@ -21,10 +21,8 @@ from typing import List, Optional, Sequence
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
-MOST_WORKERS = 10                           # measured (8-core / 16-thread PC, whole suite, two rounds each): 4 workers
-                                            # 117-129 s, 6 98-103, 8 100-106, 10 94-100, 12 96-101, 16 104-111. The
-                                            # window tests queue for the screen drawing the session shares, so more
-                                            # workers than this only add start-up and contention
+MOST_WORKERS = 10                           # measured with the Tk window's tests (8-core / 16-thread PC, two rounds
+                                            # each): 4 workers 117-129 s, 8 100-106, 10 94-100, 16 104-111
 
 
 def workers() -> int:
@@ -32,41 +30,14 @@ def workers() -> int:
     return max(1, min(os.cpu_count() or 1, MOST_WORKERS))
 
 
-QT_WORKERS = 4                              # the Qt window's tests (marked `qt`): few, and quick
-
-
 def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]]:
-    """The python -m pytest runs for the arguments given (or `-q tests`): in parallel unless -n is given or serial,
-    then the Qt window's tests (marked `qt`, tests/test_qt_*.py) in processes of their own, then the tests marked
-    `focus` (they send key presses, which another process's new window could take) or `alone` (they time the window,
-    which other windows being drawn would slow) on their own, all adding to the same coverage data. The Tk runs
-    leave pytest-qt out (-p no:pytest-qt), so no process holds both Tk and Qt windows: a Tk window was destroyed
-    with an access violation in a worker that had Qt loaded (CI, 2026-12-06). With -m given, or serial, one run
-    exactly as asked."""
+    """The python -m pytest run for the arguments given (or `-q tests`): in parallel (one process per logical core,
+    at most MOST_WORKERS) unless -n is given or serial."""
     rest = list(args) or ["-q", "tests"]
     base = [sys.executable, "-m", "pytest"]
-    if serial or "-m" in rest:
+    if serial or any(a in ("-n", "--numprocesses") or a.startswith(("-n", "--numprocesses=")) for a in rest):
         return [base + rest]
-    alone: List[str] = []                   # the same arguments without a number of processes
-    skip = False
-    for a in rest:
-        if skip:
-            skip = False
-        elif a in ("-n", "--numprocesses"):
-            skip = True
-        elif not a.startswith(("-n", "--numprocesses=")):
-            alone.append(a)
-    parallel = rest if alone != rest else rest + ["-n", str(workers())]
-    quiet: List[str] = []
-    if any(a == "--cov" or a.startswith("--cov=") for a in rest):
-        alone.append("--cov-append")
-        # coverage is reported, and its floor checked, once: by the last run, with all three runs' data (the first
-        # run checking the floor alone counted the Qt window's modules as untested, as their tests run later)
-        quiet = ["--cov-report=", "--cov-fail-under=0"]
-    no_qt = ["-p", "no:pytest-qt"]
-    qt = alone + quiet + ["-n", str(min(workers(), QT_WORKERS)), "-m", "qt"]
-    return [base + parallel + quiet + no_qt + ["-m", "not focus and not alone and not qt"], base + qt,
-            base + alone + no_qt + ["-m", "(focus or alone) and not qt"]]
+    return [base + rest + ["-n", str(workers())]]
 
 
 NO_TESTS = 5                                # pytest's exit code when the selection has no tests

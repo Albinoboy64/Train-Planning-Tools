@@ -5,7 +5,6 @@ import sys
 
 import openpyxl
 import pytest
-from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -240,49 +239,6 @@ def test_a_station_book_merges_a_cif(home):
     rows = [str(r[1].value) for r in openpyxl.load_workbook(path).active.iter_rows(min_row=2)]
     assert any(v.startswith("9Z98") and v.endswith("[XC]") for v in rows)
     assert any("VPT or CIF" in w for w in warnings)
-
-
-def _run_window(tmp_path, monkeypatch, mode, files, toggle=True):
-    tk = pytest.importorskip("tkinter")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    shown = []
-    monkeypatch.setattr(gui.messagebox, "showinfo", lambda *_a, **_k: shown.append("info"))
-    monkeypatch.setattr(gui.messagebox, "showwarning", lambda *_a, **_k: shown.append("warn"))
-    monkeypatch.setattr(gui.App, "open_outputs", lambda self, *_a, **_k: None)
-    try:
-        app = gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        app.mode.set(mode)
-        app._mode_changed()
-        for var, f in zip(app.berth_vars[mode], files):
-            var.set(f)
-        app.use_others.set(toggle)
-        app.out_dir.set(str(tmp_path))
-        app.update()
-        app._run()
-        wait_until(app, lambda: shown, 60)
-        assert shown and shown[0] in ("info", "warn"), (shown, app.log.get("1.0", "end"))
-        return app.result["cwn"], str(app.use_others_cb.winfo_manager())
-    finally:
-        app._on_close(ask=False)
-
-
-def test_the_window_adds_other_operators_trains(home, monkeypatch):
-    from test_workings import section
-    cif = F.southeastern_cif(str(home / "se.cif"))
-    src = wf.make(str(home / "w.xlsx"), "victoria")
-    out, manager = _run_window(home, monkeypatch, "add_others", [src, cif])
-    assert "(other operators added)" in out and manager == ""            # no switch: the files are the task
-    ws = openpyxl.load_workbook(out)["MO "]
-    assert any(ws.cell(r, 1).value == "1T05" for r in range(1, ws.max_row + 1))
-    on, manager = _run_window(home, monkeypatch, "work_berth", [src, "", cif])
-    assert manager == "grid" and section(on, "MO")["Platform 3"] == "SE for 05 40 TO"
-    off, _m = _run_window(home, monkeypatch, "work_berth", [src, "", cif], toggle=False)
-    assert "Platform 3" not in section(off, "MO")                        # switched off: the file is left out
 
 
 def test_links_follow_their_rows_when_other_operators_trains_are_added(home):

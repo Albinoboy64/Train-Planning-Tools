@@ -11,7 +11,6 @@ import tempfile
 import zipfile
 
 import pytest
-from waiting import wait_until
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -455,7 +454,6 @@ def tab_rows(path, sheet):
     return [[rows[r].get(c) for c in range(1, 7)] for r in sorted(rows) if r > 2]
 
 
-
 def test_seats_report(monkeypatch):
     """Seats per train from the fleet data, by corridor or service group, with a time window at a station
     (arriving / departing), passes shown as passes, and the engine writing the report."""
@@ -807,7 +805,6 @@ def test_vl11_vl05_refused_and_vl29_prints_merged():
                 assert f"is a TRENT {name} print" in str(exc) and "VehicleLayout29" in str(exc)
 
 
-
 def test_stp_inferred_week_names_and_new_locations():
     """A diagram printed with no LTP / STP: one for a week or less is taken as STP, a print of only such diagrams is
     named by its railway week; the week 37 places have names when there is no XML."""
@@ -1150,46 +1147,6 @@ def test_mileage_over_a_period_counts_each_date_and_stp_only_on_its_dates():
             with pytest.raises(StatsPackError, match=msg):
                 period_mileage(plan, opts(d, [0]), kind, "test", **kw)
         assert pm.months(plan.trent)[:2] == ["December 2026", "January 2027"] and len(pm.months(plan.trent)) == 6
-
-
-def test_the_window_makes_mileage_for_a_month(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    try:
-        import cwn_compare.gui as g
-        app = g.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        monkeypatch.setattr(g.App, "open_outputs", lambda self, *_a, **_k: None)
-        from rstools.statspack import gui_tab
-        shown = []
-        for name in ("showinfo", "showwarning", "showerror"):
-            monkeypatch.setattr(gui_tab.messagebox, name, lambda *a, _n=name, **_k: shown.append((_n, a[1:2])))
-        plan_dir = str(tmp_path)
-        write_xml(os.path.join(plan_dir, "a.xml"))
-        write_docx(os.path.join(plan_dir, "a.docx"), plan_lines())
-        tab = app.stats_tab
-        tab.mode.set("mileage")
-        tab._mode_changed()
-        assert tab.run_btn.cget("text") == "Create mileage" and str(tab.mileage_frame.winfo_manager()) == "grid"
-        tab.vars["xml_a"].set(os.path.join(plan_dir, "a.xml"))
-        tab.vars["trent_a"].set(os.path.join(plan_dir, "a.docx"))
-        wait_until(app, lambda: tab.month_box.cget("values"), 30)
-        assert "January 2027" in tab.month_box.cget("values")
-        tab.mileage_month.set("January 2027")
-        assert tab.mileage_kind.get() == "month"
-        tab.out_dir.set(plan_dir)
-        for v in tab.day_vars:
-            v.set(False)                                # the days are not used for a period
-        tab.run()
-        wait_until(app, lambda: not tab.running, 60)
-        assert tab.outputs and os.path.basename(tab.outputs[0]) == "DEC26 Mileage January 2027.xlsx", \
-            (shown, tab.log.get("1.0", "end"))
-        assert [k for k, _m in shown] == ["showwarning"]      # one box; its run has warnings, so a warning (C2)
-    finally:
-        app._on_close(ask=False)
 
 
 DEPOT_GROUPS = {
@@ -1537,10 +1494,10 @@ def test_one_run_for_the_window_and_the_command_line(tmp_path, capsys):
 
     def calls(path, fn):
         tree = ast.parse(Path(root, path).read_text(encoding="utf-8"))
-        node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == fn)
+        nodes = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and (fn is None or n.name == fn)]
         return {c.func.id if isinstance(c.func, ast.Name) else getattr(c.func, "attr", "")
-                for c in ast.walk(node) if isinstance(c, ast.Call)}
-    for path, fn in (("rstools/statspack/gui_tab.py", "_work"), ("TrainPlanningTools.py", "statspack_cli")):
+                for node in nodes for c in ast.walk(node) if isinstance(c, ast.Call)}
+    for path, fn in (("tpt_qt/statspack/tab.py", None), ("TrainPlanningTools.py", "statspack_cli")):
         used = calls(path, fn)
         assert "run_task" in used and not used & {"build_pack", "compare_plans", "unit_reports", "seats_report",
                                                   "load_plan"}, (path, used)

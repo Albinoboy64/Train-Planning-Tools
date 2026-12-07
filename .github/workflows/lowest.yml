@@ -39,7 +39,7 @@ jobs:
           (Get-Content requirements.txt) -replace '>=', '==' | Set-Content "$env:RUNNER_TEMP\lowest.txt"
           Get-Content "$env:RUNNER_TEMP\lowest.txt"
           pip install -r "$env:RUNNER_TEMP\lowest.txt"     # lowest: the minimums themselves, not hash-pinned
-          python packaging/pins.py select --only pytest,pytest-xdist,execnet,pytest-randomly,iniconfig,pluggy,pygments,packaging,colorama `
+          python packaging/pins.py select --only pytest,pytest-xdist,execnet,pytest-randomly,pytest-qt,iniconfig,pluggy,pygments,packaging,colorama,typing_extensions `
             > "$env:RUNNER_TEMP\tools.txt"
           pip install --require-hashes --no-deps -r "$env:RUNNER_TEMP\tools.txt"
           pip check

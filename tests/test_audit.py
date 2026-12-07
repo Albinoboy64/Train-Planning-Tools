@@ -113,69 +113,6 @@ def test_live_confirmation_saved_before_3_38_6_still_accepted():
     assert kept == {"k": P.fingerprint(it)} and not changed
 
 
-def test_wheel_over_a_task_box_does_not_change_the_task():
-    tk = pytest.importorskip("tkinter")
-    from tkinter import ttk
-    from rstools.widgets import ScrollPage
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        page = ScrollPage(root)
-        page.pack(fill="both", expand=True)
-        box = ttk.Combobox(page.body, values=["compare", "batch", "reorder"], state="readonly")
-        box.set("compare")
-        box.pack()
-        root.update()
-        # (a laptop's precision touchpad: Tk 9's own binding would step the choice on every 15th of its events)
-        for seq, kw in (("<MouseWheel>", {"delta": -120}), ("<Button-5>", {}),
-                        *[("<TouchpadScroll>", {"delta": 0xFFFF & -40})] * 30):
-            try:
-                box.event_generate(seq, x=5, y=5, **kw)
-            except tk.TclError:
-                continue
-            root.update()
-            assert box.get() == "compare"
-    finally:
-        root.destroy()
-
-
-def test_a_touchpad_scrolls_a_page():
-    """Two fingers on a precision touchpad scroll a page that is taller than its window, down and back up."""
-    tk = pytest.importorskip("tkinter")
-    from tkinter import ttk
-    from rstools.widgets import ScrollPage
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        # the scroll goes to the page under the pointer's place on the screen, so the window must be on top there
-        # (on a test machine another window can cover it otherwise, and the scroll then finds no page)
-        root.geometry("300x200+60+60")
-        root.attributes("-topmost", True)
-        page = ScrollPage(root)
-        page.pack(fill="both", expand=True)
-        for i in range(60):
-            ttk.Label(page.body, text=f"Row {i}").pack()
-        root.update()
-        root.lift()
-        root.update()
-        assert page.canvas.yview()[0] == 0.0
-        for _ in range(5):
-            page.canvas.event_generate("<TouchpadScroll>", x=5, y=5, delta=0xFFFF & -60)   # fingers moving up
-        root.update()
-        down = page.canvas.yview()[0]
-        assert down > 0.0
-        for _ in range(2):
-            page.canvas.event_generate("<TouchpadScroll>", x=5, y=5, delta=60)
-        root.update()
-        assert 0.0 <= page.canvas.yview()[0] < down
-    finally:
-        root.destroy()
-
-
 @pytest.mark.parametrize("cmd,args,message", [
     ("statspack", ["--xml", "missing.xml", "--unit-reports", "washes,nonsense"], "unknown unit report 'nonsense'"),
     ("statspack", ["--xml", "missing.xml", "--unit-reports", ","], "needs at least one report"),
@@ -285,4 +222,3 @@ def test_every_built_in_data_file_is_in_the_repository():
             if not name.endswith((".pyc",)) and rel not in tracked:
                 missing.append(rel)
     assert not missing, missing
-

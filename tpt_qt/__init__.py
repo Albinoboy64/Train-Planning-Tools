@@ -1,8 +1,6 @@
-"""Train Planning Tools Qt 6 (preview): the window rebuilt with PySide6 beside the Tk window, calling the same
-backend (cwn_compare, rstools). It never imports tkinter or a Tk window module, and the backend never imports it.
+"""Train Planning Tools' window (Qt 6, PySide6), calling the backend (cwn_compare, rstools). The backend never
+imports it. Train Planning Tools Classic (the tk-classic branch) keeps the Tk window it replaced in 4.0."""
+from cwn_compare import __version__
 
-Its version is its own (from 0.1), never compared with cwn_compare.__version__: releases to planners stay the Tk app
-until the owner says the Qt window is ready."""
-
-__version__ = "0.14"
-APP_TITLE = "Train Planning Tools Qt 6 (preview)"
+APP_TITLE = "Train Planning Tools"
+__all__ = ["APP_TITLE", "__version__"]

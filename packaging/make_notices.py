@@ -5,13 +5,9 @@ by the full licence text of each bundled package, as the MIT, BSD and HPND licen
 
 The texts come from the packages installed for the build (the licence files in each package's .dist-info folder,
 pinned in the '# the app' section of build-requirements.txt, and PyInstaller's for the bootloader) and from the
-Python running this (its LICENSE file and Tcl/Tk's license.terms, where the installation has them). A pinned
-package with no licence file stops the build. The spec bundles the file written here in place of the summary.
-
-    python packaging/make_notices.py build/notices-qt/THIRD_PARTY_NOTICES.txt --qt
-
-writes the Qt 6 preview's: Qt and Qt for Python first (used under the GNU LGPL version 3, whose full text is
-included, with where their source code is), then the same as above for the packages the preview bundles."""
+Python running this (its LICENSE file). Qt and Qt for Python come first: they are used under the GNU LGPL version 3,
+whose full text is included, with where their source code is. A pinned package with no licence file stops the build.
+The spec bundles the file written here in place of the summary."""
 from __future__ import annotations
 
 import importlib.metadata as metadata
@@ -22,7 +18,7 @@ import tempfile
 from typing import List, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_sbom import QT_SPEC, ROOT, qt_pins, runtime_pins  # noqa: E402
+from make_sbom import ROOT, runtime_pins  # noqa: E402
 
 SUMMARY = os.path.join(ROOT, "rstools", "assets", "THIRD_PARTY_NOTICES.txt")
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)
@@ -45,8 +41,8 @@ def package_texts(name: str) -> List[Tuple[str, str]]:
     return sorted(out)
 
 
-def python_texts(tcl: bool = True) -> List[Tuple[str, str]]:
-    """Python's and (unless tcl is False) Tcl/Tk's licence texts, where this installation has them."""
+def python_texts() -> List[Tuple[str, str]]:
+    """Python's licence text, where this installation has it."""
     out = []
     ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
     for path in (os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(sys.base_prefix, "lib", ver, "LICENSE.txt"),
@@ -55,36 +51,19 @@ def python_texts(tcl: bool = True) -> List[Tuple[str, str]]:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 out.append(("Python", fh.read().strip()))
             break
-    if not tcl:
-        return out
-    try:
-        import tkinter
-        interp = tkinter.Tcl()
-        tcl = str(interp.eval("info library"))                 # .../tcl9.0; Tk's library is beside it
-        tk = os.path.join(os.path.dirname(tcl), "tk" + str(interp.eval("info tclversion")))
-        folders = (("Tcl", tcl), ("Tk", tk))
-    except Exception:                                          # noqa: BLE001 - no Tcl here: the summary still names it
-        folders = ()
-    for name, folder in folders:
-        path = os.path.join(folder, "license.terms")
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                out.append((name, fh.read().strip()))
     return out
 
 
-QT_SUMMARY = """Train Planning Tools Qt 6 (preview)
-===================================
+QT_SUMMARY = """Qt and Qt for Python
+====================
 
-This preview's window is built with Qt {qt} and Qt for Python (PySide6-Essentials and shiboken6 {qt}), used under
-the GNU Lesser General Public License version 3 (its full text is below, followed by the GNU General Public License
-version 3 it adds to). Qt's libraries are separate files in the TrainPlanningTools-qt-app\\PySide6 folder and may be
-replaced with your own build of the same Qt version. The source code of Qt and of Qt for Python is available from
+The window is built with Qt {qt} and Qt for Python (PySide6-Essentials and shiboken6 {qt}), used under the GNU
+Lesser General Public License version 3 (its full text is below, followed by the GNU General Public License version
+3 it adds to). Qt's libraries are separate files in the TrainPlanningTools-app\\PySide6 folder and may be replaced
+with your own build of the same Qt version. The source code of Qt and of Qt for Python is available from
 The Qt Company at https://download.qt.io/official_releases/qt/ and
 https://download.qt.io/official_releases/QtForPython/ (version {qt}). Qt contains third-party code, listed with its
 licences at https://doc.qt.io/qt-6/licenses-used-in-qt.html.
-
-The rest of the app is as in Train Planning Tools:
 
 """
 
@@ -100,24 +79,24 @@ def qt_licence_texts() -> List[Tuple[str, str]]:
             ("GNU General Public License version 3 (which the LGPL above adds to)", general)]
 
 
-def build(bootloader: bool = True, qt: bool = False) -> str:
+def build(bootloader: bool = True) -> str:
     with open(SUMMARY, encoding="utf-8") as fh:
         summary = fh.read().rstrip()
-    if qt:
-        version = dict(qt_pins()).get("PySide6-Essentials", "")
-        summary = QT_SUMMARY.format(qt=version) + summary
+    packages = runtime_pins()
+    version = dict(packages).get("PySide6-Essentials", "")
+    if not version:
+        raise ValueError("PySide6-Essentials is not pinned in the '# the app' section")
+    summary = QT_SUMMARY.format(qt=version) + summary
     parts = [summary, "", "", "Licence texts", "=============", ""]
 
     def add(title: str, text: str) -> None:
         parts.extend(["-" * 78, title, "-" * 78, "", text, ""])
 
-    if qt:
-        for title, text in qt_licence_texts():
-            add(title, text)
-    for title, text in python_texts(tcl=not qt):
+    for title, text in qt_licence_texts():
+        add(title, text)
+    for title, text in python_texts():
         add(title, text)
     missing = []
-    packages = runtime_pins(spec=QT_SPEC) + qt_pins() if qt else runtime_pins()
     for name, version in packages + ([("pyinstaller", "")] if bootloader else []):
         texts = package_texts(name)
         if not texts:
@@ -131,10 +110,8 @@ def build(bootloader: bool = True, qt: bool = False) -> str:
 
 
 def main(argv: List[str]) -> int:
-    qt = "--qt" in argv
-    args = [a for a in argv if a != "--qt"]
-    out = args[0] if args else os.path.join(ROOT, "build", "notices-qt" if qt else "notices", "THIRD_PARTY_NOTICES.txt")
-    text = build(qt=qt)
+    out = argv[0] if argv else os.path.join(ROOT, "build", "notices", "THIRD_PARTY_NOTICES.txt")
+    text = build()
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".notices-", suffix=".tmp", dir=os.path.dirname(os.path.abspath(out)))
     try:

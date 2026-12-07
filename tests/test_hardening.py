@@ -240,34 +240,6 @@ def test_a_stopped_run_ends_at_its_next_step():
     assert not q.stopping
 
 
-def test_the_stop_buttons_follow_each_tabs_run(monkeypatch, tmp_path):
-    pytest.importorskip("tkinter")
-    import tkinter as tk
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    try:
-        import cwn_compare.gui as g
-        app = g.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        tab = app.stats_tab
-        assert "disabled" in tab.stop_btn.state()
-        tab.running = True
-        app.set_busy(True)
-        assert "disabled" not in tab.stop_btn.state() and "disabled" in app.tt_tab.stop_btn.state()
-        app.notebook.select(1)
-        app._stop_current_tab()
-        assert tab.q.stopping and "disabled" in tab.stop_btn.state()
-        tab.q.put(("stopped",))
-        tab._poll()
-        assert not tab.running and "Stopped" in tab.status.cget("text")
-        tab.running = True
-        app.set_busy(True)
-        assert not tab.q.stopping                                       # a new run starts afresh
-    finally:
-        app._on_close(ask=False)
-
-
 def test_left_out_categories_are_not_counted_as_changes(tmp_path):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_compare as tc

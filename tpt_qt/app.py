@@ -1,9 +1,11 @@
-"""Start the Qt window: python -m tpt_qt, or TrainPlanningTools-qt.exe.
+"""Start the window: TrainPlanningTools.exe with no arguments (TrainPlanningTools.py), or python -m tpt_qt.
 
-    TrainPlanningTools-qt.exe              the window
-    TrainPlanningTools-qt.exe --selftest   opens the window and draws a small map scene on the GPU (or Qt's software
-                                           renderer), then closes: exit code 0 when both worked (checks a built exe)
-    TrainPlanningTools-qt.exe --version
+    python -m tpt_qt               the window
+    python -m tpt_qt --selftest    opens the window with every tool, draws a small map scene on the GPU (or Qt's
+                                   software renderer) and starts a helper process: exit code 0 when all worked
+    python -m tpt_qt --version
+
+The built exe runs the same selftest as 'TrainPlanningTools.exe selftest PRINT.pdf' (with its PDF checks first).
 
 An error no part of the window handled is written to error.log (rstools.errorlog) and shown in a message box."""
 from __future__ import annotations
@@ -89,9 +91,12 @@ def render_check(timeout_ms: int = 10000) -> str:
         view.deleteLater()
 
 
-def selftest() -> int:
-    """Open the main window and draw a map scene: 0 when both worked, 1 (with the reason on stderr) when not. Any
-    error is reported the same way: a windowed exe would otherwise wait on PyInstaller's error box for ever."""
+def selftest(report=None) -> int:
+    """Open the main window with every tool, draw a map scene and start a helper process: 0 when all worked, 1 when
+    not, each finding passed to report (default: stderr). Any error is reported the same way: a windowed exe would
+    otherwise wait on PyInstaller's error box for ever."""
+    from PySide6.QtCore import qVersion
+    say = report or (lambda line: print(line, file=sys.stderr))
     problems: List[str] = []
     try:
         from PySide6.QtWidgets import QApplication
@@ -103,6 +108,10 @@ def selftest() -> int:
         #                                                          the end, not closed, as closing saves each tab's)
         window.show()
         QApplication.processEvents()
+        from tpt_qt.shell import TOOLS               # every tool built, as a click on each would (a tool's code left
+        for key, _name, _ready in TOOLS:             # out of the exe fails here, not on a planner's PC: PKG-2)
+            window.show_tool(key)
+            QApplication.processEvents()
         if app.style().name().lower() != "windows11":
             problems.append(f"the windows11 style is missing (got {app.style().name()})")
         problem = render_check()
@@ -118,7 +127,9 @@ def selftest() -> int:
     except Exception as exc:                 # noqa: BLE001 - the selftest reports whatever went wrong
         problems.append(f"{type(exc).__name__}: {exc}")
     for p in problems:
-        print("selftest:", p, file=sys.stderr)
+        say(f"ERROR: {p}")
+    if not problems:
+        say(f"Window OK: Qt {qVersion()}, every tool built, a track map scene drawn, a helper process started")
     return 1 if problems else 0
 
 

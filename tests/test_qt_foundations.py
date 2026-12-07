@@ -22,15 +22,16 @@ def window(qtbot):
     return w
 
 
-def test_the_version_is_its_own_and_starts_at_0_1():
+def test_the_window_has_the_apps_version():
+    """Since 4.0 the window is the app: its version is cwn_compare's (the preview's own 0.x number is retired)."""
     import cwn_compare
-    assert __version__.startswith("0.") and __version__ != cwn_compare.__version__
+    assert __version__ == cwn_compare.__version__ and int(__version__.split(".")[0]) >= 4
     assert qt_app.main(["--version"]) == 0
 
 
-def test_the_window_is_titled_as_the_preview_with_windows_11_controls(window):
+def test_the_window_is_titled_as_the_app_with_windows_11_controls(window):
     from PySide6.QtWidgets import QApplication
-    assert window.windowTitle() == APP_TITLE == "Train Planning Tools Qt 6 (preview)"
+    assert window.windowTitle() == APP_TITLE == "Train Planning Tools"
     assert QApplication.instance().style().name().lower() == theme.STYLE
     assert QApplication.instance().font().family() in theme.FAMILIES or not theme.ui_family()
 

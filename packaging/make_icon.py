@@ -5,9 +5,7 @@ with the yellow hood and orange line, central gangway door, a windscreen either 
 panels with headlight and marker lamps, blue valance and coupler cover.
 No operator logos. Drawn at 1024 px and scaled down, so it stays recognisable
 from 16 px (taskbar) to the large README logo. Writes:
-  packaging/TrainPlanningTools.ico     - Windows icon, 16-256 px
-  rstools/assets/logo.png             - 64 px, shown in the app header (scaled to the text size)
-  rstools/assets/logo_16.png / _32 / _48 - window icon on other systems, header at other text sizes
+  packaging/TrainPlanningTools.ico     - Windows icon, 16-256 px (the window, its header and About use it too)
   packaging/logo.png                  - 512 px, for the README
 """
 import os
@@ -15,7 +13,6 @@ import os
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
 S = 1024                                  # drawn large, then scaled down for crisp edges
 
 TILE_TOP, TILE_BOTTOM = (244, 247, 252), (208, 219, 238)
@@ -153,12 +150,9 @@ def draw() -> Image.Image:
 
 def main():
     big = draw()
-    os.makedirs(os.path.join(ROOT, "rstools", "assets"), exist_ok=True)
     big.resize((256, 256), Image.LANCZOS).save(
         os.path.join(HERE, "TrainPlanningTools.ico"),
         sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)])
-    for size, name in ((64, "logo.png"), (48, "logo_48.png"), (32, "logo_32.png"), (16, "logo_16.png")):
-        big.resize((size, size), Image.LANCZOS).save(os.path.join(ROOT, "rstools", "assets", name), optimize=True)
     big.resize((512, 512), Image.LANCZOS).save(os.path.join(HERE, "logo.png"), optimize=True)
     print("written")
 

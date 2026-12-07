@@ -5,7 +5,6 @@ import os
 import sys
 
 import pytest
-from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -103,60 +102,6 @@ def test_a_place_not_on_the_page_is_listed_not_guessed(world):
     assert label_for(("BRGHTN", "7F"), "Brighton", "Brighton", labels, (5, 5)).text == "Plat 7"   # front of P7
     # a page that does not name the place: its 'Plat 7' is another station's
     assert label_for(("BRGHTN", "7"), "Brighton", "Brighton", labels) is None
-
-
-def test_the_window_opens_with_the_kept_maps(world, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap.pdfmap import import_map
-    from rstools.trackmap.window import TrackMapWindow
-    import_map(str(world / "map.pdf"))
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        win = TrackMapWindow(root)
-        assert win.lib.cget("text").startswith("1 track map")
-        win._close()
-    finally:
-        root.destroy()
-
-
-def test_the_empty_maps_hint_stays_in_the_middle_as_the_map_is_sized(world):
-    """The hint drawn before the map had its size stayed where a 300 x 200 map would have it (seen in a picture of
-    the window taken as it opened), and a resize never moved it."""
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap.window import TrackMapWindow
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        win = TrackMapWindow(root)
-        win.geometry("1200x800")
-        win.update()
-        c = win.canvas
-
-        def centre():
-            items = c.find_all()
-            assert len(items) == 1 and c.type(items[0]) == "text"
-            x0, y0, x1, y1 = c.bbox(items[0])
-            return (x0 + x1) / 2, (y0 + y1) / 2
-
-        win._draw_empty("Drop the route's track diagram PDFs here")
-        c.coords(c.find_all()[0], 150, 100)                         # where it went when drawn before the map's size
-        win._fit(keep=True)                                         # what the map's <Configure> runs
-        x, y = centre()
-        assert abs(x - c.winfo_width() / 2) < 3 and abs(y - c.winfo_height() / 2) < 3
-        win.geometry("900x700")
-        win.update()
-        root.after(120, root.quit)                                  # (the resize's redraw waits 50 ms)
-        root.mainloop()
-        x, y = centre()
-        assert abs(x - c.winfo_width() / 2) < 3 and abs(y - c.winfo_height() / 2) < 3
-        win._close()
-    finally:
-        root.destroy()
 
 
 def make_strip_map(path):
@@ -273,91 +218,6 @@ def test_coverage_lists_each_place_and_is_saved_without_overwriting(world):
     first = save_coverage(rows, str(out), 0)
     second = save_coverage(rows, str(out), 0)
     assert first != second and os.path.isfile(first) and os.path.isfile(second)
-
-
-def _wait(root, done, timeout=10.0):
-    return wait_until(root, done, timeout)                 # the work is done off the window's thread
-
-
-def test_the_window_finds_the_place_by_itself_and_draws_trains_and_depot_totals(world, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    import shutil
-    from types import SimpleNamespace
-    from rstools.trackmap.pdfmap import import_map
-    from rstools.trackmap.scene import Road
-    from rstools.trackmap.window import NIGHT_MODE, TrackMapWindow
-    shutil.copy(world / "map.pdf", world / "second.pdf")
-    import_map(str(world / "map.pdf"))
-    import_map(str(world / "second.pdf"))
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        root.opts = SimpleNamespace(trackmap_xml="", trackmap_place="", trackmap_show={}, save=lambda: None)
-        import rstools.trackmap.window as w
-        warned = []
-        monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: warned.append(a))
-        win = TrackMapWindow(root)
-        win.xml_var.set(str(world / "plan.xml"))          # as if dropped: the places are read for the box
-        assert _wait(root, lambda: "Brighton" in win._places or warned), warned
-        win.place_var.set("Brighton")
-        win._show()                                       # no 'Find pages': the best page is found and drawn
-        assert _wait(root, lambda: win.view is not None), (win.status.cget("text"), warned)
-        pages = list(win.page_box.cget("values"))
-        assert any(p.startswith("Test 25 - BRIGHTON: ") and p.endswith("here (map)") for p in pages)
-        assert any(p.endswith("(second)") for p in pages)          # the map named only when several are kept
-        first = (win.view.map_name, win.view.page.index)
-        win._goto(1)                                      # a page given beside the map: shown when clicked
-        assert _wait(root, lambda: win.view is not None and (win.view.map_name, win.view.page.index) != first)
-        assert win.page_box.get().endswith(f"({win.view.map_name})")
-        assert root.opts.trackmap_place == "Brighton"     # remembered for next time
-        win._set(3 * 3600)
-        assert win.canvas.find_withtag("unit") and win._scene.trains
-        if win.canvas.find_withtag("bar"):                # the view still: the bars drawn smoothly, the canvas
-            assert _wait(root, lambda: bool(win.canvas.find_withtag("smoothbars")))       # lines kept unseen
-            assert all(win.canvas.itemcget(i, "fill") == "" for i in win.canvas.find_withtag("bar"))
-            if not win.canvas.find_withtag("running"):    # Real time, nothing on its way: smooth at once (not
-                speed, win.playing = win.speed_var.get(), True              # plain each second, then smooth:
-                win.speed_var.set(w.REAL_TIME)                              # a flicker)
-                win._draw_units()
-                assert win.canvas.find_withtag("smoothbars") and win._smooth_job is None
-                win.playing = False
-                win.speed_var.set(speed)
-        win.view.roads[("BRGHDEP", "")] = Road(("BRGHDEP", ""), "Brighton depot", [(100, 100)], depot=True)
-        win.show_vars["length"].set(True)
-        win._shown_changed()                              # one bar per train, depot badges drawn with the units
-        win.mode_var.set(NIGHT_MODE)
-        win._mode_changed()
-        assert _wait(root, lambda: win.view is not None and win.view.night)
-        assert all(s.end == win.view.stands[0].end for s in win.view.stands)
-        win._close()
-    finally:
-        root.destroy()
-
-
-def test_dropped_files_go_where_they_belong(world, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap.window import TrackMapWindow
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        import rstools.trackmap.window as w
-        shown = []
-        monkeypatch.setattr(w.messagebox, "showinfo", lambda *a, **k: shown.append(a))
-        win = TrackMapWindow(root)
-        added = []
-        monkeypatch.setattr(win, "_import", lambda pdfs: added.extend(pdfs))
-        win.take_files([str(world / "plan.xml"), str(world / "map.pdf"), str(world / "notes.docx"),
-                        str(world / "plan.vpt")])
-        assert win.xml_var.get() == str(world / "plan.xml") and added == [str(world / "map.pdf")]
-        assert win.vpt_var.get() == str(world / "plan.vpt")          # a VPT dropped: its running lines are used
-        assert shown and "notes.docx" in shown[0][1] and "plan.vpt" not in shown[0][1]
-        win._close()
-    finally:
-        root.destroy()
 
 
 def make_band_map(path):
@@ -718,7 +578,6 @@ def test_maps_read_by_an_older_version_are_read_again_or_asked_for(world):
     assert refresh_outdated() == ([], [name])                    # not known where: the user is asked for it
 
 
-
 def test_only_the_books_of_a_family_whose_reading_changed_are_read_again(world, monkeypatch):
     """Each kept map notes its drawing family and that family's FAMILY_FORMAT: a change to one family's reading reads
     only its books again (not every book, as a change to FORMAT does); several books are read again at once."""
@@ -737,31 +596,6 @@ def test_only_the_books_of_a_family_whose_reading_changed_are_read_again(world, 
     assert engine.refresh_outdated(progress=lambda f, m: seen.append(m)) == ([name], [])
     assert pdfmap.outdated_maps() == [] and pdfmap._read_as(name)[3] == pdfmap.FAMILY_FORMAT[family]
     assert any("again" in m for m in seen)
-
-def test_the_window_asks_for_maps_an_older_version_read(world):
-    tk = pytest.importorskip("tkinter")
-    import gzip
-    import json
-    from rstools.trackmap.pdfmap import import_map, store_dir
-    from rstools.trackmap.window import TrackMapWindow
-    name = import_map(str(world / "map.pdf"))
-    kept = os.path.join(store_dir(), name + ".json.gz")
-    with gzip.open(kept, "rt", encoding="utf-8") as fh:
-        data = json.load(fh)
-    data.pop("path")
-    with gzip.open(kept, "wt", encoding="utf-8") as fh:
-        json.dump(dict(data, format=1), fh)
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        win = TrackMapWindow(root)
-        assert _wait(root, lambda: bool(win._outdated))
-        assert win.old_note.winfo_manager() and name in win.old_note.cget("text")
-        win._close()
-    finally:
-        root.destroy()
 
 
 def test_sidings_named_in_short_or_cut_off_are_part_of_their_station():
@@ -944,43 +778,6 @@ def test_a_unit_stays_on_the_road_it_came_in_on_all_day_and_overnight(world):
     assert night
 
 
-def test_the_list_names_numbered_roads_and_a_picked_train_stays_picked(world, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap.occupancy import Stand
-    from rstools.trackmap.scene import Road
-    from rstools.trackmap import window as W
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    root.withdraw()
-    try:
-        win = W.TrackMapWindow(root)
-        page = _sidings_page()
-        road = Road(("STRHS", "3"), "CARRIAGE SIDINGS", [(150.0, 236.0), (450.0, 236.0)], number="3", counted=True)
-        a = Stand("BI1", "377/4", "STRHS", "3", 0, 4 * 3600, "5A01", "5A02", ("BI1",), 0)
-        b = Stand("BI2", "377/4", "STRHS", "3", 3 * 3600, 9 * 3600, "5B01", "5B02", ("BI2",), 0)
-        from rstools.trackmap.engine import View
-        win.view = View(page, "Streatham Hill", 0, {"STRHS": "Streatham Hill Sidings"}, [a, b],
-                        {("STRHS", "3"): road}, {"377/4": 4})
-        win.t = 2 * 3600
-        win.update()
-        win._fit()
-        win._pick(0)
-        assert win._pick_key == ("BI1", 0)
-        text = win.info.get("1.0", "end")
-        assert "CARRIAGE SIDINGS road 3" in text and "Selected" in text
-        assert any(win.canvas.itemcget(i, "text") == "Rd 3" for i in win.canvas.find_all()
-                   if win.canvas.type(i) == "text")             # the counted number drawn at its road
-        win._set(3 * 3600 + 60)                                 # BI2 comes in in front: BI1 is still the one picked
-        assert win._picked is not None and win._scene.trains[win._picked].stands[0].unit == "BI1"
-        win._set(5 * 3600)                                      # BI1 gone: nothing picked
-        assert win._picked is None
-        win._close()
-    finally:
-        root.destroy()
-
-
 def test_a_sidings_name_over_two_lines_does_not_take_a_road_from_it():
     from rstools.trackmap.pdfmap import Label
     from rstools.trackmap.scene import match_roads
@@ -1086,42 +883,6 @@ def test_a_road_put_on_its_track_by_hand_stays_there(tmp_path, monkeypatch):
         assert '"road": "S2"' in fh.read()
     assert mapnames.forget_hand("Test", 0, "STRHDS", "S2")
     assert ("STRHDS", "S2") not in match_roads(page, [("STRHDS", "S2")], names, "Streatham Hill", map_name="Test")
-
-
-def test_a_road_on_the_wrong_track_is_put_right_by_clicking_its_track(world, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from types import SimpleNamespace
-    from rstools.trackmap.pdfmap import import_map
-    from rstools.trackmap.window import TrackMapWindow
-    import_map(str(world / "map.pdf"))
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        root.opts = SimpleNamespace(trackmap_xml="", trackmap_place="", trackmap_show={}, save=lambda: None)
-        import rstools.trackmap.window as w
-        monkeypatch.setattr(w.messagebox, "showwarning", lambda *a, **k: None)
-        win = TrackMapWindow(root)
-        win.place_var.set("Brighton")
-        win.xml_var.set(str(world / "plan.xml"))
-        assert _wait(root, lambda: win.view is not None), win.status.cget("text")
-        assert round(win.view.roads[("BRGHTN", "1")].pts[0][1]) == 299
-        win.pick_track("BRGHTN", "1", "Brighton 1")
-        assert "Click the track" in win.status.cget("text") and win.canvas.cget("cursor") == "crosshair"
-        x, y = (600 - win.ox) * win.k, (250 - win.oy) * win.k          # platform 2's track, as if clicked
-        win._picked_track(x, y + 400 * win.k)                          # nothing there: asked again
-        assert "No track there" in win.status.cget("text") and win._picking is not None
-        win._picked_track(x, y)
-        assert _wait(root, lambda: win.view is not None and win.view.roads[("BRGHTN", "1")].hand)
-        road = win.view.roads[("BRGHTN", "1")]
-        assert round(road.pts[0][1]) in (249, 250) and win._picking is None
-        win._forget_track("BRGHTN", "1")
-        assert _wait(root, lambda: not win.view.roads[("BRGHTN", "1")].hand)
-        assert round(win.view.roads[("BRGHTN", "1")].pts[0][1]) == 299
-        win._close()
-    finally:
-        root.destroy()
 
 
 # --------------------------------------------------------------------------- audit Batch 4b: the PDF reader
@@ -1365,93 +1126,6 @@ def test_track_network_skips_bad_points_and_keeps_its_page():
     assert lg._search((0.0, 0.0), (450.0, 500.0))[-1] == (450.0, 500.0)
 
 
-def _window(root, monkeypatch):
-    from rstools.trackmap import window as W
-    monkeypatch.setattr(W.TrackMapWindow, "_check_outdated", lambda self: None)
-    return W.TrackMapWindow(root)
-
-
-def test_trackmap_playback_and_midnight(world, monkeypatch):
-    """Pause then Play within 100 ms never runs two play loops (LOW-117); a page change cancels 'Pick its track'
-    (LOW-123); Space and the arrows on a focused button are the button's (LOW-47); nothing is left to run once the
-    window closes (LOW-49)."""
-    import time
-    import types
-    tk = pytest.importorskip("tkinter")
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        win = _window(root, monkeypatch)
-        for quiet in ("_report", "_fit", "_draw", "_draw_units"):
-            monkeypatch.setattr(win, quiet, lambda *a, **k: None)              # (a stand-in page: nothing drawn)
-        win.view = types.SimpleNamespace(night=False, map_name="map", page=types.SimpleNamespace(index=0))
-        steps = []
-        monkeypatch.setattr(win, "_set", lambda t, part=0.0: (steps.append(t), setattr(win, "t", t)))
-        win._toggle_play()
-        win._toggle_play()
-        win._toggle_play()                                                    # Pause and Play again at once
-        start = time.monotonic()        # one play loop: a picture every PLAY_MS[0] ms at most, so in 0.6 s no
-        while time.monotonic() < start + 0.6:                           # more than 0.6 / 0.04 + 2 of them (two
-            root.update()                                               # loops at once would be twice that); at
-            time.sleep(0.005)                                           # least a few however busy the PC
-        from rstools.trackmap.window import PLAY_MS
-        assert 3 <= len(steps) <= 0.6 * 1000 / PLAY_MS[0] + 2, steps
-        win._toggle_play()
-        win.pick_track("BRGHTN", "1", "Brighton P1")
-        assert win._picking is not None
-        win._show()                                                           # (another page or place asked for)
-        assert win._picking is None and win.canvas.cget("cursor") == ""
-        btn = tk.Button(win)
-        assert win._typing(types.SimpleNamespace(widget=btn))
-        assert not win._typing(types.SimpleNamespace(widget=win.canvas))
-        win.after(5000, lambda: None)
-        jobs = set(win._jobs)
-        assert jobs
-        win._close()
-        assert not jobs & set(root.tk.splitlist(root.tk.call("after", "info")))
-    finally:
-        root.destroy()
-
-
-def test_trackmap_coverage_folder_and_stale_places(world, monkeypatch):
-    """The coverage workbook is saved to the folder chosen (LOW-45); an answer for an XML or day since changed is
-    dropped, and a failed places read leaves the Coverage button as it was (LOW-48)."""
-    import types
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap.pdfmap import import_map
-    from rstools.trackmap import window as W
-    import_map(str(world / "map.pdf"))
-    out = world / "chosen"
-    out.mkdir()
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        root.opts = types.SimpleNamespace(output_dir=str(out), trackmap_xml="", trackmap_place="", save=lambda: None)
-        win = _window(root, monkeypatch)
-        warned = []
-        monkeypatch.setattr(W.messagebox, "showwarning", lambda *a, **k: warned.append(a))
-        win.xml_var.set(str(world / "plan.xml"))
-        # the places read the XML starts ends first: its status line ('2 places where units stand...') would
-        # otherwise replace 'Saved:' when it ends after the coverage (seen with the tests run in parallel)
-        assert _wait(root, lambda: win._places_req > 0 and bool(win._places))
-        win._coverage()
-        assert _wait(root, lambda: "Saved:" in win.status.cget("text"))
-        assert os.listdir(out) and win.status.cget("text").split("Saved: ")[1].startswith(str(out))
-        before = list(win._places)
-        win._handle("places", (win._places_req - 1, [("Somewhere Else", 3)], False, []), "")
-        assert win._places == before                                          # an older read: dropped
-        win.cover_btn.state(["disabled"])
-        win._handle("places", (win._places_req,), "The XML could not be read.")
-        assert win.cover_btn.instate(["disabled"]) and warned
-        win._close()
-    finally:
-        root.destroy()
-
-
 def test_help_failures_are_logged_once(world):
     """A help that fails (the fleet data, the TIPLOC list) is in the error log once a session, not silent and not
     once per train (IMP-32)."""
@@ -1460,35 +1134,6 @@ def test_help_failures_are_logged_once(world):
     for _ in range(3):
         errorlog.note_once("Track map operator: the fleet data could not be read", ValueError("bad fleet.csv"))
     assert errorlog.read().count("the fleet data could not be read") == 1
-
-
-def test_the_window_asks_before_reading_older_maps_again(world, monkeypatch):
-    """Maps an older version read are read again from their PDF only when the user says yes (IMP-35)."""
-    import gzip
-    import json
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap import engine, pdfmap
-    from rstools.trackmap import window as W
-    name = pdfmap.import_map(str(world / "map.pdf"))
-    kept = os.path.join(pdfmap.store_dir(), name + ".json.gz")
-    with gzip.open(kept, "rt", encoding="utf-8") as fh:
-        data = json.load(fh)
-    with gzip.open(kept, "wt", encoding="utf-8") as fh:
-        json.dump(dict(data, format=1), fh)
-    asked, read = [], []
-    monkeypatch.setattr(W.messagebox, "askyesno", lambda *a, **k: asked.append(a) or False)
-    monkeypatch.setattr(engine, "refresh_outdated", lambda names=None: read.append(names) or ([], []))
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        win = W.TrackMapWindow(root)
-        assert _wait(root, lambda: bool(asked))
-        assert name in asked[0][1] and read == [] and win._outdated == [name]
-        win._close()
-    finally:
-        root.destroy()
 
 
 def test_a_book_titles_its_pages_with_its_own_name():
@@ -1516,55 +1161,6 @@ def test_a_map_kept_before_titles_by_name_gets_them_when_read(tmp_path):
         fh.write(gzip.compress(json.dumps({"source": "Wessex Track Diagrams.pdf", "format": 3,
                                            "pages": [page]}).encode()))
     assert load_map("wessex")[0].title == "Wessex 12"
-
-
-def test_track_map_drawing_does_less_work(world, monkeypatch):
-    """IMP-17: a burst of resizes fits the map once, after it stops; the list beside the map is written only when
-    what it lists changes (not on every tick of the clock); the time reads '01:10 +1' once it runs past midnight."""
-    import time
-    import types
-    tk = pytest.importorskip("tkinter")
-    from rstools.trackmap.engine import clock_day
-    assert (clock_day(5 * 3600 + 34 * 60), clock_day(86400 + 70 * 60), clock_day(86400)) == ("05:34", "01:10 +1",
-                                                                                            "00:00 +1")
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        win = _window(root, monkeypatch)
-        fits = []
-        monkeypatch.setattr(win, "_fit", lambda keep=False: fits.append(keep))
-        root.update()
-        fits.clear()
-        for w in (300, 320, 340, 360, 380):
-            win.canvas.event_generate("<Configure>", width=w, height=200)
-        root.update()
-        assert fits == []                                            # not once per step of the resize
-        end = time.monotonic() + 0.5
-        while time.monotonic() < end and not fits:
-            root.update()
-            time.sleep(0.01)
-        assert fits == [True]
-        written = []
-        real_text = win._text
-        monkeypatch.setattr(win, "_text", lambda rows: (written.append(list(rows)), real_text(rows)))
-        win.view = types.SimpleNamespace(night=False, locations={}, place="Brighton", roads={}, cars={})
-        sc = types.SimpleNamespace(trains=[], counts=[], unplaced={}, warnings=[])
-        for t in (8 * 3600, 8 * 3600 + 60, 8 * 3600 + 120):
-            win.t = t
-            win._list(sc)
-        assert len(written) == 1                                     # the same list: written once
-        assert win.side_head.cget("text") == "At Brighton at 08:02"   # (the time beside it still moves on)
-        win.t = 86400 + 600
-        win._list(sc)
-        assert len(written) == 1 and win.side_head.cget("text") == "At Brighton at 00:10 +1"
-        sc.warnings = ["Something to say."]
-        win._list(sc)
-        assert len(written) == 2                                     # something new: written again
-        win._close()
-    finally:
-        root.destroy()
 
 
 def test_same_lines_index_matches_the_plain_search():
@@ -1721,24 +1317,6 @@ def test_a_data_folder_that_cannot_be_written_is_reported_and_nothing_is_kept(wo
     assert sorted(os.listdir(world)) == ["appdata", "map.pdf", "plan.xml"]
 
 
-def test_the_day_shown_is_today_or_the_next_day_with_diagrams(tmp_path):
-    """(busiest) is gone: the map opens on today, moved on to the next day the XML has unit diagrams for (an XML
-    exported without its Saturday diagrams opens on Sunday on a Saturday). A day the user picks is kept."""
-    import test_berthing as tb
-    from rstools.trackmap.engine import day_to_show
-    from rstools.trackmap.window import TrackMapWindow
-    moves = [("HOVE", "01:50:00", "BRGHTN", "02:02:00", "5H73BV", "1", [])]
-    weekdays = tb.diagram("BI1", "387/3", moves, "Berth", days=tb.WEEKDAYS)       # Monday to Friday only
-    path = tmp_path / "plan.xml"
-    path.write_text(tb.xml([tb.train("5H73BV", "1", [("HOVE", "01:50:00", "BRGHTN", "02:02:00", "", "1")])],
-                           [weekdays]))
-    xml = str(path)
-    assert day_to_show(xml, 2) == 2                         # Wednesday: it has diagrams
-    assert day_to_show(xml, 5) == 0 and day_to_show(xml, 6) == 0    # Saturday, Sunday: on to Monday
-    assert TrackMapWindow._day(xml, "Saturday") == 5        # picked by the user: kept
-    assert TrackMapWindow._day(xml, "Saturday", chosen=False) == 0
-
-
 def test_a_book_read_a_few_pages_at_a_time_is_the_same_and_shows_progress(world):
     """Reading a book in parts (for the progress bar) gives the same layout as reading it in one go."""
     import gzip
@@ -1756,7 +1334,6 @@ def test_a_book_read_a_few_pages_at_a_time_is_the_same_and_shows_progress(world)
         parts = json.load(fh)["pages"]
     assert parts == whole and len(parts) == pdfmap.PAGE_CHUNK * 2 + 1
     assert seen == sorted(seen) and len(seen) == 4 and seen[-1] == 1.0         # (its labels first, then 3 parts)
-
 
 
 def test_a_page_drawn_twice_in_its_book_is_read_once(tmp_path):
@@ -1804,28 +1381,6 @@ def test_regenerate_reads_every_map_again_and_names_a_moved_pdf(world):
     assert done == [first] and missing == [second] and failed == []
     assert seen[0][1].startswith(f"Reading {first} again") and seen[-1] == (1.0, "Done")
     assert [f for f, _m in seen] == sorted(f for f, _m in seen)
-
-
-def test_the_window_regenerates_the_maps_with_a_progress_bar(world, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    import rstools.trackmap.window as w
-    from rstools.trackmap.pdfmap import import_map
-    import_map(str(world / "map.pdf"))
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        monkeypatch.setattr(w.messagebox, "askyesno", lambda *a, **k: True)
-        win = w.TrackMapWindow(root)
-        win._ask_regenerate()
-        assert win.regen_btn.instate(["disabled"]) and win.regen_bar.winfo_manager()
-        assert wait_until(root, lambda: "read again" in win.status.cget("text"), 60), win.status.cget("text")
-        assert win.status.cget("text").startswith("1 track map read again.")
-        assert win.regen_btn.instate(["!disabled"]) and not win.regen_bar.winfo_manager()
-        win._close()
-    finally:
-        root.destroy()
 
 
 def test_a_station_with_no_platform_given_is_placed_only_where_that_is_clear():

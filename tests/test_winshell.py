@@ -34,34 +34,6 @@ def test_two_outputs_of_one_name_show_their_folders_and_a_missing_one_is_marked(
     assert [r[2] for r in rows] == [True, False, False]
 
 
-def test_the_recent_outputs_menu_lists_opens_and_clears(app, tmp_path, monkeypatch):
-    from cwn_compare import gui_shell
-    opened, jump = [], []
-    monkeypatch.setattr(gui_shell, "_open_path", lambda p, parent=None: opened.append(p))
-    monkeypatch.setattr("rstools.jumplist.update", lambda paths, app_id=None: jump.append(list(paths)) or True)
-    there = tmp_path / "Stats pack.xlsx"
-    there.write_text("x")
-    app.open_var.set(False)
-    app.open_outputs([str(tmp_path / "gone.pdf")])               # a run's outputs are remembered
-    app.open_outputs([str(there)])
-    app.update()
-    assert app.opts.recent_outputs[:2] == [str(there), str(tmp_path / "gone.pdf")]
-    assert jump and jump[-1][0] == str(there)                    # and the jump list follows
-    app._fill_outputs_menu()
-    m = app.outputs_menu
-    labels = [m.entrycget(i, "label") for i in range(m.index("end") + 1) if m.type(i) == "command"]
-    assert labels[:2] == ["Stats pack.xlsx", "gone.pdf (moved or deleted)"]
-    assert m.entrycget(1, "state") == "disabled"
-    m.invoke(0)
-    assert opened == [str(there)]
-    m.invoke(labels.index("Clear list") + 1)                     # (+1: the separator)
-    assert app.opts.recent_outputs == [] and jump[-1] == []
-    app._fill_outputs_menu()
-    assert m.entrycget(0, "label") == "No outputs yet"
-    app.open_outputs([str(there)], force=True)                   # an Open button: not a new output
-    assert app.opts.recent_outputs == []
-
-
 def test_the_taskbar_preview_stop_button_and_notification_messages(monkeypatch):
     """The window procedure's part: the Stop button's click becomes 'stop' for the window (no Tk call inside it); a
     click on the notification brings the window to the front; anything else is passed on."""
@@ -86,49 +58,6 @@ def test_the_taskbar_preview_stop_button_and_notification_messages(monkeypatch):
     assert shown == [("show", 9), ("front", 5)]
     assert winshell._handle(5, 0x000F, 0, 0, 0xC123, events.append) is None                      # WM_PAINT
     assert events == ["stop"]
-
-
-def test_the_stop_button_stops_the_run_the_button_shows(app):
-    """The taskbar button shows a tool's run (Stats Pack here), not a Live View refresh going at the same time: Stop
-    stops that run only. A refresh on its own is stopped when nothing else runs."""
-    import queue as q
-    app._shell_q = q.Queue()
-    stopped = []
-    tabs = {"stats": app.stats_tab, "live": app.live_tab}
-    for name, tab in tabs.items():
-        tab.running = True
-        tab.stop_run = (lambda n: lambda: stopped.append(n))(name)
-    try:
-        app._shell_q.put("stop")
-        app._shell_events()
-        assert stopped == ["stats"]
-        app.stats_tab.running = False
-        app._shell_q.put("stop")
-        app._shell_events()
-        assert stopped == ["stats", "live"]
-    finally:
-        for tab in tabs.values():
-            tab.running = False
-            del tab.stop_run
-
-
-def test_a_windows_notification_takes_the_place_of_the_corner_notice(tk_root, monkeypatch):
-    import tkinter as tk
-    from rstools import notify
-    monkeypatch.setattr(notify, "app_in_front", lambda root: False)
-    monkeypatch.setattr(notify, "flash_taskbar", lambda root: None)
-    sent = []
-    monkeypatch.setattr(winshell, "notify", lambda title, text, ok=True: sent.append((title, ok)) or True)
-    before = len([w for w in tk_root.winfo_children() if isinstance(w, tk.Toplevel)])
-    notify.notify(tk_root, "Stats Pack finished", "Saved.", True)
-    assert sent == [("Stats Pack finished", True)]
-    assert len([w for w in tk_root.winfo_children() if isinstance(w, tk.Toplevel)]) == before
-    monkeypatch.setattr(winshell, "notify", lambda title, text, ok=True: False)       # Windows cannot show one
-    notify.notify(tk_root, "Stats Pack finished", "Saved.", True)
-    corner = [w for w in tk_root.winfo_children() if isinstance(w, tk.Toplevel)]
-    assert len(corner) == before + 1
-    for w in corner:
-        w.destroy()
 
 
 def test_nothing_is_done_before_the_window_has_joined_the_shell():
@@ -184,36 +113,3 @@ def test_the_window_procedure_lets_a_closed_window_go(monkeypatch):
     assert not any(k in winshell._state for k in ("hwnd", "old", "proc", "thumb_added", "thumb_wanted", "tray"))
     assert proc in winshell._state["kept"]
     _ = queue                                                    # (used by the app's own queue, above)
-
-
-def test_a_shortcut_is_made_while_the_window_stays_usable(app, monkeypatch):
-    """PowerShell takes about a second to start: the shortcut is made by a helper thread, the window answering
-    meanwhile, and a second click while it is made does nothing."""
-    import threading
-    import time
-    from rstools import settings_dialog
-    said = []
-    monkeypatch.setattr(settings_dialog.messagebox, "showinfo", lambda title, text, **k: said.append(text))
-    release = threading.Event()
-    made = []
-
-    def slow(where):
-        made.append(where)
-        release.wait(5)
-        return "C:\\links\\Train Planning Tools.lnk"
-    win = app.open_settings("General")
-    try:
-        page = win.pages["General"]
-        page._shortcut("desktop", make=slow)
-        page._shortcut("desktop", make=slow)                  # (already being made)
-        app.update()                                           # the window answers: the thread holds nothing
-        assert said == []
-        release.set()
-        end = time.monotonic() + 5
-        while not said and time.monotonic() < end:
-            app.update()
-            time.sleep(0.02)
-        assert made == ["desktop"] and said and "desktop" in said[0]
-    finally:
-        release.set()
-        win.close()

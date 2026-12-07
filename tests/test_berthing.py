@@ -4,7 +4,6 @@ import sys
 
 import openpyxl
 import pytest
-from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -797,41 +796,6 @@ def test_blank_tlgn_chart_from_an_xml_or_from_the_locations_added(data):
         engine.blank("SNGX", out_dir=str(data), start="16/05/27", end="2027-12-11")
 
 
-def test_the_window_makes_a_blank_tlgn_chart(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    shown = []
-    monkeypatch.setattr(gui.messagebox, "showinfo", lambda *_a, **_k: shown.append("info"))
-    monkeypatch.setattr(gui.messagebox, "showwarning", lambda *_a, **_k: shown.append("warn"))
-    monkeypatch.setattr(gui.App, "open_outputs", lambda self, *_a, **_k: None)
-    try:
-        app = gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        assert ("berth_blank", "Create a blank berthing chart") in gui.STOCK_TASKS
-        app.mode.set("berth_blank")
-        app._mode_changed()
-        app.berth_operator.set("TLGN")
-        app._berth_operator_changed()
-        app.update()
-        assert app.run_btn.cget("text") == "Create blank chart"
-        assert str(app.berth_counts_cb.winfo_manager()) == "" and str(app.berth_tt_entry.winfo_manager()) == "grid"
-        assert str(app.berth_rows["berth_blank"][1][1].winfo_manager()) == ""      # no layout box for TLGN
-        app.berth_add["TLGN"] = ["Brighton"]
-        app.berth_timetable.set("May 2027")
-        app.out_dir.set(str(tmp_path))
-        app._run()
-        wait_until(app, lambda: shown, 60)
-        assert shown == ["info"], (shown, app.log.get("1.0", "end"), app.status.cget("text"))
-        out = os.path.join(str(tmp_path), "TLGN Blank Berthing Chart May 2027.xlsx")
-        assert openpyxl.load_workbook(out).sheetnames == ["Cover", "Brighton", "Notes"]
-    finally:
-        app._on_close(ask=False)
-
-
 def test_tlgn_location_set_made_from_an_xml_and_used_for_charts(data):
     """A TLGN location set made from an XML is saved in the settings folder and then used for TLGN charts (with a
     capacity column), for blank TLGN charts with no XML, and for the Choose locations list; leave-out and add apply
@@ -1167,45 +1131,6 @@ def test_front_page_numbers_with_counts_notes_and_odd_cells(data, tmp_path):
     mon_stabled = 3 - 2 + 4 * 0 + 2                                        # Stabled, Monday (columns from B)
     p1 = "Brighton – Platform 1"
     assert edited[p1][mon_stabled] == base[p1][mon_stabled] + 1             # only 'L 5 377 Berth'
-
-
-def test_front_page_option_in_the_window(tmp_path, monkeypatch):
-    """The window's tick box: shown for the four tasks that save a chart (not for the platform workings or other
-    trains tasks), kept with the saved settings, and passed to the run (a chart made in the window has the front
-    page)."""
-    tk = pytest.importorskip("tkinter")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    from rstools.berthing import summary
-    shown = []
-    monkeypatch.setattr(gui.messagebox, "showinfo", lambda *_a, **_k: shown.append("info"))
-    monkeypatch.setattr(gui.messagebox, "showwarning", lambda *_a, **_k: shown.append("warn"))
-    monkeypatch.setattr(gui.App, "open_outputs", lambda self, *_a, **_k: None)
-    try:
-        app = gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        for mode, on in (("berth_make", True), ("berth_blank", True), ("berth_round", True),
-                         ("berth_compare", True), ("work_berth", False), ("add_others", False)):
-            app.mode.set(mode)
-            app._mode_changed()
-            app.update()
-            assert (str(app.berth_summary_cb.winfo_manager()) == "grid") == on, mode
-        app.mode.set("berth_blank")
-        app._mode_changed()
-        app.berth_summary.set(True)
-        assert app._collect().berth_summary is True
-        app.berth_timetable.set("May 2027")
-        app.out_dir.set(str(tmp_path))
-        app._run()
-        wait_until(app, lambda: shown, 60)
-        assert shown == ["info"], (shown, app.log.get("1.0", "end"))
-        out = os.path.join(str(tmp_path), "Blank Berthing Chart May 2027.xlsx")
-        assert summary.SHEET_NAME in openpyxl.load_workbook(out).sheetnames
-    finally:
-        app._on_close(ask=False)
 
 
 def test_front_page_totals_types_and_quoted_sheet_names(data, tmp_path):

@@ -38,16 +38,6 @@ skip_empty = true
 show_missing = false
 
 [tool.pytest.ini_options]
-markers = [
-    # sends key presses, which go to the window with the keyboard focus: packaging/run_tests.py runs these on
-    # their own after the parallel tests (a window another process opens at that moment would take the focus)
-    "focus: needs the keyboard focus, so runs after the parallel tests, one at a time",
-    # times the window: other processes' windows drawn at the same moment would slow it (Windows draws one at a time)
-    "alone: times the window, so runs after the parallel tests, one at a time",
-    # the Qt window's tests (every tests/test_qt_*.py, marked by tests/conftest.py): packaging/run_tests.py runs
-    # them in processes of their own, so no process holds both Tk and Qt windows
-    "qt: a Qt window test, run apart from the Tk window tests",
-]
 # an unclosed file, socket or HTTP reply fails the test that left it (not only a warning)
 filterwarnings = [
     "error::ResourceWarning",

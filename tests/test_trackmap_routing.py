@@ -176,13 +176,6 @@ def test_names_written_over_each_other_are_shown_once_but_lines_and_platforms_al
                                             "HOVE"]
 
 
-def test_the_page_box_names_a_book_shortly():
-    from rstools.trackmap.window import _short_book
-    assert _short_book("Kent Track Diagrams November 2024 VIC4 Update") == "Kent"
-    assert _short_book("Wessex Track Diagrams - November 2020") == "Wessex"
-    assert _short_book("My own book") == "My own book"
-
-
 def test_a_line_code_with_no_direction_takes_it_from_the_codes_beside_it():
     """5B07 comes off the Up Main at Copyhold Jn ('UML') and is booked 'SL' through Balcombe Tunnel Jn: the Up
     Slow. Not across a long stop, where the train may turn back."""

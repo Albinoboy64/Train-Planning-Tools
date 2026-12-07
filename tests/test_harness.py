@@ -30,68 +30,9 @@ def test_each_test_has_its_own_folders(run, tmp_path_factory):
     _SEEN.append(folders)
 
 
-@pytest.mark.parametrize("run", [1, 2])
-def test_window_settings_do_not_carry_over(run, tk_root):
-    from rstools import theme
-    assert theme.COMPACT["on"] is False and theme.CURRENT == {}
-    assert float(tk_root.tk.call("tk", "scaling")) < 2.5             # not the value an earlier run left
-    theme.COMPACT["on"] = True
-    theme.CURRENT["bg"] = "#000000"
-    tk_root.tk.call("tk", "scaling", 3.0)                            # (as the app does on a 300% display)
-
-
-def test_a_window_that_cannot_start_where_there_is_a_display_fails_its_test():
-    """TEST-49: Tcl failing to read its own library (seen on Windows, about one run in two) is tried again; a window
-    that still cannot start where there is a display fails the test rather than skipping it as 'no display'; with
-    no display, the TclError reaches the test (which skips)."""
-    import tkinter as tk
-    import conftest
-    tries = []
-
-    def flaky(_self, *a, **k):
-        tries.append(1)
-        if len(tries) == 1:
-            raise tk.TclError('Can\'t find a usable init.tcl ...: couldn\'t read file "init.tcl": no such file')
-    before = len(conftest.TK_RETRIES)
-    conftest.start_tk(flaky, None, (), {}, pause=0, display=lambda: True)
-    assert len(tries) == 2 and len(conftest.TK_RETRIES) == before + 1          # started on the second try
-    del conftest.TK_RETRIES[before:]
-
-    def broken(_self, *a, **k):
-        raise tk.TclError("couldn't read file \"tk.tcl\": No error")
-    with pytest.raises(pytest.fail.Exception, match="although there is a display"):
-        conftest.start_tk(broken, None, (), {}, pause=0, display=lambda: True)
-    del conftest.TK_RETRIES[before:]
-
-    def no_screen(_self, *a, **k):
-        raise tk.TclError("no display name and no $DISPLAY environment variable")
-    with pytest.raises(tk.TclError):
-        conftest.start_tk(no_screen, None, (), {}, pause=0, display=lambda: False)
-    with pytest.raises(pytest.fail.Exception):                                  # a display, but no window
-        conftest.start_tk(no_screen, None, (), {}, pause=0, display=lambda: True)
-
-
-def test_a_retry_in_a_worker_process_reaches_the_summary():
-    """With the tests run in parallel (pytest -n), a TEST-49 retry made in a worker rides on its test's report, and
-    the main process lists it at the end of the run."""
-    import types
-    import conftest
-    conftest.TK_RETRIES.append(("tests/test_x.py::test_y (call)", "Can't find a usable tk.tcl"))
-    report = types.SimpleNamespace(user_properties=[])
-    hook = conftest.pytest_runtest_makereport(None, None)
-    next(hook)
-    with pytest.raises(StopIteration):
-        hook.send(types.SimpleNamespace(get_result=lambda: report))
-    assert not conftest.TK_RETRIES                     # moved onto the report, so it is listed once
-    before = len(conftest._RETRIES_SEEN)
-    conftest.pytest_runtest_logreport(report)          # (in the main process)
-    assert conftest._RETRIES_SEEN[before:] == [("tests/test_x.py::test_y (call)", "Can't find a usable tk.tcl")]
-    del conftest._RETRIES_SEEN[before:]
-
-
-def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
-    """packaging/run_tests.py: the parallel run leaves out the tests that send key presses, which then run on their
-    own (adding to the coverage data); -m or --serial give one run as asked; one exit code covers both runs."""
+def test_run_tests_runs_the_whole_suite_in_parallel_once():
+    """packaging/run_tests.py: one run of every test, in parallel (one process per logical core, at most
+    MOST_WORKERS), unless -n is given or --serial; coverage is reported by that one run."""
     import importlib.util
     import sys
     spec = importlib.util.spec_from_file_location(
@@ -100,33 +41,10 @@ def test_run_tests_runs_the_focus_tests_on_their_own_after_the_parallel_ones():
     spec.loader.exec_module(rt)
     py = [sys.executable, "-m", "pytest"]
     assert 1 <= rt.workers() <= rt.MOST_WORKERS
-    no_qt, qt_n = ["-p", "no:pytest-qt"], str(min(rt.workers(), rt.QT_WORKERS))
-    assert rt.pytest_commands([]) == [
-        py + ["-q", "tests", "-n", str(rt.workers())] + no_qt + ["-m", "not focus and not alone and not qt"],
-        py + ["-q", "tests", "-n", qt_n, "-m", "qt"],                  # the Qt window's tests: processes of their own
-        py + ["-q", "tests"] + no_qt + ["-m", "(focus or alone) and not qt"]]
-    cov = rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"])
-    quiet = ["--cov-report=", "--cov-fail-under=0"]         # reported and checked once, by the last run
-    first = ["-q", "tests", "--cov", "-n", "4"] + quiet + no_qt
-    assert cov[0] == py + first + ["-m", "not focus and not alone and not qt"]
-    assert cov[1] == py + ["-q", "tests", "--cov", "--cov-append"] + quiet + ["-n", qt_n, "-m", "qt"]
-    assert cov[2] == py + ["-q", "tests", "--cov", "--cov-append"] + no_qt + ["-m", "(focus or alone) and not qt"]
+    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", str(rt.workers())]]
+    assert rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"]) == [py + ["-q", "tests", "--cov", "-n", "4"]]
     assert rt.pytest_commands(["tests/test_x.py"], serial=True) == [py + ["tests/test_x.py"]]
-    assert rt.pytest_commands(["-m", "slow"]) == [py + ["-m", "slow"]]
-    assert rt.combined([0, 0]) == 0 and rt.combined([0, 5]) == 0 and rt.combined([5, 0]) == 0
-    assert rt.combined([5, 5]) == 5 and rt.combined([1]) == 1 and rt.combined([0, 2]) == 2
-
-
-def test_tests_copy_to_their_own_clipboard_not_the_real_one():
-    """Windows has one clipboard for the whole session (the private test desktop too): a test's copy must not
-    replace what the owner copied, and a read must not fail because another process holds the clipboard."""
-    tk = pytest.importorskip("tkinter")
-    tk.Misc.clipboard_clear(None)
-    with pytest.raises(tk.TclError):
-        tk.Misc.clipboard_get(None)
-    tk.Misc.clipboard_append(None, "=cmd|x")
-    assert tk.Misc.clipboard_get(None) == "=cmd|x"
-    assert "conftest" in tk.Misc.clipboard_append.__code__.co_filename
+    assert rt.combined([0]) == 0 and rt.combined([5]) == 5 and rt.combined([1]) == 1 and rt.combined([0, 2]) == 2
 
 
 def test_a_stuck_test_reports_the_native_stack_and_the_windows_not_responding():

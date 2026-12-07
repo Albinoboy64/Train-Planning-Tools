@@ -7,7 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -35,12 +34,12 @@ def _kinds_put(path: str) -> set:
 
 def test_every_job_message_has_a_handler():
     """Each kind of message the jobs send is shown by the tab: a kind with no handler would be dropped silently."""
-    src = Path(ROOT, "cwn_compare", "stock_tab.py").read_text(encoding="utf-8")
-    poll = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef) and n.name == "_poll")
-    table = next(n for n in ast.walk(poll) if isinstance(n, ast.Dict))
+    src = Path(ROOT, "tpt_qt", "stock", "tab.py").read_text(encoding="utf-8")
+    call = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)
+                and getattr(n.func, "attr", "") == "Dispatcher")
+    table = next(a for a in call.args if isinstance(a, ast.Dict))
     handled = {k.value for k in table.keys if isinstance(k, ast.Constant)}
     sent = _kinds_put(os.path.join(ROOT, "cwn_compare", "stock_jobs.py"))
-    sent |= _kinds_put(os.path.join(ROOT, "cwn_compare", "gui_dialogs.py"))      # the update check
     assert sent and sent <= handled, sorted(sent - handled)
 
 
@@ -91,15 +90,3 @@ def test_jobs_report_through_the_queue(tmp_path):
     assert items and items[-1][0] == "error"
     stock_jobs.book_operators([], 1, q)
     assert q.get_nowait() == ("bookops", 1, [])
-
-
-def test_the_window_keeps_its_names():
-    """Names other modules and tests take from `cwn_compare.gui` are still there after the split."""
-    pytest.importorskip("tkinter")
-    from cwn_compare import gui
-    for name in ("App", "main", "finish_update", "STOCK_TASKS", "STOCK_GROUPS", "BERTH_MODES", "APP_WIDE",
-                 "TAB_NAMES", "ColourPicker", "MenuBar", "_open_path", "messagebox", "theme", "errorlog"):
-        assert hasattr(gui, name), name
-    for method in ("_run", "_poll", "_on_drop", "_collect", "_mode_changed", "_on_close", "_open_error_log",
-                   "_load_saved", "_run_berthing", "_run_station_book", "get_state", "set_state", "clear_inputs"):
-        assert callable(getattr(gui.App, method)), method

@@ -5,7 +5,6 @@ import sys
 
 import openpyxl
 import pytest
-from waiting import wait_until
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -278,38 +277,6 @@ def test_command_line(tmp_path, capsys):
     with pytest.raises(SystemExit) as bad:
         cli.main(["workings-berthing", "--workings", str(other), "--out", str(tmp_path)])
     assert bad.value.code == 1 and "ERROR:" in capsys.readouterr().out
-
-
-def test_the_window_runs_the_berthing_task(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    shown = []
-    monkeypatch.setattr(gui.messagebox, "showinfo", lambda *_a, **_k: shown.append("info"))
-    monkeypatch.setattr(gui.messagebox, "showwarning", lambda *_a, **_k: shown.append("warn"))
-    monkeypatch.setattr(gui.App, "open_outputs", lambda self, *_a, **_k: None)
-    try:
-        app = gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        assert ("work_berth", "Add berthing arrangements to platform workings") in gui.STOCK_TASKS
-        src = wf.make(str(tmp_path / "w.xlsx"), "brighton")
-        app.mode.set("work_berth")
-        app._mode_changed()
-        app.update()
-        assert str(app.berth_counts_cb.winfo_manager()) == "" and app.run_btn.cget("text") == \
-            "Add berthing arrangements"
-        app.berth_vars["work_berth"][0].set(src)
-        app.out_dir.set(str(tmp_path))
-        app._run()
-        wait_until(app, lambda: shown, 60)
-        assert shown == ["info"], (shown, app.log.get("1.0", "end"), app.status.cget("text"))
-        assert os.path.isfile(app.result["cwn"]) and "berthing added" in app.result["cwn"]
-        assert section(app.result["cwn"], "MO")["Platform 5"] != ""
-    finally:
-        app._on_close(ask=False)
 
 
 def test_a_longer_section_never_overwrites_what_follows_it(tmp_path):

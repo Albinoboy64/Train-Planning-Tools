@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 
-import pytest
 
 from rstools import imported, limits
 from rstools.branding import settings_dir
@@ -124,42 +123,6 @@ def test_remembered_files_fall_back_to_their_copies(tmp_path):
     copy = os.path.join(imported.folder(), "May 27.xml")
     got = Options.load()
     assert got.trackmap_xml == got.original == copy and got.trackmap_others == [copy]
-
-
-def test_browse_buttons_and_drops_keep_what_they_bring_in(tmp_path, monkeypatch):
-    pytest.importorskip("tkinter")
-    from tkinter import filedialog
-
-    from cwn_compare import gui_shell
-    src = _file(tmp_path / "in", "a.xml")
-    asked = []
-    monkeypatch.setattr(filedialog, "askopenfilename", lambda **_k: src)
-    monkeypatch.setattr(filedialog, "askopenfilenames", lambda **_k: (src,))
-    monkeypatch.setattr(filedialog, "_tpt_keeps", False, raising=False)
-    monkeypatch.setattr(imported, "keep", asked.append)
-    gui_shell.keep_chosen_files()
-    assert filedialog.askopenfilename(title="x") == src
-    assert filedialog.askopenfilenames(title="x") == (src,)
-    assert filedialog.askopenfilename is not None
-
-    class Wrapper:
-        def dnd_bind(self, sequence=None, func=None, add=None):
-            self.bound = func
-
-    class Tk:
-        @staticmethod
-        def splitlist(text):
-            return tuple(text.split("|"))
-
-    class Event:
-        data = f"{src}|{src}"
-
-    gui_shell._keep_dropped(Wrapper)
-    w = Wrapper()
-    w.tk = Tk()                                          # type: ignore[attr-defined]
-    w.dnd_bind("<<Drop>>", lambda e: "copy")
-    assert w.bound(Event()) == "copy"
-    assert asked == [[src], [src], [src, src]]
 
 
 # --------------------------------------------------------------------------- IMP-38: clean-up, size cap, off switch

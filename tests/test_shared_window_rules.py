@@ -153,15 +153,6 @@ def test_saved_settings_names_and_keys():
     assert ss.entry(saved, "bad", 4) is None and ss.entry(saved, "missing", 4) is None
 
 
-def test_recent_choices_live_apart_from_the_tk_window_and_are_the_same_object():
-    from rstools import autocomplete, recent_choices
-    assert autocomplete.recent_choices is recent_choices.recent_choices and autocomplete.Choice is recent_choices.Choice
-    got = recent_choices.recent_choices([r"C:\a\x.xlsx", r"C:\b\x.xlsx", r"C:\b\y.xlsx"], False,
-                                        lambda p: not p.endswith("y.xlsx"))
-    assert [c.label for c in got] == ["x.xlsx  -  a", "x.xlsx  -  b", "y.xlsx" + recent_choices.MISSING]
-    assert recent_choices.matches("y", ["x.xlsx", "y.xlsx"]) == ["y.xlsx"]
-
-
 def test_the_taskbar_by_window_handle_is_silent_without_one(monkeypatch):
     from rstools import taskbar
     monkeypatch.setattr(taskbar, "_taskbar", lambda: None)
@@ -178,15 +169,6 @@ def test_options_can_live_in_another_file(tmp_path):
     assert Options.load(path).theme == "dark" and Options.load(path).colour == "92D050"
     assert Options.load(str(tmp_path / "none.json")).theme == "system"
     assert not os.path.exists(Options.settings_path())
-
-
-def test_the_palettes_are_shared_and_the_tk_theme_still_offers_them():
-    pytest.importorskip("tkinter")
-    from rstools import palette, theme
-    assert theme.PALETTES is palette.PALETTES and theme.accent_for is palette.accent_for
-    p = dict(palette.PALETTES["light"], name="light")
-    fitted = palette.accent_for("#FFFF00", p)
-    assert palette.contrast_ratio(fitted["accent"], p["bg"]) >= 3.0
 
 
 def test_a_window_that_passes_its_own_messages_gets_the_stop_button(monkeypatch):
@@ -275,33 +257,6 @@ def test_the_map_style_rules():
     k, x, y = style.focus_scale(200, 100, (0, 0, 100, 100))
     assert k == 1.0 and (x, y) == (-50.0, 0.0)
     assert style.SPEED_CHOICES[0] == style.REAL_TIME
-
-
-def test_the_map_session_names_and_sizes():
-    from rstools.trackmap import session, window
-    assert session.short_book("Kent Track Diagrams November 2024 VIC4 Update") == "Kent"
-    assert window._short_book is session.short_book and window.fit_size is session.fit_size
-    assert session.fit_size((800, 500), (0, 0, 1920, 1040)).startswith("800x500+")
-
-
-# ---------------------------------------------------------------------------------------- Settings pages (3.42.154)
-def test_the_berthing_pages_words_come_from_the_backend():
-    from rstools.berthing import notes, sets
-    from rstools.berthing.notes_dialog import SEP
-    assert SEP == notes.SEP
-    assert sets.describe("SNGX").startswith("The app's built-in SNGX locations: ")
-    assert sets.describe("tlgn").startswith("TLGN has no location set yet")
-    assert sets.reset_question("TLGN").endswith("take their locations from each XML again.")
-    assert sets.made_text(1, "plan.xml").startswith("1 location found in plan.xml.")
-    found, problem = notes.choices("SNGX")
-    assert found and not problem and all(SEP in name for name in found)
-    assert notes.choices("TLGN") == ({}, "")
-    tt = notes.upcoming_timetables()[0]
-    label = notes.timetable_label(tt)
-    assert notes.state_text(None, 0, tt) == ("The built-in layout's notes (not changed for this timetable). "
-                                             f"0 locations changed for {label}.")
-    assert notes.state_text({"removed": True}, 1, tt) == f"Notes removed for {label}. 1 location changed for {label}."
-    assert notes.none_text("TLGN", False).startswith("TLGN has no location set yet")
 
 
 def test_the_rules_pages_words_come_from_the_backend():

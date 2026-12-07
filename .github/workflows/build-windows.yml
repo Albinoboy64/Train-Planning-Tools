@@ -122,16 +122,13 @@ jobs:
         with:
           python-version: "3.14.10"
           cache: pip
-          cache-dependency-path: |
-            packaging/build-requirements.txt
-            packaging/qt-requirements.txt
-      - name: Install the pinned packages (not the exe builder; hash-checked), and Qt for the Qt window's types
+          cache-dependency-path: packaging/build-requirements.txt
+      - name: Install the pinned packages (not the exe builder; hash-checked; Qt for the window's types)
         run: |
           python packaging/pins.py select --without pyinstaller,pyinstaller-hooks-contrib,altgraph,pefile,pywin32-ctypes \
             > "$RUNNER_TEMP/req.txt"
           python -m pip install pip==26.3
           pip install --require-hashes --no-deps -r "$RUNNER_TEMP/req.txt"
-          pip install --require-hashes --no-deps -r packaging/qt-requirements.txt
       - name: Type-check
         run: mypy
 
@@ -150,18 +147,14 @@ jobs:
           # pip's downloads kept between runs (keyed on the pinned file); every file is still checked against its
           # pinned SHA-256 when installed
           cache: pip
-          cache-dependency-path: |
-            packaging/build-requirements.txt
-            packaging/qt-requirements.txt
-      - name: Show the Python and Tcl/Tk versions
-        run: python -c "import sys, tkinter; print('Python', sys.version); print('Tcl/Tk', tkinter.Tcl().eval('info patchlevel'))"
-      - name: Install the pinned packages (and Qt, for the Qt window's tests)
+          cache-dependency-path: packaging/build-requirements.txt
+      - name: Install the pinned packages
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install pip==26.3
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
-          pip install --require-hashes --no-deps -r packaging/qt-requirements.txt
           pip check
+          python -c "import sys, PySide6; print('Python', sys.version); print('Qt for Python', PySide6.__version__)"
       - name: Run tests with coverage (fails under the floor in pyproject.toml)
         run: python packaging/run_tests.py --visible -q tests --cov --cov-report=term --cov-report=xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -185,8 +178,8 @@ jobs:
           python-version: "3.14.10"
       - name: Install pip-audit (its own hash-checked pins, apart from the app's)
         run: python -m pip install --require-hashes -r packaging/audit-requirements.txt
-      - name: Audit the pinned packages (the app's and the Qt window's) for known vulnerabilities
-        run: pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt -r packaging/qt-requirements.txt
+      - name: Audit the pinned packages for known vulnerabilities
+        run: pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt
 
   lowest:
     # The tests with the oldest versions requirements.txt allows (.github/workflows/lowest.yml, which also runs them
@@ -277,10 +270,6 @@ jobs:
           pyinstaller --noconfirm packaging/TrainPlanningTools.spec
           $files = Get-ChildItem dist\TrainPlanningTools -Recurse -File
           "The app folder: {0} files, {1:N1} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)
-
-      - name: Check no part of the Qt window reached the Tk app
-        # the Qt 6 preview (tpt_qt) is built by the 'preview' job; the release stays the Tk app
-        run: python packaging/check_no_qt.py dist\TrainPlanningTools
 
       - name: Sign both exes (only if a signing certificate secret is set)
         if: env.HAS_SIGNING_CERT == 'true'
@@ -466,7 +455,9 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python packaging/make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip
-          "TrainPlanningTools-portable.zip: {0:N1} MB" -f ((Get-Item TrainPlanningTools-portable.zip).Length / 1MB)
+          $mb = (Get-Item TrainPlanningTools-portable.zip).Length / 1MB
+          "TrainPlanningTools-portable.zip: {0:N1} MB (the aim is 45 MB or less)" -f $mb
+          if ($mb -gt 60) { throw ("the release zip has grown to {0:N1} MB: check the spec's DROP list" -f $mb) }
 
       - name: SBOM (CycloneDX) and checksums
         # the SBOM lists the app, Python and the pinned runtime packages; check_sbom fails the build if any pin is
@@ -498,79 +489,6 @@ jobs:
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
             SHA256SUMS.txt
-
-  # The Qt 6 preview (tpt_qt): a download of its own from each branch build, never released to planners. Built beside
-  # the Tk app while the checks run; nothing waits for it, so it adds no time to a Tk release or to promote.
-  preview:
-    needs: reuse
-    if: >-
-      needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true' && github.event_name == 'push'
-      && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
-    timeout-minutes: 60
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.14.10"
-          cache: pip
-          cache-dependency-path: |
-            packaging/build-requirements.txt
-            packaging/qt-requirements.txt
-            packaging/TrainPlanningTools-qt.spec
-
-      - name: Install the pinned build packages and Qt (hash-checked)
-        env:
-          PYINSTALLER_COMPILE_BOOTLOADER: "1"
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3
-          pip install --require-hashes --no-deps --no-binary pyinstaller -r packaging/build-requirements.txt
-          pip install --require-hashes --no-deps -r packaging/qt-requirements.txt
-          pip check
-
-      - name: Build the Qt preview (a folder, dist\TrainPlanningTools-qt)
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          python packaging/make_version_file.py version_info-qt.txt --qt
-          python packaging/make_notices.py build/notices-qt/THIRD_PARTY_NOTICES.txt --qt
-          pyinstaller --noconfirm packaging/TrainPlanningTools-qt.spec
-          $files = Get-ChildItem dist\TrainPlanningTools-qt -Recurse -File
-          "The preview folder: {0} files, {1:N1} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)
-
-      - name: Smoke test the preview (opens its window and draws a map scene)
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath dist\TrainPlanningTools-qt\TrainPlanningTools-qt.exe -ArgumentList '--selftest' -PassThru
-          $null = $p.Handle
-          if (!$p.WaitForExit(300000)) { $p.Kill(); throw "the Qt preview's selftest timed out after 5 minutes" }
-          $p.WaitForExit()
-          if ($p.ExitCode -ne 0) { throw "the Qt preview's selftest failed (exit $($p.ExitCode))" }
-
-      - name: Package the preview, check its size, and its SBOM
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          python packaging/make_portable.py --qt dist\TrainPlanningTools-qt TrainPlanningTools-qt-preview.zip
-          python packaging/make_sbom.py --qt TrainPlanningTools-qt.cdx.json
-          python packaging/check_sbom.py --qt TrainPlanningTools-qt.cdx.json
-          $mb = (Get-Item TrainPlanningTools-qt-preview.zip).Length / 1MB
-          "TrainPlanningTools-qt-preview.zip: {0:N1} MB (the aim is 60 MB or less)" -f $mb
-          if ($mb -gt 70) { throw ("the preview zip has grown to {0:N1} MB: check the spec's DROP list" -f $mb) }
-
-      # the zip uploaded as it is (archive: false), so the download is the zip itself, not a zip holding it: opened
-      # inside GitHub's own zip, File Explorer asked the owner for a password (2026-12-06)
-      - name: Upload the preview (TrainPlanningTools-qt-preview.zip, one zip)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          path: TrainPlanningTools-qt-preview.zip
-          archive: false
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: TrainPlanningTools-qt-sbom
-          path: TrainPlanningTools-qt.cdx.json
 
   # The release of what 'build' made, once every check and test of this commit has passed (version tags, a manual run
   # with a release tag, or a new version on main). Releases of main run one after another (a waiting older one is
@@ -779,9 +697,7 @@ jobs:
         with:
           python-version: "3.14.10"
           cache: pip
-          cache-dependency-path: |
-            packaging/build-requirements.txt
-            packaging/qt-requirements.txt
+          cache-dependency-path: packaging/build-requirements.txt
 
       - name: Merge the tested commit into main and check the result (the checks run without any token)
         id: merge
@@ -803,7 +719,6 @@ jobs:
               if [[ -z "$1" ]]; then
                 python -m pip install pip==26.3
                 pip install --require-hashes --no-deps -r packaging/build-requirements.txt
-                pip install --require-hashes --no-deps -r packaging/qt-requirements.txt
                 pip check
               fi
               ruff check . && mypy && python packaging/run_tests.py --visible -q tests' check "$installed"

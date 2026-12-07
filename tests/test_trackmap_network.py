@@ -798,22 +798,6 @@ def test_a_fixes_row_that_does_not_read_is_listed_with_its_line_and_why(tmp_path
     assert fixes.problems(str(tmp_path / "missing.csv")) == ()
 
 
-def test_the_track_map_window_says_when_rows_of_the_users_fixes_were_left_out(monkeypatch):
-    """IMP-39: the note under the map list names the user's fixes file and the first rows left out."""
-    import pytest
-    pytest.importorskip("tkinter")
-    from rstools.trackmap import fixes, window
-    monkeypatch.setattr(fixes, "problems", lambda path="": ())
-    assert window.fix_notes() == []
-    monkeypatch.setattr(fixes, "problems", lambda path="": tuple(f"line {n}: why" for n in range(2, 7)))
-    (note,) = window.fix_notes()
-    assert note.startswith("5 rows of your track map fixes (") and fixes.user_path() in note
-    assert note.endswith("line 2: why; line 3: why; line 4: why; and 2 more")
-    monkeypatch.setattr(fixes, "problems", lambda path="": ("line 9: why",))
-    (one,) = window.fix_notes()
-    assert one.startswith("1 row of your track map fixes") and " was left out: line 9: why" in one
-
-
 def test_the_users_own_fixes_are_added_to_the_built_in_ones_and_followed_when_edited():
     """A map_fixes.csv in the data folder adds the user's rows to the built-in list, read again when it changes."""
     import os

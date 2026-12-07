@@ -22,7 +22,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
-
 def set_limits(monkeypatch, **values):
     """Lower (or raise) rstools.limits for one test."""
     from rstools import limits
@@ -179,17 +178,6 @@ def test_a_real_helper_process_gives_the_same_days(tmp_path, monkeypatch):
     found = days.read_days_cached([a, b], {})
     assert {p: (v[1], v[2]) for p, v in found.items()} == {p: (list(d), assumed) for p, (d, assumed) in here.items()}
     assert all(v[0] == os.path.getmtime(p) for p, v in found.items())
-
-
-def test_gui_uses_the_shared_day_reader():
-    pytest.importorskip("tkinter")
-    import inspect
-    from cwn_compare import stock_jobs
-    from cwn_compare.gui import App
-    source = inspect.getsource(App._read_days)             # the window starts the Stock Tools job that reads them
-    assert "stock_jobs.cwn_days" in source and "ProcessPoolExecutor" not in source
-    job = inspect.getsource(stock_jobs.cwn_days)
-    assert "read_days_cached" in job and "ProcessPoolExecutor" not in job
 
 
 # --------------------------------------------------------------------------- 4. the built-in rule set's summary file
@@ -601,59 +589,6 @@ def test_install_after_close_that_fails_keeps_the_current_version_and_does_not_e
     with pytest.raises(updater.UpdateError, match="no longer there"):
         updater.install_after_close(str(staging))
     assert exe.read_bytes() == b"exe old" and started == []
-
-
-def test_update_dialog_closes_the_app_before_the_new_exe_is_put_in_place(install, monkeypatch):
-    """Closing saves Live View progress and stops helpers: that must happen while the old exe is still in place,
-    and the files are swapped only once the window has closed (gui.finish_update)."""
-    from types import SimpleNamespace
-
-    pytest.importorskip("tkinter")
-    from cwn_compare import gui
-    from rstools import update_dialog, updater
-    exe, new, started, icons, scripts = install
-    events = []
-    monkeypatch.setattr(updater, "can_replace_in_place", lambda: True)
-    monkeypatch.setattr(updater, "download_target", lambda rel: str(new))
-    monkeypatch.setattr(update_dialog.messagebox, "askokcancel", lambda *a, **k: True)
-    monkeypatch.setattr(updater, "install_after_close", lambda path: events.append(("install", exe.read_bytes())))
-    app = SimpleNamespace(pending_update=None, save_app_settings=lambda: events.append(("save", exe.read_bytes())),
-                          _on_close=lambda ask=True: events.append(("close", exe.read_bytes())))
-    rel = updater.Release("99.0.0", "v99.0.0", "", "", "", 1, "")
-    dlg = SimpleNamespace(prog=SimpleNamespace(configure=lambda **k: None), release=rel, app=app)
-    update_dialog.UpdateDialog._downloaded(dlg, str(new))                 # type: ignore[arg-type]
-    assert app.pending_update == str(new)
-    assert events == [("save", b"exe old"), ("close", b"exe old")]             # nothing swapped yet
-    gui.finish_update(app.pending_update)
-    assert events[-1][0] == "install"
-    gui.finish_update(None)                                               # no update: nothing happens
-    assert len(events) == 3
-
-
-def test_an_update_that_cannot_be_installed_after_closing_is_reported(install, monkeypatch):
-    pytest.importorskip("tkinter")
-    from cwn_compare import gui
-    from rstools import updater
-    shown = []
-    monkeypatch.setattr(updater, "install_after_close",
-                        lambda path: (_ for _ in ()).throw(updater.UpdateError("The current version is unchanged.")))
-    monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text, **k: shown.append(text))
-    monkeypatch.setattr(gui.errorlog, "write", lambda text: "")
-    gui.finish_update("TrainPlanningTools-update")
-    assert shown and "could not be installed" in shown[0] and "unchanged" in shown[0]
-
-
-def test_an_update_in_place_that_did_not_start_is_not_called_not_installed(install, monkeypatch):
-    pytest.importorskip("tkinter")
-    from cwn_compare import gui
-    from rstools import updater
-    shown = []
-    monkeypatch.setattr(updater, "install_after_close", lambda path: (_ for _ in ()).throw(
-        updater.UpdateInPlace("The new version is in place but could not be started (refused).")))
-    monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text, **k: shown.append(text))
-    monkeypatch.setattr(gui.errorlog, "write", lambda text: "")
-    gui.finish_update("TrainPlanningTools-update")
-    assert shown and "in place" in shown[0] and "could not be installed" not in shown[0]
 
 
 def test_when_windows_refuses_a_rename_the_script_takes_over(install, monkeypatch):

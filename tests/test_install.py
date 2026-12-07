@@ -216,7 +216,6 @@ def test_the_release_zip_holds_one_folder_and_is_the_same_each_build(tmp_path, m
 def test_every_build_file_the_release_uses_is_in_the_repository():
     """A spec of the release build was once left out by the '*.spec' ignore rule, so the build could not find it."""
     import re
-    import subprocess
     with open(os.path.join(ROOT, ".github", "workflows", "build-windows.yml"), encoding="utf-8") as fh:
         used = set(re.findall(r"packaging[/\\]([\w.-]+\.(?:spec|py|cmd))", fh.read()))
     assert {"TrainPlanningTools.spec", "make_portable.py"} <= used
@@ -225,31 +224,3 @@ def test_every_build_file_the_release_uses_is_in_the_repository():
         pytest.skip("not a git checkout")
     names = {line.split("/")[-1] for line in tracked.splitlines()}
     assert used <= names, f"used by the release build but not in the repository: {sorted(used - names)}"
-
-
-def test_a_shortcut_points_to_the_app_and_is_made_only_for_the_packaged_app(tmp_path, monkeypatch):
-    """Settings > General > Add to Start menu / Add to desktop: Windows' own shortcut object makes the .lnk, the
-    paths going to PowerShell in environment variables; run from source there is nothing to point to."""
-    from rstools import shortcuts
-    monkeypatch.setattr(sys, "frozen", False, raising=False)
-    with pytest.raises(shortcuts.ShortcutError, match="only be made from TrainPlanningTools.exe"):
-        shortcuts.make("start")
-    if sys.platform != "win32":
-        pytest.skip("Windows shortcuts")
-    app = tmp_path / "Train Planning Tools; & 'quoted'"          # a folder name the command text could not take
-    installed(str(app))
-    exe = str(app / install.EXE)
-    links = tmp_path / "Bureau Élodie ü"                     # PowerShell's console code page cannot pass it back
-    links.mkdir()
-    path = shortcuts.make("desktop", exe=exe, folder=str(links))
-    assert path == str(links / shortcuts.NAME) and os.path.isfile(path)
-    read = subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0",
-                                        "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command",
-                           "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
-                           "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); "
-                           "[Console]::Out.Write($s.TargetPath + '|' + $s.WorkingDirectory)"],
-                          env=dict(os.environ, LNK=path), capture_output=True, encoding="utf-8", timeout=60)
-    assert read.stdout == f"{exe}|{app}"
-    failed = subprocess.CompletedProcess([], 1, "", "Exception calling Save: access denied\nmore")
-    with pytest.raises(shortcuts.ShortcutError, match="could not make the shortcut .Exception calling Save"):
-        shortcuts.make("start", exe=exe, run=lambda *a, **k: failed)

@@ -432,80 +432,6 @@ def test_live_berthing_cells_side_by_side(tmp_path, monkeypatch):
     assert same.items == [] and same.warnings == ["No differences between the charts."]
 
 
-def test_live_window_geometry_falls_back_when_off_screen():
-    from rstools.live.popout import fit_geometry, parse_geometry
-    desk = (-1920, 0, 3286, 1080)                         # a monitor left of the main 1366 x 768 one
-    assert parse_geometry("1200x800+-1900+10") == (1200, 800, -1900, 10)
-    assert parse_geometry("rubbish") is None and parse_geometry("") is None
-    assert fit_geometry("1200x800+-1900+10", desk, (1366, 768)) == "1200x800+-1900+10"    # on the left monitor
-    assert fit_geometry("1200x800+100+50", desk, (1366, 768)) == "1200x800+100+50"
-    default = fit_geometry("", desk, (1366, 768))
-    assert default == "1326x688+20+26"                   # the default size, cut to fit the screen
-    assert fit_geometry("1200x800+-1900+10", (0, 0, 1366, 768), (1366, 768)) == default   # that monitor is gone
-    assert fit_geometry("1200x800+5000+10", desk, (1366, 768)) == default
-    assert fit_geometry("100x80+10+10", desk, (1366, 768)) == default                     # too small to use
-    assert fit_geometry("1200x800+100+-500", desk, (1366, 768)) == default                # title bar off the top
-
-
-def test_live_view_pops_out_and_comes_back(tmp_path, monkeypatch):
-    """The Live View moves into its own window keeping its comparison and selection, goes full screen and back,
-    and returns to its tab; the window's place is kept in the settings."""
-    import pytest
-    tk = pytest.importorskip("tkinter")
-    from rstools.live.model import LiveItem, LiveResult, LiveRow
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    try:
-        app = gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        tab, win = app.live_tab, app.live_window
-        app.notebook.select(app.live_page)                # the tab the user presses Pop out on
-        app.update()
-        items = [LiveItem("k1", "G", "1A01", "changed", "Time changed", [LiveRow(["Time", "0500", "0510"],
-                                                                                 "changed")]),
-                 LiveItem("k2", "G", "1A02", "changed", "Time changed", [LiveRow(["Time", "0600", "0610"],
-                                                                                 "changed")])]
-        tab._loaded(tab.mode(), LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, {})
-        app.update()
-        before = tab.listv.get_children()
-        assert len(before) == 2
-        tab.listv.selection_set(before[-1])
-        assert win.pop_out()
-        app.update()
-        assert win.out and tab.pop_btn.cget("text") == "Bring back"
-        assert str(app.tk.call("wm", "title", str(win.holder))) == "Train Planning Tools - Live View"
-        assert win.note.winfo_ismapped()
-        # only the results are in the window: the task, files and Compare stay in the main window
-        assert win.holder is tab.out_holder and tab.listv.winfo_toplevel() is not app
-        assert tab.mode_box.winfo_toplevel() is app and tab.run_btn.winfo_toplevel() is app
-        assert tab.listv.get_children() == before and tab.listv.selection() == (before[-1],)
-        assert tab.full_btn.winfo_ismapped() and tab.top_cb.winfo_ismapped()
-        win.toggle_fullscreen()
-        app.update()
-        win.toggle_fullscreen()
-        assert not win.fullscreen
-        win.set_on_top(True)
-        assert app.opts.live_window_on_top
-        win.set_on_top(False)
-        app.tk.call("wm", "geometry", str(win.holder), "900x600+40+30")
-        app.update()
-        win.bring_back()
-        app.update()
-        assert not win.out and tab.winfo_ismapped() and not win.note.winfo_ismapped()
-        assert tab.pop_btn.cget("text") == "Pop out" and not tab.full_btn.winfo_ismapped()
-        assert tab.listv.get_children() == before
-        assert app.opts.live_window.startswith("900x600")
-        win.toggle()                                    # Ctrl+Shift+P does the same
-        assert win.out
-        win.toggle()
-        assert not win.out
-    finally:
-        app._on_close(ask=False)
-
-
 def test_live_berthing_rows_stay_in_chart_column_order(tmp_path, monkeypatch):
     """An added cell goes in its own column's place, between the unchanged cells either side of it."""
     import openpyxl
@@ -525,88 +451,6 @@ def test_live_berthing_rows_stay_in_chart_column_order(tmp_path, monkeypatch):
     heads = [r.cells[0] for r in rows]
     assert heads == ["FRI FINISH", "MON START", "WED START"], heads
     assert [r.state for r in rows] == ["same", "same", "added"]
-
-
-def test_live_output_display_options(tmp_path, monkeypatch):
-    """Layout, changed rows only, text size and the hidden train list work in the tab and the window, and are
-    kept in the settings."""
-    import pytest
-    tk = pytest.importorskip("tkinter")
-    from rstools.live.model import LiveItem, LiveResult, LiveRow
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    try:
-        app = gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        tab = app.live_tab
-        app.notebook.select(app.live_page)
-        rows = [LiveRow(["Time", "0500", "0510"], "changed"), LiveRow(["Platform", "4", "4"], "same"),
-                LiveRow(["Dest", "Hove", "Hove"], "same")]
-        tab._loaded(tab.mode(), LiveResult("t", ["Field", "Original", "Updated"],
-                                           [LiveItem("k1", "G", "1A01", "changed", "Time changed", rows),
-                                            LiveItem("k2", "G", "1A02", "changed", "Time changed", rows)]),
-                    False, {}, None, {})
-        app.update()
-        tab.listv.selection_set("k1")
-        app.update()
-        assert len(tab.detail.get_children()) == 3
-        # IMP-15: the kind of change is a mark shown first, not only a colour
-        assert str(tab.detail.tk.splitlist(tab.detail.cget("displaycolumns"))[0]) == "mark"
-        assert [tab.detail.item(i, "values")[-1] for i in tab.detail.get_children()] == ["~", "", ""]
-        tab.changed_only.set(True)
-        tab._display_changed()
-        assert [tab.detail.item(i, "values")[0] for i in tab.detail.get_children()] == ["Time"]
-        assert app.opts.live_changed_only
-        tab.changed_only.set(False)
-        tab._display_changed()
-        assert len(tab.detail.get_children()) == 3
-        # text size: its own font, within limits
-        from tkinter import font
-        before = font.nametofont("LiveText", tab).cget("size")
-        tab.set_zoom(2)
-        assert font.nametofont("LiveText", tab).cget("size") > before and app.opts.live_zoom == 2
-        tab.set_zoom(99)
-        assert tab.zoom == 5 and not tab.bigger_btn.instate(["!disabled"])
-        tab.set_zoom(0)
-        assert font.nametofont("LiveText", tab).cget("size") == before
-        tab.set_display_ratio(2.0)                       # popped out on a display with twice the scaling
-        assert font.nametofont("LiveText", tab).cget("size") >= before * 2 - 1
-        tab.set_display_ratio(1.0)
-        # layout: stacked, then side by side again; the selection stays
-        tab.layout_box.set("Stacked")
-        tab._layout_picked()
-        app.update()
-        assert str(tab.pane.cget("orient")) == "vertical" and app.opts.live_layout == "stacked"
-        assert tab.listv.selection() == ("k1",)
-        tab.layout_box.set("Side by side")
-        tab._layout_picked()
-        assert str(tab.pane.cget("orient")) == "horizontal"
-        # hide the list: details only, Previous / Next still move through the trains
-        tab.list_hidden.set(True)
-        tab._list_visibility()
-        app.update()
-        assert str(tab.left) not in [str(p) for p in tab.pane.panes()] and app.opts.live_list_hidden
-        tab.step(1)
-        assert tab.listv.selection() == ("k2",)
-        tab.list_hidden.set(False)
-        tab._list_visibility()
-        assert str(tab.left) in [str(p) for p in tab.pane.panes()]
-    finally:
-        app._on_close(ask=False)
-
-
-def test_live_window_geometry_needs_a_real_monitor():
-    """Monitors of different sizes leave parts of the desktop no monitor shows: a window saved there is not
-    reopened there (its title bar would be out of reach)."""
-    from rstools.live.popout import fit_geometry
-    desk = (0, -400, 3286, 1480)                          # a tall monitor right of a 1366 x 768 laptop screen
-    monitors = [(0, 0, 1366, 768), (1366, -400, 3286, 1080)]
-    default = fit_geometry("", desk, (1366, 768), monitors)
-    assert fit_geometry("1000x700+100+-300", desk, (1366, 768), monitors) == default     # above the laptop
-    assert fit_geometry("1000x700+1500+-300", desk, (1366, 768), monitors) == "1000x700+1500+-300"
 
 
 def test_live_new_round_on_a_comparison_cwn(tmp_path):
@@ -669,18 +513,6 @@ def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):
                                                                                 for i in cap.items]
 
 
-def _live_app(tmp_path, monkeypatch):
-    import pytest
-    tk = pytest.importorskip("tkinter")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("HOME", str(tmp_path))
-    from cwn_compare import gui
-    try:
-        return gui.App()
-    except tk.TclError:
-        pytest.skip("no display")
-
-
 def _show(tab, files, keys=("k1", "k2")):
     """A CWN comparison of `files` shown in the tab, as when a run ends."""
     from rstools.live.model import LiveItem, LiveResult, LiveRow
@@ -691,63 +523,6 @@ def _show(tab, files, keys=("k1", "k2")):
     items = [LiveItem(k, "G", k.upper(), "changed", "Time changed", [LiveRow(["Time", "0500", "0510"], "changed")])
              for k in keys]
     tab._loaded("cwn", LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, files)
-
-
-def test_live_load_progress_during_slow_run_keeps_previous_autosave(tmp_path, monkeypatch):
-    """HIGH-07 / TEST-30: progress loaded for another comparison is never written into the autosave of the one on
-    screen while its run is slow; Load progress is refused during a run."""
-    import time as _t
-    from rstools.live import gui_tab, progress as P
-    app = _live_app(tmp_path, monkeypatch)
-    try:
-        tab = app.live_tab
-        fa = {"a": [str(tmp_path / "a1.xlsx")], "b": [str(tmp_path / "a2.xlsx")]}
-        fb = {"a": [str(tmp_path / "b1.xlsx")], "b": [str(tmp_path / "b2.xlsx")]}
-        _show(tab, fa)
-        tab.toggle_confirmed("k1")
-        tab._autosave()
-        before = Path(P.autosave_path("cwn", fa)).read_bytes()
-        saved = str(tmp_path / "other.json")
-        assert P.save(saved, "cwn", fb, {"k1": "x", "k2": "y"}, {"mode": "cwn"})
-        told = []
-        monkeypatch.setattr(gui_tab.messagebox, "showinfo", lambda *a, **k: told.append(a))
-        monkeypatch.setattr(gui_tab.filedialog, "askopenfilename", lambda **k: saved)
-        tab.running = True                                      # Load progress during a run: refused
-        tab.load_progress()
-        assert told and tab.confirmed.keys() == {"k1"}
-        tab.running = False
-        monkeypatch.setattr(tab, "run", lambda refresh=False: None)     # the new run is slow: not finished yet
-        tab.load_progress()
-        assert set(tab.confirmed) == {"k1", "k2"}
-        _t.sleep(1.0)
-        app.update()
-        tab._saver.close()
-        assert Path(P.autosave_path("cwn", fa)).read_bytes() == before
-        assert not __import__("os").path.exists(P.autosave_path("cwn", fb))
-        _show(tab, fb, keys=("k1", "k2", "k3"))                 # the run ends: the loaded ticks, saved for B
-        tab._autosave()
-        assert set(P.load_auto("cwn", fb)["confirmed"]) <= {"k1", "k2"}
-    finally:
-        app._on_close(ask=False)
-
-
-def test_task_change_within_debounce(tmp_path, monkeypatch):
-    """MED-19 / TEST-30: a tick made just before the task is changed is saved for the comparison it was made on,
-    not under the new task's id."""
-    from rstools.live import progress as P
-    app = _live_app(tmp_path, monkeypatch)
-    try:
-        tab = app.live_tab
-        fa = {"a": [str(tmp_path / "a1.xlsx")], "b": [str(tmp_path / "a2.xlsx")]}
-        _show(tab, fa)
-        tab.toggle_confirmed("k2")                              # the save is still waiting (0.8 s)...
-        tab.mode_box.show("cwn_round")
-        tab._mode_changed()                                     # ...when the task is changed
-        tab._saver.close()
-        assert set(P.load_auto("cwn", fa)["confirmed"]) == {"k2"}
-        assert P.load_auto("cwn_round", fa) is None
-    finally:
-        app._on_close(ask=False)
 
 
 def test_progress_saves_are_written_in_order_and_bad_files_refused(tmp_path):
@@ -811,20 +586,6 @@ _NOT_LIVE = {"batch": "two folders of CWNs: compare a pair in Live View",
              "create": "makes a file", "mileage": "makes a file"}
 
 
-def test_every_comparison_task_has_a_live_view_task():
-    """IMP-10: a task added to a tab must be given a Live View task (rstools.live.adapters.MODE_GROUPS) or be named
-    here with the reason it has none, so Live View cannot silently fall behind the reports."""
-    from cwn_compare.gui import STOCK_TASKS
-    from rstools.live.adapters import MODE_GROUPS
-    from rstools.statspack.gui_tab import TASK_GROUPS as STATS
-    from rstools.timetable.gui_tab import TASK_GROUPS as TIMING
-    live = {m for _g, tasks in MODE_GROUPS for m, _label in tasks}
-    tasks = [m for m, _l in STOCK_TASKS] + [m for _g, ts in STATS + TIMING for m, _l in ts]
-    for task in tasks:
-        assert task in _NOT_LIVE or _LIVE_TASK.get(task, task) in live, f"{task}: no Live View task"
-    assert set(_LIVE_TASK.values()) | {t for t in tasks if t not in _NOT_LIVE and t not in _LIVE_TASK} <= live
-
-
 def test_unticked_timing_rows_are_greyed_in_timetables(tmp_path):
     """LOW-39: with timing differences unticked, a timetable train's time rows are greyed (as on train prints),
     not coloured as changes."""
@@ -852,58 +613,6 @@ def test_live_step_in_check_by_eye_mode():
     assert step_target(keys, paired, "", 1) == "a" and step_target(keys, paired, "a", -1) == "d"
     assert step_target(keys, dict.fromkeys(keys, "same"), "c", 1) == "d"       # 'Unchanged' filter
     assert step_target([], {}, "", 1) is None
-
-
-def test_live_window_steps_by_eye_and_has_its_own_stop(tmp_path, monkeypatch):
-    """MED-17, MED-18, LOW-40, LOW-41, LOW-42: by eye, Next goes to every train; popped out, the window has a
-    status line, progress and Stop, Esc there stops a run, and F3 works; a run of an earlier task leaves the status
-    'Ready'; the detail columns follow the text size."""
-    from rstools.live.model import LiveItem, LiveResult, LiveRow
-    app = _live_app(tmp_path, monkeypatch)
-    try:
-        tab, win = app.live_tab, app.live_window
-        app.notebook.select(app.live_page)
-        rows = [LiveRow(["Time", "0500", "0500"], "same")]
-        items = [LiveItem(f"k{i}", "G", f"1A0{i}", "same", "No change", rows) for i in range(3)]
-        tab.check_var.set(False)
-        tab._loaded(tab.mode(), LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, {})
-        app.update()
-        tab.filter_box.set("All")
-        tab._fill_list()
-        app.update()
-        tab.listv.selection_set("k0")
-        tab.step(1)
-        assert tab.listv.selection() == ("k1",)
-        # the detail column widths follow A+ (LOW-41)
-        tab.listv.selection_set("k1")
-        app.update()
-        before = int(tab.detail.column("c0", "width"))
-        tab.set_zoom(4)
-        app.update()
-        assert int(tab.detail.column("c0", "width")) > before
-        tab.set_zoom(0)
-        assert win.pop_out()
-        app.update()
-        assert tab.pop_strip.winfo_ismapped() and tab.pop_stop.instate(["disabled"])
-        app.notebook.select(0)                                   # the main window shows another tab (LOW-42)
-        app.update()
-        tab._f3(1)
-        assert tab.listv.selection() == ("k2",)
-        tab.running = True                                       # Esc in the window stops a run (MED-18)
-        stopped = []
-        monkeypatch.setattr(tab, "stop_run", lambda *_a: stopped.append(1))
-        win._escape()
-        assert stopped
-        tab.running = False
-        tab.status.configure(text="Comparing...")
-        assert tab.pop_status.cget("text") == "Comparing..."
-        tab._loaded("prints" if tab.mode() != "prints" else "cwn", LiveResult("t", ["F"], []), False, {}, None, {})
-        assert tab.status.cget("text").startswith("Ready") and tab.pop_status.cget("text").startswith("Ready")
-        win.bring_back()
-        app.update()
-        assert not tab.pop_strip.winfo_ismapped()
-    finally:
-        app._on_close(ask=False)
 
 
 def test_live_export_type_name_and_labels_and_repeated_keys(tmp_path):
@@ -937,18 +646,3 @@ def test_detail_columns_sized_for_most_values_not_the_longest():
     assert detail_width("Item", lengths) == 8
     assert detail_width("Detail", lengths, last=True) == 70
     assert detail_width("Item", []) == 4
-
-
-def test_confirm_is_offered_only_with_a_train_picked(tmp_path, monkeypatch):
-    """Confirm (Space) is greyed out until there is a train to confirm, and again once the list is cleared."""
-    app = _live_app(tmp_path, monkeypatch)
-    try:
-        tab = app.live_tab
-        assert tab.confirm_btn.instate(["disabled"])
-        _show(tab, {"a": [str(tmp_path / "a1.xlsx")], "b": [str(tmp_path / "a2.xlsx")]})
-        app.update()
-        assert tab.listv.selection() and tab.confirm_btn.instate(["!disabled"])
-        tab._clear()
-        assert tab.confirm_btn.instate(["disabled"])
-    finally:
-        app._on_close(ask=False)

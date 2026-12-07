@@ -480,7 +480,6 @@ def test_change_report_as_pdf_and_word():
         assert res["cwn"].endswith(".xlsx")
 
 
-
 def test_day_filter(tmp_path):
     """Only the trains running on the chosen days are checked and written; days not in the CWN are known."""
     from cwn_compare.days import coverage, code_days, parse_day_list
@@ -802,13 +801,6 @@ def _merged(rules, variants, extra=()):
     if not res["path"]:
         return res, None
     return res, openpyxl.load_workbook(res["path"], rich_text=True)["BTN"]
-
-
-def _text(v):
-    from openpyxl.cell.rich_text import CellRichText
-    if isinstance(v, CellRichText):
-        return [(str(b.text), b.font.sz < 10) if hasattr(b, "font") else (str(b), False) for b in v]
-    return v
 
 
 def test_merge_berths_for_the_same_next_working():
