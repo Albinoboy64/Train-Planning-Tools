@@ -371,7 +371,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "that set, in the same layout as SNGX's, and Locations on this chart... leaves some out or adds others "
              'for one chart. Until a TLGN set is saved, each TLGN chart takes its locations from its own XML, '
              'as before. Notes for TLGN locations are edited the same way in Settings > Berthing notes (choose'
-             ' TLGN).'),
+             ' TLGN). Make from XML... and Find berthing locations in the XML (in Locations on this chart...) '
+             'name each XML as they read it, with Stop beside them: it ends after that file and changes nothing.'),
             ('Which XML location each berth is comes from the berth list (Open berth list in Excel on the '
              'Berthing locations page): sheet, berth as written on the chart, TIPLOC and the platform or road '
              'codes Attune uses (e.g. Brighton Plat 7 = BRGHTN 7 / 7F, Eastbourne No 3 Siding = EBOUSID S3). '
@@ -910,8 +911,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Section 4 rules for Kent & Sussex, Anglia, East Coast, East Midlands and Wessex built in '
              '(13/12/2026 to 11/12/2027), so nothing needs adding. When Network Rail publishes newer Section 4'
              ' PDFs, add them once as a rule set in Settings > Rules; that set is then used instead (the '
-             "built-in set can be chosen again there). The latest rules are on Network Rail's operational "
-             'rules page.'),
+             "built-in set can be chosen again there). While the PDFs are read, each file is named beside a "
+             'moving bar; Stop ends it after that file and adds nothing. The latest rules are on Network '
+             "Rail's operational rules page."),
             ("• The PDFs' tables are read from their drawn cells: each section (e.g. Shepherds Lane Jn and "
              "Herne Hill 110.3), each night (WEEK END, SUN/MON, MID WEEK), each period's windows (e.g. 0140 "
              'T-F to 0350 T-F is 01:40-03:50 on Tuesday to Friday mornings) and what is blocked.'),
@@ -1057,10 +1059,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'file). Clear log empties it. The log only ever holds error details, never the contents of your '
              'XML, workbook or PDF files: a line long enough to be file contents is cut short when it is '
              'written.'),
-            ('• Help > Measure drawing speed...: times how long this PC takes to change tool and to draw each '
-             'page, for a support request about the window feeling slow. The app changes tools by itself for '
-             'about half a minute; leave the mouse and keyboard alone until the results show, then Copy them '
-             'into your message. Nothing is saved or sent.'),
+            ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Track map names): the search '
+             'box above each table shows only the rows with that text in any column, with a count. Add row clears '
+             'the search so the new row shows, and Remove rows removes only rows that are shown.'),
             ("• File size limits: to stop a damaged or hostile file filling the PC's memory, the app refuses "
              'files far larger than any real one: an Attune XML over 4 GB, a VPT over 1 GB, a Network Rail CIF'
              ' over 2 GB, a PDF over 500 MB or 20,000 pages, an Office file over 1 GB, or one that unpacks to '
