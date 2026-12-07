@@ -1720,9 +1720,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "shows after an hour or two and a quiet one may take days. A meaning that stops fitting (after "
             "resignalling, say) is learned again. A route set from a signal shows as that signal.",
             "• Signalling tables: for some areas Network Rail's own definitions of each bit are known (the Open Rail "
-            "Data wiki lists some, such as XA and XB for the Sussex WestCAD and TB for Three Bridges). Copy an area's "
-            "table into a text file, one line a bit as the wiki writes it (XA0D:3 R505A(M)), and add it in "
-            "Settings > Live data > Add tables.... Its signals then show at once, without learning, their card names "
+            "Data wiki lists them for over 50 areas, among them TB for Three Bridges, VC for Victoria, XA and XB for "
+            "the Sussex WestCAD, X8 and CH for Chichester). Save the area's wiki page from the browser (File > Save "
+            "as, a web page), or copy its table into a text file, and add it in Settings > Live data > Add "
+            "tables...; a text file can also be typed, one line a bit as the wiki writes it (XA0D:3 R505A(M)). The "
+            "wiki's pages are under a Creative Commons licence (CC BY-SA), and the tables stay on this PC. Its "
+            "signals then show at once, without learning, their card names "
             "any route set from them, and the card says the meaning is from the table. Bits a table does not cover "
             "are still learned. Tables can be old: an area resignalled since may show some signals wrongly, so "
             "remove a table (Remove all tables) if its signals do not match the trains.",

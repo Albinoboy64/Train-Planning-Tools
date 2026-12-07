@@ -181,8 +181,9 @@ class LiveDataPage(QWidget):
         self.tables.setAccessibleName("Signalling tables added")
         tables.addWidget(self.tables, 1)
         add_tables = QPushButton("Add tables...")
-        add_tables.setToolTip("Network Rail's signalling (S-class) tables for train describer areas, as text: one "
-                              "line a bit, such as XA0D:3 R505A(M)")
+        add_tables.setToolTip("Network Rail's signalling (S-class) tables for train describer areas: an area's "
+                              "Open Rail Data wiki page saved from the browser, or text with one line a bit "
+                              "(XA0D:3 R505A(M))")
         add_tables.clicked.connect(self.add_tables)
         tables.addWidget(add_tables)
         self.remove_tables_button = QPushButton("Remove all tables")
@@ -236,7 +237,7 @@ class LiveDataPage(QWidget):
         from rstools.naming import plain_file_name
         if paths is None:
             paths, _f = QFileDialog.getOpenFileNames(self, "Add signalling tables", "",
-                                                     "Signalling tables (*.txt *.csv);;All files (*)")
+                                                     "Signalling tables (*.html *.htm *.txt *.csv);;All files (*)")
         said = []
         for path in paths or []:
             try:

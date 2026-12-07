@@ -242,3 +242,36 @@ def test_tables_are_added_summed_up_and_removed(tmp_path):
         assert "XA0D:3 R505A(M)" in str(exc)
     assert sclass.remove_tables(folder) == 2 and sclass.tables_summary(folder) == ([], 0)
     assert sclass.load_tables(str(tmp_path / "missing")) == {}
+
+
+def _wiki_page(title: str, rows) -> str:
+    """An Open Rail Data wiki page as the browser saves it (made up): its title, a heading, other text and a table
+    of address and identity, an empty identity among them."""
+    cells = "".join(f"<tr><td>{a}\n</td><td>\n{i}\n</td></tr>" for a, i in rows)
+    return (f"<!DOCTYPE html><html><head><title>{title} - Open Rail Data Wiki</title></head><body>"
+            f"<div>Offline copy, captured 2025-01-18.</div><h1>{title}</h1><p>Below are the S-class definitions.</p>"
+            f"<table><tr><th>Address</th><th>Identity</th></tr>{cells}</table><p>Content is available under CC "
+            "BY-SA.</p></body></html>")
+
+
+def test_a_wiki_page_saved_from_the_browser_or_copied_reads_as_a_table(tmp_path):
+    page = tmp_path / "ZZ - Test.html"
+    page.write_text(_wiki_page("ZZ - Test", [("ZZ00:0", "S101(OFF)"), ("ZZ00:1", "R101(M)A"),
+                                             ("ZZ00:2", ""), ("ZZ01:3", "TAB")]), encoding="utf-8")
+    got = sclass.read_table(str(page))
+    assert {k: m.kind for k, m in got.items()} == {("ZZ", 0, 0): "signal", ("ZZ", 0, 1): "route",
+                                                    ("ZZ", 1, 3): "section"}    # (a bit with no identity: left out)
+    assert sclass.route_words(got[("ZZ", 0, 1)].name) == "101A (main)"    # (the route's kind before its letter)
+    bare = tmp_path / "chichester.html"                                   # rows without their area: the title's
+    bare.write_text(_wiki_page("YY - Somewhere", [("00:0", "S7"), ("0A:5", "R7B-2(C)")]), encoding="utf-8")
+    assert sorted(sclass.read_table(str(bare))) == [("YY", 0, 0), ("YY", 10, 5)]
+    copied = tmp_path / "XX.txt"                                          # copied from the browser: tabs and bars
+    copied.write_text("Address\tIdentity\n00:0\tS9\n00:1 | TCD |\n00:2\t\n", encoding="utf-8")
+    assert sorted(sclass.read_table(str(copied))) == [("XX", 0, 0), ("XX", 0, 1)]   # (the area: the file's name)
+    unnamed = tmp_path / "table.txt"                                      # no area anywhere: nothing taken
+    unnamed.write_text("00:0 S9\n", encoding="utf-8")
+    assert sclass.read_table(str(unnamed)) == {}
+    areas, bits = sclass.add_table(str(page), str(tmp_path / "tables"))
+    assert (areas, bits) == (["ZZ"], 3)
+    kept = (tmp_path / "tables" / "ZZ.txt").read_text(encoding="utf-8").splitlines()
+    assert kept == ["ZZ00:0 S101(OFF)", "ZZ00:1 R101(M)A", "ZZ01:3 TAB"]   # kept as plain lines

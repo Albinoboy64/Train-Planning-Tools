@@ -28,6 +28,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+from html.parser import HTMLParser
 from collections import deque
 from dataclasses import dataclass
 from typing import Deque, Dict, Iterable, List, Optional, Tuple
@@ -478,8 +479,11 @@ def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, 
 
 # ------------------------------------------------------------------------------------------- signalling tables
 _TABLE_ROW = re.compile(r"^\s*([A-Z0-9]{2})([0-9A-F]{2}):([0-7])\s+(\S.*?)\s*$")
+_BARE_ROW = re.compile(r"^\s*([0-9A-F]{2}):([0-7])\s+(\S.*?)\s*$")         # (a row without its area: CH's page)
+_AREA_TITLE = re.compile(r"^\s*([A-Z0-9]{2})\s+[-–]\s+\S")             # a wiki page's title: 'CH - Chichester'
 _SIGNAL = re.compile(r"^S(?:\(([A-Z]{1,3})\)|([A-Z]{1,3}))?(\d{1,5})(BR|[A-Z])?(?:\(OFF\))?$")
 _ROUTE = re.compile(r"^R([A-Z]{1,2})?(\d{1,5})([A-Z]{1,2})?(?:-(\d{1,2}))?(?:\(([A-Z/]{1,3})\))?(?:\([A-Z]{1,3}\))?$")
+_ROUTE_KIND_FIRST = re.compile(r"^R([A-Z]{1,2})?(\d{1,5})\(([A-Z/]{1,3})\)([A-Z]{1,2})(-\d{1,2})?$")
 _SECTION = re.compile(r"^T([A-Z]{1,4}\d{0,4}[A-Z]?(?:[-/][A-Z0-9]{1,3})?)$")
 ROUTE_KINDS = {"M": "main", "C": "call-on", "S": "shunt", "W": "warning", "M/C": "main or call-on"}
 
@@ -492,7 +496,7 @@ def table_meaning(identity: str) -> Meaning:
     m = _SIGNAL.match(text)
     if m:
         return Meaning("signal", m.group(3) + (m.group(4) or ""), 1, 0, 0, 1.0, text, True)
-    m = _ROUTE.match(text)
+    m = _ROUTE.match(_route_text(text))
     if m:
         return Meaning("route", m.group(2), 1, 0, 0, 1.0, text, True)
     m = _SECTION.match(text)
@@ -501,9 +505,16 @@ def table_meaning(identity: str) -> Meaning:
     return Meaning("other", text, 1, 0, 0, 1.0, text, True)
 
 
+def _route_text(text: str) -> str:
+    """A route written with its kind before its letter ('R123(M)A', 'R123(M)B-2', as XA's table writes them) in
+    the usual order ('R123A(M)', 'R123B-2(M)'); anything else as it is."""
+    m = _ROUTE_KIND_FIRST.match(text)
+    return f"R{m.group(1) or ''}{m.group(2)}{m.group(4)}{m.group(5) or ''}({m.group(3)})" if m else text
+
+
 def route_words(name: str) -> str:
     """A route as the table writes it in words: 'R505A(M)' is '505A (main)'."""
-    m = _ROUTE.match(name)
+    m = _ROUTE.match(_route_text(name))
     if not m:
         return name
     kind = ROUTE_KINDS.get(m.group(5) or "", "")
@@ -511,18 +522,91 @@ def route_words(name: str) -> str:
             + (f" ({kind})" if kind else ""))
 
 
+class _TableRows(HTMLParser):
+    """The rows of a web page's tables (each row's first two cells: address and identity) and its title and main
+    heading, from an Open Rail Data wiki page saved from the browser. Text only: nothing in the page is followed."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.lines: List[str] = []
+        self._cells: Optional[List[str]] = None
+        self._cell: Optional[List[str]] = None
+        self._heading: Optional[List[str]] = None
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag == "tr":
+            self._cells = []
+        elif tag in ("td", "th") and self._cells is not None:
+            self._cell = []
+        elif tag in ("title", "h1"):
+            self._heading = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("td", "th") and self._cells is not None and self._cell is not None:
+            self._cells.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._cells is not None:
+            if len(self._cells) >= 2:
+                self.lines.append(f"{self._cells[0]} {self._cells[1]}")
+            self._cells = None
+        elif tag in ("title", "h1") and self._heading is not None:
+            self.lines.insert(0, " ".join("".join(self._heading).split()))
+            self._heading = None
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._cell.append(data)
+        elif self._heading is not None:
+            self._heading.append(data)
+
+
+def _table_lines(path: str) -> List[str]:
+    """A table file's lines: a saved web page's table rows (and its title and heading), or a text file's lines (as
+    typed, or copied from the browser: cells apart by tabs or '|')."""
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        text = fh.read()
+    if path.lower().endswith(TABLE_PAGES) or re.match(r"\s*<(!doctype html|html)\b", text, re.I):
+        rows = _TableRows()
+        rows.feed(text)
+        rows.close()
+        return rows.lines
+    return [line.replace("|", " ").replace(",", " ").replace("\t", " ") for line in text.splitlines()]
+
+
 def read_table(path: str) -> Dict[BitKey, Meaning]:
     """A signalling table: each line 'XA0D:3 R505A(M)' (area, address in hex, bit 0-7, identity) is a bit's meaning;
-    other lines (headings, page footers) are passed over. Size-checked; OSError for a file that cannot be read."""
+    other lines (headings, page footers, bits with no identity) are passed over. An Open Rail Data wiki page saved
+    from the browser (.html), or its table copied into a text file, reads the same; rows written without their area
+    ('06:0 110UK', as some pages give them) take it from the page's title or heading ('CH - Chichester') or the
+    file's name (CH.txt). Size-checked; OSError for a file that cannot be read."""
     from rstools import limits
     limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "signalling table")
     out: Dict[BitKey, Meaning] = {}
-    with open(path, encoding="utf-8-sig", errors="replace") as fh:
-        for line in fh:
-            m = _TABLE_ROW.match(line.replace(",", " ").replace("\t", " "))
-            if m:
-                out.setdefault((m.group(1), int(m.group(2), 16), int(m.group(3))), table_meaning(m.group(4)))
+    bare: List[Tuple[int, int, str]] = []
+    area = ""
+    for line in _table_lines(path):
+        m = _TABLE_ROW.match(line)
+        if m:
+            out.setdefault((m.group(1), int(m.group(2), 16), int(m.group(3))), table_meaning(m.group(4)))
+            continue
+        b = _BARE_ROW.match(line)
+        if b:
+            bare.append((int(b.group(1), 16), int(b.group(2)), b.group(3)))
+        elif not area:
+            t = _AREA_TITLE.match(line)
+            area = t.group(1) if t else ""
+    if bare:
+        area = area or _area_of_name(path)
+        if area:
+            for addr, bit, name in bare:
+                out.setdefault((area, addr, bit), table_meaning(name))
     return out
+
+
+def _area_of_name(path: str) -> str:
+    """The train describer area a table file is named after ('CH.txt', 'CH - Chichester.html'), or ''."""
+    m = re.match(r"^([A-Z0-9]{2})(?:$|[ _.-])", os.path.splitext(os.path.basename(path))[0])
+    return m.group(1) if m else ""
 
 
 def tables_dir() -> str:
@@ -531,6 +615,7 @@ def tables_dir() -> str:
 
 
 TABLE_TAILS = (".txt", ".csv")
+TABLE_PAGES = (".html", ".htm")             # a wiki page saved from the browser (read, then kept as text)
 
 
 def load_tables(folder: Optional[str] = None) -> Dict[BitKey, Meaning]:
@@ -557,7 +642,8 @@ def add_table(path: str, folder: Optional[str] = None) -> Tuple[List[str], int]:
     got = read_table(path)
     if not got:
         raise ValueError(f"No signalling table lines were found in {os.path.basename(path)} (each line should read "
-                         "like 'XA0D:3 R505A(M)').")
+                         "like 'XA0D:3 R505A(M)', or save the area's Open Rail Data wiki page from the "
+                         "browser).")
     areas = sorted({k[0] for k in got})
     folder = folder or tables_dir()
     os.makedirs(folder, exist_ok=True)
