@@ -66,6 +66,51 @@ def heading(text: str) -> QLabel:
     return label
 
 
+def place_details(parent: QWidget, name: str, rows) -> QDialog:
+    """A place's details from the network (rstools.network.model.place_details): a heading and text per row, with
+    Copy for the whole list; one window, its rows replaced when another place is chosen."""
+    from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
+    win = _one(parent, "place_win")
+    if win is None:
+        win, lay = _simple(parent, "place_win", f"{APP_TITLE} - Place details")
+        win.title_label = heading(name)                                                 # type: ignore[attr-defined]
+        lay.addWidget(win.title_label)                                                  # type: ignore[attr-defined]
+        table = QTableWidget(0, 2)
+        table.setAccessibleName("Place details")
+        table.horizontalHeader().setVisible(False)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setWordWrap(True)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setStretchLastSection(True)
+        table.setMinimumSize(560, 360)
+        lay.addWidget(table, 1)
+        win.table = table                                                               # type: ignore[attr-defined]
+        row = QHBoxLayout()
+        copy = QPushButton("Copy")
+        copy.setToolTip("Copy these details as text")
+        copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(
+            "\n".join(f"{a}: {b}" for a, b in getattr(win, "rows", []))))
+        row.addWidget(copy)
+        row.addStretch(1)
+        lay.addLayout(row)
+        _close_button(win, lay)
+    win.rows = list(rows)                                                               # type: ignore[attr-defined]
+    win.title_label.setText(name)                                                       # type: ignore[attr-defined]
+    table = win.table                                                                   # type: ignore[attr-defined]
+    table.setRowCount(len(win.rows))                                                    # type: ignore[attr-defined]
+    for r, (head, text) in enumerate(win.rows):                                         # type: ignore[attr-defined]
+        a, b = QTableWidgetItem(head), QTableWidgetItem(text)
+        font = a.font()
+        font.setBold(True)
+        a.setFont(font)
+        table.setItem(r, 0, a)
+        table.setItem(r, 1, b)
+    table.resizeRowsToContents()
+    win.show()
+    return win
+
+
 def about(parent: QWidget) -> QDialog:
     """The app's name and version, what it is for, and its project page; one window only."""
     if (open_ := _one(parent, "about_win")) is not None:

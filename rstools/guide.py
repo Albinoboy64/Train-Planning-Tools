@@ -1561,7 +1561,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "where it runs, where it is and its next stop, and click it to pick it. Zoom right into a place, or "
             "double-click it, to open its track diagram; zoom well out of that page to come back to the network. "
             "Right-click a train to show its whole route, follow it on the track diagrams or copy its train ID, "
-            "or a place to open its track diagram or zoom in; anywhere, to show the whole network, export it "
+            "or a place to open its track diagram, see its Details... (the routes it is on with its mileage in "
+            "miles and chains, the day's trains through it, its platforms and service groups, and the distance to "
+            "each next place along the rails) or zoom in; anywhere, to show the whole network, export it "
             "(Export...) or go back to the track diagram. Network again, or choosing a place, goes back to the "
             "track diagram.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "

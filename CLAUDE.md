@@ -244,6 +244,9 @@ them in new text; the README's version history has the detail.
   OGL v3, credited in the notices). Check the result with the real plans before shipping it: every leg's speed along
   the rails and the junctions' places should still be sensible.
   `python -m rstools.network.tracks network-model.gpkg`
+- Rebuild the network view's route mileages (writes `rstools/network/mileage.json.gz`, each ELR's reference line with
+  its mileage, from the same `network-model.gpkg`; its miles.yards turned into miles and chains):
+  `python -m rstools.network.mileage network-model.gpkg`
 - Generate app icons:
   `python packaging/make_icon.py`
 

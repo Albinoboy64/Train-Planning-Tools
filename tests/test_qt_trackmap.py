@@ -566,8 +566,11 @@ def test_the_networks_right_click_menus_and_zooming_into_a_place_and_back(page, 
     assert net.route_shown == running and net.picked == running
     assert "Hide its route" in [a.text() for a in page.network_menu_for(("train", running)).actions()]
     place_menu = [a.text() for a in page.network_menu_for(("place", "BRGHTN")).actions()]
-    assert {"Open its track diagram", "Zoom in here", "Copy its name", "Hide the route shown",
+    assert {"Open its track diagram", "Details...", "Zoom in here", "Copy its name", "Hide the route shown",
             "Show the whole network", "Export...", "Back to the track diagram"} <= set(place_menu)
+    details = page.place_details("BRGHTN")                     # Details...: the place's rows in a window
+    assert details.isVisible() and details.table.rowCount() >= 4 and details.title_label.text() == "Brighton"
+    details.close()
     x, y = net.net.places["BRGHTN"]
     m = net.map
     for scale in (OPEN_HINT + 2, OPEN_FROM + 4):

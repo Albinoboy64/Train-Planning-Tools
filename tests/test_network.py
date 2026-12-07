@@ -282,3 +282,26 @@ def test_a_point_placed_by_timings_is_kept_where_a_gtr_train_can_be_in_its_time(
     a, b = (0.0, 0.0), (100.0, 0.0)
     near, far = (30.0, 0.0), (80.0, 0.0)
     assert model._fitting([near, far], [(a, one_minute, b, 999.0), (a, 999.0, b, 999.0)]) == [near]
+
+
+def test_mileages_in_network_rails_terms_and_a_places_details(tmp_path):
+    """Network Rail's miles.yards (21.0683 is 21 miles 683 yards) as miles and chains; a place's ELR and mileage
+    found on a route's line; and the Details rows of a place: mileage, trains, platforms, next places."""
+    from rstools.network import mileage
+    assert mileage.miles_of(21.0683) == pytest.approx(21 + 683 / 1760)
+    assert mileage.miles_chains(26 + 47 * 22 / 1760) == "26m 47ch" and mileage.miles_chains(-0.004) == "0m 00ch"
+    lines = [("AAA1", [(500000, 100000, 0.0), (510000, 100000, 10000 / 1609.344)])]
+    path = tmp_path / "m.json.gz"
+    mileage.write(lines, str(path))
+    assert mileage.load(str(path))[0][0] == "AAA1"
+    found = mileage.Mileages(mileage.load(str(path))).at(505000, 100050)
+    assert found[0][0] == "AAA1" and mileage.miles_chains(found[0][1]) == "3m 09ch"     # 5 km in
+    assert mileage.Mileages(lines).at(505000, 101000) == []                          # 1 km off the line
+    net = model.build(_routes(), STATIONS)
+    rows = dict(model.place_details(net, "BBB", mileage.Mileages(lines)))
+    assert rows["Place"] == "Beta" and rows["Kind"] == "Station"
+    assert rows["Route and mileage"] == "AAA1 6m 17ch"                                # Beta, 10 km along
+    assert rows["Trains on this day"] == "2 trains: 2 calls, 0 passes"
+    assert "Next place" in rows and "km" in rows["Next place"]
+    junction = dict(model.place_details(net, "JNC", mileage.Mileages([])))
+    assert junction["Kind"].startswith("Junction") and "Route and mileage" not in junction

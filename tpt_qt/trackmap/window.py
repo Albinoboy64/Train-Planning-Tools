@@ -1417,6 +1417,7 @@ class MapPage(QWidget):
             open_it = menu.addAction("Open its track diagram")
             open_it.setEnabled(self._has_page(name))
             open_it.triggered.connect(lambda _c=False: self._open_from_network(name))
+            menu.addAction("Details...").triggered.connect(lambda _c=False: self.place_details(tip))
             menu.addAction("Zoom in here").triggered.connect(lambda _c=False: net.zoom_to(tip))
             menu.addAction("Copy its name").triggered.connect(lambda _c=False: self._copy(name))
             menu.addSeparator()
@@ -1428,6 +1429,15 @@ class MapPage(QWidget):
         back.setEnabled(self.view is not None)
         back.triggered.connect(lambda _c=False: self.show_network(False))
         return menu
+
+    def place_details(self, tip: str):
+        """The Details window of a network place: its routes and mileages, the day's trains, platforms, service
+        groups and the next places along the rails (rstools.network.model.place_details)."""
+        from rstools.network.model import place_details
+        from rstools.trackmap.engine import clock_day
+        from tpt_qt.dialogs import place_details as show
+        net = self.network.net
+        return show(self, net.names.get(tip, tip), place_details(net, tip, clock=clock_day))
 
     def _network_menu(self, x: float, y: float, what) -> None:
         menu = self.network_menu_for(what)

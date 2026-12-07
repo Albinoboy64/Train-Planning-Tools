@@ -51,6 +51,7 @@ Station locations (the network view of the track map): NaPTAN rail stops, Depart
   https://beta-naptan.dft.gov.uk/  Contains public sector information licensed under the Open Government
   Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
 
-Railway lines (the network view of the track map): Network Rail Infrastructure Network Model, track links, as
+Railway lines and route mileages (the network view of the track map): Network Rail Infrastructure Network
+  Model, track links and reference lines, as
   released by Network Rail (https://github.com/openraildata/network-rail-gis). Contains information released under
   the Open Government Licence v3.0. Wixams station's place is from its published grid reference (TL037443).

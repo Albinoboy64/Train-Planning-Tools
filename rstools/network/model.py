@@ -115,6 +115,7 @@ class Network:
     routes: List = field(default_factory=list)                    # the trains (route.Route)
     unplaced: List[str] = field(default_factory=list)             # points left out (trains run past them)
     timelines: List[Tuple[List[float], List[Point]]] = field(default_factory=list)   # per route: times, places
+    north: float = 0.0                                            # the grid northing the places' y counts down from
     traffic: Counter = field(default_factory=Counter)             # line -> trains of the day running along it
     shapes: Dict[Tuple[str, str], List[Point]] = field(default_factory=dict)  # each line's way, from its first
     #                                                                           point to its second, along the rails
@@ -161,6 +162,7 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     if not routes:
         return net
     north = max((n for _name, _e, n in stations.values()), default=0.0)
+    net.north = north
     rail = _railway(tracks, north) if tracks and tracks.get("edges") else None
     ways: Dict[Tuple[str, str], Optional[List[Point]]] = {}
 
@@ -550,6 +552,78 @@ def route_way(net: Network, index: int) -> List[Point]:
         if not out or p != out[-1]:
             out.append(p)
     return out
+
+
+def grid_of(net: Network, place: Point) -> Point:
+    """A network place as a British National Grid easting and northing (metres)."""
+    return place[0] * UNIT, net.north - place[1] * UNIT
+
+
+def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], str] = str) -> List[Tuple[str, str]]:
+    """What the network knows about a place, as (heading, text) rows for its Details window: its name and TIPLOC,
+    the routes (ELRs) it is on and its mileage on each (rstools.network.mileage), the day's trains through it
+    (calls and passes, first and last, the busiest hour), the platforms and service groups they use, and the next
+    places along the rails with the distance to each."""
+    from rstools.naming import plural
+    from . import mileage as mileage_list
+    name = net.names.get(tip, tip)
+    rows: List[Tuple[str, str]] = [("Place", name), ("TIPLOC", tip),
+                                   ("Kind", "Station" if net.stations.get(tip) else "Junction, siding or other "
+                                                                                 "timing point")]
+    place = net.places.get(tip)
+    if place is not None:
+        if mileages is None:
+            lines = mileage_list.load()
+            mileages = mileage_list.Mileages(lines) if lines else None
+        found = mileages.at(*grid_of(net, place)) if mileages is not None else []
+        if found:
+            rows.append(("Route and mileage", "; ".join(f"{elr} {mileage_list.miles_chains(m)}"
+                                                        for elr, m, _d in found[:4])))
+    calls = passes = 0
+    times: List[int] = []
+    plats: Counter = Counter()
+    groups: Counter = Counter()
+    hours: Counter = Counter()
+    for r in net.routes:
+        for p in r.points:
+            if p.loc != tip:
+                continue
+            t = p.time if p.time is not None else p.first
+            if p.stops:
+                calls += 1
+            else:
+                passes += 1
+            if t is not None:
+                times.append(int(t))
+                hours[int(t) // 3600 % 24] += 1
+            if p.plat:
+                plats[p.plat] += 1
+            groups[r.headcode[:2]] += 1
+    rows.append(("Trains on this day", f"{plural(calls + passes, 'train')}: {plural(calls, 'call')}, "
+                                       f"{plural(passes, 'pass', 'passes')}"))
+    if times:
+        rows.append(("First and last", f"{clock(min(times))} and {clock(max(times))}"))
+        hour, n = max(hours.items(), key=lambda kv: (kv[1], -kv[0]))
+        rows.append(("Busiest hour", f"{hour:02d}:00 to {(hour + 1) % 24:02d}:00 ({plural(n, 'train')})"))
+    if plats:
+        rows.append(("Platforms", ", ".join(f"{k} ({n})" for k, n in sorted(plats.items(), key=_platform_order))))
+    if groups:
+        rows.append(("Service groups", ", ".join(f"{g} ({n})" for g, n in groups.most_common(10))))
+    for a, b in net.lines:
+        if tip not in (a, b):
+            continue
+        other = b if a == tip else a
+        shape = net.shapes.get((a, b)) or [net.places[a], net.places[b]]
+        km = railway_paths.length(shape) * UNIT / 1000
+        rows.append(("Next place", f"{net.names.get(other, other)}: {km:.1f} km "
+                                   f"({mileage_list.miles_chains(km / 1.609344)}) along the rails"))
+    return rows
+
+
+def _platform_order(kv: Tuple[str, int]) -> Tuple[int, str]:
+    text = kv[0]
+    digits = "".join(ch for ch in text if ch.isdecimal())
+    return (int(digits) if digits else 999, text)
 
 
 def trains_at(net: Network, t: float, day: Optional[int] = None) -> List[Spot]:
