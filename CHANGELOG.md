@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.11.0** - The whole railway of Great Britain on the network
+* **Great Britain**: the network now covers every track, points, buffer stop, milepost and route mileage of Network Rail's network across Great Britain, not only GTR's area (Network Rail's Infrastructure Network Model, OGL). Zoomed out it draws a line for each route; zoomed in, every track round the view, so it stays quick.
+* **No XML needed**: Network and Live open before an Attune XML is chosen, showing the railway alone (or Live's real trains on it); choose the XML to add its trains.
+
 **4.10.1** - The network without the plan's lines
 * **Show > Network: the plan's lines (wide where busy)**: untick it to take off the wide lines the plan's trains run on (on the network and in Live). Every track is then drawn plainly at any zoom, so the railway's own detail shows under the trains.
 

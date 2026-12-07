@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.21.0** - Live trains keep to their line between timing points
+* **Along the booked line**: between timing points a Live train now follows the tracks Network Rail's Train Planning System (TPS, built in) routes it along: the way the signals face, straight on rather than over a crossover, onto its next booked platform or line. So a train on the fast line stays on the fast line all the way, not just at the timing points. Where TPS has no route, or its route cannot be followed on the map, the train keeps to the tracks nearest its timing points as before.
+
 **4.20.0** - Every route's detail on the network
 * **Every station**: the network has every station of Great Britain, with or without an Attune XML; those no train of the plan calls at show once zoomed in, and the first view still fits the plan's own area.
 * **Every route by its busiest hour**: once Live has fetched Network Rail's timetable for the day, each route's stretches are coloured by their trains in the busiest hour, all operators (*Show > Network: every route coloured...*), along the rails when zoomed in.
@@ -247,10 +250,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Arrows by lateness**: trains are arrows pointing the way they go, green on time, amber up to 5 minutes late, red later, blue early; *Show > Live: colour the trains by operator* colours them by operator instead.
 * **The train's panel**: click a train for every timing point of its journey on the right, with its planned time, the time Network Rail reported and how late, its operator and last report; *Keep in view* follows it. A train of the plan shows its journey there too.
 * **Timing points of Great Britain** ship with the app (Network Rail's BPLAN, OGL), so train movements are placed without the CORPUS file.
-
-**4.11.0** - The whole railway of Great Britain on the network
-* **Great Britain**: the network now covers every track, points, buffer stop, milepost and route mileage of Network Rail's network across Great Britain, not only GTR's area (Network Rail's Infrastructure Network Model, OGL). Zoomed out it draws a line for each route; zoomed in, every track round the view, so it stays quick.
-* **No XML needed**: Network and Live open before an Attune XML is chosen, showing the railway alone (or Live's real trains on it); choose the XML to add its trains.
 
 ## Command line (optional)
 
