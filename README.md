@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.9.2** - The network view drawn cleanly at every zoom
+* **No more grey wedges or stray lines**: zoomed in, the network drew large grey wedges and long straight lines across the map (since 4.6.0). Each colour is now drawn in parts small enough for the graphics card's numbering, and thin tracks stay whole at full zoom.
+* **Zoom stays on the network**: zooming in, or double-clicking, no longer opens a place's track diagram, and the network now zooms in to about four pixels a metre, where each track and platform can be told apart. Right-click a place and choose *Open its track diagram* to open it. (*Show > Network: open the track diagram when zoomed right in* has gone.)
+* **Only the railway's own details**: tram and Underground platforms, and details far from any track (such as mileposts of the old Wimbledon line, now the tramway), are left out. Dense platforms are drawn thinner until you zoom in.
+* **Tracks Network Rail's data leaves out** (some depots, sidings and High Speed 1) are drawn from OpenStreetMap; heritage railways are not.
+* **Stations on the rails**: each station sits on the track beside it, so a line through it no longer steps off the rails to the station's dot.
+
 **4.9.1** - Network and Live open in the app again
 * **Network and Live**: in the downloaded app both stopped with *No module named 'sqlite3'* (since 4.3.0): the network's track reader asked for a module the app leaves out, needed only to rebuild its data. It now asks for it only then.
 * **Checked**: a new test imports every part of the app and fails if any of them needs a module the app leaves out, so a fault like this is caught before a release.
@@ -263,13 +270,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Start-up**: the installed fonts are listed once instead of eight times.
 * **Messages**: three messages that said *PDF(s)* now give the count in words.
 * **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.2.1's. Each tool was also run on the largest real files to hand (a 45 MB full-week XML, two 7.5 MB and 2.6 MB CWN proofs, five Section 4 and six TPR PDFs) and on the network with three plans at once.
-
-**4.2.1** - The network view checked
-* **Network**: dragging the time bar moves the trains; the zoom, arrow and Home keys move the network, not the hidden track diagram; Export and Print work with no place shown; Play stops when you leave the network with nothing else to play. Zooming and adding a plan keep the view where it is, the network opens about four times faster, and ticking *Other operators* updates it straight away. A place with no track diagram page now says so instead of closing the network.
-* **Network places**: sidings at a station called Junction (Clapham Junction Yard) sit at that station; a depot is placed past the end of the line even when the two points before it share a place; a name shared by two far-apart stations (London Road) is no longer guessed. Find takes a full train ID (1A01XX), and a lone dash finds nothing. No place moved on the real plans checked.
-* **Plans**: a plan file that has been moved shows *(not found)* in the menu, and one that cannot be read says why in plain words. Plans are read only while the network is shown.
-* **Live View**: a column width saved in the settings that is out of range is ignored, and changing to a comparison with more columns no longer saves widths you didn't set.
-* **Checked**: the full test suite passes, with tests for each fix; every output is the same, cell for cell, as 4.2.0's.
 
 ## Command line (optional)
 

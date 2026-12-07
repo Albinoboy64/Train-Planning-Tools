@@ -1386,8 +1386,6 @@ class MapPage(QWidget):
             if self.network is None:
                 from tpt_qt.trackmap.network import NetworkView
                 self.network = NetworkView(self)
-                self.network.openPlace.connect(self._open_from_network)
-                self.network.hint.connect(self._network_hint)
                 self.network.menuWanted.connect(self._network_menu)
                 self._map_holder.addWidget(self.network, 1)
                 self.network.has_page = self._has_page
@@ -1502,12 +1500,8 @@ class MapPage(QWidget):
         from rstools.trackmap.engine import clock_day
         if self.network_shown():
             n = self.network.running()
-            self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Zoom right into a "
-                                "place, or double-click it, to open its track diagram.")
-
-    def _network_hint(self, text: str) -> None:
-        if self.network_shown():
-            self.status.setText(text)
+            self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Right-click a "
+                                "place to open its track diagram.")
 
     def _has_page(self, name: str) -> bool:
         """A place of the network has a place of the track map to open (rstools.trackmap.find)."""
@@ -1920,7 +1914,7 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
-        if key in ("netdetail", "autoopen", "tph", "seats"):
+        if key in ("netdetail", "tph", "seats"):
             self._network_flags()
         if key == "possessions":
             self._possessions()
@@ -1967,13 +1961,12 @@ class MapPage(QWidget):
                             "red: a train runs through it then.")
 
     def _network_flags(self) -> None:
-        """The network view's Show ticks: its details when zoomed in, and opening the track diagram from it."""
+        """The network view's Show ticks: its details when zoomed in, and how its lines are coloured."""
         net = self.network
         if net is None:
             return
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
         seats = self.show_ticks["seats"].isChecked()
-        net.auto_open = self.show_ticks["autoopen"].isChecked()
         if (detail, tph, seats) != (net.detail, net.tph, net.seats):
             net.detail, net.tph, net.seats = detail, tph, seats
             if net.net.places:

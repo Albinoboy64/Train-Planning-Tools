@@ -26,6 +26,7 @@ Point = Tuple[float, float]
 UNIT = 100.0                        # metres in a network unit
 LONG_GAP = 600.0                    # a line between two points further apart than this (60 km) is not drawn
 END_STEP = 8.0                      # a depot or sidings past the end of the line: this far (800 m) beyond it
+ON_RAILS = 0.5                      # a station this near (50 m) a shipped track is put on it
 NEAR_STATION = 25.0                 # a point named after a station is put no further than this (2.5 km) from it
 MAX_KMH = 161.0                     # no GTR train runs faster than 100 mph ...
 MAX_KMH_SOUTH = 145.0               # ... or 90 mph south of the Thames
@@ -184,6 +185,11 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             _n, east, nth = stations[tip]
             net.places[tip] = (east / UNIT, (north - nth) / UNIT)
             net.stations[tip] = True
+    if rail is not None:              # each station on the track beside it (NaPTAN puts it in the station's middle, so
+        for tip in list(net.places):  # every way through it stepped off the rails to it and back)
+            got = rail.locate(net.places[tip], ON_RAILS)
+            if got is not None:
+                net.places[tip] = got[2]
     # a place trains stand at named after a station of this network (its sidings, a platform's own code): at that
     # station; never a junction or signal named after one (Littlehampton Jn is not at Littlehampton)
     ends = {p.loc for r in routes if r.points for p in (r.points[0], r.points[-1])}
@@ -492,8 +498,8 @@ def _timeline(route, places: Dict[str, Point], shapes: Optional[Dict[Tuple[str, 
 
 # how the network is drawn (tpt_qt/trackmap/network.py draws it)
 TRAIL_SECS = 150.0                  # a train's tail: where it was this long before the time shown
-OPEN_HINT = 15.0                    # zoomed in this far (pixels per 100 m), a place's track diagram is offered ...
-OPEN_FROM = 30.0                    # ... and from this far it opens
+PLACE_ZOOM = 22.0                   # pixels per 100 m: Zoom in here (a place's tracks and platforms can be told apart)
+MOST_ZOOM = 400.0                   # ... and as far in as the network goes (4 pixels a metre: each track apart)
 RETURN_BELOW = 0.55                 # a page opened from the network, zoomed out below this of its whole-page zoom:
 #                                     back to the network
 
@@ -524,17 +530,6 @@ def line_width(trains: int, busiest: int) -> float:
     if busiest <= 0:
         return 2.0
     return 1.5 + 3.0 * math.log1p(max(trains, 0)) / math.log1p(busiest)
-
-
-def place_near(net: Network, point: Point, reach: float, wanted: Callable[[str], bool]) -> Optional[str]:
-    """The station nearest `point` within `reach` that `wanted` accepts (one with a track diagram page), else any
-    such place; None when there is none."""
-    best: Optional[Tuple[float, str]] = None
-    for tip, (x, y) in net.places.items():
-        d = math.hypot(x - point[0], y - point[1]) * (1.0 if net.stations.get(tip) else 1.5)
-        if d <= reach and (best is None or d < best[0]) and wanted(net.names.get(tip, tip)):
-            best = (d, tip)
-    return best[1] if best else None
 
 
 def trail(net: Network, index: int, t: float, back: float) -> List[Point]:
@@ -603,13 +598,19 @@ class Detail:
     bridges: List[Tuple[List[Point], str]] = field(default_factory=list)
 
 
-def all_tracks(net: Network, graph=None) -> List[List[Point]]:
+def all_tracks(net: Network, graph=None, osm_data=None) -> List[List[Point]]:
     """Every track of the shipped graph (rstools.network.tracks) round the network, in its units: the railway
-    trains of this plan do not run on as well as the lines they do (drawn faint when zoomed in)."""
+    trains of this plan do not run on as well as the lines they do (drawn faint when zoomed in); and with the
+    shipped graph, the tracks Network Rail's model leaves out that OpenStreetMap has (rstools.network.osm, rails)."""
     if not net.places:
         return []
     from . import tracks
-    graph = tracks.load() if graph is None else graph
+    if graph is None:
+        graph = tracks.load()
+        if osm_data is None:
+            from . import osm
+            osm_data = osm.load()
+    rails = [([flat[i:i + 2] for i in range(0, len(flat) - 1, 2)]) for flat, _name in (osm_data or {}).get("rails", [])]
     x0, y0, x1, y1 = net.box
     pad = 50.0
     nodes = graph.get("nodes", [])
@@ -619,12 +620,43 @@ def all_tracks(net: Network, graph=None) -> List[List[Point]]:
         line = [(e / UNIT, (net.north - n) / UNIT) for e, n in pts]
         if any(x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad for x, y in line):
             out.append(line)
+    for pts in rails:
+        line = [(e / UNIT, (net.north - n) / UNIT) for e, n in pts]
+        if any(x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad for x, y in line):
+            out.append(line)
     return out
 
 
-def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, data=None, osm_data=None) -> Detail:
+NEAR_TRACK = 50.0                   # metres: a detail further than this from every track is not the railway's (a tram
+#                                     or Underground stop, a closed line's milepost) and is left out
+_TRACK_CELL = 25.0                  # metres: the tracks' places are kept by cells of this size
+
+
+def track_cells(graph) -> set:
+    """The cells (of _TRACK_CELL metres) every track of the graph passes through, its lines walked every 10 m."""
+    nodes = graph.get("nodes", [])
+    cells = set()
+    for a, b, mid in graph.get("edges", []):
+        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
+            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // 10.0))
+            for i in range(steps + 1):
+                f = i / steps
+                cells.add((int((e1 + (e2 - e1) * f) // _TRACK_CELL), int((n1 + (n2 - n1) * f) // _TRACK_CELL)))
+    return cells
+
+
+def near_track(cells: set, e: float, n: float) -> bool:
+    reach = int(math.ceil(NEAR_TRACK / _TRACK_CELL))
+    i, j = int(e // _TRACK_CELL), int(n // _TRACK_CELL)
+    return any((i + di, j + dj) in cells for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1))
+
+
+def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, data=None, osm_data=None,
+              graph=None) -> Detail:
     """The details to draw in the view `box` (network units) at zoom k (pixels per 100 m): none below POINTS_FROM,
-    the mileposts and signals' numbers only from POSTS_FROM."""
+    the mileposts and signals' numbers only from POSTS_FROM. Only those near a track of `graph` (the shipped tracks
+    when the shipped details are used) are kept."""
     out = Detail()
     if k < POINTS_FROM or not net.places:
         return out
@@ -632,10 +664,16 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
     kept = _DETAIL.get(key)
     if kept is None or kept[0] is not net:
         from . import infra
+        if graph is None and data is None:
+            from . import tracks
+            graph = tracks.load()
         d = infra.load() if data is None else data
         cells: Dict[Tuple[int, int], List[tuple]] = {}
+        on_rails = track_cells(graph) if graph else None
 
         def put(kind: str, e: float, n: float, *rest) -> None:
+            if on_rails is not None and not near_track(on_rails, e, n):
+                return
             x, y = e / UNIT, (net.north - n) / UNIT
             cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append((kind, (x, y)) + rest)
         for e, n, links in d.get("points", []):
@@ -652,6 +690,9 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
             put("crossing", e, n, name)
         for kind in ("platforms", "tunnels", "bridges"):
             for flat, name in o.get(kind, []):
+                if on_rails is not None and not any(near_track(on_rails, flat[i], flat[i + 1])
+                                                    for i in range(0, len(flat) - 1, 2)):
+                    continue
                 line = [(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)]
                 if line:
                     x, y = line[0]

@@ -1,5 +1,7 @@
 """The railway details OpenStreetMap has for the network view when zoomed in: signals with their numbers, level
-crossings, platforms, tunnels and bridges, in British National Grid metres. Data (c) OpenStreetMap contributors,
+crossings, platforms, tunnels and bridges, and the tracks Network Rail's own model leaves out (rails: a track
+OpenStreetMap maps more than GAP metres from every shipped track, such as those through Clapham Junction's Brighton
+line platforms), in British National Grid metres. Data (c) OpenStreetMap contributors,
 available under the Open Database Licence (ODbL); the layer made from it is too.
 
 The app ships what it needs (osm.json.gz beside this file), made from OpenStreetMap extracts in the PBF format
@@ -17,15 +19,19 @@ import os
 import struct
 import sys
 import zlib
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterator, List, Sequence, Set, Tuple
 
 from rstools import limits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OSM_FILE = os.path.join(HERE, "osm.json.gz")
-ATTRIBUTION = ("Signals, level crossings, platforms, tunnels and bridges: (c) OpenStreetMap contributors, under the "
-               "Open Database Licence (openstreetmap.org/copyright).")
-KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges")
+ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges and tracks: (c) OpenStreetMap contributors, "
+               "under the Open Database Licence (openstreetmap.org/copyright).")
+KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "rails")
+GAP = 12.0                          # metres: an OpenStreetMap track further than this from every shipped track is one
+#                                     Network Rail's model leaves out ...
+GAP_LEAST = 40.0                    # ... when at least this long
+_FINE = 4.0                         # metres: the shipped tracks' places are kept by cells of this size, for that
 _CACHE: Dict[str, dict] = {}
 
 
@@ -177,15 +183,69 @@ def _ways(group: bytes, strings: List[bytes]):
 
 
 # ------------------------------------------------------------------------------------------- the railway's details
-def _way_kind(t: Dict[str, str]) -> Optional[str]:
+def _way_kinds(t: Dict[str, str]) -> List[str]:
     rail = t.get("railway", "")
     if rail == "platform" or (t.get("public_transport") == "platform" and t.get("train") == "yes"):
-        return "platforms"
+        other = any(t.get(k) == "yes" for k in ("tram", "subway", "light_rail", "monorail"))
+        return [] if other and t.get("train") != "yes" else ["platforms"]   # (a tram or Underground stop's)
+    heritage = t.get("usage") in ("tourism", "heritage") or t.get("railway:preserved") == "yes"
+    out = ["rails"] if rail == "rail" and not heritage else []         # (a heritage line is not Network Rail's)
     if rail in ("rail", "light_rail") and t.get("tunnel") in ("yes", "building_passage"):
-        return "tunnels"
-    if rail in ("rail", "light_rail") and t.get("bridge") not in (None, "no"):
-        return "bridges"
-    return None
+        out.append("tunnels")
+    elif rail in ("rail", "light_rail") and t.get("bridge") not in (None, "no"):
+        out.append("bridges")
+    return out
+
+
+def _covered(graph) -> Set[Tuple[int, int]]:
+    """The _FINE cells the shipped tracks pass through (walked every half cell)."""
+    import math
+    nodes = graph.get("nodes", [])
+    cells: Set[Tuple[int, int]] = set()
+    for a, b, mid in graph.get("edges", []):
+        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
+            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) / (_FINE / 2)))
+            for i in range(steps + 1):
+                f = i / steps
+                cells.add((int((e1 + (e2 - e1) * f) // _FINE), int((n1 + (n2 - n1) * f) // _FINE)))
+    return cells
+
+
+def gaps(rails: Sequence[list], graph) -> List[list]:
+    """The parts of OpenStreetMap's tracks (each [[e, n, ...], name]) more than GAP metres from every shipped track,
+    at least GAP_LEAST long, each carried on to the shipped track at its ends (so it joins it)."""
+    import math
+    cells = _covered(graph)
+    reach = int(math.ceil(GAP / _FINE))
+
+    def near(e: float, n: float) -> bool:
+        i, j = int(e // _FINE), int(n // _FINE)
+        return any((i + di, j + dj) in cells for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1))
+    out: List[list] = []
+    for flat, name in rails:
+        pts = [(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)]
+        dense: List[Tuple[float, float]] = []
+        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
+            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // 5.0))
+            dense += [(e1 + (e2 - e1) * i / steps, n1 + (n2 - n1) * i / steps) for i in range(steps)]
+        dense.append(pts[-1])
+        off = [not near(e, n) for e, n in dense]
+        k = 0
+        while k < len(dense):
+            if not off[k]:
+                k += 1
+                continue
+            start = k
+            while k < len(dense) and off[k]:
+                k += 1
+            back = int(GAP // 5.0) + 1                  # (5 m apart: back to where it leaves the shipped track)
+            run = dense[max(start - back, 0):min(k + back, len(dense))]
+            if sum(math.dist(p, q) for p, q in zip(run, run[1:])) >= GAP_LEAST:
+                from rstools.network.tracks import _simplify
+                simple = _simplify(run, 1.0)
+                out.append([[round(c) for p in simple for c in p], name])
+    return out
 
 
 def from_pbf(paths: Sequence[str]) -> dict:
@@ -223,8 +283,9 @@ def from_pbf(paths: Sequence[str]) -> dict:
                     else:
                         out["crossings"][node] = [p[0], p[1], t.get("name", "")]
                 for t, refs in _ways(g, strings):
-                    kind = _way_kind(t)
-                    if kind and len(refs) >= 2:
+                    if len(refs) < 2:
+                        continue
+                    for kind in _way_kinds(t):
                         wanted.append((kind, t, refs))
                         needed.update(refs)
         if not wanted:
@@ -261,8 +322,8 @@ def load(path: str = OSM_FILE) -> dict:
             unpacked = fh.read(most + 1)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
-            if isinstance(data, dict) and all(isinstance(data.get(k), list) for k in KINDS):
-                out = {k: data[k] for k in KINDS}
+            if isinstance(data, dict):
+                out = {k: data.get(k) if isinstance(data.get(k), list) else [] for k in KINDS}
     except (OSError, ValueError, EOFError):
         pass
     _CACHE[path] = out
@@ -282,6 +343,8 @@ def main(argv: Sequence[str]) -> int:
             for item in part[k]:
                 merged[k][json.dumps(item)] = item
     data = {k: sorted(v.values(), key=lambda x: json.dumps(x)) for k, v in merged.items()}
+    from rstools.network import tracks
+    data["rails"] = sorted(gaps(data["rails"], tracks.load()), key=lambda x: json.dumps(x))
     write(data)
     print(", ".join(f"{len(data[k]):,} {k}" for k in KINDS) + f" written to {OSM_FILE} "
           f"({os.path.getsize(OSM_FILE) // 1024} KB)")

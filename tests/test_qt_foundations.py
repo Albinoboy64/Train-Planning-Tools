@@ -214,3 +214,23 @@ def test_the_built_app_loads_qt_plugins_only_from_its_own_folder(monkeypatch, tm
             os.path.normcase(str(tmp_path / "PySide6" / "plugins"))]
     finally:
         QCoreApplication.setLibraryPaths(before)
+
+
+def test_a_colour_with_more_strokes_than_one_mesh_holds_is_drawn_in_parts(qtbot):
+    """Qt Quick numbers a batch's corners in 16 bits: a colour with more than MESH_MOST corners is split into
+    meshes of at most that many (one mesh of them all joined triangles to the wrong corners: grey wedges and long
+    straight lines across the network)."""
+    from tpt_qt.trackmap.scene import MESH_MOST
+    view, item = _view(qtbot)
+    try:
+        strokes = MESH_MOST // 6 * 2 + 5                       # two meshes full, and five strokes over
+        lines = [(i * 0.01, 0.0, i * 0.01, 1.0, 1.0, (0, 0, 0)) for i in range(strokes)]
+        item.set_page(lines, [], QRectF(0, 0, 800, 600))
+        item.fit()
+        view.grabWindow()
+        root = item.lines._keep
+        geometries = [g for g in root if hasattr(g, "vertexCount")]
+        assert len(geometries) == 3 and max(g.vertexCount() for g in geometries) <= MESH_MOST
+        assert sum(g.vertexCount() for g in geometries) == strokes * 6
+    finally:
+        view.close()

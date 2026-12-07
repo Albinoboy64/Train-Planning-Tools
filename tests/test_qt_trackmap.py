@@ -481,7 +481,7 @@ def test_the_network_shows_the_days_trains_and_opens_a_places_track_diagram(page
     assert page.t == 3 * 3600 + 60                             # a minute at a time on the network
     page.find_on_map("Brighton")
     assert page.status.text().startswith("Brighton")
-    net.openPlace.emit("Brighton")
+    page._open_from_network("Brighton")
     qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
     assert not page.network_shown() and page.container.isVisible() and page.side.isVisible()
     assert not page.network_button.isChecked() and page.page_box.isEnabled()
@@ -541,7 +541,7 @@ def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbo
     assert not page.side.isVisible()
     page.toggle_play()
     assert page.playing
-    net.openPlace.emit("Nowhere at all")                        # no track diagram page: stays on the network
+    page._open_from_network("Nowhere at all")                        # no track diagram page: stays on the network
     assert page.network_shown() and "No track diagram kept" in page.status.text()
     page.network_button.setChecked(False)
     assert not page.playing and not page.play_timer.isActive()   # nothing left to play on
@@ -550,9 +550,9 @@ def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbo
 
 def test_the_networks_right_click_menus_and_zooming_into_a_place_and_back(page, qtbot, world):
     """Right-click on the network: a train's menu shows or hides its route; a place's opens its track diagram or
-    zooms in. Zooming in offers a place's track diagram, then opens it; zooming well out of that page comes back
-    to the network."""
-    from rstools.network.model import OPEN_FROM, OPEN_HINT
+    zooms in. Zooming right in (or double-clicking) stays on the network; a page opened from the menu, zoomed well
+    out of, comes back to the network."""
+    from rstools.network.model import MOST_ZOOM
     _shown(page, qtbot, world)
     page.network_button.setChecked(True)
     net = page.network
@@ -573,11 +573,15 @@ def test_the_networks_right_click_menus_and_zooming_into_a_place_and_back(page, 
     details.close()
     x, y = net.net.places["BRGHTN"]
     m = net.map
-    for scale in (OPEN_HINT + 2, OPEN_FROM + 4):
+    for scale in (20.0, 60.0, MOST_ZOOM * 2):
         m.set_view(scale, m.width() / 2 - x * scale, m.height() / 2 - y * scale)
         m.settle()
-        if scale < OPEN_FROM:
-            assert page.network_shown() and page.status.text().startswith("Zoom in further to open")
+        assert page.network_shown()
+    assert m.scale_ == MOST_ZOOM                                # (as far in as the network goes)
+    net._double_clicked(m.width() / 2, m.height() / 2)
+    assert page.network_shown()
+    next(a for a in page.network_menu_for(("place", "BRGHTN")).actions()
+         if a.text() == "Open its track diagram").trigger()
     qtbot.waitUntil(lambda: not page.network_shown() and page.view is not None, timeout=30000)
     assert page._from_network == net.net.names["BRGHTN"]
     page.map.set_view(page.map.scale_ * 0.05, page.map.dx, page.map.dy)
@@ -686,17 +690,16 @@ def test_the_page_as_drawn_under_the_map(page, qtbot, world):
 
 def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     """Zoomed in, the network draws every track, the railway's points, ends and mileposts (and OpenStreetMap's
-    details), without opening the track diagram when Show says not to; lines can be coloured by their busiest hour."""
+    details); lines can be coloured by their busiest hour."""
     from rstools.network import model
     _shown(page, qtbot, world)
-    page.show_ticks["autoopen"].setChecked(False)
     page.network_button.setChecked(True)
     net = page.network
-    assert net.auto_open is False and net.detail
+    assert net.detail
     tip = next(iter(net.net.places))
     x, y = net.net.places[tip]
     m = net.map
-    k = model.OPEN_FROM + 5
+    k = model.PLACE_ZOOM + 15
     m.set_view(k, m.width() / 2 - x * k, m.height() / 2 - y * k)
     m.settle()
     assert page.network_shown() and net._tracks_on
@@ -709,7 +712,6 @@ def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     assert not net._tracks_on
     page.show_ticks["tph"].setChecked(False)
     page.show_ticks["netdetail"].setChecked(True)
-    page.show_ticks["autoopen"].setChecked(True)
     page.network_button.setChecked(False)
 
 

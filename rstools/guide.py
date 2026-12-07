@@ -1583,8 +1583,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "tail showing which way it is going. An XML of the whole of GTR shows it all; where SNGX and TLGN are "
             "separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown once). "
             "Play, the time bar, Previous and Next (a minute at a time) and Find work on it; hover a train for "
-            "where it runs, where it is and its next stop, and click it to pick it. Zoom right into a place, or "
-            "double-click it, to open its track diagram; zoom well out of that page to come back to the network. "
+            "where it runs, where it is and its next stop, and click it to pick it. Zoom in as far as you like (the "
+            "wheel, or double-click): the network stays, down to each track and platform. To open a place's track "
+            "diagram, right-click it; zoom well out of that page to come back to the network. "
             "Right-click a train to show its whole route, follow it on the track diagrams or copy its train ID, "
             "or a place to open its track diagram, see its Details... (the routes it is on with its mileage in "
             "miles and chains, the day's trains through it, its platforms and service groups, and the distance to "
@@ -1592,8 +1593,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "(Export...) or go back to the track diagram. Network again, or choosing a place, goes back to the "
             "track diagram. Zoomed in, every track is drawn faint under the lines the trains use; closer in, the "
             "points, buffer stops, quarter-mile posts, signals, level crossings, platforms, tunnels and bridges "
-            "(Show > Network: every track, points and mileposts). Show can also colour the lines by trains in their "
-            "busiest hour, and stop the track diagram opening when you zoom right in.",
+            "(Show > Network: every track, points and mileposts). Where Network Rail's own track data leaves a "
+            "track out (some depots and sidings), OpenStreetMap's is drawn; tram and Underground stops are left "
+            "out. Show can also colour the lines by trains in their busiest hour.",
             "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
             "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
             "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "

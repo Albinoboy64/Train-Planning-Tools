@@ -332,6 +332,15 @@ def test_every_track_and_the_railways_details_when_zoomed_in(tmp_path):
     assert close.crossings[0][1] == "Beta LC" and close.platforms[0][1] == "1" and len(close.ends) == 1
     far = model.detail_in(net, (x + 500, y + 500, x + 600, y + 600), model.POSTS_FROM, infra, osm)
     assert far == model.Detail()
+    # with the tracks given, what is not near one (a tram stop, a closed line's milepost) is left out
+    off = {"signals": [[505200, 100400, "TRAM1"]], "crossings": [], "tunnels": [], "bridges": [],
+           "platforms": [[[505400, 100010, 505500, 100010], "1"], [[505400, 100300, 505500, 100300], "Tram"]]}
+    posts = dict(infra, posts=[[505100, 100000, "AAA1", 3.25], [505100, 100200, "OLD1", 1.0]])
+    model._DETAIL.clear()
+    kept = model.detail_in(net, box, model.POSTS_FROM, posts, off, graph)
+    assert [p[1] for p in kept.posts] == ["AAA1"] and [p[1] for p in kept.platforms] == ["1"]
+    assert kept.signals == [] and len(kept.points) == 1
+    model._DETAIL.clear()
 
 
 def test_the_railways_details_files(tmp_path):
@@ -353,11 +362,31 @@ def test_the_railways_details_files(tmp_path):
     msg = bytes([0x08, 0x96, 0x01, 0x12, 0x02]) + b"hi" + bytes([0x1A, 0x03, 0x02, 0x02, 0x01])
     got = list(osm._fields(msg))
     assert got[0] == (1, 0, 150) and got[1][2] == b"hi" and osm._deltas(got[2][2]) == [1, 2, 1]
-    assert osm._way_kind({"railway": "platform"}) == "platforms"
-    assert osm._way_kind({"railway": "rail", "tunnel": "yes"}) == "tunnels"
-    assert osm._way_kind({"railway": "rail", "bridge": "viaduct"}) == "bridges"
-    assert osm._way_kind({"railway": "rail"}) is None
+    assert osm._way_kinds({"railway": "platform"}) == ["platforms"]
+    assert osm._way_kinds({"railway": "rail", "tunnel": "yes"}) == ["rails", "tunnels"]
+    assert osm._way_kinds({"railway": "rail", "bridge": "viaduct"}) == ["rails", "bridges"]
+    assert osm._way_kinds({"railway": "rail"}) == ["rails"]
+    assert osm._way_kinds({"railway": "tram"}) == [] and osm._way_kinds({"railway": "light_rail"}) == []
+    assert osm._way_kinds({"railway": "rail", "usage": "tourism"}) == []
+    assert osm._way_kinds({"railway": "platform", "tram": "yes"}) == []
+    assert osm._way_kinds({"railway": "platform", "subway": "yes", "train": "yes"}) == ["platforms"]
 
+
+def test_openstreetmaps_tracks_fill_only_what_network_rails_leave_out():
+    """An OpenStreetMap track is kept only where it runs more than GAP metres from every shipped track, at least
+    GAP_LEAST long, carried on to the shipped track at its ends; and drawn with every track."""
+    from rstools.network import osm
+    graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
+    beside = [[500100, 100003, 500900, 100003], "Main"]                 # (3 m off: the same track)
+    branch = [[500500, 100000, 500500, 100300], "Branch"]               # (leaves it: kept from where it parts)
+    short = [[500200, 100000, 500200, 100030], "Stub"]                  # (too short once it has parted)
+    got = osm.gaps([beside, branch, short], graph)
+    assert [name for _f, name in got] == ["Branch"]
+    flat = got[0][0]
+    assert flat[-2:] == [500500, 100300] and abs(flat[1] - 100000) <= 5
+    net = model.build(_routes(), STATIONS)
+    lines = model.all_tracks(net, {"nodes": [], "edges": []}, {"rails": got})
+    assert len(lines) == 1
 
 def test_the_lines_coloured_by_trains_in_their_busiest_hour():
     net = model.build(_routes(), STATIONS)

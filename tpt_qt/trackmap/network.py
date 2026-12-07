@@ -46,12 +46,9 @@ def _mix(a: RGB, b: RGB, f: float) -> RGB:
 
 
 class NetworkView(QWidget):
-    """`openPlace(name)`: a place double-clicked or zoomed right into, to be shown on its track diagram page;
-    `hint(text)`: a line for the status bar; `menuWanted(x, y, what)`: a right-click at (x, y) on the map, what is
-    ('train', route index), ('place', TIPLOC) or None."""
+    """`menuWanted(x, y, what)`: a right-click at (x, y) on the map, what is ('live', a live train), ('train',
+    route index), ('place', TIPLOC) or None (a place's track diagram is opened from that menu)."""
 
-    openPlace = Signal(str)
-    hint = Signal(str)
     menuWanted = Signal(float, float, object)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -73,7 +70,6 @@ class NetworkView(QWidget):
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         self.detail = True                               # the railway's own details when zoomed in (Show)
-        self.auto_open = True                            # zoomed right into a place, its track diagram opens
         self.tph = False                                 # the lines coloured by trains in their busiest hour
         self.seats = False                               # ... or by seats through the day (rstools.mapdata.seats)
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
@@ -90,6 +86,8 @@ class NetworkView(QWidget):
         self.quick.setFormat(fmt)
         self.quick.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         self.map = MapView(self.quick.contentItem())
+        self.map.MAX_SCALE = model.MOST_ZOOM             # (zoomed right in, the network stays: a track diagram is
+        #                                                  opened from a place's right-click menu only)
         self.map.settled.connect(self._settled)
         self.map.viewChanged.connect(self._moved)
         self.map.hovered.connect(self._hovered)
@@ -291,7 +289,8 @@ class NetworkView(QWidget):
                 dots.append((x, y, 2.2, back, pts_ink))
             for kind, width, colour in (("tunnels", 2.0, _mix(ink, back, 0.2)),     # (thin, over the line:
                                         ("bridges", 2.0, _rgb(style.CROSSING_MARK)),   # a wide one hides it)
-                                        ("platforms", 3.0, _rgb(style.PLATFORM_NET))):
+                                        ("platforms", min(3.0, max(1.0, k / 30.0)),   # (thin while
+                                         _rgb(style.PLATFORM_NET))):                    # they crowd)
                 for pts, _name in getattr(got, kind):
                     polys.append(([to(p) for p in pts], width, colour))
             signal = _rgb(style.SIGNAL_MARK)
@@ -419,9 +418,9 @@ class NetworkView(QWidget):
         self.map.fly_to(QRectF(x - 40, y - 30, 80, 60))
 
     def zoom_to(self, tip: str) -> None:
-        """Glide to a place, close in but short of opening its track diagram (between OPEN_HINT and OPEN_FROM)."""
+        """Glide to a place, close enough in to tell its tracks and platforms apart."""
         x, y = self.net.places[tip]
-        scale = (model.OPEN_HINT + model.OPEN_FROM) / 2
+        scale = model.PLACE_ZOOM
         w, h = max(self.map.width(), 1.0) / scale, max(self.map.height(), 1.0) / scale
         self.map.fly_to(QRectF(x - w / 2, y - h / 2, w, h))
 
@@ -437,26 +436,8 @@ class NetworkView(QWidget):
         self._names()
 
     def _settled(self) -> None:
-        """After a zoom or a move: the lines and names for it; zoomed right into a place with a track diagram page,
-        that page (offered first, from OPEN_HINT)."""
+        """After a zoom or a move: the lines and names for it (zooming never opens a track diagram)."""
         self._rescaled()
-        k = self.map.scale_
-        if k < model.OPEN_HINT or not self.net.places or not self.isVisible():
-            return
-        at = self._pointer if self._pointer is not None else (self.map.width() / 2, self.map.height() / 2)
-        tip = model.place_near(self.net, self.map.to_page(*at), self._reach(160), self.has_page)
-        if tip is None:
-            tip = model.place_near(self.net, self.map.to_page(self.map.width() / 2, self.map.height() / 2),
-                                   self._reach(160), self.has_page)
-        if tip is None:
-            return
-        name = self.net.names.get(tip, tip)
-        if not self.auto_open:
-            return
-        if k >= model.OPEN_FROM:
-            self.openPlace.emit(name)
-        else:
-            self.hint.emit(f"Zoom in further to open the track diagram at {name}.")
 
     def _view_box(self) -> Tuple[float, float, float, float]:
         ox, oy = self._ov_origin
@@ -524,9 +505,8 @@ class NetworkView(QWidget):
             calls, name = self.net.stops[tip], self.net.names.get(tip, tip)
             rows = [(name, "title"),
                     (f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping", "")]
-            if self.has_page(name):
-                rows.append(("Double-click, or zoom right in, to open its track diagram", ""))
-            rows.append(("Right-click for more", ""))
+            rows.append(("Right-click to open its track diagram, and more" if self.has_page(name) else
+                         "Right-click for more", ""))
             self.card.show_at(("place", tip), rows, x, y, self.colours)
         else:
             self.card.hide_card()
@@ -551,9 +531,8 @@ class NetworkView(QWidget):
         self._draw()
 
     def _double_clicked(self, x: float, y: float) -> None:
-        tip = model.place_at(self.net, self.map.to_page(x, y), self._reach(10))
-        if tip is not None:
-            self.openPlace.emit(self.net.names.get(tip, tip))
+        """Zoom in about the point (a track diagram is opened from the right-click menu)."""
+        self.map.ease_zoom(2.0, x, y)
 
     # ------------------------------------------------------------------------------------------- Find
     def find_on_network(self, text: str) -> str:

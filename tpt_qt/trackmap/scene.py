@@ -31,11 +31,15 @@ RGB = Tuple[int, int, int]
 Line = Tuple[float, float, float, float, float, RGB]
 
 
-def quads(lines: Sequence[Line], scale: float = 1.0) -> Dict[RGB, array.array]:
-    """{colour: the x, y floats of two triangles per stroke}. A width is divided by scale, so after the view's scale
-    it comes out at its own size (pixels) on screen; a stroke of no length is a square dot of its width."""
+def quads(lines: Sequence[Line], scale: float = 1.0, origin: Tuple[float, float] = (0.0, 0.0)
+          ) -> Dict[RGB, array.array]:
+    """{colour: the x, y floats of two triangles per stroke}, measured from `origin`. A width is divided by scale,
+    so after the view's scale it comes out at its own size (pixels) on screen; a stroke of no length is a square dot
+    of its width."""
     out: Dict[RGB, array.array] = {}
+    ox, oy = origin
     for x1, y1, x2, y2, width, colour in lines:
+        x1, y1, x2, y2 = x1 - ox, y1 - oy, x2 - ox, y2 - oy
         buf = out.get(colour)
         if buf is None:
             buf = out[colour] = array.array("f")
@@ -59,6 +63,17 @@ class _Keep:
     """Python references to what a node uses: PySide frees an object once Python holds no reference, even while
     the scene graph still draws with it (a freed attribute set ended the process in the first spike)."""
     attrs = QSGGeometry.defaultAttributes_Point2D()
+
+
+MESH_MOST = 65532                   # corners in one mesh (two triangles a stroke: 10,922 strokes): Qt Quick numbers a
+#                                     batch's corners in 16 bits, so a larger mesh joins triangles to the wrong
+#                                     corners (grey wedges and long straight lines across the network, 4.6.0 to 4.9.1)
+
+
+def _mesh_nodes(points: array.array, colour: RGB, keep: list) -> List[QSGGeometryNode]:
+    """One colour's triangles as nodes of at most MESH_MOST corners each."""
+    step = MESH_MOST * 2
+    return [_mesh_node(points[i:i + step], colour, keep) for i in range(0, max(len(points), 1), step)]
 
 
 def _mesh_node(points: array.array, colour: RGB, keep: list) -> QSGGeometryNode:
@@ -123,6 +138,8 @@ class LineLayer(QQuickItem):
     """Strokes drawn as triangle meshes, one per colour. set_lines() replaces them; the view's scale is passed to
     set_scale() when it settles, so widths given in pixels stay that wide on screen."""
 
+    REBASE_PX = 4096.0                  # the view moved this far (screen pixels) from the strokes' origin: built again
+
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
         self.setFlag(QQuickItem.Flag.ItemHasContents, True)
@@ -133,25 +150,48 @@ class LineLayer(QQuickItem):
         self._dirty = True
         self._keep: list = []
         self.matrix = QMatrix4x4()
+        self._view = (1.0, 0.0, 0.0)            # (scale, dx, dy): the view, as MapView.set_view gives it
+        self._origin = (0.0, 0.0)               # the page point the strokes are measured from (the view's centre
+        #                                         when they were last built): 32-bit floats far from it cannot hold
+        #                                         a stroke a fraction of a millimetre wide, zoomed right in
 
     def set_lines(self, lines: Sequence[Line]) -> None:
         self._lines = list(lines)
         self._rebuild()
 
     def set_scale(self, scale: float) -> None:
-        """The view's scale once a zoom has settled: pixel widths are rebuilt for it."""
-        if self.pixel_widths and scale > 0 and abs(scale - self._scale) > 1e-9:
+        """The view's scale once a zoom (or a move) has settled: pixel widths are rebuilt for it, and the strokes
+        measured again from the view's centre when it has moved far from where they were."""
+        if scale <= 0:
+            return
+        if self.pixel_widths and abs(scale - self._scale) > 1e-9:
             self._scale = scale
             self._rebuild()
+            return
+        _s, dx, dy = self._view
+        cx, cy = (self.width() / 2 - dx) / scale, (self.height() / 2 - dy) / scale
+        if math.hypot(cx - self._origin[0], cy - self._origin[1]) * scale > self.REBASE_PX:
+            self._rebuild()
 
-    def set_matrix(self, matrix: QMatrix4x4) -> None:
-        self.matrix = QMatrix4x4(matrix)
+    def set_view(self, scale: float, dx: float, dy: float) -> None:
+        self._view = (scale, dx, dy)
+        self._place()
+
+    def _place(self) -> None:
+        scale, dx, dy = self._view
+        m = QMatrix4x4()
+        m.translate(dx + self._origin[0] * scale, dy + self._origin[1] * scale)
+        m.scale(scale, scale)
+        self.matrix = m
         self.update()
 
     def _rebuild(self) -> None:
-        self._meshes = quads(self._lines, self._scale if self.pixel_widths else 1.0)
+        scale, dx, dy = self._view
+        if scale > 0:
+            self._origin = ((self.width() / 2 - dx) / scale, (self.height() / 2 - dy) / scale)
+        self._meshes = quads(self._lines, self._scale if self.pixel_widths else 1.0, self._origin)
         self._dirty = True
-        self.update()
+        self._place()
 
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802 (Qt's name)
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
@@ -162,8 +202,8 @@ class LineLayer(QQuickItem):
             root.removeAllChildNodes()
             self._keep = []
             for colour, points in self._meshes.items():
-                child = _mesh_node(points, colour, self._keep)
-                root.appendChildNode(child)
+                for child in _mesh_nodes(points, colour, self._keep):
+                    root.appendChildNode(child)
             self._dirty = False
         return root
 
@@ -369,7 +409,7 @@ class MapView(QQuickItem):
         m.translate(dx, dy)
         m.scale(self.scale_, self.scale_)
         self.backdrop.set_matrix(m)
-        self.lines.set_matrix(m)
+        self.lines.set_view(self.scale_, dx, dy)
         self.labels.set_matrix(m)
         self.markers.set_view(self.scale_, dx, dy)
         self.viewChanged.emit()
@@ -676,13 +716,14 @@ class OverlayLayer(QQuickItem):
         self._changed = True
         self.update()
 
-    def _mesh(self, group: int, key, points: array.array) -> QSGGeometryNode:
-        """The node of one colour of a group (`key` the colour, or (layer, colour) for the boxes)."""
+    def _mesh(self, group: int, key, points: array.array, colour: RGB) -> QSGGeometryNode:
+        """The node of one part of one colour of a group (`key`: (part, the colour, or (layer, colour) for the
+        boxes)); a part holds at most MESH_MOST corners."""
         node = self._meshes[group].get(key)
         count = len(points) // 2
         if node is None:
             parts: list = []
-            node = _mesh_node(points, key[1] if len(key) == 2 else key, parts)
+            node = _mesh_node(points, colour, parts)
             self._parts[id(node)] = parts                         # its geometry and material, kept while it is
             self._meshes[group][key] = node
             self.nodes_made += 1
@@ -735,9 +776,13 @@ class OverlayLayer(QQuickItem):
         self._changed = False
         polys, boxes, dots, words = self._items
         meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)]
+        step = MESH_MOST * 2
         for group in (0, 1, 2):
-            wanted: List[QSGNode] = [self._mesh(group, colour, points) for colour, points in meshes[group].items()]
-            for colour in [c for c in self._meshes[group] if c not in meshes[group]]:
+            pieces = {(n, key): points[i:i + step] for key, points in meshes[group].items()
+                      for n, i in enumerate(range(0, max(len(points), 1), step))}
+            wanted: List[QSGNode] = [self._mesh(group, k, points, k[1][1] if len(k[1]) == 2 else k[1])
+                                     for k, points in pieces.items()]
+            for colour in [c for c in self._meshes[group] if c not in pieces]:
                 gone = self._meshes[group].pop(colour)
                 self._groups[group].removeChildNode(gone)
                 self._parts.pop(id(gone), None)
