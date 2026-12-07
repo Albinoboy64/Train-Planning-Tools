@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.28.0** - Signalling tables straight from the Open Rail Data wiki
+* **Wiki pages as signalling tables**: *Settings > Live data > Add tables...* now reads a train describer area's Open Rail Data wiki page saved from the browser (a web page, .html), or its table copied into a text file, as well as the typed lines it read before. The wiki has tables for over 50 areas, among them Three Bridges (TB), Victoria (VC), the Sussex WestCAD (XA, XB), X8 and Chichester (CH): over 4,000 bits for GTR's areas, so their signals and routes show at once without learning. Routes written with their kind before their letter, as XA's page writes them, now read as routes too. The tables stay on this PC; the wiki's pages are under a Creative Commons licence (CC BY-SA).
+
 **4.27.0** - Show followed on the network, more trains with their timetable
 * **Show on every map**: *Show* is now in sections (*Every map*, *Track diagram pages*, *Network*, *Live*), and the choices for every map are followed on the network too: headcodes, operators' colours, trains between stations, tails and the overview.
 * **More trains with their timetable**: a Live train whose start Live did not hear (it set off before Live was turned on) is now matched to Network Rail's timetable by its headcode, the time and where it was reported, so it runs along its route with its calls and lateness rather than sitting at its last report.
@@ -244,9 +247,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Recordings**: while Live is on, the train describer's berth steps and signalling are kept on this PC, one file a day for 14 days, so the signalling can be worked out again at any time.
 * **live-learn** (command line): `live-learn --hours 14` listens with your saved account without the window, learning and recording as it goes (Ctrl+C stops it). `live-learn --work-out` tries every answer for every bit over the recordings: each nearby berth, as its signal or its track circuit, either way round, at every steady timing. It keeps an answer only when it stands clear of the next best and holds in each half of the recording. The answers are kept for Live, and a CSV report lists each one. Where signalling tables are added, it says how many answers agree with them.
 * **Signal cards** say when a meaning was worked out from the recordings.
-
-**4.18.0** - Live trains on their own platform and line
-* **Platforms and lines in Live**: a train now stands at the platform its timetable books and runs on its booked line between timing points (fast or slow, up or down), not on whichever track is nearest. Where each platform and line lies across the railway comes from Network Rail's Train Planning System network model (TPS), built in. Where TPS does not know the platform or line, the train is put on the nearest track as before.
 
 ## Command line (optional)
 
