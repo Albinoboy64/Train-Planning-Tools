@@ -3,6 +3,8 @@ no image files in the app, drawn sharp at the screen's scale and in the theme's 
 installed an empty icon is given and the control shows its text alone."""
 from __future__ import annotations
 
+import functools
+
 from typing import Dict, Tuple
 
 from PySide6.QtCore import QRectF, Qt
@@ -41,7 +43,9 @@ GLYPHS: Dict[str, str] = {
 _cache: Dict[Tuple[str, str, int, float, int], QIcon] = {}
 
 
+@functools.lru_cache(maxsize=1)
 def family() -> str:
+    """The icon font installed ('' when none is), looked up once: listing every font takes ~12 ms."""
     have = set(QFontDatabase.families())
     return next((f for f in FONTS if f in have), "")
 

@@ -983,6 +983,24 @@ def test_section4_rows_repeating_a_section_and_night_pair_correctly(tmp_path):
     assert len(diff) == 1 and diff[0].status == "changed" and [x[0] for x in diff[0].changes] == ["Blocked"]
 
 
+def test_several_section4_pdfs_read_at_once_give_the_statement_read_in_turn(tmp_path):
+    """Several Section 4 PDFs are read at once (a helper process each, 4.2.2); the statement is the same as reading
+    them one after another: the same possessions, files, notes and warnings, in the order given."""
+    from rstools import filecache
+    from rstools.timetable.section4 import read_statement
+    d = str(tmp_path)
+    paths = [os.path.join(d, f"{n}.pdf") for n in ("one", "two", "three")]
+    for i, p in enumerate(paths):
+        write_s4_pdf(p, [(f"Alpha and Beta Jn 10{i}.1", "MID WEEK", "0140 T-F to 0350 T-F Down Slow BLOCKED", "")])
+    together = read_statement(paths)
+    filecache.clear()
+    apart = [read_statement([p]) for p in paths]
+    assert together.files == paths
+    assert [p.section for p in together.possessions] == [p.section for s in apart for p in s.possessions]
+    assert together.warnings == [w for s in apart for w in s.warnings]
+    assert len(together.notes) == sum(len(s.notes) for s in apart)
+
+
 def test_tpr_documents_compared(tmp_path):
     """Two TPR PDFs: a table cell changed, a row added and one removed, a paragraph edited. The covering commentary,
     the running header and footer, deleted (green struck-through) text and the change bar in the margin are not

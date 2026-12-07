@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from copy import copy
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
@@ -40,6 +40,17 @@ def _font_with(font, **kw):
     for k, v in kw.items():
         setattr(f, k, v)
     return f
+
+
+def _set_fill(cell, fill: PatternFill, known: Dict[int, Tuple[PatternFill, int]]) -> None:
+    """cell.fill = fill, the fill's number in the workbook found once (`known`: id of the fill -> the fill, kept so
+    its id is never reused, and its number)."""
+    got = known.get(id(fill))
+    if got is None or cell._style is None:         # (a cell with no style record of its own: the usual way)
+        cell.fill = fill
+        known[id(fill)] = (fill, cell._style.fillId)
+    else:
+        cell._style.fillId = got[1]
 
 
 def _inline(font, strike: bool = False) -> InlineFont:
@@ -343,6 +354,9 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
         seq.extend(("ins", x) for x in inserts.get(r, []))
 
     row_map: Dict[int, Optional[int]] = dict.fromkeys(snap)
+    struck: Dict[tuple, int] = {}                  # (font number, bold, italic) -> the struck-through font's number
+    fills: Dict[int, Tuple[PatternFill, int]] = {}   # id of a fill -> it and its number in the workbook
+    no_fill = PatternFill(fill_type=None)
     t = hr + 1
     for kind, item in seq:
         if kind == "src":
@@ -381,10 +395,18 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
                 if isinstance(fmt, str) and isinstance(cell.value, (int, float)):
                     cell.number_format = fmt           # a time shown as a time, not as the row beside it is
                 if cell.value is not None:             # strike and colour the text, not the empty cells
-                    cell.font = _font_with(cell.font, b=bool(spec.get("b")), i=bool(spec.get("i")), strike=True)
-                    cell.fill = fill
+                    key = (getattr(cell._style, "fontId", None), bool(spec.get("b")), bool(spec.get("i")))
+                    # the struck font's number in the workbook, found once (hashing a new copy of the font for every
+                    # cell was most of a run)
+                    if key[0] is not None and key in struck:
+                        cell._style.fontId = struck[key]
+                    else:
+                        cell.font = _font_with(cell.font, b=key[1], i=key[2], strike=True)
+                        if key[0] is not None and cell._style is not None:
+                            struck[key] = cell._style.fontId
+                    _set_fill(cell, fill, fills)
                 else:                                  # (which may have copied a neighbour's highlight)
-                    cell.fill = PatternFill(fill_type=None)
+                    _set_fill(cell, no_fill, fills)
             d = ws.row_dimensions[t]
             d.height, d.hidden, d.outlineLevel = tmpl_h, False, 0     # a put-back train is always shown
             t += 1

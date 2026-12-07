@@ -5,6 +5,8 @@ Light, dark or Windows' choice; high contrast uses Windows' own high contrast co
 tokens below, in device-independent pixels, so the page is laid out the same at every scale."""
 from __future__ import annotations
 
+import functools
+
 from typing import Dict
 
 from PySide6.QtCore import Qt
@@ -26,8 +28,10 @@ NAV_WIDTH, NAV_NARROW = 196, 52
 TITLE_SCALE, SECTION_SCALE = 1.75, 1.08           # page title and card heading, against the body text
 
 
+@functools.lru_cache(maxsize=1)
 def ui_family() -> str:
-    """The first of Windows' own UI fonts that is installed ('' when none is: Qt's default is kept)."""
+    """The first of Windows' own UI fonts that is installed ('' when none is: Qt's default is kept), looked up once
+    (listing every font takes ~12 ms)."""
     have = set(QFontDatabase.families())
     return next((f for f in FAMILIES if f in have), "")
 

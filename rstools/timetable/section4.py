@@ -167,6 +167,22 @@ _cluster = cluster
 
 
 def read_statement(paths: Sequence[str], log=lambda m: None) -> Statement:
+    """The possessions of these Section 4 PDFs, in the order given. Several are read at once, each in a helper
+    process of its own (timetable.engine.read_all); the statement is the same as when they were read in turn."""
+    import multiprocessing
+    if len(paths) > 1 and multiprocessing.parent_process() is None:
+        from .engine import read_all, read_section4_pdf
+        log(f"Reading {plural(len(paths), 'Section 4 PDF')}")
+        st = Statement()
+        for path, one in zip(paths, read_all(read_section4_pdf, list(paths), pdfs=True)):
+            st.possessions += one.possessions
+            st.files += one.files
+            st.warnings += one.warnings
+            st.notes += one.notes
+            st.info += one.info
+            if one.possessions:
+                log(f"  {os.path.basename(path)}: {plural(len(one.possessions), 'possession row')}")
+        return st
     st = Statement()
     for path in paths:
         log(f"Reading {os.path.basename(path)}")

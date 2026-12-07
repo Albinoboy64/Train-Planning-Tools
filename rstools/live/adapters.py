@@ -587,13 +587,12 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     from rstools.timetable.engine import read_jobs
     from rstools.timetable.s4remarks import CHECK
     if pdfs:
-        log("Reading the Section 4 PDF(s)")
+        log("Reading the Section 4 PDFs")
         statement = read_statement(list(pdfs))
     else:
         stored = rules.load_set() if rules.active_set_info() else None
         if stored is None:
-            raise LiveError("Choose the Section 4 PDF(s), or add a Section 4 rule set in Settings > "
-                             "Rules.")
+            raise LiveError("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Rules.")
         statement = stored
     log(f"Reading {os.path.basename(xml)}")
     from rstools.stationbook import plan_of

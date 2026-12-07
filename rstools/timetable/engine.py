@@ -39,23 +39,25 @@ class RunResult:
     extra: List[str] = field(default_factory=list)      # other files saved (the highlighted PDFs)
 
 
-def _workers(paths: Sequence[str]) -> int:
-    """Helper processes for reading `paths`: one per file, leaving a core free for the window."""
+def _workers(paths: Sequence[str], pdfs: bool = False) -> int:
+    """Helper processes for reading `paths`: one per file, leaving a core free for the window. PDFs are read in a
+    helper process each in any case (rstools.isolate), so they go to helpers however small they are."""
     try:
         size = sum(os.path.getsize(p) for p in paths)
     except OSError:
         return 0
     cores = os.cpu_count() or 1
-    if len(paths) < 2 or cores < 2 or size < PARALLEL_BYTES:
+    if len(paths) < 2 or cores < 2 or (size < PARALLEL_BYTES and not pdfs):
         return 0
     return min(len(paths), cores - 1)
 
 
-def read_all(reader: Callable, paths: Sequence[str], step: Optional[Callable[[int, int], None]] = None) -> list:
+def read_all(reader: Callable, paths: Sequence[str], step: Optional[Callable[[int, int], None]] = None,
+             pdfs: bool = False) -> list:
     """reader(path) for every path, across CPU cores when the files are big enough to benefit.
     Falls back to reading here if helper processes cannot be started. Results keep the input order.
     step(done, total) is called as each file is read (for the progress bar)."""
-    return read_jobs([(reader, p) for p in paths], step)
+    return read_jobs([(reader, p) for p in paths], step, pdfs)
 
 
 def _reading(p, start: float, end: float):
@@ -64,7 +66,7 @@ def _reading(p, start: float, end: float):
                                  f"Read {done} of {plural(total, 'file')}...")
 
 
-def read_jobs(jobs: Sequence[tuple], step: Optional[Callable[[int, int], None]] = None) -> list:
+def read_jobs(jobs: Sequence[tuple], step: Optional[Callable[[int, int], None]] = None, pdfs: bool = False) -> list:
     """reader(path) for each (reader, path), in parallel when it pays; results in the same order.
     A file read before and unchanged since (same time stamp and size) is not read again - the Live
     view re-compares within a moment of one file being saved."""
@@ -81,7 +83,7 @@ def read_jobs(jobs: Sequence[tuple], step: Optional[Callable[[int, int], None]] 
     total, cached = len(jobs), len(jobs) - len(todo)
     if todo:
         each = (lambda n: step(cached + n, total)) if step else None
-        results = _read_jobs([(reader, path) for _i, reader, path, _k, _s in todo], each)
+        results = _read_jobs([(reader, path) for _i, reader, path, _k, _s in todo], each, pdfs)
         for (i, _reader, _path, key, stamp), res in zip(todo, results):
             out[i] = res
             filecache.put(key, stamp, res)
@@ -98,9 +100,9 @@ def _sendable(reader) -> bool:
         return False
 
 
-def _read_jobs(jobs: Sequence[tuple], each: Optional[Callable[[int], None]] = None) -> list:
+def _read_jobs(jobs: Sequence[tuple], each: Optional[Callable[[int], None]] = None, pdfs: bool = False) -> list:
     paths = [p for _r, p in jobs]
-    workers = _workers(paths)
+    workers = _workers(paths, pdfs)
     if workers:
         try:
             pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
@@ -334,10 +336,10 @@ def _cmp_docs(mode, first, second, p, lg):
     from .tpr import TPRDoc, TPRError
     s4 = mode == "s4docs"
     p(0.05, "Reading the documents...")
-    lg(f"Reading {len(first)} original and {len(second)} updated PDF(s)")
+    lg(f"Reading {plural(len(first), 'original PDF')} and {plural(len(second), 'updated PDF')}")
     try:
         results = read_all(read_section4_pdf if s4 else read_tpr_pdf, list(first) + list(second),
-                           _reading(p, 0.05, 0.6))
+                           _reading(p, 0.05, 0.6), pdfs=True)
     except (Section4Error, TPRError) as exc:
         raise TimetableRunError(str(exc))
     sides: List[Any] = []                      # Section 4 statements or TPR documents
