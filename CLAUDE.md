@@ -274,6 +274,11 @@ them in new text; the README's version history has the detail.
   GTR area's lines and electric units' running times, from a BPLAN geography file, `Geography_*.txt` from the Open
   Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:
   `python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
+- Rebuild Live's platforms and running lines (writes `rstools/network/tps.json.gz`: each timing point's tracks, with
+  platform, line code and order across the railway, from Network Rail's TPS network model, the tar.bz2 served at
+  `SupportingFileAuthenticate?type=TPS` with the owner's account, downloaded by the owner; Network Rail's data feeds
+  licence, credited in the notices; bz2 is unpacked only in this builder):
+  `python -m rstools.network.tps TPS_Data.tar.bz2`
 - Generate app icons:
   `python packaging/make_icon.py`
 

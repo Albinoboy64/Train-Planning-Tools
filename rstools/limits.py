@@ -41,6 +41,7 @@ DEFAULTS: Dict[str, int] = {
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
     "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real zip is ~23 MB)
     "BPLAN_MAX_BYTES": 1 * GB,          # a BPLAN geography file (the whole network is ~90 MB)
+    "TPS_MAX_BYTES": 8 * GB,            # Network Rail's TPS network model XML, unpacked (the whole network is ~650 MB)
     "OSM_MAX_BYTES": 4 * GB,            # an OpenStreetMap extract (Great Britain's is ~2.2 GB)
     "LIVE_REFERENCE_MAX_BYTES": 1 * GB,  # Network Rail's SMART or CORPUS reference file (each is tens of MB)
     "LIVE_KEPT_MAX_BYTES": 256 * MB,     # real train times kept a day (a day of every operator is ~60 MB)
@@ -112,7 +113,8 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
-          "BPLAN_MAX_BYTES": "BPLAN file", "OSM_MAX_BYTES": "OpenStreetMap file",
+          "BPLAN_MAX_BYTES": "BPLAN file", "TPS_MAX_BYTES": "TPS network model",
+          "OSM_MAX_BYTES": "OpenStreetMap file",
           "LIVE_REFERENCE_MAX_BYTES": "Live reference file", "LIVE_KEPT_MAX_BYTES": "Live times kept a day",
           "LIVE_SCHEDULE_MAX_BYTES": "Live timetable file",
           "LIVE_SIGNALLING_MAX_BYTES": "Live signalling learned", "BASEMAP_MAX_BYTES": "Background map",

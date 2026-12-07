@@ -119,7 +119,8 @@ class LiveFeed(QObject):
         Network Rail's timetable is read, else where it was last reported (rstools.livefeed.onmap.placed)."""
         from rstools.livefeed import onmap, position
         if self.positioner is None or self._pos_net is not net:
-            self.positioner = position.Positioner(position.place_finder(net), position.way_finder(net))
+            self.positioner = position.Positioner(position.place_finder(net), position.way_finder(net),
+                                                 position.track_finder(net))
             self._pos_net = net
         self.positioner.warm(WARM_SECS)
         return onmap.placed(net, self.trains(), t, self.plans, self.positioner)
