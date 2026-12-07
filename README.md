@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.2.1** - The network view checked
+* **Network**: dragging the time bar moves the trains; the zoom, arrow and Home keys move the network, not the hidden track diagram; Export and Print work with no place shown; Play stops when you leave the network with nothing else to play. Zooming and adding a plan keep the view where it is, the network opens about four times faster, and ticking *Other operators* updates it straight away. A place with no track diagram page now says so instead of closing the network.
+* **Network places**: sidings at a station called Junction (Clapham Junction Yard) sit at that station; a depot is placed past the end of the line even when the two points before it share a place; a name shared by two far-apart stations (London Road) is no longer guessed. Find takes a full train ID (1A01XX), and a lone dash finds nothing. No place moved on the real plans checked.
+* **Plans**: a plan file that has been moved shows *(not found)* in the menu, and one that cannot be read says why in plain words. Plans are read only while the network is shown.
+* **Live View**: a column width saved in the settings that is out of range is ignored, and changing to a comparison with more columns no longer saves widths you didn't set.
+* **Checked**: the full test suite passes, with tests for each fix; every output is the same, cell for cell, as 4.2.0's.
+
 **4.2.0** - The network view
 * **Track map: Network** (N): every train of the day on a map of the network at the time shown, for the whole of GTR. Each station and junction sits at its real location (stations from the Department for Transport's NaPTAN data), joined along the routes the trains take, and each train moves along them in its operator's colour, other operators' trains included. Where SNGX and TLGN come in separate XMLs, *Plans > Add an Attune XML...* shows both together. Play, the time bar and Find work on it; hover a train for where it runs, where it is and its next stop, and double-click a place to open its track diagram.
 * **Live View**: the detail columns fit their text as it is drawn (not a count of characters), the last one takes the spare width, and a column you widen or narrow by hand keeps that width the next time.
@@ -262,10 +269,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.157** - Timing Tools' groundwork for the Qt 6 window
 * **No change in use**: the Timing Tools tab looks and works as before, and every output is the same. Its rules (which boxes each task shows, where dropped files go, the output name hint, the Section 4 rule set note, the checks before a run, the run summaries and its settings) are now in shared code, so the Qt 6 window's Timing Tools follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Timing Tools makes the same files, cell for cell, as the app's engines.
-
-**3.42.156** - Stats Pack's groundwork for the Qt 6 window
-* **No change in use**: the Stats Pack tab looks and works as before, and every output is the same. Its rules (which boxes and choices each task shows, the output name hint, where dropped files go, the fleet list, the notes, the checks before a run and its settings) are now in shared code, so the Qt 6 window's Stats Pack follows them too.
-* **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Stats Pack makes every task's files the same, cell for cell, as the app's Stats Pack engine.
 
 ## Command line (optional)
 
