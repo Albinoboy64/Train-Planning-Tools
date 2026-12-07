@@ -395,3 +395,26 @@ def test_berths_are_placed_on_their_signals_track_by_the_shipped_tps():
     assert near is not None and near[3] < 0.01                          # on a track
     three_bridges = placer.place("THBDGS")
     assert three_bridges is not None and math.dist(at[:2], three_bridges) < 15.0   # within 1.5 km of the station
+
+
+def test_a_timetabled_train_is_snapped_to_its_berths_signal_when_it_is_near():
+    from rstools.livefeed import onmap, position
+    from rstools.livefeed.model import LiveTrain
+    from rstools.network import model as network
+    net = network.Network()
+
+    class Plans:
+        def fix(self, plan, t):
+            return position.Fix(100.0, 0.0, 3.0, False, 0)      # the timetable has every train at (100, 0)
+    signals = {("TB", "0001"): (110.0, 0.0, 0.0), ("TB", "0002"): (100.0 + onmap.SNAP_REACH + 5, 0.0, 0.0)}
+
+    def berth_at(area, berth):
+        return signals.get((area, berth))
+    trains = [LiveTrain("1A01", 0.0, area="TB", berth="0001", uid="U1"),     # its berth's signal near: there
+              LiveTrain("1A02", 0.0, area="TB", berth="0002", uid="U2"),     # ... far: matched wrong, timetable
+              LiveTrain("1A03", 0.0, uid="U3")]                              # no berth: timetable
+    plans = {"U1": "plan 1", "U2": "plan 2", "U3": "plan 3"}
+    got = {s.train.headcode: s for s in onmap.placed(net, trains, 0.0, plans, Plans(), {}, berth_at)}
+    one = got["1A01"]
+    assert (one.x, one.y, one.heading, one.plan) == (pytest.approx(110.0 - onmap.BEHIND_SIGNAL), 0.0, 0.0, "plan 1")
+    assert (got["1A02"].x, got["1A02"].heading) == (100.0, 3.0) and (got["1A03"].x, got["1A03"].heading) == (100.0, 3.0)

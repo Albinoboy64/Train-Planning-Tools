@@ -15,6 +15,8 @@ Point = Tuple[float, float]
 
 LATE_COLOURS = ("#2E8B57", "#E0902F", "#C0392B", "#3F7CB8")    # on time (or not known), up to 5 late, more, early
 SPREAD = 1.2                        # network units (120 m) between live trains set round one place
+SNAP_REACH = 30.0                   # a berth's signal further than this (3 km) from where the timetable has its train
+#                                     is not used for that train
 BEHIND_SIGNAL = 0.3                 # a train in a berth is drawn this far (30 m) before the berth's signal
 BerthAt = Callable[[str, str], Optional[Tuple[float, float, float]]]   # (area, berth) -> x, y, heading
 NEAR_PLAN = 15 * 60                 # seconds: the plan's train with this headcode, running within this of now
@@ -120,9 +122,11 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
 def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str, Any]] = None, positioner=None,
            stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
            berth_at: Optional[BerthAt] = None) -> List[LiveSpot]:
-    """Every live train on the map: a train whose timetable is known (plans by UID) where it would be now along its
-    way given how late it is (rstools.livefeed.position), the rest in their berth or at the place last reported
-    (spots)."""
+    """Every live train on the map: in its train describer berth, just before the signal the berth is named after
+    (berth_at, from TPS), where that is known; else, for a train whose timetable is known (plans by UID), where it
+    would be now along its way given how late it is (rstools.livefeed.position); else at the place last reported
+    (spots). A train's berth is not used when its signal is more than SNAP_REACH from where its timetable puts it
+    (the berth is then taken to be matched to the wrong signal)."""
     out: List[LiveSpot] = []
     rest: List[LiveTrain] = []
     for tr in trains:
@@ -130,8 +134,9 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
             continue
         plan = plans.get(tr.uid) if plans and tr.uid else None
         fix = positioner.fix(plan, t - (tr.late or 0) * 60) if plan is not None and positioner is not None else None
-        if fix is None:
-            rest.append(tr)
+        sig = berth_at(tr.area, tr.berth) if berth_at is not None and tr.area and tr.berth else None
+        if fix is None or (sig is not None and math.dist((fix.x, fix.y), sig[:2]) <= SNAP_REACH):
+            rest.append(tr)                 # (in its berth, or, with no timetable, at its place: spots)
             continue
         out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan))
     for s in spots(net, rest, t, stations, berth_at):
