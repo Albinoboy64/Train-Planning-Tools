@@ -1,6 +1,6 @@
-"""The Timing Tools tab's rules, shared by the Tk window (rstools.timetable.gui_tab) and the Qt window
-(tpt_qt.timing): its tasks and the boxes each one shows, where dropped files go, the output name hint, the Section 4
-rule set note, the settings (timetable.json and saved settings), the checks before a run and the run's summaries.
+"""The Timing Tools tab's rules, used by the window (tpt_qt.timing): its tasks and the boxes each one shows, where
+dropped files go, the output name hint, the Section 4 rule set note, the settings (timetable.json and saved settings),
+the checks before a run and the run's summaries.
 
 No window code: every function takes and returns plain values."""
 from __future__ import annotations

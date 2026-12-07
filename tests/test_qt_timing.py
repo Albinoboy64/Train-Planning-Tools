@@ -1,6 +1,6 @@
 """The Qt window's Timing Tools tab (tpt_qt 0.9): what each task shows, drops, saved settings, and output parity: a
 timetable check, a train print comparison and an associations check run through the Qt tab give the same files, cell
-for cell, as the engines given the same files directly (the Tk tab calls the same engines with the same shared rules,
+for cell, as the engines given the same files directly (the tab's rules are
 rstools.timetable.choices). Synthetic data only (tests/test_timetable.py's and test_associations.py's); skipped where
 PySide6 is not installed."""
 import os

@@ -1,4 +1,4 @@
-"""Saved settings: each tab's settings saved by name (no window code), the same rules in the Tk and the Qt windows.
+"""Saved settings: each tab's settings saved by name (no window code), the same rules on every tab.
 
 They are stored in Options.saved as {key: {"tab": index, "name": name, "state": {...}}}, the key "<tab>:<name>", so
 each tab has its own names; a name is at most 60 characters, its spaces run together, and two names that differ only

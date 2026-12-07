@@ -21,7 +21,7 @@ from typing import List, Optional, Sequence
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
-MOST_WORKERS = 10                           # measured with the Tk window's tests (8-core / 16-thread PC, two rounds
+MOST_WORKERS = 10                           # measured with the window tests (8-core / 16-thread PC, two rounds
                                             # each): 4 workers 117-129 s, 8 100-106, 10 94-100, 16 104-111
 
 

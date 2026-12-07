@@ -1,5 +1,5 @@
 """The Stock Tools tab's checks before a run (no window code): each says what is wrong in the words the window
-shows, or '' when the run can go ahead. The Tk and the Qt windows show the same messages from here. The output
+shows, or '' when the run can go ahead. The window shows these messages as they are. The output
 folder is checked by rstools.fsutil.check_output_folder (it may ask a question) after the task's own checks."""
 from __future__ import annotations
 

@@ -223,25 +223,14 @@ def test_output_paths_fit_and_never_overwrite(tmp_path):
 
 
 def test_every_module_imports():
-    """A broken import (e.g. a name moved between modules) fails here, not in the built app.
-    Window modules are imported only where tkinter is available."""
+    """A broken import (e.g. a name moved between modules) fails here, not in the built app (the window's modules:
+    test_hygiene.test_every_qt_module_imports_and_none_loads_tkinter)."""
     import importlib
-    import importlib.util
     import pkgutil
-    have_tk = importlib.util.find_spec("tkinter") is not None
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for pkg in ("cwn_compare", "rstools"):
         for mod in pkgutil.walk_packages([os.path.join(root, pkg)], prefix=pkg + "."):
-            name = mod.name
-            if not have_tk and (name.endswith(("gui", "gui_tab", "theme", "widgets", "icons", "help_text", "notify",
-                                               "update_dialog", "autocomplete", "rules_dialog",
-                                               "locations_dialog", "notes_dialog", "settings_dialog",
-                                               "table_editor", "trackmap.window", "live.routepane", "gui_base",
-                                               "gui_shell", "gui_saved", "gui_dialogs", "stock_tab", "stock_berth",
-                                               "stock_book", "live.tab_base", "live.tab_layout", "live.tab_map",
-                                               "live.tab_review", "guide_window"))):
-                continue
-            importlib.import_module(name)
+            importlib.import_module(mod.name)
 
 
 def test_logo_files_ship_and_icons_refresh_after_an_update(tmp_path, monkeypatch):

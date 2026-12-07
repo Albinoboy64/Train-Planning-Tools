@@ -75,8 +75,8 @@ def _excepthook(kind, value, tb) -> None:
     from rstools import errorlog
     message = errorlog.describe(value, "".join(errorlog._format(value)))
     try:
-        from PySide6.QtWidgets import QMessageBox
-        QMessageBox.critical(None, APP_TITLE, message)
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        QMessageBox.critical(QApplication.activeWindow(), APP_TITLE, message)     # over the window in use
     except Exception:            # noqa: BLE001 - no window to show it in: the log has it
         print(message, file=sys.stderr)
 

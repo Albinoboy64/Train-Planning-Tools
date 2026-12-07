@@ -93,7 +93,7 @@ def test_a_page_with_yellow_bars_a_signal_box_and_a_curve_in_pieces_is_read_as_i
 
 def test_the_follow_and_compare_decisions_need_no_window():
     """IMP-30: what the track map window shows while following or comparing a train is decided in
-    rstools.trackmap.follow, without Tk: the trains shown, their timing points, the trains drawn on their way and
+    rstools.trackmap.follow, without a window: the trains shown, their timing points, the trains drawn on their way and
     the words beside the map."""
     import subprocess
     probe = ("import sys; import rstools.trackmap.follow; "

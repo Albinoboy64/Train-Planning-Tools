@@ -1,6 +1,6 @@
 """The app's colours and text sizes (no window code): the light, dark and high-contrast palettes, Windows' accent
-colour fitted to them, and the colour arithmetic they use. The Tk window (rstools.theme) and the Qt window
-(tpt_qt.theme) draw from the same palettes."""
+colour fitted to them, and the colour arithmetic they use. The window's stylesheet
+(tpt_qt.theme) is built from them."""
 from __future__ import annotations
 
 import sys

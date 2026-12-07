@@ -1,7 +1,7 @@
-"""The Stats Pack tab's rules, shared by the Tk window (rstools.statspack.gui_tab) and the Qt window
-(tpt_qt.statspack): its tasks and the boxes each one needs, which cards and choices it shows, the output name hint,
-where dropped files go, reading the XML and TRENT prints for their fleets and days, the fleet list, the notes, the
-settings (statspack.json and saved settings), the checks before a run and the run's options for engine.run_task.
+"""The Stats Pack tab's rules, used by the window (tpt_qt.statspack): its tasks and the boxes each one needs, which
+cards and choices it shows, the output name hint, where dropped files go, reading the XML and TRENT prints for their
+fleets and days, the fleet list, the notes, the settings (statspack.json and saved settings), the checks before a run
+and the run's options for engine.run_task.
 
 No window code: every function takes and returns plain values (a state dict, as get_state gives)."""
 from __future__ import annotations
@@ -434,7 +434,7 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         out["mode"] = s["mode"]
     if s.get("output") in OUTPUTS:
         out["output"] = s["output"]
-    for key in ("output_dir", "last_dir"):          # (not given: none, as the Tk tab has always read them)
+    for key in ("output_dir", "last_dir"):          # (not given: none, as they have always been read)
         out[key] = s[key] if isinstance(s.get(key), str) else ""
     if "output_name" in s:
         out["output_name"] = s["output_name"] if isinstance(s["output_name"], str) else ""
@@ -561,7 +561,7 @@ def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
 def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> str:
     """What stops a run, as the message shown ('' when it can run). part 'before': the files, the mileage period,
     days, operators and fleets; 'after': the mileage flag, the unit reports and the capacity report's choices. The
-    window checks the output folder (offering to make it) between the two, as the Tk tab always has."""
+    window checks the output folder (offering to make it) between the two."""
     if part == "all":
         return check(state, fleets, "before") or check(state, fleets, "after")
     mode, two = state["mode"], bool(state["two_plans"])

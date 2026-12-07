@@ -35,7 +35,7 @@ def _taskbar():
         import ctypes
         from ctypes import wintypes as W
         ole32 = ctypes.WinDLL("ole32")
-        ole32.CoInitializeEx(None, 0x2)                                   # (already done by Tk: harmless)
+        ole32.CoInitializeEx(None, 0x2)                                   # (already done by Qt: harmless)
 
         class GUID(ctypes.Structure):
             _fields_ = [("a", W.DWORD), ("b", W.WORD), ("c", W.WORD), ("d", ctypes.c_ubyte * 8)]
@@ -63,37 +63,9 @@ def _taskbar():
         return None
 
 
-def _hwnd(window) -> Optional[int]:
-    """The window's outer (top-level) Windows handle: the one with the taskbar button."""
-    try:
-        return int(window.tk.call("wm", "frame", window.winfo_toplevel()), 16)
-    except Exception:
-        return None
-
-
-def show(window, fraction: Optional[float]):
-    """Fill the window's taskbar button to `fraction` (0 to 1), or a moving bar for None (length not known)."""
-    show_hwnd(_hwnd(window), fraction)
-
-
-def failed(window):
-    """Show the button full and red: the run failed. It stays until `clear` (the window looked at, or a new run)."""
-    failed_hwnd(_hwnd(window))
-
-
-def has_failed(window) -> bool:
-    """True while the window's button shows a failed run (`failed`, and no progress or clear since)."""
-    return _hwnd(window) in _red
-
-
-def clear(window, keep_failed: bool = False):
-    """No progress on the button. With `keep_failed`, a failure shown stays (a run that ended well elsewhere, such
-    as a Live View refresh, does not take away the red of one that failed while the window was not looked at)."""
-    clear_hwnd(_hwnd(window), keep_failed)
-
-
-# --- the same by the window's Windows handle (the Qt window gives int(window.winId()))
+# --- by the window's Windows handle (int(window.winId()), as tpt_qt.winhost gives it)
 def show_hwnd(hwnd: Optional[int], fraction: Optional[float]):
+    """Fill the button to `fraction` (0 to 1), or a moving bar for None (length not known)."""
     bar = _taskbar()
     if bar is None or hwnd is None:
         return
@@ -109,6 +81,8 @@ def show_hwnd(hwnd: Optional[int], fraction: Optional[float]):
 
 
 def failed_hwnd(hwnd: Optional[int]):
+    """Show the button full and red: the run failed. It stays until `clear_hwnd` (the window looked at, or a new
+    run)."""
     bar = _taskbar()
     if bar is None or hwnd is None:
         return
@@ -125,6 +99,8 @@ def has_failed_hwnd(hwnd: Optional[int]) -> bool:
 
 
 def clear_hwnd(hwnd: Optional[int], keep_failed: bool = False):
+    """No progress on the button. With `keep_failed`, a failure shown stays (a run that ended well elsewhere, such
+    as a Live View refresh, does not take away the red of one that failed while the window was not looked at)."""
     bar = _taskbar()
     if bar is None or hwnd is None or (keep_failed and hwnd in _red):
         return

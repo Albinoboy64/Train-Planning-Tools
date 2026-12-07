@@ -1,6 +1,6 @@
-"""The Live View tab's rules, shared by the Tk window (rstools.live.gui_tab and its mixins) and the Qt window
-(tpt_qt.live): where dropped files go, the files a run needs, saved settings, the days of a CWN comparison, a run's
-options, the status and note texts, the detail columns' widths and the train-details heading.
+"""The Live View tab's rules, used by the window (tpt_qt.live): where dropped files go, the files a run needs, saved
+settings, the days of a CWN comparison, a run's options, the status and note texts, the detail columns' widths and the
+train-details heading.
 
 No window code: every function takes and returns plain values (the comparison itself is adapters.compute)."""
 from __future__ import annotations

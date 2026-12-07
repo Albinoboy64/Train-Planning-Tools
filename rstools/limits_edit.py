@@ -1,6 +1,6 @@
 """File limits as Settings shows and saves them (no window code): which limits are sizes in MB, how a typed value
-is read, and limits.json written with only the limits that differ from the built-in ones. Shared by the Tk and
-the Qt windows' Settings."""
+is read, and limits.json written with only the limits that differ from the built-in ones. Settings
+(tpt_qt.settings_window) reads them from here."""
 from __future__ import annotations
 
 import os

@@ -1,5 +1,5 @@
 """Recent files offered under a file box, and the rule for which suggestions match what is typed (no window
-code): the Tk window's suggestion lists (rstools.autocomplete) and the Qt window's file boxes use the same."""
+code), as the window's file boxes (tpt_qt.widgets) use them."""
 from __future__ import annotations
 
 import ntpath

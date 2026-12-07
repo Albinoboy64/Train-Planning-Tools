@@ -5,10 +5,10 @@
   Do not disturb), made from a notification-area icon (Shell_NotifyIcon), which needs no registration, so the app
   stays portable; clicking one brings the app to the front.
 
-The app's top-level window is subclassed (its window procedure) to receive the Stop button's click, the shell's
-'TaskbarButtonCreated' (Explorer restarted: the button is added again) and the notification icon's messages. That
-procedure runs inside Tk's own event handling, where calling Tk again would deadlock, so it makes only Windows calls
-and hands what Tk must do to `events` (a queue the window reads). Windows only; elsewhere every call does nothing.
+The window passes its native messages here (attach, then handle_message from MainWindow.nativeEvent) for the Stop
+button's click, the shell's 'TaskbarButtonCreated' (Explorer restarted: the button is added again) and the
+notification icon's messages. This runs inside Windows' message handling, so it makes only Windows calls and hands
+what the window must do to `events` (a queue the window reads). Windows only; elsewhere every call does nothing.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 STOP_ID = 1
 _TRAY_MSG = 0x8000 + 0x51                  # WM_APP + 0x51: the notification icon's messages
-_state: Dict[str, Any] = {}               # hwnd, old procedure, the callbacks kept alive, the tray state
+_state: Dict[str, Any] = {}               # hwnd, the shell's message numbers, the Stop button and tray state
 _STOP_ICONS: Dict[int, Any] = {}          # the Stop button's picture by size in pixels (a screen of each scaling)
 
 
@@ -29,8 +29,6 @@ def _win():
     from ctypes import wintypes as W
     u, s, g = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32"), ctypes.WinDLL("gdi32")
     protos: List[Tuple[Any, Any, Any]] = [
-            (u.SetWindowLongPtrW, [W.HWND, ctypes.c_int, ctypes.c_void_p], ctypes.c_void_p),
-            (u.CallWindowProcW, [ctypes.c_void_p, W.HWND, W.UINT, W.WPARAM, W.LPARAM], ctypes.c_ssize_t),
             (u.RegisterWindowMessageW, [W.LPCWSTR], W.UINT),
             (u.SendMessageW, [W.HWND, W.UINT, W.WPARAM, W.LPARAM], ctypes.c_ssize_t),
             (u.ShowWindow, [W.HWND, ctypes.c_int], W.BOOL), (u.IsIconic, [W.HWND], W.BOOL),
@@ -48,52 +46,7 @@ def _win():
     return _state["dll"]
 
 
-# ------------------------------------------------------------------ the window procedure
-def install(hwnd: int, events: Callable[[str], None]) -> bool:
-    """Subclass the app's top-level window (`hwnd`, its outer handle); `events` gets 'stop' (the taskbar preview's
-    Stop button) from inside the window procedure: it must not call Tk (a queue's put). True when done."""
-    if not sys.platform.startswith("win") or _state.get("hwnd"):
-        return bool(_state.get("hwnd"))
-    try:
-        import ctypes
-        from ctypes import wintypes as W
-        u, _s, _g = _win()
-        proto = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
-        created = u.RegisterWindowMessageW("TaskbarButtonCreated")
-        _state["restarted"] = u.RegisterWindowMessageW("TaskbarCreated")     # Explorer started again
-        prev = [0]                     # this window's own previous procedure (never another window's, nor none)
-
-        @proto
-        def proc(h, msg, wp, lp):
-            old = prev[0]
-            try:
-                handled = _handle(h, msg, wp, lp, created, events)
-                if handled is not None:
-                    return handled
-            except Exception:
-                pass
-            result = u.CallWindowProcW(old, h, msg, wp, lp) if old else 0
-            if msg == 0x0082:                                    # WM_NCDESTROY: this window is gone
-                _forget(proc)
-            return result
-        old = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(proc, ctypes.c_void_p))   # GWLP_WNDPROC
-        if not old:
-            return False
-        prev[0] = old
-        _state.update(hwnd=hwnd, old=old, proc=proc, created=created)
-        return True
-    except (OSError, AttributeError, ValueError):
-        return False
-
-
-def _forget(proc):
-    """The window closed: a new window (the tests make many) can be joined; the procedure itself is kept alive, as
-    Windows may still call it while the window goes."""
-    _state.setdefault("kept", []).append(proc)
-    for key in ("hwnd", "old", "proc", "thumb_added", "thumb_wanted", "tray"):
-        _state.pop(key, None)
-
-
+# ------------------------------------------------------------------ the window's messages
 def _handle(h, msg, wp, lp, created, events) -> Optional[int]:
     """One message to the app's window: the result when it is ours, None to pass it on."""
     if msg == created:                                           # Explorer (re)made the taskbar button
@@ -260,11 +213,10 @@ def remove_tray():
     _state["tray"] = False
 
 
-# ------------------------------------------------------------------ a window that passes its own messages (Qt)
+# ------------------------------------------------------------------ joining the window
 def attach(hwnd: int) -> bool:
-    """Join the app's top-level window without subclassing it: for a window whose toolkit hands this module its
-    messages itself (the Qt window's nativeEvent calls handle_message). The Stop button and notifications then work
-    as with install(). True when done."""
+    """Join the app's top-level window (`hwnd`, its outer handle), whose nativeEvent hands this module its
+    messages (handle_message). True when done."""
     if not sys.platform.startswith("win") or _state.get("hwnd"):
         return bool(_state.get("hwnd"))
     try:
@@ -290,5 +242,5 @@ def handle_message(msg: int, wp: int, lp: int, events: Callable[[str], None]) ->
 
 def detach() -> None:
     """The attached window closed: a new one (the tests make many) can be attached."""
-    for key in ("hwnd", "old", "proc", "thumb_added", "thumb_wanted", "tray", "created"):
+    for key in ("hwnd", "thumb_added", "thumb_wanted", "tray", "created"):
         _state.pop(key, None)

@@ -1181,7 +1181,7 @@ class LiveTab(QWidget):
         for keys, fn in (("F11", self.toggle_full_screen), ("F5", lambda: self.run()),
                          ("Ctrl+Return", lambda: self.run()), ("Ctrl+Shift+P", self.bring_back),
                          ("Escape", lambda: self.toggle_full_screen() if win.isFullScreen() else self.stop_run())):
-            sc = QShortcut(QKeySequence(keys), win)        # the main window's keys, in this window too (as Tk's)
+            sc = QShortcut(QKeySequence(keys), win)        # the main window's keys, in this window too
             sc.activated.connect(fn)
         win.show()
 

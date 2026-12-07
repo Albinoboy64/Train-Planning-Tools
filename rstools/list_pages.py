@@ -1,6 +1,6 @@
 """The settings lists edited in Settings (no window code): for each page, what it says, the user's copy of the list
-and the built-in one, which columns hold numbers and how wide each starts. The Tk window's list editors
-(rstools.settings_dialog, rstools.table_editor) and the Qt window's read them from here."""
+and the built-in one, which columns hold numbers and how wide each starts. The window's list editors
+(tpt_qt.settings_window) read them from here."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

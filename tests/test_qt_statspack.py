@@ -1,6 +1,6 @@
 """The Qt window's Stats Pack tab (tpt_qt 0.8): what each task shows, drops, the fleet list, saved settings, and
 output parity: each task run through the Qt tab gives the same files, cell for cell, as engine.run_task given the same
-choices directly (the Tk tab runs the same engine with the same shared rules, rstools.statspack.choices).
+choices directly (the tab's rules are rstools.statspack.choices).
 Synthetic data only (tests/test_statspack.py's plan); skipped where PySide6 is not installed."""
 import os
 import sys
@@ -106,7 +106,7 @@ def test_the_fleets_in_the_print_are_listed_and_days_noted(tab, qtbot, tmp_path)
     assert tab.fleets() == set()
     tab.run()
     assert tab.said[-1] == "Tick at least one fleet." and not tab.running
-    tab._set_fleets(False)                              # None: the operators too, as in the Tk tab
+    tab._set_fleets(False)                              # None: the operators too
     tab.run()
     assert tab.said[-1] == "Tick at least one operator."
     tab._set_fleets(True)

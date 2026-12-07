@@ -1,5 +1,5 @@
 """The Live View's tasks and boxes, filters and list settings, and small helpers (no window code; the tab
-is `gui_tab.LiveTab`)."""
+is `tpt_qt.live.tab.LiveTab`)."""
 from __future__ import annotations
 
 from typing import Dict, List, Tuple

@@ -11,21 +11,18 @@ sys.path.insert(0, ROOT)
 from rstools.naming import file_label, plural  # noqa: E402
 
 
-def _gui_files():
-    """Every module of the app that uses tkinter (found, so a new window or dialog is never left out)."""
+def _window_files():
+    """Every module of the window (found, so a new window or dialog is never left out)."""
     found = []
-    for folder in ("cwn_compare", "rstools"):
-        for dirpath, _dirs, files in os.walk(os.path.join(ROOT, folder)):
-            for f in sorted(files):
-                if f.endswith(".py"):
-                    path = os.path.join(dirpath, f)
-                    with open(path, encoding="utf-8") as fh:
-                        if "tkinter" in fh.read():
-                            found.append(os.path.relpath(path, ROOT).replace(os.sep, "/"))
+    for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "tpt_qt")):
+        found += [os.path.relpath(os.path.join(dirpath, f), ROOT).replace(os.sep, "/") for f in files
+                  if f.endswith(".py")]
     return sorted(found)
 
 
-GUI_FILES = _gui_files()
+WINDOW_FILES = _window_files()
+# message boxes shown when no window is left to open over (an update put in place after the window closed)
+NO_WINDOW = {"tpt_qt/update_window.py"}
 
 
 def test_plurals_and_box_names_read_as_words():
@@ -39,19 +36,15 @@ def test_plurals_and_box_names_read_as_words():
 
 
 def test_every_message_box_opens_over_the_window():
-    """A message box without parent= can open behind the Live View window or on another display."""
+    """A message box or file dialog with no parent can open behind the Live View window or on another display."""
     missing = []
-    for rel in GUI_FILES:
+    for rel in WINDOW_FILES:
         tree = ast.parse(Path(os.path.join(ROOT, rel)).read_text(encoding="utf-8"))
-        for fn in ast.walk(tree):
-            if not isinstance(fn, ast.FunctionDef) or not fn.args.args or fn.args.args[0].arg != "self":
-                continue
-            for n in ast.walk(fn):
-                if not isinstance(n, ast.Call) or any(k.arg in ("parent", None) for k in n.keywords):
-                    continue                    # parent= given (or passed in **kw)
-                funcs = [n.func.body, n.func.orelse] if isinstance(n.func, ast.IfExp) else [n.func]
-                if any(isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
-                       and f.value.id in ("messagebox", "filedialog", "colorchooser", "simpledialog")
-                       for f in funcs):          # (showwarning if ... else showinfo)(...) counts too
-                    missing.append(f"{rel}:{n.lineno}")
-    assert not missing, missing
+        for n in ast.walk(tree):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                    and isinstance(n.func.value, ast.Name) and n.func.value.id in ("QMessageBox", "QFileDialog",
+                                                                                   "QInputDialog", "QColorDialog")
+                    and n.args and isinstance(n.args[0], ast.Constant) and n.args[0].value is None
+                    and rel not in NO_WINDOW):
+                missing.append(f"{rel}:{n.lineno}")
+    assert WINDOW_FILES and not missing, missing

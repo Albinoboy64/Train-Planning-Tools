@@ -1,10 +1,10 @@
 """What a stuck test was waiting on, beyond its Python stack (Windows only; used by conftest's stuck-test guard).
 
-A test stuck inside Tk's `update()` shows nothing above it in faulthandler's dump: Tk itself is waiting inside
-Windows. This report adds the main thread's native call stack (module!function+offset, from the exports, no symbol
-files needed), the windows Windows marks as not responding (whose process, title, class) and who owns the
-clipboard, which together name what the call is waiting for. It runs on its own thread a few seconds before
-faulthandler ends the process, and anything it cannot find is left out rather than raised."""
+A test stuck inside the window's own event handling shows nothing above it in faulthandler's dump: the toolkit is
+waiting inside Windows. This report adds the main thread's native call stack (module!function+offset, from the exports,
+no symbol files needed), the windows Windows marks as not responding (whose process, title, class) and who owns the
+clipboard, which together name what the call is waiting for. It runs on its own thread a few seconds before faulthandler
+ends the process, and anything it cannot find is left out rather than raised."""
 from __future__ import annotations
 
 import sys

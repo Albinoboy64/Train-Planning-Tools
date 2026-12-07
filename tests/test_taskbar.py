@@ -1,7 +1,6 @@
-"""The taskbar button shows a run's progress (rstools.taskbar), and a file box shows where dragged files will go
-(widgets.drop_cue)."""
+"""The taskbar button shows a run's progress (rstools.taskbar): green as it goes, red when it fails until the
+window is looked at."""
 from __future__ import annotations
-
 
 import pytest
 
@@ -10,16 +9,33 @@ import pytest
 def calls(monkeypatch):
     """What Windows is told about the button, through the module's own logic (only the COM calls are recorded):
     ('state', flag) and ('value', fraction)."""
-    from rstools import taskbar, winshell
+    from rstools import taskbar
     seen: list = []
-    monkeypatch.setattr(winshell, "thumb_stop", lambda running: None)     # (it would use the made-up taskbar)
     monkeypatch.setattr(taskbar, "_taskbar", lambda: "list")
-    monkeypatch.setattr(taskbar, "_hwnd", lambda w: 1)
     monkeypatch.setattr(taskbar, "_red", set())
     monkeypatch.setattr(taskbar, "_methods", {
         "state": lambda bar, hwnd, flag: seen.append(("state", flag)),
         "value": lambda bar, hwnd, done, total: seen.append(("value", round(done / total, 2)))})
     return seen
+
+
+def test_progress_failure_and_clearing_by_window_handle(calls):
+    from rstools import taskbar
+    taskbar.show_hwnd(7, 0.25)
+    taskbar.show_hwnd(7, None)
+    assert calls == [("state", taskbar.NORMAL), ("value", 0.25), ("state", taskbar.INDETERMINATE)]
+    calls.clear()
+    taskbar.failed_hwnd(7)
+    assert taskbar.has_failed_hwnd(7) and calls == [("value", 1.0), ("state", taskbar.ERROR)]
+    calls.clear()
+    taskbar.clear_hwnd(7, keep_failed=True)              # a run that ended well elsewhere keeps the red
+    assert calls == [] and taskbar.has_failed_hwnd(7)
+    taskbar.clear_hwnd(7)
+    assert calls == [("state", taskbar.NO_PROGRESS)] and not taskbar.has_failed_hwnd(7)
+    calls.clear()
+    taskbar.failed_hwnd(7)
+    taskbar.show_hwnd(7, 0.5)                            # a new run's progress takes the place of the failure
+    assert not taskbar.has_failed_hwnd(7)
 
 
 def test_windows_is_asked_again_for_the_taskbar_a_minute_after_it_refused(monkeypatch):

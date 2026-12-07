@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import queue
 import sys
 
 import pytest
@@ -35,7 +34,7 @@ def test_two_outputs_of_one_name_show_their_folders_and_a_missing_one_is_marked(
 
 
 def test_the_taskbar_preview_stop_button_and_notification_messages(monkeypatch):
-    """The window procedure's part: the Stop button's click becomes 'stop' for the window (no Tk call inside it); a
+    """The window messages' part: the Stop button's click becomes 'stop' for the window (no Qt call inside it); a
     click on the notification brings the window to the front; anything else is passed on."""
     events: list = []
     shown: list = []
@@ -100,16 +99,13 @@ def test_after_explorer_restarts_the_next_notification_adds_its_icon_again(monke
     """'TaskbarCreated' (Explorer started again) means the notification-area icon is gone: without adding it again,
     every notification failed and the corner notice showed for the rest of the session."""
     monkeypatch.setattr(winshell, "_state", {"hwnd": 7, "tray": True, "restarted": 0xC0DE})
-    assert winshell._handle(7, 0xC0DE, 0, 0, 0xC123, lambda e: None) is None      # passed on to Tk as well
+    assert winshell._handle(7, 0xC0DE, 0, 0, 0xC123, lambda e: None) is None      # passed on to Qt as well
     assert winshell._state["tray"] is False
 
 
-def test_the_window_procedure_lets_a_closed_window_go(monkeypatch):
-    """After WM_NCDESTROY the module forgets the window (a new one can join), keeping its procedure alive."""
-    monkeypatch.setattr(winshell, "_state", dict(winshell._state))         # (the app's own window keeps its state)
-    winshell._state.update(hwnd=7, old=1, proc=object(), thumb_added=True, thumb_wanted=True, tray=True)
-    proc = winshell._state["proc"]
-    winshell._forget(proc)
-    assert not any(k in winshell._state for k in ("hwnd", "old", "proc", "thumb_added", "thumb_wanted", "tray"))
-    assert proc in winshell._state["kept"]
-    _ = queue                                                    # (used by the app's own queue, above)
+def test_a_closed_window_is_let_go(monkeypatch):
+    """After WM_NCDESTROY the module forgets the window, so a new one (the tests make many) can be attached."""
+    monkeypatch.setattr(winshell, "_state", {"hwnd": 7, "created": 0xC123, "thumb_added": True,
+                                             "thumb_wanted": True, "tray": False})
+    assert winshell.handle_message(0x0082, 0, 0, lambda e: None) is None
+    assert not any(k in winshell._state for k in ("hwnd", "created", "thumb_added", "thumb_wanted", "tray"))

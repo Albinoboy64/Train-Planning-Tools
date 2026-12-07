@@ -1,6 +1,6 @@
 """The rows of a settings table (fleet data, depots, corridors, berthing locations, track map names) without a
-window: its columns, the checks before saving, and reading and writing the CSV. rstools.table_editor is the window
-that edits them; rstools.trackmap.mapnames writes the track map names with it, so it never loads tkinter.
+window: its columns, the checks before saving, and reading and writing the CSV. Settings (tpt_qt.settings_window) is
+the window that edits them; rstools.trackmap.mapnames writes the track map names with it, without a window.
 
 The rows are plain text. Before saving, a column that holds numbers is checked, and every value loses the
 control characters a file cannot hold; a value is never turned into a formula (the CSVs are read as text)."""

@@ -1,6 +1,5 @@
 """How the track map is drawn (no window code): its colours, speeds and Show ticks, and the rules for sizes and
-places that depend on the zoom. The Tk window (rstools.trackmap.window) and the Qt window (tpt_qt.trackmap) draw
-from here."""
+places that depend on the zoom. The window (tpt_qt.trackmap) draws from here."""
 from __future__ import annotations
 
 import math

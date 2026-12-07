@@ -1,5 +1,5 @@
 """Words and figures a run shows in any window (no window code): the status line's Ready, Stopped and Failed, the
-day picks under a row of days, and how long a run took. The Tk and the Qt windows show the same."""
+day picks under a row of days, and how long a run took."""
 from __future__ import annotations
 
 

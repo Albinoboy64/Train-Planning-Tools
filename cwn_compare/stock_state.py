@@ -1,4 +1,4 @@
-"""The Stock Tools tab's state and layout rules (no window code), shared by the Tk and the Qt windows: what each
+"""The Stock Tools tab's state and layout rules (no window code), used by the window (tpt_qt.stock): what each
 task shows, the Options a run is made from, the output name it gets when the box is left blank, and the texts of its
 status line and results."""
 from __future__ import annotations

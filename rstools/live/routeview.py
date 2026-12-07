@@ -1,5 +1,5 @@
-"""Live View's train route, right-click menu and own window: the rules both windows follow (the Tk window's
-routepane / tab_map / popout, and the Qt window's tpt_qt.live). Which Attune XML a route is read from, the route
+"""Live View's train route, right-click menu and own window: the rules the window (tpt_qt.live)
+follows. Which Attune XML a route is read from, the route
 table's rows, which rows the train has passed, the status line, the strip's layout (what is drawn where), stepping
 between timing points, the list's right-click menu, and where the window of its own opens.
 
@@ -183,7 +183,7 @@ class Strip:
     """What the strip draws, in its own pixels: the line ahead and the part run, each point's marker, the names
     (above or below, those that fit), and the train."""
     y: float                          # the markers' and train's height (the strip's middle)
-    line_y: float                     # the line's height (as the Tk strip has always drawn it)
+    line_y: float                     # the line's height in the strip
     ahead: Tuple[float, float]
     done: Tuple[float, float]
     done_colour: str

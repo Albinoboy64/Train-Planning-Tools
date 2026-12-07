@@ -13,7 +13,8 @@ sys.path.insert(0, ROOT)
 
 
 def test_stock_jobs_and_drops_need_no_window():
-    """The tab's work and drop routing load without tkinter (so they can be tested and reused without a display)."""
+    """The tab's work and drop routing load without a window toolkit (so they can be tested and reused without a
+    display)."""
     code = ("import sys; import cwn_compare.stock_jobs, cwn_compare.stock_drop, cwn_compare.stock_specs; "
             "bad = [m for m in sys.modules if m == 'tkinter' or m.startswith('tkinter.')]; "
             "assert not bad, bad")

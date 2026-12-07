@@ -48,8 +48,9 @@ def test_run_tests_runs_the_whole_suite_in_parallel_once():
 
 
 def test_a_stuck_test_reports_the_native_stack_and_the_windows_not_responding():
-    """A test stuck inside Tk's update() shows nothing above it in Python's stack, so the stuck-test guard also
-    prints the main thread's native stack, the windows Windows marks as not responding and the clipboard's owner."""
+    """A test stuck inside the window's own event handling shows nothing above it in Python's stack, so the stuck-test
+    guard also prints the main thread's native stack, the windows Windows marks as not responding and the
+    clipboard's owner."""
     import sys
     import threading
     import time
@@ -99,14 +100,13 @@ def test_the_stuck_report_names_this_processs_own_windows_that_do_not_answer():
     import stuck_report
     if sys.platform != "win32":
         pytest.skip("Windows only")
-    tk = pytest.importorskip("tkinter")
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    root = QtWidgets.QWidget()
     try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    try:
-        root.title("stuck report check")
-        root.update()
+        root.setWindowTitle("stuck report check")
+        root.show()
+        app.processEvents()
         found: list = []
         reader = threading.Timer(5.5, lambda: found.extend(stuck_report.hung_windows()))   # Windows: 5 s
         reader.start()
@@ -114,4 +114,6 @@ def test_the_stuck_report_names_this_processs_own_windows_that_do_not_answer():
         assert not reader.is_alive(), "the report waited on a window that cannot answer"
         assert any("stuck report check" in line for line in found), found
     finally:
-        root.destroy()
+        root.close()
+        root.deleteLater()
+        app.processEvents()

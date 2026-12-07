@@ -1,6 +1,6 @@
 """The Qt window's Stock Tools tab (tpt_qt 0.3): what each task shows, its checks, drops, saved settings, and output
 parity: each of the 11 tasks run through the Qt tab gives the same files, cell for cell (date stamps and the folder
-aside), as the same task run straight through cwn_compare.stock_jobs with the Options the Tk tab would make.
+aside), as the same task run straight through cwn_compare.stock_jobs with the Options stock_state makes.
 Synthetic data only; skipped where PySide6 is not installed."""
 import os
 import sys
@@ -158,7 +158,7 @@ def _inputs(d: str) -> dict:
 
 
 def _tasks(f: dict, d: str):
-    """(mode, the boxes to fill as {box: text}, the Options the Tk tab makes from them)."""
+    """(mode, the boxes to fill as {box: text}, the Options stock_state makes from them)."""
     berth = {"berth_make": [f["berth"], "", "", ""], "berth_blank": ["", ""],
              "berth_round": [f["chart"], f["berth"], f["berth"], ""], "berth_compare": [f["chart"], f["chart2"]],
              "work_berth": [f["wk"], "", ""], "add_others": [f["wk"], f["cif"]]}
@@ -183,7 +183,7 @@ def _next_colour() -> str:
 
 
 def _direct(o: Options, mode: str) -> None:
-    """The task run straight through stock_jobs, as the Tk tab runs it (a plain queue; batch pairs as found)."""
+    """The task run straight through stock_jobs, (a plain queue; batch pairs as found)."""
     from cwn_compare import stock_checks
     from rstools.cancel import StopQueue
     q = StopQueue()
