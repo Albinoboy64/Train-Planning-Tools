@@ -485,3 +485,26 @@ def test_the_network_shows_the_days_trains_and_opens_a_places_track_diagram(page
     qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
     assert not page.network_shown() and page.container.isVisible() and page.side.isVisible()
     assert not page.network_button.isChecked() and page.page_box.isEnabled()
+
+
+def test_more_plans_are_shown_on_the_network_with_each_train_once(page, qtbot, world):
+    """Plans (with the network): more Attune XMLs of GTR on the network with the one shown; a train in two of them
+    is shown once; the plans are remembered, and Remove all takes them off."""
+    import shutil as sh
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    assert page.plans_button.isVisible()
+    alone = len(page.network.net.routes)
+    copy = world / "other half.xml"
+    sh.copy(world / "plan.xml", copy)
+    page._set_plans([str(copy)])
+    qtbot.waitUntil(lambda: bool(page._plan_routes), timeout=30000)
+    assert page.window_.opts.network_plans == [str(copy)]
+    assert len(page.network.net.routes) == alone                     # the same trains: each once
+    page._fill_plans_menu()
+    texts = [a.text() for a in page.plans_menu.actions()]
+    assert "Remove other half.xml" in texts and "Add an Attune XML..." in texts
+    page._set_plans([])
+    assert page._plan_routes == [] and page.window_.opts.network_plans == []
+    page.network_button.setChecked(False)
+    assert not page.plans_button.isVisible()

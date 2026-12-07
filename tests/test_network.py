@@ -91,3 +91,70 @@ def test_station_places_from_a_naptan_file_and_the_shipped_list(tmp_path):
     assert stations.load(str(bad)) == {}
     shipped = stations.load()
     assert len(shipped) > 2000 and shipped["BRGHTN"][0] == "Brighton"
+
+
+def test_junctions_named_after_a_station_are_not_put_at_it_and_sidings_find_their_station():
+    """Littlehampton Junction is between its neighbours, not at Littlehampton; 'Victoria C.H.S.' is at London
+    Victoria (C); 'Bognor Middle Road' at the one Bognor station; 'Ore Up Siding' at Ore though no train of the
+    plan calls there; a short move to sidings with one placed point at that point."""
+    h = 3600
+    st = {"LTLHMPT": ("Littlehampton", 503000.0, 102000.0), "ARUNDEL": ("Arundel", 501000.0, 106000.0),
+          "VICTRIC": ("London Victoria", 528900.0, 179000.0), "BOGNORR": ("Bognor Regis", 493400.0, 99000.0),
+          "ORE": ("Ore", 583500.0, 111000.0), "HASTING": ("Hastings", 581000.0, 109500.0)}
+    routes = [
+        _route("1L01XX", [("ARUNDEL", "Arundel", None, 8 * h), ("LTLHMJN", "Littlehampton Junction", 8 * h + 120,
+                          8 * h + 120, "", False), ("LTLHMPT", "Littlehampton", 8 * h + 240, None)]),
+        _route("5V01XX", [("VICTRIC", "London Victoria (C)", None, 9 * h), ("VICTCS", "Victoria C.H.S.", 9 * h + 300,
+                          None)]),
+        _route("5B01XX", [("BOGNORR", "Bognor Regis", None, 9 * h), ("BOGNMR", "Bognor Middle Road", 9 * h + 200,
+                          None)]),
+        _route("5O01XX", [("HASTING", "Hastings", None, 9 * h), ("OREESDG", "Ore Up Siding", 9 * h + 400, None)]),
+        _route("5Z01XX", [("HASTING", "Hastings", None, 10 * h), ("HSTGSDG", "St Leonards Up Carriage Sdgs",
+                          10 * h + 200, None)]),
+    ]
+    net = model.build(routes, st)
+    jn, town, arun = net.places["LTLHMJN"], net.places["LTLHMPT"], net.places["ARUNDEL"]
+    assert jn != town and min(arun[0], town[0]) <= jn[0] <= max(arun[0], town[0])
+    assert net.places["VICTCS"] == net.places["VICTRIC"] and net.places["BOGNMR"] == net.places["BOGNORR"]
+    assert net.places["OREESDG"] == (5835.0, pytest.approx((179000.0 - 111000.0) / 100))
+    assert net.places["HSTGSDG"] == net.places["HASTING"] and net.unplaced == []
+
+
+def test_plans_shown_together_keep_each_train_once_and_other_operators_their_colour():
+    a, b = _routes()
+    theirs = _route("1X01XX", [("AAA", "Alpha", None, 3600), ("BBB", "Beta", 4000, None)])
+    theirs.operator = "XC"
+    together = model.merged([a, b], [b, a], [theirs])
+    assert together == [a, b, theirs]
+    assert model.colour_of(theirs, "#000000", {"XC": "#AA0000"}) == "#AA0000"
+    assert model.colour_of(theirs, "#000000") == "#8A8A8A"
+
+
+def test_a_signal_named_after_a_station_stays_near_it_but_not_one_named_after_a_line_or_a_common_word():
+    """'Three Bridges Signal T288' is kept within 2.5 km of Three Bridges whatever the timings say; 'Shepreth
+    Branch Jn' is named after a line, not Shepreth station; 'North Pole Signal' is not put at a 'North ...'
+    station."""
+    h = 3600
+    st = {"THBDGS": ("Three Bridges", 528000.0, 137000.0), "HYWRDSH": ("Haywards Heath", 533000.0, 124000.0),
+          "SHPRTH": ("Shepreth", 539190.0, 248150.0), "CAMBSTH": ("Cambridge South", 545856.0, 255027.0),
+          "FOXTON": ("Foxton", 540885.0, 248760.0), "NDULWCH": ("North Dulwich", 533000.0, 174500.0),
+          "SHPDSB": ("Shepherd's Bush", 523500.0, 180000.0), "KENOLYM": ("Kensington (Olympia)", 524500.0, 179000.0)}
+    routes = [
+        _route("1T01XX", [("THBDGS", "Three Bridges", None, 8 * h), ("THBD288", "Three Bridges Signal T288",
+                          8 * h + 500, 8 * h + 500, "", False), ("HYWRDSH", "Haywards Heath", 8 * h + 600, None)]),
+        _route("2C01XX", [("FOXTON", "Foxton", None, 9 * h), ("SHPRTBJ", "Shepreth Branch Jn", 9 * h + 330,
+                          9 * h + 330, "", False), ("CAMBSTH", "Cambridge South", 9 * h + 420, None)]),
+        _route("2C02XX", [("SHPRTH", "Shepreth", None, 10 * h), ("FOXTON", "Foxton", 10 * h + 120, None)]),
+        _route("5N01XX", [("SHPDSB", "Shepherd's Bush", None, 11 * h), ("NPLE813", "North Pole Signal VC813",
+                          11 * h + 60, 11 * h + 60, "", False), ("KENOLYM", "Kensington (Olympia)", 11 * h + 120,
+                                                                  None)]),
+        _route("2D01XX", [("NDULWCH", "North Dulwich", None, 12 * h), ("SHPDSB", "Shepherd's Bush", 12 * h + 900,
+                                                                       None)]),
+    ]
+    net = model.build(routes, st)
+
+    def km(a, b):
+        return math.hypot(net.places[a][0] - net.places[b][0], net.places[a][1] - net.places[b][1]) / 10
+    assert km("THBD288", "THBDGS") <= 2.5 + 1e-6
+    assert km("SHPRTBJ", "CAMBSTH") < km("SHPRTBJ", "SHPRTH")              # between Foxton and Cambridge South
+    assert km("NPLE813", "SHPDSB") < 2 and km("NPLE813", "NDULWCH") > 5

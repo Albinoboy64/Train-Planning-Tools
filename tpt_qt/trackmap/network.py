@@ -22,6 +22,14 @@ NAMES_FROM = 1.2                     # ... every station from this zoom (pixels 
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
 
 
+def _seen_on(colour: str, dark: bool) -> str:
+    """An operator's colour as drawn: on the dark map a dark one (Great Northern's navy) is lightened so it shows."""
+    c = QColor(colour)
+    if dark and c.lightnessF() < 0.35:
+        c = c.lighter(190)
+    return c.name()
+
+
 def _rgb(colour: str) -> Tuple[int, int, int]:
     c = QColor(colour)
     return c.red(), c.green(), c.blue()
@@ -41,6 +49,9 @@ class NetworkView(QWidget):
         self.picked: Optional[int] = None
         self.colours: Dict[str, str] = dict(style.LIGHT)
         self._routes_key: tuple = ()
+        self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
+        self._train_colours: List[Tuple[int, int, int]] = []    # each train's colour, by its place in net.routes
+        self._words: list = []                           # the places' names for the view now (screen pixels)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.quick = QQuickView()
@@ -71,10 +82,12 @@ class NetworkView(QWidget):
         self.quick.contentItem().heightChanged.connect(self._resized)
 
     # ------------------------------------------------------------------------------------------- what it shows
-    def set_routes(self, routes: Sequence, colours: Dict[str, str]) -> None:
+    def set_routes(self, routes: Sequence, colours: Dict[str, str], op_colours: Optional[Dict[str, str]] = None
+                   ) -> None:
         """The day's trains (route.Route); the network is made again only when they changed."""
-        key = (id(routes), len(routes))
+        key = tuple(id(r) for r in routes[:3]) + (len(routes),)
         self.colours = dict(colours)
+        self.op_colours = dict(op_colours or {})
         self.quick.setColor(QColor(colours["background"]))
         if key == self._routes_key and self.net.routes:
             self._static()
@@ -84,7 +97,7 @@ class NetworkView(QWidget):
         self.picked = None
         x0, y0, x1, y1 = self.net.box
         self.map.set_page([], [], QRectF(x0 - 20, y0 - 20, x1 - x0 + 40, y1 - y0 + 40))
-        self.map.markers.set_markers(self._markers())
+        self._colour_trains()
         self._static()
         self.fit()
         self.set_time(self.t)
@@ -92,18 +105,15 @@ class NetworkView(QWidget):
     def recolour(self, colours: Dict[str, str]) -> None:
         self.colours = dict(colours)
         self.quick.setColor(QColor(colours["background"]))
-        self.map.markers.set_markers(self._markers())
+        self._colour_trains()
         self._static()
         self.set_time(self.t)
 
-    def _markers(self) -> Dict[str, Tuple[float, float, Tuple[int, int, int]]]:
+    def _colour_trains(self) -> None:
         default = style.UNIT[0]
-        out = {}
-        for i, r in enumerate(self.net.routes):
-            size = float(TRAIN_PX + 4 if i == self.picked else TRAIN_PX)
-            colour = style.PICKED if i == self.picked else model.colour_of(r, default)
-            out[str(i)] = (size, size, _rgb(colour))
-        return out
+        dark = QColor(self.colours.get("background", "#FFFFFF")).lightnessF() < 0.5
+        self._train_colours = [_rgb(_seen_on(model.colour_of(r, default, self.op_colours), dark))
+                               for r in self.net.routes]
 
     def _static(self) -> None:
         """The lines, the places' dots and their names for the zoom now (names that can be read at it)."""
@@ -151,7 +161,31 @@ class NetworkView(QWidget):
             taken.append(box)
             spots.add(place)
             words.append((sx + 8 + wide / 2, sy, text, px, ink, station and net.stops[tip] > 0))
-        self.map.overlay.set_items([], [], [], words)
+        self._words = words
+        self._draw()
+
+    def _draw(self) -> None:
+        """The trains running now as squares in screen pixels, one mesh per colour (only those in view; the one
+        picked larger, in the picked colour, over the rest), under the places' names."""
+        w, h = self.map.width(), self.map.height()
+        edge = _rgb(self.colours.get("background", "#FFFFFF"))
+        half = TRAIN_PX / 2
+        boxes = []
+        picked = None
+        for s in self.spots:
+            x, y = self.map.to_screen((s.x, s.y))
+            if not (-10 <= x <= w + 10 and -10 <= y <= h + 10):
+                continue
+            if s.index == self.picked:
+                picked = (x, y)
+                continue
+            colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
+            boxes.append((x - half, y - half, x + half, y + half, colour, edge, 1))
+        if picked is not None:
+            big = half + 3
+            boxes.append((picked[0] - big, picked[1] - big, picked[0] + big, picked[1] + big, _rgb(style.PICKED),
+                          edge, 2))
+        self.map.overlay.set_items([], boxes, [], self._words)
 
     def _overview(self) -> None:
         net = self.net
@@ -177,7 +211,7 @@ class NetworkView(QWidget):
         """Every train where it is at t (seconds from the day's midnight)."""
         self.t = t
         self.spots = model.trains_at(self.net, t)
-        self.map.markers.move({str(s.index): (s.x, s.y) for s in self.spots})
+        self._draw()
 
     def running(self) -> int:
         return len(self.spots)
@@ -255,8 +289,7 @@ class NetworkView(QWidget):
 
     def pick(self, index: Optional[int]) -> None:
         self.picked = index
-        self.map.markers.set_markers(self._markers())
-        self.set_time(self.t)
+        self._draw()
 
     def _double_clicked(self, x: float, y: float) -> None:
         tip = model.place_at(self.net, self.map.to_page(x, y), self._reach(10))

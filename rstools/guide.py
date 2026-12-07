@@ -1527,8 +1527,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "• Network (N): every train of the day on a map of the network at the time shown, in place of the "
             "track diagram page: each place at its real location (stations from the Department for Transport's "
             "NaPTAN data; junctions and sidings placed between their neighbours), joined along the routes the "
-            "trains take, each train in its operator's colour. Play, the time bar, Previous and Next (a minute at a "
-            "time) and Find work on it; hover a train for where it runs, where it is and its next stop, click it to "
+            "trains take, each train in its operator's colour (Southern, Gatwick Express, Thameslink, Great "
+            "Northern, and other operators' trains in their own colours when Show > Other operators is ticked). An "
+            "XML of the whole of GTR shows it all; where SNGX and TLGN are separate files, Plans > Add an Attune "
+            "XML... shows the other one too (a train in both is shown once). Play, the time bar, Previous and Next "
+            "(a minute at a time) and Find work on it; hover a train for where it runs, where it is and its next stop, click it to "
             "pick it, and double-click a place to open its track diagram. Network again, or choosing a place, goes "
             "back to the track diagram.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "

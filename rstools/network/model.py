@@ -6,13 +6,14 @@ Places are in network units of 100 m, x east and y south (so the map reads as a 
 National Grid places (stations.py). A timing point that is not a station (a junction, a siding, a platform's own
 code) is put at the station its name starts with ('Bognor Regis Middle Road' at Bognor Regis), else between the
 placed points either side of it on the trains' routes, by time (averaged over every route through it); a route's
-first or last points past its placed ones (a depot) just beyond the end of the line; else it is left out and trains
-run straight past it."""
+first or last points past its placed ones (a depot) just beyond the end of the line; a point on a short move with
+only one placed point (empty stock to its sidings) at that point; else it is left out and trains run past it."""
 from __future__ import annotations
 
 import bisect
 import math
 import re
+import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -23,11 +24,63 @@ Point = Tuple[float, float]
 UNIT = 100.0                        # metres in a network unit
 LONG_GAP = 600.0                    # a line between two points further apart than this (60 km) is not drawn
 END_STEP = 8.0                      # a depot or sidings past the end of the line: this far (800 m) beyond it
+NEAR_STATION = 25.0                 # a point named after a station is put no further than this (2.5 km) from it
 DAY = 86400
 
 
+# a name saying trains stand there (sidings, a depot, a platform), or only pass (a junction, a signal, a box)
+_STANDS = re.compile(r"\b(sidings?|sdgs?|depot|t&rsmd|tmd|t&rs|yard|carriage|chs|cs|plat|platform|p\d+|"
+                     r"loop|bay|road|rd|\d+)\b", re.I)
+_PASSED = re.compile(r"\b(jn|jcn|junction|signal|sig|s\.?b\.?|box|tlw\d*|crossover|xover)\b", re.I)
+
+
 def _norm(name: str) -> str:
-    return re.sub(r"[^a-z0-9 ]", "", name.casefold()).strip()
+    """Lower case, letters, digits and single spaces; words run together are parted ('Three BridgesTilgate')."""
+    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", name.casefold()).split())
+
+
+def _variants(name: str) -> List[str]:
+    """A station's name as a timing point's name may start with it: as it is, without what is in brackets ('London
+    Victoria (C)'), and without a leading 'London' ('Victoria')."""
+    plain = _norm(re.sub(r"\(.*?\)", "", name))
+    out = [_norm(name), plain]
+    if plain.startswith("london "):
+        out.append(plain[len("london "):])
+    return [v for v in dict.fromkeys(out) if len(v) >= 3]
+
+
+def _within(centre: Point, p: Point, reach: float) -> Point:
+    """p, moved towards centre until it is no further than reach from it."""
+    dx, dy = p[0] - centre[0], p[1] - centre[1]
+    d = math.hypot(dx, dy)
+    if d <= reach or d == 0:
+        return p
+    return centre[0] + dx / d * reach, centre[1] + dy / d * reach
+
+
+_LINE = re.compile(r"\b(branch|line|lines)\b", re.I)     # named after a line, not a station (Shepreth Branch Jn)
+_GENERIC = {"north", "south", "east", "west", "upper", "lower", "new", "old", "great", "little", "st", "saint",
+            "london", "kings", "port", "high", "low", "the"}
+
+
+def _named_after(name: str, candidates: Sequence[Tuple[str, str]], loose: bool = True) -> Optional[str]:
+    """The station (TIPLOC) of `candidates` ((name, TIPLOC)) a timing point's name starts with, the longest name
+    first; else (loose) the one whose first word it shares, when no other candidate starts with that word and the
+    word is not a common one ('North', 'St')."""
+    own = _norm(name)
+    best: Optional[Tuple[int, str]] = None
+    for cname, tip in candidates:
+        for v in _variants(cname):
+            if (own == v or own.startswith(v + " ")) and (best is None or len(v) > best[0]):
+                best = (len(v), tip)
+    if best is not None:
+        return best[1]
+    first = own.split(" ", 1)[0] if own else ""
+    if not loose or len(first) < 4 or first in _GENERIC:
+        return None
+    same = [tip for cname, tip in candidates if _norm(cname).split(" ", 1)[0] == first]
+    return same[0] if len(same) == 1 else None
 
 
 @dataclass
@@ -78,17 +131,25 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             _n, east, nth = stations[tip]
             net.places[tip] = (east / UNIT, (north - nth) / UNIT)
             net.stations[tip] = True
-    # a point named after a station of this network (a siding, a platform's own code): at that station
-    by_name = sorted(((_norm(net.names[t]), t) for t in net.places), key=lambda it: -len(it[0]))
+    # a place trains stand at named after a station of this network (its sidings, a platform's own code): at that
+    # station; never a junction or signal named after one (Littlehampton Jn is not at Littlehampton)
+    ends = {p.loc for r in routes if r.points for p in (r.points[0], r.points[-1])}
+    ours = [(net.names[t], t) for t in net.places]
+    everyone = [(name, t) for t, (name, _e, _n) in stations.items() if t not in net.places]
     for tip, name in net.names.items():
-        if tip in net.places:
+        if tip in net.places or _PASSED.search(name) or not (_STANDS.search(name) or tip in ends):
             continue
-        own = _norm(name)
-        hit = next((t for n, t in by_name if n and len(n) >= 4 and (own == n or own.startswith(n + " "))), None)
+        hit = _named_after(name, ours)
         if hit is not None:
             net.places[tip] = net.places[hit]
-    # else between its placed neighbours on the routes, by time (the average of every route through it)
-    sums: Dict[str, List[float]] = {}
+            continue
+        hit = _named_after(name, everyone)               # a station no train of the plan calls at ('Ore Up Siding')
+        if hit is not None:
+            _n, east, nth = stations[hit]
+            net.places[tip] = (east / UNIT, (north - nth) / UNIT)
+    # else between its placed neighbours on the routes, by time (the median of every route through it: one odd
+    # timing does not move it)
+    sums: Dict[str, List[Point]] = {}
     for r in routes:
         pts = r.points
         known = [i for i, p in enumerate(pts) if p.loc in net.places]
@@ -100,15 +161,16 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             for k in range(a + 1, b):
                 frac = (pts[k].first - ta) / (tb - ta) if tb > ta else (k - a) / (b - a)
                 frac = min(max(frac, 0.0), 1.0)
-                s = sums.setdefault(pts[k].loc, [0.0, 0.0, 0.0])
-                s[0] += ax + (bx - ax) * frac
-                s[1] += ay + (by - ay) * frac
-                s[2] += 1
-    for tip, (sx, sy, n) in sums.items():
-        if tip not in net.places and n:
-            net.places[tip] = (sx / n, sy / n)
+                sums.setdefault(pts[k].loc, []).append((ax + (bx - ax) * frac, ay + (by - ay) * frac))
+    for tip, found in sums.items():
+        if tip not in net.places and found:
+            net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
+            # a signal or junction named after a station (not after a line) is near it, whatever the timings say
+            named = None if _LINE.search(net.names[tip]) else _named_after(net.names[tip], ours, loose=False)
+            if named is not None:
+                net.places[tip] = _within(net.places[named], net.places[tip], NEAR_STATION)
     # a route's first or last points beyond its placed ones (a depot or sidings): just past the end of the line
-    ends: Dict[str, List[float]] = {}
+    beyond: Dict[str, List[float]] = {}
     for r in routes:
         pts = r.points
         known = [i for i, p in enumerate(pts) if p.loc in net.places]
@@ -122,13 +184,23 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
                 tip = pts[k].loc
                 if tip in net.places:
                     continue
-                s = ends.setdefault(tip, [0.0, 0.0, 0.0])
+                s = beyond.setdefault(tip, [0.0, 0.0, 0.0])
                 s[0] += ix + (ix - ox) / length * END_STEP * step
                 s[1] += iy + (iy - oy) / length * END_STEP * step
                 s[2] += 1
-    for tip, (sx, sy, n) in ends.items():
+    for tip, (sx, sy, n) in beyond.items():
         if tip not in net.places and n:
             net.places[tip] = (sx / n, sy / n)
+    # last, a point on a short move with one placed point (empty stock to its sidings: 'Peterboro Nene C.H.S'):
+    # at the nearest placed point along its route
+    for r in routes:
+        pts = r.points
+        for k, p in enumerate(pts):
+            if p.loc in net.places:
+                continue
+            near = sorted((abs(i - k), i) for i, q in enumerate(pts) if q.loc in net.places)
+            if near:
+                net.places[p.loc] = net.places[pts[near[0][1]].loc]
     net.unplaced = sorted(t for t in net.names if t not in net.places)
     seen = set()
     for r in routes:
@@ -267,9 +339,26 @@ def find(net: Network, text: str, t: float, day: Optional[int]) -> Tuple[str, ob
     return "", f"No train or place called {q} is on the network."
 
 
-def colour_of(route, default: str) -> str:
-    """A train's colour: its operator's (GTR's brands by unit, another operator's file grey)."""
+def merged(*groups: Sequence) -> List:
+    """The trains of several plans together (the GTR XML shown, more Attune XMLs of GTR, other operators' files),
+    each train once: one in two files (the same ID, first place and start) is kept from the first."""
+    seen = set()
+    out = []
+    for group in groups:
+        for r in group:
+            key = (r.train, r.points[0].loc if r.points else "", r.start, getattr(r, "operator", ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(r)
+    return out
+
+
+def colour_of(route, default: str, others: Optional[Dict[str, str]] = None) -> str:
+    """A train's colour: GTR's brands by unit (Southern, Gatwick Express, Thameslink, Great Northern), another
+    operator's its own (as the track map's legend gives it), else grey."""
     from rstools.trackmap.operators import colour, route_operator
-    if getattr(route, "operator", ""):
-        return "#8A8A8A"
+    op = getattr(route, "operator", "")
+    if op:
+        return (others or {}).get(op, "#8A8A8A")
     return colour(route_operator(route.fleets, route.units, route.headcode), default)

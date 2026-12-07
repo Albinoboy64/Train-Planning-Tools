@@ -85,6 +85,8 @@ class MapPage(QWidget):
         self._full: Optional[Tuple[List[QWidget], bool]] = None   # full screen: what was hidden, and if maximised
         self._folded_for = ""             # the XML whose files were last folded away
         self.network: Any = None          # the network view (made the first time it is shown)
+        self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
+        self._plans_req = 0
         self._side_before_network = True
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
@@ -97,6 +99,7 @@ class MapPage(QWidget):
                                                       "others": self._others_in, "coverage": self._coverage_in,
                                                       "added": self._added_in, "done": self._maps_done,
                                                       "maps_progress": self._maps_progress,
+                                                      "plans": self._plans_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -243,6 +246,14 @@ class MapPage(QWidget):
         self.network_button.setToolTip("Every train of the day on a map of the network, at the time shown (N)")
         self.network_button.toggled.connect(self.show_network)
         bar_row.addWidget(self.network_button)
+        self.plans_button = QPushButton("Plans")
+        self.plans_button.setAccessibleName("Plans on the network")
+        self.plans_button.setToolTip("More Attune XMLs shown on the network with this one (the rest of GTR)")
+        self.plans_menu = QMenu(self.plans_button)
+        self.plans_menu.aboutToShow.connect(self._fill_plans_menu)
+        self.plans_button.setMenu(self.plans_menu)
+        self.plans_button.hide()                       # (with the network)
+        bar_row.addWidget(self.plans_button)
         bar_row.addWidget(self.maps_button)
         bar_row.addWidget(self.new_window)
         bar_row.addWidget(self.files_button)
@@ -526,7 +537,9 @@ class MapPage(QWidget):
         _r, places, trains, day, matched, note, then_show = value
         self._routes, self._vpt_matched = trains, matched
         if self.network_shown():
-            self.network.set_routes(self._network_routes(), self.colours())
+            self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
+        if self.window_.opts.network_plans:
+            self._read_plans()                         # (the day may have changed: the plans' trains of that day)
         xml = self.xml.text().strip()
         if xml != self._folded_for:                    # a new XML read: its files fold away (Files shows them)
             self._folded_for = xml
@@ -1156,9 +1169,79 @@ class MapPage(QWidget):
         return self.network is not None and self.network.isVisible()
 
     def _network_routes(self) -> list:
-        """The day's trains on the network: the XML's, and other operators' when they are shown."""
+        """The day's trains on the network: the XML's, the more GTR plans' (Plans), and other operators' when they
+        are shown, each train once (rstools.network.model.merged)."""
+        from rstools.network.model import merged
         theirs = self._other_routes if self.show_ticks["otherops"].isChecked() else []
-        return list(self._routes) + list(theirs)
+        return merged(self._routes, self._plan_routes, theirs)
+
+    def _refresh_network(self) -> None:
+        if self.network_shown():
+            self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
+            self.network.set_time(self.t + self.part)
+            self._network_status()
+
+    def _fill_plans_menu(self) -> None:
+        m = self.plans_menu
+        m.clear()
+        shown = m.addAction("Shown: " + (os.path.basename(self.xml.text().strip()) or "no Attune XML"))
+        shown.setEnabled(False)
+        for path in self.window_.opts.network_plans:
+            m.addAction(f"Remove {os.path.basename(path)}").triggered.connect(
+                lambda _c=False, p=path: self._set_plans([x for x in self.window_.opts.network_plans if x != p]))
+        m.addSeparator()
+        m.addAction("Add an Attune XML...").triggered.connect(self._add_plans)
+        if self.window_.opts.network_plans:
+            m.addAction("Remove all").triggered.connect(lambda: self._set_plans([]))
+
+    def _add_plans(self) -> None:
+        paths, _f = QFileDialog.getOpenFileNames(self, "More Attune XMLs to show on the network (the rest of GTR)",
+                                                 os.path.dirname(self.xml.text()),
+                                                 "Attune XML (*.xml);;All files (*.*)")
+        have = list(self.window_.opts.network_plans)
+        main = os.path.normcase(os.path.abspath(self.xml.text().strip())) if self.xml.text().strip() else ""
+        for p in paths:
+            p = os.path.normpath(p)
+            if os.path.normcase(os.path.abspath(p)) != main and p not in have:
+                have.append(p)
+        if paths:
+            self._set_plans(have)
+
+    def _set_plans(self, paths: List[str]) -> None:
+        self.window_.opts.network_plans = list(paths)
+        self.window_.save_app_settings()
+        self._read_plans()
+
+    def _read_plans(self) -> None:
+        """The more plans' trains on the day shown, read off the window's thread."""
+        self._plans_req += 1
+        req, paths, day = self._plans_req, [p for p in self.window_.opts.network_plans if os.path.isfile(p)], \
+            self.day.currentIndex()
+        if not paths:
+            self._plan_routes = []
+            self._refresh_network()
+            return
+        self.status.setText("Reading the plans for the network...")
+
+        def work() -> None:
+            from rstools.trackmap.route import trains_on
+            got, problems = [], []
+            for p in paths:
+                try:
+                    got += trains_on(p, day)
+                except Exception as exc:          # noqa: BLE001 - shown in the status line
+                    problems.append(f"{os.path.basename(p)}: {exc}")
+            self.q.put(("plans", (req, got, problems), ""))
+        workers.start(work)
+
+    def _plans_in(self, value, error: str) -> None:
+        req, routes, problems = value
+        if req != self._plans_req:
+            return
+        self._plan_routes = routes
+        self._refresh_network()
+        if problems:
+            self.status.setText("Not read: " + "; ".join(problems))
 
     def show_network(self, on: bool) -> None:
         """The network in place of the track diagram page (the time, day, Find and play work on it), or back."""
@@ -1176,10 +1259,12 @@ class MapPage(QWidget):
             self.container.hide()
             self.side.hide()
             self.network.show()
-            self.network.set_routes(self._network_routes(), self.colours())
+            self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
             self.network.set_time(self.t + self.part)
             self._network_status()
             self.network.container.setFocus()
+            if self.window_.opts.network_plans and not self._plan_routes:
+                self._read_plans()
         else:
             if self.network is not None:
                 self.network.hide()
@@ -1188,6 +1273,7 @@ class MapPage(QWidget):
             self._report()
         for w in (self.page_box, self.mode):
             w.setEnabled(not on)
+        self.plans_button.setVisible(on)
         if self.network_button.isChecked() != on:
             self.network_button.setChecked(on)
 
@@ -1803,6 +1889,7 @@ class MapPage(QWidget):
         self._other_colours = other_colours(operators_in(routes))
         self._page_routes = None
         self._legend()
+        self._refresh_network()
         if error:
             self.status.setText("Other operators' files: " + (error.splitlines() or ["Failed"])[0])
             QMessageBox.warning(self, TITLE, error)
@@ -2142,10 +2229,15 @@ class MapPage(QWidget):
             holder.close()
 
     def picture(self) -> QImage:
+        """The map as shown: the network when it is shown, else the track diagram page."""
+        if self.network_shown():
+            return self.network.quick.grabWindow()
         return self.quick.grabWindow()
 
     def default_stem(self) -> str:
         from rstools.trackmap.engine import clock
+        if self.network_shown():
+            return f"Network - {DAY_NAMES[self.day.currentIndex()][:3]} {clock(self.t).replace(':', '')}"
         v = self.view
         if v is None:
             return "Track map"

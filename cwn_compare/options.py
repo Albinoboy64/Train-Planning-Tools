@@ -106,6 +106,7 @@ class Options:
     trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines (optional)
     trackmap_vpt_by_hand: bool = False   # ... chosen by hand (else the VPT beside the XML, found by itself)
     trackmap_side: bool = True       # ... its side panel (Trains, List) shown
+    network_plans: List[str] = field(default_factory=list)   # ... more Attune XMLs of GTR shown on the network
     check_updates: bool = True       # look for a newer release on GitHub when the app starts
     notify_done: bool = True         # flash the taskbar and show a notice when a run ends in the background
     saved: Dict[str, dict] = field(default_factory=dict)     # saved comparisons: name -> {tab, state}
@@ -180,6 +181,8 @@ class Options:
                 o.trackmap_vpt_by_hand = False
             if not isinstance(o.trackmap_side, bool):
                 o.trackmap_side = True
+            o.network_plans = [p for p in o.network_plans if isinstance(p, str)][:12] \
+                if isinstance(o.network_plans, list) else []
             if not isinstance(o.live_window_state, str):
                 o.live_window_state = ""
             widths = o.live_widths if isinstance(o.live_widths, dict) else {}
