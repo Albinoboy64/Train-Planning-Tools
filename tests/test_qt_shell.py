@@ -35,7 +35,7 @@ def _labels(items):
 
 
 # ------------------------------------------------------------------------------------------------- menus as data
-def test_the_settings_menu_has_every_item_of_the_tk_window():
+def test_the_settings_menu_items():
     items = menus.settings_menu("dark", "large")
     assert _labels(items)[:3] == ["Settings...", "Theme", "Text size"]
     assert items[0].key == "Ctrl+,"
@@ -287,6 +287,29 @@ def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     assert set(win.pages) == set(PAGES)
     window.do("settings", "Rules")
     assert win.stack.currentWidget() is win.pages["Rules"]
+    win.close()
+
+
+def test_a_settings_list_is_searched_in_every_column(window, qtbot):
+    """Search shows only the rows with the text in any column (any letter case); Add row clears it so the new row
+    shows, and Remove takes only rows that are shown."""
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Depots")
+    qtbot.waitExposed(win)
+    page = win.pages["Depots"]
+    page.load([{page.columns[0].name: "Brighton"}, {page.columns[0].name: "Selhurst"},
+               {page.columns[-1].name: "near BRIGHTON"}])
+    page.search.setText("brighton")
+    shown = [r for r in range(page.table.rowCount()) if not page.table.isRowHidden(r)]
+    assert shown == [0, 2] and page.shown.text() == "Showing 2 of 3 rows"
+    page.table.selectAll()
+    page.remove_rows()
+    assert page.table.rowCount() == 1 and page.table.item(0, 0).text() == "Selhurst"
+    page.search.setText("selhurst")
+    page.add_row()
+    assert page.search.text() == "" and not any(page.table.isRowHidden(r) for r in range(page.table.rowCount()))
+    assert page.shown.text() == ""
+    page.dirty = False
     win.close()
 
 

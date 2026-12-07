@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from rstools.naming import plural
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import JobControls
 
@@ -182,8 +183,8 @@ class LimitsPage(QWidget):
 
 
 class ListPage(QWidget):
-    """One settings list in a table: Add row, Remove, Back to built-in, Open in Excel and Save (the built-in file is
-    never written)."""
+    """One settings list in a table: Search, Add row, Remove, Back to built-in, Open in Excel and Save (the built-in
+    file is never written)."""
 
     def __init__(self, window, name: str) -> None:
         super().__init__()
@@ -195,6 +196,18 @@ class ListPage(QWidget):
         self.dirty = False
         lay = QVBoxLayout(self)
         lay.addWidget(_note(self.spec.text))
+        find = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search this list")
+        self.search.setAccessibleName(f"Search {name}")
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(320)
+        self.search.textChanged.connect(self.filter)
+        self.shown = QLabel("")
+        self.shown.setProperty("role", "note")
+        find.addWidget(self.search)
+        find.addWidget(self.shown, 1)
+        lay.addLayout(find)
         self.table = QTableWidget(0, len(self.columns))
         self.table.setAccessibleName(name)
         self.table.setHorizontalHeaderLabels([c.name for c in self.columns])
@@ -237,6 +250,19 @@ class ListPage(QWidget):
                 self.table.setItem(r, c, QTableWidgetItem(row.get(col.name, "")))
         self.table.blockSignals(False)
         self.dirty = False
+        self.filter()
+
+    def filter(self) -> None:
+        """Show only the rows with the searched text in any column (any letter case); every row when it is empty."""
+        text = self.search.text().strip().casefold()
+        total = self.table.rowCount()
+        hidden = 0
+        for r in range(total):
+            cells = (self.table.item(r, c) for c in range(self.table.columnCount()))
+            miss = bool(text) and not any(i is not None and text in i.text().casefold() for i in cells)
+            self.table.setRowHidden(r, miss)
+            hidden += miss
+        self.shown.setText(f"Showing {total - hidden:,} of {plural(total, 'row')}" if text else "")
 
     def rows(self) -> List[Dict[str, str]]:
         out = []
@@ -250,14 +276,17 @@ class ListPage(QWidget):
         return out
 
     def add_row(self) -> None:
+        self.search.clear()                  # (the new row is never hidden by the search)
         self.table.insertRow(self.table.rowCount())
         self.table.scrollToBottom()
         self.dirty = True
 
     def remove_rows(self) -> None:
-        for r in sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True):
+        for r in sorted({i.row() for i in self.table.selectedIndexes() if not self.table.isRowHidden(i.row())},
+                        reverse=True):
             self.table.removeRow(r)
             self.dirty = True
+        self.filter()
 
     def reset(self) -> None:
         self.load(self._read(self.spec.default))
