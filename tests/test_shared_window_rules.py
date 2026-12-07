@@ -509,6 +509,8 @@ def test_live_view_menu_xml_choice_and_window_place(tmp_path):
     assert by["route"].enabled and not by["show"].enabled and "choose" in by
     assert by["confirm"].label.endswith("Mark as confirmed")
     assert routeview.list_menu(item, True, "plan.xml", True)[-4].label == "Copy the differences"
+    assert "marks" not in {m.action for m in menu}
+    assert "marks" in {m.action for m in routeview.list_menu(item, False, "", False, placed=True)}
     assert routeview.differences_text(item) == "1A23 SX - Changed (OUT)\nTime"
     xml = tmp_path / "chosen.xml"
     xml.write_text("x")

@@ -86,6 +86,7 @@ class MapPage(QWidget):
         self._folded_for = ""             # the XML whose files were last folded away
         self.network: Any = None          # the network view (made the first time it is shown)
         self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
+        self._marks_waiting: Optional[List[Any]] = None   # Live View items to mark once the XML is read
         self._plans_req = 0
         self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
         self._from_network: Optional[str] = None   # the network place whose page is shown (zoom out: back to it)
@@ -578,6 +579,9 @@ class MapPage(QWidget):
         self.follow_box.clear()
         self.follow_box.addItems([r.label() for r in self._routes])
         self.follow_box.setCurrentText("")
+        waiting, self._marks_waiting = self._marks_waiting, None
+        if waiting:                                    # (Live View's marks, asked for before the XML was read: once
+            QTimer.singleShot(0, self, lambda: self.show_marks(waiting))      # the page is shown, so they are said)
         self._read_others()
         typed = self.place.currentText()
         self.place.clear()
@@ -1537,6 +1541,8 @@ class MapPage(QWidget):
         and the way back to the track diagram. Made, not shown, so the tests can use it."""
         net = self.network
         menu = QMenu(self)
+        if what is not None and what[0] == "mark":     # (a mark is at a place: that place's menu)
+            what = ("place", what[1].tip)
         if what is not None and what[0] == "live":
             tr = what[1].train
             head = menu.addAction(f"{tr.headcode} (live)")
@@ -1560,6 +1566,11 @@ class MapPage(QWidget):
             follow = menu.addAction(f"Follow {r.headcode} through its journey")
             follow.setEnabled(ours)                    # (a train of another plan or operator is not in this XML)
             follow.triggered.connect(lambda _c=False: self._follow_from_network(r.train))
+            fleets = list(getattr(r, "fleets", ())) + [""] * len(r.units or ())
+            for unit, fleet in zip(r.units or (), fleets):
+                if unit:
+                    menu.addAction(f"Show diagram {unit}'s day{f' ({fleet})' if fleet else ''}").triggered.connect(
+                        lambda _c=False, u=unit: self.show_unit_day(u))
             menu.addAction("Copy its train ID").triggered.connect(lambda _c=False: self._copy(r.train))
             menu.addSeparator()
         elif what is not None and what[0] == "place":
@@ -1586,6 +1597,11 @@ class MapPage(QWidget):
             menu.addSeparator()
         if net.route_shown is not None:
             menu.addAction("Hide the route shown").triggered.connect(lambda _c=False: net.show_route(None))
+        if net.unit_shown:
+            menu.addAction(f"Stop showing diagram {net.unit_shown}'s day").triggered.connect(
+                lambda _c=False: self.show_unit_day(""))
+        if net.marks:
+            menu.addAction("Take off the Live View marks").triggered.connect(lambda _c=False: self.show_marks([]))
         menu.addAction("Show the whole network").triggered.connect(lambda _c=False: net.fit())
         menu.addAction("Export...").triggered.connect(lambda _c=False: self.export())
         back = menu.addAction("Back to the track diagram")
@@ -1916,9 +1932,82 @@ class MapPage(QWidget):
             self._backdrop()
         if key in ("netdetail", "tph", "seats"):
             self._network_flags()
+        if key == "stabling":
+            self._stabling()
         if key == "possessions":
             self._possessions()
         self._draw_units()
+
+    def _stabling(self) -> None:
+        """Show > Network: units stabled overnight: each place's count of units whose last train ends there."""
+        net = self.network
+        if net is None:
+            return
+        if not self.show_ticks["stabling"].isChecked():
+            net.stabled = []
+        else:
+            from rstools.mapdata.marks import stabling
+            from rstools.naming import plural
+            net.stabled = stabling(net.net, self.day.currentIndex())
+            units = sum(m.count for m in net.stabled)
+            self.status.setText(f"Overnight: {plural(units, 'unit')} at {plural(len(net.stabled), 'place')}, "
+                                "where each unit's last train of the day ends. Hover a count for its units.")
+        net._draw()
+
+    def show_unit_day(self, unit: str) -> None:
+        """One unit diagram's whole day on the network: its trains drawn, the one it is on now picked and kept in
+        view as the time moves (Play to watch it); '' takes it off."""
+        net = self.network
+        if net is None:
+            return
+        if not unit:
+            net.show_unit("", [])
+            self.status.setText("The diagram's day is no longer shown.")
+            return
+        from rstools.mapdata.marks import unit_day
+        from rstools.naming import plural
+        from rstools.trackmap.engine import clock
+        got = unit_day(net.net, unit, self.day.currentIndex())
+        if not got:
+            self.status.setText(f"Diagram {unit} works no train on this day.")
+            return
+        first, last = net.net.routes[got[0]], net.net.routes[got[-1]]
+        if not first.start <= self.t <= last.end:
+            self.set_time(int(first.start))
+        net.show_unit(unit, got)
+        self.status.setText(f"Diagram {unit} works {plural(len(got), 'train')} from {clock(first.start)} to "
+                            f"{clock(last.end)}. Play to watch its day; it stays in view.")
+
+    def show_marks(self, items: Sequence[Any], xml: str = "") -> None:
+        """Live View's items that say where they are, marked on the network in their state colour (the task's
+        Attune XML is read first when the map has none); [] takes the marks off."""
+        if items and not self._routes:
+            if xml and os.path.isfile(xml):
+                self._marks_waiting = list(items)
+                self.xml.setText(xml)
+                self.status.setText("Reading the Attune XML for the network...")
+                return
+            self.status.setText("Choose the Attune XML first: the differences are marked on the network of its "
+                                "plan.")
+            return
+        if items and not self.network_shown():
+            self.show_network(True)
+        net = self.network
+        if net is None:
+            return
+        from rstools.mapdata.marks import live_marks
+        from rstools.naming import plural
+        net.marks, lost = live_marks(items, net.net) if items else ([], 0)
+        net._draw()
+        if not items:
+            self.status.setText("The Live View marks are off.")
+            return
+        shown = sum(m.count for m in net.marks)
+        text = (f"Live View: {plural(shown, 'difference')} at {plural(len(net.marks), 'place')} on the network."
+                if net.marks else "Live View: none of the differences is at a place on this network.")
+        if lost:
+            text += f" {plural(lost, 'difference')} could not be placed."
+        self.status.setText(text + " Hover a mark for what is there.")
 
     def _possessions(self) -> None:
         """Section 4 possessions on the network (Show): the plan checked against the rule set in use in a helper

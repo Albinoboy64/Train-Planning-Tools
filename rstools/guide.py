@@ -1241,7 +1241,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Show on the track map (the track map view opens at the place the train is, with its units '
              'picked), Follow on the track map (the map then moves with the train from place to place), '
              'Compare its two versions on the track map (see below), mark it confirmed or take the mark off, '
-             'copy its name or its differences, and the next or previous difference.'),
+             'copy its name or its differences, and the next or previous difference. Where the task\'s results say '
+             'where they are (CWN location tabs, Section 4 clashes, associations, TPR breaches), Show where the '
+             'differences are on the network marks each place in its colour (red an issue, purple removed, amber '
+             'changed, green added) with how many are there; hover a mark for them.'),
             ("• Train route (ticked above the results; remembered) shows the selected train's whole planned "
              "journey under the list and details, read from the Attune XML: the comparison's own XML when the "
              'task has one (the updated one first), else one chosen with Plan XML..., else the track map '
@@ -1602,6 +1605,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "can colour the lines by seats through the day, and draw the Section 4 possessions of the rule set in "
             "use (Settings > Rules): amber while one is in force at the time shown, red while a train runs through "
             "it.",
+            "• Stabling and diagrams on the network: Show > Network: units stabled overnight counts, at each place, "
+            "the unit diagrams whose last train of the day ends there (hover a count for the diagrams). Right-click "
+            "a train for Show diagram ...'s day: every train that diagram works is drawn, the one it is on is "
+            "picked as the time moves, and the map keeps it in view, so Play shows its whole day.",
             "• Line speeds and signalling: Maps > Add Sectional Appendix PDFs... (or dropping a PDF whose name says "
             "Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add, about "
             "half a minute a book. A place's Details... then also shows its Table A entry: the line of route and "

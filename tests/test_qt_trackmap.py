@@ -828,3 +828,44 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         if page.feed is not None:
             page.feed.stop()
         feed.close()
+
+
+def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, world):
+    """Show > Network: units stabled overnight counts each place's units; a train's menu shows one unit's whole
+    day, its train picked as the time moves; Live View's items are marked at their places (the XML read first when
+    the map has none), with a card, and taken off again."""
+    from rstools.live.model import CHANGED, ISSUE, LiveItem
+    items = [LiveItem("a", "Brighton", "1A01", ISSUE, "Too long for the platform", where=("Brighton",)),
+             LiveItem("b", "Brighton", "1A02", CHANGED, "Platform changed", where=("BRGHTN",)),
+             LiveItem("c", "Nowhere", "1A03", CHANGED, "Moved", where=("Not a place",))]
+    page.show_marks(items)                                     # no XML yet: it says what to do
+    assert "Attune XML" in page.status.text()
+    page.show_marks(items, str(world / "plan.xml"))           # the task's XML: read, then marked
+    qtbot.waitUntil(lambda: page.network is not None and bool(page.network.marks), timeout=30000)
+    net = page.network
+    assert page.network_shown() and [(m.tip, m.state, m.count) for m in net.marks] == [("BRGHTN", ISSUE, 2)]
+    assert "could not be placed" in page.status.text()
+    x, y = net.map.to_screen(net.net.places["BRGHTN"])
+    what = net.what_at(x, y)
+    assert what is not None and what[0] == "mark"
+    net._hovered(x, y)
+    assert "Open its track diagram" in [a.text() for a in page.network_menu_for(what).actions()]
+    off = next(a for a in page.network_menu_for(None).actions() if a.text() == "Take off the Live View marks")
+    off.trigger()
+    assert net.marks == [] and page.status.text().startswith("The Live View marks are off")
+    page.show_ticks["stabling"].setChecked(True)
+    assert net.stabled and page.status.text().startswith("Overnight:")
+    page.show_ticks["stabling"].setChecked(False)
+    assert net.stabled == []
+    r = next(r for r in net.net.routes if r.units)
+    index = net.net.routes.index(r)
+    menu = [a for a in page.network_menu_for(("train", index)).actions() if a.text().startswith("Show diagram")]
+    assert menu and menu[0].text().startswith(f"Show diagram {r.units[0]}'s day")
+    menu[0].trigger()
+    assert net.unit_shown == r.units[0] and index in net.unit_routes and "Play to watch" in page.status.text()
+    page.set_time(int(r.start) + 30)
+    assert net.picked in net.unit_routes
+    stop = next(a for a in page.network_menu_for(None).actions() if a.text().startswith("Stop showing diagram"))
+    stop.trigger()
+    assert net.unit_shown == "" and net.unit_routes == []
+    page.network_button.setChecked(False)

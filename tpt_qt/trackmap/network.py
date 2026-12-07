@@ -5,6 +5,7 @@ track map page (window.py) drives its time, day and Find, opens a place's track 
 or zoomed right into, and makes the menu a right-click asks for."""
 from __future__ import annotations
 
+import math
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -76,6 +77,11 @@ class NetworkView(QWidget):
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
+        self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
+        self.stabled: list = []                          # ... and units stabled overnight (Show)
+        self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
+        self.unit_shown = ""                             # ... that unit ('' for none)
+        self.follow_unit = False                         # ... kept in view as the time moves
         self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
         self._tracks_on = False                          # every track is among the static lines now
         lay = QVBoxLayout(self)
@@ -270,6 +276,13 @@ class NetworkView(QWidget):
                 state = state_at(band, minute)
                 colour = shade.get(state, _mix(_rgb(style.POSSESSION_ON), back, 0.75))
                 polys.append(([to(p) for p in band.path], 9.0 if state != "off" else 7.0, colour))
+        if self.unit_routes:                             # a unit's whole day, its trains one after another
+            day_ink = _mix(_rgb(style.PICKED), back, 0.6)
+            for i in self.unit_routes:
+                if i < len(net.timelines):
+                    way = [to(p) for p in model.route_way(net, i)]
+                    if len(way) > 1:
+                        polys.append((way, 4.0, day_ink))
         if self.route_shown is not None and self.route_shown < len(net.timelines):
             way = [to(p) for p in model.route_way(net, self.route_shown)]
             if len(way) > 1:
@@ -334,6 +347,16 @@ class NetworkView(QWidget):
                 dots.append((x, y, 6.0 + min(6.0, n ** 0.5), back, red))
                 if k >= NAMES_FROM / 2:
                     words.append((x, y - 14, str(n), 9, red, True))
+        for m in self.stabled + self.marks:              # other tools' results: a disc of the state's colour, and how
+            spot = net.places.get(m.tip)                 # many are there
+            if spot is None:
+                continue
+            x, y = to(spot)
+            if not seen(x, y):
+                continue
+            r = 7.0 + min(7.0, m.count ** 0.5)
+            dots.append((x, y, r, _rgb(m.colour), back))
+            words.append((x, y, str(m.count), 9, (255, 255, 255), True))
         picked = None
         trains: list = []
         size = TRAIN_R if k >= 0.8 else TRAIN_R - 1.5      # (smaller zoomed right out, so they do not pile up)
@@ -395,7 +418,32 @@ class NetworkView(QWidget):
         """Every train where it is at t (seconds from the day's midnight)."""
         self.t = t
         self.spots = model.trains_at(self.net, t)
+        if self.unit_routes:                             # the unit's train now picked (and kept in view)
+            from rstools.mapdata.marks import on_now
+            self.picked = on_now(self.net, self.unit_routes, t)
+            if self.follow_unit:
+                self._keep_in_view()
         self._draw()
+
+    def show_unit(self, unit: str, indexes: List[int], follow: bool = True) -> None:
+        """A unit's whole day drawn, its train now picked and (follow) kept in view as the time moves; '' takes it
+        off."""
+        self.unit_shown, self.unit_routes, self.follow_unit = unit, list(indexes) if unit else [], follow
+        if not unit:
+            self.picked = None
+        self.set_time(self.t)
+
+    def _keep_in_view(self) -> None:
+        """The picked train back in view when it nears the edge (the view glides so it is in the middle)."""
+        spot = next((s for s in self.spots if s.index == self.picked), None)
+        if spot is None:
+            return
+        x, y = self.map.to_screen((spot.x, spot.y))
+        w, h = self.map.width(), self.map.height()
+        if 0.15 * w <= x <= 0.85 * w and 0.15 * h <= y <= 0.85 * h:
+            return
+        m = self.map
+        m.set_view(m.scale_, m.dx + w / 2 - x, m.dy + h / 2 - y)
 
     def running(self) -> int:
         return len(self.spots)
@@ -461,9 +509,15 @@ class NetworkView(QWidget):
         return px / max(self.map.scale_, 1e-6)
 
     def what_at(self, x: float, y: float) -> Optional[Tuple[str, object]]:
-        """What is under the screen point: ('live', onmap.LiveSpot), ('train', route index), ('place', TIPLOC) or
-        None."""
+        """What is under the screen point: ('mark', marks.Mark), ('live', onmap.LiveSpot), ('train', route index),
+        ('place', TIPLOC) or None."""
         here = self.map.to_page(x, y)
+        if self.marks or self.stabled:
+            reach = self._reach(10)
+            for m in self.marks + self.stabled:
+                at = self.net.places.get(m.tip)
+                if at is not None and math.hypot(at[0] - here[0], at[1] - here[1]) <= reach:
+                    return "mark", m
         if self.live:
             from rstools.livefeed.onmap import at_point
             got = at_point(self.live, here, self._reach(TRAIN_PX))
@@ -483,6 +537,12 @@ class NetworkView(QWidget):
         from rstools.trackmap.engine import clock
         self._pointer = (x, y)
         what = self.what_at(x, y)
+        if what is not None and what[0] == "mark":
+            mark: Any = what[1]
+            self.container.setCursor(Qt.CursorShape.ArrowCursor)
+            self.card.show_at(("mark", mark.tip, mark.state), mark.card(self.net.names.get(mark.tip, mark.tip)), x, y,
+                              self.colours)
+            return
         if what is not None and what[0] == "live":
             from rstools.livefeed.onmap import card as live_card
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)

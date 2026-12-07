@@ -98,7 +98,8 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
                          b.other or b.rule], ISSUE) for b in bs]
         status = ", ".join(f"{plural(n, k.lower())}" for k, n in
                            sorted({b.kind: sum(1 for x in bs if x.kind == b.kind) for b in bs}.items()))
-        items.append(LiveItem(train, "TPR", f"{train[:4]} ({train})", ISSUE, status, rows))
+        items.append(LiveItem(train, "TPR", f"{train[:4]} ({train})", ISSUE, status, rows,
+                              where=tuple(dict.fromkeys(b.tips[0] for b in bs))))
     title = (f"Timetable Planning Rules: {plural(res.trains, 'train')} checked, "
              f"{plural(len(res.breaches), 'breach', 'breaches')}")
     return LiveResult(title, ["Rule", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items)
@@ -257,7 +258,7 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
             else:
                 state, status = SAME, "No change"
             items.append(LiveItem(f"{sk}|{blk.key}|{'o' if n is None else 'n'}", title, blk.label(), state, status,
-                                  rows, [c.description for c in mine], len(items)))
+                                  rows, [c.description for c in mine], len(items), where=(title,)))
         if (so and so.footer) or (sn and sn.footer):         # also when only one file has the day's tab
             _footer_item(items, sk, title, so, sn, by_block)
     return LiveResult(f"{os.path.basename(orig)} vs {os.path.basename(upd)}",
@@ -681,7 +682,8 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
             items.append(LiveItem(f"{group}|{p.number}|{p.night}|{c.period.name}|{c.operator}|{c.train}|{c.day}", group,
                                   f"{c.train}{' [' + c.operator + ']' if c.operator else ''} "
                                   f"{DAY_SHORT[c.day]} - {p.number}", state, status, rows_of(c),
-                                  [x for x in (c.remark,) if x], len(items)))
+                                  [x for x in (c.remark,) if x], len(items),
+                                  where=tuple(dict.fromkeys(t for t in (*c.tips_a[:1], *c.tips_b[:1]) if t))))
     for train, why in res.skipped:
         items.append(LiveItem(f"Skipped|{train}", "Not checked", train, SAME, why,
                               [LiveRow(["Not checked", why, ""], "muted")], [], len(items)))
@@ -725,16 +727,18 @@ def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
     for c in changes:
         items.append(LiveItem(f"Change|{c.kind}|{c.tab}|{label(c.entry, c.base)}|{c.text}", f"Changes - {c.tab}",
                               label(c.entry, c.base), states[c.kind], c.kind + (f": {c.text}" if c.text else ""),
-                              rows_of(c.entry, c.base), [c.text] if c.text else [], len(items)))
+                              rows_of(c.entry, c.base), [c.text] if c.text else [], len(items),
+                              where=(c.entry.a.tiploc,) if c.entry is not None else (c.base.loc,)))
     for i in rsid:
         name = i.text.split(":", 1)[0] if i.entry is not None else i.text
         items.append(LiveItem(f"RSID|{i.tab}|{i.kind}|{i.text}", f"RSID issues - {i.tab}", name, ISSUE,
                               f"{i.kind}: {i.text.split(': ', 1)[-1]}", rows_of(i.entry) if i.entry else
-                              [LiveRow(["Issue", i.text, ""], SAME)], [i.text], len(items)))
+                              [LiveRow(["Issue", i.text, ""], SAME)], [i.text], len(items),
+                              where=(i.entry.a.tiploc,) if i.entry is not None else ()))
     for e, need in dwells:
         items.append(LiveItem(f"Dwell|{e.tab}|{label(e, None)}", f"Short dwells - {e.tab}", label(e, None), ISSUE,
                               f"{e.a.portion[:4]} needs a {need / 60:g} min dwell (TPS gives 1)", rows_of(e),
-                              [], len(items)))
+                              [], len(items), where=(e.a.tiploc,)))
     for n, line in enumerate(got.cross_check + trk.issues):
         group = "Cross-check" if n < len(got.cross_check) else "Tracker issues"
         items.append(LiveItem(f"{group}|{line}", group, line.split(":", 1)[0], ISSUE, line.split(": ", 1)[-1],

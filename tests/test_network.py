@@ -412,3 +412,35 @@ def test_section4_possessions_on_the_network():
     band = bands[0]
     assert [P.state_at(band, m) for m in (30, 70, 92, 119, 120)] == [P.OFF, P.ON, P.CLASH, P.ON, P.OFF]
     assert P.state_at(band, 92 + P.WEEK) == P.CLASH                    # (the week round)
+
+
+def test_other_tools_results_marked_on_the_network():
+    """Live View items that say where they are are marked at their places (by TIPLOC or name) in the worst state
+    there; units stabled overnight are counted where their last train ends; a unit's day is its trains in order,
+    and the one it is on at a time."""
+    from rstools.live.model import ADDED, CHANGED, ISSUE, SAME, LiveItem
+    from rstools.mapdata import marks
+    net = model.build(_routes(), STATIONS)
+    assert marks.place_of(net, "bbb") == "BBB" and marks.place_of(net, "Gamma") == "CCC"
+    assert marks.place_of(net, "Nowhere") is None and marks.place_of(net, "") is None
+    items = [LiveItem("a", "Beta", "1A01", CHANGED, "Platform changed", where=("Beta",)),
+             LiveItem("b", "Beta", "1A02", ISSUE, "Too long", where=("BBB",)),
+             LiveItem("c", "Gamma", "2B01", ADDED, "Added", where=("CCC", "Gamma")),
+             LiveItem("d", "Alpha", "2B02", SAME, "No change", where=("AAA",)),
+             LiveItem("e", "Elsewhere", "2B03", CHANGED, "Moved", where=("Nowhere",)),
+             LiveItem("f", "None", "2B04", CHANGED, "No place given")]
+    got, lost = marks.live_marks(items, net)
+    assert [(m.tip, m.state, m.count) for m in got] == [("BBB", ISSUE, 2), ("CCC", ADDED, 1)] and lost == 1
+    assert got[0].colour == marks.COLOURS[ISSUE]
+    card = got[0].card("Beta")
+    assert card[0] == ("Beta", "title") and card[1][0] == "1A01: Platform changed"
+    many = marks.Mark("BBB", CHANGED, 9, [f"line {n}" for n in range(9)]).card("Beta")
+    assert many[-1][0] == "... and 3 more"
+    stabled = marks.stabling(net, 0)
+    assert [(m.tip, m.count) for m in stabled] == [("CCC", 1)] and stabled[0].lines == ["1 unit here overnight",
+                                                                                         "377/4 BI1"]
+    assert marks.stabling(net, 6) == []                                     # (no train runs on Sunday)
+    day = marks.unit_day(net, "BI1", 0)
+    assert day == [0, 1] and marks.unit_day(net, "XX9") == []
+    assert marks.on_now(net, day, 8 * 3600 + 100) == 0 and marks.on_now(net, day, 8.5 * 3600) == 0
+    assert marks.on_now(net, day, 9 * 3600 + 200) == 1 and marks.on_now(net, day, 3600) == 0

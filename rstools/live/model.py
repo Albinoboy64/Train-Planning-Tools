@@ -38,6 +38,8 @@ class LiveItem:
     order: int = 0
     versions: tuple = field(default=(), compare=False, repr=False)  # the two trains compared (original, updated),
     names: tuple = field(default=(), compare=False, repr=False)     # ... and what each side is called
+    where: tuple = field(default=(), compare=False, repr=False)     # the places it is at (TIPLOCs or names), for
+    #                                                                 the network (rstools.mapdata.marks)
 
     def signature(self) -> tuple:
         """Changes when anything shown for the item changes (to mark items updated by a refresh)."""

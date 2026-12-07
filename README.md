@@ -206,6 +206,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.10.0** - Other tools' results, stabling and diagrams on the network
+* **Live View on the network**: right-click a row for *Show where the differences are on the network*. Each place with differences is marked in its colour (red an issue, purple removed, amber changed, green added) with how many are there, and hovering a mark lists them. It works for CWN comparisons (by location tab), the Section 4 check, associations and the TPR check; the task's Attune XML is read for the map when it has none.
+* **Units stabled overnight** (*Show > Network*): each place's count of unit diagrams whose last train of the day ends there, with the diagrams in its card.
+* **A diagram's day**: right-click a train on the network for *Show diagram ...'s day*. Every train it works is drawn, the one it is on is picked as the time moves, and the map keeps it in view while it plays.
+* **Checked**: every output is the same as 4.9.2's.
+
 **4.9.2** - The network view drawn cleanly at every zoom
 * **No more grey wedges or stray lines**: zoomed in, the network drew large grey wedges and long straight lines across the map (since 4.6.0). Each colour is now drawn in parts small enough for the graphics card's numbering, and thin tracks stay whole at full zoom.
 * **Zoom stays on the network**: zooming in, or double-clicking, no longer opens a place's track diagram, and the network now zooms in to about four pixels a metre, where each track and platform can be told apart. Right-click a place and choose *Open its track diagram* to open it. (*Show > Network: open the track diagram when zoomed right in* has gone.)
@@ -262,14 +268,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Faster tab switching**: the other tools' pages are made while the window waits after it opens, so the first switch to a tool is as quick as any other (about 15 ms, down from up to a third of a second). The track map's page also opens faster.
 * **Look and wording**: in high contrast the track map follows Windows' colours and drop-downs have an edge; main buttons are the same height as the buttons beside them, and switched-on buttons (Files, the side panel) no longer look like the main button. Tidier Live View (no empty band, no blank header), Stats Pack (the TRENT box clears with its own cross, so the boxes line up), Settings headings, the shortcuts list and the guide's contents; the third-party licences show in Consolas with their own line breaks. The status bar no longer repeats "Ready". Error messages say what to do next, and the guide's Appearance and track map sections match the window (the result bar, Previous and Next, the Start menu).
 * **Checked**: the full test suite passes, with tests for each change; on the real plans only two legs in a day need more than GTR's line speed, both timed at half a minute between stations, every place is placed, and the network still draws each frame in under a millisecond. Every output is the same, cell for cell, as 4.2.2's.
-
-**4.2.2** - Faster with large files
-* **CWN Compare**: a comparison with many trains put back struck through takes about 40% less time (54 s to 32 s for two full May 27 proofs). The files are identical to before.
-* **Section 4 check**: several Section 4 PDFs are read at the same time, each in a helper process of its own (11 s to 6.5 s for five PDFs and a full-week XML).
-* **Live View**: Find in a long list is about five times faster (42,611 items: 182 ms to 37 ms), as each row's shading is no longer worked out again as it is drawn.
-* **Start-up**: the installed fonts are listed once instead of eight times.
-* **Messages**: three messages that said *PDF(s)* now give the count in words.
-* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.2.1's. Each tool was also run on the largest real files to hand (a 45 MB full-week XML, two 7.5 MB and 2.6 MB CWN proofs, five Section 4 and six TPR PDFs) and on the network with three plans at once.
 
 ## Command line (optional)
 

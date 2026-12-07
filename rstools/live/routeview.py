@@ -252,8 +252,9 @@ class MenuItem:
     separator: bool = False
 
 
-def list_menu(item, confirmed: bool, xml: str, own_xmls: bool) -> List[MenuItem]:
-    """The train list's right-click menu for a row: its route, the track map, confirming and copying."""
+def list_menu(item, confirmed: bool, xml: str, own_xmls: bool, placed: bool = False) -> List[MenuItem]:
+    """The train list's right-click menu for a row: its route, the track map, confirming and copying. `placed`:
+    some of the task's items say where they are (LiveItem.where), so they can be marked on the network."""
     from rstools.trackmap.route import item_hint
     code = item_hint(item.label, item.key)[0]
     name = code or "this row"
@@ -263,6 +264,8 @@ def list_menu(item, confirmed: bool, xml: str, own_xmls: bool) -> List[MenuItem]
            MenuItem(f"Compare {name}'s two versions on the track map", "compare", bool(code or any(item.versions)))]
     if code and not own_xmls and not any(item.versions):
         out.append(MenuItem("Choose the two XMLs to compare...", "choose"))
+    if placed:
+        out.append(MenuItem("Show where the differences are on the network", "marks"))
     out += [MenuItem("", separator=True),
             MenuItem("Take off the confirmed mark" if confirmed else f"{TICK} Mark as confirmed", "confirm"),
             MenuItem("Copy the train's name", "copy_name"), MenuItem("Copy the differences", "copy_differences"),

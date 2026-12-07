@@ -1069,12 +1069,13 @@ class LiveTab(QWidget):
         actions = {"route": self._show_route, "show": lambda: self._item_to_map(it, False),
                    "follow": lambda: self._item_to_map(it, True), "compare": lambda: self._compare_on_map(it),
                    "choose": lambda: self._compare_on_map(it, True), "confirm": lambda: self.toggle_confirmed(key),
-                   "copy_name": lambda: self._copy(it.label),
+                   "copy_name": lambda: self._copy(it.label), "marks": self.marks_to_map,
                    "copy_differences": lambda: self._copy(routeview.differences_text(it)),
                    "next": lambda: self.step(1), "previous": lambda: self.step(-1)}
         menu = QMenu(self)
+        placed = any(getattr(x, "where", ()) for x in self.items.values())
         for entry in routeview.list_menu(it, key in self.confirmed, self.route_pane.xml_path(),
-                                         self.task_xmls() is not None):
+                                         self.task_xmls() is not None, placed):
             if entry.separator:
                 menu.addSeparator()
                 continue
@@ -1082,6 +1083,13 @@ class LiveTab(QWidget):
             act.setEnabled(entry.enabled)
             act.triggered.connect(lambda _c=False, f=actions[entry.action]: f())
         return menu
+
+    def marks_to_map(self) -> None:
+        """Every item of the task that says where it is, marked on the track map's network in its state colour
+        (rstools.mapdata.marks), with the task's Attune XML when the map has none."""
+        from tpt_qt.trackmap.window import open_view
+        page = open_view(self.window_)
+        page.show_marks(list(self.items.values()), self.route_pane.xml_path())
 
     def _show_route(self) -> None:
         if not self.route_tick.isChecked():
