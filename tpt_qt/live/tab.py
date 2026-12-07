@@ -276,6 +276,7 @@ class LiveTab(QWidget):
         res.addLayout(counts)
         split = QSplitter(Qt.Orientation.Horizontal)
         from tpt_qt.live.trains import TrainList
+        self._brushes: Dict[str, Optional[QBrush]] = {}               # a list state -> its shading (this theme)
         self.trains = TrainList(self._brush, self)
         self.listv = QTreeView()
         self.listv.setModel(self.trains)
@@ -284,6 +285,7 @@ class LiveTab(QWidget):
         self.listv.setUniformRowHeights(True)
         self.listv.setAllColumnsShowFocus(True)
         self.listv.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.listv.header().setResizeContentsPrecision(0)     # (the tick column: measured on the rows in view only)
         self.listv.selectionModel().currentChanged.connect(lambda _a, _b: self._show_selected())
         self.listv.clicked.connect(self._list_clicked)
         self.listv.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -699,11 +701,13 @@ class LiveTab(QWidget):
             self._confirm_label()
 
     def _brush(self, state: str) -> Optional[QBrush]:
-        key = STATE_COLOUR.get(state)
-        colours = self.window_.colours()
-        if key is None or key not in colours:
-            return None
-        return QBrush(QColor(colours[key]))
+        """A list row's shading for its state, made once per theme (each row drawn asks for it: working out the
+        colours, Windows' accent read from the registry, for every row made a long list slow to search)."""
+        if state not in self._brushes:
+            key = STATE_COLOUR.get(state)
+            colours = self.window_.colours()
+            self._brushes[state] = QBrush(QColor(colours[key])) if key is not None and key in colours else None
+        return self._brushes[state]
 
     def _select(self, key: Optional[str]) -> bool:
         """Pick the train in the list (and bring it into view); False when it is not listed."""
@@ -778,8 +782,9 @@ class LiveTab(QWidget):
             for c in range(len(cells)):
                 item.setBackground(c, brush)
         if state == "muted":
+            muted = QBrush(QColor(self.window_.colours().get("d_muted", "#888888")))
             for c in range(len(cells)):
-                item.setForeground(c, QBrush(QColor(self.window_.colours().get("d_muted", "#888888"))))
+                item.setForeground(c, muted)
         if parent is None:
             self.detail.addTopLevelItem(item)
         else:
@@ -988,6 +993,7 @@ class LiveTab(QWidget):
 
     def recolour(self) -> None:
         """The list's shading in the new theme's colours."""
+        self._brushes.clear()
         self.trains.restyle()
 
     # ================================================================================================ clearing
