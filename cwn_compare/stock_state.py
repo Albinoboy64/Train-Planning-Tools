@@ -114,8 +114,8 @@ class Layout:
     upd_label: str
     util_label: str
     run_text: str
-    run_card: str               # '3. Run' or '4. Run'
-    out_card: str               # '2. Output' or '2. Stations and output'
+    run_card: str               # 'Run'
+    out_card: str               # 'Output' or 'Stations and output'
     colour: bool                # the highlight colour is shown
     report_button: bool         # 'Open report' is shown
     swap: bool                  # 'Swap the two files' is shown
@@ -144,7 +144,7 @@ def layout(mode: str) -> Layout:
                   else "Original CWN:",
                   "Updated CWN folder:" if batch else "Updated CWN:",
                   "Attune XML:" if station else "CWN:",
-                  run, "3. Run" if single else "4. Run", "2. Stations and output" if station else "2. Output",
+                  run, "Run", "Stations and output" if station else "Output",
                   not single or mode in ("berth_round", "berth_compare"),
                   not single or mode in ("berth_round", "berth_compare"),
                   mode != "cumulative",

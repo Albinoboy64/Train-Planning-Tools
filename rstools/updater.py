@@ -127,6 +127,10 @@ def latest_release(token: str = "") -> Release:
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise UpdateError(f"Could not reach GitHub - check the internet connection or proxy. ({exc})")
     try:
+        if str(data.get("tag_name") or "").lower().startswith("classic-"):
+            # Train Planning Tools Classic's releases (the tk-classic branch) are never GitHub's latest; one that
+            # somehow is would not be this app's
+            raise UpdateError("The latest release is not one of this app's. Try again later.")
         found = {a.get("name"): a for a in data.get("assets", []) if isinstance(a, dict)}
         asset = found.get(ASSET)
         if asset is None:

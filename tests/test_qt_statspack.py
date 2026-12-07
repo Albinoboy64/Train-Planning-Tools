@@ -79,8 +79,7 @@ def test_every_task_shows_its_own_boxes_cards_and_run_button(tab):
             shown = {k for k, b in tab.boxes.items() if b.isVisibleTo(tab)}
             assert shown == {k for k, _l in look.boxes}, (mode, two)
             assert tab.sel_card.isVisibleTo(tab) == look.selection and tab.opt_card.isVisibleTo(tab) == look.options
-            assert tab.cmp_box.isVisibleTo(tab) == look.compare and tab.in_card.title() == "1. Input"
-            assert tab.run_card.title() == look.titles["run"], mode
+            assert tab.cmp_box.isVisibleTo(tab) == look.compare and tab.in_card.title() == look.titles["input"]
     tab.two_plans.setChecked(False)
 
 
@@ -126,7 +125,7 @@ def test_saved_settings_round_trip_and_clear(tab, qtbot, tmp_path):
     assert tab.mode() == "seats" and tab.journey[0].currentText() == "Brighton" and tab.seat_window.isChecked()
     tab.clear_inputs()
     assert tab.boxes["xml_a"].text() == "" and tab.out_name.text() == "" and tab.mode() == "seats"
-    assert os.path.isfile(os.path.join(os.path.dirname(choices.settings_path()), "statspack-qt.json"))
+    assert os.path.isfile(choices.settings_path())                   # statspack.json, the app's own
 
 
 def _outputs(d):

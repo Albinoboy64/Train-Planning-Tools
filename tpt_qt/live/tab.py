@@ -1,11 +1,11 @@
-"""The Live View tab: any comparison in the app, browsed train by train. Pick a task and its files and press Compare
-(F5): every train (or row) is listed, and the one picked is shown side by side with its differences coloured and
-described. With 'Refresh when a file is saved' ticked, saving a compared file runs the comparison again, keeps the
-train picked and marks what changed.
+"""The Live View page: any comparison in the app, browsed train by train. Pick a task and its files and press
+Compare (F5): every train (or row) is listed, and the one picked is shown side by side with its differences coloured
+and described. With 'Refresh when a file is saved' ticked, saving a compared file runs the comparison again, keeps
+the train picked and marks what changed. The results can go out into a window of their own (Pop out), and the
+picked train's planned route is shown under them (Train route).
 
 The comparisons are rstools.live.adapters.compute and every rule is the shared one (rstools.live.choices, listing,
-progress, export, watch), as in the Tk tab. Not in this version yet: the train route pane, the track map view and the
-pop-out window."""
+progress, export, watch)."""
 from __future__ import annotations
 
 import os
@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QMenu, QHeaderView,
                                QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -25,7 +25,11 @@ from rstools.live.specs import (DIFF_FILTERS, EMPTY_HINT, FILES, FILTERS, LIST_B
                                 STATS_MODES, TITLE, _TYPE_NAMES, run_label)
 from rstools.naming import file_label, plural
 from tpt_qt import workers
-from tpt_qt.widgets import FileBox, Pills, RunBar, TaskBox
+from tpt_qt import theme
+from tpt_qt.widgets import FileBox, Pills, RunBar, TaskBox, card, page_header
+from tpt_qt.widgets import note as _small
+
+ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
 
 ALL_BOXES = ("a", "b", "xa", "xb", "ta", "tb")
 STATE_COLOUR = {CHANGED: "d_changed", ADDED: "d_added", REMOVED: "d_removed", ISSUE: "d_issue"}   # (rows' backgrounds)
@@ -43,15 +47,6 @@ TIPS = {
                "'Changed since confirmed'.",
 }
 
-
-def _small(text: str = "") -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setAccessibleName(text or "Note")
-    font = label.font()
-    font.setPointSizeF(font.pointSizeF() * 0.92)
-    label.setFont(font)
-    return label
 
 
 class OwnWindow(QMainWindow):
@@ -116,15 +111,19 @@ class LiveTab(QWidget):
 
     # ================================================================================================ layout
     def _build(self) -> None:
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
-        files = QGroupBox("1. Files")
-        files.setAccessibleName("Files")
-        grid = QGridLayout(files)
-        grid.addWidget(QLabel("Task:"), 0, 0)
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.setSpacing(0)
         self.task_box = TaskBox(MODE_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
-        grid.addWidget(self.task_box, 0, 1, 1, 3)
+        page.addWidget(page_header("Live View", ABOUT, self.task_box, self))
+        body = QWidget(self)
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.PAGE_PAD - 4)
+        lay.setSpacing(theme.GAP)
+        page.addWidget(body, 1)
+        files = card("Files")
+        grid = QGridLayout(files)
         self.labels: Dict[str, QLabel] = {}
         self.boxes: Dict[str, FileBox] = {}
         self.clears: Dict[str, QPushButton] = {}
@@ -149,16 +148,19 @@ class LiveTab(QWidget):
         grid.addWidget(self.days, 7, 1)
         self.days_note = _small(choices.days_note(None))
         grid.addWidget(self.days_note, 8, 1, 1, 3)
-        run_row = QHBoxLayout()
         self.run_bar = RunBar("Compare")
         self.run_bar.run.clicked.connect(lambda: self.run())
         self.run_bar.stop.clicked.connect(self.stop_run)
-        run_row.addWidget(self.run_bar, 1)
+        self.status = QLabel(READY)
+        self.status.setProperty("role", "note")
+        self.status.setAccessibleName("Status")
+        self.run_bar.add(self.status, 1)
         self.auto = QCheckBox("Refresh when a file is saved")
         self.auto.setChecked(True)
+        self.auto.setToolTip("Compare again whenever one of the files is saved, keeping the train picked")
         self.auto.toggled.connect(lambda _on: self._keep_watching())
-        run_row.addWidget(self.auto)
-        grid.addLayout(run_row, 9, 0, 1, 4)
+        self.run_bar.add(self.auto)
+        grid.addWidget(self.run_bar, 10, 0, 1, 4)
         self.opts_box = QWidget()
         ol = QGridLayout(self.opts_box)
         ol.setContentsMargins(0, 0, 0, 0)
@@ -184,12 +186,9 @@ class LiveTab(QWidget):
         ol.addWidget(self.pax, 1, 0)
         ol.addWidget(self.hdr, 1, 1)
         ol.addWidget(self.tim, 1, 2)
-        grid.addWidget(self.opts_box, 10, 0, 1, 4)
+        grid.addWidget(self.opts_box, 9, 0, 1, 4)
         grid.setColumnStretch(1, 1)
         lay.addWidget(files)
-        self.status = _small(READY)
-        self.status.setAccessibleName("Status")
-        lay.addWidget(self.status)
         # results: the tools, the list, the details and the route, in one holder that can go out into a window of
         # its own (Pop out) and come back
         self.results = QWidget()
@@ -211,7 +210,9 @@ class LiveTab(QWidget):
         self.changed_only.setChecked(bool(self.window_.opts.live_changed_only))
         self.changed_only.toggled.connect(self._changed_only_toggled)
         tools.addWidget(self.changed_only)
-        self.prev_button, self.next_button = QPushButton("< Previous"), QPushButton("Next >")
+        self.prev_button, self.next_button = QPushButton("Previous"), QPushButton("Next")
+        self.prev_button.setToolTip("The previous train with a difference (Shift+F3)")
+        self.next_button.setToolTip("The next train with a difference (F3)")
         self.prev_button.clicked.connect(lambda: self.step(-1))
         self.next_button.clicked.connect(lambda: self.step(1))
         tools.addWidget(self.prev_button)
@@ -220,10 +221,14 @@ class LiveTab(QWidget):
         self.confirm_button.setToolTip(TIPS["confirm"])
         self.confirm_button.clicked.connect(lambda: self.toggle_confirmed())
         tools.addWidget(self.confirm_button)
-        for text, slot in (("Save progress...", self.save_progress), ("Load progress...", self.load_progress)):
-            b = QPushButton(text)
-            b.clicked.connect(slot)
-            tools.addWidget(b)
+        self.progress_button = QPushButton("Progress")
+        self.progress_button.setAccessibleName("Save or load progress")
+        self.progress_button.setToolTip("Save the trains you have confirmed to a file, or load them again")
+        progress_menu = QMenu(self.progress_button)
+        progress_menu.addAction("Save progress...", self.save_progress)
+        progress_menu.addAction("Load progress...", self.load_progress)
+        self.progress_button.setMenu(progress_menu)
+        tools.addWidget(self.progress_button)
         self.export_button = QPushButton("Export...")
         self.export_button.clicked.connect(self.export)
         tools.addWidget(self.export_button)
@@ -233,8 +238,8 @@ class LiveTab(QWidget):
                                    "list and details.")
         self.route_tick.toggled.connect(self._route_toggled)
         more.addWidget(self.route_tick)
-        self.map_button = QPushButton("Track map view...")
-        self.map_button.setToolTip("The units at a station or siding drawn on a track diagram, through the day.")
+        self.map_button = QPushButton("Track map")
+        self.map_button.setToolTip("Show the picked train on the track map")
         self.map_button.clicked.connect(self.track_map)
         more.addWidget(self.map_button)
         self.pop_button = QPushButton("Pop out")

@@ -1,10 +1,9 @@
-"""The Timing Tools tab: the task, its input card (two files to compare, the Section 4 check's files or the
-associations check's), the output and the run, in two columns. Every rule is the shared one
+"""The Timing Tools page: its header (with the task), the input card (two files to compare, the Section 4 check's
+files or the associations check's) beside the output card, and the action bar at its foot. Every rule is the shared one
 (rstools.timetable.choices) and every run calls the same engines as the Tk tab (engine.run, section4.run_check,
 associations.engine.run), so the files it makes are the same.
 
-Its own settings are kept in timetable-qt.json in the settings folder, which starts as a copy of the Tk app's
-timetable.json, so trying the preview never changes how the Tk tab opens."""
+Its choices are kept in timetable.json in the settings folder."""
 from __future__ import annotations
 
 import json
@@ -14,42 +13,26 @@ from functools import partial
 from typing import Any, Dict, List, Optional, Sequence
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from rstools import run_texts
 from rstools.fsutil import split_paths
 from rstools.naming import file_label, plural
 from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
 from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready
 
 TITLE = f"{APP_TITLE} - Timing Tools"
-SETTINGS_FILE = "timetable-qt.json"
 
-
-def settings_path() -> str:
-    return os.path.join(os.path.dirname(choices.settings_path()), SETTINGS_FILE)
-
+ABOUT = ("Check GTR timetables against Network Rail, train prints and Attune train lists, and run the "
+         "Section 4 and associations checks.")
 
 def _filters(types) -> str:
     return ";;".join(f"{name} ({patterns})" for name, patterns in types)
 
 
-def _card(title: str) -> QGroupBox:
-    box = QGroupBox(title)
-    box.setAccessibleName(title)
-    return box
-
-
-def _small(text: str = "") -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setAccessibleName(text or "Note")
-    font = label.font()
-    font.setPointSizeF(font.pointSizeF() * 0.92)
-    label.setFont(font)
-    return label
 
 
 class TimingTab(QWidget):
@@ -77,24 +60,23 @@ class TimingTab(QWidget):
     def _build(self) -> None:
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        self.page_scroll = TwoColumns(self)
-        outer.addWidget(self.page_scroll)
-        left, right = self.page_scroll.left, self.page_scroll.right
-        task = QHBoxLayout()
-        task.addWidget(QLabel("Task:"))
+        outer.setSpacing(0)
         self.task_box = TaskBox(choices.TASK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
-        task.addWidget(self.task_box, 1)
-        left.addLayout(task)
+        outer.addWidget(page_header("Timing Tools", ABOUT, self.task_box, self))
+        self.page_scroll = TwoColumns(self)
+        outer.addWidget(self.page_scroll, 1)
+        left, right = self.page_scroll.left, self.page_scroll.right
         self._build_compare(left)
         self._build_section4(left)
         self._build_associations(left)
-        self._build_output(left)
         left.addStretch(1)
-        self._build_run(right)
+        self._build_output(right)
+        right.addStretch(1)
+        outer.addWidget(self._build_run())
 
     def _build_compare(self, left: QVBoxLayout) -> None:
-        self.cmp_card = _card("1. Input")
+        self.cmp_card = _card("Input")
         grid = QGridLayout(self.cmp_card)
         self.cmp_labels: Dict[str, QLabel] = {}
         self.cmp_boxes: Dict[str, FileBox] = {}
@@ -125,7 +107,7 @@ class TimingTab(QWidget):
         left.addWidget(self.cmp_card)
 
     def _build_section4(self, left: QVBoxLayout) -> None:
-        self.s4_card = _card("1. Input")
+        self.s4_card = _card("Input")
         grid = QGridLayout(self.s4_card)
         self.s4_boxes: Dict[str, FileBox] = {}
         for r, (key, text, btn_text) in enumerate(choices.S4_BOXES):
@@ -151,7 +133,7 @@ class TimingTab(QWidget):
         left.addWidget(self.s4_card)
 
     def _build_associations(self, left: QVBoxLayout) -> None:
-        self.as_card = _card("1. Input")
+        self.as_card = _card("Input")
         grid = QGridLayout(self.as_card)
         self.as_boxes: Dict[str, FileBox] = {}
         for r, (key, text, _exts, ft) in enumerate(choices.ASSOC_BOXES):
@@ -168,7 +150,7 @@ class TimingTab(QWidget):
         left.addWidget(self.as_card)
 
     def _build_output(self, left: QVBoxLayout) -> None:
-        self.out_card = _card("2. Output")
+        self.out_card = _card("Output")
         grid = QGridLayout(self.out_card)
         grid.addWidget(QLabel("Save to folder:"), 0, 0)
         self.out_dir = QLineEdit()
@@ -189,35 +171,25 @@ class TimingTab(QWidget):
         grid.setColumnStretch(1, 1)
         left.addWidget(self.out_card)
 
-    def _build_run(self, right: QVBoxLayout) -> None:
-        self.run_card = _card("3. Run")
-        lay = QVBoxLayout(self.run_card)
+    def _build_run(self) -> ActionBar:
+        """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
         self.run_bar = RunBar(choices.MODE_TEXT["timetables"][1])
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.run_bar.stop.setToolTip(choices.STOP_TIP)
-        lay.addWidget(self.run_bar)
-        self.status = _small(run_texts.READY)
+        self.status = QLabel(run_texts.READY)
         self.status.setAccessibleName("Status")
-        lay.addWidget(self.status)
         self.log = LogView(self.window_.colours())
-        self.log.setMinimumHeight(160)
-        lay.addWidget(self.log, 1)
-        ob = QHBoxLayout()
         self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
         self.open_out.clicked.connect(lambda: self.window_.open_outputs(self.outputs, force=True, remember=False))
         self.open_dir.clicked.connect(lambda: self.window_.open_outputs([os.path.dirname(self.outputs[0])],
                                                                         force=True, remember=False))
         for b in (self.open_out, self.open_dir):
             b.setEnabled(False)
-            ob.addWidget(b)
-        self.open_when_done = QCheckBox("Open when finished")
-        self.open_when_done.setChecked(bool(self.window_.opts.open_when_done))
-        self.open_when_done.toggled.connect(lambda on: self.window_.set_option("open_when_done", bool(on)))
-        ob.addWidget(self.open_when_done)
-        ob.addStretch(1)
-        lay.addLayout(ob)
-        right.addWidget(self.run_card, 1)
+        self.open_when_done = open_when_done_tick(self.window_)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log,
+                                    [self.open_out, self.open_dir, self.open_when_done], self)
+        return self.action_bar
 
     def _recent(self, kind: str):
         def get() -> List[str]:
@@ -305,8 +277,8 @@ class TimingTab(QWidget):
             self._quiet = quiet
 
     def _load_settings(self) -> Dict[str, Any]:
-        """timetable-qt.json, or the Tk app's timetable.json the first time (copied, never written)."""
-        for path in (settings_path(), choices.settings_path()):
+        """timetable.json (the defaults when there is none or it cannot be read)."""
+        for path in (choices.settings_path(),):
             try:
                 with open(path, encoding="utf-8") as fh:
                     return choices.from_settings(json.load(fh))
@@ -316,7 +288,7 @@ class TimingTab(QWidget):
 
     def save_settings(self) -> None:
         from rstools.fsutil import write_json
-        write_json(settings_path(), choices.settings_of(self._state()))
+        write_json(choices.settings_path(), choices.settings_of(self._state()))
 
     def get_state(self) -> dict:
         return choices.saved_state(self._state())
@@ -570,9 +542,7 @@ class TimingTab(QWidget):
         self.open_dir.setEnabled(bool(outputs))
         self.window_.open_outputs(outputs)
         self.window_.notify_done(title, summary)
-        if self.window_.isActiveWindow():
-            (QMessageBox.warning if note else QMessageBox.information)(
-                self, TITLE, f"{summary}\n\n" + "\n".join(outputs[:1]) + note)
+        self.action_bar.result.say(summary, "\n".join(outputs[:1]) + note, bool(note))
 
     def _done(self, res) -> None:
         from rstools.fsutil import excel_warning

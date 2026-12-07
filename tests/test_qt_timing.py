@@ -91,7 +91,7 @@ def test_saved_settings_round_trip_and_clear(tab, tmp_path):
     assert tab.mode() == "prints" and tab.cmp_boxes["a"].text() == "C:/a.pdf ; C:/b.pdf" and tab.pax.isChecked()
     tab.clear_inputs()
     assert tab.cmp_boxes["a"].text() == "" and tab.out_name.text() == "" and tab.pax.isChecked()
-    assert os.path.isfile(os.path.join(os.path.dirname(choices.settings_path()), "timetable-qt.json"))
+    assert os.path.isfile(choices.settings_path())                   # timetable.json, the app's own
 
 
 def _outputs(d):

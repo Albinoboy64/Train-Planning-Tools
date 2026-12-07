@@ -55,7 +55,7 @@ def test_every_task_shows_its_own_cards_and_run_button(tab):
         assert tab.berth_card.isVisibleTo(tab) == ("berth" in look.cards), mode
         assert tab.book_box.isVisibleTo(tab) == ("book" in look.cards), mode
         assert tab.cats_card.isVisibleTo(tab) == ("categories" in look.cards), mode
-        assert tab.run_card.title() == look.run_card and tab.out_card.title() == look.out_card
+        assert tab.out_card.title() == look.out_card
         if mode in BERTH_MODES:
             shown = [i for i, box in enumerate(tab.berth_boxes[mode]) if box.isVisibleTo(tab)]
             assert tuple(shown) == stock_state.berth_card(mode, tab.operator.value() or "SNGX").rows, mode
@@ -286,7 +286,7 @@ def test_f1_opens_the_chosen_tasks_section(tab):
     win = tab.window_.guide_win
     chapter, section = guide.place_for("Stock Tools", "berth_make")
     item = win.list.currentItem()
-    assert item is not None and item.data(0x0100)[:2] == (chapter, section)
+    assert item is not None and item.data(0, 0x0100)[:2] == (chapter, section)
     win.close()
 
 
@@ -332,7 +332,7 @@ def test_the_stock_page_fits_the_default_window_and_stacks_when_narrow(tab, qtbo
     """Owner's finding on 0.6: at the default size the right column was cut off and the page scrolled sideways."""
     window = tab.window_
     tab.set_mode("compare")
-    for size, side in (((1180, 780), True), ((900, 700), False), ((1600, 900), True)):
+    for size, side in (((1240, 800), True), ((900, 700), False), ((1600, 900), True)):
         window.resize(*size)
         qtbot.waitUntil(lambda s=side: tab.side_by_side() == s, timeout=3000)
         qtbot.waitUntil(lambda: not tab.page_scroll.horizontalScrollBar().isVisible(), timeout=3000)

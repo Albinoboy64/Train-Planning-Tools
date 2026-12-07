@@ -5,7 +5,7 @@ Everything the map shows comes from the same backend as the Tk window: the XML's
 (rstools.trackmap.session), the page and its scene at a time (engine.build, view.at), where labels go
 (scene.place_labels), the side panel's rows (panel), following a train (route, follow), the colours and sizes
 (style) and the play clock (playclock). The page is a tool page of the main window, and any number more open in
-windows of their own (Open in a new window), side by side."""
+windows of their own (New window), side by side."""
 from __future__ import annotations
 
 import os
@@ -13,12 +13,12 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QPen, QShortcut, QSurfaceFormat
+from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QPen, QShortcut,
+                           QSurfaceFormat)
 from PySide6.QtQuick import QQuickView
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider, QSplitter,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolTip,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider, QSplitter,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolTip, QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
 from rstools.trackmap import playclock, style
@@ -115,93 +115,108 @@ class MapPage(QWidget):
 
     # ================================================================================================ layout
     def _build(self) -> None:
+        from tpt_qt import theme
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
-        row1 = QHBoxLayout()
-        row1.addWidget(QLabel("Attune XML:"))
+        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD - 6, theme.PAGE_PAD, 0)
+        lay.setSpacing(theme.GAP)
+        top = QGroupBox()
+        top.setObjectName("mapControls")
+        top.setAccessibleName("Plan and place")
+        grid = QGridLayout(top)
+        grid.setHorizontalSpacing(theme.GAP)
         self.xml = QLineEdit()
         self.xml.setAccessibleName("Attune XML")
         self.xml.setPlaceholderText("Drop the Attune XML here, or Browse...")
         self.xml.textChanged.connect(self._xml_changed)
         browse = QPushButton("Browse...")
+        browse.setAccessibleName("Browse for the Attune XML")
         browse.clicked.connect(self._browse_xml)
-        row1.addWidget(self.xml, 2)
-        row1.addWidget(browse)
-        row1.addWidget(QLabel("Day:"))
-        self.day = QComboBox()
-        self.day.setAccessibleName("Day")
-        self.day.addItems(list(DAY_NAMES))
-        self.day.setCurrentIndex(time.localtime().tm_wday)
-        self.day.activated.connect(lambda _i: self._day_picked())
-        row1.addWidget(self.day)
-        self.mode = QComboBox()
-        self.mode.setAccessibleName("Through the day or overnight")
-        self.mode.addItems([style.DAY_MODE, style.NIGHT_MODE])
-        self.mode.activated.connect(lambda _i: self._mode_changed())
-        row1.addWidget(self.mode)
-        lay.addLayout(row1)
-        row2 = QHBoxLayout()
-        row2.addWidget(QLabel("Place:"))
-        self.place = QComboBox()
-        self.place.setEditable(True)
-        self.place.setAccessibleName("Place")
-        self.place.setMinimumWidth(220)
-        self.place.activated.connect(lambda _i: self._manual_show())
-        line = self.place.lineEdit()
-        if line is not None:
-            line.returnPressed.connect(self._manual_show)
-        row2.addWidget(self.place, 1)
-        row2.addWidget(QLabel("Page:"))
-        self.page_box = QComboBox()
-        self.page_box.setAccessibleName("Page")
-        self.page_box.setMinimumWidth(240)
-        self.page_box.activated.connect(lambda _i: self._page_picked())
-        row2.addWidget(self.page_box, 1)
-        self.maps_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
-        self.maps_button.setText("Maps")
-        self.maps_button.setAccessibleName("Maps")
-        self.maps_menu = QMenu(self.maps_button)
-        self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
-        self.maps_button.setMenu(self.maps_menu)
-        row2.addWidget(self.maps_button)
-        if self.in_window:
-            self.new_window = QPushButton("Move to the main window")
-            self.new_window.setToolTip("Show this map in the main window, at the same place, page, time and zoom, "
-                                       "and close this window.")
-            self.new_window.clicked.connect(self.move_to_main)
-        else:
-            self.new_window = QPushButton("Open in a new window")
-            self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
-                                                                self.place.currentText()))
-        row2.addWidget(self.new_window)
-        lay.addLayout(row2)
-        row3 = QHBoxLayout()
-        row3.addWidget(QLabel("VPT (optional):"))
         self.vpt = QLineEdit(self._vpt)
         self.vpt.setAccessibleName("VPT of the same timetable")
+        self.vpt.setPlaceholderText("Optional")
         self.vpt.setToolTip("Optional: keeps moving trains on their booked running lines (fast, slow...). A VPT "
                             "beside the XML is used by itself.")
         self.vpt.editingFinished.connect(self._vpt_typed)
-        row3.addWidget(self.vpt, 1)
         self.others_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.others_button.setAccessibleName("Other operators' files")
         self.others_menu = QMenu(self.others_button)
         self.others_menu.aboutToShow.connect(self._fill_others_menu)
         self.others_button.setMenu(self.others_menu)
         self._others_note()
-        row3.addWidget(self.others_button)
-        lay.addLayout(row3)
+        grid.addWidget(QLabel("Attune XML"), 0, 0)
+        grid.addWidget(self.xml, 0, 1, 1, 3)
+        grid.addWidget(browse, 0, 4)
+        grid.addWidget(QLabel("VPT"), 0, 5)
+        grid.addWidget(self.vpt, 0, 6, 1, 2)
+        grid.addWidget(self.others_button, 0, 8)
+        self.place = QComboBox()
+        self.place.setEditable(True)
+        self.place.setAccessibleName("Place")
+        self.place.setMinimumWidth(150)
+        self.place.activated.connect(lambda _i: self._manual_show())
+        line = self.place.lineEdit()
+        if line is not None:
+            line.returnPressed.connect(self._manual_show)
+            line.setPlaceholderText("Type or pick a station or siding")
+        self.page_box = QComboBox()
+        self.page_box.setAccessibleName("Page")
+        self.page_box.setMinimumWidth(150)
+        self.page_box.activated.connect(lambda _i: self._page_picked())
+        self.day = QComboBox()
+        self.day.setAccessibleName("Day")
+        self.day.addItems(list(DAY_NAMES))
+        self.day.setCurrentIndex(time.localtime().tm_wday)
+        self.day.activated.connect(lambda _i: self._day_picked())
+        self.mode = QComboBox()
+        self.mode.setAccessibleName("Through the day or overnight")
+        self.mode.addItems([style.DAY_MODE, style.NIGHT_MODE])
+        self.mode.activated.connect(lambda _i: self._mode_changed())
+        self.maps_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
+        self.maps_button.setText("Maps")
+        self.maps_button.setAccessibleName("Maps")
+        self.maps_menu = QMenu(self.maps_button)
+        self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
+        self.maps_button.setMenu(self.maps_menu)
+        if self.in_window:
+            self.new_window = QPushButton("Move to the main window")
+            self.new_window.setToolTip("Show this map in the main window, at the same place, page, time and zoom, "
+                                       "and close this window.")
+            self.new_window.clicked.connect(self.move_to_main)
+        else:
+            self.new_window = QPushButton("New window")
+            self.new_window.setToolTip("Another map in a window of its own, at this place")
+            self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
+                                                                self.place.currentText()))
+        grid.addWidget(QLabel("Place"), 1, 0)
+        grid.addWidget(self.place, 1, 1)
+        grid.addWidget(QLabel("Page"), 1, 2)
+        grid.addWidget(self.page_box, 1, 3, 1, 2)
+        grid.addWidget(QLabel("Day"), 1, 5)
+        grid.addWidget(self.day, 1, 6)
+        grid.addWidget(self.mode, 1, 7)
+        grid.addWidget(self.maps_button, 1, 8)
+        grid.addWidget(self.new_window, 1, 9)
+        grid.setColumnStretch(1, 3)
+        grid.setColumnStretch(3, 2)
+        grid.setColumnStretch(6, 1)
+        lay.addWidget(top)
         self.old_note = QLabel("")
         self.old_note.setWordWrap(True)
         self.old_note.setAccessibleName("Track map notes")
+        self.old_note.setProperty("role", "warn")
         self.old_note.hide()
         lay.addWidget(self.old_note)
-        # time
-        bar = QHBoxLayout()
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        self.status.setProperty("role", "note")
+        self.status.setAccessibleName("Status")
+        lay.addWidget(self.status)
+        # time (built here, placed in the bar under the map)
         self.back = QPushButton("Previous")
         self.back.setToolTip("The previous time something happens here (Left)")
         self.back.clicked.connect(lambda: self.step(-1))
         self.play_button = QPushButton("Play")
+        self.play_button.setProperty("role", "primary")
         self.play_button.setToolTip("Play through the day (Space)")
         self.play_button.clicked.connect(self.toggle_play)
         self.fwd = QPushButton("Next")
@@ -220,18 +235,10 @@ class MapPage(QWidget):
         self.time_label = QLabel("")
         self.time_label.setMinimumWidth(110)
         self.time_label.setAccessibleName("Time shown")
-        for w in (self.back, self.play_button, self.fwd, self.speed):
-            bar.addWidget(w)
-        bar.addWidget(self.slider, 1)
-        bar.addWidget(self.time_label)
-        lay.addLayout(bar)
-        # follow
-        follow = QHBoxLayout()
-        follow.addWidget(QLabel("Follow a train:"))
         self.follow_box = QComboBox()
         self.follow_box.setEditable(True)
         self.follow_box.setAccessibleName("Train to follow")
-        self.follow_box.setMinimumWidth(240)
+        self.follow_box.setMinimumWidth(220)
         self.follow_button = QPushButton("Follow")
         self.follow_button.clicked.connect(self._follow_picked)
         self.stop_button = QPushButton("Stop following")
@@ -239,27 +246,23 @@ class MapPage(QWidget):
         self.stop_button.clicked.connect(self.stop_following)
         self.follow_label = QLabel("")
         self.follow_label.setAccessibleName("Train followed")
-        follow.addWidget(self.follow_box)
-        follow.addWidget(self.follow_button)
-        follow.addWidget(self.stop_button)
-        follow.addWidget(self.follow_label, 1)
-        lay.addLayout(follow)
-        # show
-        show = QHBoxLayout()
-        show.addWidget(QLabel("Show:"))
+        self.follow_label.setProperty("role", "note")
+        # what is shown: a menu of ticks (each an action that keeps its tick)
         flags = style.show_flags(self.window_.opts.trackmap_show)
-        self.show_ticks: Dict[str, QCheckBox] = {}
+        self.show_button = QPushButton("Show")
+        self.show_button.setAccessibleName("What the map shows")
+        self.show_menu = QMenu(self.show_button)
+        self.show_ticks: Dict[str, QAction] = {}
         for key, label, _on in style.SHOW:
-            tick = QCheckBox(label)
+            tick = QAction(label, self.show_menu)
+            tick.setCheckable(True)
             tick.setChecked(flags[key])
             tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))
+            self.show_menu.addAction(tick)
             self.show_ticks[key] = tick
-            show.addWidget(tick)
-        show.addStretch(1)
+        self.show_button.setMenu(self.show_menu)
         self.legend = QLabel("")
         self.legend.setAccessibleName("Operator colours")
-        show.addWidget(self.legend)
-        lay.addLayout(show)
         # the map, the minimap and the side panel
         split = QSplitter(Qt.Orientation.Horizontal)
         holder = QWidget()
@@ -323,16 +326,31 @@ class MapPage(QWidget):
         split.addWidget(side)
         split.setSizes([900, 340])
         lay.addWidget(split, 1)
-        bottom = QHBoxLayout()
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
-        self.status.setAccessibleName("Status")
-        bottom.addWidget(self.status, 1)
+        # the bar under the map: the time on its first row; following, what is shown, export and print on its second
+        bar = QFrame()
+        bar.setObjectName("actionBar")
+        bl = QVBoxLayout(bar)
+        bl.setContentsMargins(0, theme.GAP, 0, theme.GAP)
+        bl.setSpacing(theme.GAP)
+        times = QHBoxLayout()
+        for w in (self.back, self.play_button, self.fwd, self.speed):
+            times.addWidget(w)
+        times.addWidget(self.slider, 1)
+        times.addWidget(self.time_label)
+        bl.addLayout(times)
+        more = QHBoxLayout()
+        more.addWidget(QLabel("Follow a train"))
+        for w in (self.follow_box, self.follow_button, self.stop_button):
+            more.addWidget(w)
+        more.addWidget(self.follow_label, 1)
+        more.addWidget(self.legend)
+        more.addWidget(self.show_button)
         for text, slot in (("Export...", self.export), ("Print...", self.print_map)):
             b = QPushButton(text)
             b.clicked.connect(slot)
-            bottom.addWidget(b)
-        lay.addLayout(bottom)
+            more.addWidget(b)
+        bl.addLayout(more)
+        lay.addWidget(bar)
         for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)), ("Space", self.toggle_play),
                          ("+", lambda: self._zoom_key(1.25)), ("=", lambda: self._zoom_key(1.25)),
                          ("-", lambda: self._zoom_key(1 / 1.25)), ("Home", self.fit),

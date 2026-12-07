@@ -53,11 +53,10 @@ def test_the_settings_menu_has_every_item_of_the_tk_window():
 
 def test_the_help_menu():
     items = menus.help_menu()
-    assert _labels(items) == ["User guide", "Project page on GitHub", "Shortcuts and drag and drop",
-                              "Check for updates...", "Error log...", "Measure drawing speed...",
+    assert _labels(items) == ["User guide", "Shortcuts and drag and drop", "Project page on GitHub",
+                              "Check for updates...", "Error log...",
                               "Third-party software and licences", "About Train Planning Tools"]
-    assert items[0].key == "F1"
-    assert not next(i for i in items if i.action == "measure").enabled
+    assert items[0].key == "F1" and all(i.enabled for i in items if not i.separator)
 
 
 def test_saved_settings_menu_lists_this_tabs_first_and_greys_tabs_not_here():
@@ -115,15 +114,19 @@ def test_theme_and_text_size(window):
     assert window.opts.theme == "system"
 
 
-def test_settings_qt_json_starts_as_a_copy_of_settings_json():
-    Options(theme="dark", colour="92D050").save()
-    assert not os.path.exists(settings_file.path())
+def test_the_window_uses_settings_json_and_reads_a_preview_copy_once():
+    """4.0: the window's settings are settings.json, as every version's; a preview's settings-qt.json is read only
+    when there is no settings.json yet."""
+    assert settings_file.path() == Options.settings_path()
+    preview = os.path.join(os.path.dirname(Options.settings_path()), settings_file.PREVIEW_NAME)
+    Options(theme="dark").save(preview)
     first = settings_file.load()
-    assert first.theme == "dark" and os.path.exists(settings_file.path())
+    assert first.theme == "dark" and os.path.exists(Options.settings_path())        # saved as settings.json
     first.theme = "light"
     settings_file.save(first)
-    assert Options.load().theme == "dark"                       # the Tk app's own settings are left alone
-    assert settings_file.load().theme == "light"
+    assert Options.load().theme == "light" and settings_file.load().theme == "light"
+    Options(theme="dark").save(preview)
+    assert settings_file.load().theme == "light"                # settings.json wins once it is there
 
 
 def test_recent_outputs_and_the_status_bar(window, tmp_path, monkeypatch):
@@ -133,8 +136,8 @@ def test_recent_outputs_and_the_status_bar(window, tmp_path, monkeypatch):
     out.write_text("x")
     window.open_outputs([str(out)])
     assert window.opts.recent_outputs == [str(out)] and window.jump[-1] == [str(out)]
-    assert window.open_output_button.isEnabled() and opened == []          # not opened unless asked
-    window.open_output_button.click()
+    assert window.last_outputs() == [str(out)] and opened == []           # not opened unless asked
+    window.do("open_last")
     assert opened == [str(out)]
     window.opts.open_when_done = True
     window.open_outputs([str(out)])
@@ -251,9 +254,11 @@ def test_the_smaller_windows_open_once_each(window, qtbot):
         assert opener(window) is first and getattr(window, attr) is first
         first.close()
     win = dialogs.guide_window(window, "Stock Tools")
-    assert win.list.count() > 10 and "Stock Tools" in win.page.toHtml()
+    assert len(win.items()) > 10 and "Stock Tools" in win.page.toHtml()
+    assert {win.list.topLevelItem(i).text(0) for i in range(win.list.topLevelItemCount())} >= {
+        "Stock Tools", "Stats Pack", "Timing Tools", "Live View", "Track map"}
     win.search.setText("berthing chart")
-    assert 0 < win.list.count() < len(win.entries)
+    assert 0 < len(win.items()) < len(win.entries) + win.list.topLevelItemCount()
     win.close()
 
 
@@ -380,11 +385,64 @@ def test_the_signalling_queue_needs_no_polling(qtbot):
     assert errors == ["stopped"]
 
 
-def test_check_for_updates_says_the_preview_does_not_update(window, monkeypatch):
-    said = []
-    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
+def test_check_for_updates_opens_the_update_window(window, qtbot, monkeypatch):
+    """Help > Check for updates: the newest release is looked up off the window's thread and said; a newer one can
+    be downloaded (Download and install), the same one is called the latest."""
+    from rstools import updater
+    from tpt_qt import update_window
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="New things", page="https://github.com/x",
+                          asset_api=updater.ASSET_API + "1", asset_size=1, digest="")
+    monkeypatch.setattr(updater, "latest_release", lambda token="": rel)
     window.do("updates")
-    assert "does not update itself" in said[0]
+    win = window.update_win
+    qtbot.waitUntil(lambda: "99.0.0" in win.head.text(), timeout=5000)
+    assert win.install_button.isEnabled() and "New things" in win.notes.toPlainText()
+    assert update_window.check_now(window) is win                     # one window at a time
+    win.close()
+    same = updater.Release(version=update_window.__version__, tag="v0", notes="", page="", asset_api="",
+                           asset_size=0, digest="")
+    other = update_window.UpdateWindow(window, same)
+    assert other.head.text() == "You have the latest version" and not other.install_button.isEnabled()
+    other.close()
+
+
+def test_the_start_up_check_mentions_a_newer_version_in_the_banner(window, qtbot, monkeypatch):
+    from rstools import updater
+    from tpt_qt import update_window
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api="", asset_size=0, digest="")
+    monkeypatch.setattr(updater, "latest_release", lambda token="": rel)
+    window.opts.check_updates = True
+    update_window.startup_check(window)
+    qtbot.waitUntil(lambda: window.banner.isVisibleTo(window), timeout=5000)
+    assert "99.0.0" in window.banner.text.text() and window.banner.action.text() == "Update..."
+    window.banner.action.click()
+    assert isinstance(window.update_win, update_window.UpdateWindow)
+    window.update_win.close()
+
+
+def test_the_updater_never_takes_a_classic_release():
+    """Train Planning Tools Classic's releases (classic-v...) are never this app's update."""
+    import io
+    import json
+    import urllib.request
+    import pytest as _pytest
+    from rstools import updater
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+    data = {"tag_name": "classic-v3.42.170", "assets": [{"name": updater.ASSET, "url": updater.ASSET_API + "1",
+                                                          "size": 5}]}
+    real = urllib.request.urlopen
+    urllib.request.urlopen = lambda *a, **k: Reply(json.dumps(data).encode())
+    try:
+        with _pytest.raises(updater.UpdateError, match="not one of this app's"):
+            updater.latest_release()
+    finally:
+        urllib.request.urlopen = real
 
 
 def test_audit_the_rules_page_tells_the_timing_tab_the_rule_set_in_use(window, qtbot, monkeypatch):

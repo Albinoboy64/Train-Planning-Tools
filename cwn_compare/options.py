@@ -112,7 +112,8 @@ class Options:
     recent_outputs: List[str] = field(default_factory=list)    # outputs saved lately, newest first
     keep_imported: bool = True       # copy each file brought in into Imported files (rstools.imported, IMP-38)
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
-    window: str = ""                 # the window's last size and place, 'WxH+X+Y' (normal state only)
+    window: str = ""                 # a 3.42.x window's last size and place, 'WxH+X+Y' (read once by 4.0)
+    window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
     last_tab: int = 0                # tab shown at start (0 Stock Tools, 1 Stats Pack, 2 Timing Tools, 3 Live View)
     categories: Dict[str, Dict[str, bool]] = field(default_factory=default_categories)
 
@@ -137,7 +138,7 @@ class Options:
         return os.path.join(settings_dir(), "settings.json")
 
     def save(self, path: Optional[str] = None):
-        """Saved to settings.json (or to path: the Qt window keeps its own, settings-qt.json)."""
+        """Saved to settings.json (or to path)."""
         from rstools.fsutil import write_json
         write_json(path or self.settings_path(), asdict(self))
 

@@ -1,0 +1,71 @@
+"""Icons from the icon font Windows comes with (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10):
+no image files in the app, drawn sharp at the screen's scale and in the theme's text colour. Where neither font is
+installed an empty icon is given and the control shows its text alone."""
+from __future__ import annotations
+
+from typing import Dict, Tuple
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap
+
+FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+# the code points shared by both fonts
+GLYPHS: Dict[str, str] = {
+    "stock": chr(0xE7C0),       # Train (rolling stock)
+    "stats": chr(0xE9F9),       # ReportDocument
+    "timing": chr(0xE916),      # Stopwatch
+    "live": chr(0xE890),        # View
+    "trackmap": chr(0xE826),    # Map
+    "settings": chr(0xE713),    # Setting
+    "help": chr(0xE897),        # Help
+    "open": chr(0xE8E5),        # OpenFile
+    "folder": chr(0xE838),      # FolderOpen
+    "play": chr(0xE768),        # Play
+    "stop": chr(0xE71A),        # Stop
+    "ok": chr(0xE73E),          # CheckMark
+    "warn": chr(0xE7BA),        # Warning
+    "error": chr(0xEA39),       # ErrorBadge
+    "close": chr(0xE711),       # Cancel
+    "menu": chr(0xE700),        # GlobalNavigationButton
+    "swap": chr(0xE8AB),        # Switch
+    "add": chr(0xE710),         # Add
+    "search": chr(0xE721),      # Search
+}
+_cache: Dict[Tuple[str, str, int, float, int], QIcon] = {}
+
+
+def family() -> str:
+    have = set(QFontDatabase.families())
+    return next((f for f in FONTS if f in have), "")
+
+
+def icon(name: str, colour: str, size: int = 16, gap: int = 0) -> QIcon:
+    """The named icon in a colour, `size` device-independent pixels square with `gap` pixels of space to its right
+    (room before a button's text), or an empty icon when there is no icon font or no such name."""
+    glyph, fam = GLYPHS.get(name, ""), family()
+    if not glyph or not fam:
+        return QIcon()
+    screen = QGuiApplication.primaryScreen()
+    ratio = screen.devicePixelRatio() if screen is not None else 1.0
+    key = (name, colour, size, ratio, gap)
+    if key in _cache:
+        return _cache[key]
+    px = QPixmap(round((size + gap) * ratio), round(size * ratio))
+    px.setDevicePixelRatio(ratio)
+    px.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(px)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    font = QFont(fam)
+    font.setPixelSize(size)
+    painter.setFont(font)
+    painter.setPen(QColor(colour))
+    painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, glyph)
+    painter.end()
+    result = QIcon(px)
+    _cache[key] = result
+    return result
+
+
+def clear() -> None:
+    """Forget the icons drawn (after a change of theme, their colour is another)."""
+    _cache.clear()

@@ -1,9 +1,7 @@
-"""The Stats Pack tab: the task, its input boxes, its options, the output, the days, operators and fleets, and the run,
-in two columns. Every rule is the shared one (rstools.statspack.choices) and every run is engine.run_task, as in the
-Tk tab, so the files it makes are the same.
-
-Its own settings are kept in statspack-qt.json in the settings folder, which starts as a copy of the Tk app's
-statspack.json, so trying the preview never changes how the Tk tab opens."""
+"""The Stats Pack page: its header (with the task), the input boxes, the options, the output and the days, operators
+and fleets in two columns, and the action bar at its foot. Every rule is the shared one (rstools.statspack.choices)
+and every run is engine.run_task, as in the command line, so the files it makes are the same. Its choices are kept
+in statspack.json in the settings folder."""
 from __future__ import annotations
 
 import json
@@ -13,21 +11,22 @@ from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QGroupBox,
-                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from rstools import run_texts
 from rstools.days import DAY_NAMES, DAYS
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header, set_warn
 from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready, open_files, open_many
 
 TITLE = f"{APP_TITLE} - Stats Pack"
 FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
            for kind, types in choices.FILETYPES.items()}
-SETTINGS_FILE = "statspack-qt.json"
+ABOUT = ("Stats packs, unit and capacity reports and mileage from an Attune XML and the TRENT unit "
+         "diagram print.")
 DAY_PICKS = (("all", "All"), ("weekdays", "Weekdays"), ("weekend", "Weekend"), ("none", "None"))
 
 
@@ -35,10 +34,6 @@ def _if_on(on: bool, fn) -> None:
     """A radio button's or tick's slot that acts only when it is turned on."""
     if on:
         fn()
-
-
-def settings_path() -> str:
-    return os.path.join(os.path.dirname(choices.settings_path()), SETTINGS_FILE)
 
 
 def _version() -> str:
@@ -49,22 +44,6 @@ def _version() -> str:
         return ""
 
 
-def _card(title: str) -> QGroupBox:
-    box = QGroupBox(title)
-    box.setAccessibleName(title)
-    return box
-
-
-def _small(text: str = "", warn: bool = False) -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setAccessibleName(text or "Note")
-    font = label.font()
-    font.setPointSizeF(font.pointSizeF() * 0.92)
-    label.setFont(font)
-    if warn:
-        label.setProperty("warn", True)
-    return label
 
 
 class StatsTab(QWidget):
@@ -104,24 +83,23 @@ class StatsTab(QWidget):
     def _build(self) -> None:
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        self.page_scroll = TwoColumns(self)
-        outer.addWidget(self.page_scroll)
-        left, right = self.page_scroll.left, self.page_scroll.right
-        task = QHBoxLayout()
-        task.addWidget(QLabel("Task:"))
+        outer.setSpacing(0)
         self.task_box = TaskBox(choices.TASK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
-        task.addWidget(self.task_box, 1)
-        left.addLayout(task)
+        outer.addWidget(page_header("Stats Pack", ABOUT, self.task_box, self))
+        self.page_scroll = TwoColumns(self)
+        outer.addWidget(self.page_scroll, 1)
+        left, right = self.page_scroll.left, self.page_scroll.right
         self._build_input(left)
         self._build_options(left)
         self._build_output(left)
         left.addStretch(1)
         self._build_selection(right)
-        self._build_run(right)
+        right.addStretch(1)
+        outer.addWidget(self._build_run())
 
     def _build_input(self, left: QVBoxLayout) -> None:
-        self.in_card = _card("1. Input")
+        self.in_card = _card("Input")
         grid = QGridLayout(self.in_card)
         self.box_labels: Dict[str, QLabel] = {}
         self.boxes: Dict[str, FileBox] = {}
@@ -148,7 +126,7 @@ class StatsTab(QWidget):
         left.addWidget(self.in_card)
 
     def _build_options(self, left: QVBoxLayout) -> None:
-        self.opt_card = _card("2. Options")
+        self.opt_card = _card("Options")
         lay = QVBoxLayout(self.opt_card)
         # unit reports
         self.units_box = QWidget()
@@ -328,7 +306,7 @@ class StatsTab(QWidget):
 
     def _build_output(self, left: QVBoxLayout) -> None:
         from rstools.statspack.engine import OUTPUTS
-        self.out_card = _card("3. Output")
+        self.out_card = _card("Output")
         grid = QGridLayout(self.out_card)
         self.output_group = QButtonGroup(self)
         self.outputs_shown: Dict[str, QRadioButton] = {}
@@ -384,7 +362,7 @@ class StatsTab(QWidget):
         left.addWidget(self.out_card)
 
     def _build_selection(self, right: QVBoxLayout) -> None:
-        self.sel_card = _card("4. Days, operators and fleets")
+        self.sel_card = _card("Days, operators and fleets")
         lay = QVBoxLayout(self.sel_card)
         lay.addWidget(QLabel("Diagram days:"))
         self.days = Pills([(str(i), DAY_NAMES[i][:3]) for i in range(len(DAYS))], label="Diagram day")
@@ -394,6 +372,7 @@ class StatsTab(QWidget):
         self.day_picks = Pills(DAY_PICKS, label="Pick days")
         for key, b in self.day_picks.buttons.items():
             b.setCheckable(False)
+            b.setProperty("role", "quiet")
             b.clicked.connect(lambda _c=False, k=key: self._pick_days(k))
         lay.addWidget(self.day_picks)
         self.day_note = _small("")
@@ -409,6 +388,7 @@ class StatsTab(QWidget):
         for text, slot in (("All fleets", lambda: self._set_fleets(True)), ("None", lambda: self._set_fleets(False)),
                            ("Fleet data...", lambda: self.window_.open_settings("Fleet data"))):
             b = QPushButton(text)
+            b.setProperty("role", "quiet")
             b.clicked.connect(slot)
             bar.addWidget(b)
         bar.addStretch(1)
@@ -417,35 +397,25 @@ class StatsTab(QWidget):
         lay.addWidget(self.fleet_note)
         right.addWidget(self.sel_card)
 
-    def _build_run(self, right: QVBoxLayout) -> None:
-        self.run_card = _card("5. Run")
-        lay = QVBoxLayout(self.run_card)
+    def _build_run(self) -> ActionBar:
+        """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
         self.run_bar = RunBar(choices.MODES["create"][1])
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.run_bar.stop.setToolTip(choices.STOP_TIP)
-        lay.addWidget(self.run_bar)
-        self.status = _small(run_texts.READY)
+        self.status = QLabel(run_texts.READY)
         self.status.setAccessibleName("Status")
-        lay.addWidget(self.status)
         self.log = LogView(self.window_.colours())
-        self.log.setMinimumHeight(120)
-        lay.addWidget(self.log, 1)
-        ob = QHBoxLayout()
         self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
         self.open_out.clicked.connect(lambda: self.window_.open_outputs(self.outputs, force=True, remember=False))
         self.open_dir.clicked.connect(lambda: self.window_.open_outputs([os.path.dirname(self.outputs[0])],
                                                                         force=True, remember=False))
         for b in (self.open_out, self.open_dir):
             b.setEnabled(False)
-            ob.addWidget(b)
-        self.open_when_done = QCheckBox("Open when finished")
-        self.open_when_done.setChecked(bool(self.window_.opts.open_when_done))
-        self.open_when_done.toggled.connect(lambda on: self.window_.set_option("open_when_done", bool(on)))
-        ob.addWidget(self.open_when_done)
-        ob.addStretch(1)
-        lay.addLayout(ob)
-        right.addWidget(self.run_card, 1)
+        self.open_when_done = open_when_done_tick(self.window_)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log,
+                                    [self.open_out, self.open_dir, self.open_when_done], self)
+        return self.action_bar
 
     def _recent(self, kind: str):
         def get() -> List[str]:
@@ -553,8 +523,8 @@ class StatsTab(QWidget):
         self.task_box.show_mode(self._mode)
 
     def _load_settings(self) -> Dict[str, Any]:
-        """statspack-qt.json, or the Tk app's statspack.json the first time (copied, never written)."""
-        for path in (settings_path(), choices.settings_path()):
+        """statspack.json (the defaults when there is none or it cannot be read)."""
+        for path in (choices.settings_path(),):
             try:
                 with open(path, encoding="utf-8") as fh:
                     return choices.normalise(json.load(fh))
@@ -567,7 +537,7 @@ class StatsTab(QWidget):
 
     def save_settings(self) -> None:
         from rstools.fsutil import write_json
-        write_json(settings_path(), choices.settings_of(self._state(), self._shown_fleets()))
+        write_json(choices.settings_path(), choices.settings_of(self._state(), self._shown_fleets()))
 
     def fleets(self) -> Optional[set]:
         return choices.chosen_fleets(self.fleet_info, {f: b.isChecked() for f, b in self.fleet_boxes.items()})
@@ -630,7 +600,7 @@ class StatsTab(QWidget):
         self.mileage_box.setVisible(look.mileage)
         self.opt_card.setVisible(look.options)
         for card, key in ((self.in_card, "input"), (self.opt_card, "options"), (self.out_card, "output"),
-                          (self.sel_card, "selection"), (self.run_card, "run")):
+                          (self.sel_card, "selection")):
             if key in look.titles:
                 card.setTitle(look.titles[key])
                 card.setAccessibleName(look.titles[key])
@@ -880,7 +850,7 @@ class StatsTab(QWidget):
         text, info = choices.day_note(self._mode, [int(k) for k in self.days.chosen()], self.print_days,
                                       self.xml_days)
         self.day_note.setText(text)
-        self.day_note.setProperty("warn", bool(text) and not info)
+        set_warn(self.day_note, bool(text) and not info)
 
     def _update_name_hint(self) -> None:
         if getattr(self, "_quiet", False) or not hasattr(self, "out_name"):
@@ -993,9 +963,7 @@ class StatsTab(QWidget):
             note += f"\n\n{long_warn}"
         self.window_.open_outputs(outs)
         self.window_.notify_done("Stats Pack finished", summary)
-        if self.window_.isActiveWindow():
-            (QMessageBox.warning if note else QMessageBox.information)(self, TITLE,
-                                                                       f"{summary}\n\n" + "\n".join(outs) + note)
+        self.action_bar.result.say(summary, "\n".join(outs) + note, bool(note))
 
     def _stopped(self) -> None:
         self._finish("stopped")

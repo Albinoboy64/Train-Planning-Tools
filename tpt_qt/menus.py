@@ -1,18 +1,16 @@
-"""The main window's menus as plain data: each item's text, shortcut, what it does and whether it is greyed or
-ticked. shell.py turns them into Qt menus; the tests read them as they are (a real menu is never opened from a test).
-
-The items and shortcuts are the Tk window's, with Ctrl+M for the track map added; items for parts not in this
-preview yet are greyed with NOT_YET as their tip."""
+"""The main window's menus and shortcuts as plain data: each item's text, shortcut, what it does and whether it is
+greyed or ticked. shell.py turns them into Qt menus and actions; the tests read them as they are (a real menu is
+never opened from a test), and the Shortcuts window lists the same shortcuts."""
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from rstools.palette import MODES, TEXT_SIZES
 
-NOT_YET = "Not in this preview yet"
-TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Live View")      # Saved settings' tabs, as in the Tk app
+TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Live View")      # Saved settings' tabs
+TOOL_KEYS = ("stock", "stats", "timing", "live", "trackmap")
 
 
 @dataclass
@@ -35,8 +33,6 @@ def sep() -> Item:
 LIST_ITEMS = (("Fleet data...", "Fleet data"), ("Depots...", "Depots"), ("Stabling locations...", "Stabling locations"),
               ("Corridors...", "Corridors"), ("Berthing locations...", "Berthing locations"),
               ("Berthing notes...", "Berthing notes"), ("Track map names...", "Track map names"), ("Rules...", "Rules"))
-PAGES_HERE = {"General", "Updates", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
-              "Berthing locations", "Berthing notes", "Track map names", "Rules"}
 
 
 def settings_menu(theme: str, text_size: str) -> List[Item]:
@@ -46,17 +42,15 @@ def settings_menu(theme: str, text_size: str) -> List[Item]:
               Item("Back to normal", "text_step", 0, "Ctrl+0")]
     items = [Item("Settings...", "settings", "General", "Ctrl+,"), sep(),
              Item("Theme", children=themes), Item("Text size", children=sizes), sep()]
-    for label, page in LIST_ITEMS:
-        here = page in PAGES_HERE
-        items.append(Item(label, "settings", page, enabled=here, tip="" if here else NOT_YET))
+    items += [Item(label, "settings", page) for label, page in LIST_ITEMS]
     items += [sep(), Item("Open settings folder", "settings_folder"),
               Item("Clear remembered inputs...", "clear_remembered")]
     return items
 
 
 def saved_menu(saved: dict, tab: int, ready: Sequence[int] = (0,)) -> List[Item]:
-    """Saved settings: the current tab's at the top (Load, Load and run, Replace, Rename..., Delete each), the other
-    tabs' below; `ready`: the tabs this window has (the others' settings can be renamed or deleted, not loaded)."""
+    """Saved settings: the current tool's at the top (Load, Load and run, Replace, Rename..., Delete each), the other
+    tools' below; `ready`: the tools whose page is open (the others' settings can be renamed or deleted, not loaded)."""
     from rstools import saved_settings as ss
 
     def one(key: str, name: str, ready: bool) -> Item:
@@ -66,7 +60,7 @@ def saved_menu(saved: dict, tab: int, ready: Sequence[int] = (0,)) -> List[Item]
                                     Item("Rename...", "saved_rename", key), sep(), Item("Delete", "saved_delete", key)])
     here_ready = tab in ready
     items = [Item(f"Save {TAB_NAMES[tab]} settings as...", "saved_save", tab, enabled=here_ready), sep(),
-             Item(f"{TAB_NAMES[tab]} (this tab)", enabled=False)]
+             Item(f"{TAB_NAMES[tab]} (shown now)", enabled=False)]
     here = ss.listed(saved, tab)
     items += [one(k, n, here_ready) for k, n in here] or [Item("No saved settings", enabled=False)]
     items.append(sep())
@@ -96,17 +90,42 @@ def outputs_menu(recent: Sequence[str], exists: Callable[[str], bool] = os.path.
 
 def help_menu() -> List[Item]:
     from rstools.branding import APP_NAME
-    return [Item("User guide", "guide", key="F1"), Item("Project page on GitHub", "project_page"),
-            Item("Shortcuts and drag and drop", "shortcuts"), sep(),
-            Item("Check for updates...", "updates"), sep(),
-            Item("Error log...", "error_log"),
-            Item("Measure drawing speed...", "measure", enabled=False, tip=NOT_YET),
+    return [Item("User guide", "guide", key="F1"), Item("Shortcuts and drag and drop", "shortcuts"),
+            Item("Project page on GitHub", "project_page"), sep(),
+            Item("Check for updates...", "updates"), Item("Error log...", "error_log"), sep(),
             Item("Third-party software and licences", "licences"), Item(f"About {APP_NAME}", "about")]
 
 
-# the window's shortcuts that are not on a menu: (keys, action, data)
-SHORTCUTS = (("F5", "run", None), ("Ctrl+Return", "run", None), ("Escape", "stop", None),
-             ("Ctrl+1", "tool", "stock"), ("Ctrl+M", "tool", "trackmap"), ("Ctrl+Tab", "next_tool", 1),
-             ("Ctrl+Shift+Tab", "next_tool", -1), ("Ctrl+=", "text_step", 1), ("Ctrl++", "text_step", 1),
-             ("Ctrl+-", "text_step", -1), ("Ctrl+0", "text_step", 0), ("F1", "guide", None),
-             ("Ctrl+,", "settings", "General"))
+# the window's shortcuts that are not on a menu: (keys, action, data, what it does, for the Shortcuts window)
+SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
+    ("F5", "run", None, "Run the task shown"),
+    ("Ctrl+Return", "run", None, "Run the task shown"),
+    ("Escape", "stop", None, "Stop the run"),
+    ("Ctrl+1", "tool", "stock", "Stock Tools"),
+    ("Ctrl+2", "tool", "stats", "Stats Pack"),
+    ("Ctrl+3", "tool", "timing", "Timing Tools"),
+    ("Ctrl+4", "tool", "live", "Live View"),
+    ("Ctrl+5", "tool", "trackmap", "Track map"),
+    ("Ctrl+M", "tool", "trackmap", "Track map"),
+    ("Ctrl+Tab", "next_tool", 1, "Next tool"),
+    ("Ctrl+Shift+Tab", "next_tool", -1, "Previous tool"),
+    ("Ctrl+=", "text_step", 1, "Larger text"),
+    ("Ctrl++", "text_step", 1, "Larger text"),
+    ("Ctrl+-", "text_step", -1, "Smaller text"),
+    ("Ctrl+0", "text_step", 0, "Text back to normal"),
+    ("F1", "guide", None, "The user guide for the tool shown"),
+    ("Ctrl+,", "settings", "General", "Settings"),
+)
+
+
+def shortcut_rows() -> List[Tuple[str, str]]:
+    """(keys, what they do) for the Shortcuts window: each action once, with every key that does it."""
+    rows: List[Tuple[str, str]] = []
+    for keys, _action, _data, what in SHORTCUTS:
+        for i, (k, w) in enumerate(rows):
+            if w == what:
+                rows[i] = (f"{k} or {keys}", w)
+                break
+        else:
+            rows.append((keys, what))
+    return rows

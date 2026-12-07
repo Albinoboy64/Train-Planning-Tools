@@ -87,7 +87,7 @@ def test_every_task_has_a_layout_and_a_run_button():
         look = stock_state.layout(mode)
         assert look.run_text and look.cards
     assert stock_state.layout("compare").cards == {"compare", "categories", "compare_options"}
-    assert stock_state.layout("station").out_card == "2. Stations and output"
+    assert stock_state.layout("station").out_card == "Stations and output"
     assert stock_state.layout("batch").orig_label == "Original CWN folder:"
     assert stock_state.layout("berth_round").colour and not stock_state.layout("berth_make").colour
     assert stock_state.layout("berth_make").run_text == BERTH_MODES["berth_make"][2]
@@ -274,13 +274,13 @@ def test_the_rules_pages_words_come_from_the_backend():
 
 
 # ---------------------------------------------------------------------------------------- Stats Pack (3.42.156)
-def test_the_stats_pack_cards_each_task_shows_are_numbered_without_gaps():
+def test_the_stats_pack_cards_each_task_shows_are_named():
     from rstools.statspack import choices
     create = choices.layout("create", False)
-    assert create.titles == {"input": "1. Input", "output": "2. Output", "selection": "3. Days, operators and fleets",
-                             "run": "4. Run"} and create.pack_outputs and not create.options
+    assert create.titles == {"input": "Input", "output": "Output", "selection": "Days, operators and fleets",
+                             "run": "Run"} and create.pack_outputs and not create.options
     packs = choices.layout("packs", False)
-    assert not packs.selection and packs.compare and packs.titles["run"] == "3. Run"
+    assert not packs.selection and packs.compare and packs.titles["run"] == "Run"
     mileage = choices.layout("mileage", False)
     assert mileage.options and mileage.mileage and mileage.selection and not mileage.days
     assert [k for k, _l in choices.layout("units", True).boxes] == ["xml_a", "trent_a", "xml_b", "trent_b"]

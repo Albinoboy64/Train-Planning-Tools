@@ -812,7 +812,7 @@ The latest versions are in the README's [Version history](README.md#version-hist
 * **Coverage report**: every place units stand at between trains, with the page that shows it and what the maps do not show.
 
 **3.40.0** - Track map view
-* **Track map view** (Live View tab): the units at a station or siding drawn on a route track diagram, in their formations with their headcodes, at any time of the day - drag the time, step train by train or play the day. Add the track diagram PDF once; only its track layout is kept on this PC. See [Track map view](README.md#track-map-view).
+* **Track map view** (Live View tab): the units at a station or siding drawn on a route track diagram, in their formations with their headcodes, at any time of the day - drag the time, step train by train or play the day. Add the track diagram PDF once; only its track layout is kept on this PC. See [Track map](README.md#track-map).
 
 **3.39.1** - Three new Live View checks, and the rest of the full check
 * **Live View** can now also show **a new round on a comparison CWN** (only what changed since that comparison), **a berthing chart filled from two timetables** (berth by berth, as *Add changes to a chart* highlights them) and **the capacity report of two plans** (for the group, corridor or stations and time window chosen on the Stats Pack tab). Each uses exactly the same comparison as its report.

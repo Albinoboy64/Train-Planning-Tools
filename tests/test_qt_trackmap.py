@@ -203,7 +203,7 @@ def test_a_map_in_its_own_window_moves_back_to_the_main_window(page, qtbot, worl
     qtbot.waitExposed(win)
     other = win.page
     assert other.in_window and other.new_window.text() == "Move to the main window"
-    assert not page.in_window and page.new_window.text() == "Open in a new window"
+    assert not page.in_window and page.new_window.text() == "New window"
     qtbot.waitUntil(lambda: other.place.count() > 0, timeout=30000)
     other.show_place()
     qtbot.waitUntil(lambda: other.view is not None, timeout=30000)

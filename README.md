@@ -183,9 +183,9 @@ In the app: *Help > User guide > Saved settings, notifications and help*.
 
 In the app: *Help > User guide > Live View*.
 
-### Track map view
+### Track map
 
-In the app: *Help > User guide > Live View > Track map view*.
+In the app: *Help > User guide > Track map*.
 
 ## Known issues
 

@@ -32,16 +32,16 @@ def test_the_window_has_the_apps_version():
 def test_the_window_is_titled_as_the_app_with_windows_11_controls(window):
     from PySide6.QtWidgets import QApplication
     assert window.windowTitle() == APP_TITLE == "Train Planning Tools"
-    assert QApplication.instance().style().name().lower() == theme.STYLE
+    assert theme.base_style() == theme.STYLE and QApplication.instance().styleSheet()
     assert QApplication.instance().font().family() in theme.FAMILIES or not theme.ui_family()
 
 
-def test_the_rail_lists_every_tool_and_greys_those_not_ported_yet(window, qtbot):
+def test_the_navigation_lists_every_tool_with_its_shortcut(window, qtbot):
     names = [window.buttons[k].text() for k, _n, _r in shell.TOOLS]
     assert names == ["Stock Tools", "Stats Pack", "Timing Tools", "Live View", "Track map"]
-    for key in ():
-        assert not window.buttons[key].isEnabled() and window.buttons[key].toolTip() == shell.NOT_YET
-    assert all(window.buttons[k].isEnabled() for k in ("stats", "timing", "live"))    # (0.8, 0.9, 0.10)
+    assert [window.buttons[k].toolTip() for k, _n, _r in shell.TOOLS][0] == "Stock Tools (Ctrl+1)"
+    assert all(window.buttons[k].isEnabled() for k, _n, _r in shell.TOOLS)
+    assert window.settings_button.text() == "Settings" and window.help_button.text() == "User guide"
     assert window.current_tool() == "stock" and window.buttons["stock"].isChecked()
     window.buttons["trackmap"].click()
     assert window.current_tool() == "trackmap" and not window.buttons["stock"].isChecked()

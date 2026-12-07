@@ -103,7 +103,7 @@ def selftest(report=None) -> int:
 
         from tpt_qt.shell import MainWindow
         from cwn_compare.options import Options
-        app = make_app()
+        make_app()
         window = MainWindow(Options(), save_settings=False)       # (the selftest writes no settings: it is hidden at
         #                                                          the end, not closed, as closing saves each tab's)
         window.show()
@@ -112,8 +112,9 @@ def selftest(report=None) -> int:
         for key, _name, _ready in TOOLS:             # out of the exe fails here, not on a planner's PC: PKG-2)
             window.show_tool(key)
             QApplication.processEvents()
-        if app.style().name().lower() != "windows11":
-            problems.append(f"the windows11 style is missing (got {app.style().name()})")
+        from tpt_qt import theme
+        if theme.base_style() != "windows11":
+            problems.append(f"the windows11 style is missing (got {theme.base_style() or 'none'})")
         problem = render_check()
         if problem:
             problems.append(problem)
@@ -149,4 +150,11 @@ def main(argv: Sequence[str] = ()) -> int:
     window = MainWindow()
     theme.apply(app, window.opts.theme, window.opts.text_size)
     window.show()
-    return int(app.exec())
+    from PySide6.QtCore import QTimer
+
+    from tpt_qt import update_window
+    update_window.tidy_at_start(window)
+    QTimer.singleShot(3000, window, lambda: update_window.startup_check(window))
+    code = int(app.exec())
+    update_window.finish_update(window.pending_update)      # after the window has closed
+    return code

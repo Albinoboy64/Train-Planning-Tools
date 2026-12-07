@@ -1248,9 +1248,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'files it compares: what it saves is your ticks (kept automatically in the settings folder), progress'
              ' files you save with Save progress..., and the lists you Export....'),
         ]),
-        ('Track map view', [
-            ('Track map view... (on the Live View tab) shows the units at a station or siding on a track '
-             'diagram, through the day or berthed overnight.'),
+    ]),
+    ('Track map', [
+        ('Track map', [
+            ('Track map (in the navigation, or Ctrl+5) shows the units at a station or siding on a track '
+             'diagram, through the day or berthed overnight. Live View opens it at a train with Show on '
+             'the track map (right-click a train).'),
             ("• Drop the files on the window (or use Add PDFs... and Browse...): the route's track diagram "
              "PDFs once for each book, the route's Timetable Planning Rules (TPR) PDFs once for platform and "
              'siding lengths, and the Attune XML. The app tells a TPR from a track diagram by itself. Books '
@@ -1509,12 +1512,32 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'its Map names row gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and No. 2) - of '
              'several such pages, the one also naming the place (Coldham Lane Down Goods Loop).'),
         ]),
+        ('Moving around, exporting and more maps', [
+            "• Moving around: drag the map to pan it, and turn the mouse wheel (or two fingers on a touchpad) "
+            "to zoom about the pointer. The zoom eases, and a drag let go while moving coasts on and slows to a stop "
+            "(a click catches it); with Windows' animation effects turned off, both happen at once. The arrow keys "
+            "pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
+            "• Drawing: the map is drawn by the graphics card, with smooth lines and names that stay sharp at "
+            "every zoom. If the card cannot draw it, it is drawn without it from the next start.",
+            "• Trains: hover over a train for its details, click it to pick it (its units are listed in "
+            "full), right-click to follow it or to pick the track its road is on.",
+            "• List: the List tab beside the map has the trains at the place in a table that sorts by any "
+            "column and filters as you type.",
+            "• Minimap: the whole page small under the map, with the part in view outlined; click it to move "
+            "there.",
+            "• Export and print: Export... saves the map as shown as a PNG picture or a PDF page in the output "
+            "folder (a new name if one is there already); Print... prints it.",
+            "• Side by side: New window opens another map, as many as you like. Move to the main "
+            "window shows that map in the main window at the same place, page, time and zoom, and closes its window.",
+            "• Maps read by an older version: on opening, the map offers to read them again from their PDFs "
+            "where they still are; any whose PDF has moved are listed under the files, to drop again.",
+        ]),
     ]),
 ]
 
 # the tab whose chapter F1 opens
 TAB_CHAPTERS = {"Stock Tools": "Stock Tools", "Stats Pack": "Stats Pack", "Timing Tools": "Timing Tools",
-                "Live View": "Live View"}
+                "Live View": "Live View", "Track map": "Track map"}
 
 # the section F1 opens for the task chosen on a tab (IMP-42): (tab, task mode) -> section of the tab's chapter.
 # A task not listed opens the chapter's first section; tests/test_hygiene.py checks every task has a real section.

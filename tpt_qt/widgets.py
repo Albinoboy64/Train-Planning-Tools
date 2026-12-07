@@ -1,6 +1,7 @@
-"""The Qt window's own controls, each one Qt widget where the Tk window drew several: a file box (recent files,
-drops, Browse), a row of pills, a grid of ticks, the highlight colour, the task list, the run log and the run bar.
-Files chosen with Browse or dropped on a box are kept in Imported files (rstools.imported), as in the Tk window."""
+"""The window's own controls: a file box (recent files, drops, Browse), a row of pills, a grid of ticks, the
+highlight colour, the task list, the run log, the page header, and the action bar at the foot of each tool (the run
+button, Stop, progress, the status line, the open buttons and the run's details). Files chosen with Browse or dropped
+on a box are kept in Imported files (rstools.imported)."""
 from __future__ import annotations
 
 import os
@@ -8,9 +9,12 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel, QTextCharFormat
-from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QColorDialog, QComboBox, QCompleter, QFileDialog,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
-                               QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox, QCompleter,
+                               QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
+
+from tpt_qt import theme
 
 
 def keep(paths: Sequence[str]) -> None:
@@ -121,6 +125,7 @@ class Pills(QWidget):
         for key, text in items:
             b = QPushButton(text, self)
             b.setCheckable(True)
+            b.setProperty("role", "pill")
             b.setAccessibleName(f"{label} {text}".strip())
             b.clicked.connect(lambda _c=False, k=key: self._clicked(k))
             # as narrow as its text when room is short (windows11 gives every button about 80 px, which made a row of
@@ -319,7 +324,9 @@ class TaskBox(QComboBox):
 
 
 class LogView(QPlainTextEdit):
-    """The run's log: warnings in the theme's warning colour, errors in its error colour."""
+    """The run's log: warnings in the theme's warning colour, errors in its error colour (`flagged` says one came)."""
+
+    flagged = Signal()
 
     def __init__(self, colours: Dict[str, str], parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -336,6 +343,8 @@ class LogView(QPlainTextEdit):
         fmt = QTextCharFormat()
         if tag:
             fmt.setForeground(QColor(self.colours.get(tag, self.colours.get("fg", "#000000"))))
+            if tag in ("warn", "error"):
+                self.flagged.emit()
         cursor = self.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
         cursor.insertText(msg + "\n", fmt)
@@ -344,47 +353,219 @@ class LogView(QPlainTextEdit):
 
 
 class RunBar(QWidget):
-    """The run button, the progress bar and Stop on one row; the status line is the page's own label."""
+    """The action bar's row: the run button (the page's one primary button), Stop, the progress bar (shown only while
+    a run goes: it follows Stop being usable), then whatever the page adds (its status line, open buttons)."""
 
     def __init__(self, run_text: str, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(theme.GAP)
         self.run = QPushButton(run_text, self)
         self.run.setDefault(True)
+        self.run.setProperty("role", "primary")
         self.run.setAccessibleName(run_text)
+        self.run.setToolTip(f"{run_text} (F5)")
         self.bar = QProgressBar(self)
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
         self.bar.setAccessibleName("Progress")
+        self.bar.setFixedWidth(180)
+        self.bar.hide()
         self.stop = QPushButton("Stop", self)
         self.stop.setToolTip("Stop the run (Esc). Nothing is saved from a stopped run.")
         self.stop.setEnabled(False)
-        lay.addWidget(self.run)
-        lay.addWidget(self.bar, 1)
-        lay.addWidget(self.stop)
+        self.stop.installEventFilter(self)
+        self.row.addWidget(self.run)
+        self.row.addWidget(self.stop)
+        self.row.addWidget(self.bar)
+
+    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+        if obj is self.stop and event.type() == QEvent.Type.EnabledChange:
+            self.bar.setVisible(self.stop.isEnabled())
+        return False
+
+    def add(self, widget: QWidget, stretch: int = 0) -> None:
+        self.row.addWidget(widget, stretch)
 
     def set_run_text(self, text: str) -> None:
         self.run.setText(text)
         self.run.setAccessibleName(text)
+        self.run.setToolTip(f"{text} (F5)")
 
 
-class TwoColumns(QScrollArea):
-    """A tool page's two columns: side by side when both fit its width, else the right one under the left (the page
-    then scrolls down, never sideways). Looked at again on a resize and whenever a column's contents change size (the
-    task, the theme, the text size). `left` and `right` are the columns' layouts."""
+class ResultBar(QFrame):
+    """What a run made, said on the page (in place of a message box): green when it finished, amber with warnings.
+    Closed with its button, or by the next run."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self.setObjectName("resultBar")
+        self.setAccessibleName("Result")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 8, 6, 8)
+        lay.setSpacing(10)
+        self.mark = QLabel(self)
+        self.mark.setFixedSize(18, 18)
+        self.mark.setAccessibleName("Result mark")
+        self.text = QLabel(self)
+        self.text.setWordWrap(True)
+        self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.text.setAccessibleName("Result")
+        close = QPushButton("Close", self)
+        close.setProperty("role", "quiet")
+        close.setAccessibleName("Close the result")
+        close.clicked.connect(self.hide)
+        lay.addWidget(self.mark, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(self.text, 1)
+        lay.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
+        self.hide()
+
+    def say(self, summary: str, details: str = "", warn: bool = False) -> None:
+        from html import escape
+
+        from tpt_qt import icons
+        self.setProperty("state", "warn" if warn else "ok")
+        self.style().unpolish(self)
+        self.style().polish(self)
+        colours = theme.colours(theme.current_setting())
+        self.mark.setPixmap(icons.icon("warn" if warn else "ok", colours["warn" if warn else "ok"], 18).pixmap(18, 18))
+        body = escape(details).replace("\n", "<br>")
+        self.text.setText(f"<b>{escape(summary)}</b>" + (f"<br>{body}" if body else ""))
+        self.setAccessibleDescription(f"{summary} {details}")
+        self.show()
+
+
+class ActionBar(QFrame):
+    """The foot of a tool's page: the run bar (with the page's status line and open buttons on it), above it what the
+    last run made (the result bar) and the run's details (the log), shown with Details or by itself when a warning or
+    error is logged."""
+
+    def __init__(self, run_bar: RunBar, status: QLabel, log: Optional["LogView"] = None,
+                 buttons: Sequence[QWidget] = (), parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("actionBar")
+        self.run_bar, self.status, self.log = run_bar, status, log
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(theme.PAGE_PAD, theme.GAP + 2, theme.PAGE_PAD, theme.GAP + 2)
+        lay.setSpacing(theme.GAP)
+        self.details = QWidget(self)
+        dl = QVBoxLayout(self.details)
+        dl.setContentsMargins(0, 0, 0, 0)
+        if log is not None:
+            log.setMinimumHeight(110)
+            log.setMaximumHeight(220)
+            dl.addWidget(log)
+            log.flagged.connect(lambda: self.show_details(True))
+        self.details.hide()
+        self.result = ResultBar(self)
+        lay.addWidget(self.result)
+        lay.addWidget(self.details)
+        run_bar.run.clicked.connect(self.result.hide)
+        status.setProperty("role", "note")
+        status.setWordWrap(False)
+        run_bar.add(status, 1)
+        for b in buttons:
+            run_bar.add(b)
+        self.details_button = QPushButton("Details", self)
+        self.details_button.setCheckable(True)
+        self.details_button.setAccessibleName("Show the run's details")
+        self.details_button.setToolTip("Show or hide what each run did")
+        self.details_button.toggled.connect(self.details.setVisible)
+        if log is not None:
+            run_bar.add(self.details_button)
+        else:
+            self.details_button.hide()
+        lay.addWidget(run_bar)
+
+    def show_details(self, on: bool) -> None:
+        self.details_button.setChecked(on)
+
+
+def page_header(title: str, subtitle: str, task: Optional[QWidget] = None, parent: Optional[QWidget] = None
+                ) -> QWidget:
+    """A tool page's header: its name, one line on what it is for, and its task list (when it has tasks)."""
+    head = QWidget(parent)
+    head.setObjectName("pageHeader")
+    lay = QVBoxLayout(head)
+    lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD - 4, theme.PAGE_PAD, theme.GAP)
+    lay.setSpacing(2)
+    name = QLabel(title, head)
+    name.setProperty("role", "title")
+    name.setFont(theme.title_font(name.font()))
+    name.setAccessibleName(title)
+    lay.addWidget(name)
+    about = QLabel(subtitle, head)
+    about.setProperty("role", "subtitle")
+    about.setWordWrap(True)
+    about.setAccessibleName(subtitle)
+    lay.addWidget(about)
+    if task is not None:
+        row = QHBoxLayout()
+        row.setContentsMargins(0, theme.GAP, 0, 0)
+        label = QLabel("Task", head)
+        label.setBuddy(task)
+        row.addWidget(label)
+        row.addWidget(task, 1)
+        row.addStretch(0)
+        task.setMaximumWidth(520)
+        lay.addLayout(row)
+    return head
+
+
+def card(title: str) -> QGroupBox:
+    """One of a page's cards (styled by tpt_qt.theme), named for screen readers by its title."""
+    box = QGroupBox(title)
+    box.setAccessibleName(title)
+    return box
+
+
+def note(text: str = "", warn: bool = False) -> QLabel:
+    """A short note under a control, in the theme's muted colour (its warning colour with warn)."""
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setAccessibleName(text or "Note")
+    set_warn(label, warn)
+    return label
+
+
+def set_warn(label: QLabel, warn: bool) -> None:
+    """A note shown as a warning, or back to a plain note (its colour follows the theme)."""
+    label.setProperty("role", "warn" if warn else "note")
+    label.style().unpolish(label)
+    label.style().polish(label)
+
+
+def open_when_done_tick(window) -> QCheckBox:
+    """'Open when finished' for a page's action bar, kept in the settings (open_when_done)."""
+    tick = QCheckBox("Open when finished")
+    tick.setToolTip("Open the output as soon as a run finishes")
+    tick.setChecked(bool(window.opts.open_when_done))
+    tick.toggled.connect(lambda on: window.set_option("open_when_done", bool(on)))
+    return tick
+
+
+class TwoColumns(QScrollArea):
+    """A tool page's cards in two columns: side by side when both fit its width, else the right one under the left
+    (the page then scrolls down, never sideways). Looked at again on a resize and whenever a column's contents change
+    size (the task, the theme, the text size). `left` and `right` are the columns' layouts."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("pageScroll")
         self.setWidgetResizable(True)
         self.setFrameShape(QScrollArea.Shape.NoFrame)
         body = QWidget()
+        body.setObjectName("pageBody")
         self.setWidget(body)
         self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
+        self.cols.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.PAGE_PAD)
+        self.cols.setSpacing(theme.CARD_GAP)
         self.left_col, self.right_col = QWidget(), QWidget()
         self.left, self.right = QVBoxLayout(self.left_col), QVBoxLayout(self.right_col)
         for col in (self.left, self.right):
             col.setContentsMargins(0, 0, 0, 0)
+            col.setSpacing(theme.CARD_GAP)
         self.cols.addWidget(self.left_col, 1)
         self.cols.addWidget(self.right_col, 1)
         for side in (self.left_col, self.right_col):

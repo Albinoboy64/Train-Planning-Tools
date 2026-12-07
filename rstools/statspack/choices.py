@@ -114,7 +114,7 @@ class Look:
     compare: bool                    # the comparison choices
     selection: bool                  # the days, operators and fleets card
     days: bool                       # the day pills can be used
-    titles: Dict[str, str] = field(default_factory=dict)    # card -> its numbered title
+    titles: Dict[str, str] = field(default_factory=dict)    # card -> its title (the cards shown only)
 
 
 def layout(mode: str, two_plans: bool) -> Look:
@@ -122,12 +122,8 @@ def layout(mode: str, two_plans: bool) -> Look:
     selection = mode != "packs"
     cards = [("input", "Input"), ("options", "Options"), ("output", "Output"),
              ("selection", "Days, operators and fleets"), ("run", "Run")]
-    titles, n = {}, 0
-    for key, title in cards:                     # numbered in order, with no gap for a card not shown
-        if (key == "options" and not options) or (key == "selection" and not selection):
-            continue
-        n += 1
-        titles[key] = f"{n}. {title}"
+    titles = {key: title for key, title in cards
+              if not ((key == "options" and not options) or (key == "selection" and not selection))}
     return Look(files_for(mode, two_plans), MODES[mode][1], options, mode == "units", mode == "seats",
                 mode == "mileage", mode in ("create", "plans"), mode in ("plans", "packs"), selection,
                 mode not in ("packs", "mileage"), titles)

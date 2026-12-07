@@ -1,4 +1,5 @@
-"""The Stock Tools tab: the task, its input card, the output card, the change types and the run, in two columns.
+"""The Stock Tools page: its header (with the task), the input card, the output card and the change types in two
+columns, and the action bar at its foot.
 
 Every decision is the backend's, as in the Tk tab: what each task shows (stock_state.layout, berth_card), the
 Options a run is made from (stock_state.collect), its checks (stock_checks, fsutil.check_output_folder), the jobs
@@ -10,20 +11,19 @@ import os
 from typing import Callable, Dict, List, Optional, Sequence
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_state
 from cwn_compare.compare import CATEGORIES
 from cwn_compare.days import DAY_LABELS
 from cwn_compare.options import Options
-from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS,
-                                     STOCK_GROUPS)
+from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
 from rstools import run_texts
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import (CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
-                            folder_ready, keep, open_files, open_folder, open_many)
+from tpt_qt.widgets import card as _card, note as _small
+from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
+                            folder_ready, keep, open_files, open_folder, open_many, open_when_done_tick, page_header)
 
 CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
 XML_FILTER = "Attune diagram XML (*.xml);;All files (*.*)"
@@ -33,22 +33,10 @@ MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.
                 "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
                 "All files (*.*)")
 SHORT_DAYS = [d[:2] if d != "Thu" else "Th" for d in DAY_LABELS]
+ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
+         "berthing charts.")
 
 
-def _card(title: str) -> QGroupBox:
-    box = QGroupBox(title)
-    box.setAccessibleName(title)
-    return box
-
-
-def _small(text: str = "") -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setAccessibleName(text or "Note")
-    font = label.font()
-    font.setPointSizeF(font.pointSizeF() * 0.92)
-    label.setFont(font)
-    return label
 
 
 class StockTab(QWidget):
@@ -87,24 +75,23 @@ class StockTab(QWidget):
     def _build(self) -> None:
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        # two columns side by side when they fit, else one above the other (widgets.TwoColumns)
-        self.page_scroll = TwoColumns(self)
-        outer.addWidget(self.page_scroll)
-        self.left_col, self.right_col = self.page_scroll.left_col, self.page_scroll.right_col
-        left, right = self.page_scroll.left, self.page_scroll.right
-        task = QHBoxLayout()
-        task.addWidget(QLabel("Task:"))
+        outer.setSpacing(0)
         self.task_box = TaskBox(STOCK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
-        task.addWidget(self.task_box, 1)
-        left.addLayout(task)
+        outer.addWidget(page_header("Stock Tools", ABOUT, self.task_box, self))
+        # two columns side by side when they fit, else one above the other (widgets.TwoColumns)
+        self.page_scroll = TwoColumns(self)
+        outer.addWidget(self.page_scroll, 1)
+        self.left_col, self.right_col = self.page_scroll.left_col, self.page_scroll.right_col
+        left, right = self.page_scroll.left, self.page_scroll.right
         self._build_compare(left)
         self._build_util(left)
         self._build_berthing(left)
         self._build_output(left)
         left.addStretch(1)
         self._build_categories(right)
-        self._build_run(right)
+        right.addStretch(1)
+        outer.addWidget(self._build_run())
 
     def _recent(self, kind: str) -> Callable[[], List[str]]:
         def get() -> List[str]:
@@ -120,7 +107,7 @@ class StockTab(QWidget):
         return box
 
     def _build_compare(self, left: QVBoxLayout) -> None:
-        self.cmp_card = _card("1. Input")
+        self.cmp_card = _card("Input")
         grid = QGridLayout(self.cmp_card)
         self.orig_lbl, self.upd_lbl = QLabel("Original CWN:"), QLabel("Updated CWN:")
         self.orig = self._file_box("Original CWN", "cwn", self._choose_cwn(True))
@@ -139,7 +126,7 @@ class StockTab(QWidget):
         left.addWidget(self.cmp_card)
 
     def _build_util(self, left: QVBoxLayout) -> None:
-        self.util_card = _card("1. Input")
+        self.util_card = _card("Input")
         grid = QGridLayout(self.util_card)
         self.util_lbl = QLabel("CWN:")
         self.util = self._file_box("CWN", "util", self._choose_util)
@@ -151,7 +138,7 @@ class StockTab(QWidget):
 
     def _build_berthing(self, left: QVBoxLayout) -> None:
         from rstools.berthing.issues import ISSUES
-        self.berth_card = _card("1. Input")
+        self.berth_card = _card("Input")
         lay = QVBoxLayout(self.berth_card)
         self.berth_rows: Dict[str, List[QWidget]] = {}
         self.berth_boxes: Dict[str, List[FileBox]] = {}
@@ -227,7 +214,7 @@ class StockTab(QWidget):
         left.addWidget(self.berth_card)
 
     def _build_output(self, left: QVBoxLayout) -> None:
-        self.out_card = _card("2. Output")
+        self.out_card = _card("Output")
         lay = QVBoxLayout(self.out_card)
         # the order of each train's variants (putting variants in order)
         self.order_box = QWidget()
@@ -323,6 +310,7 @@ class StockTab(QWidget):
         self.day_picks: List[QPushButton] = []
         for text, test in run_texts.DAY_PICKS:
             pick = QPushButton(text)
+            pick.setProperty("role", "quiet")
             pick.setAccessibleName(f"Days: {text}")
             pick.clicked.connect(lambda _c=False, t=test: self._pick_days(t))
             self.day_picks.append(pick)
@@ -417,7 +405,7 @@ class StockTab(QWidget):
         lay.addWidget(self.book_box)
 
     def _build_categories(self, right: QVBoxLayout) -> None:
-        self.cats_card = _card("3. Changes to include")
+        self.cats_card = _card("Changes to include")
         lay = QVBoxLayout(self.cats_card)
         heads = [("type", "Change type", ""),
                  ("cwn", "Show in\nCWN", "Highlight this type of change in the output CWN. For cancelled trains: "
@@ -447,20 +435,14 @@ class StockTab(QWidget):
         lay.addLayout(bar)
         right.addWidget(self.cats_card)
 
-    def _build_run(self, right: QVBoxLayout) -> None:
-        self.run_card = _card("4. Run")
-        lay = QVBoxLayout(self.run_card)
+    def _build_run(self) -> ActionBar:
+        """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
         self.run_bar = RunBar("Compare")
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
-        lay.addWidget(self.run_bar)
-        self.status = _small(run_texts.READY)
+        self.status = QLabel(run_texts.READY)
         self.status.setAccessibleName("Status")
-        lay.addWidget(self.status)
         self.log = LogView(self.window_.colours())
-        self.log.setMinimumHeight(120)
-        lay.addWidget(self.log, 1)
-        ob = QHBoxLayout()
         self.open_cwn, self.open_rep, self.open_dir = (QPushButton("Open output"), QPushButton("Open report"),
                                                        QPushButton("Open folder"))
         self.open_cwn.clicked.connect(lambda: self._open(self.result and self.result.get("cwn")))
@@ -468,13 +450,10 @@ class StockTab(QWidget):
         self.open_dir.clicked.connect(lambda: self._open(self.result and os.path.dirname(self.result["cwn"])))
         for b in (self.open_cwn, self.open_rep, self.open_dir):
             b.setEnabled(False)
-            ob.addWidget(b)
-        self.open_when_done = QCheckBox("Open when finished")
-        self.open_when_done.toggled.connect(lambda on: self.window_.set_option("open_when_done", bool(on)))
-        ob.addWidget(self.open_when_done)
-        ob.addStretch(1)
-        lay.addLayout(ob)
-        right.addWidget(self.run_card, 1)
+        self.open_when_done = open_when_done_tick(self.window_)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log,
+                                    [self.open_cwn, self.open_rep, self.open_dir, self.open_when_done], self)
+        return self.action_bar
 
 
     def side_by_side(self) -> bool:
@@ -649,7 +628,6 @@ class StockTab(QWidget):
         for box in (self.orig, self.upd):
             box.edit.setPlaceholderText(look.drop_hint)
         self.run_bar.set_run_text(look.run_text)
-        self.run_card.setTitle(look.run_card)
         self.out_card.setTitle(look.out_card)
         self.open_rep.setVisible(look.report_button)
         self.swap.setVisible(look.swap)
@@ -1152,9 +1130,10 @@ class StockTab(QWidget):
         self.open_rep.setEnabled(bool(files.get("report")))
 
     def _box(self, text: str, warn: bool = False) -> None:
-        """A run's closing message (shown when the window is in front: notices cover the background)."""
-        if self.window_.isActiveWindow():
-            (QMessageBox.warning if warn else QMessageBox.information)(self, APP_TITLE, text)
+        """A run's closing message, said in the result bar above the action bar (a Windows notification says it
+        when the window is not in front)."""
+        head, _sep, rest = text.partition("\n\n")
+        self.action_bar.result.say(head, rest.strip(), warn)
 
     # the jobs' answers (stock_jobs), as the Tk tab's _poll handlers
     def _compare_done(self, r: dict) -> None:

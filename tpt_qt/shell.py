@@ -1,24 +1,20 @@
-"""The main window: menus, the tools rail on the left, the chosen tool's page beside it and the status bar below.
-
-Stock Tools and the track map are in this preview; the other tools are listed greyed, so the rail reads as it will
-once they are ported. A tool's page is built the first time it is shown. Every menu item and shortcut of the Tk
-window is here (tpt_qt.menus), with Ctrl+M for the track map; Help > Check for updates says the preview does not
-update itself."""
+"""The main window: the menu bar, the side navigation (the five tools, then Settings and Help), the tool's page beside
+it and the status line below. A tool's page is built the first time it is shown. Every menu item and shortcut is
+listed in tpt_qt.menus."""
 from __future__ import annotations
 
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QRect, Qt, QTimer
+from PySide6.QtCore import QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
-                               QWidget)
+                               QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from cwn_compare.options import Options
-from tpt_qt import APP_TITLE, menus, settings_file, theme
+from tpt_qt import APP_TITLE, icons, menus, settings_file, theme
 
-# (key, name, in this preview)
+# (key, name, ready): every tool is in the window (the third value stays for the saved-settings code that reads it)
 TOOLS: List[Tuple[str, str, bool]] = [
     ("stock", "Stock Tools", True),
     ("stats", "Stats Pack", True),
@@ -26,36 +22,53 @@ TOOLS: List[Tuple[str, str, bool]] = [
     ("live", "Live View", True),
     ("trackmap", "Track map", True),
 ]
-NOT_YET = menus.NOT_YET
 TAB_OF = {"stock": 0, "stats": 1, "timing": 2, "live": 3}      # a tool's place in Saved settings' tabs
 READY = "Ready"
+NAV_ICON_GAP = 10                   # px between a navigation icon and its name
+GUIDE_CHAPTERS = {"stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools", "live": "Live View",
+                  "trackmap": "Track map"}
 
 
 class Banner(QFrame):
-    """A line across the top of the page for news that needs no answer (e.g. a part not in this preview)."""
+    """A line across the top of the page for news that needs no answer."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName("banner")
-        self.setFrameShape(QFrame.Shape.StyledPanel)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(10, 6, 6, 6)
+        lay.setContentsMargins(12, 6, 6, 6)
         self.text = QLabel("")
         self.text.setAccessibleName("Message")
         self.text.setWordWrap(True)
+        self.action = QToolButton()
+        self.action.setAutoRaise(True)
+        self.action.hide()
+        self._do: Optional[Callable[[], object]] = None
+        self.action.clicked.connect(self._act)
         close = QToolButton()
         close.setText("Close")
         close.setAccessibleName("Close the message")
         close.setAutoRaise(True)
         close.clicked.connect(self.hide)
         lay.addWidget(self.text, 1)
+        lay.addWidget(self.action)
         lay.addWidget(close)
         self.hide()
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, action: str = "", do: Optional[Callable[[], object]] = None) -> None:
+        """Show a message, with a button (`action`, which calls `do`) when one is given."""
         self.text.setText(text)
         self.setAccessibleName(text)
+        self._do = do
+        self.action.setText(action)
+        self.action.setAccessibleName(action)
+        self.action.setVisible(bool(action and do))
         self.show()
+
+    def _act(self) -> None:
+        if self._do is not None:
+            self.hide()
+            self._do()
 
 
 class MainWindow(QMainWindow):
@@ -70,66 +83,112 @@ class MainWindow(QMainWindow):
         self.setObjectName("main")
         self.host = Host(lambda: int(self.winId()), self.stop_run)
         self._status_paths: List[str] = []
+        self.pending_update: Optional[str] = None      # a downloaded update, put in place once the window closes
         self.made: Dict[str, QWidget] = {}
         body = QWidget(self)
         row = QHBoxLayout(body)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
-        self.rail = QWidget(body)
-        self.rail.setObjectName("rail")
-        self.rail.setAccessibleName("Tools")
-        column = QVBoxLayout(self.rail)
-        column.setContentsMargins(6, 8, 6, 8)
-        column.setSpacing(2)
+        self.rail = self._build_nav(body)
         right = QWidget(body)
+        right.setObjectName("page")
         right_lay = QVBoxLayout(right)
         right_lay.setContentsMargins(0, 0, 0, 0)
+        right_lay.setSpacing(0)
         self.banner = Banner(right)
         right_lay.addWidget(self.banner)
         self.pages = QStackedWidget(right)
         self.pages.setAccessibleName("Tool page")
         right_lay.addWidget(self.pages, 1)
-        self.group = QButtonGroup(self)
-        self.group.setExclusive(True)
-        self.buttons: Dict[str, QToolButton] = {}
         self.page_of: Dict[str, int] = {}
-        for key, name, ready in TOOLS:
-            button = QToolButton(self.rail)
-            button.setText(name)
-            button.setAccessibleName(name)
-            button.setCheckable(True)
-            button.setAutoRaise(True)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            if ready:
-                holder = QWidget(self.pages)                  # the page itself is built when first shown
-                QVBoxLayout(holder).setContentsMargins(0, 0, 0, 0)
-                holder.setAccessibleName(name)
-                self.page_of[key] = self.pages.addWidget(holder)
-                button.clicked.connect(lambda _c=False, k=key: self.show_tool(k))
-                self.group.addButton(button)
-            else:
-                button.setEnabled(False)
-                button.setToolTip(NOT_YET)
-                button.setAccessibleDescription(NOT_YET)
-            self.buttons[key] = button
-            column.addWidget(button)
-        column.addStretch(1)
+        for key, name, _ready in TOOLS:
+            holder = QWidget(self.pages)                  # the page itself is built when first shown
+            QVBoxLayout(holder).setContentsMargins(0, 0, 0, 0)
+            holder.setAccessibleName(name)
+            self.page_of[key] = self.pages.addWidget(holder)
         row.addWidget(self.rail)
         row.addWidget(right, 1)
         self.setCentralWidget(body)
-        self._build_status()
+        self.statusBar().showMessage(READY)
+        self.statusBar().setSizeGripEnabled(True)
         self._build_menus()
         self._build_shortcuts()
         self.setAcceptDrops(True)
         self._restore_place()
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._recolour)    # (a method: Qt lets go of it
         #                                                                                   when the window goes)
+        self._paint_icons()
         self.show_tool("trackmap" if self.opts.last_tab == 9 else "stock")
+
+    # ------------------------------------------------------------------------------------------------ navigation
+    def _build_nav(self, parent: QWidget) -> QWidget:
+        """The side navigation: the app's name, a button for each tool (icon and name), and Settings and Help at
+        the foot. One tool is marked at a time."""
+        nav = QWidget(parent)
+        nav.setObjectName("nav")
+        nav.setAccessibleName("Tools")
+        nav.setFixedWidth(theme.NAV_WIDTH)
+        column = QVBoxLayout(nav)
+        column.setContentsMargins(8, 12, 8, 10)
+        column.setSpacing(2)
+        head = QHBoxLayout()
+        head.setContentsMargins(6, 0, 0, 12)
+        self.logo = QLabel(nav)
+        self.logo.setAccessibleName("Train Planning Tools logo")
+        self.logo.setFixedSize(24, 24)
+        self.app_name = QLabel(APP_TITLE, nav)
+        self.app_name.setObjectName("appName")
+        self.app_name.setWordWrap(True)
+        head.addWidget(self.logo)
+        head.addWidget(self.app_name, 1)
+        column.addLayout(head)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons: Dict[str, QToolButton] = {}
+        for i, (key, name, _ready) in enumerate(TOOLS):
+            button = self._nav_button(nav, name, f"Ctrl+{i + 1}")
+            button.setCheckable(True)
+            button.clicked.connect(lambda _c=False, k=key: self.show_tool(k))
+            self.group.addButton(button)
+            self.buttons[key] = button
+            column.addWidget(button)
+        column.addStretch(1)
+        self.settings_button = self._nav_button(nav, "Settings", "Ctrl+,")
+        self.settings_button.clicked.connect(lambda: self.open_settings("General"))
+        self.help_button = self._nav_button(nav, "User guide", "F1")
+        self.help_button.clicked.connect(self.open_guide)
+        column.addWidget(self.settings_button)
+        column.addWidget(self.help_button)
+        return nav
+
+    def _nav_button(self, nav: QWidget, name: str, key: str) -> QToolButton:
+        button = QToolButton(nav)
+        button.setText(name)
+        button.setAccessibleName(name)
+        button.setToolTip(f"{name} ({key})")
+        button.setProperty("role", "nav")
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        button.setIconSize(QSize(18 + NAV_ICON_GAP, 18))
+        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        button.setMinimumHeight(36)
+        return button
+
+    def _paint_icons(self) -> None:
+        """The navigation's icons in the theme's text colour (drawn again after a change of theme)."""
+        icons.clear()
+        fg = self.colours()["fg"]
+        for key, button in self.buttons.items():
+            button.setIcon(icons.icon(key, fg, 18, NAV_ICON_GAP))
+        self.settings_button.setIcon(icons.icon("settings", fg, 18, NAV_ICON_GAP))
+        self.help_button.setIcon(icons.icon("help", fg, 18, NAV_ICON_GAP))
+        from tpt_qt.app import icon_path
+        from PySide6.QtGui import QIcon
+        if os.path.exists(icon_path()):
+            self.logo.setPixmap(QIcon(icon_path()).pixmap(24, 24))
+        theme.apply_title_bar(self, self.opts.theme)
 
     # ------------------------------------------------------------------------------------------------ pages
     def _build_page(self, key: str) -> QWidget:
-        """A tool's page (the track map arrives in a later preview version)."""
         if key == "stock":
             from tpt_qt.stock.tab import StockTab
             return StockTab(self)
@@ -142,17 +201,8 @@ class MainWindow(QMainWindow):
         if key == "live":
             from tpt_qt.live.tab import LiveTab
             return LiveTab(self)
-        if key == "trackmap":
-            from tpt_qt.trackmap.window import MapPage
-            return MapPage(self)
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        name = dict((k, n) for k, n, _r in TOOLS)[key]
-        label = QLabel(f"{name} comes to this preview in a later version.")
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(label)
-        page.setAccessibleName(name)
-        return page
+        from tpt_qt.trackmap.window import MapPage
+        return MapPage(self)
 
     def page(self, key: str) -> QWidget:
         """The tool's page, built the first time it is asked for."""
@@ -165,7 +215,7 @@ class MainWindow(QMainWindow):
         return self.made[key]
 
     def show_tool(self, key: str) -> None:
-        """Show a tool's page and mark its rail entry ('stock', 'trackmap'); a greyed tool is left alone."""
+        """Show a tool's page ('stock', 'trackmap'...) and mark it in the navigation; an unknown key is left alone."""
         if key not in self.page_of:
             return
         self.page(key)
@@ -251,7 +301,7 @@ class MainWindow(QMainWindow):
         taken = {QKeySequence(i.key).toString() for i in self.settings_items() + menus.help_menu() if i.key}
         taken |= {QKeySequence(c.key).toString() for i in self.settings_items() for c in i.children if c.key}
         self.shortcuts: List[QShortcut] = []
-        for keys, action, data in menus.SHORTCUTS:
+        for keys, action, data, _what in menus.SHORTCUTS:
             if QKeySequence(keys).toString() in taken:
                 continue
             sc = QShortcut(QKeySequence(keys), self)
@@ -277,6 +327,7 @@ class MainWindow(QMainWindow):
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),
             "open_folder": lambda: self.open_outputs([str(data)], force=True, remember=False),
+            "open_last": lambda: self.open_outputs(self._status_paths, force=True, remember=False),
             "clear_outputs": self.clear_outputs,
             "saved_save": lambda: self.save_settings_as(), "saved_replace": lambda: self.save_settings_as(str(data)),
             "saved_rename": lambda: self.rename_saved(str(data)), "saved_delete": lambda: self.delete_saved(str(data)),
@@ -297,7 +348,7 @@ class MainWindow(QMainWindow):
         self.save_app_settings()
 
     def add_recent(self, kind: str, *paths: str) -> None:
-        """Files a run used, first in their kind's recent files (eight kept), as in the Tk window."""
+        """Files a run used, first in their kind's recent files (eight kept)."""
         lst = [p for p in self.opts.recent.get(kind, []) if p not in paths]
         self.opts.recent[kind] = ([os.path.normpath(p) for p in paths if p] + lst)[:8]
 
@@ -314,43 +365,44 @@ class MainWindow(QMainWindow):
         app = QGuiApplication.instance()
         theme.set_scheme(self.opts.theme)
         theme.set_accent(app, self.opts.theme)          # type: ignore[arg-type]
+        self._recolour()
         self.save_app_settings()
 
     def _recolour(self, _scheme=None) -> None:
         theme.set_accent(QGuiApplication.instance(), self.opts.theme)       # type: ignore[arg-type]
-        page = self.made.get("trackmap")
-        if page is not None and hasattr(page, "recolour"):
-            page.recolour()
+        self._paint_icons()
+        for page in self.made.values():
+            if hasattr(page, "recolour"):
+                page.recolour()
 
     def set_text_size(self, size: str) -> None:
         if size not in theme.TEXT_SIZES:
             return
         self.opts.text_size = size
         theme.set_text_size(QGuiApplication.instance(), size)            # type: ignore[arg-type]
+        for page in self.made.values():
+            if hasattr(page, "refont"):
+                page.refont()
         self.save_app_settings()
 
     def open_settings(self, page: str = "General") -> None:
         from tpt_qt.settings_window import PAGES, open_settings
-        if page in PAGES:
-            open_settings(self, page)
-        else:
-            self.banner.say(f"{page} is {NOT_YET.lower()}.")
+        open_settings(self, page if page in PAGES else "General")
 
     def open_guide(self) -> None:
+        """The user guide at the section for the tool shown (and its task, where it has tasks)."""
         from rstools import guide
 
         from tpt_qt import dialogs
         tool = self.current_tool()
         page = self.current_page()
-        if tool == "trackmap":
-            dialogs.guide_window(self, "Qt 6 preview", "The track map in the preview")
-            return
-        chapter, section = guide.place_for("Stock Tools", getattr(page, "mode", lambda: "")())
+        mode = getattr(page, "mode", lambda: "")() if page is not None else ""
+        chapter, section = guide.place_for(GUIDE_CHAPTERS[tool], mode or "")
         dialogs.guide_window(self, chapter, section)
 
     def check_for_updates(self) -> None:
-        QMessageBox.information(self, APP_TITLE, "This preview does not update itself: each new preview is a separate "
-                                                 "download. Train Planning Tools checks for its own updates as before.")
+        from tpt_qt.update_window import check_now
+        check_now(self)
 
     # ------------------------------------------------------------------------------------------------ runs
     def run_current(self) -> None:
@@ -378,24 +430,10 @@ class MainWindow(QMainWindow):
             self.host.flash()
 
     # ------------------------------------------------------------------------------------------------ outputs
-    def _build_status(self) -> None:
-        bar = self.statusBar()
-        self.open_output_button = QPushButton("Open output")
-        self.open_folder_button = QPushButton("Open folder")
-        for b in (self.open_output_button, self.open_folder_button):
-            b.setEnabled(False)
-            bar.addPermanentWidget(b)
-        self.open_output_button.clicked.connect(lambda: self.open_outputs(self._status_paths, force=True,
-                                                                          remember=False))
-        self.open_folder_button.clicked.connect(lambda: self.open_outputs(
-            [os.path.dirname(self._status_paths[0])], force=True, remember=False) if self._status_paths else None)
-        bar.showMessage(READY)
-
     def open_outputs(self, paths: Sequence[str], force: bool = False, saved: Optional[Sequence[str]] = None,
                      remember: bool = True) -> None:
         """Outputs a run saved: listed in Recent outputs and the jump list (saved, when the paths opened are not the
-        files themselves), offered in the status bar, and opened when 'Open the output when a run finishes' is on
-        (or force)."""
+        files themselves), and opened when 'Open the output when a run finishes' is on (or force)."""
         from rstools import recent_outputs
 
         from tpt_qt.winhost import open_path
@@ -406,14 +444,15 @@ class MainWindow(QMainWindow):
             self.host.recent(self.opts.recent_outputs)
             self.save_app_settings()
             self._status_paths = list(paths)
-            self.open_output_button.setEnabled(bool(paths))
-            self.open_folder_button.setEnabled(bool(paths))
         if force or (remember and self.opts.open_when_done):
             for p in paths[:6]:
                 problem = open_path(p)
                 if problem:
                     QMessageBox.warning(self, APP_TITLE, problem)
                     break
+
+    def last_outputs(self) -> List[str]:
+        return list(self._status_paths)
 
     def clear_outputs(self) -> None:
         self.opts.recent_outputs = []
@@ -439,7 +478,7 @@ class MainWindow(QMainWindow):
         name = menus.TAB_NAMES[tab]
         if replace:
             label = ss.name_of(self.opts.saved, replace)
-            if QMessageBox.question(self, APP_TITLE, f"Replace '{label}' with the {name} tab's current files and "
+            if QMessageBox.question(self, APP_TITLE, f"Replace '{label}' with {name}'s current files and "
                                                      "options?") != QMessageBox.StandardButton.Yes:
                 return
             self.opts.saved.pop(replace, None)
@@ -457,6 +496,7 @@ class MainWindow(QMainWindow):
                 self.opts.saved.pop(clash, None)
         ss.store(self.opts.saved, tab, chosen, page.get_state())                  # type: ignore[attr-defined]
         self.save_app_settings()
+        self.statusBar().showMessage(f"Saved the {name} settings '{chosen}'")
 
     def rename_saved(self, key: str) -> None:
         from rstools import saved_settings as ss
@@ -488,14 +528,16 @@ class MainWindow(QMainWindow):
             return
         tab, state, name = found
         tool = next((k for k, t in TAB_OF.items() if t == tab), "")
-        if not tool or not self._has_state(tool):
+        if not tool:
+            return
+        self.show_tool(tool)
+        if not self._has_state(tool):
             return
         page = self.made[tool]
         if getattr(page, "running", False):
             QMessageBox.warning(self, APP_TITLE, f"{menus.TAB_NAMES[tab]} is still running. Wait for it to finish "
                                                  "(or stop it), then load the settings.")
             return
-        self.show_tool(tool)
         try:
             page.set_state(state)                                                     # type: ignore[attr-defined]
         except Exception as exc:                     # noqa: BLE001 - a damaged entry must not break the app
@@ -511,7 +553,7 @@ class MainWindow(QMainWindow):
             if hasattr(page, "run_when_ready"):
                 page.run_when_ready(state)
             else:
-                QTimer.singleShot(300, page.run)                                       # type: ignore[attr-defined]
+                QTimer.singleShot(0, page.run)                                         # type: ignore[attr-defined]
 
     def clear_remembered(self, ask: bool = True) -> bool:
         from rstools import remembered
@@ -550,9 +592,18 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------------------------------------ the window
     def _restore_place(self) -> None:
-        """The window's last size and place ('WxH+X+Y'), kept on a screen; else a size that fits the screen."""
+        """The window's last size and place, kept on a screen; else a size that fits the screen."""
+        from PySide6.QtCore import QByteArray
+        saved = getattr(self.opts, "window_state", "") or ""
+        if saved:
+            try:
+                if self.restoreGeometry(QByteArray.fromBase64(saved.encode("ascii"))):
+                    if any(s.availableGeometry().intersects(self.frameGeometry()) for s in QGuiApplication.screens()):
+                        return
+            except (ValueError, UnicodeEncodeError):
+                pass
         import re
-        m = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.opts.window or "")
+        m = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.opts.window or "")      # a 3.42.x copy's place
         screen = QGuiApplication.primaryScreen().availableGeometry()
         if m:
             w, h, x, y = (int(v) for v in m.groups())
@@ -560,15 +611,15 @@ class MainWindow(QMainWindow):
             if any(s.availableGeometry().intersects(rect) for s in QGuiApplication.screens()):
                 self.setGeometry(rect)
                 return
-        self.resize(min(1180, screen.width() - 40), min(780, screen.height() - 40))
+        self.resize(min(1240, screen.width() - 40), min(800, screen.height() - 40))
 
     def place(self) -> str:
-        g = self.normalGeometry() if self.isMaximized() else self.geometry()
-        return f"{g.width()}x{g.height()}+{g.x()}+{g.y()}"
+        return bytes(self.saveGeometry().toBase64().data()).decode("ascii")
 
     def showEvent(self, event) -> None:    # noqa: N802
         super().showEvent(event)
         self.host.attach()
+        theme.apply_title_bar(self, self.opts.theme)
 
     def changeEvent(self, event) -> None:    # noqa: N802
         super().changeEvent(event)
@@ -591,7 +642,7 @@ class MainWindow(QMainWindow):
                 page.stop_run()
             if hasattr(page, "close_page"):
                 page.close_page()
-        self.opts.window = self.place()
+        self.opts.window_state = self.place()
         self.opts.last_tab = 9 if self.current_tool() == "trackmap" else 0
         self.save_app_settings()
         self.host.detach()
