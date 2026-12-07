@@ -565,9 +565,10 @@ def forget(where: Optional[str] = None) -> None:
         pass
 
 
-def render_page(pdf: str, page: int, width: int = 2400) -> Tuple[bytes, int, int]:
-    """One page of a PDF as a greyscale picture about `width` pixels across (packed rows), for showing a Table A
-    page beside what was read from it. Run it in a helper process (rstools.isolate)."""
+def render_page(pdf: str, page: int, width: int = 2400, colour: bool = False) -> Tuple[bytes, int, int]:
+    """One page of a PDF as a picture about `width` pixels across (packed rows: one byte a pixel, greyscale, or
+    `colour`: three, red green blue), for showing a Table A page beside what was read from it or a track diagram
+    page as Network Rail drew it. Run it in a helper process (rstools.isolate)."""
     import pypdfium2 as pdfium
     limits.check_pdf(pdf)
     doc = pdfium.PdfDocument(pdf)
@@ -578,15 +579,16 @@ def render_page(pdf: str, page: int, width: int = 2400) -> Tuple[bytes, int, int
         p = doc[page]
         try:
             scale = width / max(p.get_width(), p.get_height())
-            bitmap = p.render(scale=scale, grayscale=True)
+            bitmap = p.render(scale=scale, rev_byteorder=True) if colour else p.render(scale=scale, grayscale=True)
             w, h, stride = bitmap.width, bitmap.height, bitmap.stride
             data = bytes(bitmap.buffer)
         finally:
             p.close()
     finally:
         doc.close()
-    if stride != w:
-        data = b"".join(data[r * stride:r * stride + w] for r in range(h))
+    row = w * (3 if colour else 1)
+    if stride != row:
+        data = b"".join(data[r * stride:r * stride + row] for r in range(h))
     return data, w, h
 
 

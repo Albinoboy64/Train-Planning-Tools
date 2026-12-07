@@ -14,6 +14,9 @@ MAP_TEXT = "#8A8A8A"
 TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
 GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)
 GHOST_LINE = "#5E6A80"
+SIGNAL_MARK = "#C0392B"                          # a signal named on the page (Show > Signals, points and crossings)
+POINTS_MARK = "#7D3C98"                          # ... a set of points
+CROSSING_MARK = "#D68910"                        # ... a level crossing
 LEADER = "#9AA5B8"                               # the line from a label placed away to its train
 LABEL_EDGE = "#C8CFDA"
 ROAD_BADGE = ("#EEF3E9", "#5DAA45", "#2F6B1F")    # a counted road's number: fill, edge, text
@@ -24,7 +27,10 @@ SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
-        ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True))
+        ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True),
+        ("signs", "Signals, points and crossings", True))
+SIGNS_FROM = 2.5                                 # screen pixels per page point: signals and points shown from here
+#                                                  (closer in than a whole page: a page's 2,000 numbers would crowd it)
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
 MIN_ZOOM, MAX_ZOOM = 0.2, 40.0                   # screen pixels per page point
 

@@ -146,3 +146,15 @@ def test_a_platform_named_beside_another_label_of_its_station_is_found():
     places = Places(page, TrackGraph(page), {}, {"CRYSTLP": "Crystal Palace"})
     assert places.where("CRYSTLP", "Crystal Palace", "1")[1] == 300.0
     assert places.where("CRYSTLP", "Crystal Palace", "6")[1] == 180.0
+
+
+def test_which_place_a_right_click_is_on_and_its_live_pages():
+    from rstools.trackmap import placemenu
+    lbs = [SimpleNamespace(text="BRIGHTON", x=100, y=100), SimpleNamespace(text="Hove", x=300, y=100)]
+    assert placemenu.place_at(lbs, (110, 105), ["Brighton", "Hove"]) == "Brighton"
+    assert placemenu.place_at(lbs, (200, 300), ["Brighton", "Hove"]) is None
+    route = SimpleNamespace(points=[SimpleNamespace(loc="BRGHTN", name="Brighton")])
+    assert placemenu.tiploc_of([route], "brighton") == "BRGHTN" and placemenu.tiploc_of([route], "Hove") == ""
+    links = dict(placemenu.live_links("brghtn"))
+    assert links["Realtime Trains"].endswith("gb-nr:BRGHTN") and links["OpenTrainTimes"].endswith("/BRGHTN")
+    assert [s for s, _u in placemenu.live_links("")] == ["Traksy"]

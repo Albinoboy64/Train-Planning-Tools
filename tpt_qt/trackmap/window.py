@@ -924,6 +924,23 @@ class MapPage(QWidget):
             boxes.append((x - half, y - tall, x + half, y + tall, rgb(badge_fill), rgb(badge_edge), 1))
             words.append((x, y, text, font_px, rgb(badge_ink), False))
             bars.append((x - half, y - tall, x + half, y + tall))
+        if show.get("signs") and k >= style.SIGNS_FROM:     # every signal, set of points and crossing named
+            from rstools.trackmap.running import graph_of   # (zoomed in: style.SIGNS_FROM)
+            from rstools.trackmap.signs import signs_of
+            cw0, ch0 = self.map.width(), self.map.height()
+            ink = rgb(colours["track_text"])
+            mark = {"signal": rgb(style.SIGNAL_MARK), "points": rgb(style.POINTS_MARK),
+                    "crossing": rgb(style.CROSSING_MARK)}
+            px = style.map_font_px(4.5, k)
+            for s in signs_of(view.page, graph_of(view.page, self._graphs)):
+                x, y = self._xy(s.on)
+                if not (-20 <= x <= cw0 + 20 and -20 <= y <= ch0 + 20):
+                    continue
+                dots.append((x, y, 3.5, mark[s.kind], (255, 255, 255)))
+                tx, ty = self._xy(s.at)
+                words.append((tx, ty, s.text, px, ink, s.kind == "signal"))
+                half = QFontMetricsF(_font(px)).horizontalAdvance(s.text) / 2 + 1
+                bars.append((tx - half, ty - px / 2, tx + half, ty + px / 2))
         if self._track_labels and sc.units:          # signal and points numbers only on the trains' way
             paths = [u.path or [u.a, u.b] for u in sc.units]
             for i in near_paths([w for w, _t, _s in self._track_labels], paths):
@@ -1439,7 +1456,12 @@ class MapPage(QWidget):
             open_it.triggered.connect(lambda _c=False: self._open_from_network(name))
             menu.addAction("Details...").triggered.connect(lambda _c=False: self.place_details(tip))
             menu.addAction("Zoom in here").triggered.connect(lambda _c=False: net.zoom_to(tip))
+            from rstools.trackmap.placemenu import live_links
+            live = menu.addMenu("Live trains here")
+            for site, url in live_links(tip):
+                live.addAction(f"On {site}").triggered.connect(lambda _c=False, u=url: self._open_web(u))
             menu.addAction("Copy its name").triggered.connect(lambda _c=False: self._copy(name))
+            menu.addAction("Copy its TIPLOC").triggered.connect(lambda _c=False: self._copy(tip))
             menu.addSeparator()
         if net.route_shown is not None:
             menu.addAction("Hide the route shown").triggered.connect(lambda _c=False: net.show_route(None))
@@ -1484,31 +1506,89 @@ class MapPage(QWidget):
             self._appendix_cache = cached
         return cached[1] or None
 
-    def _table_a_page(self, pdf: str, page: int, title: str) -> None:
+    def _table_a_page(self, pdf: str, page: int, title: str, original: bool = False) -> None:
+        """A PDF page in its window: a Sectional Appendix's Table A page, or (`original`) a track diagram page in
+        colour, as Network Rail drew it."""
         if not os.path.isfile(pdf):
-            QMessageBox.information(self, TITLE, f"The Sectional Appendix it was read from is no longer at {pdf}. "
-                                                 "Add it again from Maps > Add Sectional Appendix PDFs...")
+            QMessageBox.information(self, TITLE, (f"The track diagram PDF this map was read from is no longer at {pdf}."
+                                                  " Add it again from Maps > Add PDFs..." if original else
+                                                  f"The Sectional Appendix it was read from is no longer at {pdf}. "
+                                                  "Add it again from Maps > Add Sectional Appendix PDFs..."))
             return
-        self.status.setText("Opening the Table A page...")
+        self.status.setText("Opening the page as drawn..." if original else "Opening the Table A page...")
 
         def work() -> None:
             from rstools.isolate import ReaderCrashed, run
             from rstools.network.appendix import render_page
             try:
-                self.q.put(("table_a", (run(render_page, pdf, page, name=os.path.basename(pdf)), title), ""))
+                got = run(render_page, pdf, page, 2400, original, name=os.path.basename(pdf))
+                self.q.put(("table_a", (got, title, original), ""))
             except (OSError, ValueError, ReaderCrashed) as exc:
                 self.q.put(("table_a", None, str(exc)))
         workers.start(work)
 
     def _table_a_in(self, value, error: str) -> None:
         if error or value is None:
-            self.status.setText("The Table A page could not be shown.")
-            QMessageBox.warning(self, TITLE, error or "The Table A page could not be shown.")
+            self.status.setText("The page could not be shown.")
+            QMessageBox.warning(self, TITLE, error or "The page could not be shown.")
             return
         from tpt_qt.dialogs import table_a_page
-        (pixels, w, h), title = value
+        (pixels, w, h), title, original = value
         self.status.setText("")
-        table_a_page(self, title, pixels, w, h)
+        table_a_page(self, title, pixels, w, h, "Track diagram as drawn" if original else "Table A page")
+
+    def show_original(self) -> None:
+        """The page shown, as Network Rail drew it (its PDF page in colour), in a window of its own."""
+        from rstools.trackmap.pdfmap import map_source
+        v = self.view
+        if v is None:
+            return
+        name = v.map_name.split(":", 1)[-1] if v.map_name.startswith("joined:") else v.map_name
+        pdf = map_source(name)[1]
+        if not pdf:
+            QMessageBox.information(self, TITLE, "It is not known which PDF this map was read from. Add the PDF again "
+                                                 "from Maps > Add PDFs... to see its pages as drawn.")
+            return
+        title = f"{v.page.title or 'Page ' + str(v.page.index + 1)}: {os.path.basename(pdf)} page {v.page.index + 1}"
+        self._table_a_page(pdf, v.page.index, title, original=True)
+
+    def place_menu_for(self, name: str) -> QMenu:
+        """The track map's right-click menu for a place named on the page (placemenu.place_at): the page as drawn,
+        the place on the network and its details there, live trains there on the web, and its name and TIPLOC.
+        Made, not shown, so the tests can use it."""
+        from rstools.trackmap.placemenu import live_links, tiploc_of
+        menu = QMenu(self)
+        tip = tiploc_of(self._routes, name)
+        head = menu.addAction(name + (f" ({tip})" if tip else ""))
+        head.setEnabled(False)
+        menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
+        net = self.network.net if self.network is not None else None
+        on_net = menu.addAction("Show it on the network")
+        on_net.setEnabled(bool(self._routes) and bool(tip))
+        on_net.triggered.connect(lambda _c=False: self._place_on_network(tip))
+        details = menu.addAction("Details...")
+        details.setEnabled(net is not None and tip in net.places)
+        details.triggered.connect(lambda _c=False: self.place_details(tip))
+        live = menu.addMenu("Live trains here")
+        for site, url in live_links(tip):
+            live.addAction(f"On {site}").triggered.connect(lambda _c=False, u=url: self._open_web(u))
+        menu.addSeparator()
+        menu.addAction("Copy its name").triggered.connect(lambda _c=False: self._copy(name))
+        copy_tip = menu.addAction("Copy its TIPLOC")
+        copy_tip.setEnabled(bool(tip))
+        copy_tip.triggered.connect(lambda _c=False: self._copy(tip))
+        return menu
+
+    def _place_on_network(self, tip: str) -> None:
+        self.show_network(True)
+        if self.network is not None and tip in self.network.net.places:
+            self.network.fly_to_place(tip)
+
+    def _open_web(self, url: str) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl(url))
+        self.status.setText("Opened in your browser.")
 
     def _network_menu(self, x: float, y: float, what) -> None:
         menu = self.network_menu_for(what)
@@ -1605,6 +1685,13 @@ class MapPage(QWidget):
                             lambda: self._forget_track(key[0], key[1]))
         if self.following is not None:
             menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(self.stop_following)
+        if i is None and moving is None and self.view is not None:
+            from rstools.trackmap.placemenu import place_at
+            name = place_at(self.view.page.labels, self.map.to_page(x, y), self._places(), 40.0)
+            if name:
+                menu = self.place_menu_for(name)
+            else:
+                menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
         if not menu.isEmpty():
             menu.exec(self.container.mapToGlobal(_point(x, y)))
 

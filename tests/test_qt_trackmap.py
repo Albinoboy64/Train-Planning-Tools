@@ -636,3 +636,34 @@ def test_sectional_appendix_details_and_its_table_a_page(page, qtbot, world, mon
     page._forget_appendix()
     assert page._appendix() is None and "forgotten" in page.status.text()
     page.network_button.setChecked(False)
+
+
+def test_right_click_a_place_on_the_track_map_and_the_page_as_drawn(page, qtbot, world, monkeypatch):
+    """A place named on the page has its own menu (the page as drawn, the network, live trains on the web, its name
+    and TIPLOC); the page as drawn opens in colour in its own window; signals are drawn when zoomed in."""
+    from rstools.trackmap.placemenu import place_at
+    _shown(page, qtbot, world)
+    labels = page.view.page.labels
+    places = page._places()
+    named = next(lb for lb in labels if lb.text.casefold() in {p.casefold() for p in places})
+    name = place_at(labels, (named.x + 3, named.y), places)
+    assert name is not None
+    menu = page.place_menu_for(name)
+    texts = [a.text() for a in menu.actions()]
+    assert texts[0].startswith(name) and "Show the page as drawn..." in texts and "Copy its name" in texts
+    live = next(a.menu() for a in menu.actions() if a.text() == "Live trains here")
+    assert [a.text() for a in live.actions()] == ["On Realtime Trains", "On OpenTrainTimes", "On Traksy"]
+    opened = []
+    monkeypatch.setattr("PySide6.QtGui.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
+    live.actions()[0].trigger()
+    assert opened and opened[0].startswith("https://www.realtimetrains.co.uk/")
+    page.show_original()
+    qtbot.waitUntil(lambda: getattr(page, "table_a_win", None) is not None and page.table_a_win.isVisible(),
+                    timeout=30000)
+    win = page.table_a_win
+    assert "Track diagram as drawn" in win.windowTitle() and not win.picture.pixmap().isNull()
+    win.close()
+    page.show_ticks["signs"].setChecked(True)
+    m = page.map
+    m.set_view(6.0, m.dx, m.dy)
+    page._draw_units()                                          # (signals, points and crossings drawn: no error)

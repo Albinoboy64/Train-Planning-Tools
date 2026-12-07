@@ -119,14 +119,16 @@ def place_details(parent: QWidget, name: str, rows, page: Optional[Callable[[], 
     return win
 
 
-def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height: int) -> QDialog:
-    """A Sectional Appendix page (a greyscale picture, packed rows) to check what was read from it against; one
-    window, its page replaced when another is shown. Fitted to the window's width; Ctrl+wheel or the buttons zoom."""
+def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height: int,
+                 window_title: str = "Table A page") -> QDialog:
+    """A PDF page (a picture, packed rows: greyscale, or red green blue when there are three bytes a pixel): a
+    Sectional Appendix page to check what was read from it against, or a track diagram page as Network Rail drew it;
+    one window, its page replaced when another is shown. Fitted to the window's width; the buttons zoom."""
     from PySide6.QtGui import QImage, QPixmap
     from PySide6.QtWidgets import QScrollArea
     win = _one(parent, "table_a_win")
     if win is None:
-        win, lay = _simple(parent, "table_a_win", f"{APP_TITLE} - Table A page")
+        win, lay = _simple(parent, "table_a_win", f"{APP_TITLE} - {window_title}")
         win.title_label = heading(title)                                                # type: ignore[attr-defined]
         lay.addWidget(win.title_label)                                                  # type: ignore[attr-defined]
         area = QScrollArea()
@@ -161,7 +163,10 @@ def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height:
         lay.addLayout(row)
         _close_button(win, lay)
         win.resize(1100, 800)
-    image = QImage(pixels, width, height, width, QImage.Format.Format_Grayscale8).copy()
+    colour = len(pixels) >= width * height * 3
+    image = QImage(pixels, width, height, width * (3 if colour else 1),
+                   QImage.Format.Format_RGB888 if colour else QImage.Format.Format_Grayscale8).copy()
+    win.setWindowTitle(f"{APP_TITLE} - {window_title}")
     win.full = QPixmap.fromImage(image)                                                 # type: ignore[attr-defined]
     win.title_label.setText(title)                                                      # type: ignore[attr-defined]
     win.show()
