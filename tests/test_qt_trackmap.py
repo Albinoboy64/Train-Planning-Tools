@@ -667,3 +667,18 @@ def test_right_click_a_place_on_the_track_map_and_the_page_as_drawn(page, qtbot,
     m = page.map
     m.set_view(6.0, m.dx, m.dy)
     page._draw_units()                                          # (signals, points and crossings drawn: no error)
+
+
+def test_the_page_as_drawn_under_the_map(page, qtbot, world):
+    """Show > The page as drawn lays the PDF page under the map (one texture), the map's own lines faded over it;
+    unticked it goes."""
+    from rstools.trackmap import style
+    _shown(page, qtbot, world)
+    page.show_ticks["original"].setChecked(True)
+    qtbot.waitUntil(lambda: page.map.backdrop.image is not None, timeout=30000)
+    assert page.map.backdrop.image.width() == style.ORIGINAL_PX and page.map.lines.opacity() < 1.0
+    page.show_ticks["original"].setChecked(False)
+    assert page.map.backdrop.image is None and page.map.lines.opacity() == 1.0
+    page.show_ticks["original"].setChecked(True)                # (kept: back at once)
+    assert page.map.backdrop.image is not None
+    page.show_ticks["original"].setChecked(False)

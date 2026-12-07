@@ -21,9 +21,9 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QMatrix4x4, QTextLayout
+from PySide6.QtGui import QColor, QFont, QImage, QMatrix4x4, QTextLayout
 from PySide6.QtQuick import (QQuickItem, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGNode, QSGTextNode,
-                             QSGTransformNode)
+                             QSGTexture, QSGTransformNode)
 
 RGB = Tuple[int, int, int]
 # (x1, y1, x2, y2, width, colour): a stroke in page units; width in page units, or in pixels for a layer that keeps
@@ -74,6 +74,49 @@ def _mesh_node(points: array.array, colour: RGB, keep: list) -> QSGGeometryNode:
     node.setMaterial(material)
     keep.extend((geometry, material, node))
     return node
+
+
+class ImageLayer(QQuickItem):
+    """A picture laid under the map at the page's size (the PDF page as Network Rail drew it): one texture, drawn
+    by the graphics card, scaled with the view. set_image(None) takes it away."""
+
+    def __init__(self, parent: Optional[QQuickItem] = None) -> None:
+        super().__init__(parent)
+        self.setFlag(QQuickItem.Flag.ItemHasContents, True)
+        self.image: Optional[QImage] = None
+        self.rect = QRectF()
+        self.matrix = QMatrix4x4()
+        self._dirty = True
+        self._keep: list = []               # the node and texture handed to Qt (freed by Python otherwise)
+
+    def set_image(self, image: Optional[QImage], rect: QRectF) -> None:
+        self.image, self.rect = image, QRectF(rect)
+        self._dirty = True
+        self.update()
+
+    def set_matrix(self, matrix: QMatrix4x4) -> None:
+        self.matrix = QMatrix4x4(matrix)
+        self.update()
+
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802 (Qt's name)
+        root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
+        root.setMatrix(self.matrix)
+        if old is None:
+            self._dirty = True
+        win = self.window()
+        if self._dirty and win is not None:
+            root.removeAllChildNodes()
+            self._keep = []
+            if self.image is not None and not self.image.isNull():
+                texture = win.createTextureFromImage(self.image)
+                node = win.createImageNode()
+                node.setTexture(texture)
+                node.setFiltering(QSGTexture.Filtering.Linear)
+                node.setRect(self.rect)
+                root.appendChildNode(node)
+                self._keep = [texture, node]
+            self._dirty = False
+        return root
 
 
 class LineLayer(QQuickItem):
@@ -271,6 +314,7 @@ class MapView(QQuickItem):
 
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
+        self.backdrop = ImageLayer(self)     # (first: under everything else)
         self.lines = LineLayer(self)
         self.labels = TextLayer(self)
         self.markers = MarkerLayer(self)
@@ -309,7 +353,7 @@ class MapView(QQuickItem):
 
     def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:    # noqa: N802
         super().geometryChange(new, old)
-        for layer in (self.lines, self.labels, self.markers, self.overlay):
+        for layer in (self.backdrop, self.lines, self.labels, self.markers, self.overlay):
             layer.setSize(QRectF(new).size())
         self.viewChanged.emit()
 
@@ -324,6 +368,7 @@ class MapView(QQuickItem):
         m = QMatrix4x4()
         m.translate(dx, dy)
         m.scale(self.scale_, self.scale_)
+        self.backdrop.set_matrix(m)
         self.lines.set_matrix(m)
         self.labels.set_matrix(m)
         self.markers.set_view(self.scale_, dx, dy)

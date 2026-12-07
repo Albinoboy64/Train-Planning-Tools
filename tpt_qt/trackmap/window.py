@@ -102,6 +102,7 @@ class MapPage(QWidget):
                                                       "added": self._added_in, "done": self._maps_done,
                                                       "maps_progress": self._maps_progress,
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
+                                                      "backdrop": self._backdrop_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -686,6 +687,7 @@ class MapPage(QWidget):
         self._page_routes = None
         self._names = self._track_labels = []
         self.map.set_page([], [], QRectF(0, 0, view.page.width, view.page.height))
+        self._backdrop()
         self.minimap.set_page(view.page, self.colours())
         self.minimap.set_overview(self.show_ticks["overview"].isChecked())
         self.card.hide_card()
@@ -1752,7 +1754,58 @@ class MapPage(QWidget):
             self._rebuild_static()
         if key == "otherops":
             self._refresh_network()
+        if key == "original":
+            self._backdrop()
         self._draw_units()
+
+    def _backdrop(self) -> None:
+        """The page as drawn under the map when Show asks for it (its PDF page rendered once by a helper process,
+        kept for the last few pages), the map's own lines faded over it; taken away otherwise."""
+        v = self.view
+        on = self.show_ticks["original"].isChecked() and v is not None
+        self.map.lines.setOpacity(style.ORIGINAL_LINES if on else 1.0)
+        if not on or v is None:
+            self.map.backdrop.set_image(None, QRectF())
+            return
+        key = (v.map_name, v.page.index)
+        kept = getattr(self, "_backdrops", {})
+        self._backdrops = kept
+        if key in kept:
+            self.map.backdrop.set_image(kept[key], QRectF(0, 0, v.page.width, v.page.height))
+            return
+        self.map.backdrop.set_image(None, QRectF())
+        from rstools.trackmap.pdfmap import map_source
+        name = v.map_name.split(":", 1)[-1] if v.map_name.startswith("joined:") else v.map_name
+        pdf = map_source(name)[1]
+        if not pdf or not os.path.isfile(pdf):
+            self.status.setText("The page as drawn can't be shown: the PDF this map was read from is not where it "
+                                "was. Add it again from Maps > Add PDFs...")
+            return
+
+        def work() -> None:
+            from rstools.isolate import ReaderCrashed, run
+            from rstools.network.appendix import render_page
+            try:
+                got = run(render_page, pdf, v.page.index, style.ORIGINAL_PX, True, name=os.path.basename(pdf))
+                self.q.put(("backdrop", (key, got), ""))
+            except (OSError, ValueError, ReaderCrashed) as exc:
+                self.q.put(("backdrop", None, str(exc)))
+        workers.start(work)
+
+    def _backdrop_in(self, value, error: str) -> None:
+        if error or value is None:
+            self.status.setText("The page as drawn could not be shown: " + (error.splitlines() or ["failed"])[0])
+            return
+        from PySide6.QtGui import QImage
+        key, (pixels, w, h) = value
+        image = QImage(pixels, w, h, w * 3, QImage.Format.Format_RGB888).copy()
+        kept = self._backdrops
+        if len(kept) >= 3:
+            kept.pop(next(iter(kept)))
+        kept[key] = image
+        v = self.view
+        if v is not None and (v.map_name, v.page.index) == key and self.show_ticks["original"].isChecked():
+            self.map.backdrop.set_image(image, QRectF(0, 0, v.page.width, v.page.height))
 
     def _legend(self) -> None:
         from rstools.trackmap.operators import ORDER, colour

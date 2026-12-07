@@ -28,7 +28,9 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
         ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True),
-        ("signs", "Signals, points and crossings", True))
+        ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False))
+ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
+ORIGINAL_LINES = 0.35                            # ... with the map's own lines this opaque over it
 SIGNS_FROM = 2.5                                 # screen pixels per page point: signals and points shown from here
 #                                                  (closer in than a whole page: a page's 2,000 numbers would crowd it)
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
