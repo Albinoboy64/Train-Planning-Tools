@@ -876,6 +876,54 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         feed.close()
 
 
+def test_learned_signals_on_the_network_with_their_card(page, qtbot, world):
+    """Live: the signals whose meaning is learned (made-up S-class messages) are drawn red or green at their berths'
+    place on the network, with a card saying how sure the meaning is; occupied track circuits only when ticked."""
+    import test_sclass as ts
+
+    from rstools.livefeed import model
+    from tpt_qt.trackmap.live import LiveFeed
+    _shown(page, qtbot, world)
+    page.show_network(True)
+    net = page.network
+    tip = sorted(net.net.places)[0]
+    ref = model.Reference()
+    ref.berths = {(ts.AREA, b): "99001" for b in ts.BERTHS}
+    ref.tiplocs = {"99001": tip}
+    live = ts._fed(ts._line())
+    live.ref = ref
+    feed = LiveFeed(page)
+    feed.live, feed.client = live, object()                  # (on, without a connection)
+    page.feed = feed
+    try:
+        page._network_signalling()
+        assert [m.kind for m in net.signalling] == ["signal"] * 5 and not any(m.off for m in net.signalling)
+        live.take("TD_ALL_SIG_AREA", ts._msg("SF", 1_900_000_000, address="01", data="01"))   # 0101 occupied
+        live.take("TD_ALL_SIG_AREA", ts._msg("SF", 1_900_000_000, address="00", data="02"))   # 0103's signal off
+        page.show_ticks["livetrack"].setChecked(True)
+        assert sorted(m.kind for m in net.signalling) == ["signal"] * 5 + ["track"]
+        assert [m.berth for m in net.signalling if m.off and m.kind == "signal"] == ["0103"]
+        px, py = net.net.places[tip]                         # (close in on the place, where signals show)
+        net.map.set_view(2.0, net.map.width() / 2 - px * 2.0, net.map.height() / 2 - py * 2.0)
+        net._draw()
+        m = next(m for m in net.signalling if m.berth == "0103")
+        x, y = net.map.to_screen((m.x, m.y))
+        what = net.what_at(x, y)
+        assert what is not None and what[0] == "livesignal" and what[1].berth == "0103"
+        net._hovered(x, y)
+        assert net.card.isVisible() and net.card.rows[0] == ("Signal 0103 (ZZ)", "title")
+        assert net.card.rows[1][0] == "Off (cleared)" and net.card.rows[3][0].startswith("Meaning learned here: ")
+        page.network_menu_for(what)                          # (the whole network's menu)
+        page.show_ticks["livesignals"].setChecked(False)
+        assert [m.kind for m in net.signalling] == ["track"]
+        page.show_ticks["livetrack"].setChecked(False)
+        assert net.signalling == []
+        page.show_ticks["livesignals"].setChecked(True)
+    finally:
+        feed.client = None
+        page.feed = None
+
+
 def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, world):
     """Show > Network: units stabled overnight counts each place's units; a train's menu shows one unit's whole
     day, its train picked as the time moves; Live View's items are marked at their places (the XML read first when

@@ -206,10 +206,18 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.14.0** - Speed restrictions and punctuality in Live
+**4.16.0** - Speed restrictions, punctuality and Live that stays on
 * **Temporary speed restrictions**: Network Rail's restrictions in force (the TSR feed) are drawn in red along the rails with their speed; hover one for its line, dates and reason. They are kept on this PC, as Network Rail publishes them weekly. *Show > Live: temporary speed restrictions* takes them away.
 * **Punctuality today**: right-click the network for Network Rail's live punctuality (the RTPPM feed) in the panel: the country's and each operator's PPM, with GTR's service groups, the last hour's figure and the trains late or cancelled, refreshed each minute.
 * **SMART and CORPUS fetched for you**: Live downloads Network Rail's reference files with your account each week, so they no longer need choosing in Settings > Live data.
+* **Fixed: Live turning itself off**: a refusal from Network Rail that is not about the account (a connection it still held from before a drop, say) is now tried again instead of switching Live off; each connection has a name of its own, so a reconnection no longer clashes with the last one.
+* **Fixed: the timetable download** (error 400): the account's login went on with Network Rail's redirect to the file store, which refused it. It now goes to Network Rail only, so every train in Great Britain gets its timetable.
+
+**4.15.0** - Network Rail's signalling tables in Live
+* **Signalling tables** (*Settings > Live data > Add tables...*): an area's S-class definitions, as the Open Rail Data wiki lists them (one line a bit, such as *XA0D:3 R505A(M)*), give its signals at once without learning. The signal's card names any route set from it and says the meaning is from the table; bits a table leaves out are still learned. The tables are kept in the Live data folder and are not shipped with the app.
+
+**4.14.0** - Signals and track circuits in Live
+* **Signals in Live**: the train describer's signalling data (S-class) is now read. Network Rail does not publish what each bit means, so Live learns it on your PC from the trains' berth steps: a bit that changes just after a train steps past a signal, and back before the next one does, is that signal; one that changes as a train enters a berth and back as it leaves, its track circuit. Learned signals show red (on) or green (off) at the signal on track diagram pages, and occupied track circuits as a red stretch of track; hover over a signal for its state, when it last changed and how sure the meaning is. On the network they show when zoomed in (*Show > Live: signals on the network*, on; *Show > Live: occupied track circuits on the network*, off). What is learned is kept in the Live data folder and grows each time Live is on; a meaning that stops fitting, after resignalling say, is learned again.
 
 **4.13.1** - The background map without a pause
 * **Smoother zooming**: the background map is painted in a helper thread after each zoom or move, so the map no longer pauses for it (about a third of a second at a time); until it is ready the last picture is scaled.
@@ -245,16 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Only the railway's own details**: tram and Underground platforms, and details far from any track (such as mileposts of the old Wimbledon line, now the tramway), are left out. Dense platforms are drawn thinner until you zoom in.
 * **Tracks Network Rail's data leaves out** (some depots, sidings and High Speed 1) are drawn from OpenStreetMap; heritage railways are not.
 * **Stations on the rails**: each station sits on the track beside it, so a line through it no longer steps off the rails to the station's dot.
-
-**4.9.1** - Network and Live open in the app again
-* **Network and Live**: in the downloaded app both stopped with *No module named 'sqlite3'* (since 4.3.0): the network's track reader asked for a module the app leaves out, needed only to rebuild its data. It now asks for it only then.
-* **Checked**: a new test imports every part of the app and fails if any of them needs a module the app leaves out, so a fault like this is caught before a release.
-
-**4.9.0** - Live trains from Network Rail's feeds
-* **Live** (track map): the real trains now on the network, over the plan's trains, coloured by lateness (green on time, amber up to 5 minutes late, red later, blue early), with a hover card (last reported place, lateness, planned journey) and a menu of their own; on a track diagram page a real train is shown at the signal its berth is named after. From Network Rail's train describer and train movements feeds, with each planner's own free account; Live connects only while it is on.
-* **Settings > Live data**: the account (the password kept protected for the Windows login), Test the connection, Network Rail's SMART and CORPUS reference files, and how many days of real times to keep (90 by default).
-* **Late running**: the real times are kept on this PC while Live is on, one file a day; *Maps > Late running from the live times kept* saves each place's and each hour's late running to Excel.
-* **Checked**: a fake feed on this PC tests the connection (reconnecting, a wrong password not tried again), the messages, the account and the kept times; every output is the same as 4.8.0's.
 
 ## Command line (optional)
 

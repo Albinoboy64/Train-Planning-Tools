@@ -1683,6 +1683,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "in the panel: the share of trains reaching their destination on time today (PPM) for the country and "
             "each operator, with GTR's service groups, the last hour's figure and the trains late or cancelled. "
             "It refreshes each minute while shown.",
+            "• Signals and track circuits: the train describer also sends each area's signalling as numbered bits, "
+            "but Network Rail does not say what each bit means, and it differs from area to area. Live learns it on "
+            "this PC: a bit that changes just after a train steps past a signal, and back before the next train "
+            "does, is taken to be that signal; one that changes as a train steps into a berth, and back as it "
+            "leaves, its track circuit. Once a meaning fits most of a bit's changes it is shown: on a track diagram "
+            "page a learned signal is a red (on) or green (off) dot at the signal, and an occupied track circuit is "
+            "a red stretch of track by the signal its berth is named after. Hover over a signal for its state, when "
+            "it last changed and how sure the meaning is. On the network they show when zoomed in (Show > Live: "
+            "signals on the network, on at first; Show > Live: occupied track circuits on the network, off at "
+            "first). What is learned is kept in the Live data folder and grows each time Live is on, so a busy area "
+            "shows after an hour or two and a quiet one may take days. A meaning that stops fitting (after "
+            "resignalling, say) is learned again. A route set from a signal shows as that signal.",
+            "• Signalling tables: for some areas Network Rail's own definitions of each bit are known (the Open Rail "
+            "Data wiki lists some, such as XA and XB for the Sussex WestCAD and TB for Three Bridges). Copy an area's "
+            "table into a text file, one line a bit as the wiki writes it (XA0D:3 R505A(M)), and add it in "
+            "Settings > Live data > Add tables.... Its signals then show at once, without learning, their card names "
+            "any route set from them, and the card says the meaning is from the table. Bits a table does not cover "
+            "are still learned. Tables can be old: an area resignalled since may show some signals wrongly, so "
+            "remove a table (Remove all tables) if its signals do not match the trains.",
             "• Real times kept: while Live is on, the train movements are kept on this PC, one file a day, for the "
             "days set in Settings > Live data (90 by default). Maps > Late running from the live times kept saves "
             "an Excel report of each place's late running and of each hour's, as evidence for a timetable change.",

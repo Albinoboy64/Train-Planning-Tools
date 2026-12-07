@@ -8,6 +8,7 @@ Everything the map shows comes from the backend: the XML's places and trains
 windows of their own (New window), side by side."""
 from __future__ import annotations
 
+import math
 import os
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -261,6 +262,9 @@ class MapPage(QWidget):
         bar_row.addWidget(self.live_button)
         self.feed: Any = None                           # the live feed (tpt_qt.trackmap.live; made when first used)
         self._live_signals: Tuple[Any, Dict[str, Any]] = (None, {})   # (a page, its signals by name), for Live
+        self._signalling_at = 0.0                                  # when the network's signals were last placed
+        self._live_marks: List[Tuple[float, float, Any]] = []   # learned signals drawn: (screen x, y, SignalMark)
+        self._track_near: Tuple[Any, Dict[Any, list]] = (None, {})    # (a page, the track by each signal shown)
         self.plans_button = QPushButton("Plans")
         self.plans_button.setAccessibleName("Plans on the network")
         self.plans_button.setToolTip("More Attune XMLs shown on the network with this one (the rest of GTR)")
@@ -1039,6 +1043,25 @@ class MapPage(QWidget):
             if where not in written:
                 half = bold_metrics.horizontalAdvance(name) / 2
                 words.append((x + r + 4 + half, y, name, font_px, rgb(style.DEPOT), True))
+        self._live_marks = []
+        if self.feed is not None and self.feed.on and self.view is not None:   # Live: learned signalling
+            from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR, track_near
+            page = self.view.page
+            if self._track_near[0] is not page:
+                self._track_near = (page, {})
+            near = self._track_near[1]
+            for m in self.live_signalling_on_page():
+                if m.kind == "track":                    # an occupied track circuit: its track by the signal
+                    if m.sign not in near:
+                        near[m.sign] = track_near(page, m.sign.on)
+                    pts = [self._xy(p) for p in near[m.sign]]
+                    if len(pts) > 1:
+                        polys.append((pts, 6.0, rgb(TRACK_COLOUR)))
+                    continue
+                x, y = self._xy(m.sign.on)
+                if -20 <= x <= cw + 20 and -20 <= y <= ch + 20:
+                    dots.append((x, y, 5.0, rgb(SIGNAL_COLOURS[m.off]), label_edge))
+                    self._live_marks.append((x, y, m))
         if self.feed is not None and self.feed.on:      # Live: real trains at their berths' signals
             from rstools.livefeed.onmap import colour as late_colour
             for sign, tr in self.live_on_page():
@@ -1179,6 +1202,11 @@ class MapPage(QWidget):
             route, run = moving
             self.card.show_at(("run", self.t, route.train), run_card(route, run, self.t, clock, FleetTable.load()),
                               x, y, self.colours())
+        elif (mark := self._live_mark_under(x, y)) is not None:
+            from rstools.livefeed.sclass import signal_card
+            changed = max((b.changed or 0 for b in mark.bits), default=0)
+            self.card.show_at(("livesignal", mark.area, mark.berth, mark.off, changed),
+                              signal_card(mark.name, mark.bits), x, y, self.colours())
         elif (sign := self._sign_under(x, y)) is not None:
             from rstools.trackmap.running import graph_of
             from rstools.trackmap.signs import card as sign_card
@@ -1433,6 +1461,7 @@ class MapPage(QWidget):
                 if self.network is not None:
                     self.network.set_live([])
                     self.network.restrictions = []
+                    self.network.set_signalling([])
                 self._draw_units()
                 self.status.setText("Live is off: the plan's trains are shown.")
             return
@@ -1475,6 +1504,20 @@ class MapPage(QWidget):
         if self.network is not None and self.network_shown():
             self.network.reports = feed.reports_of
             self.network.set_live(feed.spots(self.network.net, t + (time.time() % 1)))
+            if time.monotonic() - self._signalling_at >= 1.0:     # (signals change far less often)
+                self._network_signalling()
+
+    def _network_signalling(self) -> None:
+        """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show)."""
+        from rstools.livefeed.onmap import network_signalling
+        net, feed = self.network, self.feed
+        if net is None:
+            return
+        self._signalling_at = time.monotonic()
+        signals, tracks = self.show_ticks["livesignals"].isChecked(), self.show_ticks["livetrack"].isChecked()
+        states = feed.signalling() if feed is not None and feed.on and (signals or tracks) else []
+        ref = feed.live.ref if states else None
+        net.set_signalling(network_signalling(net.net, states, ref, signals, tracks) if states else [])
 
     def _live_restrictions(self) -> None:
         """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""
@@ -1522,11 +1565,7 @@ class MapPage(QWidget):
         feed, v = self.feed, self.view
         if feed is None or not feed.on or v is None:
             return []
-        page, index = self._live_signals
-        if page is not v.page:
-            from rstools.trackmap.signs import signal_index
-            index = signal_index(v.page)
-            self._live_signals = (v.page, index)
+        index = self.live_on_page_index()
         if not index:
             return []
         out = []
@@ -1535,6 +1574,36 @@ class MapPage(QWidget):
             if sign is not None:
                 out.append((sign, tr))
         return out
+
+    def live_signalling_on_page(self) -> list:
+        """The signals on the page shown whose state is learned, and its occupied track circuits (onmap.SignalMark),
+        each at the signal its berth is named after."""
+        from rstools.livefeed.onmap import page_signalling
+        if self.feed is None or not self.feed.on or not self.live_on_page_index():
+            return []
+        states = self.feed.signalling()
+        return page_signalling(self._live_signals[1], states) if states else []
+
+    def live_on_page_index(self) -> Dict[str, Any]:
+        """The page's signals by what a berth may call them (signs.signal_index), made once a page."""
+        v = self.view
+        if v is None:
+            return {}
+        page, index = self._live_signals
+        if page is not v.page:
+            from rstools.trackmap.signs import signal_index
+            index = signal_index(v.page)
+            self._live_signals = (v.page, index)
+        return index
+
+    def _live_mark_under(self, x: float, y: float):
+        """The learned signal drawn under the pointer (Live), or None."""
+        best, best_d = None, 9.0
+        for mx, my, m in self._live_marks:
+            d = math.hypot(mx - x, my - y)
+            if d <= best_d:
+                best, best_d = m, d
+        return best
 
     def _network_status(self) -> None:
         from rstools.naming import plural
@@ -1584,6 +1653,8 @@ class MapPage(QWidget):
         menu = QMenu(self)
         if what is not None and what[0] == "mark":     # (a mark is at a place: that place's menu)
             what = ("place", what[1].tip)
+        if what is not None and what[0] == "livesignal":     # (a learned signal: the whole network's menu)
+            what = None
         if what is not None and what[0] == "live":
             tr = what[1].train
             head = menu.addAction(f"{tr.headcode} (live)")
@@ -1979,6 +2050,8 @@ class MapPage(QWidget):
             self._live_restrictions()
         if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background"):
             self._network_flags()
+        if key in ("livesignals", "livetrack"):
+            self._network_signalling()
         if key == "stabling":
             self._stabling()
         if key == "possessions":

@@ -45,6 +45,7 @@ DEFAULTS: Dict[str, int] = {
     "LIVE_REFERENCE_MAX_BYTES": 1 * GB,  # Network Rail's SMART or CORPUS reference file (each is tens of MB)
     "LIVE_KEPT_MAX_BYTES": 256 * MB,     # real train times kept a day (a day of every operator is ~60 MB)
     "LIVE_SCHEDULE_MAX_BYTES": 4 * GB,   # Network Rail's full daily timetable (SCHEDULE), gzipped
+    "LIVE_SIGNALLING_MAX_BYTES": 64 * MB,  # the signalling meanings learned (every area of Great Britain: ~10 MB)
     "BASEMAP_MAX_BYTES": 96 * MB,        # the background map, unpacked (the shipped one is ~25 MB)
     "STATIONS_MAX_BYTES": 16 * MB,      # the network view's station places, unpacked (the shipped list is ~250 KB)
 }
@@ -113,7 +114,8 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
           "BPLAN_MAX_BYTES": "BPLAN file", "OSM_MAX_BYTES": "OpenStreetMap file",
           "LIVE_REFERENCE_MAX_BYTES": "Live reference file", "LIVE_KEPT_MAX_BYTES": "Live times kept a day",
-          "LIVE_SCHEDULE_MAX_BYTES": "Live timetable file", "BASEMAP_MAX_BYTES": "Background map",
+          "LIVE_SCHEDULE_MAX_BYTES": "Live timetable file",
+          "LIVE_SIGNALLING_MAX_BYTES": "Live signalling learned", "BASEMAP_MAX_BYTES": "Background map",
           "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
           "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
           "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",

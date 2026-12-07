@@ -4,8 +4,10 @@ planned one). SMART says which place (STANOX) and platform a berth step is, CORP
 the open data platform's reference files, read once.
 
 Message formats (Network Rail's JSON): TD messages arrive as a list of {"CA_MSG": {"time", "area_id", "msg_type",
-"from", "to", "descr"}}; TRUST as a list of {"header": {"msg_type"}, "body": {"train_id", "loc_stanox",
-"actual_timestamp", "planned_timestamp", "timetable_variation", "variation_status", "platform", "event_type"}}."""
+"from", "to", "descr"}}, and the signalling (S-class: SF, SG, SH) as {"SF_MSG": {"time", "area_id", "address",
+"data"}}, decoded and learned in rstools.livefeed.sclass; TRUST as a list of {"header": {"msg_type"}, "body":
+{"train_id", "loc_stanox", "actual_timestamp", "planned_timestamp", "timetable_variation", "variation_status",
+"platform", "event_type"}}."""
 from __future__ import annotations
 
 import gzip
@@ -123,6 +125,7 @@ class LiveState:
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
         self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
+        self.signalling = None                             # rstools.livefeed.sclass.Signalling, given by Live
         self._lock = threading.Lock()
 
     def set_ref(self, ref: Reference) -> None:
@@ -157,6 +160,9 @@ class LiveState:
                     for kind, msg in item.items():
                         if isinstance(msg, dict) and kind in ("CA_MSG", "CB_MSG", "CC_MSG"):
                             self._td(kind[:2], msg)
+                        elif isinstance(msg, dict) and kind in ("SF_MSG", "SG_MSG", "SH_MSG") and \
+                                self.signalling is not None:
+                            self.signalling.take(kind[:2], msg, _ms(msg.get("time")) or int(time.time()))
 
     def _td(self, kind: str, m: dict) -> None:
         area = str(m.get("area_id", "")).strip()
@@ -171,6 +177,8 @@ class LiveState:
             return
         if kind == "CA":
             self.berths.pop((area, a), None)
+            if self.signalling is not None:
+                self.signalling.step(area, a, b, when)
         self.berths[(area, b)] = descr
         t = self.trains.get(descr) or LiveTrain(descr, when)
         t.seen, t.area, t.berth, t.event = when, area, b, "berth"

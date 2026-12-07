@@ -240,3 +240,121 @@ def now_on_the_day(at: Optional[float] = None) -> Tuple[int, int]:
     """(seconds since this PC's midnight, weekday with Monday 0): where the map's clock goes for Live."""
     lt = time.localtime(at if at is not None else time.time())
     return lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec, lt.tm_wday
+
+
+# ------------------------------------------------------------------------------------------- signalling (S-class)
+SIGNAL_COLOURS = ("#C0392B", "#2E8B57")     # a learned signal on (at danger), off (cleared)
+TRACK_COLOUR = "#D0453A"                    # an occupied track circuit
+TRACK_REACH = 25.0                          # page points of track either side of a signal shown occupied
+
+
+@dataclass
+class SignalMark:
+    """A learned signal, or an occupied track circuit ('track'), where it is drawn: on a track diagram page at the
+    signal its berth is named after (`sign`), or on the network at the place SMART gives its berth (x, y)."""
+    kind: str
+    area: str
+    berth: str
+    bits: list                              # its rstools.livefeed.sclass.BitState
+    x: float = 0.0
+    y: float = 0.0
+    sign: Any = None
+
+    @property
+    def off(self) -> bool:
+        from rstools.livefeed.sclass import is_off
+        return is_off(self.bits) if self.kind == "signal" else any(b.on for b in self.bits)
+
+    @property
+    def name(self) -> str:
+        return self.sign.text if self.sign is not None else f"{self.berth} ({self.area})"
+
+
+def page_signalling(index: Dict, states: Sequence) -> List[SignalMark]:
+    """The learned signals on a page (`index`: its signs.signal_index), and its occupied track circuits, each at the
+    signal its berth is named after."""
+    from rstools.livefeed.sclass import signals_by_berth, tracks_by_berth
+    out: List[SignalMark] = []
+    for kind, groups in (("signal", signals_by_berth(states)), ("track", tracks_by_berth(states))):
+        for (area, berth), bits in sorted(groups.items()):
+            if kind == "track" and not any(b.on for b in bits):
+                continue
+            sign = berth_signal(index, area, berth)
+            if sign is not None:
+                out.append(SignalMark(kind, area, berth, bits, sign.on[0], sign.on[1], sign))
+    return out
+
+
+def track_near(page, at: Point, reach: float = TRACK_REACH) -> List[Point]:
+    """The stretch of the page's track nearest `at` (a signal's place on it) within `reach` page points of it, for
+    showing its track circuit occupied ([] when no track is near)."""
+    best, best_d = None, reach
+    for t in page.tracks:
+        if t.kind == "points":
+            continue
+        for a, b in zip(t.pts, t.pts[1:]):
+            d = _to_segment(at, a, b)
+            if d < best_d:
+                best, best_d = t.pts, d
+    if best is None:
+        return []
+    out: List[Point] = []
+    for a, b in zip(best, best[1:]):
+        n = max(1, int(math.dist(a, b) / 2.0))
+        for i in range(n + 1):
+            p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+            if math.dist(p, at) <= reach:
+                if not out or out[-1] != p:
+                    out.append(p)
+            elif out:
+                return out
+    return out
+
+
+def _to_segment(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = dx * dx + dy * dy
+    u = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n))
+    return math.dist(p, (a[0] + u * dx, a[1] + u * dy))
+
+
+def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks: bool = False,
+                       stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> List[SignalMark]:
+    """The learned signals (and occupied track circuits) on the network: at the place SMART gives each berth, set
+    in a small ring round it. Berths SMART does not name are left out."""
+    from rstools.livefeed.sclass import signals_by_berth, tracks_by_berth
+    at: Dict[str, List[SignalMark]] = {}
+    groups = []
+    if signals:
+        groups.append(("signal", signals_by_berth(states)))
+    if tracks:
+        groups.append(("track", tracks_by_berth(states)))
+    for kind, got in groups:
+        for (area, berth), bits in sorted(got.items()):
+            if kind == "track" and not any(b.on for b in bits):
+                continue
+            stanox = ref.berths.get((area, berth)) or ref.berths.get((area, berth.zfill(4)), "") if ref else ""
+            tip = ref.tiploc(stanox) if stanox else ""
+            if tip:
+                at.setdefault(tip, []).append(SignalMark(kind, area, berth, bits))
+    out: List[SignalMark] = []
+    for tip, here in sorted(at.items()):
+        p = place_of(net, tip, stations)
+        if p is None:
+            continue
+        for n, m in enumerate(here):
+            a = n * 2 * math.pi / max(len(here), 6)
+            m.x, m.y = p[0] + SPREAD * 0.7 * math.cos(a), p[1] + SPREAD * 0.7 * math.sin(a)
+            out.append(m)
+    return out
+
+
+def signal_at(marks: Sequence[SignalMark], point: Point, reach: float) -> Optional[SignalMark]:
+    best, best_d = None, reach
+    for m in marks:
+        if m.kind != "signal":
+            continue
+        d = math.hypot(m.x - point[0], m.y - point[1])
+        if d <= best_d:
+            best, best_d = m, d
+    return best

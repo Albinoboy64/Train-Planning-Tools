@@ -40,6 +40,8 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("seats", "Network: colour the lines by seats through the day", False),
         ("stabling", "Network: units stabled overnight", False),
         ("liveoperators", "Live: colour the trains by operator (not lateness)", False),
+        ("livesignals", "Live: signals on the network (red or green, where learned)", True),
+        ("livetrack", "Live: occupied track circuits on the network (where learned)", False),
         ("livetsr", "Live: temporary speed restrictions", True))
 TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour
 ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
