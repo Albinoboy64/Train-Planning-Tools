@@ -88,6 +88,7 @@ class MapPage(QWidget):
         self.network: Any = None          # the network view (made the first time it is shown)
         self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
         self._marks_waiting: Optional[List[Any]] = None   # Live View items to mark once the XML is read
+        self._spots_asked = False          # Live's trains are being placed in a helper thread
         self._plans_req = 0
         self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
         self._from_network: Optional[str] = None   # the network place whose page is shown (zoom out: back to it)
@@ -106,6 +107,7 @@ class MapPage(QWidget):
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "backdrop": self._backdrop_in,
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
+                                                      "live_spots": self._live_spots_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -1529,11 +1531,34 @@ class MapPage(QWidget):
             self.set_time(t)
         from rstools.trackmap.engine import clock
         self.time_label.setText(f"Live {clock(t)}")
-        if self.network is not None and self.network_shown():
-            self.network.reports = feed.reports_of
-            self.network.set_live(feed.spots(self.network.net, t + (time.time() % 1)))
+        net = self.network
+        if net is not None and self.network_shown():
+            net.reports = feed.reports_of
+            if net.map.moving or self._spots_asked:      # (not while the map is dragged or zooming, and one at a
+                return                                   # time: the trains catch up when it stops)
+            self._spots_asked = True
+            plan_net, when = net.net, t + (time.time() % 1)
+
+            def place() -> None:                         # (in a helper thread: the window only draws them)
+                try:
+                    self.q.put(("live_spots", feed.spots(plan_net, when), plan_net, ""))
+                except Exception as exc:      # noqa: BLE001 - in the error log; the trains stay where they were
+                    from rstools import errorlog
+                    self.q.put(("live_spots", None, plan_net, errorlog.describe(exc)))
+            workers.start(place)
             if time.monotonic() - self._signalling_at >= 1.0:     # (signals change far less often)
                 self._network_signalling()
+
+    def _live_spots_in(self, spots, plan_net, error: str) -> None:
+        """The live trains placed (in the helper thread): drawn, if Live is still on that network."""
+        self._spots_asked = False
+        net = self.network
+        if error:
+            from rstools import errorlog
+            errorlog.note_once("Live trains could not be placed", RuntimeError(error))
+            return
+        if spots is not None and net is not None and net.net is plan_net and self.feed is not None and self.feed.on:
+            net.set_live(spots)
 
     def _network_signalling(self) -> None:
         """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show)."""

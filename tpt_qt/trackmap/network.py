@@ -111,7 +111,8 @@ class NetworkView(QWidget):
         self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
         from tpt_qt import workers
         self._bg_asked = 0                               # backgrounds asked for (only the last one painted is shown)
-        self._bg_making = False                          # the background's shapes are being made
+        self._bg_making = False                          # a background is being painted (one at a time)
+        self._bg_again = False                           # ... and the view has moved since it was asked for
         self._bg_queue = workers.SignalQueue()
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in}, self)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
@@ -263,10 +264,10 @@ class NetworkView(QWidget):
         asked = self._bg_asked
 
         north = self.net.north
-        if bg is None:
-            if self._bg_making:                          # (the shapes are being made: the view now is painted when
-                return                                   # they are ready)
-            self._bg_making = True
+        if self._bg_making:                              # (one painting at a time: Qt's shapes are not safe to draw
+            self._bg_again = True                        # from two threads at once; the view now is painted next)
+            return
+        self._bg_making = True
 
         def paint() -> None:                             # (in a helper thread: the window never waits for it)
             shapes = bg
@@ -280,12 +281,13 @@ class NetworkView(QWidget):
     def _background_in(self, asked: int, image, box, shapes) -> None:
         """A background painted: shown, unless the view has been asked for again since (or it was turned off)."""
         from tpt_qt.trackmap.basemap import rect_of
+        self._bg_making = False
         if shapes is not None and shapes.north == self.net.north:
-            made = self._background is not shapes and self._bg_making
-            self._background, self._bg_making = shapes, False   # (the place names come from them too)
-            if made and asked != self._bg_asked:         # (zoomed again while they were made: paint the view now)
-                self._paint_background()
-                return
+            self._background = shapes                    # (the place names come from them too)
+        if self._bg_again:                               # (moved again while it was painted: the view now next)
+            self._bg_again = False
+            self._paint_background()
+            return
         if asked == self._bg_asked and self.background_on:
             self.map.backdrop.set_image(image, rect_of(box))
 
@@ -659,6 +661,8 @@ class NetworkView(QWidget):
                 self._keep_in_view()
         if self.picked is not None and self.live_picked is None and not self.panel.isHidden():
             self._show_panel()
+        if self.live and not self.live_show_plan:        # (Live without the plan's trains: drawn when the real
+            return                                       # ones come, not twice a tick)
         self._draw()
 
     def show_unit(self, unit: str, indexes: List[int], follow: bool = True) -> None:

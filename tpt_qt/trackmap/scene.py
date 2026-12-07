@@ -420,6 +420,13 @@ class MapView(QQuickItem):
             layer.setSize(QRectF(new).size())
         self.viewChanged.emit()
 
+    @property
+    def moving(self) -> bool:
+        """The map is being dragged, or a zoom, coast or glide is under way."""
+        running = QVariantAnimation.State.Running
+        return (self._press is not None and self._moved) or any(
+            a.state() == running for a in (self._zoom, self._coast, self._fly))
+
     def set_page(self, lines: Sequence[Line], labels: Sequence[Label], page: QRectF) -> None:
         self.page = QRectF(page)
         self.lines.set_lines(lines)
