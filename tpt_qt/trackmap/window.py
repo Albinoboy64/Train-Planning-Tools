@@ -800,6 +800,8 @@ class MapPage(QWidget):
             arrow = style.arrow_head(pts, (fx, fy), width / 2 + 3)       # which way it is going
             if arrow:
                 polys.append((arrow, 2, rgb(style.GHOST_LINE if kind == "ghost" else col)))
+            reach = width / 2 + 12                                        # labels keep clear of the dot and arrow
+            bars.append((fx - reach, fy - reach, fx + reach, fy + reach))
             for p, q in zip(pts, pts[1:] or pts):
                 bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
         if show["length"]:

@@ -454,3 +454,12 @@ def test_the_card_over_a_train_says_what_it_is_and_goes_when_the_pointer_leaves(
     assert any(t.startswith("At ") for t, _k in page.card.rows) and any(t.endswith(" cars") for t, _k in page.card.rows)
     page.map.left.emit()
     assert not page.card.isVisible()
+
+
+def test_a_label_with_a_coloured_edge_keeps_its_fill_over_the_edge():
+    """Box edges are drawn before any fill: a train label with a 2-pixel coloured edge, after another label that
+    already used white, drew as a solid block of its edge colour (its headcode hidden) at Victoria in 4.1.0."""
+    from tpt_qt.trackmap.scene import _box_points
+    white, grey, green = (255, 255, 255), (160, 160, 160), (58, 138, 46)
+    keys = list(_box_points([(0, 0, 10, 10, white, grey, 1), (20, 0, 30, 10, white, green, 2)]))
+    assert keys == [(0, grey), (0, green), (1, white)]

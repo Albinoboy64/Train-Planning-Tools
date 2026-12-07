@@ -18,7 +18,7 @@ import ctypes
 import math
 import sys
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QMatrix4x4, QTextLayout
@@ -557,16 +557,20 @@ def _poly_lines(polys: Sequence[Poly]) -> List[Line]:
     return out
 
 
-def _box_points(boxes: Sequence[Box]) -> Dict[RGB, array.array]:
-    out: Dict[RGB, array.array] = {}
+def _box_points(boxes: Sequence[Box]) -> Dict[Tuple[int, RGB], array.array]:
+    """The boxes' edges (key (0, colour)) and then their fills (key (1, colour)): every edge is drawn before any
+    fill, so a box's fill always covers the inside of its own edge, whatever colours other boxes use (a mesh per
+    colour once mixed them: a label with a coloured edge drew as a solid block when white had been used before)."""
+    edges: Dict[Tuple[int, RGB], array.array] = {}
+    fills: Dict[Tuple[int, RGB], array.array] = {}
     for x0, y0, x1, y1, fill, edge, ew in boxes:
         if edge is not None and ew > 0:
-            buf = out.setdefault(edge, array.array("f"))
+            buf = edges.setdefault((0, edge), array.array("f"))
             ex0, ey0, ex1, ey1 = x0 - ew, y0 - ew, x1 + ew, y1 + ew
             buf.extend((ex0, ey0, ex1, ey0, ex0, ey1, ex0, ey1, ex1, ey0, ex1, ey1))
-        buf = out.setdefault(fill, array.array("f"))
+        buf = fills.setdefault((1, fill), array.array("f"))
         buf.extend((x0, y0, x1, y0, x0, y1, x0, y1, x1, y0, x1, y1))
-    return out
+    return {**edges, **fills}
 
 
 def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[RGB, array.array]:
@@ -600,7 +604,7 @@ class OverlayLayer(QQuickItem):
         self._items: Tuple[list, list, list, list] = ([], [], [], [])
         self._changed = True
         self._groups: List[QSGNode] = []                         # bars; boxes; dots; words (in that order)
-        self._meshes: List[Dict[RGB, QSGGeometryNode]] = [{}, {}, {}]
+        self._meshes: List[Dict[Any, QSGGeometryNode]] = [{}, {}, {}]      # by colour ((layer, colour): boxes)
         self._texts: Dict[Tuple[RGB, bool, int], QSGTextNode] = {}
         self._layouts: Dict[Tuple[str, bool, int, str], Tuple[QTextLayout, float, float]] = {}
         self._keep: list = []
@@ -618,14 +622,15 @@ class OverlayLayer(QQuickItem):
         self._changed = True
         self.update()
 
-    def _mesh(self, group: int, colour: RGB, points: array.array) -> QSGGeometryNode:
-        node = self._meshes[group].get(colour)
+    def _mesh(self, group: int, key, points: array.array) -> QSGGeometryNode:
+        """The node of one colour of a group (`key` the colour, or (layer, colour) for the boxes)."""
+        node = self._meshes[group].get(key)
         count = len(points) // 2
         if node is None:
             parts: list = []
-            node = _mesh_node(points, colour, parts)
+            node = _mesh_node(points, key[1] if len(key) == 2 else key, parts)
             self._parts[id(node)] = parts                         # its geometry and material, kept while it is
-            self._meshes[group][colour] = node
+            self._meshes[group][key] = node
             self.nodes_made += 1
             return node
         geometry = node.geometry()
@@ -675,7 +680,7 @@ class OverlayLayer(QQuickItem):
             return root
         self._changed = False
         polys, boxes, dots, words = self._items
-        meshes = [quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)]
+        meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)]
         for group in (0, 1, 2):
             wanted: List[QSGNode] = [self._mesh(group, colour, points) for colour, points in meshes[group].items()]
             for colour in [c for c in self._meshes[group] if c not in meshes[group]]:
