@@ -1,0 +1,179 @@
+"""Live signalling (TD S-class): the bytes kept per area, and the meaning of each bit learned from the berth steps.
+Every message here is made up: a line of five berths with trains every four minutes, each berth's signal on one bit
+and its track circuit on another, and a bit that changes at random."""
+from __future__ import annotations
+
+import json
+import random
+
+from rstools.livefeed import model, sclass
+
+BERTHS = ["0101", "0103", "0105", "0107", "0109"]
+AREA = "ZZ"
+
+
+def _msg(kind: str, when: float, **fields) -> bytes:
+    body = {"time": str(int(when * 1000)), "area_id": AREA, "msg_type": kind}
+    body.update(fields)
+    return json.dumps([{f"{kind}_MSG": body}]).encode()
+
+
+def _line(trains: int = 30, start: float = 1_800_000_000.0, seed: int = 4):
+    """The made-up day's messages in time order: (time, body). Address 00 bit i is berth i's signal (1 = off), 01
+    bit i its track circuit (1 = occupied), 02 bit 0 changes at random."""
+    rng = random.Random(seed)
+    events = []
+    t0 = start + 360
+    for n in range(trains):
+        t0 += rng.uniform(150, 420)                              # (trains every few minutes, not like clockwork)
+        head = f"1A{n:02d}"
+        for i, berth in enumerate(BERTHS):
+            into = t0 + i * 60                                   # the train steps into berth i
+            out = into + 60                                      # ... and out of it
+            nxt = BERTHS[i + 1] if i + 1 < len(BERTHS) else "0111"
+            events.append((into + 0.5, "bit", (1, i, 1)))         # its track occupied
+            events.append((out + 5, "bit", (1, i, 0)))            # ... and clear behind it
+            events.append((out - 90, "bit", (0, i, 1)))           # the signal clears ahead of it
+            events.append((out + 1, "bit", (0, i, 0)))            # ... and goes back to danger as it passes
+            if i == 0:
+                events.append((into, "step", ("", berth, head)))
+            events.append((out, "step", (berth, nxt, head)))
+    t = start
+    while t < t0 + 400:
+        t += rng.uniform(20, 200)
+        events.append((t, "noise", None))
+    events.sort(key=lambda e: e[0])
+    data = {0: 0, 1: 0, 2: 0}
+    out_msgs = [(start, _msg("SG", start, address="00", data="00000000"))]       # (the refresh: all clear)
+    for when, kind, what in events:
+        if kind == "step":
+            a, b, head = what
+            out_msgs.append((when, _msg("CA", when, **{"from": a, "to": b, "descr": head})))
+            continue
+        if kind == "noise":
+            data[2] ^= 1
+            out_msgs.append((when, _msg("SF", when, address="02", data=f"{data[2]:02X}")))
+            continue
+        address, bit, value = what
+        data[address] = data[address] | (1 << bit) if value else data[address] & ~(1 << bit)
+        out_msgs.append((when, _msg("SF", when, address=f"{address:02X}", data=f"{data[address]:02X}")))
+    return out_msgs
+
+
+def _fed(msgs, learner=None) -> model.LiveState:
+    live = model.LiveState()
+    live.signalling = sclass.Signalling(learner)
+    for _when, body in msgs:
+        live.take("TD_ALL_SIG_AREA", body)
+    return live
+
+
+def test_the_bytes_of_each_area_are_kept_from_each_kind_of_message():
+    sig = sclass.Signalling()
+    sig.take("SG", {"area_id": "ab", "address": "10", "data": "01020304"}, 100.0)
+    sig.take("SH", {"area_id": "AB", "address": "14", "data": "FF000000"}, 100.0)
+    assert [sig.data[("AB", a)] for a in range(0x10, 0x15)] == [1, 2, 3, 4, 255]
+    assert not sig.changed                                # (first heard: no change yet)
+    sig.take("SF", {"area_id": "AB", "address": "11", "data": "06"}, 105.0)
+    assert sig.data[("AB", 0x11)] == 6
+    assert sig.changed == {("AB", 0x11, 2): 105.0}       # (2 to 6: bit 2 set, bit 1 unchanged)
+    assert sig.value(("AB", 0x11, 2)) == 1 and sig.value(("AB", 0x11, 0)) == 0
+    sig.take("SG", {"area_id": "AB", "address": "10", "data": "01000304"}, 110.0)   # a refresh changes it again
+    assert sig.changed[("AB", 0x11, 1)] == 110.0 and len(sig.waiting) == 1    # (only the SF change is learned)
+    for bad in ({"area_id": "AB", "address": "1", "data": "06"}, {"area_id": "AB", "address": "11", "data": "6"},
+                {"area_id": "", "address": "11", "data": "06"}, {"area_id": "AB", "address": "zz", "data": "06"}):
+        sig.take("SF", bad, 120.0)
+    sig.take("SG", {"area_id": "AB", "address": "FE", "data": "01020304"}, 120.0)   # (past the last address: cut)
+    assert ("AB", 0xFF) in sig.data and ("AB", 0x100) not in sig.data
+
+
+def test_signals_and_track_circuits_are_learned_from_the_berth_steps():
+    live = _fed(_line())
+    known = live.signalling.learner.known()
+    for i, berth in enumerate(BERTHS):
+        sig, track = known.get((AREA, 0, i)), known.get((AREA, 1, i))
+        assert sig is not None and (sig.kind, sig.berth, sig.level) == ("signal", berth, 1), (berth, sig)
+        assert track is not None and (track.kind, track.berth, track.level) == ("track", berth, 1), (berth, track)
+        assert sig.confidence >= 0.8 and track.confidence >= 0.8
+    assert (AREA, 2, 0) not in known                      # (the bit that changes at random means nothing)
+    assert set(known) <= {(AREA, a, b) for a in (0, 1) for b in range(5)}
+
+
+def test_a_few_trains_are_not_enough_to_be_sure():
+    live = _fed(_line(trains=1))
+    assert not live.signalling.learner.known()
+
+
+def test_the_state_now_of_each_learned_signal_and_its_card():
+    msgs = _line()
+    live = _fed(msgs)
+    states = live.signalling.known(AREA)
+    signals = sclass.signals_by_berth(states)
+    assert set(signals) == {(AREA, b) for b in BERTHS}
+    assert set(sclass.tracks_by_berth(states)) == {(AREA, b) for b in BERTHS}
+    end = msgs[-1][0]                                     # (after the last train: every signal back at danger)
+    live.take("TD_ALL_SIG_AREA", _msg("SF", end + 10, address="00", data="04"))     # berth 0105's signal clears
+    signals = sclass.signals_by_berth(live.signalling.known(AREA))
+    assert sclass.is_off(signals[(AREA, "0105")]) and not sclass.is_off(signals[(AREA, "0101")])
+    rows = sclass.signal_card("TVS0105", signals[(AREA, "0105")], clock=lambda t: "12:00:00")
+    assert rows[0] == ("Signal TVS0105", "title") and rows[1][0] == "Off (cleared)"
+    assert rows[2][0] == "Last changed at 12:00:00" and rows[3][0].startswith("Meaning learned here: ")
+    assert rows[4][0] == "Train describer ZZ, 00 bit 2"
+
+
+def test_what_is_learned_is_kept_and_read_back(tmp_path):
+    path = str(tmp_path / "learned.json")
+    live = _fed(_line())
+    assert live.signalling.dirty
+    assert sclass.save(sclass.Learner.from_json(live.signalling.to_json()), path)
+    assert not live.signalling.dirty
+    back = sclass.load(path)
+    assert back.known() == live.signalling.learner.known()
+    again = _fed(_line(trains=2, start=1_900_000_000.0), back)     # (more trains another day: still known)
+    assert len(again.signalling.learner.known()) == 10
+    (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+    assert not sclass.load(str(tmp_path / "bad.json")).changes
+    (tmp_path / "odd.json").write_text(json.dumps({"version": 1, "bits": {"ZZ:XX:1": {}, "ZZ:01:9": {"n": 3},
+                                                                       "ZZ:01:2": {"n": 3, "fits": {"Q": 2}}}}))
+    odd = sclass.load(str(tmp_path / "odd.json"))
+    assert list(odd.changes) == [("ZZ", 1, 2)] and not odd.fits[("ZZ", 1, 2)]
+    assert not sclass.load(str(tmp_path / "none.json")).changes
+
+
+def test_a_renumbered_bit_is_learned_again():
+    """Resignalling: the bit that was berth 0101's signal becomes berth 0105's; old evidence is halved as the bit
+    keeps changing, so the new meaning takes over."""
+    learner = sclass.Learner()
+    key = (AREA, 0, 0)
+    for _ in range(150):
+        learner.count(key, ["S10101"])
+    assert learner.meaning(key).berth == "0101"
+    for _ in range(600):
+        learner.count(key, ["S10105"])
+    m = learner.meaning(key)
+    assert m is not None and m.berth == "0105" and learner.changes[key] < sclass.MOST_CHANGES
+
+
+def test_learned_signals_and_occupied_track_on_a_track_diagram_page():
+    """Each learned signal at the signal its berth is named after (TVS0105 for berth 0105), and an occupied track
+    circuit shown as the stretch of track by it."""
+    from types import SimpleNamespace
+
+    from rstools.livefeed import onmap
+    from rstools.trackmap.pdfmap import Track
+    from rstools.trackmap.signs import Sign
+    msgs = _line()
+    live = _fed(msgs)
+    live.take("TD_ALL_SIG_AREA", _msg("SF", msgs[-1][0] + 10, address="01", data="04"))     # berth 0105 occupied
+    signs = {"0105": Sign("signal", "TVS0105", (100.0, 90.0), (100.0, 100.0)),
+             "0101": Sign("signal", "TVS0101", (10.0, 90.0), (10.0, 100.0))}
+    index = dict(signs) | {"TVS" + k: v for k, v in signs.items()}
+    marks = onmap.page_signalling(index, live.signalling.known())
+    got = sorted((m.kind, m.name, m.off) for m in marks)
+    assert got == [("signal", "TVS0101", False), ("signal", "TVS0105", False), ("track", "TVS0105", True)]
+    page = SimpleNamespace(tracks=[Track("running", [(0.0, 100.0), (300.0, 100.0)]),
+                                   Track("points", [(90.0, 100.0), (110.0, 120.0)]),
+                                   Track("running", [(0.0, 200.0), (300.0, 200.0)])])
+    near = onmap.track_near(page, (100.0, 100.0))
+    assert near[0] == (76.0, 100.0) and near[-1] == (124.0, 100.0) and all(p[1] == 100.0 for p in near)
+    assert onmap.track_near(page, (100.0, 150.0)) == []

@@ -1,0 +1,435 @@
+"""The train describer's signalling data (TD S-class) and what its bits mean, learned on this PC.
+
+Each TD area sends the state of its signalling as bytes at addresses: SF is one byte changed at an address, SG one of
+the four-byte parts of a refresh (four bytes from its address on), SH the last part of a refresh. Network Rail does
+not publish what each bit means (a signal's aspect, a route set, a track circuit occupied...), and it differs from area
+to area and when an area is resignalled, so the meanings are learned here from the berth steps (C-class) of the same
+area:
+
+- a signal: a bit that changes just after a train steps out of berth X (the signal is put back to danger as the train
+  passes it), and changes back a while before the next train steps out of X (the signal clears for it);
+- a track circuit: a bit that changes as a train steps into berth Y (occupied), and back as or soon after it steps out
+  of Y (clear).
+
+Every change of a bit (heard as SF, so its time is known) is set against the area's berth steps a few minutes either
+side, and each meaning it fits is counted. A meaning is taken once it explains most of the bit's changes
+(`Learner.meaning`): its confidence is the share of the bit's changes it explains. Counts are halved once a bit has
+been heard to change many times, so a bit renumbered by resignalling is learned again. Berths are named after their
+signals (berth 1069 is signal TVS1069), so a learned signal is shown at the signal its berth is named after.
+
+Bits are numbered 0 (the lowest, 1) to 7 (128) in the byte at their address. Nothing here sends anything anywhere:
+the learned meanings are kept in the settings folder (`store_path`)."""
+from __future__ import annotations
+
+import os
+import threading
+from collections import deque
+from dataclasses import dataclass
+from typing import Deque, Dict, Iterable, List, Optional, Tuple
+
+
+REPLACE = 15.0                      # seconds: a signal goes back to danger within this of the train stepping past it
+CLEAR_FROM, CLEAR_TO = 2.0, 300.0   # ... and clears between these before the next train steps past it
+TRACK_CLEARS = 60.0                 # a track circuit clears up to this long after its train steps out of the berth
+EARLY = 2.0                         # (a change heard up to this long before the step it goes with: the clocks differ)
+TOGETHER = 3.0                      # a change this near a train stepping into a berth is its track, not its signal
+SETTLE = CLEAR_TO + 5.0             # a change is counted once the steps this long after it have been heard
+STEPS_KEPT = SETTLE + 60.0          # an area's berth steps are kept this long
+MOST_CHANGES = 400                  # a bit's counts are halved once it has changed this often (relearning)
+KEPT_GUESSES = 6                    # the most meanings kept for one bit
+LEAST_FITS = 3                      # a meaning is taken once it fits this many changes...
+LEAST_SURE = 0.6                    # ... and explains this share of the bit's changes
+LEAST_KEPT = 2                      # a bit that changed fewer times than this is not kept to disk
+MOST_LINKS = 5000                   # the most berth steps kept for one area (a large area has under 2,000)
+FILE_VERSION = 1
+
+BitKey = Tuple[str, int, int]       # (TD area, address, bit 0-7)
+
+
+@dataclass(frozen=True)
+class Meaning:
+    """What a bit is taken to mean: a signal ('signal') or a track circuit ('track') of a berth; `level` is the bit's
+    value when the signal is off (cleared) or the track circuit occupied."""
+    kind: str
+    berth: str
+    level: int
+    fits: int                       # the changes it explains
+    changes: int                    # the bit's changes heard
+    confidence: float               # 0 to 1
+
+    @property
+    def sure(self) -> str:
+        """How sure, in words."""
+        if self.confidence >= 0.85:
+            return "sure"
+        if self.confidence >= 0.7:
+            return "fairly sure"
+        return "likely"
+
+
+@dataclass
+class BitState:
+    """A learned bit now: what it means, whether it is on (signal off / track occupied), and when it last changed
+    (seconds since 1970, the feed's time; None when it has not changed since Live was switched on)."""
+    area: str
+    address: int
+    bit: int
+    meaning: Meaning
+    on: bool
+    changed: Optional[float]
+
+
+def _guess(kind: str, berth: str, level: int) -> str:
+    return f"{kind[0].upper()}{level}{berth}"
+
+
+def _unguess(key: str) -> Optional[Tuple[str, str, int]]:
+    if len(key) < 3 or key[0] not in "ST" or key[1] not in "01":
+        return None
+    return ("signal" if key[0] == "S" else "track"), key[2:], int(key[1])
+
+
+def bit_name(key: BitKey) -> str:
+    """A bit as kept and shown: 'AD 0A bit 3'."""
+    return f"{key[0]} {key[1]:02X} bit {key[2]}"
+
+
+class Learner:
+    """Each bit's changes counted against the meanings they fit."""
+
+    def __init__(self) -> None:
+        self.changes: Dict[BitKey, int] = {}
+        self.fits: Dict[BitKey, Dict[str, int]] = {}
+        self.links: Dict[str, set] = {}                  # area -> the berth steps (from, to) heard in it
+        self._cache: Dict[BitKey, Optional[Meaning]] = {}
+
+    def link(self, area: str, a: str, b: str) -> None:
+        """A berth step from a to b heard: a track circuit of b is just past a's signal."""
+        got = self.links.setdefault(area, set())
+        if (a, b) not in got and len(got) < MOST_LINKS:
+            got.add((a, b))
+            self._cache.clear()
+
+    def _partners(self, area: str, guess: str) -> set:
+        """The meanings that go with a guess on the same bit by how the railway works: a track circuit of berth Y
+        occupied is, to the berth steps, the signal of the berth X before it put back (and cleared again once the
+        track circuit is clear), so either fits as well as the other."""
+        parts = _unguess(guess)
+        if parts is None:
+            return set()
+        kind, berth, level = parts
+        steps = self.links.get(area, ())
+        if kind == "track":
+            return {_guess("signal", x, 1 - level) for x, y in steps if y == berth}
+        return {_guess("track", y, 1 - level) for x, y in steps if x == berth}
+
+    def count(self, key: BitKey, guesses: Iterable[str]) -> None:
+        """One change of the bit, and the meanings it fits."""
+        n = self.changes.get(key, 0) + 1
+        got = self.fits.setdefault(key, {})
+        for g in guesses:
+            got[g] = got.get(g, 0) + 1
+        if n >= MOST_CHANGES:                                 # (old evidence counts for less: halved)
+            n //= 2
+            for g in list(got):
+                got[g] //= 2
+                if not got[g]:
+                    del got[g]
+        if len(got) > 4 * KEPT_GUESSES:
+            for g in sorted(got, key=lambda x: (-got[x], x))[KEPT_GUESSES:]:
+                del got[g]
+        self.changes[key] = n
+        self._cache.pop(key, None)
+
+    def meaning(self, key: BitKey) -> Optional[Meaning]:
+        """The bit's meaning, once one fits at least LEAST_FITS changes and explains LEAST_SURE of them."""
+        if key in self._cache:
+            return self._cache[key]
+        got, n = self.fits.get(key), self.changes.get(key, 0)
+        out = None
+        if got and n:
+            order = sorted(got, key=lambda g: (-got[g], g[0] == "S", g))      # (a track circuit first if equal)
+            best = order[0]
+            if best[0] == "S":                        # (a track circuit just past the signal that fits as well)
+                tied = [g for g in self._partners(key[0], best) if got.get(g, 0) >= 0.9 * got[best]]
+                best = max(tied, key=lambda g: (got[g], g)) if tied else best
+            fits = got[best]
+            pair = self._partners(key[0], best) | {best}
+            rival = max((got[g] for g in order if g not in pair), default=0)
+            # the share of its changes it explains (a few changes are never quite sure), less when another meaning
+            # comes near it (a bit that fits every berth alike means none of them)
+            sure = fits / (n + 2) * min(1.0, 2.0 * (1.0 - rival / fits))
+            parts = _unguess(best)
+            if parts is not None and fits >= LEAST_FITS and sure >= LEAST_SURE:
+                out = Meaning(parts[0], parts[1], parts[2], fits, n, round(sure, 3))
+        self._cache[key] = out
+        return out
+
+    def merge(self, other: "Learner") -> None:
+        """Another learner's counts added to these (what was heard while the kept ones were being read)."""
+        for key, n in other.changes.items():
+            self.changes[key] = min(self.changes.get(key, 0) + n, MOST_CHANGES)
+            got = self.fits.setdefault(key, {})
+            for g, c in other.fits.get(key, {}).items():
+                got[g] = min(got.get(g, 0) + c, self.changes[key])
+        for area, steps in other.links.items():
+            for a, b in steps:
+                self.link(area, a, b)
+        self._cache.clear()
+
+    def known(self) -> Dict[BitKey, Meaning]:
+        out = {}
+        for key in self.changes:
+            m = self.meaning(key)
+            if m is not None:
+                out[key] = m
+        return out
+
+    # ------------------------------------------------------------------------------------------- kept to disk
+    def to_json(self) -> dict:
+        bits = {}
+        for key, n in sorted(self.changes.items()):
+            got = self.fits.get(key, {})
+            if n < LEAST_KEPT or not got:
+                continue
+            best = sorted(got, key=lambda g: (-got[g], g))[:KEPT_GUESSES]
+            bits[f"{key[0]}:{key[1]:02X}:{key[2]}"] = {"n": n, "fits": {g: got[g] for g in best}}
+        links = {area: sorted(f"{a}>{b}" for a, b in got) for area, got in sorted(self.links.items())}
+        return {"version": FILE_VERSION, "bits": bits, "links": links}
+
+    @classmethod
+    def from_json(cls, data) -> "Learner":
+        out = cls()
+        bits = data.get("bits") if isinstance(data, dict) and data.get("version") == FILE_VERSION else None
+        for name, row in (bits.items() if isinstance(bits, dict) else ()):
+            key = _bit_key(name)
+            if key is None or not isinstance(row, dict):
+                continue
+            n, fits = row.get("n"), row.get("fits")
+            if not isinstance(n, int) or n < 1 or not isinstance(fits, dict):
+                continue
+            got = {g: c for g, c in fits.items()
+                   if isinstance(g, str) and _unguess(g) is not None and isinstance(c, int) and 0 < c <= n}
+            out.changes[key] = min(n, MOST_CHANGES)
+            out.fits[key] = got
+        links = data.get("links") if isinstance(data, dict) else None
+        for area, got in (links.items() if isinstance(links, dict) and bits is not None else ()):
+            for step in got if isinstance(area, str) and isinstance(got, list) else ():
+                a, sep, b = str(step).partition(">")
+                if sep and a and b:
+                    out.link(area, a, b)
+        return out
+
+
+def _bit_key(name: str) -> Optional[BitKey]:
+    parts = name.split(":")
+    if len(parts) != 3 or not parts[0]:
+        return None
+    try:
+        address, bit = int(parts[1], 16), int(parts[2])
+    except ValueError:
+        return None
+    return (parts[0], address, bit) if 0 <= address <= 255 and 0 <= bit <= 7 else None
+
+
+def store_path() -> str:
+    from rstools.livefeed.model import store_dir
+    return os.path.join(store_dir(), "signalling-learned.json")
+
+
+def load(path: Optional[str] = None) -> Learner:
+    """The meanings learned so far (a new Learner when none are kept, or the file is damaged or too large)."""
+    path = path or store_path()
+    if not os.path.isfile(path):
+        return Learner()
+    from rstools.fsutil import read_json
+    try:
+        return Learner.from_json(read_json(path, "LIVE_SIGNALLING_MAX_BYTES", "learned signalling file"))
+    except (OSError, ValueError):
+        return Learner()
+
+
+def save(learner: Learner, path: Optional[str] = None) -> bool:
+    from rstools.fsutil import write_json
+    return write_json(path or store_path(), learner.to_json())
+
+
+# ------------------------------------------------------------------------------------------- the bits now
+def _hex(text, size: int) -> Optional[bytes]:
+    text = str(text or "").strip()
+    if len(text) != 2 * size:
+        return None
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        return None
+
+
+class Signalling:
+    """Every TD area's bytes as last heard (S-class), when each bit last changed, and the berth steps (C-class)
+    the changes are learned against. Fed from the feed's thread; read from the window's."""
+
+    def __init__(self, learner: Optional[Learner] = None) -> None:
+        self.learner = learner or Learner()
+        self.data: Dict[Tuple[str, int], int] = {}                    # (area, address) -> byte
+        self.changed: Dict[BitKey, float] = {}                         # bit -> when it last changed (SF)
+        self.steps: Dict[str, Deque[Tuple[float, str, str]]] = {}     # area -> (time, from berth, to berth)
+        self.waiting: Deque[Tuple[float, BitKey, int]] = deque()      # changes not counted yet: (time, bit, value)
+        self.latest = 0.0                                              # the feed's time, as last heard
+        self.messages = 0
+        self.dirty = False                                             # learned more since last kept
+        self._lock = threading.RLock()
+
+    def take(self, kind: str, m: dict, when: float) -> None:
+        """One S-class message (kind 'SF', 'SG' or 'SH') at the feed's time `when` (seconds since 1970)."""
+        area = str(m.get("area_id", "")).strip().upper()
+        address = _hex(m.get("address"), 1)
+        if not area or address is None:
+            return
+        size = 1 if kind == "SF" else 4
+        data = _hex(m.get("data"), size)
+        if data is None:
+            return
+        with self._lock:
+            self.messages += 1
+            self.latest = max(self.latest, when)
+            for i, byte in enumerate(data):
+                at = address[0] + i
+                if at > 255:
+                    break
+                old = self.data.get((area, at))
+                self.data[(area, at)] = byte
+                if old is None or old == byte:
+                    continue
+                for bit in range(8):
+                    if (old ^ byte) >> bit & 1:
+                        key = (area, at, bit)
+                        self.changed[key] = when
+                        if kind == "SF":                    # (a refresh's change has no time of its own: not learned)
+                            self.waiting.append((when, key, byte >> bit & 1))
+            self._settle()
+
+    def step(self, area: str, a: str, b: str, when: float) -> None:
+        """A berth step (CA) from berth a to b."""
+        area = (area or "").strip().upper()
+        if not area:
+            return
+        with self._lock:
+            self.latest = max(self.latest, when)
+            got = self.steps.setdefault(area, deque())
+            a, b = (a or "").strip(), (b or "").strip()
+            got.append((when, a, b))
+            if a and b:
+                self.learner.link(area, a, b)
+            while got and got[0][0] < self.latest - STEPS_KEPT:
+                got.popleft()
+            self._settle()
+
+    def _settle(self) -> None:
+        """Count each change whose later steps have all been heard by now."""
+        while self.waiting and self.waiting[0][0] <= self.latest - SETTLE:
+            when, key, value = self.waiting.popleft()
+            self.learner.count(key, guesses(self.steps.get(key[0], ()), when, value))
+            self.dirty = True
+
+    def value(self, key: BitKey) -> Optional[int]:
+        byte = self.data.get((key[0], key[1]))
+        return None if byte is None else byte >> key[2] & 1
+
+    def known(self, area: Optional[str] = None) -> List[BitState]:
+        """Each bit whose meaning is learned and whose value has been heard (in one area, or all)."""
+        with self._lock:
+            out = []
+            for key, m in self.learner.known().items():
+                if area is not None and key[0] != area:
+                    continue
+                v = self.value(key)
+                if v is not None:
+                    out.append(BitState(key[0], key[1], key[2], m, v == m.level, self.changed.get(key)))
+            return out
+
+    def to_json(self) -> dict:
+        with self._lock:
+            self.dirty = False
+            return self.learner.to_json()
+
+    def adopt(self, kept: Learner) -> None:
+        """The meanings kept from before (read in a helper thread), with what was learned meanwhile added."""
+        with self._lock:
+            kept.merge(self.learner)
+            self.learner = kept
+
+    def keep(self, path: Optional[str] = None) -> bool:
+        """What was learned, kept in the settings folder when there is more than last time; False when nothing was
+        kept (nothing new, or the folder cannot be written)."""
+        if not self.dirty:
+            return False
+        from rstools.fsutil import write_json
+        return write_json(path or store_path(), self.to_json())
+
+
+def guesses(steps: Iterable[Tuple[float, str, str]], when: float, value: int) -> List[str]:
+    """The meanings a bit's change to `value` at `when` fits, given its area's berth steps (time, from, to)."""
+    out = set()
+    ordered = sorted(steps)
+    cleared_for = {b for t, _a, b in ordered if abs(t - when) <= TOGETHER}     # (entered just then: not cleared for)
+    for t, a, b in ordered:
+        d = t - when                                     # (the step's time after the change)
+        if -REPLACE <= d <= EARLY:
+            if a:
+                out.add(_guess("signal", a, 1 - value))  # put back to danger as the train passed it
+            if b:
+                out.add(_guess("track", b, value))       # occupied as the train stepped in
+        if CLEAR_FROM <= d <= CLEAR_TO and a and a not in cleared_for:
+            cleared_for.add(a)                           # (only the first train out after the change)
+            out.add(_guess("signal", a, value))          # cleared for the train before it stepped past
+        if -TRACK_CLEARS <= d <= EARLY and a:
+            out.add(_guess("track", a, 1 - value))       # cleared as or after its train stepped out
+    return sorted(out)
+
+
+# ------------------------------------------------------------------------------------------- on the maps
+def signals_by_berth(states: Iterable[BitState]) -> Dict[Tuple[str, str], List[BitState]]:
+    """The learned signals by (area, berth): a signal may have more than one bit (one a route, say)."""
+    out: Dict[Tuple[str, str], List[BitState]] = {}
+    for s in states:
+        if s.meaning.kind == "signal":
+            out.setdefault((s.area, s.meaning.berth), []).append(s)
+    return out
+
+
+def tracks_by_berth(states: Iterable[BitState]) -> Dict[Tuple[str, str], List[BitState]]:
+    out: Dict[Tuple[str, str], List[BitState]] = {}
+    for s in states:
+        if s.meaning.kind == "track":
+            out.setdefault((s.area, s.meaning.berth), []).append(s)
+    return out
+
+
+def is_off(bits: List[BitState]) -> bool:
+    """A signal is off (cleared) when any of its bits says so."""
+    return any(b.on for b in bits)
+
+
+def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, str]]:
+    """The hover card rows of a signal whose state is learned: its state, when it last changed and how sure the
+    meaning is. `clock(seconds since 1970)` writes a time."""
+    import time as _time
+
+    def at(t: float) -> str:
+        if clock is not None:
+            return clock(t)
+        lt = _time.localtime(t)
+        return f"{lt.tm_hour:02d}:{lt.tm_min:02d}:{lt.tm_sec:02d}"
+
+    off = is_off(bits)
+    rows: List[Tuple[str, str]] = [(f"Signal {name}", "title"),
+                                   ("Off (cleared)" if off else "On (at danger)", "")]
+    times = [b.changed for b in bits if b.changed is not None]
+    rows.append((f"Last changed at {at(max(times))}" if times else "Not changed since Live was switched on", ""))
+    best = max(bits, key=lambda b: b.meaning.confidence)
+    from rstools.naming import plural
+    rows.append((f"Meaning learned here: {best.meaning.sure} ({best.meaning.fits} of "
+                 f"{plural(best.meaning.changes, 'change')} fit)", ""))
+    rows.append((f"Train describer {bits[0].area}, " + ", ".join(f"{b.address:02X} bit {b.bit}" for b in bits), ""))
+    return rows

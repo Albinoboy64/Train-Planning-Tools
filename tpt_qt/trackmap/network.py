@@ -81,6 +81,7 @@ class NetworkView(QWidget):
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
         self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
+        self.signalling: list = []                       # learned signals, occupied track (onmap.SignalMark): Live
         self.background_on = False                       # the background map under the network (Show)
         self._background: Any = None                     # its shapes (tpt_qt.trackmap.basemap.Background)
         self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
@@ -512,6 +513,16 @@ class NetworkView(QWidget):
         dots += trains
         if picked is not None:
             dots.append((picked[0], picked[1], PICKED_R if k >= 0.8 else PICKED_R - 1.5, _rgb(style.PICKED), back))
+        if self.signalling and k >= NAMES_FROM / 2:      # Live: learned signals, red or green, and occupied track
+            from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR
+            for m in self.signalling:
+                x, y = to((m.x, m.y))
+                if not seen(x, y):
+                    continue
+                if m.kind == "track":
+                    polys.append(([(x - 5, y), (x + 5, y)], 4.0, _rgb(TRACK_COLOUR)))
+                else:
+                    dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[m.off]), back))
         if self.live:                                    # real trains: arrows the way they go, coloured by lateness
             from rstools.livefeed.onmap import colour as late_colour
             chosen = self.live_picked
@@ -606,6 +617,12 @@ class NetworkView(QWidget):
         if self.live_picked is not None:
             self._show_panel()
         self._draw()
+
+    def set_signalling(self, marks: list) -> None:
+        """The learned signals and occupied track circuits now (onmap.SignalMark; [] takes them off)."""
+        if marks or self.signalling:
+            self.signalling = list(marks)
+            self._draw()
 
     # ------------------------------------------------------------------------------------------- the panel
     def place_name(self, tip: str) -> str:
@@ -718,8 +735,8 @@ class NetworkView(QWidget):
         return px / max(self.map.scale_, 1e-6)
 
     def what_at(self, x: float, y: float) -> Optional[Tuple[str, object]]:
-        """What is under the screen point: ('mark', marks.Mark), ('live', onmap.LiveSpot), ('train', route index),
-        ('place', TIPLOC) or None."""
+        """What is under the screen point: ('mark', marks.Mark), ('live', onmap.LiveSpot), ('livesignal',
+        onmap.SignalMark), ('train', route index), ('place', TIPLOC) or None."""
         here = self.map.to_page(x, y)
         if self.marks or self.stabled:
             reach = self._reach(10)
@@ -732,6 +749,11 @@ class NetworkView(QWidget):
             got = at_point(self.live, here, self._reach(TRAIN_PX))
             if got is not None:
                 return "live", got
+        if self.signalling and self.map.scale_ >= NAMES_FROM / 2:
+            from rstools.livefeed.onmap import signal_at
+            sig = signal_at(self.signalling, here, self._reach(8))
+            if sig is not None:
+                return "livesignal", sig
         spot = model.train_at(self.spots, here, self._reach(TRAIN_PX))
         if spot is not None:
             return "train", spot.index
@@ -759,6 +781,14 @@ class NetworkView(QWidget):
             tr = got.train
             self.card.show_at(("live", tr.headcode, int(tr.seen)),
                               live_card(got, self.net, lambda t: self.net.names.get(t, t), clock), x, y,
+                              self.colours)
+            return
+        if what is not None and what[0] == "livesignal":
+            from rstools.livefeed.sclass import signal_card
+            self.container.setCursor(Qt.CursorShape.ArrowCursor)
+            m: Any = what[1]
+            changed = max((b.changed or 0 for b in m.bits), default=0)
+            self.card.show_at(("livesignal", m.area, m.berth, m.off, changed), signal_card(m.name, m.bits), x, y,
                               self.colours)
             return
         if what is not None and what[0] == "train":

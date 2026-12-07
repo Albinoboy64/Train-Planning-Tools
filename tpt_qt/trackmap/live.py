@@ -26,7 +26,8 @@ class LiveFeed(QObject):
         super().__init__(parent)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._state_in, "ref": self._ref_in,
-                                                      "plans": self._plans_in, "vstp": self._vstp_in}, self)
+                                                      "plans": self._plans_in, "vstp": self._vstp_in,
+                                                      "learned": self._learned_in}, self)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
         self.timer.timeout.connect(self._tick)
@@ -45,7 +46,7 @@ class LiveFeed(QObject):
 
     def start(self) -> str:
         """Connect with the saved account; '' when started, else why not (in words)."""
-        from rstools.livefeed import account, model, stomp
+        from rstools.livefeed import account, model, sclass, stomp
         if self.client is not None:
             return ""
         email, password = account.load()
@@ -53,8 +54,10 @@ class LiveFeed(QObject):
             return ("Live needs your own Network Rail open data account. Sign up free at "
                     f"{account.SIGN_UP}, then add it in Settings > Live data.")
         self.live = model.LiveState()
+        self.live.signalling = sclass.Signalling()       # (the meanings kept from before are read in a moment)
         smart, corpus = account.files()
         live = self.live
+        workers.start(lambda: self.q.put(("learned", sclass.load(), live)))
 
         def read_ref() -> None:
             try:
@@ -97,6 +100,11 @@ class LiveFeed(QObject):
             self._pos_net = net
         self.positioner.warm(WARM_SECS)
         return onmap.placed(net, self.trains(), t, self.plans, self.positioner)
+
+    def signalling(self) -> list:
+        """The signalling bits whose meaning is learned, as they are now (rstools.livefeed.sclass.BitState)."""
+        live = self.live
+        return live.signalling.known() if live is not None and live.signalling is not None else []
 
     def reports_of(self, train_id: str) -> list:
         return self.live.reports_of(train_id) if self.live is not None else []
@@ -176,6 +184,10 @@ class LiveFeed(QObject):
             self.stateChanged.emit("Add Network Rail's SMART and CORPUS files in Settings > Live data, so trains "
                                    "can be placed from the train describer.")
 
+    def _learned_in(self, learner, live) -> None:
+        if live is self.live and live.signalling is not None:
+            live.signalling.adopt(learner)
+
     def _tick(self) -> None:
         if time.monotonic() - self._kept_at >= KEEP_EVERY:
             self._kept_at = time.monotonic()
@@ -188,16 +200,20 @@ class LiveFeed(QObject):
         if live is None:
             return
         rows: List = live.take_movements()
-        if not rows:
+        signalling = live.signalling if live.signalling is not None and live.signalling.dirty else None
+        if not rows and signalling is None:
             return
 
         def work() -> None:
             from rstools.livefeed import account, model
             try:
-                model.keep(rows, days=account.keep_days())
+                if rows:
+                    model.keep(rows, days=account.keep_days())
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Live times could not be kept", exc)
+            if signalling is not None:
+                signalling.keep()
         workers.start(work)
 
 
