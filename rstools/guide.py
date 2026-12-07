@@ -1519,14 +1519,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "to zoom about the pointer. The zoom eases, and a drag let go while moving coasts on and slows to a stop "
             "(a click catches it); with Windows' animation effects turned off, both happen at once. The arrow keys "
             "pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
+            "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
+            "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
+            "through its journey; a name on the page is glided to; another place is shown.",
+            "• Room for the map: the Attune XML, VPT and other operators' files fold away once the XML is read "
+            "(Files shows them again). The side panel button (or F9) hides the Trains and List panel, and is "
+            "remembered. The full screen button (or F11) fills the screen with the map and its time bar; F11 or Esc "
+            "brings everything back.",
             "• Drawing: the map is drawn by the graphics card, with smooth lines and names that stay sharp at "
             "every zoom. If the card cannot draw it, it is drawn without it from the next start.",
-            "• Trains: hover over a train for its details, click it to pick it (its units are listed in "
-            "full), right-click to follow it or to pick the track its road is on.",
+            "• Trains: hover over a train for a card saying where it goes next and its next stop, where it "
+            "stands and from when to when, what it came in as, its units and length (and if it is too long for "
+            "its platform). Click it to pick it (its units are listed in full), right-click to follow it or to pick "
+            "the track its road is on. Trains between stations have an arrow ahead of them showing the way they "
+            "go.",
             "• List: the List tab beside the map has the trains at the place in a table that sorts by any "
             "column and filters as you type.",
-            "• Minimap: the whole page small under the map, with the part in view outlined; click it to move "
-            "there.",
+            "• Overview and zoom buttons: in the map's bottom right corner, zoom in, zoom out and fit beside the "
+            "whole page drawn small, with the part in view outlined; click or drag on it to move there. Show > "
+            "Overview and zoom buttons turns the overview off.",
             "• Export and print: Export... saves the map as shown as a PNG picture or a PDF page in the output "
             "folder (a new name if one is there already); Print... prints it.",
             "• Side by side: New window opens another map, as many as you like. Move to the main "

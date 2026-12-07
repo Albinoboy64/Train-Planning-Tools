@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**3.42.153** - The track map's groundwork for the Qt 6 window
+* **No change in use**: the track map looks and works as before. Its colours, speeds and Show ticks, the side panel's list, the clock that plays the day, the reading of the XML and pages in the background and the rule for picking a track by hand are now in shared code, so the Qt 6 window's track map follows the same rules.
+* **Steadier**: the page's track network, made in the background when a place is shown, can no longer be made twice at once by two parts of the window.
+* **Checked**: the full test suite passes, with tests for each part moved.
+
 **3.42.152** - More groundwork for the Qt 6 window
 * **No change in use**: the app looks and works as before, and every output is the same. More of Stock Tools' rules moved into shared code, so the Qt 6 window's Stock Tools tab follows them too: which berthing chart options each task shows, how saved settings fill the boxes, the station book's lists and notes, the *Locations on this chart...* window's rules, and the status line's words.
 * **Checked**: the full test suite passes. The Qt 6 preview's Stock Tools tab makes every one of the 11 tasks' files the same, cell for cell, as the app.

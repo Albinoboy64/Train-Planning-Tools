@@ -88,7 +88,8 @@
   its checks, its words), put it in a backend module and call it from the window: the shared rules modules are
   `cwn_compare/stock_state.py`, `stock_checks.py`, `stock_drop.py`, `rstools/statspack/choices.py`,
   `rstools/timetable/choices.py`, `rstools/live/choices.py` and `routeview.py`, and the track map's
-  `rstools/trackmap/style.py`, `playclock.py`, `panel.py`, `session.py`, `picking.py`, `follow.py`.
+  `rstools/trackmap/style.py`, `playclock.py`, `panel.py` (the hover card too), `session.py`, `picking.py`,
+  `follow.py`, `find.py`.
 - **Windows that open and close leave nothing behind, and can open again.** A window closed with
   `WA_DeleteOnClose` is gone though Python still holds it: check `widgets.alive(win)` before asking it anything (the
   walk-through test found Settings could not be opened twice). Timers run only while there is work, and helper
@@ -216,7 +217,10 @@ them in new text; the README's version history has the detail.
   test: its files the same, cell for cell, as the engine's given the same choices.
 - **The map is drawn with Qt Quick's scene graph from Python** (`tpt_qt/trackmap/scene.py`): a page of 15,000 strokes
   builds in 11 ms and pans, zooms and plays at 144 fps on the RTX 4070 and on WARP alike, with 0.1 to 0.3 ms of
-  Python per frame. Trains are nodes that are only moved, never rebuilt.
+  Python per frame. Trains are nodes that are only moved, never rebuilt. What sits over the map (the overview and zoom buttons, the hover card) is
+  drawn inside its Qt Quick scene (`tpt_qt/trackmap/hud.py`, QQuickPaintedItems): a widget cannot sit over the
+  map's window. The map item tells the page what happened through signals (viewChanged, settled, clicked,
+  hovered, left, filesDropped) and moves with QVariantAnimations (zoom, coast, fly_to).
 - **The built app loads Qt plug-ins only from its own folder** (`tpt_qt.app.own_plugins_only`: `QT_PLUGIN_PATH` and
   the like are ignored) and loads no QML.
 - **Settings** are one `settings.json` (`cwn_compare/options.py`; the window's place is `window_state`, Qt's
