@@ -2,6 +2,10 @@
 
 The latest versions are in the README's [Version history](README.md#version-history).
 
+**3.42.152** - More groundwork for the Qt 6 window
+* **No change in use**: the app looks and works as before, and every output is the same. More of Stock Tools' rules moved into shared code, so the Qt 6 window's Stock Tools tab follows them too: which berthing chart options each task shows, how saved settings fill the boxes, the station book's lists and notes, the *Locations on this chart...* window's rules, and the status line's words.
+* **Checked**: the full test suite passes. The Qt 6 preview's Stock Tools tab makes every one of the 11 tasks' files the same, cell for cell, as the app.
+
 **3.42.151** - Groundwork for the Qt 6 window
 * **No change in use**: the app looks and works as before, and every output is the same. Rules that lived inside the window's own code are now in shared code, so the Qt 6 window being built beside it makes exactly the same decisions: Stock Tools' checks before a run and their messages, which boxes each task shows, the output name hint, the days the CWNs cover, batch pairs, where dropped files go, saved settings names, recent-file suggestions, the taskbar button and the colour palettes.
 * **Builds**: each branch build now also makes a separate *Train Planning Tools Qt 6 (preview)* download for trying the new window. It is not part of this release, and the app you download is still the one you know. The build also checks that nothing from the Qt window ends up in the released app.

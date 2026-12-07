@@ -1,3 +1,17 @@
+# Train Planning Tools Classic (the `tk-classic` branch)
+
+This branch is Train Planning Tools Classic: the Tk window, kept and released on its own since `main` became the Qt
+app (4.0.0, the owner's decision of 2026-12-07).
+
+- A push to `tk-classic` builds, tests and releases its version once as a Classic release: tag `classic-v<version>`,
+  files `TrainPlanningTools-classic-portable.zip`, `TrainPlanningTools-classic.cdx.json` and `SHA256SUMS.txt`,
+  never marked as GitHub's latest release (that is the Qt app's, which 3.42.x copies update to). `promote` never
+  runs here: nothing from this branch reaches `main`.
+- `rstools/updater.py` reads the list of releases and offers only the newest `classic-v` one.
+- Nothing is merged, cherry-picked or copied between `main` and `tk-classic`, in either direction, without the
+  owner's confirmation in chat for that change. A fix made on one line is offered to the owner for the other.
+- Bump `__version__` (3.42.x) and add a README version history entry for each release, as below.
+
 # Train Planning Tools — Project Rules
 
 ## Stack and verification

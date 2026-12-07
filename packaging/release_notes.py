@@ -1,28 +1,25 @@
-"""The release notes for a version (TAG, for example v3.42.48): the app's introduction, the SHA-256 of the app's
-exe (inside TrainPlanningTools-portable.zip) for IT allow-listing and that version's own entry in the README version
-history, written to release_notes.md. Run by the workflow from the folder holding README.md and
-TrainPlanningTools-portable.zip (the build job, and the release of what a branch build made)."""
+"""The release notes for a Classic version (TAG, for example classic-v3.42.162): the app's introduction, the
+SHA-256 of the app's exe (inside TrainPlanningTools-portable.zip, renamed for the release afterwards) for IT
+allow-listing and that version's own entry in the README version history, written to release_notes.md. Run by the
+workflow from the folder holding README.md and TrainPlanningTools-portable.zip (the build job, and the release of
+what a branch build made)."""
 import hashlib
 import os
 import re
 import zipfile
 
-INTRO = ("Portable Windows app for GTR train planning: Stock Tools (compare Carriage Working Notices and "
-         "platform workings, put day variants in order, make TRACS-RS style station working books and "
-         "berthing charts, and add other operators' trains), Stats Pack (rolling stock stats packs, unit "
-         "and capacity reports from an Attune XML and the TRENT unit diagram print), Timing Tools (GTR "
-         "against Network Rail timetables, train prints and Attune train lists, and the Section 4 "
-         "possession check) and a Live View to browse any comparison train by train. No installation or "
-         "admin rights needed.\n\nDownload **TrainPlanningTools-portable.zip**, unzip it and double-click "
-         "TrainPlanningTools.exe in its Train Planning Tools folder. Keep the folder together: the app keeps its "
-         "settings in a TrainPlanningTools-data folder beside it. Already have 3.42.143 or later? Use Help > Check "
-         "for updates. A copy from before 3.42.143 (a single exe) cannot update itself to this version: download "
-         "the zip once by hand and unzip it over the old copy's folder (settings are kept).")
+INTRO = ("Train Planning Tools Classic: the original window of Train Planning Tools, kept for anyone who prefers it. "
+         "It has the same tools (Stock Tools, Stats Pack, Timing Tools and the Live View) and makes the same files "
+         "as Train Planning Tools 4, which has the new window. No installation or admin rights needed.\n\n"
+         "Download **TrainPlanningTools-classic-portable.zip**, unzip it and double-click TrainPlanningTools.exe in "
+         "its Train Planning Tools folder. Keep the folder together: the app keeps its settings in a "
+         "TrainPlanningTools-data folder beside it. A Classic copy's Help > Check for updates offers only Classic "
+         "releases.")
 
 
 def main() -> None:
     text = open("README.md", encoding="utf-8").read()
-    version = os.environ["TAG"].lstrip("vV")
+    version = re.sub(r"^(classic-)?[vV]", "", os.environ["TAG"])       # classic-v3.42.162 -> 3.42.162
     m = re.search(r"^\*\*" + re.escape(version) + r"\*\*[^\n]*\n(.*?)(?=^\*\*\d|^## |^Earlier versions|\Z)",
                   text, re.S | re.M)
     changes = m.group(1).strip() if m else "See the README for the version history."

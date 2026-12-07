@@ -584,14 +584,14 @@ jobs:
     needs: [reuse, build, lint, typecheck, test, audit, lowest]
     if: >-
       !cancelled()
-      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '')
+      && (github.ref == 'refs/heads/tk-classic' || startsWith(github.ref, 'refs/tags/classic-v') || inputs.release_tag != '')
       && needs.lint.result == 'success' && needs.build.result == 'success' && needs.typecheck.result == 'success'
       && needs.test.result == 'success' && needs.audit.result == 'success'
       && (needs.lowest.result == 'success' || (needs.lowest.result == 'skipped' && needs.reuse.outputs.lowest == 'false'))
     timeout-minutes: 15
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}
+      group: ${{ github.ref == 'refs/heads/tk-classic' && 'release-classic' || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: write            # the release
@@ -616,17 +616,17 @@ jobs:
           INPUT_TAG: ${{ inputs.release_tag }}
         run: |
           tag=""
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/classic-v* ]]; then
             # a pushed version tag is released only when it names the version being built
             version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
-            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            if [[ "$GITHUB_REF_NAME" != "classic-v$version" ]]; then
               echo "::error::Tag $GITHUB_REF_NAME does not match the version being built ($version)."
               exit 1
             fi
             tag="$GITHUB_REF_NAME"
           elif [[ -n "$INPUT_TAG" ]]; then
             version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
-            if [[ "$INPUT_TAG" != "v$version" ]]; then
+            if [[ "$INPUT_TAG" != "classic-v$version" ]]; then
               echo "::error::Release tag $INPUT_TAG does not match the version being built ($version)."
               exit 1
             fi
@@ -635,11 +635,11 @@ jobs:
               exit 1
             fi
             tag="$INPUT_TAG"
-          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
-            # a push to main releases its version once: skipped when that version's tag already exists
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/tk-classic" ]]; then
+            # a push to tk-classic releases its version once, as a Classic release: skipped when its tag exists
             version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
-            if [[ -n "$version" && -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]]; then
-              tag="v$version"
+            if [[ -n "$version" && -z "$(git ls-remote --tags origin "refs/tags/classic-v$version")" ]]; then
+              tag="classic-v$version"
             else
               echo "v$version is already released; this push only builds."
             fi
@@ -653,17 +653,31 @@ jobs:
           TAG: ${{ steps.rel.outputs.tag }}
         run: python packaging/release_notes.py
 
-      - name: Publish release (version tags, a manual run with a release tag, or a new version on main)
+      # Classic's own file names, so neither the Qt app's updater nor a 3.42.x copy ever takes a Classic zip, and a
+      # Classic copy takes only a Classic one (rstools/updater.py)
+      - name: Name the Classic files
+        if: steps.rel.outputs.tag != ''
+        run: |
+          set -euo pipefail
+          mv TrainPlanningTools-portable.zip TrainPlanningTools-classic-portable.zip
+          mv TrainPlanningTools.cdx.json TrainPlanningTools-classic.cdx.json
+          sed -i -e 's/TrainPlanningTools-portable[.]zip/TrainPlanningTools-classic-portable.zip/' \
+                 -e 's/TrainPlanningTools[.]cdx[.]json/TrainPlanningTools-classic.cdx.json/' SHA256SUMS.txt
+          tr -d "\r" < SHA256SUMS.txt | sha256sum --strict -c -
+
+      # never GitHub's 'latest' release: that is the Qt app's, which 3.42.x copies (reading /releases/latest) move to
+      - name: Publish the Classic release (tk-classic's version, once, or a classic-v tag)
         if: steps.rel.outputs.tag != ''
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
-          name: Train Planning Tools ${{ steps.rel.outputs.tag }}
+          name: Train Planning Tools Classic ${{ steps.rel.outputs.tag }}
           target_commitish: ${{ inputs.sha || github.sha }}
           body_path: release_notes.md
+          make_latest: "false"
           files: |
-            TrainPlanningTools-portable.zip
-            TrainPlanningTools.cdx.json
+            TrainPlanningTools-classic-portable.zip
+            TrainPlanningTools-classic.cdx.json
             SHA256SUMS.txt
 
   # The release of the exe a branch build made of this same commit (see 'reuse'), checked against that build's
@@ -754,6 +768,7 @@ jobs:
     if: >-
       !cancelled()
       && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
+      && github.ref != 'refs/heads/tk-classic'
       && github.actor != 'dependabot[bot]' && !startsWith(github.ref, 'refs/heads/dependabot/')
       && ((needs.reuse.outputs.prose == 'true' && needs.lint.result == 'success' && needs.prose.result == 'success')
           || (needs.reuse.outputs.prose != 'true' && needs.lint.result == 'success' && needs.build.result == 'success' && needs.typecheck.result == 'success'

@@ -1,10 +1,11 @@
 """Check GitHub for a newer Train Planning Tools and install it in place (no admin rights needed).
 
-* The latest release is read from the GitHub API. The repository can be public, or private with
-  a read-only access token that the user enters once (stored encrypted with Windows DPAPI).
-* The release's TrainPlanningTools-portable.zip (the folder app) is downloaded beside the app and checked against
-  the SHA-256 digest GitHub publishes for it, so a damaged or tampered download is never used, then unpacked into
-  TrainPlanningTools-update.
+* The newest Classic release (tagged classic-v..., kept apart from the Qt app's releases, which are tagged v4 and
+  later) is read from the GitHub API, so a Classic copy is only ever offered Classic releases. The repository can be
+  public, or private with a read-only access token that the user enters once (stored encrypted with Windows DPAPI).
+* The release's TrainPlanningTools-classic-portable.zip (the folder app) is downloaded beside the app and checked
+  against the SHA-256 digest GitHub publishes for it, so a damaged or tampered download is never used, then unpacked
+  into TrainPlanningTools-update.
 * Once the window has closed, the new version is put in place by renaming (rstools.install.swap: the parts in use
   become '.old', undone if any rename fails) and started; if Windows refuses a rename (something still has a file
   open), a small script does the same after this app has ended. If the app's folder cannot be written to (e.g. a
@@ -27,9 +28,10 @@ if TYPE_CHECKING:
     import urllib.request
 
 REPO = "Albinoboy64/Train-Planning-Tools"
-API = f"https://api.github.com/repos/{REPO}/releases/latest"
-RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
-ASSET = "TrainPlanningTools-portable.zip"          # the folder app (rstools.install)
+API = f"https://api.github.com/repos/{REPO}/releases?per_page=50"
+RELEASES_PAGE = f"https://github.com/{REPO}/releases"
+TAG_PREFIX = "classic-v"                            # Classic releases only (the Qt app's are tagged v4...)
+ASSET = "TrainPlanningTools-classic-portable.zip"  # the folder app (rstools.install)
 ASSET_API = f"https://api.github.com/repos/{REPO}/releases/assets/"      # the only address the token goes to
 TIMEOUT = 20
 
@@ -127,6 +129,7 @@ def latest_release(token: str = "") -> Release:
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise UpdateError(f"Could not reach GitHub - check the internet connection or proxy. ({exc})")
     try:
+        data = newest_classic(data)
         found = {a.get("name"): a for a in data.get("assets", []) if isinstance(a, dict)}
         asset = found.get(ASSET)
         if asset is None:
@@ -134,12 +137,25 @@ def latest_release(token: str = "") -> Release:
         if not str(asset["url"]).startswith(ASSET_API):      # the access token is sent there: GitHub's API only
             raise UpdateError("GitHub's reply gave a download address outside this app's releases, so it was "
                               "not used.")
-        return Release(version=str(data.get("tag_name") or "").lstrip("vV"), tag=str(data.get("tag_name") or ""),
+        return Release(version=str(data.get("tag_name") or "")[len(TAG_PREFIX):], tag=str(data.get("tag_name") or ""),
                        notes=whats_new(str(data.get("body") or "")), page=_safe_page(data.get("html_url")),
                        asset_api=str(asset["url"]), asset_size=int(asset.get("size") or 0),
                        digest=str(asset.get("digest") or ""))
     except (AttributeError, KeyError, TypeError, ValueError):     # not the reply GitHub normally sends
         raise UpdateError("GitHub's reply about the latest release could not be read. Try again later.")
+
+
+def newest_classic(releases) -> dict:
+    """The newest published Classic release in GitHub's list of releases (tag classic-v...; drafts and pre-releases
+    left out). Raises UpdateError when there is none, TypeError or AttributeError for a reply that is not a list of
+    releases."""
+    if not isinstance(releases, list):
+        raise TypeError("not a list of releases")
+    classic = [r for r in releases if str(r.get("tag_name") or "").startswith(TAG_PREFIX)
+               and not r.get("draft") and not r.get("prerelease")]
+    if not classic:
+        raise UpdateError("There is no Classic release to update to yet.")
+    return max(classic, key=lambda r: version_key(str(r["tag_name"])[len(TAG_PREFIX):]))
 
 
 def whats_new(body: str) -> str:

@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.162** - Train Planning Tools Classic
+* **Classic**: this is Train Planning Tools Classic, the original window, kept for anyone who prefers it. Train Planning Tools 4 has the new window and makes the same files. A Classic copy's *Check for updates* now offers only Classic releases (named *Train Planning Tools Classic*, with the file TrainPlanningTools-classic-portable.zip), never version 4.
+* **Checked**: the full test suite passes, with tests for the Classic update check.
+
 **3.42.161** - Drag and drop on a busy PC, and the tests' clipboard and stuck tests
 * **Drag and drop**: on a busy PC Windows could, for a moment, report drag and drop's own start-up file as missing although it was there, and the window then opened without drag and drop. The file is now read again in that case, as it already was when Windows refused it for a moment; a file that is really missing is still reported at once.
 * **For developers**: the tests copy to a clipboard of their own, so a test run no longer replaces what you had copied (Windows has one clipboard for the whole session, the tests' private desktop included). A test that is stuck now also reports what it was waiting for inside Windows (its native call stack, the windows not responding and who holds the clipboard), so the next rare stuck window test on the build can be traced.
@@ -243,10 +247,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **No change in use**: the track map looks and works as before. Its colours, speeds and Show ticks, the side panel's list, the clock that plays the day, the reading of the XML and pages in the background and the rule for picking a track by hand are now in shared code, so the Qt 6 window's track map follows the same rules.
 * **Steadier**: the page's track network, made in the background when a place is shown, can no longer be made twice at once by two parts of the window.
 * **Checked**: the full test suite passes, with tests for each part moved.
-
-**3.42.152** - More groundwork for the Qt 6 window
-* **No change in use**: the app looks and works as before, and every output is the same. More of Stock Tools' rules moved into shared code, so the Qt 6 window's Stock Tools tab follows them too: which berthing chart options each task shows, how saved settings fill the boxes, the station book's lists and notes, the *Locations on this chart...* window's rules, and the status line's words.
-* **Checked**: the full test suite passes. The Qt 6 preview's Stock Tools tab makes every one of the 11 tasks' files the same, cell for cell, as the app.
 
 ## Command line (optional)
 

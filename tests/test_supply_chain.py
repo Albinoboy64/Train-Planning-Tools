@@ -137,7 +137,8 @@ def test_the_exe_is_built_alongside_the_checks_and_released_only_after_all_of_th
         got = re.search(r"    needs: \[([^\]]*)\]", jobs[name])
         assert got and {n.strip() for n in got.group(1).split(",")} == every | also, name
     assert "softprops/action-gh-release" not in jobs["build"] and "contents: write" not in jobs["build"]
-    assert "group: ${{ github.ref == 'refs/heads/main' && 'release-main'" in jobs["release"]
+    assert "group: ${{ github.ref == 'refs/heads/tk-classic' && 'release-classic'" in jobs["release"]
+    assert "github.ref != 'refs/heads/tk-classic'" in jobs["promote"]       # Classic never reaches main
 
 
 def test_codeql_and_dependabot():
@@ -219,18 +220,23 @@ def _run_step(tmp_path, script, cwd, env):
 
 @needs_bash
 def test_a_pushed_tag_must_name_the_version_being_built(tmp_path):
-    """LOW-79: a pushed v* tag is released only when it is the version in cwn_compare/__init__.py."""
+    """LOW-79: a pushed classic-v* tag (tk-classic) is released only when it is the version in
+    cwn_compare/__init__.py, and a push to tk-classic releases its version as a Classic release."""
     script = _run_block(_step("release", "Work out the release tag"))
     (tmp_path / "repo" / "cwn_compare").mkdir(parents=True)
     (tmp_path / "repo" / "cwn_compare" / "__init__.py").write_text('__version__ = "1.2.3"\n')
     cwd = str(tmp_path / "repo")
-    proc, out = _run_step(tmp_path, script, cwd, {"GITHUB_REF": "refs/tags/v9.9.9", "GITHUB_REF_NAME": "v9.9.9",
+    proc, out = _run_step(tmp_path, script, cwd, {"GITHUB_REF": "refs/tags/classic-v9.9.9",
+                                                  "GITHUB_REF_NAME": "classic-v9.9.9",
                                                   "GITHUB_EVENT_NAME": "push", "INPUT_TAG": ""})
     assert proc.returncode == 1 and "does not match the version being built (1.2.3)" in proc.stdout
     assert "tag" not in out
-    proc, out = _run_step(tmp_path, script, cwd, {"GITHUB_REF": "refs/tags/v1.2.3", "GITHUB_REF_NAME": "v1.2.3",
+    proc, out = _run_step(tmp_path, script, cwd, {"GITHUB_REF": "refs/tags/classic-v1.2.3",
+                                                  "GITHUB_REF_NAME": "classic-v1.2.3",
                                                   "GITHUB_EVENT_NAME": "push", "INPUT_TAG": ""})
-    assert proc.returncode == 0 and out["tag"] == "v1.2.3", proc.stdout + proc.stderr
+    assert proc.returncode == 0 and out["tag"] == "classic-v1.2.3", proc.stdout + proc.stderr
+    release = _jobs(_read(".github", "workflows", "build-windows.yml"))["release"]
+    assert "make_latest: \"false\"" in release and "TrainPlanningTools-classic-portable.zip" in release
 
 
 # --------------------------------------------------------------------------- promote, run on a local repository

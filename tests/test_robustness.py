@@ -503,29 +503,42 @@ def test_unexpected_release_replies_become_update_errors(monkeypatch):
         data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Reply(data))
     exe = updater.ASSET
-    for payload, says in (({"tag_name": "v1", "assets": []}, "no TrainPlanningTools-portable.zip"),
-                          ({"tag_name": "v1", "assets": [{"name": "TrainPlanningTools.exe", "url": "u"}]},
-                           "no TrainPlanningTools-portable.zip"),
-                          ({"tag_name": "v1", "assets": None}, "could not be read"),
-                          ({"tag_name": "v1", "assets": [{"name": exe}]}, "could not be read"),
-                          ({"tag_name": "v1", "assets": [{"name": exe, "url": updater.ASSET_API + "1", "size": "x"}]},
+
+    def one(rel):                              # GitHub's list of releases holding just this one
+        return [dict({"tag_name": "classic-v1"}, **rel)]
+    for payload, says in ((one({"assets": []}), "no TrainPlanningTools-classic-portable.zip"),
+                          (one({"assets": [{"name": "TrainPlanningTools-portable.zip", "url": "u"}]}),
+                           "no TrainPlanningTools-classic-portable.zip"),        # the Qt app's zip is never taken
+                          (one({"assets": None}), "could not be read"),
+                          (one({"assets": [{"name": exe}]}), "could not be read"),
+                          (one({"assets": [{"name": exe, "url": updater.ASSET_API + "1", "size": "x"}]}),
                            "could not be read"),
                           # the access token is sent to the asset address: never to another host (LOW-36)
-                          ({"tag_name": "v1", "assets": [{"name": exe, "url": "https://evil.example/a", "size": 5}]},
+                          (one({"assets": [{"name": exe, "url": "https://evil.example/a", "size": 5}]}),
                            "outside this app's releases"),
-                          ({"tag_name": "v1", "assets": [{"name": exe, "size": 5,
-                                                          "url": "https://api.github.com/repos/other/repo/releases/assets/1"}]},
+                          (one({"assets": [{"name": exe, "size": 5,
+                                            "url": "https://api.github.com/repos/other/repo/releases/assets/1"}]}),
                            "outside this app's releases"),
                           (b"<html>Service unavailable</html>", "Could not reach GitHub"),
-                          ([], "could not be read")):
+                          ({"tag_name": "classic-v1"}, "could not be read"),     # not a list of releases
+                          ([], "no Classic release"),
+                          ([{"tag_name": "v4.0.0", "assets": []}], "no Classic release")):   # Qt releases ignored
         reply(payload)
         with pytest.raises(updater.UpdateError, match=says):
             updater.latest_release()
-    good = {"tag_name": "v2.0.1", "body": "notes", "html_url": "page",
-            "assets": [{"name": exe, "url": updater.ASSET_API + "7", "size": 5, "digest": "sha256:" + "a" * 64}]}
-    reply(good)
-    rel = updater.latest_release()
-    assert (rel.version, rel.asset_size, rel.asset_api) == ("2.0.1", 5, updater.ASSET_API + "7")
+
+    def classic(tag, asset_id, **more):
+        return dict({"tag_name": tag, "body": "notes", "html_url": "page",
+                     "assets": [{"name": exe, "url": updater.ASSET_API + asset_id, "size": 5,
+                                 "digest": "sha256:" + "a" * 64}]}, **more)
+    reply([{"tag_name": "v4.0.0", "assets": [{"name": "TrainPlanningTools-portable.zip",
+                                              "url": updater.ASSET_API + "9", "size": 5}]},
+           classic("classic-v3.42.170", "8", draft=True), classic("classic-v3.42.169", "6", prerelease=True),
+           classic("classic-v3.42.163", "7"), classic("classic-v3.42.162", "5")])
+    rel = updater.latest_release()           # the newest published Classic release, not the Qt app's
+    assert (rel.version, rel.tag, rel.asset_size, rel.asset_api) == ("3.42.163", "classic-v3.42.163", 5,
+                                                                    updater.ASSET_API + "7")
+    assert updater.is_newer(rel.version, "3.42.162") and not updater.is_newer(rel.version, "3.42.163")
     for code, says in ((404, "did not allow access"), (403, "did not allow access"), (500, "HTTP 500")):
         def boom(*a, code=code, **k):
             raise urllib.error.HTTPError("u", code, "x", Message(), None)
