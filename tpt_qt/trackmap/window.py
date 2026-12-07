@@ -281,11 +281,11 @@ class MapPage(QWidget):
         self.quick.setFormat(fmt)
         self.quick.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         self.map = MapView(self.quick.contentItem())
-        self.map.on_view = self._view_moved
-        self.map.on_settle = self._settled
-        self.map.on_click = self._clicked
-        self.map.on_hover = self._hovered
-        self.map.on_drop = lambda paths: self.take_files(paths)
+        self.map.viewChanged.connect(self._view_moved)
+        self.map.settled.connect(self._settled)
+        self.map.clicked.connect(self._clicked)
+        self.map.hovered.connect(self._hovered)
+        self.map.filesDropped.connect(lambda paths: self.take_files(paths))
         self.container = QWidget.createWindowContainer(self.quick, holder)
         self.container.setAccessibleName("Map")
         self.container.setMinimumSize(400, 300)

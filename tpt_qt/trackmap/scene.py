@@ -18,9 +18,9 @@ import ctypes
 import math
 import sys
 import time
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QMatrix4x4, QTextLayout
 from PySide6.QtQuick import (QQuickItem, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGNode, QSGTextNode,
                              QSGTransformNode)
@@ -246,14 +246,25 @@ class MarkerLayer(QQuickItem):
 
 class MapView(QQuickItem):
     """A page: track, names, markers and the overlay under one pan and zoom. set_view() moves them all (a transform
-    each); settle() tells on_settle the zoom has stopped (line widths and names are rebuilt for it). Pointer: drag to
-    pan, the wheel to zoom about the pointer; a click (no drag) goes to on_click(x, y, button), and the pointer's
-    place to on_hover(x, y)."""
+    each) and emits viewChanged; settled says the zoom has stopped (line widths and names are rebuilt for it).
+    Pointer: drag to pan, the wheel to zoom about the pointer; a click (no drag) emits clicked(x, y, button), the
+    pointer's place hovered(x, y) (and left() when it goes), and files dropped on the map filesDropped(paths).
+
+    Zooming, coasting after a flick and flying to a place are Qt animations (QVariantAnimation), each running only
+    while it moves the map; with Windows' animation effects off they happen at once."""
+
+    viewChanged = Signal()
+    settled = Signal()
+    clicked = Signal(float, float, object)
+    hovered = Signal(float, float)
+    left = Signal()
+    filesDropped = Signal(list)
 
     MIN_SCALE, MAX_SCALE = 0.05, 64.0
 
     ZOOM_STEP = 1.15                     # one notch of the wheel
-    ZOOM_TIME = 0.06                     # an eased zoom closes most of the way to its goal in this many seconds
+    ZOOM_MS = 180                        # an eased zoom reaches its goal in this many milliseconds
+    FLY_MS = 650                         # flying to a place or a train
     FLICK_MIN, FLICK_STOP = 250.0, 15.0  # px/s: a release faster than this coasts; it stops below the second
     FLICK_FADE = 0.3                     # seconds for a coast to lose most of its speed
 
@@ -269,30 +280,37 @@ class MapView(QQuickItem):
         self._press: Optional[QPointF] = None
         self._moved = False
         self._trail: List[Tuple[float, float, float]] = []      # (time, x, y) of the last moves of a drag
-        # eased zoom and coasting after a flick: a timer that runs only while one is under way
         self.animations = animations_on()
         self._goal: Optional[Tuple[float, float, float]] = None  # (scale, x, y): the zoom being eased to, about x, y
-        self._coast: Optional[Tuple[float, float]] = None        # (vx, vy) px/s of a flick
-        self._last_tick = 0.0
-        self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self._timer.setInterval(8)
-        self._timer.timeout.connect(self._tick)
+        self._zoom = QVariantAnimation(self)
+        self._zoom.setDuration(self.ZOOM_MS)
+        self._zoom.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._zoom.valueChanged.connect(self._zoom_step)
+        self._zoom.finished.connect(self._zoomed)
+        self._coast_v = (0.0, 0.0)                               # px/s of a flick, and how far it has gone
+        self._coasted = (0.0, 0.0)
+        self._coast = QVariantAnimation(self)
+        self._coast.setStartValue(0.0)
+        self._coast.setEndValue(1.0)
+        self._coast.valueChanged.connect(self._coast_step)
+        self._coast.finished.connect(self.settle)
+        self._fly_from = self._fly_to = (1.0, 0.0, 0.0)         # (scale, centre x, centre y in page units)
+        self._fly = QVariantAnimation(self)
+        self._fly.setStartValue(0.0)
+        self._fly.setEndValue(1.0)
+        self._fly.setDuration(self.FLY_MS)
+        self._fly.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._fly.valueChanged.connect(self._fly_step)
+        self._fly.finished.connect(self.settle)
         self.page = QRectF()
-        self.on_view: Optional[Callable[[], None]] = None
-        self.on_settle: Optional[Callable[[], None]] = None
-        self.on_click: Optional[Callable[[float, float, object], None]] = None
-        self.on_hover: Optional[Callable[[float, float], None]] = None
         # files dropped on the map (it is a window of its own inside the page, so the page's drops never see them)
-        self.on_drop: Optional[Callable[[List[str]], None]] = None
         self.setFlag(QQuickItem.Flag.ItemAcceptsDrops, True)
 
     def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:    # noqa: N802
         super().geometryChange(new, old)
         for layer in (self.lines, self.labels, self.markers, self.overlay):
             layer.setSize(QRectF(new).size())
-        if self.on_view is not None:
-            self.on_view()
+        self.viewChanged.emit()
 
     def set_page(self, lines: Sequence[Line], labels: Sequence[Label], page: QRectF) -> None:
         self.page = QRectF(page)
@@ -308,13 +326,11 @@ class MapView(QQuickItem):
         self.lines.set_matrix(m)
         self.labels.set_matrix(m)
         self.markers.set_view(self.scale_, dx, dy)
-        if self.on_view is not None:
-            self.on_view()
+        self.viewChanged.emit()
 
     def settle(self) -> None:
         self.lines.set_scale(self.scale_)
-        if self.on_settle is not None:
-            self.on_settle()
+        self.settled.emit()
 
     def fit(self, box: Optional[QRectF] = None) -> None:
         """The box given (page points), else the whole page, in view."""
@@ -336,67 +352,96 @@ class MapView(QQuickItem):
     def pan(self, ddx: float, ddy: float) -> None:
         self.set_view(self.scale_, self.dx + ddx, self.dy + ddy)
 
-    # eased zoom and coasting
+    # eased zoom, coasting and flying (Qt animations)
     def ease_zoom(self, factor: float, x: float, y: float) -> None:
-        """Zoom by factor about (x, y), eased over a few frames (at once when Windows' animation effects are off).
-        Turns that come while it eases add to its goal."""
+        """Zoom by factor about (x, y), eased (at once when Windows' animation effects are off). Turns that come
+        while it eases add to its goal."""
         if not self.animations:
             self.zoom_at(factor, x, y)
             self.settle()
             return
-        base = self._goal[0] if self._goal is not None else self.scale_
-        self._coast = None
+        base = self._goal[0] if self._goal is not None and self._zoom.state() == QVariantAnimation.State.Running \
+            else self.scale_
+        self._coast.stop()
+        self._fly.stop()
         self._goal = (min(max(base * factor, self.MIN_SCALE), self.MAX_SCALE), x, y)
-        self._start()
+        self._zoom.stop()
+        self._zoom.setStartValue(self.scale_)
+        self._zoom.setEndValue(self._goal[0])
+        self._zoom.start()
+
+    def _zoom_step(self, value) -> None:
+        if self._goal is not None and float(value) > 0:
+            self.zoom_at(float(value) / self.scale_, self._goal[1], self._goal[2])
+
+    def _zoomed(self) -> None:
+        self._goal = None
+        self.settle()
 
     def flick(self, vx: float, vy: float) -> None:
         """Coast on from a drag let go at (vx, vy) px/s, slowing to a stop."""
-        if not self.animations or math.hypot(vx, vy) < self.FLICK_MIN:
+        speed = math.hypot(vx, vy)
+        if not self.animations or speed < self.FLICK_MIN:
             return
+        self._zoom.stop()
         self._goal = None
-        self._coast = (vx, vy)
-        self._start()
+        self._coast_v, self._coasted = (vx, vy), (0.0, 0.0)
+        self._coast.setDuration(max(1, round(1000 * self.FLICK_FADE * math.log(speed / self.FLICK_STOP))))
+        self._coast.start()
+
+    def _coast_step(self, _value) -> None:
+        t = self._coast.currentTime() / 1000.0
+        k = self.FLICK_FADE * (1.0 - math.exp(-t / self.FLICK_FADE))     # how far a speed of 1 px/s has gone
+        x, y = self._coast_v[0] * k, self._coast_v[1] * k
+        self.pan(x - self._coasted[0], y - self._coasted[1])
+        self._coasted = (x, y)
+
+    def fly_to(self, box: QRectF, margin: float = 0.15) -> None:
+        """Glide to the box (page units) with a little room round it: zooming out on the way when it is far off,
+        as a map does. At once when Windows' animation effects are off."""
+        if self.width() <= 0 or self.height() <= 0:
+            return
+        c = box.center()
+        w, h = max(box.width(), 1.0) * (1 + 2 * margin), max(box.height(), 1.0) * (1 + 2 * margin)
+        goal = min(max(min(self.width() / w, self.height() / h), self.MIN_SCALE), self.MAX_SCALE)
+        self.stop(settle=False)
+        cx, cy = self.to_page(self.width() / 2, self.height() / 2)
+        self._fly_from, self._fly_to = (self.scale_, cx, cy), (goal, c.x(), c.y())
+        if not self.animations:
+            self._fly_step(1.0)
+            self.settle()
+            return
+        self._fly.start()
+
+    def _fly_step(self, value) -> None:
+        t = float(value)
+        (s0, x0, y0), (s1, x1, y1) = self._fly_from, self._fly_to
+        far = math.hypot(x1 - x0, y1 - y0) * min(s0, s1) / max(self.width(), self.height(), 1.0)
+        dip = 1.0 / (1.0 + min(far, 3.0) * 0.6)                # how far out it zooms on the way (1: not at all)
+        log_s = math.log(s0) * (1 - t) + math.log(s1) * t + math.log(dip) * 4 * t * (1 - t)
+        scale = min(max(math.exp(log_s), self.MIN_SCALE), self.MAX_SCALE)
+        cx, cy = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        self.set_view(scale, self.width() / 2 - cx * scale, self.height() / 2 - cy * scale)
 
     def animating(self) -> bool:
-        return self._timer.isActive()
+        return any(a.state() == QVariantAnimation.State.Running for a in (self._zoom, self._coast, self._fly))
 
     def stop(self, settle: bool = True) -> None:
-        """End an eased zoom (at its goal) or a coast (where it is)."""
-        if not self._timer.isActive():
+        """End an eased zoom or a flight (at its goal) or a coast (where it is)."""
+        if not self.animating():
             return
-        self._timer.stop()
-        goal, self._goal, self._coast = self._goal, None, None
+        goal, self._goal = self._goal, None
+        flying = self._fly.state() == QVariantAnimation.State.Running
+        for anim in (self._zoom, self._coast, self._fly):
+            anim.blockSignals(True)
+            anim.stop()
+            anim.blockSignals(False)
         if goal is not None:
             self.zoom_at(goal[0] / self.scale_, goal[1], goal[2])
+        if flying:
+            self._fly_step(1.0)
         if settle:
             self.settle()
-
-    def _start(self) -> None:
-        if not self._timer.isActive():
-            self._last_tick = time.perf_counter()
-            self._timer.start()
-
-    def _tick(self) -> None:
-        now = time.perf_counter()
-        dt, self._last_tick = min(now - self._last_tick, 0.05), now
-        if self._goal is not None:
-            goal, x, y = self._goal
-            left = math.log(goal / self.scale_)
-            if abs(left) < 0.003:
-                self.stop()
-                return
-            self.zoom_at(math.exp(left * (1.0 - math.exp(-dt / self.ZOOM_TIME))), x, y)
-        elif self._coast is not None:
-            vx, vy = self._coast
-            fade = math.exp(-dt / self.FLICK_FADE)
-            self.pan(vx * dt, vy * dt)
-            vx, vy = vx * fade, vy * fade
-            if math.hypot(vx, vy) < self.FLICK_STOP:
-                self.stop()
-                return
-            self._coast = (vx, vy)
-        else:
-            self._timer.stop()
 
     def _release_speed(self) -> Tuple[float, float]:
         """The drag's speed over its last 80 ms (px/s), or nothing if the pointer had stopped before it was let go."""
@@ -436,15 +481,17 @@ class MapView(QQuickItem):
         press, moved, self._press = self._press, self._moved, None
         if press is not None and moved and event.button() == Qt.MouseButton.LeftButton:
             self.flick(*self._release_speed())
-        elif press is not None and not moved and self.on_click is not None:
+        elif press is not None and not moved:
             p = event.position()
-            self.on_click(p.x(), p.y(), event.button())
+            self.clicked.emit(p.x(), p.y(), event.button())
         self._trail = []
 
     def hoverMoveEvent(self, event) -> None:    # noqa: N802
-        if self.on_hover is not None:
-            p = event.position()
-            self.on_hover(p.x(), p.y())
+        p = event.position()
+        self.hovered.emit(p.x(), p.y())
+
+    def hoverLeaveEvent(self, event) -> None:    # noqa: N802
+        self.left.emit()
 
     @staticmethod
     def _files(event) -> List[str]:
@@ -455,7 +502,7 @@ class MapView(QQuickItem):
         return [os.path.normpath(u.toLocalFile()) for u in data.urls() if u.isLocalFile()]
 
     def dragEnterEvent(self, event) -> None:    # noqa: N802
-        if self.on_drop is not None and self._files(event):
+        if self._files(event):
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -465,9 +512,9 @@ class MapView(QQuickItem):
 
     def dropEvent(self, event) -> None:    # noqa: N802
         files = self._files(event)
-        if self.on_drop is not None and files:
+        if files:
             event.acceptProposedAction()
-            self.on_drop(files)
+            self.filesDropped.emit(files)
 
     def wheelEvent(self, event) -> None:    # noqa: N802
         steps = event.angleDelta().y() / 120.0

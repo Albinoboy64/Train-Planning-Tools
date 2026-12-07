@@ -182,6 +182,31 @@ def test_a_flick_coasts_and_slows_to_a_stop_and_a_press_catches_it(page, qtbot, 
     assert not m.animating()
 
 
+def test_the_map_flies_to_a_box_and_lands_on_it(page, qtbot, world):
+    """fly_to glides (a Qt animation) to the box with room round it and settles there; with Windows' animation
+    effects off it is there at once. A press during the flight lands it at once."""
+    from PySide6.QtCore import QRectF
+    _shown(page, qtbot, world)
+    m = page.map
+    settled = []
+    m.settled.connect(lambda: settled.append(1))
+    box = QRectF(100, 100, 50, 30)
+    m.animations = True
+    m.fly_to(box)
+    assert m.animating()
+    qtbot.waitUntil(lambda: not m.animating(), timeout=5000)
+    cx, cy = m.to_screen((125, 115))
+    assert (cx, cy) == pytest.approx((m.width() / 2, m.height() / 2), abs=1.0) and settled
+    m.fit()
+    m.fly_to(box)
+    m.stop(settle=False)                                            # as a press does: there at once
+    assert m.to_screen((125, 115)) == pytest.approx((m.width() / 2, m.height() / 2), abs=1.0)
+    m.fit()
+    m.animations = False
+    m.fly_to(QRectF(300, 200, 0, 0))                                # a point: room round it all the same
+    assert not m.animating() and m.to_screen((300, 200)) == pytest.approx((m.width() / 2, m.height() / 2), abs=1.0)
+
+
 def test_train_overlay_nodes_are_kept_from_frame_to_frame(page, qtbot, world):
     _shown(page, qtbot, world)
     page.toggle_play()
