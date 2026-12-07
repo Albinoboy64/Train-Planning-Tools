@@ -809,6 +809,8 @@ class MapPage(QWidget):
     def _draw_units(self) -> None:
         """The trains and units at the time shown: bars, labels placed clear of each other (scene.place_labels),
         counted roads' badges, depot counts; then the side panel and the list."""
+        if self.view is None:                          # (nothing shown: no names file to read)
+            return
         from rstools.trackmap.mapnames import holding
         holding(self._draw_units_held)()
 

@@ -457,6 +457,9 @@ def check_office_file(path: str):
 
 
 MAX_CELL_TEXT = 32767                   # the longest text Excel holds in one cell
+# the control characters an Excel file cannot hold: openpyxl's own ILLEGAL_CHARACTERS_RE, the same pattern, so the
+# window can clean a name without loading openpyxl (a quarter of a second)
+_EXCEL_ILLEGAL = re.compile(r"[\000-\010]|[\013-\014]|[\016-\037]")
 
 
 def clean_cell(value):
@@ -465,8 +468,7 @@ def clean_cell(value):
     saying so (Excel would otherwise call the whole file damaged and 'repair' it); everything else is returned
     unchanged."""
     if isinstance(value, str):
-        from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-        value = _NOT_XML.sub("", ILLEGAL_CHARACTERS_RE.sub("", value))
+        value = _NOT_XML.sub("", _EXCEL_ILLEGAL.sub("", value))
         if len(value) > MAX_CELL_TEXT:
             note = f" ... [cut short: {len(value):,} characters, more than an Excel cell holds]"
             value = value[:MAX_CELL_TEXT - len(note)] + note

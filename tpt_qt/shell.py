@@ -24,6 +24,8 @@ TOOLS: List[Tuple[str, str, bool]] = [
 ]
 TAB_OF = {"stock": 0, "stats": 1, "timing": 2, "live": 3}      # a tool's place in Saved settings' tabs
 READY = "Ready"
+PREBUILD_AFTER = 1500               # ms after the window first shows: the other tool pages are built, one ...
+PREBUILD_GAP = 300                  # ... every this many ms (so none holds up what is being done)
 NAV_ICON_GAP = 10                   # px between a navigation icon and its name
 GUIDE_CHAPTERS = {"stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools", "live": "Live View",
                   "trackmap": "Track map"}
@@ -620,6 +622,31 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         self.host.attach()
         theme.apply_title_bar(self, self.opts.theme)
+        if self.save_settings and not getattr(self, "_prebuilding", False):   # (the app, not the tests' windows)
+            self._prebuilding = True
+            QTimer.singleShot(PREBUILD_AFTER, self._prebuild_next)
+
+    def _prebuild_next(self) -> None:
+        """The next tool page not yet built, built and styled while the window waits (one at a time, a moment
+        apart), so the first switch to it is as quick as any other: start-up still builds only the page shown."""
+        from tpt_qt.widgets import alive
+        if not alive(self) or not self.isVisible():
+            return
+        todo = [key for key, _name, _ready in TOOLS if key not in self.made]
+        if todo:
+            page = self.page(todo[0])
+            page.ensurePolished()
+            QTimer.singleShot(PREBUILD_GAP, self._prebuild_next)
+            return
+        # every page built: one switch away and back with drawing held, so Qt's own first-switch set-up (a fifth
+        # of a second, whichever page) is done now and not on the first click
+        here = self.pages.currentIndex()
+        self.setUpdatesEnabled(False)
+        try:
+            self.pages.setCurrentIndex((here + 1) % self.pages.count())
+            self.pages.setCurrentIndex(here)
+        finally:
+            self.setUpdatesEnabled(True)
 
     def changeEvent(self, event) -> None:    # noqa: N802
         super().changeEvent(event)
