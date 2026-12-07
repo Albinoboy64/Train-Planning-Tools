@@ -584,3 +584,55 @@ def test_the_networks_right_click_menus_and_zooming_into_a_place_and_back(page, 
     page._settled()
     assert page.network_shown() and page._from_network is None
     page.network_button.setChecked(False)
+
+
+def test_sectional_appendix_details_and_its_table_a_page(page, qtbot, world, monkeypatch, tmp_path):
+    """Maps offers to add Sectional Appendix PDFs (read with progress, then the place details use them) and to
+    forget them; a place found in one gets Table A rows in its Details window and Show Table A page..., which shows
+    the page itself."""
+    from reportlab.pdfgen import canvas
+
+    from rstools.network import appendix
+    from tests.test_appendix import _book
+    where = str(tmp_path / appendix.FILE)
+    monkeypatch.setattr("rstools.network.appendix.path", lambda: where)
+    pdf = str(tmp_path / "Test Sectional Appendix.pdf")
+    c = canvas.Canvas(pdf, pagesize=(842, 595))
+    for n in range(5):
+        c.drawString(100, 300, f"Table A page {n + 1}")
+        c.showPage()
+    c.save()
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    page._fill_maps_menu()
+    texts = {a.text(): a for a in page.maps_menu.actions()}
+    assert texts["Add Sectional Appendix PDFs..."].isEnabled()
+    assert not texts["Forget the Sectional Appendix read..."].isEnabled()       # nothing read yet
+    details = page.place_details("BRGHTN")
+    assert not details.page_button.isVisible()
+    details.close()
+    book = _book(pdf)
+    book["tables"][0]["rows"][0]["name"] = "BRIGHTON"
+    monkeypatch.setattr("rstools.network.appendix.add_books",
+                        lambda pdfs, progress, stop: (appendix.save([book], where), (["Test.pdf"], []))[1])
+    page.add_appendix([pdf])
+    qtbot.waitUntil(lambda: page.status.text().startswith("Read: Test.pdf"), timeout=10000)
+    page._fill_maps_menu()
+    assert {a.text(): a for a in page.maps_menu.actions()}["Forget the Sectional Appendix read..."].isEnabled()
+    details = page.place_details("BRGHTN")
+    rows = dict(details.rows)
+    assert rows["Table A"].startswith("BRIGHTON: SO999 Test Line") and "Signal box" in rows
+    assert details.page_button.isVisible()
+    details.page_button.click()
+    qtbot.waitUntil(lambda: getattr(page, "table_a_win", None) is not None and page.table_a_win.isVisible(),
+                    timeout=30000)
+    shown = page.table_a_win
+    assert shown.title_label.text() == "BRIGHTON: Test Sectional Appendix.pdf page 5"
+    assert not shown.picture.pixmap().isNull()
+    shown.close()
+    details.close()
+    monkeypatch.setattr("tpt_qt.trackmap.window.QMessageBox.question",
+                        lambda *a, **k: QMessageBox.StandardButton.Yes)
+    page._forget_appendix()
+    assert page._appendix() is None and "forgotten" in page.status.text()
+    page.network_button.setChecked(False)

@@ -1566,6 +1566,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "each next place along the rails) or zoom in; anywhere, to show the whole network, export it "
             "(Export...) or go back to the track diagram. Network again, or choosing a place, goes back to the "
             "track diagram.",
+            "• Line speeds and signalling: Maps > Add Sectional Appendix PDFs... (or dropping a PDF whose name says "
+            "Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add, about "
+            "half a minute a book. A place's Details... then also shows its Table A entry: the line of route and "
+            "mileage, the speed on each running line (where a line allows more than a GTR train runs, 100 mph or "
+            "90 mph south of the Thames, both are shown), junction speeds nearby, the signalling, the signal box "
+            "or control centre, electrification, route availability and remarks. Table A's pages are scanned "
+            "pictures, so they are read with Windows' own text recognition and a figure can be misread: Show "
+            "Table A page... shows the page it came from, to check against. What is read stays in the app's "
+            "settings folder on this PC and is never shared; add a book again when a new edition comes out, and "
+            "Maps > Forget the Sectional Appendix read... removes it.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
             "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
             "through its journey; a name on the page is glided to; another place is shown.",

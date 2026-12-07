@@ -559,11 +559,37 @@ def grid_of(net: Network, place: Point) -> Point:
     return place[0] * UNIT, net.north - place[1] * UNIT
 
 
-def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], str] = str) -> List[Tuple[str, str]]:
+def appendix_entry(net: Network, tip: str, appendix, mileages=None):
+    """The Sectional Appendix location (rstools.network.appendix.Appendix.find) for a network place, by its name
+    and, failing that, its route mileage; None when nothing matches or nothing has been read."""
+    place = net.places.get(tip)
+    if not appendix or place is None:
+        return None
+    found = _mileages_at(net, place, mileages)
+    return appendix.find([net.names.get(tip, tip)], [(elr, m) for elr, m, _d in found[:4]])
+
+
+def _mileages_at(net: Network, place: Point, mileages=None) -> list:
+    from . import mileage as mileage_list
+    if mileages is None:
+        lines = mileage_list.load()
+        mileages = mileage_list.Mileages(lines) if lines else None
+    return mileages.at(*grid_of(net, place)) if mileages is not None else []
+
+
+def speed_cap(net: Network, place: Point) -> int:
+    """The fastest a GTR train runs at a place, in mph: 100, or 90 south of the Thames."""
+    kmh = MAX_KMH_SOUTH if grid_of(net, place)[1] < THAMES else MAX_KMH
+    return int(round(kmh / 1.609344))
+
+
+def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], str] = str,
+                  appendix=None) -> List[Tuple[str, str]]:
     """What the network knows about a place, as (heading, text) rows for its Details window: its name and TIPLOC,
     the routes (ELRs) it is on and its mileage on each (rstools.network.mileage), the day's trains through it
-    (calls and passes, first and last, the busiest hour), the platforms and service groups they use, and the next
-    places along the rails with the distance to each."""
+    (calls and passes, first and last, the busiest hour), the platforms and service groups they use, the next
+    places along the rails with the distance to each, and, from the Sectional Appendix PDFs read (`appendix`), its
+    line speeds (with GTR's own limit where the line allows more), signalling, signal box and electrification."""
     from rstools.naming import plural
     from . import mileage as mileage_list
     name = net.names.get(tip, tip)
@@ -572,13 +598,16 @@ def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], 
                                                                                  "timing point")]
     place = net.places.get(tip)
     if place is not None:
-        if mileages is None:
-            lines = mileage_list.load()
-            mileages = mileage_list.Mileages(lines) if lines else None
-        found = mileages.at(*grid_of(net, place)) if mileages is not None else []
+        found = _mileages_at(net, place, mileages)
         if found:
             rows.append(("Route and mileage", "; ".join(f"{elr} {mileage_list.miles_chains(m)}"
                                                         for elr, m, _d in found[:4])))
+        if appendix:
+            from . import appendix as table_a
+            entry = appendix.find([name], [(elr, m) for elr, m, _d in found[:4]])
+            if entry is not None:
+                rows.extend(table_a.details(entry, appendix.file_of(entry), speed_cap(net, place),
+                                            mileage_list.miles_chains))
     calls = passes = 0
     times: List[int] = []
     plats: Counter = Counter()

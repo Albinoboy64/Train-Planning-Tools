@@ -101,7 +101,7 @@ class MapPage(QWidget):
                                                       "others": self._others_in, "coverage": self._coverage_in,
                                                       "added": self._added_in, "done": self._maps_done,
                                                       "maps_progress": self._maps_progress,
-                                                      "plans": self._plans_in,
+                                                      "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -1432,12 +1432,63 @@ class MapPage(QWidget):
 
     def place_details(self, tip: str):
         """The Details window of a network place: its routes and mileages, the day's trains, platforms, service
-        groups and the next places along the rails (rstools.network.model.place_details)."""
-        from rstools.network.model import place_details
+        groups, the next places along the rails, and what the Sectional Appendix PDFs read say about it
+        (rstools.network.model.place_details), with its Table A page a click away."""
+        from rstools.network.model import appendix_entry, place_details
         from rstools.trackmap.engine import clock_day
         from tpt_qt.dialogs import place_details as show
         net = self.network.net
-        return show(self, net.names.get(tip, tip), place_details(net, tip, clock=clock_day))
+        appendix = self._appendix()
+        entry = appendix_entry(net, tip, appendix)
+        page = None
+        if entry is not None and appendix is not None:
+            pdf, number = appendix.file_of(entry), int(entry[1].get("page", 0))
+            title = f"{entry[2].get('name', '')}: {os.path.basename(pdf)} page {number + 1}"
+            page = (lambda: self._table_a_page(pdf, number, title))
+        return show(self, net.names.get(tip, tip), place_details(net, tip, clock=clock_day, appendix=appendix),
+                    page)
+
+    def _appendix(self):
+        """What the Sectional Appendix PDFs read hold (rstools.network.appendix.Appendix), read again only when its
+        file has changed; None when none have been read."""
+        from rstools.network import appendix
+        where = appendix.path()
+        try:
+            stamp = os.stat(where).st_mtime_ns
+        except OSError:
+            self._appendix_cache = None
+            return None
+        cached = getattr(self, "_appendix_cache", None)
+        if cached is None or cached[0] != stamp:
+            cached = (stamp, appendix.Appendix(appendix.load(where)))
+            self._appendix_cache = cached
+        return cached[1] or None
+
+    def _table_a_page(self, pdf: str, page: int, title: str) -> None:
+        if not os.path.isfile(pdf):
+            QMessageBox.information(self, TITLE, f"The Sectional Appendix it was read from is no longer at {pdf}. "
+                                                 "Add it again from Maps > Add Sectional Appendix PDFs...")
+            return
+        self.status.setText("Opening the Table A page...")
+
+        def work() -> None:
+            from rstools.isolate import ReaderCrashed, run
+            from rstools.network.appendix import render_page
+            try:
+                self.q.put(("table_a", (run(render_page, pdf, page, name=os.path.basename(pdf)), title), ""))
+            except (OSError, ValueError, ReaderCrashed) as exc:
+                self.q.put(("table_a", None, str(exc)))
+        workers.start(work)
+
+    def _table_a_in(self, value, error: str) -> None:
+        if error or value is None:
+            self.status.setText("The Table A page could not be shown.")
+            QMessageBox.warning(self, TITLE, error or "The Table A page could not be shown.")
+            return
+        from tpt_qt.dialogs import table_a_page
+        (pixels, w, h), title = value
+        self.status.setText("")
+        table_a_page(self, title, pixels, w, h)
 
     def _network_menu(self, x: float, y: float, what) -> None:
         menu = self.network_menu_for(what)
@@ -2074,6 +2125,14 @@ class MapPage(QWidget):
         m.addAction("Add PDFs...").triggered.connect(self._add_pdfs)
         m.addAction("Coverage report").triggered.connect(self._coverage)
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
+        appendix = m.addAction("Add Sectional Appendix PDFs...")
+        appendix.setToolTip("Read line speeds and signalling for the network view's place details")
+        appendix.triggered.connect(self._add_appendix)
+        appendix.setEnabled(not busy)
+        from rstools.network.appendix import path as appendix_path
+        forget = m.addAction("Forget the Sectional Appendix read...")
+        forget.triggered.connect(self._forget_appendix)
+        forget.setEnabled(not busy and os.path.isfile(appendix_path()))
         regen = m.addAction("Regenerate maps...")
         regen.triggered.connect(self._ask_regenerate)
         regen.setEnabled(not busy)
@@ -2082,6 +2141,33 @@ class MapPage(QWidget):
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
             trim.addAction("Include all pages again").triggered.connect(self._untrim)
+
+    def _add_appendix(self) -> None:
+        paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail Sectional Appendix PDFs", "",
+                                                 "PDF (*.pdf);;All files (*.*)")
+        if paths:
+            self.add_appendix([os.path.normpath(p) for p in paths])
+
+    def add_appendix(self, pdfs: Sequence[str]) -> None:
+        """Read Sectional Appendix PDFs for the network view's place details (rstools.network.appendix), with
+        progress and Stop; what is read stays in the settings folder on this PC."""
+        from rstools.network.appendix import add_books
+        self._maps_work("appendix", "Reading the Sectional Appendix (about half a minute a book)...",
+                        lambda progress, stop: add_books(pdfs, progress, stop))
+
+    def _forget_appendix(self) -> None:
+        if QMessageBox.question(self, TITLE, "Forget the line speeds and signalling read from Sectional Appendix "
+                                             "PDFs? The PDFs themselves are not changed.") == \
+                QMessageBox.StandardButton.Yes:
+            from rstools.network.appendix import forget
+            try:
+                forget()
+            except OSError as exc:
+                QMessageBox.warning(self, TITLE, f"It could not be removed: {exc.strerror or exc}")
+                return
+            self._appendix_cache = None
+            self._fill_maps_menu()
+            self.status.setText("The Sectional Appendix read was forgotten.")
 
     def _add_pdfs(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose track diagram or Timetable Planning Rules PDFs", "",
@@ -2293,6 +2379,16 @@ class MapPage(QWidget):
             if done and self.view is not None:
                 self.show_place()
             return
+        if kind == "appendix":
+            done, problems = result
+            self._appendix_cache = None
+            self._fill_maps_menu()
+            self.status.setText(_stopped_text(stopped) + (("Read: " + "; ".join(done) + ". Right-click a place on "
+                                                           "the network for its Details...") if done
+                                                          else "No Sectional Appendix was read."))
+            if problems:
+                QMessageBox.warning(self, TITLE, "\n\n".join(problems))
+            return
         if kind == "trimmed":
             self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
         elif kind == "untrimmed":
@@ -2318,17 +2414,22 @@ class MapPage(QWidget):
 
     # ================================================================================================ files
     def take_files(self, paths: Sequence[str], target=None) -> None:
-        """Files given to the map: an Attune XML is shown, a VPT gives the running lines, PDFs are added."""
+        """Files given to the map: an Attune XML is shown, a VPT gives the running lines, PDFs are added (a
+        Sectional Appendix to the network's place details, by its name)."""
+        from rstools.network.appendix import looks_like_appendix
         xmls = [p for p in paths if p.lower().endswith(".xml")]
         vpts = [p for p in paths if p.lower().endswith(".vpt")]
         pdfs = [p for p in paths if p.lower().endswith(".pdf")]
+        appendices = [p for p in pdfs if looks_like_appendix(p)]
         other = [os.path.basename(p) for p in paths if p not in xmls and p not in vpts and p not in pdfs]
         if xmls:
             self.xml.setText(xmls[-1])
         if vpts:
             self._set_vpt(vpts[-1], by_hand=True)
-        if pdfs:
-            self._import(pdfs)
+        if appendices:
+            self.add_appendix(appendices)
+        if [p for p in pdfs if p not in appendices]:
+            self._import([p for p in pdfs if p not in appendices])
         if other:
             QMessageBox.information(self, TITLE, "Only track diagram or Timetable Planning Rules PDFs, the Attune XML "
                                                  "and its VPT can be used here, not: " + ", ".join(other))

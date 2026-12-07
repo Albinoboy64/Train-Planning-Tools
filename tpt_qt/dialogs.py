@@ -3,7 +3,7 @@ guide. Each opens once: asked again, the open one comes to the front."""
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import (QDesktopServices, QFont, QFontDatabase, QFontInfo, QGuiApplication, QIcon, QKeySequence,
@@ -66,9 +66,10 @@ def heading(text: str) -> QLabel:
     return label
 
 
-def place_details(parent: QWidget, name: str, rows) -> QDialog:
+def place_details(parent: QWidget, name: str, rows, page: Optional[Callable[[], None]] = None) -> QDialog:
     """A place's details from the network (rstools.network.model.place_details): a heading and text per row, with
-    Copy for the whole list; one window, its rows replaced when another place is chosen."""
+    Copy for the whole list and, where the place was found in a Sectional Appendix (`page`), Show Table A page; one
+    window, its rows replaced when another place is chosen."""
     from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
     win = _one(parent, "place_win")
     if win is None:
@@ -92,9 +93,16 @@ def place_details(parent: QWidget, name: str, rows) -> QDialog:
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(
             "\n".join(f"{a}: {b}" for a, b in getattr(win, "rows", []))))
         row.addWidget(copy)
+        show = QPushButton("Show Table A page...")
+        show.setToolTip("The Sectional Appendix page these line speeds and signalling were read from")
+        show.clicked.connect(lambda: (getattr(win, "page", None) or (lambda: None))())
+        row.addWidget(show)
+        win.page_button = show                                                          # type: ignore[attr-defined]
         row.addStretch(1)
         lay.addLayout(row)
         _close_button(win, lay)
+    win.page = page                                                                     # type: ignore[attr-defined]
+    win.page_button.setVisible(page is not None)                                        # type: ignore[attr-defined]
     win.rows = list(rows)                                                               # type: ignore[attr-defined]
     win.title_label.setText(name)                                                       # type: ignore[attr-defined]
     table = win.table                                                                   # type: ignore[attr-defined]
@@ -108,6 +116,56 @@ def place_details(parent: QWidget, name: str, rows) -> QDialog:
         table.setItem(r, 1, b)
     table.resizeRowsToContents()
     win.show()
+    return win
+
+
+def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height: int) -> QDialog:
+    """A Sectional Appendix page (a greyscale picture, packed rows) to check what was read from it against; one
+    window, its page replaced when another is shown. Fitted to the window's width; Ctrl+wheel or the buttons zoom."""
+    from PySide6.QtGui import QImage, QPixmap
+    from PySide6.QtWidgets import QScrollArea
+    win = _one(parent, "table_a_win")
+    if win is None:
+        win, lay = _simple(parent, "table_a_win", f"{APP_TITLE} - Table A page")
+        win.title_label = heading(title)                                                # type: ignore[attr-defined]
+        lay.addWidget(win.title_label)                                                  # type: ignore[attr-defined]
+        area = QScrollArea()
+        area.setAccessibleName("Table A page")
+        area.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        picture = QLabel()
+        picture.setAccessibleName("Table A page picture")
+        area.setWidget(picture)
+        lay.addWidget(area, 1)
+        win.picture, win.area, win.zoom = picture, area, 1.0                           # type: ignore[attr-defined]
+
+        def show_at(zoom: float) -> None:
+            win.zoom = max(0.25, min(3.0, zoom))                                        # type: ignore[attr-defined]
+            full = win.full                                                             # type: ignore[attr-defined]
+            fit = max(200, area.viewport().width() - 4)
+            w = int(fit * win.zoom)                                                     # type: ignore[attr-defined]
+            picture.setPixmap(full.scaledToWidth(w, Qt.TransformationMode.SmoothTransformation))
+            picture.resize(picture.sizeHint())
+        win.show_at = show_at                                                           # type: ignore[attr-defined]
+        row = QHBoxLayout()
+        for text, tip, factor in (("Zoom in", "Make the page larger", 1.25), ("Zoom out", "Make the page smaller",
+                                                                             0.8)):
+            button = QPushButton(text)
+            button.setToolTip(tip)
+            button.clicked.connect(lambda _c=False, f=factor: show_at(win.zoom * f))   # type: ignore[attr-defined]
+            row.addWidget(button)
+        fit_button = QPushButton("Fit to width")
+        fit_button.setToolTip("Show the page as wide as the window")
+        fit_button.clicked.connect(lambda: show_at(1.0))
+        row.addWidget(fit_button)
+        row.addStretch(1)
+        lay.addLayout(row)
+        _close_button(win, lay)
+        win.resize(1100, 800)
+    image = QImage(pixels, width, height, width, QImage.Format.Format_Grayscale8).copy()
+    win.full = QPixmap.fromImage(image)                                                 # type: ignore[attr-defined]
+    win.title_label.setText(title)                                                      # type: ignore[attr-defined]
+    win.show()
+    win.show_at(1.0)                                                                    # type: ignore[attr-defined]
     return win
 
 

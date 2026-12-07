@@ -76,6 +76,10 @@
 - **XML guards and size limits:** read Attune XML through `rstools.safexml.check_file()` and the XML parts of Office files through `rstools.safexml.fromstring()`, so a `DOCTYPE` / `ENTITY` declaration or an oversized file is refused before it is parsed. Keep every input size limit in `rstools/limits.py` (overridable in `limits.json`), never as a new literal in a reader.
 - **Atomic writes and no overwrites:** never overwrite existing user outputs. Use `unique_stem()` and `atomic_path()` / `write_zip()`. These flush the finished temporary file to the disk (`flush_to_disk()`) before it takes its name, so a power cut just after a save can't leave a damaged output; a new way of saving must do the same.
 - **Unique temporary files:** temporary probe and write files must be created securely and uniquely. Never open or overwrite a predictable filename, and always remove it afterwards.
+- **Sectional Appendix:** planners add Network Rail's Sectional Appendix PDFs themselves
+  (`rstools/network/appendix.py`, kept in the settings folder as `appendix.json.gz`). Never commit, ship or bundle
+  the PDFs or anything read from them: the releases are public. Table A's pages are scans, read with Windows' own
+  text recognition through ctypes (`rstools/winocr.py`, in helper processes); the tests draw their own pages.
 - **Real planning data:** never commit real CWNs, TRENT prints, Attune XML, or other sensitive timetable data. Use synthetic fixtures only. Repository ignore rules must cover relevant Office and XML files in all directories, not only the repository root.
 
 ## Architecture and consistency rules
