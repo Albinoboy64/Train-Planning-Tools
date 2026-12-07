@@ -198,6 +198,7 @@ class TrackGraph:
                 self._grid.setdefault(c, []).append(k)
         self._paths: Dict[Tuple[Point, Point, Line, str, bool], List[Point]] = {}
         self._straight: set = set()             # (ways path() could only draw straight: the tracks do not join)
+        self._turned: set = set()               # (... and ways it found only by turning back)
         self.jumps: Dict[int, Tuple[int, Tuple[float, float]]] = {}   # node -> (its pair, the way in from there)
         heads = {li for li, pts in enumerate(lines) if self.kinds[li] == "points" and _arrowhead(pts)}
         arrows = {n for k, ij in enumerate(self.edges) if self.edge_line[k] in heads for n in ij}   # their nodes
@@ -360,8 +361,11 @@ class TrackGraph:
         if key in self._paths:
             return self._paths[key]
         far = 4 * math.dist(p, q) + 150
-        got = (self._run(p, q, far, line) or (self._run(p, q, far) if line[0] or line[1] else [])
-               or self._search(p, q, far))      # (the line's cost can make the only way too long: run it as any)
+        got = (self._run(p, q, far, line) or (self._run(p, q, far) if line[0] or line[1] else []))
+        if not got:                             # (the line's cost can make the only way too long: run it as any)
+            got = self._search(p, q, far)
+            if got:
+                self._turned.add(key)
         if not got:
             got = [p, q]
             self._straight.add(key)
@@ -370,10 +374,12 @@ class TrackGraph:
         self._paths[key] = got
         return got
 
-    def joins(self, p: Point, q: Point, line: Line = ("", "")) -> bool:
-        """path(p, q, line) follows the tracks (not drawn straight because they do not join p to q)."""
+    def joins(self, p: Point, q: Point, line: Line = ("", ""), forward: bool = False) -> bool:
+        """path(p, q, line) follows the tracks (not drawn straight because they do not join p to q); `forward`:
+        and as a train runs, never turning back."""
         self.path(p, q, line)
-        return (p, q, line, route_of(line), bool(getattr(line, "guess", False))) not in self._straight
+        key = (p, q, line, route_of(line), bool(getattr(line, "guess", False)))
+        return key not in self._straight and not (forward and key in self._turned)
 
     def _search(self, p: Point, q: Point, longest: float = math.inf) -> List[Point]:
         """The shortest way from p to q along the tracks (A*: the straight distance left guides it), [] when there is
@@ -1378,13 +1384,17 @@ class Places:
         if here is not None:                         # (named by its code too: a strip book's platforms by it)
             m = re.match(r"^(\d+|[A-Z])([A-Z]?)$", (plat or "").upper())
             if m:
-                lb = own_platforms(self.page.labels, here)
-                key = (m.group(1), m.group(2)) if (m.group(1), m.group(2)) in lb else (m.group(1), "")
-                got = _not_claimed(self.page.labels, here, lb.get(key), key)
-                if got is not None and not _elsewhere(self.page.labels, here, got):
-                    here = (got.x, got.y)
-                    hit = self.graph.snap(here, lines=True)
-                    return hit[2] if hit else None
+                anchors = [here]                     # the name its platforms are found by, then each other label
+                if loc not in self.page.codes:       # naming it ('Plat 1' at Crystal Palace is nearer the
+                    for n in dict.fromkeys(x for x in (self.places.get(loc, ""), name) if x):   # CRYSTAL PALACE
+                        anchors += [a for a in named_at(self.page, n) if a not in anchors]     # by the line than
+                for at in anchors:                   # the title the station is found by: Sussex 43)
+                    lb = own_platforms(self.page.labels, at)
+                    key = (m.group(1), m.group(2)) if (m.group(1), m.group(2)) in lb else (m.group(1), "")
+                    got = _not_claimed(self.page.labels, at, lb.get(key), key)
+                    if got is not None and not _elsewhere(self.page.labels, at, got):
+                        hit = self.graph.snap((got.x, got.y), lines=True)
+                        return hit[2] if hit else None
         if here is None:
             return None
         hit = self.graph.snap(here)
@@ -1663,21 +1673,28 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
     near0 = i0 is not None and w.index - i0 <= EDGE_POINTS
     near1 = i1 is not None and i1 - w.next <= EDGE_POINTS
     between = i0 is not None and i1 is not None and i1 - i0 <= 12 and pts[i1].first - pts[i0].time <= 3 * 3600
+    away = ""                                       # off the page in between: leaves by an exit and comes back
     if between and i0 is not None and i1 is not None:
         a = ends.get((i0, "dep")) or cast_point(xy(i0))
         b = ends.get((i1, "arr")) or cast_point(xy(i1))
         line = _booked(pts, i0, i1)
-        if i1 - i0 > 1 and a != b and not places.graph.joins(a, b, line):
-            between = False                     # off the page in between (out to Crystal Palace and back to
-            near1 = near1 and w.index - i0 > i1 - w.next    # Norwood Jn): leaves by an exit, then comes back
+        if i1 - i0 > 1 and a != b and not places.graph.joins(a, b, line, forward=True):
+            away = "turns" if places.graph.joins(a, b, line) else "apart"     # (out to Crystal Palace and
+            #                                       back to Norwood Jn; to Eastbourne
+            near1 = near1 and w.index - i0 > i1 - w.next    # and back to Hampden Park)
             near0 = near0 and not near1
-    if between and i0 is not None and i1 is not None:
-        t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here
-        way = places.graph.path(a, b, line)
-    else:                                           # leaving the page, coming on to it, or passing over it
+    edge = None
+    if away or not between:                         # leaving the page, coming on to it, or passing over it
         edge = places.edge_run(route, i0 if near0 else None, i1 if near1 and not near0 else None, w)
-        if edge is None:
+        if edge is None and not away:
             return None
+    if edge is None and away == "apart":
+        return None                                 # (no way along the tracks: never drawn straight across)
+    if edge is None and i0 is not None and i1 is not None:
+        t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here (or, where the
+        way = places.graph.path(a, b, line)         # page shows no exit it leaves by, the way the tracks give)
+    else:
+        assert edge is not None
         way, t0, t1 = edge
         if not t0 <= t <= t1:
             return None

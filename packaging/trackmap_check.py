@@ -264,8 +264,8 @@ def _movement(xmls: Sequence[str], vpts: Sequence[str], log) -> Dict[str, Any]:
                     ta, tb = r.points[i0].first, r.points[i1].first
                     if tb - r.points[i0].time > 3 * 3600:
                         continue                        # (it leaves the page in between: not drawn, rightly)
-                    if a != b:
-                        far = 4 * math.dist(a, b) + 150
+                    if a != b and (i1 - i0 == 1 or graph.joins(a, b, _booked(r.points, i0, i1), forward=True)):
+                        far = 4 * math.dist(a, b) + 150     # (one off the page in between leaves and comes back)
                         line = _booked(r.points, i0, i1)
                         if not (graph._run(a, b, far, line) or graph._run(a, b, far)):
                             count["turn back" if graph._search(a, b, far) else "straight"] += 1
