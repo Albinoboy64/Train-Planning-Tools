@@ -403,9 +403,10 @@ class RunBar(QWidget):
 
 class JobControls(QWidget):
     """A moving bar and Stop for a task started from a dialog or a Settings page (Make from XML, Add Section 4 rule
-    set, Find berthing locations), shown only while it runs (workers.run_job). `status` shows each step it logs."""
+    set, Find berthing locations), shown only while it runs (workers.run_job). `status` shows each step it logs.
+    With can_stop False there is no Stop (the track map's upkeep jobs), and `fraction` fills the bar."""
 
-    def __init__(self, status: QLabel, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, status: QLabel, parent: Optional[QWidget] = None, can_stop: bool = True) -> None:
         super().__init__(parent)
         self.status, self.q = status, None
         row = QHBoxLayout(self)
@@ -421,10 +422,12 @@ class JobControls(QWidget):
         self.stop.clicked.connect(self._stop)
         row.addWidget(self.bar)
         row.addWidget(self.stop)
+        self.stop.setVisible(can_stop)
         self.hide()
 
     def begin(self, q, text: str) -> None:
         self.q = q
+        self.bar.setRange(0, 0)
         self.status.setText(text)
         self.stop.setEnabled(True)
         self.show()
@@ -432,6 +435,10 @@ class JobControls(QWidget):
     def step(self, text: str) -> None:
         if self.q is not None and self.stop.isEnabled():
             self.status.setText(text.strip())
+
+    def fraction(self, done: float) -> None:
+        self.bar.setRange(0, 1000)
+        self.bar.setValue(round(min(max(done, 0.0), 1.0) * 1000))
 
     def end(self) -> None:
         self.q = None

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QGridLayout, QGro
 from rstools.days import DAY_NAMES
 from rstools.trackmap import playclock, style
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import JobControls
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
 
 TITLE = f"{APP_TITLE} - Track map"
@@ -210,7 +211,11 @@ class MapPage(QWidget):
         self.status.setWordWrap(True)
         self.status.setProperty("role", "note")
         self.status.setAccessibleName("Status")
-        lay.addWidget(self.status)
+        self.job = JobControls(self.status, self, can_stop=False)     # the upkeep jobs' progress
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.job)
+        status_row.addWidget(self.status, 1)
+        lay.addLayout(status_row)
         # time (built here, placed in the bar under the map)
         self.back = QPushButton("Previous")
         self.back.setToolTip("The previous time something happens here (Left)")
@@ -1645,7 +1650,7 @@ class MapPage(QWidget):
             self.status.setText("Another track map job is still running: wait for it to finish, then try again.")
             return
         _UPKEEP["busy"] = True
-        self.status.setText(start)
+        self.job.begin(self.q, start)
 
         def progress(fraction: float, msg: str) -> None:
             self.q.put(("progress", (fraction, msg), ""))
@@ -1660,6 +1665,7 @@ class MapPage(QWidget):
 
     def _maps_progress(self, value, error: str) -> None:
         fraction, msg = value
+        self.job.fraction(fraction)
         self.status.setText(f"{msg} ({fraction:.0%})" if msg else f"{fraction:.0%}")
 
     def _ask_regenerate(self) -> None:
@@ -1697,6 +1703,7 @@ class MapPage(QWidget):
     def _maps_done(self, value, error: str) -> None:
         from rstools.naming import plural
         _UPKEEP["busy"] = False
+        self.job.end()
         kind, result = value
         if error:
             self.status.setText((error.splitlines() or ["Failed"])[0])

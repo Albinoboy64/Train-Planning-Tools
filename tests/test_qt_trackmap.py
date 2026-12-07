@@ -326,3 +326,26 @@ def test_audit_one_track_map_upkeep_job_at_a_time(page):
         assert not regen.isEnabled()
     finally:
         W._UPKEEP["busy"] = False
+
+
+def test_a_track_map_upkeep_job_fills_a_progress_bar_while_it_runs(page, qtbot):
+    """Regenerate, Trim and Include all pages again fill a bar beside the status line as they go (no Stop: they
+    rewrite the kept maps), and it goes when the job ends."""
+    import threading
+    from tpt_qt.trackmap import window as W
+    go = threading.Event()
+
+    def job(progress):
+        progress(0.4, "Reading Brighton again...")
+        go.wait(10)
+        return ["Brighton"], []
+    page._maps_work("untrimmed", "Reading the trimmed track maps again...", job)
+    try:
+        qtbot.waitUntil(lambda: "Brighton" in page.status.text())
+        assert page.job.isVisible() and page.job.bar.value() == 400 and not page.job.stop.isVisible()
+        go.set()
+        qtbot.waitUntil(lambda: not W._UPKEEP["busy"])
+        assert not page.job.isVisible()
+    finally:
+        go.set()
+        W._UPKEEP["busy"] = False
