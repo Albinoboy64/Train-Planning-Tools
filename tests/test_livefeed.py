@@ -630,3 +630,25 @@ def test_the_login_goes_to_network_rail_only_not_where_it_redirects(tmp_path, mo
 def test_a_busy_server_is_said_in_words():
     assert "could not open a session" in stomp.plain("AMQ339009 Exception getting session")
     assert stomp.plain("something else") == "Refused: something else"
+
+
+def test_a_train_not_activated_while_live_was_on_finds_its_timetable():
+    """A train called before Live was on (no activation heard) finds its timetable by headcode and time, allowing
+    for lateness; of two, the one calling where it was reported, then the one starting where its TRUST ID says."""
+    import datetime as dt
+
+    from rstools.livefeed import onmap, schedule
+    day = dt.date(2026, 12, 7)
+    early = schedule.day_plans([_schedule("A1", "P")], day)[0]                      # 08:00 TESTA - 08:12 TESTB
+    late = schedule.day_plans([_schedule("A2", "P", calls=[
+        {"tiploc_code": "TESTC", "departure": "0805"}, {"tiploc_code": "TESTD", "arrival": "0830"}])], day)[0]
+    late.headcode = early.headcode
+    index = onmap.by_headcode({"A1": early, "A2": late})
+    tr = model.LiveTrain("1A23", 0.0, tiploc="TESTD")
+    assert onmap.match_plan(tr, index, 8 * 3600 + 600).uid == "A2"               # (it calls where it was seen)
+    tr2 = model.LiveTrain("1A23", 0.0, train_id="991A23MZ07")
+    assert onmap.match_plan(tr2, index, 8 * 3600 + 600, {"TESTC": "99001"}.get).uid == "A2"   # (its origin)
+    tr3 = model.LiveTrain("1A23", 0.0, late=30)
+    assert onmap.match_plan(tr3, index, 8 * 3600 + 30 * 60 + 300).uid in ("A1", "A2")
+    assert onmap.match_plan(model.LiveTrain("1A23", 0.0), index, 15 * 3600) is None   # (none running then)
+    assert onmap.match_plan(model.LiveTrain("9Z99", 0.0), index, 8 * 3600) is None

@@ -180,6 +180,38 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
     return out
 
 
+MATCH_BEFORE, MATCH_AFTER = 1800, 900  # seconds: a timetable counts from this before its start to this after its end
+
+
+def by_headcode(plans: Dict[str, Any]) -> Dict[str, List[Any]]:
+    """The day's timetables by headcode (for finding a train's own when its activation was not heard)."""
+    out: Dict[str, List[Any]] = {}
+    for p in plans.values():
+        out.setdefault(p.headcode.upper(), []).append(p)
+    return out
+
+
+def match_plan(tr: LiveTrain, index: Dict[str, List[Any]], t: float,
+               stanox_of: Callable[[str], str] = lambda tip: "") -> Optional[Any]:
+    """A live train's timetable when Network Rail's activation of it was not heard (it was called before Live was
+    on): one with its headcode running now, allowing for its lateness; of several, the one calling where it was last
+    reported, then the one starting where its TRUST ID says (its first two digits are its origin's STANOX's), then
+    the nearest in time. None when no timetable fits."""
+    got = index.get(tr.headcode.upper(), [])
+    when = t - (tr.late or 0) * 60
+    fit = [p for p in got if p.start - MATCH_BEFORE <= when <= p.end + MATCH_AFTER]
+    if not fit:
+        return None
+    origin = tr.train_id[:2] if len(tr.train_id) >= 6 else ""
+
+    def score(p) -> Tuple[int, int, float]:
+        here = 0 if tr.tiploc and any(c.tiploc == tr.tiploc for c in p.calls) else 1
+        start = 0 if origin and p.calls and (stanox_of(p.calls[0].tiploc) or "").startswith(origin) else 1
+        gap = 0.0 if p.start <= when <= p.end else min(abs(when - p.start), abs(when - p.end))
+        return here, start, gap
+    return min(fit, key=score)
+
+
 def journey(plan, reports: Sequence, names: Callable[[str], str] = lambda s: s,
             clock: Callable[[int], str] = str) -> List[Tuple[str, str, str, str, str]]:
     """A train's whole journey for its panel: (place, platform, planned, actual, late) for each timing point, the

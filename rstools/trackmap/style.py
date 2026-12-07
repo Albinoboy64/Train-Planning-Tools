@@ -47,6 +47,23 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("livetsr", "Live: temporary speed restrictions", True),
         ("nationallines", "Network: every route coloured by trains in its busiest hour (Network Rail's timetable)",
          False))
+SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "length", "operators", "moving", "otherops",
+                                "tails", "overview")),
+                 ("Track diagram pages", ("alltext", "signs", "original")),
+                 ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "possessions",
+                              "stabling")),
+                 ("Live", ("liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
+
+
+def show_label(label: str) -> str:
+    """A Show tick's words under its section (without the 'Network: ' or 'Live: ' the section says already)."""
+    for start in ("Network: ", "Live: "):
+        if label.startswith(start):
+            rest = label[len(start):]
+            return rest[:1].upper() + rest[1:]
+    return label
+
+
 TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour
 ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
 ORIGINAL_LINES = 0.35                            # ... with the map's own lines this opaque over it

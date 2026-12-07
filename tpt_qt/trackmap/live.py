@@ -42,6 +42,11 @@ class LiveFeed(QObject):
         self._kept_at = 0.0
         self.plans: Dict[str, Any] = {}                  # today's timetable by train UID (rstools.livefeed.schedule)
         self.bad: set = set()                            # its timing points placed wrongly (national.doubtful)
+        self._matches: Dict[str, str] = {}               # trains not activated while Live was on: their timetables
+        self._index: Dict[str, list] = {}                # ... found by headcode (the index made once)
+        self._index_for: Any = None
+        self._index_size = 0
+        self._stanox_of: Any = None
         self._pos_bad: Any = None
         self.positioner: Any = None                      # rstools.livefeed.position.Positioner for the network shown
         self._pos_net: Any = None
@@ -127,9 +132,36 @@ class LiveFeed(QObject):
         from rstools.livefeed import onmap
         self._position(net)
         self.positioner.warm(WARM_SECS)
+        trains = self._matched_up(self.trains(), t)
         berth_at = self.berth_places(net)
         berth_way = self._berths.between if berth_at is not None else None
-        return onmap.placed(net, self.trains(), t, self.plans, self.positioner, berth_at=berth_at, berth_way=berth_way)
+        return onmap.placed(net, trains, t, self.plans, self.positioner, berth_at=berth_at, berth_way=berth_way)
+
+    def _matched_up(self, trains: list, t: float) -> list:
+        """Each train its timetable's UID: from its activation, else matched by headcode and time (remembered for
+        the train, so it is found once; rstools.livefeed.onmap.match_plan)."""
+        from rstools.livefeed import onmap
+        if not self.plans:
+            return trains
+        if self._index_for is not self.plans or len(self.plans) != self._index_size:
+            self._index, self._index_for, self._index_size = onmap.by_headcode(self.plans), self.plans, len(self.plans)
+            self._matches = {}                           # (the timetable has changed: match again)
+            if self._stanox_of is None:
+                from rstools.network import places
+                gb = places.load()
+                self._stanox_of = lambda tip: gb[tip].stanox if tip in gb else ""
+        for tr in trains:
+            if tr.uid and tr.uid in self.plans:
+                continue
+            key = tr.train_id or tr.headcode
+            uid = self._matches.get(key)
+            if uid is None or uid not in self.plans:
+                plan = onmap.match_plan(tr, self._index, t, self._stanox_of)
+                uid = plan.uid if plan is not None else ""
+                self._matches[key] = uid
+            if uid:
+                tr.uid = uid
+        return trains
 
     def _position(self, net) -> None:
         from rstools.livefeed import position

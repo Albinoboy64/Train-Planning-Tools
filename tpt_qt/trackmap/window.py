@@ -108,6 +108,7 @@ class MapPage(QWidget):
                                                       "backdrop": self._backdrop_in,
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
                                                       "live_spots": self._live_spots_in,
+                                                      "national": self._national_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -131,6 +132,8 @@ class MapPage(QWidget):
         self.files_button.setChecked(not os.path.isfile(self.xml.text().strip()))
         self.files_row.setVisible(self.files_button.isChecked())
         self._fill_notes()
+        from rstools.network import model as network_model
+        workers.start(network_model.warm)                # (the network view's railway ready before it is opened)
         if not in_window:                 # (once, on the main window's map on opening)
             QTimer.singleShot(200, self._check_outdated)
 
@@ -340,13 +343,28 @@ class MapPage(QWidget):
         self.show_button.setAccessibleName("What the map shows")
         self.show_menu = QMenu(self.show_button)
         self.show_ticks: Dict[str, QAction] = {}
-        for key, label, _on in style.SHOW:
-            tick = QAction(label, self.show_menu)
-            tick.setCheckable(True)
-            tick.setChecked(flags[key])
-            tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))
-            self.show_menu.addAction(tick)
-            self.show_ticks[key] = tick
+        labels = {key: label for key, label, _on in style.SHOW}
+        placed = set()
+        for section, section_keys in style.SHOW_SECTIONS:     # (in sections: what each tick acts on is plain)
+            self.show_menu.addSection(section)
+            for key in section_keys:
+                if key not in labels:
+                    continue
+                placed.add(key)
+                tick = QAction(style.show_label(labels[key]), self.show_menu)
+                tick.setCheckable(True)
+                tick.setChecked(flags[key])
+                tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))
+                self.show_menu.addAction(tick)
+                self.show_ticks[key] = tick
+        for key, label, _on in style.SHOW:            # (any not in a section yet: at the end)
+            if key not in placed:
+                tick = QAction(label, self.show_menu)
+                tick.setCheckable(True)
+                tick.setChecked(flags[key])
+                tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))
+                self.show_menu.addAction(tick)
+                self.show_ticks[key] = tick
         self.show_button.setMenu(self.show_menu)
         self.legend = QLabel("")
         self.legend.setAccessibleName("Operator colours")
@@ -1538,18 +1556,21 @@ class MapPage(QWidget):
                 return                                   # time: the trains catch up when it stops)
             self._spots_asked = True
             plan_net, when = net.net, t + (time.time() % 1)
+            due = time.monotonic() - self._signalling_at >= 1.0  # (signals change far less often)
+            if due:
+                self._signalling_at = time.monotonic()
+            shown = self.show_ticks["livesignals"].isChecked(), self.show_ticks["livetrack"].isChecked()
 
             def place() -> None:                         # (in a helper thread: the window only draws them)
                 try:
-                    self.q.put(("live_spots", feed.spots(plan_net, when), plan_net, ""))
+                    marks = self._signalling_marks(feed, plan_net, *shown) if due else None
+                    self.q.put(("live_spots", feed.spots(plan_net, when), plan_net, "", marks))
                 except Exception as exc:      # noqa: BLE001 - in the error log; the trains stay where they were
                     from rstools import errorlog
-                    self.q.put(("live_spots", None, plan_net, errorlog.describe(exc)))
+                    self.q.put(("live_spots", None, plan_net, errorlog.describe(exc), None))
             workers.start(place)
-            if time.monotonic() - self._signalling_at >= 1.0:     # (signals change far less often)
-                self._network_signalling()
 
-    def _live_spots_in(self, spots, plan_net, error: str) -> None:
+    def _live_spots_in(self, spots, plan_net, error: str, marks=None) -> None:
         """The live trains placed (in the helper thread): drawn, if Live is still on that network."""
         self._spots_asked = False
         net = self.network
@@ -1559,20 +1580,29 @@ class MapPage(QWidget):
             return
         if spots is not None and net is not None and net.net is plan_net and self.feed is not None and self.feed.on:
             net.set_live(spots)
+            if marks is not None:
+                net.set_signalling(marks)
+
+    @staticmethod
+    def _signalling_marks(feed, plan_net, signals: bool, tracks: bool) -> list:
+        """The learned signals (and occupied track circuits) to draw on the network `plan_net` (safe to make in a
+        helper thread: the feed's state is read under its lock)."""
+        from rstools.livefeed.onmap import network_signalling
+        states = feed.signalling() if feed is not None and feed.on and (signals or tracks) else []
+        if not states:
+            return []
+        return network_signalling(plan_net, states, feed.live.ref, signals, tracks,
+                                  berth_at=feed.berth_places(plan_net))
 
     def _network_signalling(self) -> None:
-        """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show)."""
-        from rstools.livefeed.onmap import network_signalling
-        net, feed = self.network, self.feed
+        """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show), now (when
+        a tick changes; while Live runs they are made in the helper thread with the trains)."""
+        net = self.network
         if net is None:
             return
         self._signalling_at = time.monotonic()
-        signals, tracks = self.show_ticks["livesignals"].isChecked(), self.show_ticks["livetrack"].isChecked()
-        states = feed.signalling() if feed is not None and feed.on and (signals or tracks) else []
-        ref = feed.live.ref if states else None
-        berth_at = feed.berth_places(net.net) if states and feed is not None else None
-        net.set_signalling(network_signalling(net.net, states, ref, signals, tracks, berth_at=berth_at)
-                           if states else [])
+        net.set_signalling(self._signalling_marks(self.feed, net.net, self.show_ticks["livesignals"].isChecked(),
+                                                  self.show_ticks["livetrack"].isChecked()))
 
     def _live_restrictions(self) -> None:
         """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""
@@ -1811,9 +1841,25 @@ class MapPage(QWidget):
         """The day's national timetable on the network, when Live has fetched it today (kept on this PC)."""
         if self.network is None:
             return
-        from rstools.mapdata import national
         self.network.national_on = self.show_ticks["nationallines"].isChecked()
-        self.network.set_national(national.load_today())
+
+        def load() -> None:                              # (in a helper thread: about 1.5 s for the whole country)
+            from rstools.mapdata import national
+            try:
+                nat = national.load_today()
+                if nat is not None:
+                    nat.busiest()                        # (worked out once, with the points placed wrongly)
+            except Exception as exc:      # noqa: BLE001 - in the error log; the map shows the routes without it
+                from rstools import errorlog
+                errorlog.note_once("Network Rail's timetable could not be read", exc)
+                nat = None
+            self.q.put(("national", nat))
+        workers.start(load)
+
+    def _national_in(self, nat) -> None:
+        """The day's national timetable, read in a helper thread."""
+        if self.network is not None:
+            self.network.set_national(nat)
 
     def _appendix(self):
         """What the Sectional Appendix PDFs read hold (rstools.network.appendix.Appendix), read again only when its
@@ -2123,7 +2169,8 @@ class MapPage(QWidget):
         if key == "nationallines" and self.network is not None:
             self.network.national_on = self.show_ticks["nationallines"].isChecked()
             self.network._static()
-        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background", "liveplan", "tails"):
+        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background", "liveplan", "tails",
+                   "headcodes", "operators", "moving", "overview"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
             self._network_signalling()
@@ -2252,11 +2299,16 @@ class MapPage(QWidget):
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
         seats = self.show_ticks["seats"].isChecked()
         plan = self.show_ticks["planlines"].isChecked()
-        if (net.live_show_plan, net.tails) != (self.show_ticks["liveplan"].isChecked(),
-                                               self.show_ticks["tails"].isChecked()):
-            net.live_show_plan = self.show_ticks["liveplan"].isChecked()
-            net.tails = self.show_ticks["tails"].isChecked()
+        wanted = (self.show_ticks["liveplan"].isChecked(), self.show_ticks["tails"].isChecked(),
+                  self.show_ticks["headcodes"].isChecked(), self.show_ticks["operators"].isChecked(),
+                  self.show_ticks["moving"].isChecked())
+        if (net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving) != wanted:
+            recolour = net.operator_colours != wanted[3]
+            net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving = wanted
+            if recolour:
+                net._colour_trains()
             net._draw()
+        net.corner.setVisible(self.show_ticks["overview"].isChecked())   # (the overview and zoom buttons)
         net.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
         if net.live_by_operator != self.show_ticks["liveoperators"].isChecked():
             net.live_by_operator = not net.live_by_operator

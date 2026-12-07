@@ -691,6 +691,32 @@ def test_the_page_as_drawn_under_the_map(page, qtbot, world):
     page.show_ticks["original"].setChecked(False)
 
 
+def test_the_show_ticks_for_every_map_reach_the_network(page, qtbot, world):
+    """Show's ticks for every map (headcodes, operators' colours, moving trains, tails, overview) are followed on the
+    network as on the track diagrams, and Show lists its ticks under headings."""
+    from rstools.trackmap import style
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    sections = [a.text() for a in page.show_menu.actions() if a.isSeparator() and a.text()]
+    assert sections == [name for name, _keys in style.SHOW_SECTIONS]
+    pairs = (("headcodes", "show_headcodes"), ("operators", "operator_colours"), ("moving", "show_moving"),
+             ("tails", "tails"))
+    for key, attr in pairs:
+        page.show_ticks[key].setChecked(False)
+        assert getattr(net, attr) is False, key
+        page.show_ticks[key].setChecked(True)
+        assert getattr(net, attr) is True, key
+    page.show_ticks["operators"].setChecked(False)
+    assert len(set(net._train_colours)) <= 1                   # (one colour for every train)
+    page.show_ticks["operators"].setChecked(True)
+    page.show_ticks["overview"].setChecked(False)
+    assert not net.corner.isVisible()
+    page.show_ticks["overview"].setChecked(True)
+    assert net.corner.isVisible()
+    page.network_button.setChecked(False)
+
+
 def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     """Zoomed in, the network draws every track, the railway's points, ends and mileposts (and OpenStreetMap's
     details); lines can be coloured by their busiest hour."""
@@ -981,7 +1007,8 @@ def test_every_route_from_network_rails_timetable_on_the_network(page, qtbot, wo
     _shown(page, qtbot, world)
     page.network_button.setChecked(True)
     net = page.network
-    assert net.national is not None and len(net.national.plans) == 4
+    qtbot.waitUntil(lambda: net.national is not None, timeout=10000)      # (read in a helper thread)
+    assert len(net.national.plans) == 4
     assert net.net.extra and "SEAFORD" in net.net.places                 # (every station, the plan's or not)
     x0, y0, x1, y1 = net.net.box
     assert all(x0 <= p[0] <= x1 for t, p in net.net.places.items() if t not in net.net.extra)

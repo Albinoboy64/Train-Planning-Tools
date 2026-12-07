@@ -14,6 +14,7 @@ import bisect
 import math
 import re
 import statistics
+import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -145,23 +146,36 @@ class Spot:
 
 
 _RAILWAYS: Dict[Tuple[int, float], railway_paths.Railway] = {}
+_RAILWAY_LOCK = threading.RLock()   # (made by warm() in a helper thread: the window waits for it, never makes two)
 
 
 def _railway(graph: dict, north: float) -> railway_paths.Railway:
     """The railway's lines in network units (made once for each graph and grid origin)."""
     key = (id(graph), north)
-    if key not in _RAILWAYS:
-        _RAILWAYS[key] = railway_paths.Railway(graph, lambda e, n: (e / UNIT, (north - n) / UNIT))
-    return _RAILWAYS[key]
+    with _RAILWAY_LOCK:
+        if key not in _RAILWAYS:
+            _RAILWAYS[key] = railway_paths.Railway(graph, lambda e, n: (e / UNIT, (north - n) / UNIT))
+        return _RAILWAYS[key]
+
+
+def warm() -> None:
+    """The shipped stations and railway lines read and indexed now (about 0.8 s, in a helper thread), so the
+    network view opens without waiting for them."""
+    with _RAILWAY_LOCK:
+        stations = station_list.load()
+        tracks = track_list.load()
+        if stations and tracks and tracks.get("edges"):
+            _railway(tracks, max(n for _name, _e, n in stations.values()))
 
 
 def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] = None,
           tracks: Optional[dict] = None) -> Network:
     """The network of these trains (see the module's note). With the shipped stations (stations None) the shipped
     railway lines are used too (tracks.py), unless `tracks` gives others ({} for none)."""
-    if tracks is None:
-        tracks = track_list.load() if stations is None else {}
-    stations = station_list.load() if stations is None else stations
+    with _RAILWAY_LOCK:               # (one copy of each, should warm() be reading them now)
+        if tracks is None:
+            tracks = track_list.load() if stations is None else {}
+        stations = station_list.load() if stations is None else stations
     net = Network(routes=list(routes))
     if not routes:
         return railway_only(stations) if stations else net

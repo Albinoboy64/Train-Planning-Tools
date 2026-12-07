@@ -93,6 +93,9 @@ class NetworkView(QWidget):
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
         self.tails = True                                # moving trains' tails, where each has just been (Show)
+        self.show_headcodes = True                       # trains' headcodes written (Show)
+        self.operator_colours = True                     # the plan's trains in their operators' colours (Show)
+        self.show_moving = True                          # trains between stations, not only standing ones (Show)
         self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
         self.national: Any = None                        # the day's national timetable (rstools.mapdata.national)
         self.national_on = False                         # ... every route coloured by its busiest hour (Show)
@@ -294,8 +297,8 @@ class NetworkView(QWidget):
     def _colour_trains(self) -> None:
         default = style.UNIT[0]
         dark = QColor(self.colours.get("background", "#FFFFFF")).lightnessF() < 0.5
-        self._train_colours = [_rgb(_seen_on(model.colour_of(r, default, self.op_colours), dark))
-                               for r in self.net.routes]
+        self._train_colours = [_rgb(_seen_on(model.colour_of(r, default, self.op_colours)
+                                             if self.operator_colours else default, dark)) for r in self.net.routes]
 
     def _static(self) -> None:
         """The railway's lines along their real way, each as wide as it is busy, over a casing of the map's own
@@ -567,7 +570,7 @@ class NetworkView(QWidget):
         size = TRAIN_R if k >= 0.8 else TRAIN_R - 1.5      # (smaller zoomed right out, so they do not pile up)
         for s in self.spots if not self.live or self.live_show_plan else ():   # (Live: the real trains alone,
             x, y = to((s.x, s.y))                                                # unless Show asks for the plan's)
-            if not seen(x, y, 40):
+            if not seen(x, y, 40) or (not s.standing and not self.show_moving):
                 continue
             colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
             if not s.standing and self.tails:
@@ -618,7 +621,7 @@ class NetworkView(QWidget):
                 else:
                     dots.append((x, y, r, fill, back))
                 cell_xy = (int((x + size + 6) // 34), int((y - size - 4) // 14))
-                if mine or (named and cell_xy not in taken):
+                if mine or (named and self.show_headcodes and cell_xy not in taken):
                     taken.add(cell_xy)
                     words.append((x + size + 6, y - size - 4, spot.train.headcode, 9, ink, True))
         self.map.overlay.set_items(polys, [], dots, words + self._words)
