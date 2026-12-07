@@ -262,7 +262,8 @@ class SignalMark:
 
     @property
     def off(self) -> bool:
-        return any(b.on for b in self.bits)
+        from rstools.livefeed.sclass import is_off
+        return is_off(self.bits) if self.kind == "signal" else any(b.on for b in self.bits)
 
     @property
     def name(self) -> str:
@@ -332,7 +333,8 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
         for (area, berth), bits in sorted(got.items()):
             if kind == "track" and not any(b.on for b in bits):
                 continue
-            tip = ref.tiploc(ref.berths.get((area, berth), "")) if ref is not None else ""
+            stanox = ref.berths.get((area, berth)) or ref.berths.get((area, berth.zfill(4)), "") if ref else ""
+            tip = ref.tiploc(stanox) if stanox else ""
             if tip:
                 at.setdefault(tip, []).append(SignalMark(kind, area, berth, bits))
     out: List[SignalMark] = []

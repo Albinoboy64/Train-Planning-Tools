@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.9.0** - Live trains from Network Rail's feeds
+* **Live** (track map): the real trains now on the network, over the plan's trains, coloured by lateness (green on time, amber up to 5 minutes late, red later, blue early), with a hover card (last reported place, lateness, planned journey) and a menu of their own; on a track diagram page a real train is shown at the signal its berth is named after. From Network Rail's train describer and train movements feeds, with each planner's own free account; Live connects only while it is on.
+* **Settings > Live data**: the account (the password kept protected for the Windows login), Test the connection, Network Rail's SMART and CORPUS reference files, and how many days of real times to keep (90 by default).
+* **Late running**: the real times are kept on this PC while Live is on, one file a day; *Maps > Late running from the live times kept* saves each place's and each hour's late running to Excel.
+* **Checked**: a fake feed on this PC tests the connection (reconnecting, a wrong password not tried again), the messages, the account and the kept times; every output is the same as 4.8.0's.
+
 **4.8.0** - The timetable checked against the Timetable Planning Rules
 * **Check an Attune XML against the Timetable Planning Rules** (Timing Tools): reads the headway tables of the route TPR PDFs and lists every pair of trains following each other through a section closer than its headway (the stopping headway behind a train that stops in the section), with the rule and the page it is on; trains on different platforms or lines are not a following pair. Each leg is also checked against Network Rail's sectional running times (BPLAN) for the train's unit type and listed to check where it is faster. Excel, PDF or Word, Live View, the command line (`timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf`), and *Maps > Check the trains against the TPRs...* marks the places on the network in red. Junction margins, dwells and turnrounds are not checked yet.
 

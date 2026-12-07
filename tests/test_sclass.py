@@ -177,3 +177,68 @@ def test_learned_signals_and_occupied_track_on_a_track_diagram_page():
     near = onmap.track_near(page, (100.0, 100.0))
     assert near[0] == (76.0, 100.0) and near[-1] == (124.0, 100.0) and all(p[1] == 100.0 for p in near)
     assert onmap.track_near(page, (100.0, 150.0)) == []
+
+
+TABLE = """Made-up S-class definitions (headings and page footers are passed over)
+Address Identity
+ZZ00:0 S101(OFF)
+ZZ00:1 R101A(M)
+ZZ00:2 R101B-2(C)
+ZZ00:3 TAB
+ZZ01:0 SVS103
+ZZ01:1 RT103BS
+ZZ01:2 L5TRS
+ZZ01:3 TZY-VC
+YY0A:7 S(SL)7(OFF)
+https://example.invalid/a page footer 1/3
+"""
+
+
+def test_a_signalling_table_gives_each_bit_its_meaning(tmp_path):
+    path = tmp_path / "table.txt"
+    path.write_text(TABLE, encoding="utf-8")
+    got = sclass.read_table(str(path))
+    words = {k: (m.kind, m.berth, m.table) for k, m in got.items()}
+    assert words == {("ZZ", 0, 0): ("signal", "101", True), ("ZZ", 0, 1): ("route", "101", True),
+                     ("ZZ", 0, 2): ("route", "101", True), ("ZZ", 0, 3): ("section", "AB", True),
+                     ("ZZ", 1, 0): ("signal", "103", True), ("ZZ", 1, 1): ("route", "103", True),
+                     ("ZZ", 1, 2): ("other", "L5TRS", True), ("ZZ", 1, 3): ("section", "ZY-VC", True),
+                     ("YY", 10, 7): ("signal", "7", True)}
+    assert sclass.route_words("R101A(M)") == "101A (main)" and sclass.route_words("R101B-2(C)") == "101B-2 (call-on)"
+    assert sclass.route_words("RT103BS") == "T103BS" and got[("ZZ", 0, 0)].sure.startswith("from Network Rail")
+
+
+def test_a_table_wins_over_what_is_learned_and_its_signal_card_names_the_routes_set(tmp_path):
+    path = tmp_path / "table.txt"
+    path.write_text(TABLE, encoding="utf-8")
+    sig = sclass.Signalling()
+    for _ in range(20):                                   # (learned: 00 bit 0 is berth 0109's track circuit)
+        sig.learner.count(("ZZ", 0, 0), ["T10109"])
+    sig.take("SG", {"area_id": "ZZ", "address": "00", "data": "03000000"}, 100.0)   # signal 101 off, route A set
+    sig.adopt(sclass.Learner(), sclass.read_table(str(path)))
+    states = sig.known("ZZ")
+    assert {(s.meaning.kind, s.meaning.berth) for s in states if (s.address, s.bit) == (0, 0)} == {("signal", "101")}
+    signals = sclass.signals_by_berth(states)
+    assert set(signals) == {("ZZ", "101"), ("ZZ", "103")}
+    assert sclass.is_off(signals[("ZZ", "101")]) and not sclass.is_off(signals[("ZZ", "103")])
+    rows = sclass.signal_card("VS101", signals[("ZZ", "101")])
+    assert rows[1][0] == "Off (cleared)" and rows[2][0] == "Route set: 101A (main)"
+    assert rows[3][0] == "Not changed since Live was switched on"
+    assert rows[4][0] == "Meaning from Network Rail's signalling table" and rows[5][0] == "Train describer ZZ, 00 bit 0"
+
+
+def test_tables_are_added_summed_up_and_removed(tmp_path):
+    folder = str(tmp_path / "tables")
+    src = tmp_path / "copied from the wiki.txt"
+    src.write_text(TABLE, encoding="utf-8")
+    assert sclass.add_table(str(src), folder) == (["YY", "ZZ"], 9)
+    assert sclass.add_table(str(src), folder) == (["YY", "ZZ"], 9)       # (a second copy: its own name)
+    assert sclass.tables_summary(folder) == (["YY", "ZZ"], 9)
+    (tmp_path / "none.txt").write_text("nothing here\n", encoding="utf-8")
+    try:
+        sclass.add_table(str(tmp_path / "none.txt"), folder)
+        raise AssertionError("a file with no table lines was added")
+    except ValueError as exc:
+        assert "XA0D:3 R505A(M)" in str(exc)
+    assert sclass.remove_tables(folder) == 2 and sclass.tables_summary(folder) == ([], 0)
+    assert sclass.load_tables(str(tmp_path / "missing")) == {}

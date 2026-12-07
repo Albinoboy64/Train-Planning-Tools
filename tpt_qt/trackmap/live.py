@@ -57,7 +57,7 @@ class LiveFeed(QObject):
         self.live.signalling = sclass.Signalling()       # (the meanings kept from before are read in a moment)
         smart, corpus = account.files()
         live = self.live
-        workers.start(lambda: self.q.put(("learned", sclass.load(), live)))
+        workers.start(lambda: self.q.put(("learned", sclass.load(), sclass.load_tables(), live)))
 
         def read_ref() -> None:
             try:
@@ -184,9 +184,9 @@ class LiveFeed(QObject):
             self.stateChanged.emit("Add Network Rail's SMART and CORPUS files in Settings > Live data, so trains "
                                    "can be placed from the train describer.")
 
-    def _learned_in(self, learner, live) -> None:
+    def _learned_in(self, learner, table, live) -> None:
         if live is self.live and live.signalling is not None:
-            live.signalling.adopt(learner)
+            live.signalling.adopt(learner, table)
 
     def _tick(self) -> None:
         if time.monotonic() - self._kept_at >= KEEP_EVERY:

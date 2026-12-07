@@ -17,11 +17,16 @@ side, and each meaning it fits is counted. A meaning is taken once it explains m
 been heard to change many times, so a bit renumbered by resignalling is learned again. Berths are named after their
 signals (berth 1069 is signal TVS1069), so a learned signal is shown at the signal its berth is named after.
 
-Bits are numbered 0 (the lowest, 1) to 7 (128) in the byte at their address. Nothing here sends anything anywhere:
-the learned meanings are kept in the settings folder (`store_path`)."""
+Where the planner has added a signalling table for an area (`tables_dir`: Network Rail's S-class definitions as the
+Open Rail Data wiki lists them, one 'XA0D:3 R505A(M)' line a bit), its meanings are taken as they are and win over
+what is learned (`read_table`).
+
+Bits are numbered 0 (the lowest, 1) to 7 (128) in the byte at their address, as Network Rail's tables number them.
+Nothing here sends anything anywhere: the learned meanings are kept in the settings folder (`store_path`)."""
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections import deque
 from dataclasses import dataclass
@@ -48,18 +53,24 @@ BitKey = Tuple[str, int, int]       # (TD area, address, bit 0-7)
 
 @dataclass(frozen=True)
 class Meaning:
-    """What a bit is taken to mean: a signal ('signal') or a track circuit ('track') of a berth; `level` is the bit's
-    value when the signal is off (cleared) or the track circuit occupied."""
+    """What a bit is taken to mean: a signal ('signal') or a track circuit ('track') of a berth, or from a table also
+    a route set from a signal ('route', its berth the signal's number), a track section ('section', by its name) or
+    another indication ('other'); `level` is the bit's value when the signal is off (cleared), the route set or the
+    track occupied."""
     kind: str
     berth: str
     level: int
     fits: int                       # the changes it explains
     changes: int                    # the bit's changes heard
     confidence: float               # 0 to 1
+    name: str = ""                  # as the table writes it ('R505A(M)'), for a meaning from a table
+    table: bool = False             # from a signalling table the planner added (not learned)
 
     @property
     def sure(self) -> str:
         """How sure, in words."""
+        if self.table:
+            return "from Network Rail's signalling table"
         if self.confidence >= 0.85:
             return "sure"
         if self.confidence >= 0.7:
@@ -278,6 +289,7 @@ class Signalling:
         self.latest = 0.0                                              # the feed's time, as last heard
         self.messages = 0
         self.dirty = False                                             # learned more since last kept
+        self.table: Dict[BitKey, Meaning] = {}                         # meanings from the planner's tables
         self._lock = threading.RLock()
 
     def take(self, kind: str, m: dict, when: float) -> None:
@@ -337,10 +349,13 @@ class Signalling:
         return None if byte is None else byte >> key[2] & 1
 
     def known(self, area: Optional[str] = None) -> List[BitState]:
-        """Each bit whose meaning is learned and whose value has been heard (in one area, or all)."""
+        """Each bit whose meaning is known (from a table, else learned) and whose value has been heard (in one area,
+        or all)."""
         with self._lock:
             out = []
-            for key, m in self.learner.known().items():
+            meanings = dict(self.learner.known())
+            meanings.update(self.table)
+            for key, m in meanings.items():
                 if area is not None and key[0] != area:
                     continue
                 v = self.value(key)
@@ -353,11 +368,14 @@ class Signalling:
             self.dirty = False
             return self.learner.to_json()
 
-    def adopt(self, kept: Learner) -> None:
-        """The meanings kept from before (read in a helper thread), with what was learned meanwhile added."""
+    def adopt(self, kept: Learner, table: Optional[Dict[BitKey, Meaning]] = None) -> None:
+        """The meanings kept from before (read in a helper thread), with what was learned meanwhile added, and the
+        signalling tables the planner added."""
         with self._lock:
             kept.merge(self.learner)
             self.learner = kept
+            if table is not None:
+                self.table = dict(table)
 
     def keep(self, path: Optional[str] = None) -> bool:
         """What was learned, kept in the settings folder when there is more than last time; False when nothing was
@@ -390,12 +408,13 @@ def guesses(steps: Iterable[Tuple[float, str, str]], when: float, value: int) ->
 
 # ------------------------------------------------------------------------------------------- on the maps
 def signals_by_berth(states: Iterable[BitState]) -> Dict[Tuple[str, str], List[BitState]]:
-    """The learned signals by (area, berth): a signal may have more than one bit (one a route, say)."""
+    """The known signals by (area, berth), each with its bits: its own and the routes set from it (a learned signal
+    may have more than one bit). A signal only routes are known of is left out."""
     out: Dict[Tuple[str, str], List[BitState]] = {}
     for s in states:
-        if s.meaning.kind == "signal":
+        if s.meaning.kind in ("signal", "route"):
             out.setdefault((s.area, s.meaning.berth), []).append(s)
-    return out
+    return {k: v for k, v in out.items() if any(b.meaning.kind == "signal" for b in v)}
 
 
 def tracks_by_berth(states: Iterable[BitState]) -> Dict[Tuple[str, str], List[BitState]]:
@@ -407,8 +426,8 @@ def tracks_by_berth(states: Iterable[BitState]) -> Dict[Tuple[str, str], List[Bi
 
 
 def is_off(bits: List[BitState]) -> bool:
-    """A signal is off (cleared) when any of its bits says so."""
-    return any(b.on for b in bits)
+    """A signal is off (cleared) when any of its own bits says so (routes set from it are not counted)."""
+    return any(b.on for b in bits if b.meaning.kind == "signal")
 
 
 def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, str]]:
@@ -422,14 +441,131 @@ def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, 
         lt = _time.localtime(t)
         return f"{lt.tm_hour:02d}:{lt.tm_min:02d}:{lt.tm_sec:02d}"
 
-    off = is_off(bits)
+    own = [b for b in bits if b.meaning.kind == "signal"]
     rows: List[Tuple[str, str]] = [(f"Signal {name}", "title"),
-                                   ("Off (cleared)" if off else "On (at danger)", "")]
-    times = [b.changed for b in bits if b.changed is not None]
+                                   ("Off (cleared)" if is_off(own) else "On (at danger)", "")]
+    routes = sorted(route_words(b.meaning.name) for b in bits if b.meaning.kind == "route" and b.on)
+    if routes:
+        rows.append((("Route set: " if len(routes) == 1 else "Routes set: ") + ", ".join(routes), ""))
+    times = [b.changed for b in own if b.changed is not None]
     rows.append((f"Last changed at {at(max(times))}" if times else "Not changed since Live was switched on", ""))
-    best = max(bits, key=lambda b: b.meaning.confidence)
-    from rstools.naming import plural
-    rows.append((f"Meaning learned here: {best.meaning.sure} ({best.meaning.fits} of "
-                 f"{plural(best.meaning.changes, 'change')} fit)", ""))
-    rows.append((f"Train describer {bits[0].area}, " + ", ".join(f"{b.address:02X} bit {b.bit}" for b in bits), ""))
+    best = max(own, key=lambda b: (b.meaning.table, b.meaning.confidence))
+    if best.meaning.table:
+        rows.append(("Meaning from Network Rail's signalling table", ""))
+    else:
+        from rstools.naming import plural
+        rows.append((f"Meaning learned here: {best.meaning.sure} ({best.meaning.fits} of "
+                     f"{plural(best.meaning.changes, 'change')} fit)", ""))
+    rows.append((f"Train describer {own[0].area}, " + ", ".join(f"{b.address:02X} bit {b.bit}" for b in own), ""))
     return rows
+
+
+# ------------------------------------------------------------------------------------------- signalling tables
+_TABLE_ROW = re.compile(r"^\s*([A-Z0-9]{2})([0-9A-F]{2}):([0-7])\s+(\S.*?)\s*$")
+_SIGNAL = re.compile(r"^S(?:\(([A-Z]{1,3})\)|([A-Z]{1,3}))?(\d{1,5})(BR|[A-Z])?(?:\(OFF\))?$")
+_ROUTE = re.compile(r"^R([A-Z]{1,2})?(\d{1,5})([A-Z]{1,2})?(?:-(\d{1,2}))?(?:\(([A-Z/]{1,3})\))?(?:\([A-Z]{1,3}\))?$")
+_SECTION = re.compile(r"^T([A-Z]{1,4}\d{0,4}[A-Z]?(?:[-/][A-Z0-9]{1,3})?)$")
+ROUTE_KINDS = {"M": "main", "C": "call-on", "S": "shunt", "W": "warning", "M/C": "main or call-on"}
+
+
+def table_meaning(identity: str) -> Meaning:
+    """What a signalling table's identity means: 'S505(OFF)' or 'SVS283' a signal off, 'R505A(M)' a route set from
+    signal 505, 'TCEN' track section CEN occupied; anything else ('L247TRS', a train ready to start) another
+    indication."""
+    text = identity.strip()
+    m = _SIGNAL.match(text)
+    if m:
+        return Meaning("signal", m.group(3) + (m.group(4) or ""), 1, 0, 0, 1.0, text, True)
+    m = _ROUTE.match(text)
+    if m:
+        return Meaning("route", m.group(2), 1, 0, 0, 1.0, text, True)
+    m = _SECTION.match(text)
+    if m:
+        return Meaning("section", m.group(1), 1, 0, 0, 1.0, text, True)
+    return Meaning("other", text, 1, 0, 0, 1.0, text, True)
+
+
+def route_words(name: str) -> str:
+    """A route as the table writes it in words: 'R505A(M)' is '505A (main)'."""
+    m = _ROUTE.match(name)
+    if not m:
+        return name
+    kind = ROUTE_KINDS.get(m.group(5) or "", "")
+    return (f"{m.group(1) or ''}{m.group(2)}{m.group(3) or ''}" + (f"-{m.group(4)}" if m.group(4) else "")
+            + (f" ({kind})" if kind else ""))
+
+
+def read_table(path: str) -> Dict[BitKey, Meaning]:
+    """A signalling table: each line 'XA0D:3 R505A(M)' (area, address in hex, bit 0-7, identity) is a bit's meaning;
+    other lines (headings, page footers) are passed over. Size-checked; OSError for a file that cannot be read."""
+    from rstools import limits
+    limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "signalling table")
+    out: Dict[BitKey, Meaning] = {}
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        for line in fh:
+            m = _TABLE_ROW.match(line.replace(",", " ").replace("\t", " "))
+            if m:
+                out.setdefault((m.group(1), int(m.group(2), 16), int(m.group(3))), table_meaning(m.group(4)))
+    return out
+
+
+def tables_dir() -> str:
+    from rstools.livefeed.model import store_dir
+    return os.path.join(store_dir(), "signalling-tables")
+
+
+TABLE_TAILS = (".txt", ".csv")
+
+
+def load_tables(folder: Optional[str] = None) -> Dict[BitKey, Meaning]:
+    """Every signalling table the planner added (the first meaning of a bit kept); a table that cannot be read is
+    passed over."""
+    folder = folder or tables_dir()
+    out: Dict[BitKey, Meaning] = {}
+    if not os.path.isdir(folder):
+        return out
+    for name in sorted(os.listdir(folder)):
+        if name.lower().endswith(TABLE_TAILS):
+            try:
+                got = read_table(os.path.join(folder, name))
+            except OSError:
+                continue
+            for key, m in got.items():
+                out.setdefault(key, m)
+    return out
+
+
+def add_table(path: str, folder: Optional[str] = None) -> Tuple[List[str], int]:
+    """A signalling table copied into the tables folder, named after the areas it covers; (its areas, its bits).
+    ValueError when no line of it is a table's line; OSError when it cannot be read or kept."""
+    got = read_table(path)
+    if not got:
+        raise ValueError(f"No signalling table lines were found in {os.path.basename(path)} (each line should read "
+                         "like 'XA0D:3 R505A(M)').")
+    areas = sorted({k[0] for k in got})
+    folder = folder or tables_dir()
+    os.makedirs(folder, exist_ok=True)
+    from rstools.fsutil import atomic_path, unique_stem
+    stem = unique_stem(folder, "-".join(areas)[:60], tails=(".txt",))
+    lines = [f"{a}{addr:02X}:{bit} {m.name}" for (a, addr, bit), m in sorted(got.items())]
+    with atomic_path(os.path.join(folder, stem + ".txt")) as tmp, open(tmp, "x", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return areas, len(got)
+
+
+def tables_summary(folder: Optional[str] = None) -> Tuple[List[str], int]:
+    """(the areas the tables cover, their bits) for Settings."""
+    got = load_tables(folder)
+    return sorted({k[0] for k in got}), len(got)
+
+
+def remove_tables(folder: Optional[str] = None) -> int:
+    """Every table taken away; how many files were removed."""
+    folder = folder or tables_dir()
+    n = 0
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):
+            if name.lower().endswith(TABLE_TAILS):
+                os.remove(os.path.join(folder, name))
+                n += 1
+    return n

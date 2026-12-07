@@ -176,6 +176,19 @@ class LiveDataPage(QWidget):
         self.days.setSuffix(" days")
         self.days.setAccessibleName("Days of real train times to keep")
         form.addRow("Keep real times for:", self.days)
+        tables = QHBoxLayout()
+        self.tables = QLabel("")
+        self.tables.setAccessibleName("Signalling tables added")
+        tables.addWidget(self.tables, 1)
+        add_tables = QPushButton("Add tables...")
+        add_tables.setToolTip("Network Rail's signalling (S-class) tables for train describer areas, as text: one "
+                              "line a bit, such as XA0D:3 R505A(M)")
+        add_tables.clicked.connect(self.add_tables)
+        tables.addWidget(add_tables)
+        self.remove_tables_button = QPushButton("Remove all tables")
+        self.remove_tables_button.clicked.connect(self.remove_tables)
+        tables.addWidget(self.remove_tables_button)
+        form.addRow("Signalling tables:", tables)
         lay.addLayout(form)
         buttons = QHBoxLayout()
         save = QPushButton("Save")
@@ -198,13 +211,53 @@ class LiveDataPage(QWidget):
             "SMART and CORPUS are Network Rail's reference files, downloaded from the same platform with your "
             "account: they say where each signal berth and each TIPLOC is, so trains can be placed. Real train "
             "times are kept on this PC only, one file a day, for the days set here."))
+        lay.addWidget(_note(
+            "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
+            "definitions, as the Open Rail Data wiki lists some areas). Live shows those signals from the table "
+            "and learns the rest itself."))
         self.status = _note("")
         self.status.setAccessibleName("Live data status")
         lay.addWidget(self.status)
         lay.addStretch(1)
         self._test: Optional[object] = None             # rstools.livefeed.stomp.Client while a test runs
+        self._show_tables()
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._tested}, self)
+
+    def _show_tables(self) -> None:
+        from rstools.livefeed import sclass
+        areas, bits = sclass.tables_summary()
+        self.tables.setText(f"{plural(bits, 'bit')} for {', '.join(areas)}" if areas else "None added")
+        self.remove_tables_button.setEnabled(bool(areas))
+
+    def add_tables(self, paths: Optional[List[str]] = None) -> None:
+        """Signalling tables chosen (text files), kept in the Live data folder."""
+        from rstools.livefeed import sclass
+        from rstools.naming import plain_file_name
+        if paths is None:
+            paths, _f = QFileDialog.getOpenFileNames(self, "Add signalling tables", "",
+                                                     "Signalling tables (*.txt *.csv);;All files (*)")
+        said = []
+        for path in paths or []:
+            try:
+                areas, bits = sclass.add_table(path)
+            except (OSError, ValueError) as exc:
+                said.append(f"{plain_file_name(path)} was not added: {exc}")
+                continue
+            said.append(f"Added {plural(bits, 'bit')} for {', '.join(areas)}.")
+        if said:
+            self.status.setText(" ".join(said) + " Live uses them the next time it is switched on.")
+        self._show_tables()
+
+    def remove_tables(self) -> None:
+        from rstools.livefeed import sclass
+        try:
+            sclass.remove_tables()
+        except OSError as exc:
+            self.status.setText(f"The tables could not all be removed: {exc}")
+        else:
+            self.status.setText("The signalling tables are removed. Live goes on learning signals itself.")
+        self._show_tables()
 
     def _browse(self, box: QLineEdit, name: str) -> None:
         path, _f = QFileDialog.getOpenFileName(self, f"Choose the {name}", box.text(),

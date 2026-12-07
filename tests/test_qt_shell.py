@@ -589,3 +589,20 @@ def test_a_file_box_takes_a_quoted_path_offers_its_recent_files_and_browses_from
     box.show_recent()
     assert box.edit.completer().popup().isVisible() and box.model.stringList() == recent
     box.edit.completer().popup().hide()
+
+
+def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp_path):
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Live data")
+    qtbot.waitExposed(win)
+    page = win.pages["Live data"]
+    assert page.tables.text() == "None added" and not page.remove_tables_button.isEnabled()
+    table = tmp_path / "table.txt"
+    table.write_text("Address Identity\nZZ00:0 S101(OFF)\nZZ00:1 R101A(M)\n", encoding="utf-8")
+    (tmp_path / "empty.txt").write_text("no table here\n", encoding="utf-8")
+    page.add_tables([str(table), str(tmp_path / "empty.txt")])
+    assert page.tables.text() == "2 bits for ZZ" and page.remove_tables_button.isEnabled()
+    assert page.status.text().startswith("Added 2 bits for ZZ.") and "was not added" in page.status.text()
+    page.remove_tables()
+    assert page.tables.text() == "None added" and page.status.text().startswith("The signalling tables are removed")
+    win.close()
