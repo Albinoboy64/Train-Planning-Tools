@@ -123,6 +123,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["workings-berthing", "--workings", "w.xlsx"],
     ["other-trains", "--file", "f.xlsx", "--others", "o.cif"],
     ["associations", "--base", "t.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"],
+    ["live-learn", "--work-out"],
 ])
 def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
     from rstools.fsutil import NETWORK_REFUSED
@@ -133,7 +134,8 @@ def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
 def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
     assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "statspack", "timetable", "section4",
-                                              "berthing", "workings-berthing", "other-trains", "associations"}
+                                              "berthing", "workings-berthing", "other-trains", "associations",
+                                              "live-learn"}
 
 
 # --------------------------------------------------------------------------- #
@@ -195,7 +197,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
 @pytest.mark.parametrize("argv", [["--help"], ["statspack", "--help"], ["timetable", "--help"],
                                   ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
-                                  ["associations", "--help"],
+                                  ["associations", "--help"], ["live-learn", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"

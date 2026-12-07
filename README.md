@@ -206,11 +206,16 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.19.0** - Every route's detail on the network
+**4.20.0** - Every route's detail on the network
 * **Every station**: the network has every station of Great Britain, with or without an Attune XML; those no train of the plan calls at show once zoomed in, and the first view still fits the plan's own area.
 * **Every route by its busiest hour**: once Live has fetched Network Rail's timetable for the day, each route's stretches are coloured by their trains in the busiest hour, all operators (*Show > Network: every route coloured...*), along the rails when zoomed in.
 * **Any station's trains**: a station's card gives its calls today, and its Details add Network Rail's timetable: calls and passes, operators, first and last call, the busiest hour, platforms and the next departures.
 * **A real train's planned route**: right-click any live train for *Show its planned route*, drawn along the rails from Network Rail's timetable.
+
+**4.19.0** - Signals worked out from recordings
+* **Recordings**: while Live is on, the train describer's berth steps and signalling are kept on this PC, one file a day for 14 days, so the signalling can be worked out again at any time.
+* **live-learn** (command line): `live-learn --hours 14` listens with your saved account without the window, learning and recording as it goes (Ctrl+C stops it). `live-learn --work-out` tries every answer for every bit over the recordings: each nearby berth, as its signal or its track circuit, either way round, at every steady timing. It keeps an answer only when it stands clear of the next best and holds in each half of the recording. The answers are kept for Live, and a CSV report lists each one. Where signalling tables are added, it says how many answers agree with them.
+* **Signal cards** say when a meaning was worked out from the recordings.
 
 **4.18.0** - Live trains on their own platform and line
 * **Platforms and lines in Live**: a train now stands at the platform its timetable books and runs on its booked line between timing points (fast or slow, up or down), not on whichever track is nearest. Where each platform and line lies across the railway comes from Network Rail's Train Planning System network model (TPS), built in. Where TPS does not know the platform or line, the train is put on the nearest track as before.
@@ -246,9 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.11.0** - The whole railway of Great Britain on the network
 * **Great Britain**: the network now covers every track, points, buffer stop, milepost and route mileage of Network Rail's network across Great Britain, not only GTR's area (Network Rail's Infrastructure Network Model, OGL). Zoomed out it draws a line for each route; zoomed in, every track round the view, so it stays quick.
 * **No XML needed**: Network and Live open before an Attune XML is chosen, showing the railway alone (or Live's real trains on it); choose the XML to add its trains.
-
-**4.10.1** - The network without the plan's lines
-* **Show > Network: the plan's lines (wide where busy)**: untick it to take off the wide lines the plan's trains run on (on the network and in Live). Every track is then drawn plainly at any zoom, so the railway's own detail shows under the trains.
 
 ## Command line (optional)
 
@@ -311,6 +313,8 @@ TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xm
 TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
 TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
+TrainPlanningTools.exe live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
+TrainPlanningTools.exe live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]   (work every bit out from the recordings; a CSV report)
 TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
 ```
 

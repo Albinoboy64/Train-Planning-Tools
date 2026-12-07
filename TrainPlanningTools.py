@@ -964,6 +964,53 @@ def other_trains_cli(argv):
     print("Saved:", res.chart)
 
 
+def live_learn_cli(argv):
+    ap = _parser(prog="TrainPlanningTools live-learn",
+                 description="Learn what each bit of the train describer's signalling data means, for Live's signals "
+                             "and track circuits. --hours listens with the Network Rail account saved in Settings > "
+                             "Live data, learning and recording as it goes (Ctrl+C stops it early); --work-out tries "
+                             "every answer for every bit over the recordings, keeps the answers and saves a report")
+    ap.add_argument("--hours", type=float, help="listen for this many hours (up to 720)")
+    ap.add_argument("--no-record", action="store_true", help="with --hours: learn only, keep no recording")
+    ap.add_argument("--work-out", action="store_true", help="work every bit out from the recordings")
+    ap.add_argument("--recordings", default="", help="with --work-out: the folder of recordings (default: the ones "
+                                                     "Live keeps)")
+    ap.add_argument("--areas", default="", help="with --work-out: only these train describer areas, e.g. TB,XA")
+    ap.add_argument("--no-keep", action="store_true", help="with --work-out: report only, keep nothing learned")
+    ap.add_argument("--out", default="", help="with --work-out: the report's folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="with --work-out: the report's file name, without .csv")
+    a = _local_out(ap, ap.parse_args(argv))
+    if (a.hours is None) == (not a.work_out):
+        ap.error("give either --hours or --work-out")
+    if a.hours is not None and not 0 < a.hours <= 720:
+        ap.error("--hours must be more than 0 and at most 720")
+    if a.hours is not None and (a.recordings or a.areas or a.no_keep or a.out or a.name):
+        ap.error("--recordings, --areas, --no-keep, --out and --name go with --work-out, not --hours")
+    if a.work_out and a.no_record:
+        ap.error("--no-record goes with --hours, not --work-out")
+    if a.recordings and not os.path.isdir(a.recordings):
+        ap.error(f"--recordings: the folder '{a.recordings}' does not exist")
+    from rstools.livefeed import learn
+    from rstools.livefeed.solve import SignallingError
+    try:
+        if a.hours is not None:
+            try:
+                n = learn.listen(a.hours, record=not a.no_record)
+            except KeyboardInterrupt:
+                print("Stopped.")
+                return
+            print(f"Done: {plural(n, 'bit')} of signalling known.")
+            return
+        areas = [x.strip().upper() for x in a.areas.split(",") if x.strip()] or None
+        res = learn.work_out(a.recordings, areas, a.out, a.name, keep=not a.no_keep)
+    except SignallingError as exc:
+        _fail(exc)
+    print(res.summary)
+    if res.score:
+        print(res.score)
+    print("Saved:", res.report)
+
+
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
     Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
@@ -998,7 +1045,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-            "other-trains", "associations", "selftest")
+            "other-trains", "associations", "live-learn", "selftest")
 
 
 def main(argv):
@@ -1020,7 +1067,7 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
-               "associations": associations_cli, "selftest": selftest_cli}
+               "associations": associations_cli, "live-learn": live_learn_cli, "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")

@@ -1713,6 +1713,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "any route set from them, and the card says the meaning is from the table. Bits a table does not cover "
             "are still learned. Tables can be old: an area resignalled since may show some signals wrongly, so "
             "remove a table (Remove all tables) if its signals do not match the trains.",
+            "• Working the signals out faster: while Live is on, the train describer's messages are recorded on "
+            "this PC (one file a day, kept for 14 days). TrainPlanningTools-cli.exe live-learn --hours 48 listens "
+            "without the window, for as long as you like, learning and recording as it goes. Then live-learn "
+            "--work-out tries every answer for every bit over the recordings (each nearby berth, as its signal or "
+            "its track circuit, at every steady timing) and keeps those that stand clear and hold through the "
+            "whole recording. Live uses them from then on, and their card says they were worked out from the "
+            "recordings. It saves a CSV report of every answer, and where signalling tables are added it says how "
+            "many agree with them: a check of how far to trust the answers in other areas.",
             "• Real times kept: while Live is on, the train movements are kept on this PC, one file a day, for the "
             "days set in Settings > Live data (90 by default). Maps > Late running from the live times kept saves "
             "an Excel report of each place's late running and of each hour's, as evidence for a timetable change.",

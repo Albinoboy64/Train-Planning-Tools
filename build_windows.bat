@@ -130,6 +130,9 @@ call :run workings-berthing --workings smoke\wk_a.xlsx --others smoke\se.cif --o
 call :run berthing --xml smoke\berth.xml --others smoke\se.cif --out smoke --name berth_others || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_associations as t; t.make_smoke('smoke')" || goto :failed
 call :run associations --base smoke\assoc_base.xlsx --xml smoke\assoc.xml --vpt smoke\assoc.vpt --out smoke --name assoc || goto :failed
+python -c "import sys; sys.path.insert(0, 'tests'); import test_sclass_solve as t; t.make_smoke('smoke')" || goto :failed
+if exist smoke\learned.csv del smoke\learned.csv
+call :run live-learn --work-out --recordings smoke\rec --no-keep --out smoke --name learned || goto :failed
 call :run stationbook --xml smoke\swb.xml --station Alpha --book-operator SNGX --merge smoke\attune.pdf --other-operators SN --out smoke --name swb_sngx || goto :failed
 call :run timetable --s4-check smoke\s4plan.xml --s4 smoke\s4_old.pdf --other smoke\attune.pdf --out smoke --name s4check_f3 || goto :failed
 call :run berthing --xml smoke\berth.xml --no-notes --out smoke --name berth_nonotes || goto :failed

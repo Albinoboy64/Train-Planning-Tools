@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.10.1** - The network without the plan's lines
+* **Show > Network: the plan's lines (wide where busy)**: untick it to take off the wide lines the plan's trains run on (on the network and in Live). Every track is then drawn plainly at any zoom, so the railway's own detail shows under the trains.
+
 **4.10.0** - Other tools' results, stabling and diagrams on the network
 * **Live View on the network**: right-click a row for *Show where the differences are on the network*. Each place with differences is marked in its colour (red an issue, purple removed, amber changed, green added) with how many are there, and hovering a mark lists them. It works for CWN comparisons (by location tab), the Section 4 check, associations and the TPR check; the task's Attune XML is read for the map when it has none.
 * **Units stabled overnight** (*Show > Network*): each place's count of unit diagrams whose last train of the day ends there, with the diagrams in its card.

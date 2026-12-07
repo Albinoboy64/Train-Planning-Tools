@@ -112,6 +112,7 @@ class Learner:
         self.changes: Dict[BitKey, int] = {}
         self.fits: Dict[BitKey, Dict[str, int]] = {}
         self.links: Dict[str, set] = {}                  # area -> the berth steps (from, to) heard in it
+        self.solved: Dict[BitKey, Meaning] = {}          # worked out from the recordings (rstools.livefeed.solve)
         self._cache: Dict[BitKey, Optional[Meaning]] = {}
 
     def link(self, area: str, a: str, b: str) -> None:
@@ -186,14 +187,17 @@ class Learner:
         for area, steps in other.links.items():
             for a, b in steps:
                 self.link(area, a, b)
+        self.solved.update(other.solved)
         self._cache.clear()
 
     def known(self) -> Dict[BitKey, Meaning]:
+        """Each bit's meaning: worked out from the recordings where it was, else counted."""
         out = {}
         for key in self.changes:
             m = self.meaning(key)
             if m is not None:
                 out[key] = m
+        out.update(self.solved)
         return out
 
     # ------------------------------------------------------------------------------------------- kept to disk
@@ -206,7 +210,9 @@ class Learner:
             best = sorted(got, key=lambda g: (-got[g], g))[:KEPT_GUESSES]
             bits[f"{key[0]}:{key[1]:02X}:{key[2]}"] = {"n": n, "fits": {g: got[g] for g in best}}
         links = {area: sorted(f"{a}>{b}" for a, b in got) for area, got in sorted(self.links.items())}
-        return {"version": FILE_VERSION, "bits": bits, "links": links}
+        solved = {f"{k[0]}:{k[1]:02X}:{k[2]}": [m.kind, m.berth, m.level, m.fits, m.changes, m.confidence]
+                  for k, m in sorted(self.solved.items())}
+        return {"version": FILE_VERSION, "bits": bits, "links": links, "solved": solved}
 
     @classmethod
     def from_json(cls, data) -> "Learner":
@@ -223,6 +229,15 @@ class Learner:
                    if isinstance(g, str) and _unguess(g) is not None and isinstance(c, int) and 0 < c <= n}
             out.changes[key] = min(n, MOST_CHANGES)
             out.fits[key] = got
+        solved = data.get("solved") if isinstance(data, dict) and bits is not None else None
+        for name, row in (solved.items() if isinstance(solved, dict) else ()):
+            key = _bit_key(name)
+            if key is None or not isinstance(row, list) or len(row) != 6 or row[0] not in ("signal", "track"):
+                continue
+            kind, berth, level, fits, changes, sure = row
+            if isinstance(berth, str) and level in (0, 1) and isinstance(fits, int) and isinstance(changes, int) \
+                    and isinstance(sure, (int, float)) and 0 <= sure <= 1:
+                out.solved[key] = Meaning(kind, berth, level, fits, changes, float(sure), "recordings")
         links = data.get("links") if isinstance(data, dict) else None
         for area, got in (links.items() if isinstance(links, dict) and bits is not None else ()):
             for step in got if isinstance(area, str) and isinstance(got, list) else ():
@@ -454,7 +469,8 @@ def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, 
         rows.append(("Meaning from Network Rail's signalling table", ""))
     else:
         from rstools.naming import plural
-        rows.append((f"Meaning learned here: {best.meaning.sure} ({best.meaning.fits} of "
+        how = "Worked out from the recordings" if best.meaning.name == "recordings" else "Meaning learned here"
+        rows.append((f"{how}: {best.meaning.sure} ({best.meaning.fits} of "
                      f"{plural(best.meaning.changes, 'change')} fit)", ""))
     rows.append((f"Train describer {own[0].area}, " + ", ".join(f"{b.address:02X} bit {b.bit}" for b in own), ""))
     return rows
