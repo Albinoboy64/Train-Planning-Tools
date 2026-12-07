@@ -1598,7 +1598,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "points, buffer stops, quarter-mile posts, signals, level crossings, platforms, tunnels and bridges "
             "(Show > Network: every track, points and mileposts). Where Network Rail's own track data leaves a "
             "track out (some depots and sidings), OpenStreetMap's is drawn; tram and Underground stops are left "
-            "out. Show can also colour the lines by trains in their busiest hour.",
+            "out. Show > Network: the plan's lines (wide where busy) can be unticked: every track is then drawn "
+            "plainly at any zoom, so the railway's own detail shows. Show can also colour the lines by trains in "
+            "their busiest hour.",
             "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
             "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
             "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "

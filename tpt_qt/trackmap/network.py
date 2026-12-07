@@ -71,6 +71,8 @@ class NetworkView(QWidget):
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         self.detail = True                               # the railway's own details when zoomed in (Show)
+        self.plan_lines = True                           # the plan's lines, wide where busy (Show: off, every track
+        #                                                  is drawn plainly instead, at any zoom)
         self.tph = False                                 # the lines coloured by trains in their busiest hour
         self.seats = False                               # ... or by seats through the day (rstools.mapdata.seats)
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
@@ -168,14 +170,15 @@ class NetworkView(QWidget):
         busiest = max(net.traffic.values(), default=0)
         casing, lines = [], []
         faint: list = []
-        self._tracks_on = self.detail and self.map.scale_ >= model.TRACKS_FROM
-        if self._tracks_on:                              # every track, faint, under the lines trains run on
+        self._tracks_on = self._every_track()
+        if self._tracks_on:                              # every track: faint under the plan's lines, or plain
             if self._all_tracks is None or self._all_tracks[0] is not net:
                 self._all_tracks = (net, model.all_tracks(net))
-            pale = _mix(line, back, 0.6)
+            pale = _mix(line, back, 0.6) if self.plan_lines else line
+            width = 1.0 if self.plan_lines else 1.4
             for pts in self._all_tracks[1]:
                 for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                    faint.append((ax, ay, bx, by, 1.0, pale))
+                    faint.append((ax, ay, bx, by, width, pale))
         hours = model.busiest_hours(net) if self.tph else {}
         bands = [_rgb(x) for x in style.TPH_COLOURS]
         seated: dict = {}
@@ -183,7 +186,7 @@ class NetworkView(QWidget):
             from rstools.mapdata.seats import line_seats, seat_band
             from rstools.statspack.fleet import FleetTable
             seated = {k: seat_band(v) for k, v in line_seats(net.routes, net.places, FleetTable.load()).items()}
-        for key in net.lines:
+        for key in net.lines if self.plan_lines else ():
             pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
             width = model.line_width(net.traffic.get(key, 0), busiest)
             colour = (bands[model.tph_band(hours.get(key, 0))] if self.tph else
@@ -203,11 +206,15 @@ class NetworkView(QWidget):
     def _rescaled(self) -> None:
         """After a zoom: the lines' width for the new scale and the names that can be read at it (and every track
         added or taken away as the zoom passes model.TRACKS_FROM)."""
-        if (self.detail and self.map.scale_ >= model.TRACKS_FROM) != self._tracks_on:
+        if self._every_track() != self._tracks_on:
             self._static()
             return
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         self._names()
+
+    def _every_track(self) -> bool:
+        """Every track is drawn: zoomed in with Show's details, or always when the plan's lines are off."""
+        return (self.detail and self.map.scale_ >= model.TRACKS_FROM) or not self.plan_lines
 
     def _names(self) -> None:
         """The places' names in screen pixels (sharp at any zoom), the busiest first, each left out where it would

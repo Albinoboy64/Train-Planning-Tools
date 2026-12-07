@@ -1930,7 +1930,7 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
-        if key in ("netdetail", "tph", "seats"):
+        if key in ("netdetail", "tph", "seats", "planlines"):
             self._network_flags()
         if key == "stabling":
             self._stabling()
@@ -2056,8 +2056,9 @@ class MapPage(QWidget):
             return
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
         seats = self.show_ticks["seats"].isChecked()
-        if (detail, tph, seats) != (net.detail, net.tph, net.seats):
-            net.detail, net.tph, net.seats = detail, tph, seats
+        plan = self.show_ticks["planlines"].isChecked()
+        if (detail, tph, seats, plan) != (net.detail, net.tph, net.seats, net.plan_lines):
+            net.detail, net.tph, net.seats, net.plan_lines = detail, tph, seats, plan
             if net.net.places:
                 net._static()
         if seats and not tph:
