@@ -196,21 +196,6 @@ def flag_threshold(on: bool, text: str) -> Optional[float]:
 
 
 # ------------------------------------------------------------------------------------------------------ drops
-class _Box:
-    """A file box's text for route_drop (its get / set)."""
-
-    def __init__(self, text: str) -> None:
-        self.text = text
-        self.touched = False             # set by the drop, even to the same text (the window reads its file again)
-
-    def get(self) -> str:
-        return self.text
-
-    def set(self, text: str) -> None:
-        self.text = text
-        self.touched = True
-
-
 @dataclass
 class DropPlan:
     warning: str = ""                                  # nothing usable was dropped
@@ -235,7 +220,7 @@ def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str,
     elif mode == "packs":
         mode = "create"                                # plan files dropped while comparing packs
     from rstools.dropping import Slot, route_drop
-    held = {k: _Box(boxes.get(k, "")) for k in BOXES}
+    held = {k: Slot(boxes.get(k, ""), lambda p: False, key=k) for k in BOXES}
     for kind, found in by_kind.items():
         keys = [k for k, _l in files_for(mode, two_plans) if kind_of(k) == kind]
         if not found or not keys:
@@ -243,9 +228,11 @@ def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str,
         if kind == "trent" and (len(keys) == 1 or len(by_kind["xml"]) < 2) and len(found) > 1:
             held[keys[0]].set(" ; ".join(found))      # several prints read as one (TLGN SX/SO/SU)
             continue
-        slots = [Slot(held[k], lambda p, e=EXT[kind]: p.lower().endswith(e)) for k in keys]    # type: ignore[misc]
+        slots = [held[k] for k in keys]
+        for sl in slots:
+            sl.accepts = lambda p, e=EXT[kind]: p.lower().endswith(e)                       # type: ignore[misc]
         route_drop(found, slots)
-    return DropPlan(mode=mode, files={k: b.get() for k, b in held.items() if b.touched})
+    return DropPlan(mode=mode, files={k: sl.text for k, sl in held.items() if sl.touched})
 
 
 # ------------------------------------------------------------------------------------------------------ reading

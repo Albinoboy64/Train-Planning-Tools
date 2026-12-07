@@ -712,17 +712,6 @@ def test_zip_part_compressed_as_it_is_made():
 
 
 # ------------------------------------------------------------------ 3.27: drops, local outputs, steady UI
-class _Var:
-    def __init__(self, v=""):
-        self.v = v
-
-    def get(self):
-        return self.v
-
-    def set(self, v):
-        self.v = v
-
-
 def test_drop_replaces_the_box_it_is_dropped_on(tmp_path):
     """A file dropped on a filled box replaces it; dropped elsewhere it fills an empty box first, else replaces
     the box it belongs in; two files for two boxes go in date order; files with no box are left over."""
@@ -733,20 +722,20 @@ def test_drop_replaces_the_box_it_is_dropped_on(tmp_path):
         Path(p).write_bytes(b"")
         os.utime(p, (1000 + i, 1000 + i))
     xlsx = (lambda p: p.endswith(".xlsx"))
-    a, b = _Var("a.xlsx"), _Var("b.xlsx")
-    slots = [Slot(a, xlsx), Slot(b, xlsx, prefer=lambda p: True)]
-    assert route_drop(["x.xlsx"], slots, slots[0]) == (1, []) and a.v == "x.xlsx" and b.v == "b.xlsx"
-    assert route_drop(["y.xlsx"], slots) == (1, []) and b.v == "y.xlsx"              # its home box, replaced
-    a.v = ""
+    slots = [Slot("a.xlsx", xlsx), Slot("b.xlsx", xlsx, prefer=lambda p: True)]
+    a, b = slots
+    assert route_drop(["x.xlsx"], slots, slots[0]) == (1, []) and a.text == "x.xlsx" and b.text == "b.xlsx"
+    assert route_drop(["y.xlsx"], slots) == (1, []) and b.text == "y.xlsx"              # its home box, replaced
+    a.text = ""
     route_drop(["z.xlsx"], slots)
-    assert a.v == "z.xlsx" and b.v == "y.xlsx"                                     # the empty box first
+    assert a.text == "z.xlsx" and b.text == "y.xlsx"                                     # the empty box first
     route_drop([new, old], slots)
-    assert (a.v, b.v) == (old, new)                                                # older file first
+    assert (a.text, b.text) == (old, new)                                                # older file first
     placed, left = route_drop(["n.xml"], slots)
     assert placed == 0 and left == ["n.xml"]
-    many = _Var("p1.pdf")
-    route_drop(["p2.pdf"], [Slot(many, lambda p: p.endswith(".pdf"), multi=True)])
-    assert many.v == "p1.pdf ; p2.pdf"                                             # a box of several adds
+    many = Slot("p1.pdf", lambda p: p.endswith(".pdf"), multi=True)
+    route_drop(["p2.pdf"], [many])
+    assert many.text == "p1.pdf ; p2.pdf" and many.touched              # a box of several adds
 
 
 def test_outputs_saved_locally(tmp_path, monkeypatch):

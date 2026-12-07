@@ -953,9 +953,10 @@ class StockTab(QWidget):
 
             def takes(e):
                 return lambda p: p.lower().endswith(e)
-            slots = [Slot(box, takes(stock_drop.BOX_TYPES[kind]))
-                     for box, (_l, kind) in zip(self._vars(self.berth_boxes[mode]), BERTH_MODES[mode][1])]
-            _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.var.box is target), None))
+            slots = [Slot(box.text(), takes(stock_drop.BOX_TYPES[kind]), key=box)
+                     for box, (_l, kind) in zip(self.berth_boxes[mode], BERTH_MODES[mode][1])]
+            _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None))
+            self._fill(slots)
             if left:
                 self.window_.statusBar().showMessage(stock_drop.left_out(len(left)))
         elif drop.action == "book_merge":
@@ -969,32 +970,32 @@ class StockTab(QWidget):
             QMessageBox.warning(self, APP_TITLE, drop.message)
         elif drop.action == "batch":
             self.set_mode("batch")
-            o, u = self._vars([self.orig, self.upd])
-            slots = [Slot(o, os.path.isdir), Slot(u, os.path.isdir, prefer=lambda p: True)]
-            route_drop(drop.paths, slots, next((s for s in slots if s.var.box is target), None))
+            slots = self._slots([self.orig, self.upd], os.path.isdir, [None, lambda p: True])
+            route_drop(drop.paths, slots, next((s for s in slots if s.key is target), None))
+            self._fill(slots)
         elif drop.action == "reorder_file":
             self.util.set_text(drop.paths[0])
         else:
             self._drop_cwns(drop.paths, target)
 
     @staticmethod
-    def _vars(boxes):
-        """The boxes as the variables rstools.dropping's slots read and set (get / set)."""
-        class Var:
-            def __init__(self, box):
-                self.box = box
+    def _slots(boxes, accepts, prefer=None) -> list:
+        """The boxes as rstools.dropping slots (key: the box), each taking the files `accepts` says."""
+        from rstools.dropping import Slot
+        prefer = prefer or [None] * len(boxes)
+        return [Slot(b.text(), accepts, prefer=pf, key=b) for b, pf in zip(boxes, prefer)]
 
-            def get(self) -> str:
-                return self.box.text()
-
-            def set(self, text: str) -> None:
-                self.box.set_text(text)
-        return [Var(b) for b in boxes]
+    @staticmethod
+    def _fill(slots) -> None:
+        """The boxes a drop filled (rstools.dropping.route_drop) take their new text."""
+        for slot in slots:
+            if slot.touched:
+                slot.key.set_text(slot.text)
 
     def _drop_cwns(self, files: Sequence[str], target) -> None:
         from cwn_compare.loader import SUPPORTED_EXT
         from cwn_compare.meta import is_comparison_output
-        from rstools.dropping import Slot, route_drop
+        from rstools.dropping import route_drop
         if self.mode() not in ("compare", "cumulative"):
             self.set_mode(self._last["compare"] if self._last["compare"] != "batch" else "compare")
         if len(files) >= 2 and target is None:
@@ -1008,11 +1009,12 @@ class StockTab(QWidget):
 
             def ok(p):
                 return os.path.splitext(p)[1].lower() in SUPPORTED_EXT
-            o, u = self._vars([self.orig, self.upd])
-            slots = [Slot(o, ok, prefer=lambda p: cumulative and is_comparison_output(p, quiet=True)),
-                     Slot(u, ok, prefer=lambda p: not (cumulative and is_comparison_output(p, quiet=True)))]
+            slots = self._slots([self.orig, self.upd], ok,
+                                [lambda p: cumulative and is_comparison_output(p, quiet=True),
+                                 lambda p: not (cumulative and is_comparison_output(p, quiet=True))])
             route_drop(list(files[:1]) if target is None else list(files), slots,
-                       next((s for s in slots if s.var.box is target), None))
+                       next((s for s in slots if s.key is target), None))
+            self._fill(slots)
         if self.mode() == "cumulative":
             self._read_prev_info()
 

@@ -188,7 +188,7 @@ class Strip:
     done: Tuple[float, float]
     done_colour: str
     markers: List[Tuple[str, float, bool]] = field(default_factory=list)   # (kind, x, end): stop, pass, junction
-    names: List[Tuple[str, float, float, str, bool]] = field(default_factory=list)   # (text, x, y, anchor, junction)
+    names: List[Tuple[str, float, float, str, bool]] = field(default_factory=list)   # (text, x, y, align, junction)
     train: Optional[float] = None
 
 
@@ -216,15 +216,15 @@ def strip_layout(route, t: int, width: float, height: float, char: float, op: Op
             continue
         text = p.name if len(p.name) <= 22 else p.name[:21] + "…"
         half = len(text) * char
-        anchor, lx = "center", x                       # the first and last names kept inside the strip
-        if x - half < 2:
-            anchor, lx = "w", 2
+        align, lx = "centre", x                        # the first and last names kept inside the strip
+        if x - half < 2:                               # (align: where x is on the name - its left, right or centre)
+            align, lx = "left", 2
         elif x + half > w - 2:
-            anchor, lx = "e", w - 2
-        left = lx if anchor == "w" else lx - 2 * half if anchor == "e" else lx - half
+            align, lx = "right", w - 2
+        left = lx if align == "left" else lx - 2 * half if align == "right" else lx - half
         for s in (side, -side):                        # where it fits: above or below, else left out
             if left > last_end[s] + 4 or end:
-                out.names.append((text, lx, y + s * gap, anchor, bool(p.junction and not p.stops)))
+                out.names.append((text, lx, y + s * gap, align, bool(p.junction and not p.stops)))
                 last_end[s] = left + 2 * half
                 side = -s
                 break

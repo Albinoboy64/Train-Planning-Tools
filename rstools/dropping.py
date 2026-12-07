@@ -7,14 +7,24 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 # --------------------------------------------------------------------------- #
 class Slot:
-    """A file box files can be dropped on: its variable, the files it takes, and whether it holds several."""
+    """A file box files can be dropped on: its text now, the files it takes, and whether it holds several. `key`
+    names the box for the caller. route_drop sets `text`, and `touched` once it has (even to the same text: the
+    window reads the file again)."""
 
-    def __init__(self, var, accepts: Callable[[str], bool], multi: bool = False, prefer=None):
-        self.var, self.accepts, self.multi = var, accepts, multi
+    def __init__(self, text: str, accepts: Callable[[str], bool], multi: bool = False, prefer=None,
+                 key: object = None):
+        self.text, self.accepts, self.multi, self.key = text or "", accepts, multi, key
         self.prefer = prefer or (lambda p: False)       # a file this box is the natural home of (when all full)
+        self.touched = False
 
     def empty(self) -> bool:
-        return not self.var.get().strip()
+        return not self.text.strip()
+
+    def set(self, text: str) -> None:
+        self.text, self.touched = text, True
+
+    def files(self) -> List[str]:
+        return [] if self.empty() else [p.strip() for p in self.text.split(";") if p.strip()]
 
 
 def route_drop(files: Sequence[str], slots: Sequence[Slot], target: Optional[Slot] = None,
@@ -29,10 +39,10 @@ def route_drop(files: Sequence[str], slots: Sequence[Slot], target: Optional[Slo
         mine = [f for f in files if target.accepts(f)]
         if mine:
             if target.multi:
-                have = [] if target.empty() else [p.strip() for p in target.var.get().split(";") if p.strip()]
-                target.var.set(join(have + [f for f in mine if f not in have]))
+                have = target.files()
+                target.set(join(have + [f for f in mine if f not in have]))
             else:
-                target.var.set(mine[0])
+                target.set(mine[0])
                 mine = mine[:1]
             rest = [f for f in files if f not in mine]
             if not rest:
@@ -53,8 +63,8 @@ def route_drop(files: Sequence[str], slots: Sequence[Slot], target: Optional[Slo
         multi = [s for s in fit if s.multi]
         if multi and len(fit) == 1:
             s = multi[0]
-            have = [] if s.empty() else [p.strip() for p in s.var.get().split(";") if p.strip()]
-            s.var.set(join(have + [f for f in fs if f not in have]))
+            have = s.files()
+            s.set(join(have + [f for f in fs if f not in have]))
             placed += len(fs)
             continue
         if len(fs) >= 2:
@@ -64,7 +74,7 @@ def route_drop(files: Sequence[str], slots: Sequence[Slot], target: Optional[Slo
                 fs = fs[:len(fit)]
             if len(fs) == len(fit):                   # a full set: replace them all, oldest first
                 for s, f in zip(fit, fs):
-                    s.var.set(f)
+                    s.set(f)
                     used.add(id(s))
                 placed += len(fs)
                 continue
@@ -76,7 +86,7 @@ def route_drop(files: Sequence[str], slots: Sequence[Slot], target: Optional[Slo
             if choice is None:
                 left.append(f)
                 continue
-            choice.var.set(f)
+            choice.set(f)
             used.add(id(choice))
             placed += 1
     return placed, left

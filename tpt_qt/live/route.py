@@ -56,10 +56,10 @@ class Strip(QWidget):
             else:
                 p.setPen(QPen(QColor(routeview.AHEAD), 1))
                 p.drawLine(QPointF(x, y - 3), QPointF(x, y + 3))
-        for text, lx, ny, anchor, junction in lay.names:
+        for text, lx, ny, align, junction in lay.names:
             p.setPen(QColor(routeview.JUNCTION) if junction else fg)
             w = fm.horizontalAdvance(text)
-            left = lx if anchor == "w" else lx - w if anchor == "e" else lx - w / 2
+            left = lx if align == "left" else lx - w if align == "right" else lx - w / 2
             p.drawText(QRectF(left, ny - fm.height() / 2, w + 2, fm.height()), Qt.AlignmentFlag.AlignVCenter, text)
         if lay.train is not None:
             tx = lay.train

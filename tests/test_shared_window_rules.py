@@ -493,7 +493,7 @@ def test_live_view_route_table_states_strip_and_steps(tmp_path):
     assert routeview.live_step(r, r.start, 5) == r.start + 5 and routeview.live_step(r, hi + 1, 5) == hi + 1
     lay = routeview.strip_layout(r, r.start, 600, 58, 3.5, None)
     assert lay.line_y == 30.0 and lay.y == 29.0 and len(lay.markers) == len(r.points) and lay.train is not None
-    assert lay.names and all(anchor in ("center", "w", "e") for _t, _x, _y, anchor, _j in lay.names)
+    assert lay.names and all(align in ("centre", "left", "right") for _t, _x, _y, align, _j in lay.names)
     assert routeview.strip_time(r, 16, 600) == r.start and routeview.strip_time(r, 584, 600) == r.end
     assert routeview.map_day(r, 0) == 0
 
