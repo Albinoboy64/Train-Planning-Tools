@@ -117,7 +117,7 @@ class StatsTab(QWidget):
             kind = choices.kind_of(key)
             label = QLabel("")
             multi = kind == "trent"
-            choose = (open_many("Choose the TRENT print(s)", FILTERS[kind]) if multi
+            choose = (open_many("Choose the TRENT prints", FILTERS[kind]) if multi
                       else open_files(f"Choose the {kind.upper() if kind == 'xml' else kind} file", FILTERS[kind]))
             box = FileBox(key, self._recent(kind), choose, multi=multi)
             box.changed.connect(lambda _t, k=key: self._file_changed(k))

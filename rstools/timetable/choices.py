@@ -71,7 +71,7 @@ HL_TIP = ("Saves a copy of the updated PDFs (changes yellow, additions green) an
           "beside the report. Each highlight has a note saying what changed.")
 ASSOC_NOTE = "Saved as an updated tracker: the base for the next timetable."
 STOP_TIP = "Stop the run (Esc). Nothing is saved from a stopped run."
-S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDF(s) and any VPT(s)."
+S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDFs and any VPTs."
 ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the VPT (.vpt)."
 FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
 ONE_FILE = "That box takes one file - the first was used."
@@ -378,7 +378,7 @@ def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str
     if not xml:
         return "Choose the Attune XML."
     if not pdfs and not rules.active_set_info():
-        return ("Choose the Section 4 PDF(s), or add a Section 4 rule set in Settings > Rules.\n\nThe latest rules "
+        return ("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Rules.\n\nThe latest rules "
                 f"can be downloaded from Network Rail:\n{rules.RULES_URL}")
     for p in [xml, *pdfs]:
         if not os.path.isfile(p):
@@ -387,7 +387,7 @@ def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str
         return f"The Attune XML should be a .xml file:\n{xml}"
     bad = [p for p in pdfs if not p.lower().endswith(".pdf")]
     if bad:
-        return f"The Section 4 file(s) should be PDFs:\n{bad[0]}"
+        return f"The Section 4 files should be PDFs:\n{bad[0]}"
     for p in ([vpt] if vpt else []) + list(others):
         if not os.path.isfile(p):
             return f"This file could not be found:\n{p}"

@@ -25,6 +25,9 @@ PAGES = ("General", "Updates", "File limits", "Fleet data", "Depots", "Stabling 
 CHART_TYPES = ("SNGX", "TLGN")
 
 
+FOLDER_NEXT = "Check the app's folder is not read-only (or move the app to a folder of your own), then save again."
+
+
 def _fit_columns(table, least: Sequence[int], most: int = 320) -> None:
     """Each column as wide as its widest text (never narrower than `least` gives it, nor wider than `most`); the
     last one takes the space left."""
@@ -524,7 +527,7 @@ class BerthingPage(QWidget):
         self._source = ""
         if not ok:
             QMessageBox.warning(self, TITLE, f"The {self._shown} locations could not be saved: the settings folder "
-                                             "cannot be written.")
+                                             "cannot be written. " + FOLDER_NEXT)
             return False
         self.reload()
         self.status.setText("Saved.")
@@ -701,7 +704,8 @@ class NotesPage(QWidget):
             saved[berth[0]] = e
         ok = notes.save(self.data)
         if not ok:
-            QMessageBox.warning(self, TITLE, "The notes could not be saved: the settings folder cannot be written.")
+            QMessageBox.warning(self, TITLE, "The notes could not be saved: the settings folder cannot be written. "
+                                             + FOLDER_NEXT)
         self._show()
         return ok
 
@@ -819,7 +823,7 @@ class RulesPage(QWidget):
         self.remove_button.setEnabled(bool(name) and name != rules.BUILT_IN_S4)   # built in: cannot be removed
 
     def add(self) -> None:
-        pdfs, _f = QFileDialog.getOpenFileNames(self, "Section 4 PDF(s) - one per route", "",
+        pdfs, _f = QFileDialog.getOpenFileNames(self, "Section 4 PDFs - one per route", "",
                                                 "PDF (*.pdf);;All files (*.*)")
         if not pdfs:
             return
@@ -901,6 +905,8 @@ class SettingsWindow(QDialog):
         self.stack = QStackedWidget()
         self.heading = QLabel("")
         self.heading.setProperty("role", "title")
+        from tpt_qt import theme
+        self.heading.setFont(theme.section_font(self.heading.font()))
         self.heading.setAccessibleName("Settings page")
         right = QVBoxLayout()
         right.addWidget(self.heading)

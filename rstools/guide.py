@@ -15,11 +15,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('1. Input - Compare two CWNs or platform workings, Add a new round to an earlier comparison or '
              'Compare two folders of CWNs or workings (batch), then the Original CWN and the Updated CWN (in '
              'the same section), either with Browse or by dragging and dropping the files onto this section. '
-             'If you drop both files at once, the older file becomes the original. Use Swap if they end up the'
-             ' wrong way round. In "add a new round" mode, the first file is a comparison CWN that this app '
-             "made earlier. The same Input section holds the one-file tools: Put each train's day variants in "
-             'order (one CWN) (see below) and the station working book (see below), with their own box and '
-             'drop area.'),
+             'If you drop both files at once, the older file becomes the original. Use Swap the two files if '
+             'they end up the wrong way round. In "add a new round" mode, the first file is a comparison CWN '
+             "that this app made earlier. The same Input section holds the one-file tools: Put each train's day "
+             'variants in order (one CWN) (see below) and the station working book (see below), with their own '
+             'box and drop area.'),
             ('2. Output - Full CWN with changes highlighted and noted (previous values struck through, change '
              'notes and cancelled trains put back, as set under 3. Changes to include), Full CWN with new or '
              'changed items highlighted only (the updated CWN as it is, with anything new or changed '
@@ -1059,9 +1059,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'file). Clear log empties it. The log only ever holds error details, never the contents of your '
              'XML, workbook or PDF files: a line long enough to be file contents is cut short when it is '
              'written.'),
-            ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Track map names): the search '
-             'box above each table shows only the rows with that text in any column, with a count. Add row clears '
+            ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map '
+             'names): the search box above each table shows only the rows with that text in any column, with a '
+             'count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears '
              'the search so the new row shows, and Remove rows removes only rows that are shown.'),
+            ('• File boxes: click in an empty box (or press Down) to pick from the files used there before, or '
+             'type part of a name to narrow them. Browse... opens in the folder of the file shown, else of the last '
+             'one used. A path pasted with quotes round it (Copy as path in File Explorer) is taken as it is.'),
             ("• File size limits: to stop a damaged or hostile file filling the PC's memory, the app refuses "
              'files far larger than any real one: an Attune XML over 4 GB, a VPT over 1 GB, a Network Rail CIF'
              ' over 2 GB, a PDF over 500 MB or 20,000 pages, an Office file over 1 GB, or one that unpacks to '
@@ -1268,7 +1272,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
             ('• Type or pick the station or siding: the box lists the places units stand at in the XML, '
-             'busiest first, and suggests names as you type. The page showing most of its platforms and roads '
+             'busiest first, and suggests names as you type (any part of the name: victoria finds London '
+             'Victoria). The page showing most of its platforms and roads '
              'is found in every book added and drawn straight away, zoomed to the place (Fit to place or Home '
              '/ Whole page; scroll or + and - to zoom, drag to move). The Page box lists the other pages that '
              'show it, best first, as Sussex 39 - HORSHAM: 10 of 12 here (the book is named too when more than'

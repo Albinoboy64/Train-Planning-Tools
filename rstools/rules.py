@@ -217,7 +217,7 @@ def _read_set(name: str, pdfs: Sequence[str], log) -> Tuple[dict, dict]:
     from rstools.timetable.section4 import Section4Error, read_statement
     st = read_statement(pdfs, log)
     if not st.possessions:
-        raise Section4Error("No Section 4 possessions were found in the PDF(s). Use Network Rail's Engineering "
+        raise Section4Error("No Section 4 possessions were found in the PDFs. Use Network Rail's Engineering "
                             "Access Statement Section 4 (Standard Possession Opportunities) PDFs.")
     periods = sorted({(per.name, per.start.isoformat(), per.end.isoformat()) for p in st.possessions
                       for per in p.periods}, key=lambda x: x[1])
