@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.3.0** - The network view on the real railway
+* **Lines that follow the railway**: the network's lines now run along the real tracks, curves, junctions and all, from Network Rail's own track data (Open Government Licence), in place of straight lines between timing points. A fast train no longer cuts across country between the places it is timed at (Dorking to Warnham now runs by Holmwood and Ockley), and the trains move along the rails. Junctions sit where the trains' ways part (Arundel and Littlehampton Junctions at the Ford triangle, Copyhold Jn by Haywards Heath), and Wixams, too new for the station list, is at its real place.
+* **Easier to read**: busy lines are drawn wider, stations are rings sized by how busy they are (small dots when zoomed out), and each train is a dot in its operator's colour with a short tail showing which way it is going.
+* **Zoom into a place to open its page**: zoom in on a place and the status bar offers its track diagram; zoom in further and the page opens there. Zoom well out of that page to go back to the network.
+* **Right-click**: on a train, show its whole route, follow it on the track diagrams or copy its train ID; on a place, open its track diagram, zoom in or copy its name; anywhere, show the whole network, export a picture or go back to the track diagram.
+* **Checked**: the full test suite passes, with tests for each change; on the real plans no train runs faster than 210 km/h between timing points along the rails, every place is placed, and the network still draws each frame in under a millisecond. Every output is the same, cell for cell, as 4.2.2's.
+
 **4.2.2** - Faster with large files
 * **CWN Compare**: a comparison with many trains put back struck through takes about 40% less time (54 s to 32 s for two full May 27 proofs). The files are identical to before.
 * **Section 4 check**: several Section 4 PDFs are read at the same time, each in a helper process of its own (11 s to 6.5 s for five PDFs and a full-week XML).
@@ -268,11 +275,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.159** - Live View's train route and own window: groundwork for the Qt 6 window
 * **No change in use**: Live View's train route, its right-click menu and its window of its own look and work as before. Their rules (which XML a route is read from, the route's rows, where the train is drawn on the strip, stepping along the route, the menu and where the window opens) are now in shared code, so the Qt 6 window follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules.
-
-**3.42.158** - Live View's groundwork for the Qt 6 window
-* **No change in use**: the Live View tab looks and works as before. Its rules (where dropped files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the status and note texts and the detail columns' widths) are now in shared code, so the Qt 6 window's Live View follows them too.
-* **Quicker**: a Live View run no longer builds the Stats Pack tab when the task does not use its choices.
-* **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Live View lists the same trains, with the same results, as the app's comparisons.
 
 ## Command line (optional)
 

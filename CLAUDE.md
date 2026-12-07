@@ -89,7 +89,8 @@
   `cwn_compare/stock_state.py`, `stock_checks.py`, `stock_drop.py`, `rstools/statspack/choices.py`,
   `rstools/timetable/choices.py`, `rstools/live/choices.py` and `routeview.py`, and the track map's
   `rstools/trackmap/style.py`, `playclock.py`, `panel.py` (the hover card too), `session.py`, `picking.py`,
-  `follow.py`, `find.py`, and the network view's `rstools/network/model.py` (drawn by `tpt_qt/trackmap/network.py`).
+  `follow.py`, `find.py`, and the network view's `rstools/network/model.py` and `paths.py` (the way along the
+  rails; drawn by `tpt_qt/trackmap/network.py`).
 - **Windows that open and close leave nothing behind, and can open again.** A window closed with
   `WA_DeleteOnClose` is gone though Python still holds it: check `widgets.alive(win)` before asking it anything (the
   walk-through test found Settings could not be opened twice). Timers run only while there is work, and helper
@@ -238,6 +239,11 @@ them in new text; the README's version history has the detail.
 - Rebuild the network view's station places (writes `rstools/network/stations.json.gz`, from the Department for
   Transport's NaPTAN rail stops, area 910; OGL v3, credited in the notices):
   `python -m rstools.network.stations NAPTAN-910.csv`
+- Rebuild the network view's railway lines (writes `rstools/network/tracks.json.gz`, every running track of GTR's area
+  from Network Rail's Infrastructure Network Model, `network-model.gpkg` from github.com/openraildata/network-rail-gis;
+  OGL v3, credited in the notices). Check the result with the real plans before shipping it: every leg's speed along
+  the rails and the junctions' places should still be sensible.
+  `python -m rstools.network.tracks network-model.gpkg`
 - Generate app icons:
   `python packaging/make_icon.py`
 

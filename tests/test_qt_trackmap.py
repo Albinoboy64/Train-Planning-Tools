@@ -546,3 +546,38 @@ def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbo
     page.network_button.setChecked(False)
     assert not page.playing and not page.play_timer.isActive()   # nothing left to play on
     assert page.side.isVisible() and page.slider.isEnabled()
+
+
+def test_the_networks_right_click_menus_and_zooming_into_a_place_and_back(page, qtbot, world):
+    """Right-click on the network: a train's menu shows or hides its route; a place's opens its track diagram or
+    zooms in. Zooming in offers a place's track diagram, then opens it; zooming well out of that page comes back
+    to the network."""
+    from rstools.network.model import OPEN_FROM, OPEN_HINT
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    route = net.net.routes[0]
+    page.set_time(int(route.start) + 60)
+    running = next(s.index for s in net.spots)
+    menu = page.network_menu_for(("train", running))
+    texts = [a.text() for a in menu.actions()]
+    assert texts[0].startswith(net.net.routes[running].headcode) and "Copy its train ID" in texts
+    next(a for a in menu.actions() if a.text() == "Show its route").trigger()
+    assert net.route_shown == running and net.picked == running
+    assert "Hide its route" in [a.text() for a in page.network_menu_for(("train", running)).actions()]
+    place_menu = [a.text() for a in page.network_menu_for(("place", "BRGHTN")).actions()]
+    assert {"Open its track diagram", "Zoom in here", "Copy its name", "Hide the route shown",
+            "Show the whole network", "Export a picture...", "Back to the track diagram"} <= set(place_menu)
+    x, y = net.net.places["BRGHTN"]
+    m = net.map
+    for scale in (OPEN_HINT + 2, OPEN_FROM + 4):
+        m.set_view(scale, m.width() / 2 - x * scale, m.height() / 2 - y * scale)
+        m.settle()
+        if scale < OPEN_FROM:
+            assert page.network_shown() and page.status.text().startswith("Zoom in further to open")
+    qtbot.waitUntil(lambda: not page.network_shown() and page.view is not None, timeout=30000)
+    assert page._from_network == net.net.names["BRGHTN"]
+    page.map.set_view(page.map.scale_ * 0.05, page.map.dx, page.map.dy)
+    page._settled()
+    assert page.network_shown() and page._from_network is None
+    page.network_button.setChecked(False)

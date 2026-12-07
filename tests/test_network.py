@@ -199,3 +199,73 @@ def test_edge_cases_found_in_the_4_2_audit(tmp_path):
         limits.reload()
     assert stations.load(str(nan)) == {"BBB": ("Beta", 3.0, 4.0)}
 
+
+
+# ------------------------------------------------------------------------------------------------ the real railway
+def test_the_grid_formulas_match_the_ordnance_surveys_worked_example():
+    from rstools.network import grid
+    lat, lon = 52 + 39 / 60 + 27.2531 / 3600, 1 + 43 / 60 + 4.5177 / 3600       # the OS guide's example (Airy 1830)
+    east, north = grid.to_grid(lat, lon, grid.BNG)
+    assert east == pytest.approx(651409.903, abs=0.01) and north == pytest.approx(313177.270, abs=0.01)
+    assert grid.from_grid(east, north, grid.BNG) == pytest.approx((lat, lon), abs=1e-7)
+    e, n = grid.utm30_to_bng(*grid.to_grid(51.500729, -0.124625, grid.UTM30N))  # Big Ben, from WGS84
+    assert abs(e - 530268) < 10 and abs(n - 179640) < 10
+
+
+def _rails():
+    """A made-up railway in grid metres: Alpha (500000, 100000) to Beta (510000, 100000) bowing 3 km north, a branch
+    leaving that line at (505000, 103000) north to Delta (505000, 110000), and Beta on to Gamma straight."""
+    return {"nodes": [[500000, 100000], [505000, 103000], [510000, 100000], [520000, 100000], [505000, 110000]],
+            "edges": [[0, 1, [502500, 102500]], [1, 2, [507500, 102500]], [2, 3, []], [1, 4, [505000, 106000]]]}
+
+
+def test_the_track_file_is_read_with_its_guards(tmp_path):
+    from rstools.network import tracks
+    good = tmp_path / "t.json.gz"
+    tracks.write(_rails(), str(good))
+    assert tracks.load(str(good)) == _rails()
+    for name, data in (("nan", '{"nodes": [[1, NaN]], "edges": []}'),
+                       ("index", '{"nodes": [[1, 2]], "edges": [[0, 5, []]]}'),
+                       ("odd", '{"nodes": [[1, 2], [3, 4]], "edges": [[0, 1, [7]]]}'),
+                       ("list", '[1, 2]')):
+        p = tmp_path / f"{name}.json.gz"
+        with gzip.open(p, "wt", encoding="utf-8") as fh:
+            fh.write(data)
+        assert tracks.load(str(p)) == {"nodes": [], "edges": []}, name
+    assert tracks.load(str(tmp_path / "missing.json.gz")) == {"nodes": [], "edges": []}
+    shipped = tracks.load()
+    assert len(shipped["nodes"]) > 5000 and len(shipped["edges"]) > 5000         # GTR's area and round it
+
+
+def test_the_way_along_the_rails_follows_them_and_is_refused_when_far_round():
+    from rstools.network import paths
+    rail = paths.Railway(_rails(), lambda e, n: (e / 100, (120000 - n) / 100))
+    alpha, beta, delta = (5000.0, 200.0), (5100.0, 200.0), (5050.0, 100.0)
+    way = rail.way(alpha, beta)
+    assert way is not None and way[0] == alpha and way[-1] == beta
+    assert paths.length(way) > 110 and min(y for _x, y in way) < 175           # round the bow, not straight across
+    branch = rail.way(alpha, delta)
+    assert branch is not None and any(abs(x - 5050) < 1 and abs(y - 170) < 1 for x, y in branch)   # by the junction
+    assert rail.way(alpha, (5000.0, 300.0)) is None                             # 10 km from any line: off the railway
+    assert paths.along(way, 0.5) == pytest.approx((5050.0, 170.0), abs=3)       # half way: the junction at the top
+
+
+def test_the_network_on_rails_places_a_junction_where_ways_part_and_moves_trains_along_them():
+    h = 3600
+    st = dict(STATIONS, DDD=("Delta", 505000.0, 110000.0))
+    one = _route("1A01XX", [("AAA", "Alpha", None, 8 * h), ("JN", "Bow Jn", 8 * h + 290, 8 * h + 290, "", False),
+                            ("BBB", "Beta", 8 * h + 600, None)])
+    two = _route("1A02XX", [("AAA", "Alpha", None, 9 * h), ("JN", "Bow Jn", 9 * h + 200, 9 * h + 200, "", False),
+                            ("DDD", "Delta", 9 * h + 600, None)])
+    net = model.build([one, two], st, tracks=_rails())
+    north = max(n for _nm, _e, n in st.values())
+    junction = (505000 / 100, (north - 103000) / 100)
+    assert net.places["JN"] == pytest.approx(junction, abs=0.5)              # where the ways part, to 50 m
+    shape = net.shapes[("AAA", "JN")]
+    assert len(shape) > 2 and min(y for _x, y in shape) <= junction[1] + 0.5   # along the bow
+    mid = model.trains_at(net, 8 * h + 145)[0]                                # half way to the junction, by time
+    assert mid.y < net.places["AAA"][1] - 5                                   # up on the bow, not on the chord
+    assert model.trail(net, 0, 8 * h + 145, 60) and model.route_way(net, 0)[0] == net.places["AAA"]
+    assert net.traffic[("AAA", "JN")] == 2 and model.line_width(2, 2) > model.line_width(1, 2)
+    flat = model.build([one, two], st, tracks={})                             # no rails: straight lines, as before
+    assert flat.shapes[("AAA", "JN")] == [flat.places["AAA"], flat.places["JN"]]

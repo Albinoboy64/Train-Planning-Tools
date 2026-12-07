@@ -68,7 +68,7 @@ class NetworkView(QWidget):
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
-        self._marks: List[Tuple[Tuple[float, float], float, bool]] = []    # (place, radius, a station) to draw
+        self._marks: List[Tuple[Tuple[float, float], bool, bool]] = []     # (place, a busy one, a station) to draw
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
@@ -162,9 +162,9 @@ class NetworkView(QWidget):
         self.map.lines.set_lines(casing + lines)
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
-        self._marks = sorted(((net.places[t], 4.0 if t in busy else 3.0, True) for t in net.places
-                              if net.stations.get(t)), key=lambda m: m[1])
-        self._marks += [(net.places[t], 1.6, False) for t in net.places if not net.stations.get(t)]
+        self._marks = sorted(((net.places[t], t in busy, True) for t in net.places if net.stations.get(t)),
+                             key=lambda m: m[1])
+        self._marks += [(net.places[t], False, False) for t in net.places if not net.stations.get(t)]
         self._names()
         self._overview()
 
@@ -237,14 +237,22 @@ class NetworkView(QWidget):
             if len(way) > 1:
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
         dots: list = []
-        for place, r, station in self._marks:
+        close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
+        for place, busy, station in self._marks:         # small ring, so the lines are not strings of beads
             if not station and k < ALL_FROM:
                 continue
             x, y = to(place)
-            if seen(x, y):
-                dots.append((x, y, r, back, ink) if station else (x, y, r, line, None))
+            if not seen(x, y):
+                continue
+            if not station:
+                dots.append((x, y, 1.6, line, None))
+            elif close or busy:
+                dots.append((x, y, (4.0 if busy else 3.0) if close else 2.5, back, ink))
+            else:
+                dots.append((x, y, 1.8, ink, None))
         picked = None
         trains: list = []
+        size = TRAIN_R if k >= 0.8 else TRAIN_R - 1.5      # (smaller zoomed right out, so they do not pile up)
         for s in self.spots:
             x, y = to((s.x, s.y))
             if not seen(x, y, 40):
@@ -259,10 +267,10 @@ class NetworkView(QWidget):
             if s.index == self.picked:
                 picked = (x, y)
                 continue
-            trains.append((x, y, TRAIN_R, colour, back))
+            trains.append((x, y, size, colour, back))
         dots += trains
         if picked is not None:
-            dots.append((picked[0], picked[1], PICKED_R, _rgb(style.PICKED), back))
+            dots.append((picked[0], picked[1], PICKED_R if k >= 0.8 else PICKED_R - 1.5, _rgb(style.PICKED), back))
         self.map.overlay.set_items(polys, [], dots, self._words)
 
     def _overview(self) -> None:
@@ -309,10 +317,12 @@ class NetworkView(QWidget):
         x, y = self.net.places[tip]
         self.map.fly_to(QRectF(x - 40, y - 30, 80, 60))
 
-    def zoom_to(self, tip: str, around: float = 12.0) -> None:
-        """Glide to a place, close in (about `around` network units, 1.2 km, either side)."""
+    def zoom_to(self, tip: str) -> None:
+        """Glide to a place, close in but short of opening its track diagram (between OPEN_HINT and OPEN_FROM)."""
         x, y = self.net.places[tip]
-        self.map.fly_to(QRectF(x - around, y - around * 0.75, 2 * around, 1.5 * around))
+        scale = (model.OPEN_HINT + model.OPEN_FROM) / 2
+        w, h = max(self.map.width(), 1.0) / scale, max(self.map.height(), 1.0) / scale
+        self.map.fly_to(QRectF(x - w / 2, y - h / 2, w, h))
 
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())

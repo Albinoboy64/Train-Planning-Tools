@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**3.42.158** - Live View's groundwork for the Qt 6 window
+* **No change in use**: the Live View tab looks and works as before. Its rules (where dropped files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the status and note texts and the detail columns' widths) are now in shared code, so the Qt 6 window's Live View follows them too.
+* **Quicker**: a Live View run no longer builds the Stats Pack tab when the task does not use its choices.
+* **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Live View lists the same trains, with the same results, as the app's comparisons.
+
 **3.42.157** - Timing Tools' groundwork for the Qt 6 window
 * **No change in use**: the Timing Tools tab looks and works as before, and every output is the same. Its rules (which boxes each task shows, where dropped files go, the output name hint, the Section 4 rule set note, the checks before a run, the run summaries and its settings) are now in shared code, so the Qt 6 window's Timing Tools follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Timing Tools makes the same files, cell for cell, as the app's engines.
