@@ -1383,7 +1383,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and is read again by itself where its PDF is still in the same place, else drop the PDF again. '
              'Maps > Regenerate maps... reads every kept map again from its PDF whenever you want (after an update, '
              'or if a map looks wrong), with a progress bar, and reads the XMLs afresh too; a map whose PDF '
-             'has moved is kept as it is and named, so you can drop it again.'),
+             'has moved is kept as it is and named, so you can drop it again. Stop (beside the bar, also for Trim '
+             'maps) finishes the maps being read and keeps the rest as they were.'),
             ("Maps > Trim maps > Trim to the pages this XML's trains use keeps only the pages that draw or name a "
              "place the XML's trains (and the VPT's, when one is chosen) call at on any day, the pages each "
              'place they stand at is found on, pages with a track picked by hand, and the next page each way '

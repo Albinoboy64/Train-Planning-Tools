@@ -404,9 +404,10 @@ class RunBar(QWidget):
 class JobControls(QWidget):
     """A moving bar and Stop for a task started from a dialog or a Settings page (Make from XML, Add Section 4 rule
     set, Find berthing locations), shown only while it runs (workers.run_job). `status` shows each step it logs.
-    With can_stop False there is no Stop (the track map's upkeep jobs), and `fraction` fills the bar."""
+    `fraction` fills the bar for a job that knows how far it has gone; `stop_tip` says what Stop does."""
 
-    def __init__(self, status: QLabel, parent: Optional[QWidget] = None, can_stop: bool = True) -> None:
+    def __init__(self, status: QLabel, parent: Optional[QWidget] = None,
+                 stop_tip: str = "Stop after the file being read. Nothing is changed.") -> None:
         super().__init__(parent)
         self.status, self.q = status, None
         row = QHBoxLayout(self)
@@ -418,11 +419,10 @@ class JobControls(QWidget):
         self.bar.setFixedWidth(120)
         self.bar.setAccessibleName("Progress")
         self.stop = QPushButton("Stop", self)
-        self.stop.setToolTip("Stop after the file being read. Nothing is changed.")
+        self.stop.setToolTip(stop_tip)
         self.stop.clicked.connect(self._stop)
         row.addWidget(self.bar)
         row.addWidget(self.stop)
-        self.stop.setVisible(can_stop)
         self.hide()
 
     def begin(self, q, text: str) -> None:

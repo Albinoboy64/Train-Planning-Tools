@@ -1383,6 +1383,17 @@ def test_regenerate_reads_every_map_again_and_names_a_moved_pdf(world):
     assert [f for f, _m in seen] == sorted(f for f, _m in seen)
 
 
+def test_regenerate_stopped_starts_no_more_maps_and_keeps_the_rest(world):
+    """Stop: a map not yet started is not read (in none of the lists), and the stored reads are still cleared."""
+    from rstools.trackmap import engine, pdfmap
+    first = pdfmap.import_map(str(world / "map.pdf"))
+    make_map(str(world / "other.pdf"))
+    pdfmap.import_map(str(world / "other.pdf"))
+    asked = []
+    assert engine.regenerate_maps(stop=lambda: asked.append(1) or True) == ([], [], [])
+    assert asked and first in pdfmap.stored_maps()
+
+
 def test_a_station_with_no_platform_given_is_placed_only_where_that_is_clear():
     """A unit at 'Uckfield' with no platform: on its one platform, or beside its name where the page draws no
     platform there; never guessed among several platforms."""

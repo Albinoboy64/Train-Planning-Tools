@@ -77,5 +77,10 @@ def test_the_trim_keeps_the_pages_the_trains_use_their_neighbours_and_one_copy(w
     assert sum(0 in plan.keep[n] for n in (name, other, twice)) == 1      # one copy of BRIGHTON, in any book
     assert apply_trim(plan) and name in trimmed_maps()
     assert len(load_map(name)) == len(keep)
+    assert untrim_all(stop=lambda: True) == ([], []) and name in trimmed_maps()     # stopped: nothing read
+    import pytest
+    from rstools.trackmap.trim import TrimStopped
+    with pytest.raises(TrimStopped):
+        plan_trim(str(world / "plan.xml"), stop=lambda: True)
     done, problems = untrim_all()
     assert name in done and not problems and len(load_map(name)) == 3

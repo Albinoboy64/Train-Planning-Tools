@@ -90,7 +90,7 @@ class MapPage(QWidget):
                                                       "train": self._train_in, "compare": self._compare_in,
                                                       "others": self._others_in, "coverage": self._coverage_in,
                                                       "added": self._added_in, "done": self._maps_done,
-                                                      "progress": self._maps_progress,
+                                                      "maps_progress": self._maps_progress,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -211,7 +211,8 @@ class MapPage(QWidget):
         self.status.setWordWrap(True)
         self.status.setProperty("role", "note")
         self.status.setAccessibleName("Status")
-        self.job = JobControls(self.status, self, can_stop=False)     # the upkeep jobs' progress
+        self.job = JobControls(self.status, self, "Stop once the maps being read are done: the rest are kept as "
+                                                  "they were.")       # the upkeep jobs' progress and Stop
         status_row = QHBoxLayout()
         status_row.addWidget(self.job)
         status_row.addWidget(self.status, 1)
@@ -1643,21 +1644,28 @@ class MapPage(QWidget):
                 QMessageBox.StandardButton.Yes:
             from rstools.trackmap.engine import refresh_outdated
             self._maps_work("outdated", "Reading the older track maps again from their PDFs...",
-                            lambda progress: refresh_outdated(again, progress=progress))
+                            lambda progress, stop: refresh_outdated(again, progress=progress, stop=stop))
 
     def _maps_work(self, kind: str, start: str, job) -> None:
         if _UPKEEP["busy"]:
             self.status.setText("Another track map job is still running: wait for it to finish, then try again.")
             return
         _UPKEEP["busy"] = True
+        self.q.reset()
         self.job.begin(self.q, start)
+        q = self.q
 
         def progress(fraction: float, msg: str) -> None:
-            self.q.put(("progress", (fraction, msg), ""))
+            # ('maps_progress' is not one of the messages that end a stopped job where it is: a book under way is
+            # always finished, and the job itself asks stop() between books)
+            q.put(("maps_progress", (fraction, msg), ""))
 
         def work() -> None:
+            from rstools.trackmap.trim import TrimStopped
             try:
-                self.q.put(("done", (kind, job(progress)), ""))
+                self.q.put(("done", (kind, job(progress, lambda: q.stopping)), ""))
+            except TrimStopped:
+                self.q.put(("done", (kind, None), ""))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("done", (kind, None), errorlog.describe(exc)))
@@ -1681,7 +1689,8 @@ class MapPage(QWidget):
                                              "\n\nA map whose PDF has moved is kept as it is (drop the PDF again to "
                                              "read it).") == QMessageBox.StandardButton.Yes:
             from rstools.trackmap.engine import regenerate_maps
-            self._maps_work("regenerated", "Reading the track maps again...", regenerate_maps)
+            self._maps_work("regenerated", "Reading the track maps again...",
+                            lambda progress, stop: regenerate_maps(progress, stop))
 
     def _ask_trim(self) -> None:
         xml = self.xml.text().strip()
@@ -1691,20 +1700,27 @@ class MapPage(QWidget):
             return
         vpt = [self._vpt] if self._vpt else []
         from rstools.trackmap.trim import plan_trim
-        self._maps_work("trim_plan", "Finding the pages the trains use...", lambda p: plan_trim(xml, vpt, p))
+        self._maps_work("trim_plan", "Finding the pages the trains use...",
+                        lambda progress, stop: plan_trim(xml, vpt, progress, stop))
 
     def _untrim(self) -> None:
         if QMessageBox.question(self, TITLE, "Bring back every page of the trimmed track maps, reading their PDFs "
                                              "again? It can take a few minutes.") != QMessageBox.StandardButton.Yes:
             return
         from rstools.trackmap.trim import untrim_all
-        self._maps_work("untrimmed", "Reading the trimmed track maps again...", untrim_all)
+        self._maps_work("untrimmed", "Reading the trimmed track maps again...",
+                        lambda progress, stop: untrim_all(progress, stop))
 
     def _maps_done(self, value, error: str) -> None:
         from rstools.naming import plural
         _UPKEEP["busy"] = False
+        stopped = self.q.stopping
         self.job.end()
+        self.q.reset()
         kind, result = value
+        if result is None and not error:                # plan_trim stopped: nothing changed
+            self.status.setText("Stopped: nothing was changed.")
+            return
         if error:
             self.status.setText((error.splitlines() or ["Failed"])[0])
             QMessageBox.warning(self, TITLE, error)
@@ -1723,13 +1739,13 @@ class MapPage(QWidget):
                           "again brings every page back from the PDFs.")
             if QMessageBox.question(self, TITLE, question) == QMessageBox.StandardButton.Yes:
                 from rstools.trackmap.trim import apply_trim
-                self._maps_work("trimmed", "Trimming the track maps...", lambda _p: apply_trim(plan))
+                self._maps_work("trimmed", "Trimming the track maps...", lambda _p, _s: apply_trim(plan))
             return
         if kind == "outdated":
             done, self._outdated = result
             self._fill_notes()
-            self.status.setText(f"{plural(len(done), 'track map')} read again." if done else
-                                "No track map was read again.")
+            self.status.setText(_stopped_text(stopped) + (f"{plural(len(done), 'track map')} read again." if done
+                                                         else "No track map was read again."))
             if done and self.view is not None:
                 self.show_place()
             return
@@ -1737,7 +1753,8 @@ class MapPage(QWidget):
             self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
         elif kind == "untrimmed":
             done, problems = result
-            self.status.setText(f"{plural(len(done), 'track map')} read again with all their pages.")
+            self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again with all "
+                                                         "their pages.")
             if problems:
                 QMessageBox.warning(self, TITLE, "\n\n".join(problems))
         elif kind == "regenerated":
@@ -1745,7 +1762,7 @@ class MapPage(QWidget):
             from rstools.trackmap.pdfmap import outdated_maps
             self._outdated = [n for n, _s in outdated_maps()]
             self._fill_notes()
-            self.status.setText(f"{plural(len(done), 'track map')} read again.")
+            self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again.")
             if missing or failed:
                 QMessageBox.warning(self, TITLE, (("Kept as they were, as their PDF is no longer where it was (drop it "
                                                    "again to read it): " + ", ".join(missing)) if missing else "")
@@ -1995,6 +2012,10 @@ def use_renderer() -> None:
     if software_renderer():
         from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
         QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.Software)
+
+
+def _stopped_text(stopped: bool) -> str:
+    return "Stopped: the maps not yet read are kept as they were. " if stopped else ""
 
 
 def _font(px: int, bold: bool = False) -> QFont:

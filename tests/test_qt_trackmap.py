@@ -225,7 +225,7 @@ def test_maps_an_older_version_read_are_offered_to_be_read_again(page, qtbot, wo
     asked, read = [], []
     monkeypatch.setattr(pdfmap, "outdated_maps", lambda: [("map", str(world / "map.pdf")), ("gone", "")])
     monkeypatch.setattr(engine, "can_refresh", lambda: [("map", str(world / "map.pdf"))])
-    monkeypatch.setattr(engine, "refresh_outdated", lambda names, progress=None: read.append(list(names))
+    monkeypatch.setattr(engine, "refresh_outdated", lambda names, progress=None, stop=None: read.append(list(names))
                         or (["map"], ["gone"]))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2])
                                                               or QMessageBox.StandardButton.Yes))
@@ -328,24 +328,32 @@ def test_audit_one_track_map_upkeep_job_at_a_time(page):
         W._UPKEEP["busy"] = False
 
 
-def test_a_track_map_upkeep_job_fills_a_progress_bar_while_it_runs(page, qtbot):
-    """Regenerate, Trim and Include all pages again fill a bar beside the status line as they go (no Stop: they
-    rewrite the kept maps), and it goes when the job ends."""
+def test_a_track_map_upkeep_job_fills_a_progress_bar_and_stops_between_maps(page, qtbot):
+    """Regenerate, Trim and Include all pages again fill a bar beside the status line as they go. Stop lets the map
+    being read finish and starts no more; the status says the rest were kept as they were."""
     import threading
     from tpt_qt.trackmap import window as W
     go = threading.Event()
+    read: list = []
 
-    def job(progress):
-        progress(0.4, "Reading Brighton again...")
-        go.wait(10)
-        return ["Brighton"], []
+    def job(progress, stop):
+        for name in ("Brighton", "Lewes", "Hastings"):
+            if stop():
+                break
+            progress(0.4 if not read else 0.7, f"Reading {name} again...")
+            go.wait(10)
+            read.append(name)
+        return read, []
     page._maps_work("untrimmed", "Reading the trimmed track maps again...", job)
     try:
         qtbot.waitUntil(lambda: "Brighton" in page.status.text())
-        assert page.job.isVisible() and page.job.bar.value() == 400 and not page.job.stop.isVisible()
+        assert page.job.isVisible() and page.job.bar.value() == 400 and page.job.stop.isEnabled()
+        page.job.stop.click()
         go.set()
         qtbot.waitUntil(lambda: not W._UPKEEP["busy"])
-        assert not page.job.isVisible()
+        assert read == ["Brighton"] and not page.job.isVisible()
+        assert page.status.text().startswith("Stopped: the maps not yet read are kept as they were.")
+        assert not page.q.stopping                         # (the next job starts afresh)
     finally:
         go.set()
         W._UPKEEP["busy"] = False

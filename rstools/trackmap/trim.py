@@ -61,13 +61,20 @@ def called_at(xml_path: str, vpt_paths: Sequence[str] = ()) -> Dict[str, str]:
 
 
 def plan_trim(xml_path: str, vpt_paths: Sequence[str] = (),
-              progress: Optional[Callable[[float, str], None]] = None) -> TrimPlan:
-    """Which pages of the kept maps the XML's (and VPT's) trains use (see the module's note)."""
+              progress: Optional[Callable[[float, str], None]] = None,
+              stop: Optional[Callable[[], bool]] = None) -> TrimPlan:
+    """Which pages of the kept maps the XML's (and VPT's) trains use (see the module's note). It only reads: once
+    stop() is true it ends at its next step with TrimStopped, and nothing has changed."""
     from .engine import _places, _read_xml, choose_pages, depot_locations, roads_used, stands
     from .join import parts_of
     from .mapnames import hand_pages
     from .pdfmap import name_codes, place_variants
-    say = progress or (lambda _f, _m: None)
+    told = progress or (lambda _f, _m: None)
+
+    def say(fraction: float, message: str) -> None:
+        if stop is not None and stop():
+            raise TrimStopped()
+        told(fraction, message)
     names = stored_maps()
     if not names:
         raise TrackMapError("No track map has been added yet.")
@@ -152,16 +159,24 @@ def apply_trim(plan: TrimPlan) -> List[str]:
     return out
 
 
+class TrimStopped(Exception):
+    """plan_trim was stopped (nothing was changed)."""
+
+
 def trimmed_maps() -> List[str]:
     return [n for n in stored_maps() if kept_pages(n) is not None]
 
 
-def untrim_all(progress: Optional[Callable[[float, str], None]] = None) -> Tuple[List[str], List[str]]:
-    """Bring back every page of the trimmed maps by reading their PDFs again: (maps done, problems)."""
+def untrim_all(progress: Optional[Callable[[float, str], None]] = None,
+               stop: Optional[Callable[[], bool]] = None) -> Tuple[List[str], List[str]]:
+    """Bring back every page of the trimmed maps by reading their PDFs again: (maps done, problems). Once stop() is
+    true no more maps are started (the one being read is finished)."""
     from .pdfmap import untrim_map
     done, problems = [], []
     maps = trimmed_maps()
     for i, n in enumerate(maps):
+        if stop is not None and stop():
+            break
         if progress:
             progress(i / max(len(maps), 1), f"Reading {n} again...")
         try:

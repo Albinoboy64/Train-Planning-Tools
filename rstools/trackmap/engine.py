@@ -730,12 +730,13 @@ def can_refresh() -> List[Tuple[str, str]]:
     return out
 
 
-def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None
-                    ) -> Tuple[List[str], List[str], List[str]]:
+def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None,
+                    stop: Optional[Callable[[], bool]] = None) -> Tuple[List[str], List[str], List[str]]:
     """Read every kept track map again from its PDF (after an update, or when a map looks wrong), with
     progress(fraction, message) as it goes; the app's stored reads of XMLs are cleared too, so everything is read
     afresh. Returns (the maps read again, those whose PDF is no longer where it was - drop it again, those whose
-    PDF could not be read; each in the error log)."""
+    PDF could not be read; each in the error log). Once stop() is true no more maps are started: those being read
+    are finished, and the rest are kept as they were (in none of the three lists)."""
     from rstools import errorlog, filecache
     from .pdfmap import map_source, stored_maps
     todo: List[Tuple[str, str]] = []
@@ -752,7 +753,9 @@ def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None
     done: List[str] = []
     failed: List[str] = []
     with _ADD_LOCK:
-        for name, src, got in _read_books(todo, progress):
+        for name, src, got in _read_books(todo, progress, stop):
+            if got is None:                                     # not started: stopped
+                continue
             if isinstance(got, str):
                 done.append(got)                                # (the PDF renamed since: kept under its new name)
             else:
@@ -767,10 +770,11 @@ def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None
 BOOKS_AT_ONCE = 3                        # books read again side by side (their helpers shared: pdfmap._readers)
 
 
-def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str], None]
-                ) -> List[Tuple[str, str, object]]:
+def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str], None],
+                stop: Optional[Callable[[], bool]] = None) -> List[Tuple[str, str, object]]:
     """Read each (map name, PDF) again, a few books at once, with progress(fraction, message) over them all:
-    (name, PDF, the map's name as kept - or the error that stopped it) for each, in order."""
+    (name, PDF, the map's name as kept - or the error that stopped it) for each, in order. A book not yet started
+    when stop() is true is not read (None): one under way is always finished, so no map is left half read."""
     from concurrent.futures import ThreadPoolExecutor
     from .pdfmap import import_map
     if not todo:
@@ -780,6 +784,8 @@ def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str]
 
     def one(k: int) -> object:
         name, src = todo[k]
+        if stop is not None and stop():
+            return None
 
         def part(f: float) -> None:
             with lock:
@@ -800,7 +806,8 @@ def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str]
 
 
 def refresh_outdated(names: Optional[Iterable[str]] = None,
-                     progress: Callable[[float, str], None] = lambda f, m: None) -> Tuple[List[str], List[str]]:
+                     progress: Callable[[float, str], None] = lambda f, m: None,
+                     stop: Optional[Callable[[], bool]] = None) -> Tuple[List[str], List[str]]:
     """Read again the kept maps an older version read (it missed track on some pages), from their PDF where it still
     is: (the maps read again, those whose PDF must be dropped again). names: only these maps. A map whose PDF cannot
     be read is remembered and not tried again until its PDF changes; the others are still read."""
@@ -815,7 +822,9 @@ def refresh_outdated(names: Optional[Iterable[str]] = None,
     todo = [(n, s) for n, s in outdated_maps() if (wanted is None or n in wanted) and n in retry]
     left = [n for n, _s in outdated_maps() if (n, _s) not in todo and (wanted is None or n in wanted)]
     with _ADD_LOCK:
-        for name, src, got in _read_books(todo, progress):
+        for name, src, got in _read_books(todo, progress, stop):
+            if got is None:                                     # not started (stopped): still to be read again
+                continue
             if got == name:
                 done.append(name)
                 failed.pop(name, None)
