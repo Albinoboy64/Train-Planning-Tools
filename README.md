@@ -305,6 +305,8 @@ TrainPlanningTools.exe statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx
                [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
 TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
                [--month 2027-01] [--period-from 14/12/2026 --period-to 20/12/2026]   (mileage over a period)
+TrainPlanningTools.exe statspack --xml PLAN.xml --timetable-summary [--days MO,WO,SO,SU]   (no TRENT print needed)
+TrainPlanningTools.exe statspack --old-xml OLD.xml --xml NEW.xml --timetable-summary [--days WO]   (what changed)
 
 TrainPlanningTools.exe timetable --gtr GTR.xlsx --nr NR.xlsx [--format xlsx|pdf|docx] [--name NAME] [--out FOLDER]
 TrainPlanningTools.exe timetable --prints OLD.pdf [OLD2.docx ...] --vs NEW.pdf [NEW2.docx ...]

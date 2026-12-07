@@ -21,7 +21,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                      ("berth_round", "Add a round of changes to a berthing chart")]),
     ("Stats Pack", [("sp_plans", "Compare two plans (XML + TRENT print each)"),
                     ("sp_packs", "Compare two stats pack files"), ("units", "Compare the unit reports of two plans"),
-                    ("capacity", "Compare the capacity report of two plans")]),
+                    ("capacity", "Compare the capacity report of two plans"),
+                    ("sp_summaries", "Compare two timetable summaries: what changed in the passenger timetable")]),
     ("Timing Tools", [("timetables", "Check the GTR timetable against Network Rail"),
                       ("print_tt", "Check a timetable against train prints"),
                       ("list_tt", "Check a timetable against an Attune train list"),
@@ -54,6 +55,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
                               seats or {}, log, pack)
     if mode == "sp_packs":
         return stats_packs(files["a"][0], files["b"][0], log, pack)
+    if mode == "sp_summaries":
+        return timetable_summaries(files["xa"][0], files["xb"][0], log, pack)
     if mode == "sp_plans":
         return stats_plans(files["xa"][0], " ; ".join(files["ta"]), files["xb"][0], " ; ".join(files["tb"]), log,
                            pack)
@@ -489,6 +492,33 @@ def _pack_options(pack: Optional[dict], common: Iterable[int]):
     return PackOptions(days=days, operators=ops, fleets=fleets, possible=pack.get("possible", "every"))
 
 
+def timetable_summaries(xml_a: str, xml_b: str, log: Log, pack: Optional[dict] = None) -> LiveResult:
+    """Both plans' timetable summaries for the days, operators and fleets chosen on the Stats Pack tab: each
+    service group, route and fleet as an item with its figures side by side (the Stats Pack's 'Compare two
+    timetable summaries' lists what changed; here every row can be browsed)."""
+    from rstools.days import DAY_NAMES
+    from rstools.statspack import summary
+    from rstools.statspack.engine import summary_trains
+    from rstools.statspack.seats import default_headcode_groups
+    from rstools.trackmap.route import RouteError, trains_on
+    opts = _pack_options(pack, range(7))
+    descriptions = dict(default_headcode_groups())
+    cars_of, available = summary.fleet_figures()
+    old_reps: list = []
+    new_reps: list = []
+    try:
+        for day in opts.days:
+            log(f"Reading both plans' trains of {DAY_NAMES[day]}...")
+            for path, into in ((xml_a, old_reps), (xml_b, new_reps)):
+                into += summary.summary_reports(summary.summarise(summary_trains(trains_on(path, day), opts), day,
+                                                                  descriptions, cars_of, available))
+    except RouteError as exc:
+        raise LiveError(str(exc))
+    items = _report_items(old_reps, new_reps, lambda name: 2 if name.startswith("Routes") else 1)
+    return LiveResult(f"Timetable summary: {os.path.basename(xml_a)} vs {os.path.basename(xml_b)}",
+                      ["Figure", "Original", "Updated"], items)
+
+
 def stats_packs(old_path: str, new_path: str, log: Log, pack: Optional[dict] = None) -> LiveResult:
     from rstools.statspack.compare import read_pack
     from rstools.timetable.engine import read_jobs
@@ -804,9 +834,10 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
                       [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
 
 
-def _report_items(old_reps, new_reps) -> List[LiveItem]:
+def _report_items(old_reps, new_reps, nkeys_of: Optional[Callable[[str], int]] = None) -> List[LiveItem]:
     """Each row of each report of two plans, matched by its key columns as the report comparison does
-    (rstools.statspack.report_compare), as one item with its figures side by side."""
+    (rstools.statspack.report_compare; `nkeys_of(report name)` for reports it does not list), as one item with its
+    figures side by side."""
     from rstools.statspack.report_compare import SKIP, SPEC, keyed_rows
     by_old = {r.name: r for r in old_reps}
     items: List[LiveItem] = []
@@ -814,8 +845,9 @@ def _report_items(old_reps, new_reps) -> List[LiveItem]:
         if rep.name == "Notes":
             continue
         base = by_old.get(rep.name)
-        nkeys = SPEC.get(rep.name, (1, False))[0] + (1 if rep.name.endswith("by Fleet") and rep.headers[:1] == ["Day"]
-                                                      else 0)
+        nkeys = nkeys_of(rep.name) if nkeys_of is not None else \
+            SPEC.get(rep.name, (1, False))[0] + (1 if rep.name.endswith("by Fleet") and rep.headers[:1] == ["Day"]
+                                                 else 0)
         nkeys = min(nkeys, len(rep.headers))
         a, b = keyed_rows(base.rows if base else [], nkeys), keyed_rows(rep.rows, nkeys)
         for k in list(b) + [k for k in a if k not in b]:

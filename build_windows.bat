@@ -91,6 +91,8 @@ call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --out 
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --out smoke --name seats --capacity-corridor "Brighton Main Line (East Croydon - Brighton)" --corridor-direction reverse --between 06:00-09:00 --at "East Croydon" --direction both || goto :failed
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --old-xml smoke\sp.xml --old-trent smoke\sp.docx --days MO,TO --out smoke --name units_cmp --unit-reports washes,depots || goto :failed
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --out smoke --name units_week --unit-reports washes,cets,fuel --possible over || goto :failed
+call :run statspack --xml smoke\sp.xml --timetable-summary --days MO,TO --out smoke --name tt_summary || goto :failed
+call :run statspack --old-xml smoke\sp.xml --xml smoke\sp.xml --timetable-summary --days MO --out smoke --name tt_summary_cmp || goto :failed
 call :run stationbook --xml smoke\swb.xml --station Alpha --out smoke --name swb || goto :failed
 call :run timetable --gtr smoke\gtr.xlsx --nr smoke\nr.xlsx --out smoke || goto :failed
 call :run timetable --prints smoke\p1.pdf --vs smoke\p2.docx --out smoke --name prints || goto :failed
@@ -190,7 +192,7 @@ findstr /c:"--original" smoke\cli.txt >nul || (
     echo With no options the console exe did not show them.
     goto :failed
 )
-for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc) do if not exist smoke\%%f.xlsx (
+for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp) do if not exist smoke\%%f.xlsx (
     echo The built exe did not produce smoke\%%f.xlsx.
     goto :failed
 )

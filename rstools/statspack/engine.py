@@ -610,7 +610,7 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     return [path], warnings, f"{per.label}: {plural(per.days, 'day')}, {miles}."
 
 
-def _summary_trains(routes, opts: PackOptions):
+def summary_trains(routes, opts: PackOptions):
     """The trains a summary counts: worked by a unit of a ticked operator (by its depot) and a ticked fleet; a
     train with no unit diagram stays in (its stock is not known)."""
     from .model import operator_of
@@ -653,7 +653,7 @@ def timetable_summary(files: dict, opts: PackOptions, compare: bool,
     for i, day in enumerate(days):
         progress(0.1 + 0.8 * i / max(len(days), 1), f"Reading the trains of {DAY_NAMES[day]}...")
         try:
-            got = [summary.summarise(_summary_trains(trains_on(p, day), opts), day, descriptions, cars_of, available)
+            got = [summary.summarise(summary_trains(trains_on(p, day), opts), day, descriptions, cars_of, available)
                    for p in paths]
         except RouteError as exc:
             raise StatsPackError(str(exc))

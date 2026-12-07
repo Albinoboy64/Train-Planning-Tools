@@ -383,7 +383,22 @@ def statspack_cli(argv):
                     help="with --mileage-period custom: the first date (DD/MM/YYYY or YYYY-MM-DD)")
     ap.add_argument("--period-to", default="", metavar="DATE",
                     help="with --mileage-period custom: the last date (DD/MM/YYYY or YYYY-MM-DD)")
+    ap.add_argument("--timetable-summary", action="store_true",
+                    help="instead of a stats pack: a summary of --xml's passenger service groups (trains per hour, "
+                         "peak extras, diagrams, stock); with --old-xml, what changed between the two (no TRENT "
+                         "print needed)")
     a = _local_out(ap, ap.parse_args(argv))
+    if a.timetable_summary:
+        clash = [flag for flag, value in (("--trent", a.trent), ("--old-trent", a.old_trent),
+                                          ("--old-pack", a.old_pack), ("--new-pack", a.new_pack),
+                                          ("--unit-reports", a.unit_reports), ("--capacity-group", a.seats_group),
+                                          ("--capacity-corridor", a.seats_corridor), ("--capacity-from", a.seats_from),
+                                          ("--capacity-to", a.seats_to), ("--mileage-period", a.mileage_period),
+                                          ("--per-day", a.per_day)) if value]
+        if clash:
+            ap.error(f"{', '.join(clash)} cannot be used with --timetable-summary")
+        if not a.xml:
+            ap.error("--timetable-summary needs --xml (and --old-xml to compare two timetables)")
     if a.mileage_period:
         clash = [flag for flag, value in (("--old-xml", a.old_xml), ("--old-trent", a.old_trent),
                                           ("--old-pack", a.old_pack), ("--new-pack", a.new_pack),
@@ -439,9 +454,10 @@ def statspack_cli(argv):
                         possible=a.possible or "every", wash_carry=a.wash_carry)
         # one run for the window and the command line (IMP-03): the original plan (if any) is 'a', the new 'b'
         seats = a.seats_group or a.seats_corridor or a.seats_from or a.seats_to
-        mode = ("mileage" if a.mileage_period else "seats" if seats else "units" if a.unit_reports
+        mode = ("summaries" if a.timetable_summary and a.old_xml else "summary" if a.timetable_summary
+                else "mileage" if a.mileage_period else "seats" if seats else "units" if a.unit_reports
                 else "plans" if (a.old_xml or a.old_trent) else "create")
-        two = bool(a.old_xml or a.old_trent) and mode != "mileage"
+        two = bool(a.old_xml or a.old_trent) and mode not in ("mileage", "summary")
         files = ({"xml_a": a.old_xml or "", "trent_a": a.old_trent, "xml_b": a.xml or "", "trent_b": a.trent} if two
                  else {"xml_a": a.xml or "", "trent_a": a.trent})
         extra: dict = {"two_plans": two}
@@ -527,6 +543,8 @@ def _statspack_combinations(ap, a, capacity: bool):
                                           "with --mileage-period (every date of the period counts)"))
     if packs and (a.fleets or a.operators != "SNGX,TLGN"):
         ap.error("--operators and --fleets are not used when comparing two stats packs (they keep their own)")
+    if a.timetable_summary:                              # (checked above; it reads no TRENT print)
+        return
     if a.old_xml and not a.old_trent:                    # MED-22: before the new plan is read
         ap.error("--old-xml goes with --old-trent (the original plan's TRENT print)")
     if a.old_trent and not a.old_xml and not a.unit_reports:

@@ -737,6 +737,30 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             'Headcodes (start with) - Optional: e.g. 1W; 1G; -2T leaves those headcodes out',
             'Minimum route stations - Usually 2',
         ]),
+        ('Timetable summary', [
+            ('Choose Create a timetable summary: service groups, trains per hour, diagrams and stock under Task, '
+             'with the Attune XML (no TRENT print is needed), tick the days to summarise, and press Create '
+             'timetable summary. It is a quick reference to the passenger timetable, as Excel, PDF or Word.'),
+            ('• Summary: one row per service group (a headcode group such as 1F; a group both Southern and Great '
+             'Northern use, such as 1C, is shown as 1C SN and 1C GN), named as in the Timetable Planning Rules: '
+             'its trains, trains per hour in the standard hour, the extra trains in the morning and evening peaks, '
+             'the unit diagrams that work it (and how many work only that group), the most of its units in '
+             'service at once and when, the stock and formations, and its first and last trains.'),
+            ('• Routes: each origin and destination of each group, with its trains, standard hour, peak extras, '
+             'usual journey time, first and last trains, how many stopping patterns it has and the usual calls '
+             'of its standard hour trains.'),
+            ('• Stock: each fleet, the units of it working passenger trains, and the units available from the '
+             'fleet data.'),
+            ('The standard hour is the average hour from 10:00 to 16:00, and a peak extra is a train in the morning '
+             '(07:00 to 10:00) or evening (16:00 to 19:00) peak beyond that rate; each train counts in the hour it '
+             'is half way through its journey. Only passenger trains count (empty stock is left out), and the '
+             'operators and fleets ticked in 4. choose whose units count.'),
+            ('Choose Compare two timetable summaries: what changed in the passenger timetable to compare two Attune '
+             'XMLs: the output lists each service group and route that is new, no longer runs, or whose trains, '
+             'trains per hour, peak extras, diagrams, stock, journey time, first or last train or usual calls '
+             'changed, with the original and updated figures side by side. The Live View task of the same name '
+             'shows every group, route and fleet so each can be checked and confirmed.'),
+        ]),
     ]),
     ('Timing Tools', [
         ('Timing Tools', [

@@ -32,7 +32,8 @@ _CWN = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
 _TYPE_NAMES = {".xlsx": "Excel", ".xlsm": "Excel", ".xls": "Excel", ".xlsb": "Excel", ".xltx": "Excel",
                ".xltm": "Excel", ".csv": "CSV", ".pdf": "PDF", ".docx": "Word", ".docm": "Word", ".xml": "Attune XML",
                ".vpt": "Attune VPT export"}
-STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity")   # tasks that use the Stats Pack tab's choices
+STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries")   # tasks that use the Stats Pack
+#                                                                                   tab's choices
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?
     "cwn": [("a", "Original CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "cwn_round": [("a", "Previous comparison CWN:", _CWN, False), ("b", "Newest updated CWN:", _CWN, False)],
@@ -48,6 +49,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                  ("xb", "Updated Attune XML:", (".xml",), False),
                  ("tb", "Updated TRENT VL29 print(s):", (".docx",), True)],
     "sp_packs": [("a", "Original stats pack:", _XL, False), ("b", "Updated stats pack:", _XL, False)],
+    "sp_summaries": [("xa", "Original Attune XML:", (".xml",), False), ("xb", "Updated Attune XML:", (".xml",), False)],
     "timetables": [("a", "GTR timetable:", _XL, False), ("b", "Network Rail timetable:", _XL, False)],
     "print_tt": [("a", "Train print(s) - reference:", _PR, True), ("b", "Timetable to check:", _XL, False)],
     "list_tt": [("a", "Attune train list - reference:", _LI, False), ("b", "Timetable to check:", _XL, False)],
