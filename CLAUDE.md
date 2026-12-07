@@ -50,7 +50,8 @@
   it after the app ends if Windows refuses). A copy from before 3.42.143 is moved by hand (README, Updates). A
   release has three files: the zip, the SBOM, SHA256SUMS. The licence and notices are inside
   `TrainPlanningTools-app`; `install.RETIRED` lists what older versions left beside the exe, removed by
-  `install.clean`. The workflow fails a release zip over 60 MB (the aim is 45 MB).
+  `install.clean`. The workflow fails a release zip over 70 MB (raised from 60 MB for the background map and Great
+  Britain's detail, the owner's choice on 2026-12-07; the aim is still to keep it small).
 - **The Windows shell** (3.42.147-148): `rstools/taskbar.py` (ITaskbarList3: progress), `rstools/winshell.py`
   (the window subclassed: the taskbar preview's Stop button, Windows notifications from a notification-area icon, no
   registry) and `rstools/jumplist.py` (Recent outputs on the taskbar button), all through ctypes, used by
