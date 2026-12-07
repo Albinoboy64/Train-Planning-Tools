@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.26.0** - Live trains through each berth at line speed
+* **Timed by line speed**: a Live train between two train describer berths now runs at the line speeds Network Rail's Train Planning System (TPS, built in) gives along the way (an electric unit's where TPS has one), slowed as much as it was through the berth before, rather than at one steady speed. So it slows for a junction or a station and picks up again after it, and waits just before the next signal until it steps on, as before.
+
 **4.25.0** - Live without the lag
 * **Smoother Live**: the live trains are now placed in a helper thread, so the window only draws them; their updates wait while you drag or zoom the map and catch up as soon as it stops; and the network is drawn once a tick instead of twice.
 * **Fixed**: after quick zooms, two background maps could be painted at once from the same shapes, which could corrupt memory and end the app; they are now painted one at a time, the latest view next.
@@ -246,9 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **SMART and CORPUS fetched for you**: Live downloads Network Rail's reference files with your account each week, so they no longer need choosing in Settings > Live data.
 * **Fixed: Live turning itself off**: a refusal from Network Rail that is not about the account (a connection it still held from before a drop, say) is now tried again instead of switching Live off; each connection has a name of its own, so a reconnection no longer clashes with the last one.
 * **Fixed: the timetable download** (error 400): the account's login went on with Network Rail's redirect to the file store, which refused it. It now goes to Network Rail only, so every train in Great Britain gets its timetable.
-
-**4.15.0** - Network Rail's signalling tables in Live
-* **Signalling tables** (*Settings > Live data > Add tables...*): an area's S-class definitions, as the Open Rail Data wiki lists them (one line a bit, such as *XA0D:3 R505A(M)*), give its signals at once without learning. The signal's card names any route set from it and says the meaning is from the table; bits a table leaves out are still learned. The tables are kept in the Live data folder and are not shipped with the app.
 
 ## Command line (optional)
 
