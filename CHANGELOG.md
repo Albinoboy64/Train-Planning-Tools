@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.13.0** - A background map, and the railway's detail across Great Britain
+* **Background map** (network and Live): land and sea, towns, lakes, national parks, rivers, motorways, main roads and place names under the railway, made from Ordnance Survey's OS Open Zoomstack (OGL), in the theme's light or dark colours. *Show > Network: background map* takes it away; it is off in high contrast.
+* **Great Britain in detail**: signals, level crossings, platforms, bridges and tunnels from OpenStreetMap now show across the whole country when zoomed in, and the tracks Network Rail's data leaves out are drawn there too.
+* **Fixed**: a picture under the map (the background, or the page as drawn) could end the app some time after its window was closed; its graphics are now let go while the window's graphics are still there.
+* The release download is about 3 MB larger (the build's limit is raised from 60 MB to 70 MB).
+
 **4.12.0** - Every train in Great Britain, live, with its whole journey
 * **Every train**: Live shows every train Network Rail reports across Great Britain, with or without an Attune XML. Once a day it fetches Network Rail's whole timetable (the SCHEDULE feed, with each planner's own account) and adds short-notice trains (VSTP) as they come, so each train moves smoothly along the rails between reports, where its timetable and lateness put it now.
 * **Arrows by lateness**: trains are arrows pointing the way they go, green on time, amber up to 5 minutes late, red later, blue early; *Show > Live: colour the trains by operator* colours them by operator instead.
