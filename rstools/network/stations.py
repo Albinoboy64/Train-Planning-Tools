@@ -42,7 +42,7 @@ def from_naptan(path: str) -> Dict[str, Station]:
         for row in csv.DictReader(fh):
             m = _CODE.match((row.get("ATCOCode") or "").strip())
             east, north = (row.get("Easting") or "").strip(), (row.get("Northing") or "").strip()
-            if not m or not east.isdigit() or not north.isdigit() or row.get("Status", "active") != "active":
+            if not m or not east.isdecimal() or not north.isdecimal() or row.get("Status", "active") != "active":
                 continue
             if (row.get("StopType") or "RLY") not in ("RLY", "RSE"):
                 continue
