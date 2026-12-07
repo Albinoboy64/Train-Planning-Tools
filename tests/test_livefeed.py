@@ -467,3 +467,84 @@ def test_every_timing_point_of_great_britain_from_bplan(tmp_path):
     assert places.load(out) == got and places.by_stanox(got) == {"99001": "TESTA"}
     assert places.load(str(tmp_path / "missing.json.gz")) == {}
     assert len(places.load()) > 5000                                   # (the shipped list: all of GB)
+
+
+# ------------------------------------------------------------------------------------------- restrictions, PPM
+TSR = json.dumps({"TSRBatchMsgV1": {"TSRBatchMsg": {"routeGroup": "Sussex", "publishDate": "1765100000000", "tsr": [
+    {"TSRID": "1", "RouteGroupName": "Sussex", "TSRReference": "SX/1", "FromLocation": "Test A",
+     "ToLocation": "Test B Stn", "LineName": "Up Fast", "Direction": "Up", "PassengerSpeed": "50",
+     "FreightSpeed": "40", "ValidFromDate": "1765000000000", "ValidToDate": "1766000000000", "Reason": "Track"},
+    {"TSRID": "2", "FromLocation": "Nowhere", "ToLocation": "", "PassengerSpeed": "20",
+     "ValidFromDate": "1700000000000", "ValidToDate": "1700000001000"}]}}}).encode()
+
+
+def test_temporary_speed_restrictions_read_kept_and_placed(tmp_path):
+    from rstools.livefeed import tsr
+    from rstools.network import model as net_model
+    route, rows = tsr.parse(TSR)
+    assert route == "Sussex" and [r.tsr_id for r in rows] == ["1", "2"]
+    r = rows[0]
+    assert (r.passenger, r.freight, r.line, r.reason) == (50, 40, "Up Fast", "Track")
+    assert r.speed_text == "50 mph (freight 40 mph)" and r.in_force(1765100000) and not rows[1].in_force(1765100000)
+    store = tsr.Restrictions()
+    assert store.take(TSR) == 2 and store.take(b"not json") == 0
+    assert [x.tsr_id for x in store.now(1765100000)] == ["1"]
+    path = str(tmp_path / "tsr.json")
+    store.save(path)
+    again = tsr.Restrictions()
+    again.load(path)
+    assert [x.tsr_id for x in again.now(1765100000)] == ["1"]
+    net = net_model.Network()
+    net.places = {"TESTA": (0.0, 0.0), "TESTB": (10.0, 0.0)}
+    net.names = {"TESTA": "Test A", "TESTB": "Test B"}
+    names = tsr.place_names(net)
+    assert names("Test A") == "TESTA" and names("Test B Stn") == "TESTB" and names("Nowhere at all") is None
+    got, lost = tsr.placed(net, rows, net.places.get, lambda a, b: [a, (5.0, 1.0), b], names)
+    assert len(got) == 1 and lost == 1 and got[0].way[1] == (5.0, 1.0)
+    card = tsr.card(r)
+    assert card[0] == ("Speed restriction 50 mph (freight 40 mph)", "title")
+    assert "Reason: Track" in [c for c, _k in card]
+
+
+RTPPM = json.dumps({"RTPPMDataMsgV1": {"RTPPMData": {
+    "snapshotTStamp": "1765100000000",
+    "NationalPage": {"NationalPPM": {"Total": "12000", "OnTime": "10800", "Late": "1000", "CancelVeryLate": "200",
+                                     "PPM": {"rag": "G", "text": "90"}, "RollingPPM": {"rag": "A", "text": "87"}}},
+    "OperatorPage": [{"Operator": {"code": "88", "name": "Southern", "Total": "900", "OnTime": "800", "Late": "80",
+                                   "CancelVeryLate": "20", "PPM": {"rag": "A", "text": "89"},
+                                   "RollingPPM": {"rag": "R", "text": "80"}},
+                      "OprServiceGrp": [{"name": "Sussex Coast", "Total": "300", "PPM": {"text": "85"}}]},
+                     {"Operator": {"code": "21", "name": "Avanti West Coast", "Total": "200",
+                                   "PPM": {"text": "-1"}}, "OprServiceGrp": {"name": "Lone group", "Total": "1"}}]}}})
+
+
+def test_punctuality_today_from_rtppm():
+    from rstools.livefeed import rtppm
+    snap = rtppm.parse(RTPPM.encode())
+    assert snap is not None and snap.at == 1765100000 and snap.national is not None
+    assert (snap.national.ppm, snap.national.rolling, snap.national.total) == (90, 87, 12000)
+    assert [o.name for o in snap.operators] == ["Avanti West Coast", "Southern"]
+    south = snap.operators[1]
+    assert (south.ppm, south.rag, south.late, south.cancelled) == (89, "A", 80, 20) and south.groups[0].ppm == 85
+    assert snap.operators[0].ppm is None and len(snap.operators[0].groups) == 1
+    rows = rtppm.table(snap)
+    assert rows[0][:2] == ("Great Britain", "90%") and ("    Sussex Coast", "85%") == rows[-1][:2]
+    assert rtppm.summary(snap) == "Punctuality today: 90% of 12,000 trains on time (on target), 87% lately"
+    assert rtppm.parse(b"[]") is None and rtppm.parse(b"nope") is None
+
+
+def test_reference_files_fetched_with_the_account_only_when_old(tmp_path, monkeypatch):
+    import os
+
+    from rstools.livefeed import download
+    asked = []
+    monkeypatch.setattr(download, "fetch", lambda e, p, url, name, folder, limit: asked.append(url) or
+                        os.path.join(folder, name))
+    folder = str(tmp_path)
+    assert download.reference("me@example.com", "pw", "SMART", folder).endswith("smart.json.gz")
+    assert asked == [download.REFERENCE_URL.format(kind="SMART")]
+    (tmp_path / "corpus.json.gz").write_bytes(b"x")
+    download.reference("me@example.com", "pw", "CORPUS", folder)
+    assert len(asked) == 1                                             # (a week old at most: kept)
+    download.reference("me@example.com", "pw", "CORPUS", folder, now=__import__("time").time() + 8 * 86400)
+    assert len(asked) == 2

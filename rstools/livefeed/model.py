@@ -103,7 +103,9 @@ def _rows(path: Optional[str], key: str) -> List[dict]:
     if not path or not os.path.isfile(path):
         return []
     limits.check_size(path, "LIVE_REFERENCE_MAX_BYTES", "reference file")
-    opener = gzip.open if path.lower().endswith(".gz") else open
+    with open(path, "rb") as fh:
+        packed = fh.read(2) == bytes((0x1F, 0x8B))     # (gzipped or not, whatever its name says)
+    opener = gzip.open if packed else open
     with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
         data = json.load(fh)
     rows = data.get(key, []) if isinstance(data, dict) else []

@@ -195,9 +195,9 @@ class LiveDataPage(QWidget):
             "and SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is "
             "only sent to Network Rail."))
         lay.addWidget(_note(
-            "SMART and CORPUS are Network Rail's reference files, downloaded from the same platform with your "
-            "account: they say where each signal berth and each TIPLOC is, so trains can be placed. Real train "
-            "times are kept on this PC only, one file a day, for the days set here."))
+            "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): "
+            "Live fetches them with your account each week, so choose files here only to use your own copies. "
+            "Real train times are kept on this PC only, one file a day, for the days set here."))
         self.status = _note("")
         self.status.setAccessibleName("Live data status")
         lay.addWidget(self.status)

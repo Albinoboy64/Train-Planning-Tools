@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from rstools import limits
+from rstools.livefeed.download import SCHEDULE_URL as FULL_URL
 
-FULL_URL = "https://publicdatafeeds.networkrail.co.uk/ntrod/CifFileAuthenticate?type=CIF_ALL_FULL_DAILY&day=toc-full"
 STP_RANK = {"C": 3, "N": 2, "O": 2, "P": 1}  # which schedule of a train counts on a day (the highest)
 
 
@@ -215,41 +215,15 @@ def load_day(day: dt.date, folder: Optional[str] = None) -> Optional[List[Plan]]
 
 def fetch(email: str, password: str, folder: Optional[str] = None, url: str = "",
           progress: Callable[[int], None] = lambda n: None, stop: Callable[[], bool] = lambda: False) -> str:
-    """Download the full daily timetable with the account (to the settings folder, written safely, the size
-    limited); the path. The password goes only in the request's Authorization header to Network Rail."""
-    import base64
-    import urllib.request                  # (web code, loaded only when Live fetches the timetable)
-    from rstools.fsutil import atomic_path
-    folder = folder or store_dir()
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, "timetable-full.json.gz")
-    token = base64.b64encode(f"{email}:{password}".encode("utf-8")).decode("ascii")
-    req = urllib.request.Request(url or FULL_URL, headers={"Authorization": f"Basic {token}",
-                                               "User-Agent": "TrainPlanningTools-live"})
-    most = limits.get("LIVE_SCHEDULE_MAX_BYTES")
-    got = 0
-    import urllib.error
+    """Download the full daily timetable with the account (rstools.livefeed.download); the path."""
+    from rstools.livefeed import download
     try:
-        opened = urllib.request.urlopen(req, timeout=120)
-    except urllib.error.HTTPError as exc:
-        code = exc.code
-        exc.close()
-        raise OSError(f"Network Rail refused the timetable download ({code}). Check the account in Settings > Live "
-                      "data, and that the SCHEDULE feed is switched on for it.") from None
-    with opened as resp, atomic_path(path) as tmp:
-        with open(tmp, "wb") as out:
-            while True:
-                if stop():
-                    raise OSError("Stopped.")
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                got += len(chunk)
-                if got > most:
-                    raise OSError("The timetable file is larger than the File limits allow.")
-                out.write(chunk)
-                progress(got)
-    return path
+        return download.fetch(email, password, url or FULL_URL, "timetable-full.json.gz", folder or store_dir(),
+                              "LIVE_SCHEDULE_MAX_BYTES", progress, stop)
+    except OSError as exc:
+        if "refused" in str(exc):
+            raise OSError(str(exc) + " The timetable is Network Rail's SCHEDULE feed.") from None
+        raise
 
 
 def today(at: Optional[float] = None) -> dt.date:

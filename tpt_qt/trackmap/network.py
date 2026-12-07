@@ -46,6 +46,13 @@ def _mix(a: RGB, b: RGB, f: float) -> RGB:
     return (round(a[0] + (b[0] - a[0]) * f), round(a[1] + (b[1] - a[1]) * f), round(a[2] + (b[2] - a[2]) * f))
 
 
+def _to_segment(p, a, b) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d2 = dx * dx + dy * dy
+    t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
+    return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
+
+
 class NetworkView(QWidget):
     """`menuWanted(x, y, what)`: a right-click at (x, y) on the map, what is ('live', a live train), ('train',
     route index), ('place', TIPLOC) or None (a place's track diagram is opened from that menu)."""
@@ -81,6 +88,7 @@ class NetworkView(QWidget):
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
         self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
+        self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
         self.background_on = False                       # the background map under the network (Show)
         self._background: Any = None                     # its shapes (tpt_qt.trackmap.basemap.Background)
         self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
@@ -408,6 +416,18 @@ class NetworkView(QWidget):
                 state = state_at(band, minute)
                 colour = shade.get(state, _mix(_rgb(style.POSSESSION_ON), back, 0.75))
                 polys.append(([to(p) for p in band.path], 9.0 if state != "off" else 7.0, colour))
+        tsr_words: list = []
+        if self.restrictions:                            # temporary speed restrictions: red along the rails
+            tsr_red = _rgb(style.POSSESSION_CLASH)
+            for got in self.restrictions:
+                way = [to(p) for p in got.way]
+                if len(way) > 1 and any(seen(x, y, 200) for x, y in way):
+                    polys.append((way, 6.0 if k >= NAMES_FROM / 2 else 4.0, tsr_red))
+                    if k >= NAMES_FROM / 2:
+                        mx, my = way[len(way) // 2]
+                        sp = got.restriction.passenger or got.restriction.freight
+                        if sp:
+                            tsr_words.append((mx, my - 10, f"{sp}", 9, tsr_red, True))
         if self.unit_routes:                             # a unit's whole day, its trains one after another
             day_ink = _mix(_rgb(style.PICKED), back, 0.6)
             for i in self.unit_routes:
@@ -420,7 +440,7 @@ class NetworkView(QWidget):
             if len(way) > 1:
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
         dots: list = []
-        words: list = []
+        words: list = list(tsr_words)
         if self.detail and k >= model.POINTS_FROM:      # the railway's points, track ends and mileposts
             x0, y0 = self.map.to_page(0, 0)
             x1, y1 = self.map.to_page(w, h)
@@ -732,6 +752,11 @@ class NetworkView(QWidget):
             got = at_point(self.live, here, self._reach(TRAIN_PX))
             if got is not None:
                 return "live", got
+        if self.restrictions:
+            reach = self._reach(6)
+            for item in self.restrictions:
+                if any(_to_segment(here, a, b) <= reach for a, b in zip(item.way, item.way[1:])):
+                    return "tsr", item
         spot = model.train_at(self.spots, here, self._reach(TRAIN_PX))
         if spot is not None:
             return "train", spot.index
@@ -746,6 +771,12 @@ class NetworkView(QWidget):
         from rstools.trackmap.engine import clock
         self._pointer = (x, y)
         what = self.what_at(x, y)
+        if what is not None and what[0] == "tsr":
+            from rstools.livefeed.tsr import card as tsr_card
+            item: Any = what[1]
+            self.container.setCursor(Qt.CursorShape.ArrowCursor)
+            self.card.show_at(("tsr", item.restriction.tsr_id), tsr_card(item.restriction), x, y, self.colours)
+            return
         if what is not None and what[0] == "mark":
             mark: Any = what[1]
             self.container.setCursor(Qt.CursorShape.ArrowCursor)

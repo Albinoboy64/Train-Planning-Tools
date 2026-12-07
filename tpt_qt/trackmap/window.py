@@ -1432,6 +1432,7 @@ class MapPage(QWidget):
                 self.feed.stop()
                 if self.network is not None:
                     self.network.set_live([])
+                    self.network.restrictions = []
                 self._draw_units()
                 self.status.setText("Live is off: the plan's trains are shown.")
             return
@@ -1440,6 +1441,8 @@ class MapPage(QWidget):
             self.feed = LiveFeed(self)
             self.feed.changed.connect(self._live_moved)
             self.feed.stateChanged.connect(self._live_state)
+            self.feed.restrictionsChanged.connect(self._live_restrictions)
+            self.feed.punctualityChanged.connect(self._live_punctuality)
         why = self.feed.start()
         if why:
             self.status.setText(why)
@@ -1450,6 +1453,7 @@ class MapPage(QWidget):
         if not self.network_shown():
             self.show_network(True)
         self._live_moved()
+        self._live_restrictions()
 
     def _live_state(self, text: str) -> None:
         self.status.setText(f"Live: {text}")
@@ -1471,6 +1475,46 @@ class MapPage(QWidget):
         if self.network is not None and self.network_shown():
             self.network.reports = feed.reports_of
             self.network.set_live(feed.spots(self.network.net, t + (time.time() % 1)))
+
+    def _live_restrictions(self) -> None:
+        """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""
+        net, feed = self.network, self.feed
+        if net is None:
+            return
+        if feed is None or not feed.on or not self.show_ticks["livetsr"].isChecked():
+            net.restrictions = []
+            net._draw()
+            return
+        from rstools.livefeed import position, tsr
+        from rstools.naming import plural
+        net.restrictions, lost = tsr.placed(net.net, feed.tsr.now(), position.place_finder(net.net),
+                                            position.way_finder(net.net))
+        net._draw()
+        text = f"Speed restrictions: {plural(len(net.restrictions), 'restriction')} in force on the map"
+        self.status.setText(text + (f" ({lost} could not be placed)." if lost else ".") +
+                            " Hover one for its speed, dates and reason.")
+
+    def _live_punctuality(self) -> None:
+        net, feed = self.network, self.feed
+        if feed is None or feed.ppm is None:
+            return
+        if net is not None and net.panel.key == ("ppm",):
+            self.show_punctuality()
+
+    def show_punctuality(self) -> None:
+        """Network Rail's punctuality today (RTPPM) in the panel beside the network: the country, each operator,
+        and GTR's service groups."""
+        net, feed = self.network, self.feed
+        if net is None or feed is None or feed.ppm is None:
+            return
+        from rstools.livefeed import rtppm
+        snap = feed.ppm
+        when = time.strftime("%H:%M", time.localtime(snap.at)) if snap.at else ""
+        net.live_picked = None
+        net.panel.show_train(("ppm",), "Punctuality today", [rtppm.summary(snap), f"At {when}" if when else "",
+                                                             "PPM: trains reaching their destination on time; "
+                                                             "the day runs from 02:00."],
+                             rtppm.table(snap), None, rtppm.COLUMNS)
 
     def live_on_page(self) -> list:
         """The live trains on the page shown, at the signals their berths are named after: (Sign, LiveTrain)."""
@@ -1599,6 +1643,10 @@ class MapPage(QWidget):
                 lambda _c=False: self.show_unit_day(""))
         if net.marks:
             menu.addAction("Take off the Live View marks").triggered.connect(lambda _c=False: self.show_marks([]))
+        if self.feed is not None and self.feed.on:
+            ppm = menu.addAction("Punctuality today")
+            ppm.setEnabled(self.feed.ppm is not None)
+            ppm.triggered.connect(lambda _c=False: self.show_punctuality())
         menu.addAction("Show the whole network").triggered.connect(lambda _c=False: net.fit())
         menu.addAction("Export...").triggered.connect(lambda _c=False: self.export())
         back = menu.addAction("Back to the track diagram")
@@ -1927,6 +1975,8 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
+        if key == "livetsr":
+            self._live_restrictions()
         if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background"):
             self._network_flags()
         if key == "stabling":

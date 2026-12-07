@@ -60,19 +60,30 @@ class TrainPanel(QWidget):
         lay.addLayout(buttons)
         self.key: Optional[tuple] = None                # what is shown (to keep the row picked as it refreshes)
         self._rows: List[Tuple[str, ...]] = []
+        self._columns: Tuple[str, ...] = tuple(COLUMNS)
 
     def show_train(self, key: tuple, title: str, summary: Sequence[str], rows: Sequence[Tuple[str, ...]],
-                   at: Optional[int] = None) -> None:
+                   at: Optional[int] = None, columns: Sequence[str] = COLUMNS) -> None:
         """Show a train (or refresh it, when `key` is the one shown): rows of (place, platform, planned, actual,
-        late); `at` the row it is at or last passed."""
+        late); `at` the row it is at or last passed. Other tables (punctuality) give their own `columns`."""
         self.title.setText(title)
         self.summary.setText("\n".join(s for s in summary if s))
-        rows = [tuple(r) + ("",) * (len(COLUMNS) - len(r)) for r in rows]
+        if self._columns != tuple(columns):
+            self._columns = tuple(columns)
+            self._rows = []
+            self.table.setColumnCount(len(columns))
+            self.table.setHorizontalHeaderLabels(list(columns))
+            head = self.table.horizontalHeader()
+            head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            for i in range(1, len(columns)):
+                head.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        self.follow.setVisible(key[0] in ("live", "plan"))
+        rows = [tuple(r) + ("",) * (len(columns) - len(r)) for r in rows]
         if rows != self._rows:
             self._rows = rows
             self.table.setRowCount(len(rows))
             for i, row in enumerate(rows):
-                for j, text in enumerate(row[:len(COLUMNS)]):
+                for j, text in enumerate(row[:len(columns)]):
                     item = self.table.item(i, j)
                     if item is None:
                         item = QTableWidgetItem()

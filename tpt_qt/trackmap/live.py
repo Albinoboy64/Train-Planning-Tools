@@ -21,12 +21,15 @@ class LiveFeed(QObject):
 
     changed = Signal()
     stateChanged = Signal(str)
+    restrictionsChanged = Signal()                       # a new batch of speed restrictions (TSR)
+    punctualityChanged = Signal()                        # a new punctuality snapshot (RTPPM)
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._state_in, "ref": self._ref_in,
-                                                      "plans": self._plans_in, "vstp": self._vstp_in}, self)
+                                                      "plans": self._plans_in, "vstp": self._vstp_in,
+                                                      "tsr": self._tsr_in, "rtppm": self._rtppm_in}, self)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
         self.timer.timeout.connect(self._tick)
@@ -38,6 +41,9 @@ class LiveFeed(QObject):
         self.positioner: Any = None                      # rstools.livefeed.position.Positioner for the network shown
         self._pos_net: Any = None
         self._halt = threading.Event()                   # stops the timetable's download when Live goes off
+        from rstools.livefeed.tsr import Restrictions
+        self.tsr = Restrictions()                        # temporary speed restrictions (kept on this PC)
+        self.ppm: Any = None                             # the last punctuality snapshot (rstools.livefeed.rtppm)
 
     @property
     def on(self) -> bool:
@@ -57,8 +63,18 @@ class LiveFeed(QObject):
         live = self.live
 
         def read_ref() -> None:
+            got = {"SMART": smart, "CORPUS": corpus}
+            for kind, chosen in got.items():          # (not chosen in Settings: fetched with the account, weekly)
+                if not chosen:
+                    try:
+                        from rstools.livefeed import download
+                        self.q.put(("state", f"Fetching Network Rail's {kind} file..."))
+                        got[kind] = download.reference(email, password, kind)
+                    except OSError as exc:
+                        from rstools import errorlog
+                        errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
             try:
-                self.q.put(("ref", model.Reference.read(smart, corpus), live, ""))
+                self.q.put(("ref", model.Reference.read(got["SMART"], got["CORPUS"]), live, ""))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("ref", None, live, errorlog.describe(exc)))
@@ -66,7 +82,14 @@ class LiveFeed(QObject):
         self._halt.clear()
         self.plans = {}
         workers.start(lambda: self._timetable(email, password, live))
-        self.client = stomp.Client(email, password, stomp.topics_for(True, True, ["VSTP_ALL"]),
+        import os
+
+        from rstools.livefeed import download
+        self.tsr.load(os.path.join(download.store_dir(), "tsr.json"))
+        if self.tsr.by_route:
+            self.restrictionsChanged.emit()
+        self.client = stomp.Client(email, password, stomp.topics_for(True, True, ["VSTP_ALL", "TSR_ALL_ROUTE",
+                                                                                 "RTPPM_ALL"]),
                                    lambda topic, body: self._message(topic, body, live),
                                    lambda text: self.q.put(("state", text)))
         self.client.start()
@@ -104,6 +127,16 @@ class LiveFeed(QObject):
     # ------------------------------------------------------------------------------------------- the timetable
     def _message(self, topic: str, body: bytes, live) -> None:
         """A message from the feed (in its thread): short-notice trains to the window, the rest to the state."""
+        if topic == "TSR_ALL_ROUTE":
+            if self.tsr.take(body):
+                self.q.put(("tsr", live))
+            return
+        if topic == "RTPPM_ALL":
+            from rstools.livefeed import rtppm
+            snap = rtppm.parse(body)
+            if snap is not None:
+                self.q.put(("rtppm", snap, live))
+            return
         if topic != "VSTP_ALL":
             live.take(topic, body)
             return
@@ -151,6 +184,25 @@ class LiveFeed(QObject):
         else:
             from rstools.naming import plural
             self.stateChanged.emit(f"Timetable read: {plural(len(plans), 'train')} today across Great Britain.")
+
+    def _tsr_in(self, live) -> None:
+        if live is not self.live:
+            return
+        import os
+
+        from rstools.livefeed import download
+        try:
+            os.makedirs(download.store_dir(), exist_ok=True)
+            self.tsr.save(os.path.join(download.store_dir(), "tsr.json"))
+        except OSError as exc:
+            from rstools import errorlog
+            errorlog.note_once("Live's speed restrictions could not be kept", exc)
+        self.restrictionsChanged.emit()
+
+    def _rtppm_in(self, snap, live) -> None:
+        if live is self.live:
+            self.ppm = snap
+            self.punctualityChanged.emit()
 
     def _vstp_in(self, plan, live) -> None:
         if live is self.live:

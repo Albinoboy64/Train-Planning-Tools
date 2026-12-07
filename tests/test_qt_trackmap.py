@@ -818,7 +818,11 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     (world / "smart.json").write_text(json.dumps({"BERTHDATA": [{"TD": "ZZ", "FROMBERTH": "", "TOBERTH": "0001",
                                                                  "STANOX": "99001"}]}))
     (world / "corpus.json").write_text(json.dumps({"TIPLOCDATA": [{"STANOX": "99001", "TIPLOC": "BRGHTN"}]}))
-    feed = tl.FakeFeed(frames=[("TD_ALL_SIG_AREA", td), ("TRAIN_MVT_ALL_TOC", trust)])
+    tsr_body = json.dumps({"TSRBatchMsgV1": {"TSRBatchMsg": {"routeGroup": "Sussex", "tsr": [
+        {"TSRID": "9", "FromLocation": "Brighton", "ToLocation": "Brighton", "PassengerSpeed": "20",
+         "ValidFromDate": str(now - 86400000), "ValidToDate": str(now + 86400000), "Reason": "Track"}]}}}).encode()
+    feed = tl.FakeFeed(frames=[("TD_ALL_SIG_AREA", td), ("TRAIN_MVT_ALL_TOC", trust), ("TSR_ALL_ROUTE", tsr_body),
+                               ("RTPPM_ALL", tl.RTPPM.encode())])
     monkeypatch.setattr(stomp, "HOST", "127.0.0.1")
     monkeypatch.setattr(stomp, "PORT", feed.port)
     account.save("me@example.com", "right", 30)
@@ -839,6 +843,16 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         net.panel.follow.setChecked(True)
         net.close_panel()
         assert net.panel.isHidden() and net.live_picked is None
+        qtbot.waitUntil(lambda: bool(net.restrictions) and page.feed.ppm is not None, timeout=10000)
+        assert net.restrictions[0].restriction.passenger == 20                # a speed restriction, on the map
+        menu = [a for a in page.network_menu_for(None).actions() if a.text() == "Punctuality today"]
+        assert menu and menu[0].isEnabled()
+        menu[0].trigger()                                                    # punctuality in the panel
+        assert not net.panel.isHidden() and net.panel.title.text() == "Punctuality today"
+        assert net.panel.table.columnCount() == 5 and net.panel.table.item(0, 1).text() == "90%"
+        page.show_ticks["livetsr"].setChecked(False)
+        assert net.restrictions == []
+        net.close_panel()
         assert abs(page.t - (clock_time.localtime().tm_hour * 3600 + clock_time.localtime().tm_min * 60)) < 120
         spot = net.live[0]
         x, y = net.map.to_screen((spot.x, spot.y))

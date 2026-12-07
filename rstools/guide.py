@@ -1659,10 +1659,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "(publicdatafeeds.networkrail.co.uk), with the TD, train movements, VSTP and SCHEDULE feeds switched on "
             "for it.",
             "• Settings > Live data: type the account's email and password (the password is kept protected for your "
-            "Windows login and only ever sent to Network Rail), then Test the connection. Add Network Rail's SMART "
-            "and CORPUS files, downloaded from the same platform: they say where each signal berth and each place "
-            "is, so trains can be placed (without them, train movements are still placed from Network Rail's own "
-            "list of timing points).",
+            "Windows login and only ever sent to Network Rail), then Test the connection. Live fetches Network Rail's "
+            "SMART and CORPUS files (where each signal berth and each place is) with your account each week; "
+            "choose files there only to use your own copies.",
             "• The Live button shows every train Network Rail reports across Great Britain, with or without an "
             "Attune XML (with one, the plan's trains are drawn faint under the real ones). Once a day Live fetches "
             "Network Rail's whole timetable (the SCHEDULE feed, with your account), so each train moves smoothly "
@@ -1676,6 +1675,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "clicked shows its journey there too. Hover for a short card; right-click to show its planned route. "
             "On a track diagram page a real train is shown at the signal its berth is named after. Live connects "
             "only while it is on, and switching it off goes back to the plan.",
+            "• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
+            "rails with their speed; hover one for its line, dates and reason (Show > Live: temporary speed "
+            "restrictions). Network Rail publishes them each week, so the last ones are kept on this PC and shown "
+            "at once next time.",
+            "• Punctuality: right-click the network and choose Punctuality today for Network Rail's live figures "
+            "in the panel: the share of trains reaching their destination on time today (PPM) for the country and "
+            "each operator, with GTR's service groups, the last hour's figure and the trains late or cancelled. "
+            "It refreshes each minute while shown.",
             "• Real times kept: while Live is on, the train movements are kept on this PC, one file a day, for the "
             "days set in Settings > Live data (90 by default). Maps > Late running from the live times kept saves "
             "an Excel report of each place's late running and of each hour's, as evidence for a timetable change.",
