@@ -55,3 +55,6 @@ Railway lines and route mileages (the network view of the track map): Network Ra
   Model, track links and reference lines, as
   released by Network Rail (https://github.com/openraildata/network-rail-gis). Contains information released under
   the Open Government Licence v3.0. Wixams station's place is from its published grid reference (TL037443).
+Running lines and sectional running times (the track map's choice of line for a train the Attune XML gives no line
+  for): Network Rail BPLAN geography, as published on the Open Rail Data wiki. Contains information of Network Rail
+  Infrastructure Limited, released under the Open Government Licence v3.0.

@@ -40,6 +40,7 @@ DEFAULTS: Dict[str, int] = {
     "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
     "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real zip is ~23 MB)
+    "BPLAN_MAX_BYTES": 1 * GB,          # a BPLAN geography file (the whole network is ~90 MB)
     "STATIONS_MAX_BYTES": 16 * MB,      # the network view's station places, unpacked (the shipped list is ~250 KB)
 }
 FILE_NAME = "limits.json"
@@ -104,7 +105,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
-          "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
+          "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)", "BPLAN_MAX_BYTES": "BPLAN file",
           "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
           "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
           "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",

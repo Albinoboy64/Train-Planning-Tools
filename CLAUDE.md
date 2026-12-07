@@ -251,6 +251,10 @@ them in new text; the README's version history has the detail.
 - Rebuild the network view's route mileages (writes `rstools/network/mileage.json.gz`, each ELR's reference line with
   its mileage, from the same `network-model.gpkg`; its miles.yards turned into miles and chains):
   `python -m rstools.network.mileage network-model.gpkg`
+- Rebuild the track maps' running lines and sectional running times (writes `rstools/network/bplan.json.gz`, the
+  GTR area's lines and electric units' running times, from a BPLAN geography file, `Geography_*.txt` from the Open
+  Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:
+  `python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
 - Generate app icons:
   `python packaging/make_icon.py`
 

@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from rstools.trackmap.route import given_line
+
 from .specs import FILES, TICK, _split
 
 COLUMNS = (("loc", "Location", 240), ("arr", "Arr", 64), ("dep", "Dep / pass", 84), ("plat", "Plat", 52),
@@ -106,7 +108,7 @@ def table_rows(route) -> List[Tuple[Tuple[str, ...], bool]]:
         arr = p.arr if i > 0 and p.stops else None
         mark = "~" if p.estimated else ""
         out.append(((p.name, mark + hhmm(arr) if arr is not None else "",
-                     mark + hhmm(dep) if dep is not None else "", p.plat, p.line, p.path, ", ".join(note)),
+                     mark + hhmm(dep) if dep is not None else "", p.plat, given_line(p), p.path, ", ".join(note)),
                     bool(p.junction)))
     return out
 
@@ -135,7 +137,7 @@ def status_text(route, t: int, live: bool, day: Optional[int]) -> str:
     jn = route.junctions()
     via = ""
     if jn:
-        via = "  Junctions: " + ", ".join(p.name + (f" ({p.line})" if p.line else "") for p in jn[:8])
+        via = "  Junctions: " + ", ".join(p.name + (f" ({given_line(p)})" if given_line(p) else "") for p in jn[:8])
         via += f" and {len(jn) - 8} more" if len(jn) > 8 else ""
     runs = ""
     if live and day is not None and not route.runs(day) and not (route.end > 86400 and route.runs((day - 1) % 7)):

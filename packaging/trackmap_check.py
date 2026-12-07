@@ -122,7 +122,8 @@ def measure(inputs: Dict[str, List[str]], log=print) -> dict:
         log(f"read {len(names)} books in {time.time() - t0:.0f} s")
         result = {"version": __version__, "format": pdfmap.FORMAT, "made": time.strftime("%Y-%m-%d %H:%M"),
                   "inputs": {k: [os.path.basename(p) for p in v] for k, v in inputs.items()},
-                  "pages": _pages(names), "places": _places(inputs["xmls"], log), "legs": _legs(inputs["vpts"], log)}
+                  "pages": _pages(names), "places": _places(inputs["xmls"], log), "legs": _legs(inputs["vpts"], log),
+                  "movement": _movement(inputs["xmls"], inputs["vpts"], log)}
         return result
     finally:
         if old is None:
@@ -199,7 +200,7 @@ def _legs(vpts: Sequence[str], log) -> Dict[str, Any]:
                         found[(r.points[i0].name, a, r.points[i1].name, b, _booked(r.points, i0, i1))] += 1
             for (na, a, nb, b, line), k in found.items():
                 far = 4 * math.dist(a, b) + 150
-                kind = ("train way" if graph._run(a, b, far, line) else
+                kind = ("train way" if graph._run(a, b, far, line) or graph._run(a, b, far) else
                         "turn back" if graph._search(a, b, far) else "none")
                 key = (f"{name} | {p.index} {p.title} | {na} ({a[0]:.0f},{a[1]:.0f}) -> {nb} ({b[0]:.0f},{b[1]:.0f})"
                        + (f" on {line[0]}{line[1]}" if any(line) else ""))
@@ -210,6 +211,90 @@ def _legs(vpts: Sequence[str], log) -> Dict[str, Any]:
         totals[kind] += k
     log("VPT legs: " + ", ".join(f"{k} {v:,}" for k, v in sorted(totals.items())) + f" ({time.time() - t0:.0f} s)")
     return {"totals": dict(totals), "each": legs}
+
+
+STEP = 30                                   # seconds between the moments the movement report looks at
+CLOSE = 2.0                                 # points: a train's front further than this from any track is off the line
+TOUCHING = 2.5                              # points: two trains' fronts this close on a page are drawn over each other
+MOVES = ("hidden", "straight", "turn back", "off line", "overlap", "frames")
+
+
+def _movement(xmls: Sequence[str], vpts: Sequence[str], log) -> Dict[str, Any]:
+    """How the trains of the first XML's first day (and the VPTs' trains, the same day) are drawn moving over every
+    page they cross, every STEP seconds: legs between two timing points drawn on a page that follow the drawn track,
+    that only a way turning back finds ('turn back') or that have no way ('straight'); and, at each moment, a train
+    running between two of its points drawn on the page but drawn nowhere ('hidden'), drawn more than CLOSE points
+    from any track ('off line'), or drawn on top of another train ('overlap'). Counted page by page, so a change shows
+    where it moved anything."""
+    from rstools.trackmap import engine, otherops
+    from rstools.trackmap.engine import overview
+    from rstools.trackmap.pdfmap import load_map, stored_maps
+    from rstools.trackmap.route import trains_on
+    from rstools.trackmap.running import Places, TrackGraph, _booked, locate, places_of
+    from rstools.trackmap.spacing import separate
+    if not xmls:
+        return {}
+    t0 = time.time()
+    day = engine.day_to_show(xmls[0], 0)
+    routes = list(trains_on(xmls[0], day))
+    if vpts:
+        routes += otherops.routes_on(list(vpts), day)
+    names: Dict[str, str] = {}
+    for r in routes:
+        for loc, pp in places_of(r.points).items():
+            names.setdefault(loc, pp)
+    each: Dict[str, Dict[str, int]] = {}
+    for name in stored_maps():
+        for p in load_map(name):
+            if overview(p):
+                continue
+            graph = TrackGraph(p)
+            places = Places(p, graph, {}, dict(names))
+            count: collections.Counter = collections.Counter()
+            fronts: Dict[int, List[tuple]] = collections.defaultdict(list)
+            for r in routes:
+                if not places.touches(r):
+                    continue
+                spots = places.route_points(r)
+                drawn = [i for i, s in enumerate(spots) if s is not None]
+                for i0, i1 in zip(drawn, drawn[1:]):
+                    a, b = spots[i0], spots[i1]
+                    if a is None or b is None or i1 - i0 > 12:
+                        continue
+                    ta, tb = r.points[i0].first, r.points[i1].first
+                    if tb - r.points[i0].time > 3 * 3600:
+                        continue                        # (it leaves the page in between: not drawn, rightly)
+                    if a != b:
+                        far = 4 * math.dist(a, b) + 150
+                        line = _booked(r.points, i0, i1)
+                        if not (graph._run(a, b, far, line) or graph._run(a, b, far)):
+                            count["turn back" if graph._search(a, b, far) else "straight"] += 1
+                    for t in range(ta // STEP * STEP + STEP, tb, STEP):   # from its arrival at one to the next
+                        w = r.where(t)
+                        if w.state == "at" and spots[w.index] is None:
+                            continue                    # (standing at a place this page does not show)
+                        run = locate(r, t, places)
+                        count["frames"] += 1
+                        if run is None:
+                            count["hidden"] += 1
+                            continue
+                        if graph.snap(run.front, reach=CLOSE) is None:
+                            count["off line"] += 1
+                        if run.moving:
+                            fronts[t].append((run, r.train))
+            for at in fronts.values():
+                spaced = separate([run for run, _train in at])        # as the window draws them
+                for k, (ra, (_r, ta)) in enumerate(zip(spaced, at)):
+                    if any(tb != ta and math.dist(ra.front, rb.front) <= TOUCHING
+                           for rb, (_r2, tb) in zip(spaced[k + 1:], at[k + 1:])):
+                        count["overlap"] += 1
+            if count:
+                each[f"{name} | {p.index} {p.title}"] = {k: count[k] for k in MOVES if count[k]}
+    totals: collections.Counter = collections.Counter()
+    for c in each.values():
+        totals.update(c)
+    log("Movement: " + ", ".join(f"{k} {totals[k]:,}" for k in MOVES) + f" ({time.time() - t0:.0f} s)")
+    return {"totals": {k: totals[k] for k in MOVES}, "each": each}
 
 
 # --------------------------------------------------------------------------- comparing two results
@@ -269,7 +354,22 @@ def compare(old: dict, new: dict) -> List[str]:
             out.append(f"   {k}: {_leg(ea.get(k))} -> {_leg(eb.get(k))}")
         if len(diff) > SHOW:
             out.append(f"   ... and {len(diff) - SHOW} more")
+    ma, mb = old.get("movement", {}), new.get("movement", {})
+    if ma.get("totals") != mb.get("totals"):
+        out.append(f"Movement: {_totals(ma.get('totals', {}))} -> {_totals(mb.get('totals', {}))}")
+        pa, pb = ma.get("each", {}), mb.get("each", {})
+        moved = sorted((k for k in set(pa) | set(pb) if pa.get(k) != pb.get(k)),
+                       key=lambda k: -abs(_bad(pb.get(k)) - _bad(pa.get(k))))
+        for k in moved[:SHOW]:
+            out.append(f"   {k}: {pa.get(k) or '-'} -> {pb.get(k) or '-'}")
+        if len(moved) > SHOW:
+            out.append(f"   ... and {len(moved) - SHOW} more pages")
     return out
+
+
+def _bad(counts: Optional[dict]) -> int:
+    """A page's faults in the movement report (all but the moments looked at)."""
+    return sum(v for k, v in (counts or {}).items() if k != "frames")
 
 
 def _seen(page: Optional[dict]) -> Optional[tuple]:

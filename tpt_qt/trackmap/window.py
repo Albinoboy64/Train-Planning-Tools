@@ -877,8 +877,11 @@ class MapPage(QWidget):
         runs = self._runs(bool(ghosts))
         if runs and self._keep_in_sight(runs):
             QTimer.singleShot(0, self._draw_units)
-        for run, kind, _lines, col in runs:
+        self._run_hit = []
+        for run, kind, _lines, col, route in runs:
             pts = [self._xy(p) for p in run.body]
+            if kind != "ghost":
+                self._run_hit.append((route, run, pts))
             if kind == "ghost":
                 polys.append((pts, width + 8, rgb(style.GHOST)))
             else:
@@ -949,7 +952,7 @@ class MapPage(QWidget):
                     break
         ghost_items = [(a, b, lines) for _p, a, b, lines, _s in ghosts if lines]
         kinds = ["ghost"] * len(ghost_items)
-        for run, kind, lines, col in runs:
+        for run, kind, lines, col, _route in runs:
             ghost_items.append((run.body[0], run.front, lines))
             kinds.append(kind if kind == "ghost" else col)
         texts += [lines for _a, _b, lines in ghost_items]
@@ -1105,15 +1108,32 @@ class MapPage(QWidget):
         from rstools.trackmap.picking import train_at
         return train_at(self._hit, (x, y), max(6.0, style.bar_width(self.map.scale_)))
 
+    def _run_under(self, x: float, y: float):
+        """The train drawn on its way under the pointer: (route, running.Running), or None."""
+        from rstools.trackmap.picking import train_at
+        hits = getattr(self, "_run_hit", [])
+        i = train_at([(k, pts) for k, (_r, _run, pts) in enumerate(hits)], (x, y),
+                     max(6.0, style.bar_width(self.map.scale_)))
+        return (hits[i][0], hits[i][1]) if i is not None else None
+
     def _hovered(self, x: float, y: float) -> None:
-        """The card beside a train under the pointer (panel.card), and the pointer shows what a click does."""
+        """The card beside a train under the pointer (panel.card, or follow.run_card for one on its way), and the
+        pointer shows what a click does."""
         if self._picking is not None:
             self.container.setCursor(Qt.CursorShape.CrossCursor)
             return
         i = self._train_under(x, y)
-        self.container.setCursor(Qt.CursorShape.PointingHandCursor if i is not None else Qt.CursorShape.ArrowCursor)
+        moving = self._run_under(x, y) if i is None else None
+        self.container.setCursor(Qt.CursorShape.PointingHandCursor if i is not None or moving is not None
+                                 else Qt.CursorShape.ArrowCursor)
         if i is not None and self.scene is not None and self.view is not None:
             self.card.show_at((self.t, i, self.view.night), self.card_rows(i), x, y, self.colours())
+        elif moving is not None:
+            from rstools.trackmap.engine import clock
+            from rstools.trackmap.follow import run_card
+            route, run = moving
+            self.card.show_at(("run", self.t, route.train), run_card(route, run, self.t, clock), x, y,
+                              self.colours())
         else:
             self.card.hide_card()
 
@@ -1556,6 +1576,17 @@ class MapPage(QWidget):
         from rstools.trackmap.panel import trains_at
         menu = QMenu(self)
         i = self._train_under(x, y)
+        moving = self._run_under(x, y) if i is None else None
+        if moving is not None:
+            route = moving[0]
+            head = menu.addAction(f"{route.headcode} {route.points[0].name} to {route.points[-1].name}"
+                                  if route.points else route.headcode)
+            head.setEnabled(False)
+            ours = not route.operator
+            follow = menu.addAction(f"Follow {route.headcode} through its journey")
+            follow.setEnabled(ours)
+            follow.triggered.connect(lambda _c=False, n=route.train: self.follow_train(n))
+            menu.addAction("Copy its train ID").triggered.connect(lambda _c=False, n=route.train: self._copy(n))
         if i is not None:
             for train in trains_at(self.scene, i):
                 menu.addAction(f"Follow {train[:4]} through its journey").triggered.connect(

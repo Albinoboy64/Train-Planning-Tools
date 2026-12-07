@@ -113,7 +113,7 @@ def test_the_follow_and_compare_decisions_need_no_window():
     t = 6 * 3600 + 5 * 60
     drawn = F.runs(cmp, None, True, False, True, False, lambda r, linger: locate(r, t, places, linger=linger),
                    lambda _train: False, "#unit", "#picked")
-    assert [(style, lines) for _run, style, lines, _c in drawn] == [
+    assert [(style, lines) for _run, style, lines, _c, _route in drawn] == [
         ("ghost", ["Original", "1A23 to Preston Park"]), ("run", ["Updated", "1A23 to Preston Park"])]
     rows = F.compare_rows(cmp, t, True, False)
     assert rows[0] == ("Comparing 1A23\n", "head") and ("What changed\n", "head") in rows
@@ -124,7 +124,7 @@ def test_the_follow_and_compare_decisions_need_no_window():
     assert F.lead(None, follow, "x.xml", t) == (follow, "x.xml")
     alone = F.runs(None, follow, False, False, True, False, lambda r, linger: locate(r, t, places, linger=linger),
                    lambda _train: False, "#unit", "#picked")
-    assert [(style, lines, colour) for _run, style, lines, colour in alone] == [
+    assert [(style, lines, colour) for _run, style, lines, colour, _route in alone] == [
         ("run", ["1A23", "to Preston Park"], "#picked")]
     assert F.runs(None, follow, False, False, True, False, lambda r, linger: locate(r, t, places, linger=linger),
                   lambda _train: True, "#unit", "#picked") == []          # drawn by its units at the place

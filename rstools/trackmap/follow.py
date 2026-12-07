@@ -59,8 +59,9 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
          locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str, others=(),
          op_colours: Optional[Dict[str, str]] = None) -> List[tuple]:
     """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
-    colour)]; style 'ghost' for the original version compared, else 'run'; 'other' for the rest of the day's
-    trains (`others`: those running over this page at the time shown) moving between stations. Another operator's
+    colour, route)]; style 'ghost' for the original version compared, else 'run'; 'other' for the rest of the day's
+    trains (`others`: those running over this page at the time shown) moving between stations or standing at a stop
+    on the page whose units are not drawn there (any but the place chosen). Another operator's
     train (route.Route.operator set; it has no units drawn at the place) is drawn moving and while it stands at a
     stop (and OTHER_LINGER seconds at its first and last: what forms it is not known), in its operator's colour
     (`op_colours`, else grey). locate(route, linger): where a train is on the page at the time shown
@@ -78,14 +79,14 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
                 continue
             where = f"to {run.to}" if run.moving else f"at {run.frm}"
             col = colour(route_operator(r.fleets, r.units, r.headcode), unit) if ops else unit
-            out.append((run, "ghost" if ghost else "run", [name, f"{r.headcode} {where}"], col))
+            out.append((run, "ghost" if ghost else "run", [name, f"{r.headcode} {where}"], col, r))
     elif follow is not None and moving:
         r = follow
         if not on_page(r.train):
             run = locate(r, 0)
             if run is not None:
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
-                out.append((run, "run", [r.headcode, where], picked))
+                out.append((run, "run", [r.headcode, where], picked, r))
     if cmp is None:                              # every other train on its way between stations on this page
         lead = follow.train if follow is not None else ""
         for r in others:
@@ -95,17 +96,37 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
                     continue
                 col = (op_colours or {}).get(r.operator, OTHER_GREY) if ops else OTHER_GREY
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
-                out.append((run, "other", [f"{r.operator} {r.headcode}", where], col))
+                out.append((run, "other", [f"{r.operator} {r.headcode}", where], col, r))
                 continue
             if not moving or r.train == lead or on_page(r.train):
                 continue
-            run = locate(r, 0)
-            if run is None or not run.moving:
+            run = locate(r, 0)                   # (standing at a stop on this page too: its units are drawn only
+            if run is None:                      # at the place chosen, so it would vanish at any other station)
                 continue
             col = colour(route_operator(r.fleets, r.units, r.headcode), unit) if ops else unit
-            out.append((run, "other", [r.headcode, f"to {run.to}"], col))
-    return out
+            out.append((run, "other", [r.headcode, f"to {run.to}" if run.moving else f"at {run.frm}"], col, r))
+    from .spacing import separate
+    return separate(out)                         # (none drawn on top of another: held back behind it)
 
+
+def run_card(route, run, t: int, clock: Callable[[int], str]) -> List[Tuple[str, str]]:
+    """The hover card of a train drawn on its way (runs), as panel.card's (text, kind) rows: its headcode and where it
+    goes, where it is now, its next stop and when, and its units and fleets where the XML gives them."""
+    pts = route.points
+    title = (f"{route.operator} " if route.operator else "") + route.headcode + (f" to {pts[-1].name}" if pts else "")
+    rows: List[Tuple[str, str]] = [(title, "title"), ((f"On its way to {run.to}" if run.moving else f"At {run.frm}"),
+                                                      "")]
+    nxt = next((p for p in pts if p.stops and p.first > t), None)
+    if nxt is not None:
+        rows.append((f"Next stop {nxt.name} at {clock(nxt.first)}" + (f", platform {nxt.plat}" if nxt.plat else ""),
+                     ""))
+    if pts:
+        rows.append((f"From {pts[0].name} at {clock(pts[0].time)}", ""))
+    if route.units:
+        rows.append(("Units " + ", ".join(route.units), ""))
+    if route.fleets:
+        rows.append(("Fleets " + ", ".join(dict.fromkeys(route.fleets)), ""))
+    return rows
 
 def ghost_trains(cmp, ghost_view, view, scene, t: int, show: Dict[str, bool]) -> List[tuple]:
     """The original version of the train compared, where it stands on this page at time t:

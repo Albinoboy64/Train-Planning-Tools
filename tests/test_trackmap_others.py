@@ -78,11 +78,11 @@ def test_other_operators_trains_are_drawn_moving_and_at_their_stops_in_their_col
     on_page = lambda _t: True                          # noqa: E731  (a GTR train of the same ID stands there)
     got = runs(None, None, False, False, False, True, locate, on_page, "#000", "#F00", others=theirs,
                op_colours={"SW": "#123456"})
-    assert [(s, lines, c) for _r, s, lines, c in got] == [
+    assert [(s, lines, c) for _r, s, lines, c, _route in got] == [
         ("other", ["SW 1X50", "to Brighton"], "#123456"), ("other", ["SW 1X51", "at Hove"], "#123456")]
     plain = runs(None, None, False, False, True, False, locate, on_page, "#000", "#F00", others=theirs,
                  op_colours={"SW": "#123456"})
-    assert {c for _r, _s, _l, c in plain} == {OTHER_GREY}                       # operator colours not shown
+    assert {c for _r, _s, _l, c, _route in plain} == {OTHER_GREY}                       # operator colours not shown
 
 
 def test_each_other_operator_has_its_own_colour_every_time():

@@ -1411,8 +1411,9 @@ def test_a_station_with_no_platform_given_is_placed_only_where_that_is_clear():
 
 def test_every_train_on_its_way_over_the_page_is_drawn_moving():
     """With Trains between stations ticked, every train running over the page is drawn on its way, not only the
-    one followed; a train standing at the place (drawn by its units), one stopped at a station, the followed one
-    (drawn as picked) and every train during a comparison are not drawn again as others."""
+    one followed, and one stopped at another station on the page is drawn standing there (it vanished there while it
+    stood); a train standing at the place (drawn by its units), the followed one (drawn as picked) and every train
+    during a comparison are not drawn again as others."""
     from types import SimpleNamespace as NS
     from rstools.trackmap.follow import runs
 
@@ -1426,11 +1427,13 @@ def test_every_train_on_its_way_over_the_page_is_drawn_moving():
     standing = {"1A02XX"}
     got = runs(None, route("1A04"), False, False, True, False, locate, lambda t: t in standing, "#000", "#F00",
                others=others)
-    assert [(lines[0], style) for _r, style, lines, _c in got] == [("1A04", "run"), ("1A01", "other")]
+    assert [(lines, style) for _r, style, lines, _c, _route in got] == [
+        (["1A04", "to Victoria"], "run"), (["1A01", "to Victoria"], "other"), (["1A03", "at Brighton"], "other")]
+    assert got[1][4] is others[0]                                       # (the route, for its card and menu)
     assert runs(None, None, False, False, False, False, locate, lambda t: False, "#000", "#F00",
                 others=others) == []                                    # Trains between stations not ticked
     cmp = NS(a=None, b=route("1A05"), names=["Old", "New"])
-    assert all(s != "other" for _r, s, _l, _c in runs(cmp, None, False, False, True, False, locate,
+    assert all(s != "other" for _r, s, _l, _c, _route in runs(cmp, None, False, False, True, False, locate,
                                                        lambda t: False, "#000", "#F00", others=others))
 
 

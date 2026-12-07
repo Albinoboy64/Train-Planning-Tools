@@ -50,6 +50,7 @@ TURN_REACH = 28.0                   # (page points)
 TURN_MIDDLE = 6.0                   # ... the bends at least this far apart (a crossover's stroke, not a band's edge)
 LINE_REACH = 12.0                   # a line's name ('UP FAST') is written at most this far from its track
 OTHER_LINE = 4.0                    # the cost of running on a line named otherwise than the one the train is booked on
+OTHER_GUESS = 1.5                   # ... or than the line BPLAN says it most likely runs on (right four times in five)
 CONNECT_STEPS = (0.0, 5.5, 6.0, 6.5, 7.0)   # ... or, where that pairs more lines, these many times its height
 CONNECT = 40.0                      # a strip's line ends this near a connector letter ('A') carry on at its pair
 CROSS_GAP = 40.0                    # a line drawn broken where it crosses others: carried on at most this far
@@ -195,7 +196,7 @@ class TrackGraph:
         for k, (i, j) in enumerate(self.edges):
             for c in _cells(self.nodes[i], self.nodes[j], 0.0):
                 self._grid.setdefault(c, []).append(k)
-        self._paths: Dict[Tuple[Point, Point, Line, str], List[Point]] = {}
+        self._paths: Dict[Tuple[Point, Point, Line, str, bool], List[Point]] = {}
         self.jumps: Dict[int, Tuple[int, Tuple[float, float]]] = {}   # node -> (its pair, the way in from there)
         heads = {li for li, pts in enumerate(lines) if self.kinds[li] == "points" and _arrowhead(pts)}
         arrows = {n for k, ij in enumerate(self.edges) if self.edge_line[k] in heads for n in ij}   # their nodes
@@ -354,11 +355,12 @@ class TrackGraph:
         turning back at a set of points or a junction - and, given the line it is booked on (`line`, from a VPT's
         line code), keeping to the tracks named that line where the page names them; straight from one to the
         other when the tracks do not join them (or the way round is far longer than the gap)."""
-        key = (p, q, line, route_of(line))
+        key = (p, q, line, route_of(line), bool(getattr(line, "guess", False)))
         if key in self._paths:
             return self._paths[key]
         far = 4 * math.dist(p, q) + 150
-        got = self._run(p, q, far, line) or self._search(p, q, far)
+        got = (self._run(p, q, far, line) or (self._run(p, q, far) if line[0] or line[1] else [])
+               or self._search(p, q, far))      # (the line's cost can make the only way too long: run it as any)
         if not got:
             got = [p, q]
         if len(self._paths) >= PATHS_KEPT:
@@ -473,7 +475,8 @@ class TrackGraph:
             else:
                 k = self._pair.get((n, m))
                 li = self.edge_line[k] if k is not None else -1
-            return w * OTHER_LINE if other_line(line, self.names.get(li, ("", ""))) else w
+            return w * dearer if other_line(line, self.names.get(li, ("", ""))) else w
+        dearer = OTHER_GUESS if getattr(line, "guess", False) else OTHER_LINE
         cos_max = math.cos(math.radians(MAX_TURN))
         cos_total = math.cos(math.radians(TURN_TOTAL))
         longest = max(longest, self.far)
@@ -1449,16 +1452,20 @@ class Places:
         """A train can run from a to b along the drawn tracks (on its booked line where the page names it)."""
         key = (a, b, line)
         if key not in self._joins:
-            self._joins[key] = bool(self.graph._run(a, b, 4 * math.dist(a, b) + 150, line))
+            far = 4 * math.dist(a, b) + 150
+            self._joins[key] = bool(self.graph._run(a, b, far, line) or
+                                    ((line[0] or line[1]) and self.graph._run(a, b, far)))   # (as path())
         return self._joins[key]
 
     def _line_score(self, c: Point, booked: Sequence[Line]) -> int:
-        """1 when c is on a line the page names as the one the train is booked on, -1 as another, else 0."""
+        """2 when c is on a line the page names as the one the train is booked on, -2 as another, else 0; half that
+        where the line is only BPLAN's likely one (so a way along the tracks, 4 a leg, always counts for more)."""
         have = self.graph.line_at(c)
         booked = [b for b in booked if b[0] or b[1]]
         if have == ("", "") or not booked:
             return 0
-        return -1 if all(other_line(b, have) for b in booked) else 1
+        weight = 1 if all(getattr(b, "guess", False) for b in booked) else 2
+        return -weight if all(other_line(b, have) for b in booked) else weight
 
     def route_points(self, route) -> List[Optional[Point]]:
         """Where each of a route's timing points is on the page (None: not on it). A point with several options
@@ -1470,6 +1477,7 @@ class Places:
         got = self._routes.get(id(route))
         if got is not None and got[0] is route:
             return got[1]
+        with_lines(route)
         pts = route.points
         opts = [self.options(p.loc, p.name, p.plat) for p in pts]
         out: List[Optional[Point]] = [o[0] if o else None for o in opts]
@@ -1515,7 +1523,7 @@ class Places:
             line = _booked(pts, a, b)
             nxt: List[Tuple[int, int, List[int]]] = []
             for c, pc in enumerate(opts[b]):
-                cand = max(((sc + (0 if fixed else 2 * self._joined(opts[a][p], pc, line)), tie, path)
+                cand = max(((sc + (0 if fixed else 4 * self._joined(opts[a][p], pc, line)), tie, path)
                             for p, (sc, tie, path) in enumerate(best)), key=lambda t: (t[0], t[1]))
                 nxt.append((cand[0] + own(k, c), cand[1] - c, cand[2] + [c]))
             best = nxt
@@ -1583,6 +1591,17 @@ class Running:
     moving: bool
     frm: str                            # the timing point it last left (or stands at)
     to: str                             # the next one it is heading for
+    way: Optional[List[Point]] = None   # moving: the strip of its way it is on, and how far along it the front is
+    upto: float = 0.0                   # (so rstools.trackmap.spacing can hold it back along it)
+
+    def back(self, by: float, length: float = 0.0) -> Optional["Running"]:
+        """The same train `by` points further back along its way (None when its way does not go back that far)."""
+        if not self.way or len(self.way) < 2 or by > self.upto:
+            return None
+        upto = self.upto - by
+        size = length or _length(self.body)
+        return Running(_along(self.way, upto), _tail(self.way, upto, size), self.moving, self.frm, self.to,
+                       self.way, upto)
 
 
 def _tail(path: List[Point], upto: float, length: float) -> List[Point]:
@@ -1664,7 +1683,7 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
     upto = min(upto, _length(path))
     front = _along(path, upto) if len(path) > 1 else a
     return Running(front, _tail(path, upto, length) if len(path) > 1 else [a, a], True, pts[w.index].name,
-                   pts[w.next].name)
+                   pts[w.next].name, path if len(path) > 1 else None, upto)
 
 
 STAND_MATCH = 120                   # seconds: a unit's stand this near a stop's time is the train's own there
@@ -1739,6 +1758,21 @@ def _stabling(name: str) -> bool:
     return STABLING_TAIL.sub("", base).strip(" -") != base
 
 
+def with_lines(route) -> None:
+    """A GTR train read from an Attune XML (which names no lines) given, once, the line BPLAN says each leg most
+    likely runs on (rstools.network.bplan.guess_lines); a VPT's own line codes are kept as they are."""
+    if getattr(route, "lined", False) or getattr(route, "operator", ""):
+        return
+    try:
+        route.lined = True
+    except AttributeError:                  # (a stand-in without attributes of its own)
+        return
+    pts = getattr(route, "points", None) or []
+    if pts and not any(getattr(p, "line", "") for p in pts):
+        from rstools.network.bplan import guess_lines
+        guess_lines(pts, getattr(route, "fleets", []) or [])
+
+
 def _booked(pts: Sequence, i0: int, i1: int) -> Line:
     """The line a train is booked on from timing point i0 to i1 (the VPT's line code of the legs between them, the
     first that names one), ('', '') when none is given (an Attune XML gives none). A code naming no direction ('SL',
@@ -1747,13 +1781,14 @@ def _booked(pts: Sequence, i0: int, i1: int) -> Line:
     for p in pts[i0:i1]:
         code = getattr(p, "line", "")
         if code:
+            guess = bool(getattr(p, "line_guess", False))
             got = code_line(code)
             if got[1] and not got[0]:
                 way = _direction_near(pts, i0, i1)
                 if way:
-                    return RouteLine(way, got[1], route_of(got))
+                    return RouteLine(way, got[1], route_of(got), guess)
             if got[0] or got[1]:
-                return got
+                return RouteLine(got[0], got[1], route_of(got), guess) if guess else got
     return "", ""
 
 

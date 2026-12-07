@@ -481,10 +481,11 @@ class RouteLine(Tuple[str, str]):
     route where its name or line code gives one ('B': 'DOWN BRIGHTON FAST', or a VPT's 'DBF'), so a train booked on
     the Brighton lines is not put on the Chatham lines beside them (Victoria)."""
     route: str
+    guess: bool                         # only BPLAN's likely line (rstools.network.bplan), not the plan's own
 
-    def __new__(cls, direction: str, kind: str, route: str = "") -> "RouteLine":
+    def __new__(cls, direction: str, kind: str, route: str = "", guess: bool = False) -> "RouteLine":
         self = super().__new__(cls, (direction, kind))
-        self.route = route
+        self.route, self.guess = route, guess
         return self
 
 

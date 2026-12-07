@@ -37,6 +37,7 @@ class Point:
     junction: bool = False
     estimated: bool = False             # a time the XML leaves out, estimated from the points either side
     gap: bool = False                   # no leg of the XML joins it to the point before (the legs do not meet)
+    line_guess: bool = False            # `line` is BPLAN's likely line (rstools.network.bplan.guess_lines), not given
 
     @property
     def time(self) -> int:
@@ -47,6 +48,11 @@ class Point:
     def first(self) -> int:
         """When it gets here (its arrival, else its departure or passing time)."""
         return int(self.arr if self.arr is not None else self.time)
+
+
+def given_line(p: Point) -> str:
+    """The line the plan itself gives a timing point ('' where it gives none, or only BPLAN's guess fills it)."""
+    return "" if getattr(p, "line_guess", False) else getattr(p, "line", "") or ""
 
 
 @dataclass
@@ -61,6 +67,7 @@ class Route:
     notes: List[str] = field(default_factory=list)      # what the XML left out and how it was filled in
     operator: str = ""                  # another operator's train (its code), from its own file; '' for GTR's own
     unit_fleets: List[str] = field(default_factory=list)     # each unit's fleet, as `units` ('' where not known)
+    lined: bool = False                 # its points given BPLAN's likely lines (rstools.trackmap.running.with_lines)
 
     @property
     def headcode(self) -> str:
@@ -573,8 +580,9 @@ def compare_routes(a: Optional[Route], b: Optional[Route], names: Tuple[str, str
                 bits.append(f"{_when(x)} -> {_when(y)}")
             if x.plat != y.plat and (x.plat or y.plat):
                 bits.append(f"platform {x.plat or '-'} -> {y.plat or '-'}")
-            if x.line != y.line and (x.line or y.line):
-                bits.append(f"line {x.line or '-'} -> {y.line or '-'}")
+            lx, ly = given_line(x), given_line(y)             # (BPLAN's guesses are not the plan's)
+            if lx != ly and (lx or ly):
+                bits.append(f"line {lx or '-'} -> {ly or '-'}")
             if x.path != y.path and (x.path or y.path):
                 bits.append(f"path {x.path or '-'} -> {y.path or '-'}")
             if bits:
@@ -795,7 +803,8 @@ def with_running_lines(routes: Sequence[Route], vpt: Sequence[Route]) -> Tuple[L
         for p in v.points:
             own = plats.get(p.loc)
             plat = (own.pop(0) if own else "") or p.plat
-            pts.append(Point(p.loc, p.name, p.arr, p.dep, plat, p.stops, p.passenger, p.line, p.path, p.junction))
+            pts.append(Point(p.loc, p.name, p.arr, p.dep, plat, p.stops, p.passenger, given_line(p), p.path,
+                             p.junction))
         out.append(Route(r.train, r.key, r.plan, set(r.days), pts, list(r.units), list(r.fleets), list(r.notes),
                          unit_fleets=list(r.unit_fleets)))
         matched += 1
