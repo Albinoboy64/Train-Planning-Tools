@@ -256,6 +256,7 @@ class MapView(QQuickItem):
     viewChanged = Signal()
     settled = Signal()
     clicked = Signal(float, float, object)
+    doubleClicked = Signal(float, float)
     hovered = Signal(float, float)
     left = Signal()
     filesDropped = Signal(list)
@@ -485,6 +486,11 @@ class MapView(QQuickItem):
             p = event.position()
             self.clicked.emit(p.x(), p.y(), event.button())
         self._trail = []
+
+    def mouseDoubleClickEvent(self, event) -> None:    # noqa: N802
+        p = event.position()
+        self.doubleClicked.emit(p.x(), p.y())
+        event.accept()
 
     def hoverMoveEvent(self, event) -> None:    # noqa: N802
         p = event.position()

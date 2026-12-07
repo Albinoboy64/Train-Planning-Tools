@@ -1524,6 +1524,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "to zoom about the pointer. The zoom eases, and a drag let go while moving coasts on and slows to a stop "
             "(a click catches it); with Windows' animation effects turned off, both happen at once. The arrow keys "
             "pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
+            "• Network (N): every train of the day on a map of the network at the time shown, in place of the "
+            "track diagram page: each place at its real location (stations from the Department for Transport's "
+            "NaPTAN data; junctions and sidings placed between their neighbours), joined along the routes the "
+            "trains take, each train in its operator's colour. Play, the time bar, Previous and Next (a minute at a "
+            "time) and Find work on it; hover a train for where it runs, where it is and its next stop, click it to "
+            "pick it, and double-click a place to open its track diagram. Network again, or choosing a place, goes "
+            "back to the track diagram.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
             "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
             "through its journey; a name on the page is glided to; another place is shown.",

@@ -43,3 +43,10 @@ Pillow - MIT-CMU License (HPND)
 PyInstaller bootloader - GPL 2.0 with the PyInstaller exception (programs made with it may be distributed
 under any licence)
   https://pyinstaller.org/
+
+Data
+====
+
+Station locations (the network view of the track map): NaPTAN rail stops, Department for Transport.
+  https://beta-naptan.dft.gov.uk/  Contains public sector information licensed under the Open Government
+  Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/

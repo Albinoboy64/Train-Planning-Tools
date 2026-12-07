@@ -87,6 +87,12 @@ class MapCorner(QQuickPaintedItem):
         self.place()
         self.update()
 
+    def set_image(self, image: Optional[QImage], k: float, colours: Dict[str, str]) -> None:
+        """An overview drawn elsewhere (the network's), `k` its pixels per unit of the map."""
+        self.colours, self.image, self.k = dict(colours), image, k
+        self.place()
+        self.update()
+
     def set_colours(self, colours: Dict[str, str]) -> None:
         self.colours = dict(colours)
         self.update()

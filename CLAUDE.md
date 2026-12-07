@@ -89,7 +89,7 @@
   `cwn_compare/stock_state.py`, `stock_checks.py`, `stock_drop.py`, `rstools/statspack/choices.py`,
   `rstools/timetable/choices.py`, `rstools/live/choices.py` and `routeview.py`, and the track map's
   `rstools/trackmap/style.py`, `playclock.py`, `panel.py` (the hover card too), `session.py`, `picking.py`,
-  `follow.py`, `find.py`.
+  `follow.py`, `find.py`, and the network view's `rstools/network/model.py` (drawn by `tpt_qt/trackmap/network.py`).
 - **Windows that open and close leave nothing behind, and can open again.** A window closed with
   `WA_DeleteOnClose` is gone though Python still holds it: check `widgets.alive(win)` before asking it anything (the
   walk-through test found Settings could not be opened twice). Timers run only while there is work, and helper
@@ -235,6 +235,9 @@ them in new text; the README's version history has the detail.
   `python -m rstools.rules SECTION4.pdf [SECTION4.pdf ...]`
 - Rebuild the built-in berthing chart layout (keeps sheets, berths, capacities, and notes, but removes train/unit data):
   `python -m rstools.berthing.layout CHART.xlsx`
+- Rebuild the network view's station places (writes `rstools/network/stations.json.gz`, from the Department for
+  Transport's NaPTAN rail stops, area 910; OGL v3, credited in the notices):
+  `python -m rstools.network.stations NAPTAN-910.csv`
 - Generate app icons:
   `python packaging/make_icon.py`
 

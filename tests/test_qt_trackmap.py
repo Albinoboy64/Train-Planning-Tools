@@ -463,3 +463,25 @@ def test_a_label_with_a_coloured_edge_keeps_its_fill_over_the_edge():
     white, grey, green = (255, 255, 255), (160, 160, 160), (58, 138, 46)
     keys = list(_box_points([(0, 0, 10, 10, white, grey, 1), (20, 0, 30, 10, white, green, 2)]))
     assert keys == [(0, grey), (0, green), (1, white)]
+
+
+def test_the_network_shows_the_days_trains_and_opens_a_places_track_diagram(page, qtbot, world):
+    """Network (N): the day's trains on a map of the network at the time shown, in place of the track diagram;
+    Find and the time work on it; a place double-clicked opens its track diagram, and the side panel comes back."""
+    page.network_button.setChecked(True)                      # no XML yet: it says what to do first
+    assert not page.network_button.isChecked() and "Attune XML" in page.status.text()
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    assert page.network_shown() and not page.container.isVisible() and not page.side.isVisible()
+    assert "BRGHTN" in net.net.places and page.status.text().startswith("Network:")
+    page.set_time(3 * 3600)
+    assert page.status.text().startswith("Network:") and net.t == pytest.approx(3 * 3600)
+    page.step(1)
+    assert page.t == 3 * 3600 + 60                             # a minute at a time on the network
+    page.find_on_map("Brighton")
+    assert page.status.text().startswith("Brighton")
+    net.openPlace.emit("Brighton")
+    qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
+    assert not page.network_shown() and page.container.isVisible() and page.side.isVisible()
+    assert not page.network_button.isChecked() and page.page_box.isEnabled()

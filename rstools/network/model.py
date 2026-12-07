@@ -231,7 +231,8 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     nxt = next((p for p in pts if p.stops and p.first > t), None)
     if nxt is not None:
         rows.append((f"Next stop {nxt.name} at {clock(nxt.first)}", ""))
-    rows.append((f"Left {first} at {clock(r.start)}; arrives {last} at {clock(r.end)}", ""))
+    rows.append((f"{'Left' if t >= r.start else 'Leaves'} {first} at {clock(r.start)}", ""))
+    rows.append((f"Arrives {last} at {clock(r.end)}", ""))
     if r.units:
         fleets = list(r.fleets) + [""] * len(r.units)
         rows.append((" + ".join(f"{f} {u}".strip() for f, u in zip(fleets, r.units)), ""))

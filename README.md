@@ -200,11 +200,16 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 
 ## Third-party software
 
-Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyxl, xlrd, pyxlsb, tkinterdnd2, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
+Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for Python, openpyxl, xlrd, pyxlsb, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The network view's station locations come from the Department for Transport's NaPTAN data (Open Government Licence v3.0). The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**4.2.0** - The network view
+* **Track map: Network** (N): every train of the day on a map of the network at the time shown. Each station and junction sits at its real location (stations from the Department for Transport's NaPTAN data), joined along the routes the trains take, and each train moves along them in its operator's colour. Play, the time bar and Find work on it; hover a train for where it runs, where it is and its next stop, and double-click a place to open its track diagram.
+* **Live View**: the detail columns fit their text as it is drawn (not a count of characters), the last one takes the spare width, and a column you widen or narrow by hand keeps that width the next time.
+* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.1's.
 
 **4.1.1** - Every page checked: layout, high contrast, file boxes and wording
 * **Track map**: a moving train's label no longer turns into a solid block of colour hiding its headcode (seen at London Victoria), labels keep clear of a train's front, and the overview shows no outline when the whole page is in view. The place box finds any part of a name (victoria finds London Victoria).
@@ -261,10 +266,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.156** - Stats Pack's groundwork for the Qt 6 window
 * **No change in use**: the Stats Pack tab looks and works as before, and every output is the same. Its rules (which boxes and choices each task shows, the output name hint, where dropped files go, the fleet list, the notes, the checks before a run and its settings) are now in shared code, so the Qt 6 window's Stats Pack follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Stats Pack makes every task's files the same, cell for cell, as the app's Stats Pack engine.
-
-**3.42.155** - The empty track map's hint stays in the middle
-* **Track map**: the words on the empty map (what to drop or choose next) could stay too high and too narrow when the window opened, if they were drawn before the map had its size, and resizing the window never moved them. They are now drawn again in the middle whenever the map changes size.
-* **Checked**: the full test suite passes, with a test that the hint is moved to the middle.
 
 ## Command line (optional)
 

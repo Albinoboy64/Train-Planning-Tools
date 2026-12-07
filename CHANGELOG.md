@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**3.42.155** - The empty track map's hint stays in the middle
+* **Track map**: the words on the empty map (what to drop or choose next) could stay too high and too narrow when the window opened, if they were drawn before the map had its size, and resizing the window never moved them. They are now drawn again in the middle whenever the map changes size.
+* **Checked**: the full test suite passes, with a test that the hint is moved to the middle.
+
 **3.42.154** - The berthing and rules Settings pages' words shared with the Qt 6 window
 * **No change in use**: Settings > Berthing locations, Berthing notes and Rules look and work as before. Their words (what each page says about the locations, notes and rule sets shown, and their questions) and the rows made from an XML are now in shared code, so the same pages in the Qt 6 window say the same.
 * **Checked**: the full test suite passes, with new tests for the shared words.
