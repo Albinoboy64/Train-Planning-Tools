@@ -53,6 +53,7 @@ class NetworkView(QWidget):
         self._train_colours: List[Tuple[int, int, int]] = []    # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
+        self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -266,7 +267,7 @@ class NetworkView(QWidget):
         self._rescaled()
 
     def _view_box(self) -> Tuple[float, float, float, float]:
-        ox, oy = getattr(self, "_ov_origin", (0.0, 0.0))
+        ox, oy = self._ov_origin
         x0, y0 = self.map.to_page(0, 0)
         x1, y1 = self.map.to_page(self.map.width(), self.map.height())
         return x0 - ox, y0 - oy, x1 - ox, y1 - oy
@@ -276,7 +277,7 @@ class NetworkView(QWidget):
         return x1 - x0 + 40, y1 - y0 + 40
 
     def _centre_on(self, x: float, y: float) -> None:
-        ox, oy = getattr(self, "_ov_origin", (0.0, 0.0))
+        ox, oy = self._ov_origin
         m = self.map
         m.stop(settle=False)
         m.set_view(m.scale_, m.width() / 2 - (x + ox) * m.scale_, m.height() / 2 - (y + oy) * m.scale_)

@@ -88,6 +88,7 @@ class MapPage(QWidget):
         self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
         self._plans_req = 0
         self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
+        self._pages_for: Dict[str, bool] = {}   # a network place's name -> it has a track diagram page (found once)
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
             else ""
@@ -536,7 +537,9 @@ class MapPage(QWidget):
             return
         _r, places, trains, day, matched, note, then_show = value
         self._routes, self._vpt_matched = trains, matched
-        self._plans_day = -1                           # (the day may have changed: the plans' trains of that day)
+        self._pages_for = {}
+        if day != self._plans_day:                     # another day: the plans' trains of that day, read again
+            self._plan_routes, self._plans_day = [], -1
         if self.network_shown():
             if self.window_.opts.network_plans:
                 self._read_plans()
@@ -1332,15 +1335,17 @@ class MapPage(QWidget):
     def _has_page(self, name: str) -> bool:
         """A place of the network has a place of the track map to open (rstools.trackmap.find)."""
         from rstools.trackmap.find import find
-        return find(name, None, [], [], self._places()).kind == "place"
+        if name not in self._pages_for:
+            self._pages_for[name] = find(name, None, [], [], self._places()).kind == "place"
+        return self._pages_for[name]
 
     def _open_from_network(self, name: str) -> None:
         """A place double-clicked on the network: its track diagram page (the network stays when there is none)."""
         from rstools.trackmap.find import find
         got = find(name, None, [], [], self._places())
         if got.kind != "place":
-            self.status.setText(f"{name} is not on the track maps kept: add the track diagram PDF that shows it "
-                                "(Maps > Add PDFs...).")
+            self.status.setText(f"No track diagram kept shows {name}: add the PDF that does (Maps > Add "
+                                "PDFs...).")
             return
         self.show_network(False)
         self.place.setCurrentText(got.place)

@@ -542,7 +542,7 @@ def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbo
     page.toggle_play()
     assert page.playing
     net.openPlace.emit("Nowhere at all")                        # no track diagram page: stays on the network
-    assert page.network_shown() and "track maps" in page.status.text()
+    assert page.network_shown() and "No track diagram kept" in page.status.text()
     page.network_button.setChecked(False)
     assert not page.playing and not page.play_timer.isActive()   # nothing left to play on
     assert page.side.isVisible() and page.slider.isEnabled()

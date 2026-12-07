@@ -70,16 +70,15 @@ class _Names:
 
     def __init__(self, candidates: Sequence[Tuple[str, str]], places: Optional[Dict[str, Point]] = None,
                  unique: bool = False):
-        self.full: Dict[str, Optional[str]] = {}
-        firsts: Dict[str, List[str]] = {}
+        self.full: Dict[str, Optional[str]] = {}               # a name as a point's name may start with -> TIPLOC
+        self.firsts: Dict[str, List[str]] = {}                 # a name's first word -> the stations it starts
         for cname, tip in candidates:
             for v in _variants(cname):
                 had = self.full.setdefault(v, tip)
                 if unique and had is not None and had != tip and places is not None \
                         and math.dist(places[had], places[tip]) > NEAR_STATION:
                     self.full[v] = None
-            firsts.setdefault(_norm(cname).split(" ", 1)[0], []).append(tip)
-        self.firsts = firsts
+            self.firsts.setdefault(_norm(cname).split(" ", 1)[0], []).append(tip)
 
     def match(self, name: str, loose: bool = True) -> Tuple[Optional[str], str]:
         """The station (TIPLOC) a timing point's name starts with, the longest name first, and the rest of the name
@@ -97,11 +96,6 @@ class _Names:
             return None, own
         same = self.firsts.get(first, [])
         return (same[0], " ".join(words[1:])) if len(same) == 1 else (None, own)
-
-
-def _named_after(name: str, candidates: Sequence[Tuple[str, str]], loose: bool = True) -> Optional[str]:
-    """The station (TIPLOC) of `candidates` a timing point's name starts with (see _Names.match)."""
-    return _Names(candidates).match(name, loose)[0]
 
 
 @dataclass
