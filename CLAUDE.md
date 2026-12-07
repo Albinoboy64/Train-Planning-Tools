@@ -252,6 +252,11 @@ them in new text; the README's version history has the detail.
 - Rebuild the network view's route mileages (writes `rstools/network/mileage.json.gz`, each ELR's reference line with
   its mileage, from the same `network-model.gpkg`; its miles.yards turned into miles and chains):
   `python -m rstools.network.mileage network-model.gpkg`
+- Rebuild the network view's points, buffer stops and mileposts (writes `rstools/network/infra.json.gz` from the
+  same `network-model.gpkg`'s VectorNodes and Waymarks; OGL v3): `python -m rstools.network.infra network-model.gpkg`
+- Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.gz`: signals, level crossings,
+  platforms, tunnels and bridges from Geofabrik's county extracts, read by the module's own PBF reader; ODbL,
+  credited in the notices): `python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]`
 - Rebuild the track maps' running lines and sectional running times (writes `rstools/network/bplan.json.gz`, the
   GTR area's lines and electric units' running times, from a BPLAN geography file, `Geography_*.txt` from the Open
   Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:

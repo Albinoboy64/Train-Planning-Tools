@@ -206,6 +206,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.6.0** - The network view in full detail
+* **Every track**: zoom in on the network and every track of the railway is drawn, faint, under the lines the day's trains run on (Network Rail's own track data; tracks it marked out of use were being left out at random, as that marking is muddled in its published copy, so every track is now kept).
+* **The railway's details**: closer in, Network Rail's points and diamond crossings, buffer stops and quarter-mile posts with their ELR and mileage; and from OpenStreetMap, signals with their numbers where mapped, level crossings, platform outlines, tunnels and bridges.
+* **Busiest hour**: *Show > Network: colour the lines by trains in their busiest hour* colours each line by its trains in its busiest hour (up to 2, 3 to 4, 5 to 8, more than 8).
+* **Stay on the network**: *Show > Network: open the track diagram when zoomed right in* can be turned off, to look closely at a place without its track diagram opening.
+
 **4.5.0** - The track map in more detail
 * **The page as drawn**: *Show > The page as drawn, under the map* lays Network Rail's own PDF page under the map (drawn by the graphics card), with the map's lines faded over it; right-click the map for *Show the page as drawn...* to open it in a window of its own, in colour.
 * **Signals, points and level crossings**: zoom in to see every signal, set of points and level crossing the page names, each marked on its track; hover over one for its number and the line it is on (*Show > Signals, points and crossings*). Find takes a signal's number too.
@@ -279,11 +285,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Quicker and smaller**: the window opens in about 0.6 seconds (1.4 seconds before), and the download is 52 MB.
 * **Train Planning Tools Classic**: the previous window is kept, as Train Planning Tools Classic, for anyone who prefers it. It is released on its own (TrainPlanningTools-classic-portable.zip on the Releases page) and makes the same files; a Classic copy is only ever offered Classic updates.
 * **Checked**: the full test suite passes, including every output compared with 3.42.161's and an automated walk through every tool, task, menu item and window.
-
-**3.42.161** - Drag and drop on a busy PC, and the tests' clipboard and stuck tests
-* **Drag and drop**: on a busy PC Windows could, for a moment, report drag and drop's own start-up file as missing although it was there, and the window then opened without drag and drop. The file is now read again in that case, as it already was when Windows refused it for a moment; a file that is really missing is still reported at once.
-* **For developers**: the tests copy to a clipboard of their own, so a test run no longer replaces what you had copied (Windows has one clipboard for the whole session, the tests' private desktop included). A test that is stuck now also reports what it was waiting for inside Windows (its native call stack, the windows not responding and who holds the clipboard), so the next rare stuck window test on the build can be traced.
-* **Checked**: the full test suite passes, with tests for each change.
 
 
 ## Command line (optional)

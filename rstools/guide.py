@@ -1574,7 +1574,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "miles and chains, the day's trains through it, its platforms and service groups, and the distance to "
             "each next place along the rails) or zoom in; anywhere, to show the whole network, export it "
             "(Export...) or go back to the track diagram. Network again, or choosing a place, goes back to the "
-            "track diagram.",
+            "track diagram. Zoomed in, every track is drawn faint under the lines the trains use; closer in, the "
+            "points, buffer stops, quarter-mile posts, signals, level crossings, platforms, tunnels and bridges "
+            "(Show > Network: every track, points and mileposts). Show can also colour the lines by trains in their "
+            "busiest hour, and stop the track diagram opening when you zoom right in.",
             "• Line speeds and signalling: Maps > Add Sectional Appendix PDFs... (or dropping a PDF whose name says "
             "Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add, about "
             "half a minute a book. A place's Details... then also shows its Table A entry: the line of route and "
