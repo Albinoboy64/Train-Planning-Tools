@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**3.42.160** - Fixes from an audit of the Qt 6 groundwork
+* **Timing Tools**: one train print, VPT or train list dropped on the window goes in the right box again. Since 3.42.157 it could go in the second box, or leave the first empty, when the drop also switched the comparison.
+* **Stats Pack**: a TRENT print dropped again after it was saved is read again (its fleets and days updated); the output folder is offered (when it does not exist) before the options are checked, as before 3.42.156; loading saved settings starts Browse from the usual folder again.
+* **Builds**: a push that changes only notes can no longer skip the checks by changing the rules that decide what a push needs, or by renaming code to a notes file; such a push also runs the checks that read the notes; a version whose release did not finish is still released by the next push; an exe is reused for a release only when every check of its build passed.
+* **Checked**: the full test suite passes, with tests for each fix; every output is the same, cell for cell, as 3.42.150's, and the window looks the same apart from the version number.
+
 **3.42.159** - Live View's train route and own window: groundwork for the Qt 6 window
 * **No change in use**: Live View's train route, its right-click menu and its window of its own look and work as before. Their rules (which XML a route is read from, the route's rows, where the train is drawn on the strip, stepping along the route, the menu and where the window opens) are now in shared code, so the Qt 6 window follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules.

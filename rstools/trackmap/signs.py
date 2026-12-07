@@ -75,6 +75,25 @@ def signs_of(page, graph=None) -> List[Sign]:
     return out
 
 
+WORDS = {"signal": "Signal", "points": "Points", "crossing": "Level crossing"}
+
+
+def card(sign: Sign, line: Tuple[str, str] = ("", "")) -> List[Tuple[str, str]]:
+    """The hover card of a sign (panel.card's (text, kind) rows): what it is and its number, and the line it is on
+    where the page names it ('Up Fast')."""
+    head = f"{WORDS[sign.kind]} {sign.text}" if sign.kind != "crossing" else sign.text
+    rows: List[Tuple[str, str]] = [(head, "title")]
+    if any(line):
+        rows.append((f"On the {' '.join(x for x in line if x)}", ""))
+    return rows
+
+
+def sign_near(signs: List[Sign], at: Point, reach: float) -> Optional[Sign]:
+    """The sign whose mark (on its track) is nearest `at`, within `reach` page points."""
+    best = min(signs, key=lambda s: math.dist(s.on, at), default=None)
+    return best if best is not None and math.dist(best.on, at) <= reach else None
+
+
 def find_signal(page, number: str, graph=None) -> Optional[Sign]:
     """The signal a page writes as `number` (a train describer's berth: '1069' finds 'TVS1069'), or None."""
     want = number.strip().upper()

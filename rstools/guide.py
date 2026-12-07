@@ -1342,6 +1342,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Network Rail's BPLAN says the train most likely runs on is used. A train that would be drawn on "
              'another is held back behind it, and one standing at another station on the page is drawn there. '
              'Hover over a moving train for where it is going and its next stop; right-click it to follow it. '
+             'Zoomed in, Signals, points and crossings marks each one the page names on its track (hover over one '
+             'for its number and line); The page as drawn lays the PDF page itself under the map. Right-click a '
+             "place's name for the page as drawn, the place on the network, live trains there on Realtime Trains, "
+             'OpenTrainTimes or Traksy, or to copy its name or TIPLOC. '
              'A train runs over the drawn track as '
              'a train can: through a junction or crossover the way it leads, never turning back through a set '
              'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '

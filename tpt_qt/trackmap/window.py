@@ -1153,8 +1153,23 @@ class MapPage(QWidget):
             route, run = moving
             self.card.show_at(("run", self.t, route.train), run_card(route, run, self.t, clock), x, y,
                               self.colours())
+        elif (sign := self._sign_under(x, y)) is not None:
+            from rstools.trackmap.running import graph_of
+            from rstools.trackmap.signs import card as sign_card
+            line = graph_of(self.view.page, self._graphs).line_at(sign.on) if self.view is not None else ("", "")
+            self.card.show_at(("sign", sign), sign_card(sign, line), x, y, self.colours())
         else:
             self.card.hide_card()
+
+    def _sign_under(self, x: float, y: float):
+        """The signal, points or crossing shown under the pointer (Show > Signals, points and crossings, zoomed in)."""
+        v = self.view
+        if v is None or not self.show_ticks["signs"].isChecked() or self.map.scale_ < style.SIGNS_FROM:
+            return None
+        from rstools.trackmap.running import graph_of
+        from rstools.trackmap.signs import sign_near, signs_of
+        return sign_near(signs_of(v.page, graph_of(v.page, self._graphs)), self.map.to_page(x, y),
+                         6.0 / self.map.scale_)
 
     def card_rows(self, i: int) -> List[Tuple[str, str]]:
         """What the card says about the ith train drawn (panel.card)."""

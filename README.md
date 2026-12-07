@@ -206,6 +206,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.5.0** - The track map in more detail
+* **The page as drawn**: *Show > The page as drawn, under the map* lays Network Rail's own PDF page under the map (drawn by the graphics card), with the map's lines faded over it; right-click the map for *Show the page as drawn...* to open it in a window of its own, in colour.
+* **Signals, points and level crossings**: zoom in to see every signal, set of points and level crossing the page names, each marked on its track; hover over one for its number and the line it is on (*Show > Signals, points and crossings*). Find takes a signal's number too.
+* **Right-click a place** on the track map: the page as drawn, the place on the network and its details, live trains there on Realtime Trains, OpenTrainTimes or Traksy (opened in your browser), and copy its name or TIPLOC. The network's place menu offers the live sites and the TIPLOC too.
+
 **4.4.0** - Trains on the track maps move as they really run
 * **The right line**: an Attune XML gives no running lines, so each leg now takes the line Network Rail's BPLAN says it most likely runs on (the only one there is, or the one whose sectional running time fits the timetable, or the line of the leg beside it). A VPT's own line codes still come first.
 * **No more trains drawn across the page**: a train that goes off the page between two of its stops drawn there (out to Crystal Palace and back to Norwood Junction, to Eastbourne and back to Hampden Park) runs off by the page's exit and comes back, instead of being drawn straight across the station or turning back through the points. Checked on every page of the real books, trains drawn off the line fell from 893 moments in a day to 12, and legs turning back through points from 412 to 99.
@@ -279,12 +284,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Drag and drop**: on a busy PC Windows could, for a moment, report drag and drop's own start-up file as missing although it was there, and the window then opened without drag and drop. The file is now read again in that case, as it already was when Windows refused it for a moment; a file that is really missing is still reported at once.
 * **For developers**: the tests copy to a clipboard of their own, so a test run no longer replaces what you had copied (Windows has one clipboard for the whole session, the tests' private desktop included). A test that is stuck now also reports what it was waiting for inside Windows (its native call stack, the windows not responding and who holds the clipboard), so the next rare stuck window test on the build can be traced.
 * **Checked**: the full test suite passes, with tests for each change.
-
-**3.42.160** - Fixes from an audit of the Qt 6 groundwork
-* **Timing Tools**: one train print, VPT or train list dropped on the window goes in the right box again. Since 3.42.157 it could go in the second box, or leave the first empty, when the drop also switched the comparison.
-* **Stats Pack**: a TRENT print dropped again after it was saved is read again (its fleets and days updated); the output folder is offered (when it does not exist) before the options are checked, as before 3.42.156; loading saved settings starts Browse from the usual folder again.
-* **Builds**: a push that changes only notes can no longer skip the checks by changing the rules that decide what a push needs, or by renaming code to a notes file; such a push also runs the checks that read the notes; a version whose release did not finish is still released by the next push; an exe is reused for a release only when every check of its build passed.
-* **Checked**: the full test suite passes, with tests for each fix; every output is the same, cell for cell, as 3.42.150's, and the window looks the same apart from the version number.
 
 
 ## Command line (optional)

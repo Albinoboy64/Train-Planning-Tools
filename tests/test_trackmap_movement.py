@@ -158,3 +158,12 @@ def test_which_place_a_right_click_is_on_and_its_live_pages():
     links = dict(placemenu.live_links("brghtn"))
     assert links["Realtime Trains"].endswith("gb-nr:BRGHTN") and links["OpenTrainTimes"].endswith("/BRGHTN")
     assert [s for s, _u in placemenu.live_links("")] == ["Traksy"]
+
+
+def test_a_signs_hover_card_and_the_sign_under_the_pointer():
+    from rstools.trackmap import signs
+    a = signs.Sign("signal", "TVS1069", (50.0, 92.0), (50.0, 100.0))
+    b = signs.Sign("crossing", "Ashurst LC", (350.0, 95.0), (350.0, 100.0))
+    assert signs.card(a, ("Up", "Fast")) == [("Signal TVS1069", "title"), ("On the Up Fast", "")]
+    assert signs.card(b) == [("Ashurst LC", "title")]
+    assert signs.sign_near([a, b], (52.0, 101.0), 5.0) is a and signs.sign_near([a, b], (200.0, 100.0), 5.0) is None
