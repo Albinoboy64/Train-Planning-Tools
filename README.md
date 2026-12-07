@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.13.1** - The background map without a pause
+* **Smoother zooming**: the background map is painted in a helper thread after each zoom or move, so the map no longer pauses for it (about a third of a second at a time); until it is ready the last picture is scaled.
+
 **4.13.0** - A background map, and the railway's detail across Great Britain
 * **Background map** (network and Live): land and sea, towns, lakes, national parks, rivers, motorways, main roads and place names under the railway, made from Ordnance Survey's OS Open Zoomstack (OGL), in the theme's light or dark colours. *Show > Network: background map* takes it away; it is off in high contrast.
 * **Great Britain in detail**: signals, level crossings, platforms, bridges and tunnels from OpenStreetMap now show across the whole country when zoomed in, and the tracks Network Rail's data leaves out are drawn there too.
@@ -250,11 +253,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.8.0** - The timetable checked against the Timetable Planning Rules
 * **Check an Attune XML against the Timetable Planning Rules** (Timing Tools): reads the headway tables of the route TPR PDFs and lists every pair of trains following each other through a section closer than its headway (the stopping headway behind a train that stops in the section), with the rule and the page it is on; trains on different platforms or lines are not a following pair. Each leg is also checked against Network Rail's sectional running times (BPLAN) for the train's unit type and listed to check where it is faster. Excel, PDF or Word, Live View, the command line (`timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf`), and *Maps > Check the trains against the TPRs...* marks the places on the network in red. Junction margins, dwells and turnrounds are not checked yet.
-
-**4.7.0** - Seats and Section 4 on the map
-* **Seats on a stretch**: on the network, right-click a place for *Seats from here to...*, then another place for *Seats between...*: the trains, seats and standing room each way in each hour between two times you choose, saved to Excel, PDF or Word. A train's seats come from its units in the Attune XML and the fleet list (Settings > Fleet data); a train that splits or joins on the way is counted with its whole formation.
-* **Seats on the lines**: *Show > Network: colour the lines by seats through the day*. A moving train's hover card gives its seats and standing room.
-* **Section 4 possessions**: *Show > Network: Section 4 possessions* checks the plan against the Section 4 rule set in use (Settings > Rules) and draws each section along the rails: amber while a possession is in force at the time shown, red while one of the plan's trains runs through it.
 
 ## Command line (optional)
 

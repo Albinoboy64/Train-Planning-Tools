@@ -84,6 +84,10 @@ class NetworkView(QWidget):
         self.background_on = False                       # the background map under the network (Show)
         self._background: Any = None                     # its shapes (tpt_qt.trackmap.basemap.Background)
         self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
+        from tpt_qt import workers
+        self._bg_asked = 0                               # backgrounds asked for (only the last one painted is shown)
+        self._bg_queue = workers.SignalQueue()
+        self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in}, self)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -208,16 +212,29 @@ class NetworkView(QWidget):
         """The background of the view (and a margin round it) painted for the zoom now, under the tracks."""
         bg = self._background_shapes() if self.background_on else None
         if bg is None or self.map.width() <= 0:
+            self._bg_asked += 1                          # (a painting still under way is not shown)
             self.map.backdrop.set_image(None, QRectF())
             return
-        from tpt_qt.trackmap.basemap import MARGIN, around, colours_for, rect_of
+        from tpt_qt.trackmap.basemap import MARGIN, around, colours_for
         x0, y0 = self.map.to_page(0, 0)
         x1, y1 = self.map.to_page(self.map.width(), self.map.height())
         box = around((x0, y0, x1, y1))
         ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
         size = (self.map.width() * (1 + 2 * MARGIN) * ratio, self.map.height() * (1 + 2 * MARGIN) * ratio)
-        image = bg.render(box, size, self.map.scale_, colours_for(self._theme.get("background", "#FFFFFF")))
-        self.map.backdrop.set_image(image, rect_of(box))
+        scale, colours = self.map.scale_, colours_for(self._theme.get("background", "#FFFFFF"))
+        self._bg_asked += 1
+        asked = self._bg_asked
+
+        def paint() -> None:                             # (in a helper thread: the window never waits for it)
+            self._bg_queue.put(("background", asked, bg.render(box, size, scale, colours), box))
+        from tpt_qt import workers
+        workers.start(paint)
+
+    def _background_in(self, asked: int, image, box) -> None:
+        """A background painted: shown, unless the view has been asked for again since (or it was turned off)."""
+        from tpt_qt.trackmap.basemap import rect_of
+        if asked == self._bg_asked and self.background_on:
+            self.map.backdrop.set_image(image, rect_of(box))
 
     def _colour_trains(self) -> None:
         default = style.UNIT[0]

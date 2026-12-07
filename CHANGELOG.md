@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.7.0** - Seats and Section 4 on the map
+* **Seats on a stretch**: on the network, right-click a place for *Seats from here to...*, then another place for *Seats between...*: the trains, seats and standing room each way in each hour between two times you choose, saved to Excel, PDF or Word. A train's seats come from its units in the Attune XML and the fleet list (Settings > Fleet data); a train that splits or joins on the way is counted with its whole formation.
+* **Seats on the lines**: *Show > Network: colour the lines by seats through the day*. A moving train's hover card gives its seats and standing room.
+* **Section 4 possessions**: *Show > Network: Section 4 possessions* checks the plan against the Section 4 rule set in use (Settings > Rules) and draws each section along the rails: amber while a possession is in force at the time shown, red while one of the plan's trains runs through it.
+
 **4.6.0** - The network view in full detail
 * **Every track**: zoom in on the network and every track of the railway is drawn, faint, under the lines the day's trains run on (Network Rail's own track data; tracks it marked out of use were being left out at random, as that marking is muddled in its published copy, so every track is now kept).
 * **The railway's details**: closer in, Network Rail's points and diamond crossings, buffer stops and quarter-mile posts with their ELR and mileage; and from OpenStreetMap, signals with their numbers where mapped, level crossings, platform outlines, tunnels and bridges.

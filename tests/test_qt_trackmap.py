@@ -713,7 +713,8 @@ def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     assert net.tph
     qtbot.waitUntil(lambda: net.map.width() > 0, timeout=10000)
     net._settled()
-    assert net.background_on and net.map.backdrop.image is not None   # the background map, painted for the view
+    qtbot.waitUntil(lambda: net.map.backdrop.image is not None, timeout=10000)   # (painted in a helper thread)
+    assert net.background_on
     page.show_ticks["background"].setChecked(False)
     assert not net.background_on and net.map.backdrop.image is None
     page.show_ticks["background"].setChecked(True)
