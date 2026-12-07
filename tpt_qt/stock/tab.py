@@ -926,7 +926,7 @@ class StockTab(QWidget):
             QMessageBox.warning(self, APP_TITLE, error)
             return
         rows = auto.initial_choices(op, sheets, self.berth_leave_out.get(op, []), self.berth_add.get(op, []))
-        find = (lambda: engine.find_places(xmls, op, layout)) if xmls else None
+        find = (lambda log: engine.find_places(xmls, op, layout, log=log)) if xmls else None
         dlg = LocationsDialog(self, op, rows, find)
         if dlg.exec() and dlg.result_ is not None:
             self.berth_leave_out[op], self.berth_add[op] = dlg.result_

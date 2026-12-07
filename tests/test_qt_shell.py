@@ -459,3 +459,65 @@ def test_audit_the_rules_page_tells_the_timing_tab_the_rule_set_in_use(window, q
     page.use()
     assert told
     win.close()
+
+
+def test_reading_tasks_started_from_settings_and_the_locations_window_show_their_steps_and_stop(window, qtbot,
+                                                                                               monkeypatch):
+    """Add Section 4 rule set, Make from XML and Find berthing locations show each file being read beside a moving
+    bar, and Stop ends them after that file with nothing changed (workers.run_job, widgets.JobControls)."""
+    import threading
+    from rstools import rules
+    from rstools.berthing import engine
+    from tpt_qt.settings_window import open_settings
+    from tpt_qt.stock.locations import LocationsDialog
+    go = threading.Event()
+    added: list = []
+
+    def slow_add(name, paths, log=lambda m: None):
+        for p in paths:
+            log(f"Reading {os.path.basename(p)}")
+            go.wait(10)
+        added.append(name)
+        return {}
+    monkeypatch.setattr(rules, "add_section4_set", slow_add)
+    win = open_settings(window, "Rules")
+    qtbot.waitExposed(win)
+    page = win.pages["Rules"]
+    page.add_files("Stopped set", ["C:/x/a.pdf", "C:/x/b.pdf"])
+    qtbot.waitUntil(lambda: page.status.text() == "Reading a.pdf")
+    assert page.job.isVisible() and not page.add_button.isEnabled()
+    page.job.stop.click()
+    assert page.status.text() == "Stopping..."
+    go.set()
+    qtbot.waitUntil(lambda: page.status.text() == "Stopped: no rule set was added.")
+    assert not page.job.isVisible() and page.add_button.isEnabled() and added == []
+
+    def bad_xml(paths, op, log=lambda m: None, **kw):
+        log("Reading tl.xml")
+        raise engine.BerthingError("No TLGN units berth overnight in the XML.")
+    monkeypatch.setattr(engine, "make_location_set", bad_xml)
+    monkeypatch.setattr("tpt_qt.settings_window.QFileDialog.getOpenFileNames",
+                        staticmethod(lambda *a, **k: (["C:/x/tl.xml"], "")))
+    win.show_page("Berthing locations")
+    berth = win.pages["Berthing locations"]
+    berth.make()
+    qtbot.waitUntil(lambda: berth.make_button.isEnabled())
+    assert not berth.job.isVisible() and "Stopped" not in berth.info.text()
+    win.close()
+
+    found_go = threading.Event()
+
+    def find(log):
+        log("Reading one.xml")
+        found_go.wait(10)
+        log("Reading two.xml")
+        return []
+    dlg = LocationsDialog(window, "TLGN", [], find)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg._find()
+    qtbot.waitUntil(lambda: dlg.status.text() == "Reading one.xml")
+    found_go.set()
+    qtbot.waitUntil(lambda: dlg.find_button.isEnabled())
+    assert not dlg.job.isVisible() and dlg.status.text() != "Stopped: no locations were added."
+    dlg.close()

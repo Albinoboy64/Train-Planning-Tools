@@ -10,14 +10,15 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QListWid
 
 from rstools.berthing import auto
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import JobControls
 
 
 class LocationsDialog(QDialog):
-    """`find()` reads the XML(s) for the places units berth (None when no XML is chosen yet). `result_` is
-    (leave out, add) after OK, else None."""
+    """`find(log)` reads the XML(s) for the places units berth, logging each file it reads (None when no XML is
+    chosen yet). `result_` is (leave out, add) after OK, else None."""
 
     def __init__(self, parent, operator: str, rows: List[auto.Choice],
-                 find: Optional[Callable[[], Sequence[auto.Place]]] = None) -> None:
+                 find: Optional[Callable[[Callable[[str], None]], Sequence[auto.Place]]] = None) -> None:
         super().__init__(parent)
         self.operator, self.rows, self.find_places = operator, rows, find
         self.result_: Optional[Tuple[List[str], List[str]]] = None
@@ -36,7 +37,9 @@ class LocationsDialog(QDialog):
         self.find_button.setEnabled(find is not None)
         self.find_button.clicked.connect(self._find)
         self.status = QLabel("" if find else "Choose the Attune XML first to list where units berth.")
+        self.job = JobControls(self.status, self)
         tools.addWidget(self.find_button)
+        tools.addWidget(self.job)
         tools.addWidget(self.status, 1)
         lay.addLayout(tools)
         add = QHBoxLayout()
@@ -63,7 +66,8 @@ class LocationsDialog(QDialog):
         bar.addWidget(cancel)
         lay.addLayout(bar)
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"found": self._found, "find_error": self._find_error}, self)
+        self.dispatcher = workers.Dispatcher(self.q, {"found": self._found, "progress": self.job.step,
+                                                      "stopped": self._find_stopped}, self)
         self._draw()
 
     def _draw(self) -> None:
@@ -100,27 +104,26 @@ class LocationsDialog(QDialog):
         if find is None:
             return
         self.find_button.setEnabled(False)
-        self.status.setText("Reading the XML...")
+        self.job.begin(self.q, "Reading the XML...")
+        workers.run_job(self.q, "found", lambda log: list(find(log)))
 
-        def work() -> None:
-            try:
-                self.q.put(("found", list(find())))
-            except Exception as exc:          # noqa: BLE001 - a message in the window, not a traceback
-                self.q.put(("find_error", str(exc)))
-        workers.start(work)
-
-    def _found(self, found) -> None:
+    def _find_stopped(self) -> None:
+        self.job.end()
         self.find_button.setEnabled(True)
+        self.status.setText("Stopped: no locations were added.")
+
+    def _found(self, found, error: str) -> None:
+        self.job.end()
+        self.find_button.setEnabled(True)
+        if error:
+            self.status.setText("")
+            QMessageBox.warning(self, APP_TITLE, error)
+            return
         self.rows = auto.merge_places(self.rows, found, self.operator, auto.from_xml(self.operator))
         self.status.setText(auto.found_text(found))
         self._draw()
         if self.operator == "SNGX":
             self.list.scrollToBottom()
-
-    def _find_error(self, text: str) -> None:
-        self.find_button.setEnabled(True)
-        self.status.setText("")
-        QMessageBox.warning(self, APP_TITLE, text)
 
     def _add(self) -> None:
         if auto.add_typed(self.rows, self.typed.text()):

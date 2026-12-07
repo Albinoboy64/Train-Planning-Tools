@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import JobControls
 
 TITLE = f"{APP_TITLE} - Settings"
 PAGES = ("General", "Updates", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
@@ -323,7 +324,8 @@ class BerthingPage(QWidget):
         self._source = ""
         self._shown = operator if operator in CHART_TYPES else "SNGX"
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"made": self._made}, self)
+        self.dispatcher = workers.Dispatcher(self.q, {"made": self._made, "progress": self._step,
+                                                      "stopped": self._make_stopped}, self)
         lay = QVBoxLayout(self)
         row, self.op = _operator_row(self, self._shown, self._operator)
         lay.addLayout(row)
@@ -340,6 +342,8 @@ class BerthingPage(QWidget):
         berth_list.clicked.connect(self._berth_list)
         for b in (self.make_button, reset, berth_list):
             bar.addWidget(b)
+        self.job = JobControls(self.info, self)
+        bar.addWidget(self.job)
         bar.addStretch(1)
         lay.addLayout(bar)
         self.table = QTableWidget(0, len(sets.FIELDS))
@@ -463,26 +467,33 @@ class BerthingPage(QWidget):
                                                  "Attune XML (*.xml);;All files (*.*)")
         if not paths:
             return
-        op = self._shown
+        op, chosen = self._shown, list(paths)
         self.make_button.setEnabled(False)
-        self.info.setText("Reading the XML...")
+        self.job.begin(self.q, "Reading the XML...")
 
-        def work() -> None:
-            try:
-                from rstools.berthing import engine
-                self.q.put(("made", (engine.make_location_set(list(paths), op), list(paths), op), ""))
-            except Exception as exc:          # noqa: BLE001 - shown
-                self.q.put(("made", (None, list(paths), op), str(exc)))
-        workers.start(work)
+        def work(log):
+            from rstools.berthing import engine
+            return engine.make_location_set(chosen, op, log=log), chosen, op
+        workers.run_job(self.q, "made", work)
+
+    def _step(self, text: str) -> None:
+        self.job.step(text)
+
+    def _make_stopped(self) -> None:
+        from rstools.berthing import sets
+        self.job.end()
+        self.make_button.setEnabled(True)
+        self.info.setText("Stopped: the locations were not changed. " + sets.describe(self._shown))
 
     def _made(self, value, error: str) -> None:
         from rstools.berthing import sets
-        sheets, paths, op = value
+        sheets, paths, op = value or (None, [], self._shown)
+        self.job.end()
         self.make_button.setEnabled(True)
         if op != self._shown:                 # another chart type was chosen meanwhile: not its locations
             self.info.setText(sets.describe(self._shown))
             return
-        if error:
+        if error or sheets is None:
             self.info.setText(sets.describe(self._shown))
             QMessageBox.warning(self, TITLE, error)
             return
@@ -654,7 +665,8 @@ class RulesPage(QWidget):
         from rstools import rules
         self.window_ = window
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"added": self._added}, self)
+        self.dispatcher = workers.Dispatcher(self.q, {"added": self._added, "progress": self._step,
+                                                      "stopped": self._add_stopped}, self)
         lay = QVBoxLayout(self)
         lay.addWidget(_note(rules.INTRO))
         built = QGroupBox("Built into the app")
@@ -685,10 +697,12 @@ class RulesPage(QWidget):
         self.remove_button.clicked.connect(self.remove)
         for b in (self.add_button, self.use_button, self.remove_button):
             bar.addWidget(b)
-        bar.addStretch(1)
-        sl.addLayout(bar)
         self.status = _note("")
         self.status.setAccessibleName("Rule sets status")
+        self.job = JobControls(self.status, self)
+        bar.addWidget(self.job)
+        bar.addStretch(1)
+        sl.addLayout(bar)
         sl.addWidget(self.status)
         lay.addWidget(sets_box, 1)
         lay.addWidget(QLabel("Latest rules (Timetable Planning Rules, Engineering Access Statement):"))
@@ -743,18 +757,21 @@ class RulesPage(QWidget):
                 self, TITLE, f"Replace the rule set '{stored}'?") != QMessageBox.StandardButton.Yes:
             return
         self.add_button.setEnabled(False)
-        self.status.setText("Reading the Section 4 PDF(s)...")
+        self.job.begin(self.q, "Reading the Section 4 PDFs...")
         paths = [os.path.normpath(p) for p in pdfs]
+        workers.run_job(self.q, "added", lambda log: rules.add_section4_set(name, paths, log=log))
 
-        def work() -> None:
-            try:
-                self.q.put(("added", rules.add_section4_set(name, paths), ""))
-            except Exception as exc:              # noqa: BLE001 - shown
-                self.q.put(("added", None, str(exc)))
-        workers.start(work)
+    def _step(self, text: str) -> None:
+        self.job.step(text)
+
+    def _add_stopped(self) -> None:
+        self.job.end()
+        self.add_button.setEnabled(True)
+        self.status.setText("Stopped: no rule set was added.")
 
     def _added(self, info, error: str) -> None:
         from rstools import rules
+        self.job.end()
         self.add_button.setEnabled(True)
         if error:
             self.status.setText("")

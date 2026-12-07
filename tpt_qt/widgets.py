@@ -401,6 +401,53 @@ class RunBar(QWidget):
         self.run.setToolTip(f"{text} (F5)")
 
 
+class JobControls(QWidget):
+    """A moving bar and Stop for a task started from a dialog or a Settings page (Make from XML, Add Section 4 rule
+    set, Find berthing locations), shown only while it runs (workers.run_job). `status` shows each step it logs."""
+
+    def __init__(self, status: QLabel, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.status, self.q = status, None
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(theme.GAP)
+        self.bar = QProgressBar(self)
+        self.bar.setRange(0, 0)                   # moving: these tasks do not know their length
+        self.bar.setTextVisible(False)
+        self.bar.setFixedWidth(120)
+        self.bar.setAccessibleName("Progress")
+        self.stop = QPushButton("Stop", self)
+        self.stop.setToolTip("Stop after the file being read. Nothing is changed.")
+        self.stop.clicked.connect(self._stop)
+        row.addWidget(self.bar)
+        row.addWidget(self.stop)
+        self.hide()
+
+    def begin(self, q, text: str) -> None:
+        self.q = q
+        self.status.setText(text)
+        self.stop.setEnabled(True)
+        self.show()
+
+    def step(self, text: str) -> None:
+        if self.q is not None and self.stop.isEnabled():
+            self.status.setText(text.strip())
+
+    def end(self) -> None:
+        self.q = None
+        self.hide()
+
+    @property
+    def running(self) -> bool:
+        return self.q is not None
+
+    def _stop(self) -> None:
+        if self.q is not None:
+            self.q.stop()
+            self.stop.setEnabled(False)
+            self.status.setText("Stopping...")
+
+
 class ResultBar(QFrame):
     """What a run made, said on the page (in place of a message box): green when it finished, amber with warnings.
     Closed with its button, or by the next run."""

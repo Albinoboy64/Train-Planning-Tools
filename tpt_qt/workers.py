@@ -2,8 +2,9 @@
 
 The backend's jobs (cwn_compare.stock_jobs and the rest) report through a queue: a StopQueue, whose stop() makes
 the next progress message raise Cancelled in the worker. SignalQueue is one, and every put() also emits a queued
-Qt signal, so the window reads the queue only when something is in it: an idle window uses no CPU (the Tk window
-checks its queue every second while idle)."""
+Qt signal, so the window reads the queue only when something is in it: an idle window uses no CPU.
+
+run_job runs a task that only logs its steps, so it gets the same Stop."""
 from __future__ import annotations
 
 import queue
@@ -65,6 +66,23 @@ def start(fn: Callable[[], None], name: str = "tpt-qt-worker") -> threading.Thre
     _threads.append(t)
     t.start()
     return t
+
+
+def run_job(q: StopQueue, key: str, fn: Callable[[Callable[[str], None]], object]) -> threading.Thread:
+    """Run fn(log) on a helper thread, for a task that reports only the lines it logs (Make from XML, Add Section 4
+    rule set, Find berthing locations). Each line reaches the window as ('progress', text); after q.stop() the next
+    one ends the task between two steps (the window gets ('stopped',)). The result comes as (key, result, ''), or
+    (key, None, message) on an error."""
+    q.reset()
+
+    def work() -> None:
+        try:
+            result = fn(lambda line: q.put(("progress", str(line))))
+        except Exception as exc:          # noqa: BLE001 - shown by the window (Cancelled, a SystemExit, ends quietly)
+            q.put((key, None, str(exc)))
+        else:
+            q.put((key, result, ""))
+    return start(work)
 
 
 def busy() -> bool:
