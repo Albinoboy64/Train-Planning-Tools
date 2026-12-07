@@ -167,3 +167,27 @@ def test_a_signs_hover_card_and_the_sign_under_the_pointer():
     assert signs.card(a, ("Up", "Fast")) == [("Signal TVS1069", "title"), ("On the Up Fast", "")]
     assert signs.card(b) == [("Ashurst LC", "title")]
     assert signs.sign_near([a, b], (52.0, 101.0), 5.0) is a and signs.sign_near([a, b], (200.0, 100.0), 5.0) is None
+
+
+def test_a_trains_seats_and_those_on_a_stretch_each_hour():
+    from rstools.mapdata import seats
+    info = SimpleNamespace(first=20, standard=200, standing=100)
+    fleet = {"377/4": info}
+    pt = lambda loc, t: SimpleNamespace(loc=loc, name=loc.title(), time=t, first=t)      # noqa: E731
+    up = SimpleNamespace(train="1A00XX", unit_fleets=["377/4", "377/4"], fleets=["377/4"], runs=lambda d: True,
+                         points=[pt("AAA", 7 * 3600), pt("BBB", 7 * 3600 + 600)])
+    down = SimpleNamespace(train="1B00XX", unit_fleets=["999"], fleets=["999"], runs=lambda d: True,
+                           points=[pt("BBB", 8 * 3600), pt("AAA", 8 * 3600 + 600)])
+    s = seats.train_seats(up, fleet)
+    assert (s.seats, s.standing, s.units, s.unknown) == (440, 200, 2, [])
+    assert seats.train_seats(down, fleet).unknown == ["999"]
+    names = {"AAA": "Alpha", "BBB": "Beta"}
+    rows = seats.passing([up, down], "AAA", "BBB", names, fleet)
+    assert [(r.way, r.train) for r in rows] == [("Alpha to Beta", "1A00XX"), ("Beta to Alpha", "1B00XX")]
+    assert seats.passing([up, down], "AAA", "BBB", names, fleet, 7 * 3600, 8 * 3600)[0].train == "1A00XX"
+    hours = seats.by_hour(rows)
+    assert [(h.way, h.hour, h.seats, h.unknown) for h in hours] == [("Alpha to Beta", 7, 440, 0),
+                                                                      ("Beta to Alpha", 8, 0, 1)]
+    assert seats.line_seats([up, down], {"AAA": 1, "BBB": 1}, fleet) == {("AAA", "BBB"): 440}
+    secs = seats.sections("Alpha", "Beta", 0, 86399, rows, lambda t: f"{t // 3600:02d}{t % 3600 // 60:02d}")
+    assert secs[0].rows[0][:4] == ["Alpha to Beta", "07:00", "1", "440"] and len(secs[1].rows) == 2

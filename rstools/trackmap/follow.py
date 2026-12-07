@@ -109,7 +109,7 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
     return separate(out)                         # (none drawn on top of another: held back behind it)
 
 
-def run_card(route, run, t: int, clock: Callable[[int], str]) -> List[Tuple[str, str]]:
+def run_card(route, run, t: int, clock: Callable[[int], str], fleet=None) -> List[Tuple[str, str]]:
     """The hover card of a train drawn on its way (runs), as panel.card's (text, kind) rows: its headcode and where it
     goes, where it is now, its next stop and when, and its units and fleets where the XML gives them."""
     pts = route.points
@@ -126,6 +126,12 @@ def run_card(route, run, t: int, clock: Callable[[int], str]) -> List[Tuple[str,
         rows.append(("Units " + ", ".join(route.units), ""))
     if route.fleets:
         rows.append(("Fleets " + ", ".join(dict.fromkeys(route.fleets)), ""))
+    if fleet is not None and route.fleets:              # (the fleet list's seats: rstools.mapdata.seats)
+        from rstools.mapdata.seats import train_seats
+        s = train_seats(route, fleet)
+        if s.units:
+            rows.append((f"{s.seats:,} seats, {s.standing:,} standing" + (" (some fleets not known)" if s.unknown
+                                                                          else ""), ""))
     return rows
 
 def ghost_trains(cmp, ghost_view, view, scene, t: int, show: Dict[str, bool]) -> List[tuple]:

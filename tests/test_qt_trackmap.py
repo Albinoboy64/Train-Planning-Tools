@@ -708,3 +708,31 @@ def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     page.show_ticks["netdetail"].setChecked(True)
     page.show_ticks["autoopen"].setChecked(True)
     page.network_button.setChecked(False)
+
+
+def test_seats_on_a_stretch_picked_on_the_network(page, qtbot, world, monkeypatch, tmp_path):
+    """Right-click a place for Seats from here to..., another for the seats between the two: each hour each way,
+    changed by the times, saved to Excel."""
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    route = next(r for r in net.net.routes if len({p.loc for p in r.points if p.loc in net.net.places}) >= 2)
+    tips = [p.loc for p in route.points if p.loc in net.net.places]
+    a, b = tips[0], next(t for t in tips if t != tips[0])
+    menu = page.network_menu_for(("place", a))
+    next(x for x in menu.actions() if x.text() == "Seats from here to...").trigger()
+    texts = [x.text() for x in page.network_menu_for(("place", b)).actions()]
+    item = next(t for t in texts if t.startswith("Seats between"))
+    next(x for x in page.network_menu_for(("place", b)).actions() if x.text() == item).trigger()
+    win = page._stretch_win
+    assert win.isVisible() and win.rows and win.table.rowCount() >= 1
+    monkeypatch.setattr(page.window_, "open_outputs", lambda paths: None)
+    page.window_.opts.output_dir = str(tmp_path)
+    path = win.save(".xlsx")
+    assert path and os.path.isfile(path)
+    from PySide6.QtCore import QTime
+    win.start.setTime(QTime(23, 58))
+    win.end.setTime(QTime(23, 59))
+    assert "No train runs" in win.note.text() and not win.save_buttons[0].isEnabled()
+    win.close()
+    page.network_button.setChecked(False)

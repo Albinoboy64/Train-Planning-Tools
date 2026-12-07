@@ -1,0 +1,119 @@
+"""The seats on a stretch picked on the network (rstools.mapdata.seats): each hour each way between two times, the
+trains, seats and standing room, saved as Excel, PDF or Word."""
+from __future__ import annotations
+
+import os
+from typing import Callable, Optional, Sequence
+
+from PySide6.QtCore import QTime
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton,
+                               QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
+
+from tpt_qt import APP_TITLE, theme
+
+
+class StretchSeats(QDialog):
+    """One window: replaced when another stretch is picked (show_stretch)."""
+
+    def __init__(self, parent: QWidget, saved: Callable[[str], None], folder: Callable[[], str] = lambda: "") -> None:
+        super().__init__(parent)
+        self.folder = folder                     # the output folder chosen in the app (Settings)
+        self.setWindowTitle(f"{APP_TITLE} - Seats on a stretch")
+        self.saved = saved
+        self.routes: Sequence = ()
+        self.a = self.b = ""
+        self.names: dict = {}
+        self.day: Optional[int] = None
+        self.rows: list = []
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
+        lay.setSpacing(theme.GAP)
+        self.title = QLabel("")
+        self.title.setFont(theme.section_font(self.title.font()))
+        lay.addWidget(self.title)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("From"))
+        self.start = QTimeEdit(QTime(0, 0))
+        self.start.setDisplayFormat("HH:mm")
+        self.start.setAccessibleName("From")
+        row.addWidget(self.start)
+        row.addWidget(QLabel("to"))
+        self.end = QTimeEdit(QTime(23, 59))
+        self.end.setDisplayFormat("HH:mm")
+        self.end.setAccessibleName("To")
+        row.addWidget(self.end)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.table = QTableWidget(0, 7)
+        self.table.setAccessibleName("Seats each hour")
+        self.table.setHorizontalHeaderLabels(["Direction", "Hour", "Trains", "Seats", "Standing", "Seats and standing",
+                                              "Fleets not known"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setMinimumSize(640, 320)
+        lay.addWidget(self.table, 1)
+        self.note = QLabel("")
+        self.note.setProperty("role", "note")
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        buttons = QHBoxLayout()
+        self.save_buttons = []
+        for text, ext in (("Save to Excel", ".xlsx"), ("Save as PDF", ".pdf"), ("Save as Word", ".docx")):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _c=False, e=ext: self.save(e))
+            buttons.addWidget(b)
+            self.save_buttons.append(b)
+        buttons.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.close)
+        buttons.addWidget(close)
+        lay.addLayout(buttons)
+        self.start.timeChanged.connect(lambda _t: self.refresh())
+        self.end.timeChanged.connect(lambda _t: self.refresh())
+        self.resize(820, 520)
+
+    def show_stretch(self, routes: Sequence, a: str, b: str, names: dict, day: Optional[int]) -> None:
+        self.routes, self.a, self.b, self.names, self.day = routes, a, b, names, day
+        self.title.setText(f"Seats between {names.get(a, a)} and {names.get(b, b)}")
+        self.refresh()
+        self.show()
+        self.raise_()
+
+    def span(self):
+        s, e = self.start.time(), self.end.time()
+        return s.hour() * 3600 + s.minute() * 60, e.hour() * 3600 + e.minute() * 60 + 59
+
+    def refresh(self) -> None:
+        from rstools.mapdata import seats
+        from rstools.statspack.fleet import FleetTable
+        start, end = self.span()
+        self.rows = seats.passing(self.routes, self.a, self.b, self.names, FleetTable.load(), start, end, self.day)
+        hours = seats.by_hour(self.rows)
+        self.table.setRowCount(len(hours))
+        for r, h in enumerate(hours):
+            for c, v in enumerate((h.way, f"{h.hour:02d}:00", h.trains, h.seats, h.standing, h.seats + h.standing,
+                                   h.unknown or "")):
+                self.table.setItem(r, c, QTableWidgetItem(str(v)))
+        from rstools.naming import plural
+        total = sum(p.seats for p in self.rows)
+        self.note.setText((f"{plural(len(self.rows), 'train')}, {total:,} seats. " if self.rows else
+                           "No train runs between these two places in this time. ")
+                          + "Seats are those of the units working each train from its start (a train that splits or "
+                            "joins on the way is counted with its whole formation).")
+        for b in self.save_buttons:
+            b.setEnabled(bool(self.rows))
+
+    def save(self, ext: str) -> Optional[str]:
+        from rstools.fsutil import output_folder, unique_stem
+        from rstools.mapdata import seats
+        from rstools.trackmap.engine import clock
+        folder = output_folder(self.folder())
+        os.makedirs(folder, exist_ok=True)
+        a, b = self.names.get(self.a, self.a), self.names.get(self.b, self.b)
+        stem = unique_stem(folder, f"Seats {a} - {b}", (ext,))
+        path = os.path.join(folder, stem + ext)
+        start, end = self.span()
+        seats.write(path, a, b, start, end, self.rows, clock)
+        self.saved(path)
+        return path

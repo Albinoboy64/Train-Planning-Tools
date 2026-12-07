@@ -1,0 +1,144 @@
+"""Seats on the map: each train's seats and standing room from its units (the Attune XML's unit diagrams, each unit's
+fleet) and the fleet list (Settings > Fleet data, rstools.statspack.fleet), and, for a stretch picked on the map
+(two places), the trains, seats and standing room each way in each hour between two times.
+
+A train's seats are those of the units working it from its start (as the track map's routes carry them): a train that
+splits or joins on the way is counted with its whole formation. The Stats Pack's seating reports follow each part of
+a train; this is the quick look."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Tuple
+
+DAY = 86400
+
+
+@dataclass
+class TrainSeats:
+    seats: int = 0                      # first and standard class
+    standing: int = 0
+    units: int = 0
+    unknown: List[str] = field(default_factory=list)     # fleets the fleet list has no seats for
+
+
+def train_seats(route, fleet) -> TrainSeats:
+    """A train's seats and standing room from its units' fleets (route.unit_fleets, else route.fleets)."""
+    out = TrainSeats()
+    for cls in [c for c in (getattr(route, "unit_fleets", None) or getattr(route, "fleets", None) or []) if c]:
+        info = fleet.get(cls) if fleet is not None else None
+        if info is None or (info.first is None and info.standard is None):
+            if cls not in out.unknown:
+                out.unknown.append(cls)
+            continue
+        out.units += 1
+        out.seats += (info.first or 0) + (info.standard or 0)
+        out.standing += info.standing or 0
+    return out
+
+
+@dataclass
+class Hour:
+    way: str                            # 'Brighton to Haywards Heath'
+    hour: int                           # 0-23 (the hour the train passes the first of the two)
+    trains: int = 0
+    seats: int = 0
+    standing: int = 0
+    unknown: int = 0                    # trains with a fleet of no known seats
+
+
+@dataclass
+class Passing:
+    way: str
+    train: str                          # its ID
+    at: int                             # seconds: when it passes the first of the two places
+    to: int                             # ... and the second
+    seats: int
+    standing: int
+    unknown: List[str]
+
+
+def _at(route, tip: str) -> List[int]:
+    return [i for i, p in enumerate(route.points) if p.loc == tip]
+
+
+def passing(routes: Sequence, a: str, b: str, names: Dict[str, str], fleet, start: int = 0, end: int = DAY,
+            day: Optional[int] = None) -> List[Passing]:
+    """Each train running from a to b or from b to a (in that order along its way, the first of each) that passes
+    the first of the two between `start` and `end` (seconds; a train past midnight counts at its own time), on
+    `day` when given, with its seats."""
+    out: List[Passing] = []
+    for r in routes:
+        if day is not None and hasattr(r, "runs") and not r.runs(day):
+            continue
+        ia, ib = _at(r, a), _at(r, b)
+        if not ia or not ib:
+            continue
+        i, j = ia[0], ib[0]
+        first, second = (i, j) if i < j else (j, i)
+        way = f"{names.get(a, a)} to {names.get(b, b)}" if i < j else f"{names.get(b, b)} to {names.get(a, a)}"
+        t = r.points[first].time
+        if not start <= t % DAY < end and not start <= t < end:
+            continue
+        s = train_seats(r, fleet)
+        out.append(Passing(way, r.train, t, r.points[second].first, s.seats, s.standing, s.unknown))
+    return sorted(out, key=lambda p: (p.way, p.at, p.train))
+
+
+def by_hour(rows: Sequence[Passing]) -> List[Hour]:
+    """The trains, seats and standing room each way in each hour."""
+    got: Dict[Tuple[str, int], Hour] = {}
+    for p in rows:
+        h = got.setdefault((p.way, p.at // 3600 % 24), Hour(p.way, p.at // 3600 % 24))
+        h.trains += 1
+        h.seats += p.seats
+        h.standing += p.standing
+        h.unknown += bool(p.unknown)
+    return [got[k] for k in sorted(got)]
+
+
+def line_seats(routes: Sequence, places: Dict[str, object], fleet, start: int = 0, end: int = DAY
+               ) -> Dict[Tuple[str, str], int]:
+    """Each line of the network (a pair of TIPLOCs next to each other on a train's way, both in `places`), the seats
+    of the trains running along it, both ways, between `start` and `end`."""
+    out: Dict[Tuple[str, str], int] = {}
+    for r in routes:
+        seats = None
+        placed = [p for p in r.points if p.loc in places]
+        for p, q in zip(placed, placed[1:]):
+            if p.loc == q.loc or not start <= p.time % DAY < end:
+                continue
+            if seats is None:
+                seats = train_seats(r, fleet).seats
+            key = (p.loc, q.loc) if p.loc < q.loc else (q.loc, p.loc)
+            out[key] = out.get(key, 0) + seats
+    return out
+
+
+def sections(a_name: str, b_name: str, start: int, end: int, rows: Sequence[Passing], clock) -> list:
+    """The stretch's seats as report sections (rstools.docexport.Section): each hour each way, then each train."""
+    from rstools.docexport import Section
+    hours = by_hour(rows)
+    span = f"{clock(start)} to {clock(end)}"
+    note = ("Seats are those of the units working each train from its start (a train that splits or joins on the "
+            "way is counted with its whole formation).")
+    head = Section(f"Seats between {a_name} and {b_name}, {span}",
+                   ["Direction", "Hour", "Trains", "Seats", "Standing", "Seats and standing", "Fleets not known"],
+                   [[h.way, f"{h.hour:02d}:00", str(h.trains), str(h.seats), str(h.standing),
+                     str(h.seats + h.standing), str(h.unknown) if h.unknown else ""] for h in hours], note=note)
+    each = Section("Each train", ["Direction", "Train", "Passes", "Arrives", "Seats", "Standing", "Fleets not known"],
+                   [[p.way, p.train, clock(p.at), clock(p.to), str(p.seats), str(p.standing), ", ".join(p.unknown)]
+                    for p in rows])
+    return [head, each]
+
+
+def write(path: str, a_name: str, b_name: str, start: int, end: int, rows: Sequence[Passing], clock) -> str:
+    """The stretch's seats as Excel, PDF or Word (by the path's ending), written safely; the path."""
+    from rstools.fsutil import clean_cell
+    from rstools.timetable.xlstyle import add_sheet, new_workbook, save
+    secs = sections(a_name, b_name, start, end, rows, clock)
+    wb = new_workbook()
+    for sec, title in zip(secs, ("By hour", "Each train")):
+        add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows],
+                  [22] + [12] * (len(sec.headers) - 1))
+    save(wb, path, secs[0].title, secs)
+    return path

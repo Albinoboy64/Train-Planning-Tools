@@ -1150,9 +1150,10 @@ class MapPage(QWidget):
         elif moving is not None:
             from rstools.trackmap.engine import clock
             from rstools.trackmap.follow import run_card
+            from rstools.statspack.fleet import FleetTable
             route, run = moving
-            self.card.show_at(("run", self.t, route.train), run_card(route, run, self.t, clock), x, y,
-                              self.colours())
+            self.card.show_at(("run", self.t, route.train), run_card(route, run, self.t, clock, FleetTable.load()),
+                              x, y, self.colours())
         elif (sign := self._sign_under(x, y)) is not None:
             from rstools.trackmap.running import graph_of
             from rstools.trackmap.signs import card as sign_card
@@ -1474,6 +1475,11 @@ class MapPage(QWidget):
             open_it.triggered.connect(lambda _c=False: self._open_from_network(name))
             menu.addAction("Details...").triggered.connect(lambda _c=False: self.place_details(tip))
             menu.addAction("Zoom in here").triggered.connect(lambda _c=False: net.zoom_to(tip))
+            start = getattr(self, "_stretch_from", "")
+            if start and start != tip and start in net.net.places:
+                menu.addAction(f"Seats between {net.net.names.get(start, start)} and here...").triggered.connect(
+                    lambda _c=False: self.stretch_seats(start, tip))
+            menu.addAction("Seats from here to...").triggered.connect(lambda _c=False: self._stretch_start(tip))
             from rstools.trackmap.placemenu import live_links
             live = menu.addMenu("Live trains here")
             for site, url in live_links(tip):
@@ -1596,6 +1602,27 @@ class MapPage(QWidget):
         copy_tip.setEnabled(bool(tip))
         copy_tip.triggered.connect(lambda _c=False: self._copy(tip))
         return menu
+
+    def _stretch_start(self, tip: str) -> None:
+        self._stretch_from = tip
+        name = self.network.net.names.get(tip, tip) if self.network is not None else tip
+        self.status.setText(f"Seats from {name}: right-click another place for the seats between the two.")
+
+    def stretch_seats(self, a: str, b: str):
+        """The seats window for the stretch between two network places (tpt_qt.trackmap.stretch)."""
+        from tpt_qt.trackmap.stretch import StretchSeats
+        from tpt_qt.widgets import alive
+        win = getattr(self, "_stretch_win", None)
+        if win is None or not alive(win):
+            win = self._stretch_win = StretchSeats(self, self._stretch_saved,
+                                                   lambda: self.window_.opts.output_dir or "")
+        net = self.network.net
+        win.show_stretch(net.routes, a, b, net.names, self.day.currentIndex())
+        return win
+
+    def _stretch_saved(self, path: str) -> None:
+        self.status.setText(f"Saved to {path}")
+        self.window_.open_outputs([path])
 
     def _place_on_network(self, tip: str) -> None:
         self.show_network(True)
