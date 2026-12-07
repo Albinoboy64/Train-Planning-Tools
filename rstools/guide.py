@@ -1684,7 +1684,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "timing points.",
             "• Berths at their signals: a train in a train describer berth runs along the track from the signal it "
             "last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal "
-            "T273), at the speed it made through the berth before, and waits just before that signal until it "
+            "T273), at the line speeds TPS gives along the way, slowed as much as it was through the berth before, "
+            "and waits just before that signal until it "
             "steps on, whether or not its timetable is read: the berth is where the train really is. "
             "Learned signals on the network are drawn there too. Where each signal is comes from TPS; a berth is "
             "matched to the signal of its number nearest the place Network Rail's SMART file gives it. A berth with "

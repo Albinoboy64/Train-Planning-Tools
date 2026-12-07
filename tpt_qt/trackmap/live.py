@@ -129,7 +129,9 @@ class LiveFeed(QObject):
         self.positioner.warm(WARM_SECS)
         berth_at = self.berth_places(net)
         berth_way = self._berths.between if berth_at is not None else None
-        return onmap.placed(net, self.trains(), t, self.plans, self.positioner, berth_at=berth_at, berth_way=berth_way)
+        berth_time = self._berths.timing if berth_at is not None else None
+        return onmap.placed(net, self.trains(), t, self.plans, self.positioner, berth_at=berth_at, berth_way=berth_way,
+                            berth_time=berth_time)
 
     def _position(self, net) -> None:
         from rstools.livefeed import position

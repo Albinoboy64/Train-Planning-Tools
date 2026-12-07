@@ -41,12 +41,15 @@ def _xml() -> bytes:
     out += [f'<node businessnumber="{i}" netx="{x}.0" nety="{y}.0" kmregionid="5" kmvalue="{1000 + y * 10}" '
             f'name=""><point lineid="0" nodeid="{i}"/></node>' for i, x, y in nodes]
 
-    def directed(tag, a, b, extra=""):
+    def directed(tag, a, b, extra="", inner=""):
         return (f'<{tag} {extra}><directed><start><point lineid="0" nodeid="{a}"/></start><end><point lineid="0" '
-                f'nodeid="{b}"/></end></directed></{tag}>')
-    for a, b, metres in [(91, 92, 10), (92, 3, 1000), (3, 4, 10), (4, 93, 1000), (93, 94, 10), (1, 2, 10),
-                         (5, 6, 10), (7, 8, 10)]:
-        out += [directed("edge", a, b, f'length="{metres}"'), directed("edge", b, a, f'length="{metres}"')]
+                f'nodeid="{b}"/></end></directed>{inner}</{tag}>')
+    emu = '<velocityprofile profileid="17" vmax="80"/><velocityprofile profileid="16" vmax="145"/>'
+    for a, b, metres, kmh, inner in [(91, 92, 10, 1, ""), (92, 3, 1000, 97, emu), (3, 4, 10, 64, ""),
+                                     (4, 93, 1000, 97, ""), (93, 94, 10, 8, ""), (1, 2, 10, 64, ""),
+                                     (5, 6, 10, 64, ""), (7, 8, 10, 64, "")]:
+        out += [directed("edge", a, b, f'length="{metres}" vmax="{kmh}"', inner),
+                directed("edge", b, a, f'length="{metres}" vmax="{kmh}"')]
     out += [directed("signal", 92, 3, 'name="SIG: T1"'), directed("signal", 3, 4, 'name="SIG : T 2"'),
             directed("signal", 5, 6, 'name="POINTS: 1740A"')]
     out += ['<station abbrev="TESTS" stanox="1">' + "".join(tracks) + "</station>",
@@ -79,6 +82,8 @@ def test_the_stretches_between_points_with_their_signals_and_their_middles_on_th
     model = _model()
     main = max(model.chains, key=lambda c: c.run[-1])
     assert main.run == (0, 10, 1010, 1020, 2020, 2030) and main.way == 1          # signalled first to last only
+    assert main.speeds == (0.0, 145.0, 64.0, 97.0, 0.0)   # km/h: an EMU's where TPS has one; 1 and 8 are 'not set'
+
     assert (main.h0, main.h1) == (90.0, 90.0)                                      # (down the page)
     assert [m.at for m in main.marks] == [round(x) for x in tps._mark_places(2030)]  # one every 250 m or so
     assert tps._mark_places(2030)[0] == tps.MARK_END and len(main.marks) == 8
@@ -476,3 +481,51 @@ def test_the_run_between_two_berths_signals_on_the_shipped_tracks():
     way = places.between("TB", "0287", "0273")
     assert way is not None and way[0] == a[:2] and way[-1] == b[:2]
     assert places.between("TB", "0273", "9999") is None
+
+
+def test_a_route_is_timed_at_line_speed_and_signals_know_their_track():
+    model = _model()
+    signals = {sg.name: sg for sg in model.signals}
+    main = max(range(len(model.chains)), key=lambda k: model.chains[k].run[-1])
+    nodes = model.chains[main].nodes
+    assert (signals["T1"].a, signals["T1"].b) == (nodes[1], nodes[2])   # T1 is passed from TESTN's end to platform 2
+    router = tps.Router(model)
+    steps = router.between_signals(signals["T1"], signals["T2"], 5000)
+    assert steps == [tps.Step(main, True, 1010, 1010)]                  # (T2 is just past platform 2's start)
+    steps = [tps.Step(main, True, 0, 2030)]
+    dist, secs = router.timing(steps)
+    assert dist == [0.0, 10, 1010, 1020, 2020, 2030]
+    assert secs[2] - secs[1] == pytest.approx(1000 / (145 / 3.6))      # 1,000 m at 145 km/h
+    assert secs[1] == pytest.approx(10 / (tps.UNKNOWN_KMH / 3.6))       # (a speed not set: UNKNOWN_KMH)
+    back = router.timing([tps.Step(main, False, 2030, 1015)])           # (backwards: the last edges first)
+    assert back[0] == [0.0, 10, 1010, 1015]
+    assert router.between_signals(tps.Signal("X", 0, 0, 0, 0.5, 1), signals["T2"], 5000) is None   # (no edge)
+
+
+def test_trains_run_through_a_berth_at_line_speed_and_their_own_pace():
+    from rstools.livefeed import onmap
+    from rstools.livefeed.model import LiveTrain
+    from rstools.network import model as network
+    signals = {"0001": (0.0, 0.0, 0.0), "0002": (10.0, 0.0, 0.0), "0003": (20.0, 0.0, 0.0)}
+
+    def berth_at(area, berth):
+        return signals.get(berth)
+
+    def berth_way(area, a, b):
+        return [signals[a][:2], signals[b][:2]] if a in signals and b in signals else None
+
+    def berth_time(area, a, b):                    # TPS: 500 m at 36 km/h (10 m/s), then 500 m at 72 km/h (20 m/s)
+        return ([0.0, 500.0, 1000.0], [0.0, 50.0, 75.0]) if (a, b) in (("0001", "0002"), ("0002", "0003")) else None
+    net = network.Network()
+
+    def x_at(tr, now):
+        return onmap.spots(net, [tr], 0.0, {}, berth_at, berth_way, now, berth_time)[0].x
+    new = LiveTrain("1A01", 0.0, area="TB", berth="0003", came_from="0002", stepped=1000)
+    assert x_at(new, 1000 + 50 / onmap.PACE) == pytest.approx(15.0)     # at PACE: half way after 50 s at line speed
+    keen = LiveTrain("1A02", 0.0, area="TB", berth="0003", came_from="0002", stepped=1000, before="0001",
+                     step_secs=75)                                      # took 75 s over the berth before: line speed
+    assert x_at(keen, 1025) == pytest.approx(12.5) and x_at(keen, 1062.5) == pytest.approx(17.5)
+    slow = LiveTrain("1A03", 0.0, area="TB", berth="0003", came_from="0002", stepped=1000, before="0001",
+                     step_secs=1000)                                    # (very slow: kept to PACE_SLOWEST)
+    assert x_at(slow, 1000 + 50 / onmap.PACE_SLOWEST) == pytest.approx(15.0)
+    assert x_at(keen, 5000) == pytest.approx(20.0 - onmap.BEHIND_SIGNAL)
