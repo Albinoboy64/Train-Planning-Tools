@@ -626,8 +626,12 @@ class LiveTab(QWidget):
                                                 len(res.items), len(self.fresh), diffs, len(res.warnings),
                                                 len(self.confirmed)))
         cols = list(res.columns)
-        self.detail.setColumnCount(len(cols) + 1)
-        self.detail.setHeaderLabels([""] + cols)                  # the change mark first (IMP-15)
+        self._sizing = True                                       # (Qt resizes the old last column: not by hand)
+        try:
+            self.detail.setColumnCount(len(cols) + 1)
+            self.detail.setHeaderLabels([""] + cols)              # the change mark first (IMP-15)
+        finally:
+            self._sizing = False
         self._size_columns(cols, choices.column_texts(res))
         self._fill_list()
         self.export_button.setEnabled(bool(res.items))
@@ -1258,6 +1262,7 @@ class LiveTab(QWidget):
         while len(widths) < len(cols):
             widths.append(self.detail.columnWidth(len(widths) + 1))
         widths[index - 1] = new
+        self.window_.opts.live_widths.pop(key, None)              # (last used last: the oldest sets are let go)
         self.window_.opts.live_widths[key] = widths
 
     def toggle_full_screen(self) -> None:

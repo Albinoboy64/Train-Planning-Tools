@@ -4,7 +4,7 @@ corner and card as a track diagram page). The rules are rstools.network.model's;
 drives its time, day and Find, and opens a place's track diagram when one is double-clicked."""
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen, QSurfaceFormat
@@ -52,6 +52,8 @@ class NetworkView(QWidget):
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
         self._train_colours: List[Tuple[int, int, int]] = []    # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
+        self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
+        self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.quick = QQuickView()
@@ -84,8 +86,9 @@ class NetworkView(QWidget):
     # ------------------------------------------------------------------------------------------- what it shows
     def set_routes(self, routes: Sequence, colours: Dict[str, str], op_colours: Optional[Dict[str, str]] = None
                    ) -> None:
-        """The day's trains (route.Route); the network is made again only when they changed."""
-        key = tuple(id(r) for r in routes[:3]) + (len(routes),)
+        """The day's trains (route.Route); the network is made again only when they changed, and the view kept
+        where it was unless the network was empty."""
+        key = tuple(id(r) for r in routes)
         self.colours = dict(colours)
         self.op_colours = dict(op_colours or {})
         self.quick.setColor(QColor(colours["background"]))
@@ -93,13 +96,21 @@ class NetworkView(QWidget):
             self._static()
             return
         self._routes_key = key
+        was_empty = not self.net.places
+        old = self.net.routes
+        picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None
+        scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = model.build(list(routes))
-        self.picked = None
+        self._wide = {}
+        self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         x0, y0, x1, y1 = self.net.box
         self.map.set_page([], [], QRectF(x0 - 20, y0 - 20, x1 - x0 + 40, y1 - y0 + 40))
         self._colour_trains()
+        if was_empty:
+            self.fit()
+        else:
+            self.map.set_view(scale, dx, dy)
         self._static()
-        self.fit()
         self.set_time(self.t)
 
     def recolour(self, colours: Dict[str, str]) -> None:
@@ -129,6 +140,11 @@ class NetworkView(QWidget):
         self._names()
         self._overview()
 
+    def _rescaled(self) -> None:
+        """After a zoom: the lines' width for the new scale and the names that can be read at it."""
+        self.map.lines.set_scale(max(self.map.scale_, 1e-6))
+        self._names()
+
     def _names(self) -> None:
         """The places' names in screen pixels (sharp at any zoom), the busiest first, each left out where it would
         overlap one already written or share its place with another (a siding at its station)."""
@@ -140,7 +156,8 @@ class NetworkView(QWidget):
         busiest = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
         order = sorted(net.places, key=lambda t: (not net.stations.get(t), -net.stops[t], t))
         w, h = self.map.width(), self.map.height()
-        taken: List[Tuple[float, float, float, float]] = []
+        cell = 64.0
+        grid: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}    # names written, by screen cell
         spots = set()
         words = []
         for tip in order:
@@ -154,11 +171,17 @@ class NetworkView(QWidget):
             if not (-100 <= sx <= w + 20 and -20 <= sy <= h + 20):
                 continue
             text = net.names.get(tip, tip)
-            wide = metrics.horizontalAdvance(text)
+            wide = self._wide.get(tip)
+            if wide is None:
+                wide = self._wide[tip] = metrics.horizontalAdvance(text)
             box = (sx + 6, sy - metrics.height() / 2, sx + 8 + wide, sy + metrics.height() / 2)
-            if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in taken):
+            cells = [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
+                     for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
+            if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
+                   for c in cells for b in grid.get(c, ())):
                 continue
-            taken.append(box)
+            for c in cells:
+                grid.setdefault(c, []).append(box)
             spots.add(place)
             words.append((sx + 8 + wide / 2, sy, text, px, ink, station and net.stops[tip] > 0))
         self._words = words
@@ -240,7 +263,7 @@ class NetworkView(QWidget):
         self._names()
 
     def _settled(self) -> None:
-        self._static()
+        self._rescaled()
 
     def _view_box(self) -> Tuple[float, float, float, float]:
         ox, oy = getattr(self, "_ov_origin", (0.0, 0.0))
@@ -275,10 +298,12 @@ class NetworkView(QWidget):
         tip = model.place_at(self.net, here, self._reach(8))
         self.container.setCursor(Qt.CursorShape.PointingHandCursor if tip else Qt.CursorShape.ArrowCursor)
         if tip is not None:
-            calls = self.net.stops[tip]
-            rows = [(self.net.names.get(tip, tip), "title"),
-                    (f"{calls:,} calls on this day" if calls else "Trains pass without stopping", ""),
-                    ("Double-click to open its track diagram", "")]
+            from rstools.naming import plural
+            calls, name = self.net.stops[tip], self.net.names.get(tip, tip)
+            rows = [(name, "title"),
+                    (f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping", "")]
+            if self.has_page(name):
+                rows.append(("Double-click to open its track diagram", ""))
             self.card.show_at(("place", tip), rows, x, y, self.colours)
         else:
             self.card.hide_card()

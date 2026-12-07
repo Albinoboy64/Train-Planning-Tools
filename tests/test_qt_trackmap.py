@@ -508,3 +508,41 @@ def test_more_plans_are_shown_on_the_network_with_each_train_once(page, qtbot, w
     assert page._plan_routes == [] and page.window_.opts.network_plans == []
     page.network_button.setChecked(False)
     assert not page.plans_button.isVisible()
+
+
+def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbot, world, tmp_path, monkeypatch):
+    """Found in the 4.2 audit: the slider moves the network's trains and its time; the zoom, pan and Home keys act on
+    the network, not the hidden page; Export works with no place shown; play stops when the network is left with
+    nothing to play on; F9 with the network remembers the panel for when it is left; the view is kept when the
+    trains change; a place with no track diagram page stays on the network."""
+    page.xml.setText(str(world / "plan.xml"))
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=30000)
+    assert page.view is None
+    page.network_button.setChecked(True)
+    net = page.network
+    page._slid(10 * 3600)
+    assert net.t == pytest.approx(10 * 3600) and page.time_label.text() == "10:00"
+    page_scale, net_scale = page.map.scale_, net.map.scale_
+    page._zoom_key(2.0)
+    qtbot.waitUntil(lambda: net.map.scale_ > net_scale * 1.5, timeout=5000)
+    assert page.map.scale_ == page_scale                        # the hidden page did not move
+    zoomed = net.map.scale_
+    page._refresh_network()
+    net.set_routes(list(net.net.routes)[:-1] or list(net.net.routes), page.colours(), {})
+    assert net.map.scale_ == pytest.approx(zoomed)              # trains changed: the view stays
+    page._home()
+    monkeypatch.setattr("tpt_qt.trackmap.window.QFileDialog.getSaveFileName",
+                        lambda *a, **k: (str(tmp_path / "net.png"), ""))
+    monkeypatch.setattr(page.window_, "open_outputs", lambda paths: None)
+    saved = page.export()
+    assert saved is not None and saved.endswith(".png")
+    page.side_button.setChecked(False)
+    page.side_button.setChecked(True)                           # F9 with the network: kept for later
+    assert not page.side.isVisible()
+    page.toggle_play()
+    assert page.playing
+    net.openPlace.emit("Nowhere at all")                        # no track diagram page: stays on the network
+    assert page.network_shown() and "track maps" in page.status.text()
+    page.network_button.setChecked(False)
+    assert not page.playing and not page.play_timer.isActive()   # nothing left to play on
+    assert page.side.isVisible() and page.slider.isEnabled()

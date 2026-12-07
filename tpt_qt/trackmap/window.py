@@ -87,7 +87,7 @@ class MapPage(QWidget):
         self.network: Any = None          # the network view (made the first time it is shown)
         self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
         self._plans_req = 0
-        self._side_before_network = True
+        self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
             else ""
@@ -444,12 +444,12 @@ class MapPage(QWidget):
         lay.addWidget(bar)
         for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)), ("Space", self.toggle_play),
                          ("+", lambda: self._zoom_key(1.25)), ("=", lambda: self._zoom_key(1.25)),
-                         ("-", lambda: self._zoom_key(1 / 1.25)), ("Home", self.fit),
-                         ("Escape", self._escape), ("Up", lambda: self.map.pan(0, 60)),
-                         ("Down", lambda: self.map.pan(0, -60)), ("Ctrl+Left", lambda: self.map.pan(60, 0)),
-                         ("Ctrl+Right", lambda: self.map.pan(-60, 0)), ("F9", lambda: self.side_button.toggle()),
+                         ("-", lambda: self._zoom_key(1 / 1.25)), ("Home", self._home),
+                         ("Escape", self._escape), ("Up", lambda: self._pan(0, 60)),
+                         ("Down", lambda: self._pan(0, -60)), ("Ctrl+Left", lambda: self._pan(60, 0)),
+                         ("Ctrl+Right", lambda: self._pan(-60, 0)), ("F9", lambda: self.side_button.toggle()),
                          ("F11", self.toggle_full_screen), ("Ctrl+F", self._focus_find),
-                         ("N", lambda: self.network_button.toggle())):
+                         ("N", self._n_key)):
             sc = QShortcut(QKeySequence(keys), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
@@ -536,10 +536,11 @@ class MapPage(QWidget):
             return
         _r, places, trains, day, matched, note, then_show = value
         self._routes, self._vpt_matched = trains, matched
+        self._plans_day = -1                           # (the day may have changed: the plans' trains of that day)
         if self.network_shown():
-            self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
-        if self.window_.opts.network_plans:
-            self._read_plans()                         # (the day may have changed: the plans' trains of that day)
+            if self.window_.opts.network_plans:
+                self._read_plans()
+            self._refresh_network()
         xml = self.xml.text().strip()
         if xml != self._folded_for:                    # a new XML read: its files fold away (Files shows them)
             self._folded_for = xml
@@ -712,8 +713,35 @@ class MapPage(QWidget):
             self.fit()
 
     def _zoom_key(self, factor: float) -> None:
+        if self.network_shown():
+            self.network.zoom(factor)
+            return
         self.map.ease_zoom(factor, self.map.width() / 2, self.map.height() / 2)
         self.settle_timer.start(SETTLE_MS)
+
+    def _home(self) -> None:
+        if self.network_shown():
+            self.network.fit()
+        else:
+            self.fit()
+
+    def _pan(self, dx: float, dy: float) -> None:
+        if self.network_shown():
+            self.network.map.pan(dx, dy)
+            self.network.map.settle()
+        else:
+            self.map.pan(dx, dy)
+
+    def _n_key(self) -> None:
+        """N: the network shown or hidden; in a list or a box that is not typed in, the letter goes to it."""
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtWidgets import QAbstractItemView, QApplication, QComboBox
+        focus = QApplication.focusWidget()
+        if isinstance(focus, (QAbstractItemView, QComboBox)):
+            for kind in (QKeyEvent.Type.KeyPress, QKeyEvent.Type.KeyRelease):
+                QApplication.sendEvent(focus, QKeyEvent(kind, Qt.Key.Key_N, Qt.KeyboardModifier.NoModifier, "n"))
+            return
+        self.network_button.toggle()
 
     # ================================================================================================ drawing
     def _view_moved(self) -> None:
@@ -1134,8 +1162,8 @@ class MapPage(QWidget):
         self.full_button.setToolTip("Back to the window (F11 or Esc)" if full else "Fill the screen with the map (F11)")
 
     def show_side(self, on: bool) -> None:
-        """The side panel (Trains, List) shown or hidden; remembered."""
-        self.side.setVisible(on)
+        """The side panel (Trains, List) shown or hidden; remembered (with the network, shown when it is left)."""
+        self.side.setVisible(on and not self.network_shown())
         self.window_.opts.trackmap_side = bool(on)
         if self.side_button.isChecked() != on:
             self.side_button.setChecked(on)
@@ -1158,6 +1186,7 @@ class MapPage(QWidget):
             self._full = None
             for w in shown:
                 w.show()
+            self.side.setVisible(self.side_button.isChecked() and not self.network_shown())
             if was_max:
                 host.showMaximized()
             else:
@@ -1166,7 +1195,7 @@ class MapPage(QWidget):
 
     # ================================================================================================ the network
     def network_shown(self) -> bool:
-        return self.network is not None and self.network.isVisible()
+        return self.network is not None and not self.network.isHidden()
 
     def _network_routes(self) -> list:
         """The day's trains on the network: the XML's, the more GTR plans' (Plans), and other operators' when they
@@ -1187,7 +1216,8 @@ class MapPage(QWidget):
         shown = m.addAction("Shown: " + (os.path.basename(self.xml.text().strip()) or "no Attune XML"))
         shown.setEnabled(False)
         for path in self.window_.opts.network_plans:
-            m.addAction(f"Remove {os.path.basename(path)}").triggered.connect(
+            missing = "" if os.path.isfile(path) else " (not found)"
+            m.addAction(f"Remove {os.path.basename(path)}{missing}").triggered.connect(
                 lambda _c=False, p=path: self._set_plans([x for x in self.window_.opts.network_plans if x != p]))
         m.addSeparator()
         m.addAction("Add an Attune XML...").triggered.connect(self._add_plans)
@@ -1217,6 +1247,7 @@ class MapPage(QWidget):
         self._plans_req += 1
         req, paths, day = self._plans_req, [p for p in self.window_.opts.network_plans if os.path.isfile(p)], \
             self.day.currentIndex()
+        self._plans_day = day
         if not paths:
             self._plan_routes = []
             self._refresh_network()
@@ -1229,8 +1260,9 @@ class MapPage(QWidget):
             for p in paths:
                 try:
                     got += trains_on(p, day)
-                except Exception as exc:          # noqa: BLE001 - shown in the status line
-                    problems.append(f"{os.path.basename(p)}: {exc}")
+                except Exception as exc:          # noqa: BLE001 - shown in the status line, and in the error log
+                    from rstools import errorlog
+                    problems.append(f"{os.path.basename(p)}: {errorlog.describe(exc).splitlines()[0]}")
             self.q.put(("plans", (req, got, problems), ""))
         workers.start(work)
 
@@ -1245,6 +1277,7 @@ class MapPage(QWidget):
 
     def show_network(self, on: bool) -> None:
         """The network in place of the track diagram page (the time, day, Find and play work on it), or back."""
+        from rstools.trackmap.engine import clock_day
         if on and not self._routes:
             self.status.setText("Choose the Attune XML first: the network is made from its trains.")
             self.network_button.setChecked(False)
@@ -1255,24 +1288,35 @@ class MapPage(QWidget):
                 self.network = NetworkView(self)
                 self.network.openPlace.connect(self._open_from_network)
                 self._map_holder.addWidget(self.network, 1)
-            self._side_before_network = self.side.isVisible()
+                self.network.has_page = self._has_page
+            if not self.network.isHidden():
+                return
             self.container.hide()
             self.side.hide()
             self.network.show()
             self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
             self.network.set_time(self.t + self.part)
             self._network_status()
+            self.time_label.setText(clock_day(self.t))
             self.network.container.setFocus()
-            if self.window_.opts.network_plans and not self._plan_routes:
+            if self.window_.opts.network_plans and self._plans_day != self.day.currentIndex():
                 self._read_plans()
         else:
-            if self.network is not None:
-                self.network.hide()
+            if self.network is None or self.network.isHidden():
+                return
+            self.network.hide()
             self.container.show()
-            self.side.setVisible(self._side_before_network and self.side_button.isChecked())
+            self.side.setVisible(self.side_button.isChecked() and self._full is None)
+            if self.playing and (self.view is None or self.view.night):
+                self.toggle_play()                     # (nothing left to play on)
+            self._draw_units()
+            self._follow_check()
             self._report()
+        night = self.mode.currentText() == style.NIGHT_MODE
         for w in (self.page_box, self.mode):
             w.setEnabled(not on)
+        for b in (self.back, self.fwd, self.slider):   # the network's time moves in Night mode too
+            b.setEnabled(on or not night)
         self.plans_button.setVisible(on)
         if self.network_button.isChecked() != on:
             self.network_button.setChecked(on)
@@ -1285,12 +1329,21 @@ class MapPage(QWidget):
             self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Double-click a "
                                 "place to open its track diagram.")
 
+    def _has_page(self, name: str) -> bool:
+        """A place of the network has a place of the track map to open (rstools.trackmap.find)."""
+        from rstools.trackmap.find import find
+        return find(name, None, [], [], self._places()).kind == "place"
+
     def _open_from_network(self, name: str) -> None:
-        """A place double-clicked on the network: its track diagram page."""
+        """A place double-clicked on the network: its track diagram page (the network stays when there is none)."""
         from rstools.trackmap.find import find
         got = find(name, None, [], [], self._places())
+        if got.kind != "place":
+            self.status.setText(f"{name} is not on the track maps kept: add the track diagram PDF that shows it "
+                                "(Maps > Add PDFs...).")
+            return
         self.show_network(False)
-        self.place.setCurrentText(got.place if got.kind == "place" else name)
+        self.place.setCurrentText(got.place)
         self._manual_show()
 
     # ================================================================================================ the overview
@@ -1422,6 +1475,8 @@ class MapPage(QWidget):
         if key == "alltext":
             self._names = []
             self._rebuild_static()
+        if key == "otherops":
+            self._refresh_network()
         self._draw_units()
 
     def _legend(self) -> None:
@@ -1490,6 +1545,9 @@ class MapPage(QWidget):
         if getattr(self, "_quiet", False):
             return
         self.t, self.part = int(value), 0.0
+        if self.network_shown():
+            self._network_time()
+            return
         if self.view is not None and not self.view.night:
             self._draw_units()
         self._follow_check()
@@ -1502,11 +1560,17 @@ class MapPage(QWidget):
             self.slider.setValue(self.t)
         finally:
             self._quiet = False
+        if self.network_shown():
+            self._network_time()
+            return
         self._draw_units()
         self._follow_check()
-        if self.network_shown():
-            self.network.set_time(self.t + self.part)
-            self._network_status()
+
+    def _network_time(self) -> None:
+        from rstools.trackmap.engine import clock_day
+        self.network.set_time(self.t + self.part)
+        self._network_status()
+        self.time_label.setText(clock_day(self.t))
 
     def step(self, direction: int) -> None:
         if self.network_shown():                       # the network: a minute at a time
@@ -2196,6 +2260,7 @@ class MapPage(QWidget):
             self.toggle_play()
         if self.following is not None:
             self.stop_following()
+        self.show_network(False)
         self._restore = {"page": st.get("page"), "view": st.get("view")}
         self._set_vpt(st.get("vpt", ""), by_hand=bool(st.get("vpt_by_hand")), read=False)
         self.day.setCurrentIndex(int(st.get("day", self.day.currentIndex())))
@@ -2247,7 +2312,7 @@ class MapPage(QWidget):
     def export(self) -> Optional[str]:
         """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
         from rstools.fsutil import output_folder, unique_stem
-        if self.view is None:
+        if self.view is None and not self.network_shown():
             QMessageBox.information(self, TITLE, "Show a place first.")
             return None
         folder = output_folder(self.window_.opts.output_dir)
@@ -2284,7 +2349,7 @@ class MapPage(QWidget):
         return final
 
     def print_map(self) -> None:
-        if self.view is None:
+        if self.view is None and not self.network_shown():
             QMessageBox.information(self, TITLE, "Show a place first.")
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
