@@ -13,7 +13,6 @@ from __future__ import annotations
 import gzip
 import json
 import os
-import sqlite3
 import struct
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -49,6 +48,7 @@ def from_gpkg(path: str) -> dict:
 
     def inside(p: Tuple[float, float]) -> bool:
         return BOX[0] <= p[0] <= BOX[2] and BOX[1] <= p[1] <= BOX[3]
+    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     points: List[list] = []
     ends: List[list] = []

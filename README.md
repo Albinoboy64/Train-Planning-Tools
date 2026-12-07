@@ -206,6 +206,10 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.9.1** - Network and Live open in the app again
+* **Network and Live**: in the downloaded app both stopped with *No module named 'sqlite3'* (since 4.3.0): the network's track reader asked for a module the app leaves out, needed only to rebuild its data. It now asks for it only then.
+* **Checked**: a new test imports every part of the app and fails if any of them needs a module the app leaves out, so a fault like this is caught before a release.
+
 **4.9.0** - Live trains from Network Rail's feeds
 * **Live** (track map): the real trains now on the network, over the plan's trains, coloured by lateness (green on time, amber up to 5 minutes late, red later, blue early), with a hover card (last reported place, lateness, planned journey) and a menu of their own; on a track diagram page a real train is shown at the signal its berth is named after. From Network Rail's train describer and train movements feeds, with each planner's own free account; Live connects only while it is on.
 * **Settings > Live data**: the account (the password kept protected for the Windows login), Test the connection, Network Rail's SMART and CORPUS reference files, and how many days of real times to keep (90 by default).
@@ -266,11 +270,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Plans**: a plan file that has been moved shows *(not found)* in the menu, and one that cannot be read says why in plain words. Plans are read only while the network is shown.
 * **Live View**: a column width saved in the settings that is out of range is ignored, and changing to a comparison with more columns no longer saves widths you didn't set.
 * **Checked**: the full test suite passes, with tests for each fix; every output is the same, cell for cell, as 4.2.0's.
-
-**4.2.0** - The network view
-* **Track map: Network** (N): every train of the day on a map of the network at the time shown, for the whole of GTR. Each station and junction sits at its real location (stations from the Department for Transport's NaPTAN data), joined along the routes the trains take, and each train moves along them in its operator's colour, other operators' trains included. Where SNGX and TLGN come in separate XMLs, *Plans > Add an Attune XML...* shows both together. Play, the time bar and Find work on it; hover a train for where it runs, where it is and its next stop, and double-click a place to open its track diagram.
-* **Live View**: the detail columns fit their text as it is drawn (not a count of characters), the last one takes the spare width, and a column you widen or narrow by hand keeps that width the next time.
-* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.1's.
 
 ## Command line (optional)
 

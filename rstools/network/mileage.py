@@ -13,7 +13,6 @@ import gzip
 import json
 import math
 import os
-import sqlite3
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -48,6 +47,7 @@ def from_gpkg(path: str) -> List[Line]:
     """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.tracks import BOX, SIMPLIFY, _clip, _simplify, _wkb_lines
+    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     newest: Dict[str, Tuple[float, float, float, bytes]] = {}
     for elr, version, a, b, blob in db.execute("SELECT ELR, VERSION_NU, L_M_FROM, L_M_TO, geom FROM ReferenceLines "

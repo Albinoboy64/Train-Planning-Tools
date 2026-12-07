@@ -16,7 +16,6 @@ import gzip
 import json
 import math
 import os
-import sqlite3
 import struct
 import sys
 from collections import defaultdict
@@ -128,6 +127,7 @@ def from_gpkg(path: str) -> Graph:
     there and joined as the tracks are (the one line per route of ReferenceLines leaves out the short curves, such
     as the east side of the triangle at Ford)."""
     from rstools.network.grid import utm30_to_bng
+    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     lines: List[List[Point]] = []
     seen: set = set()

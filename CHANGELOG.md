@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.2.0** - The network view
+* **Track map: Network** (N): every train of the day on a map of the network at the time shown, for the whole of GTR. Each station and junction sits at its real location (stations from the Department for Transport's NaPTAN data), joined along the routes the trains take, and each train moves along them in its operator's colour, other operators' trains included. Where SNGX and TLGN come in separate XMLs, *Plans > Add an Attune XML...* shows both together. Play, the time bar and Find work on it; hover a train for where it runs, where it is and its next stop, and double-click a place to open its track diagram.
+* **Live View**: the detail columns fit their text as it is drawn (not a count of characters), the last one takes the spare width, and a column you widen or narrow by hand keeps that width the next time.
+* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.1's.
+
 **4.1.1** - Every page checked: layout, high contrast, file boxes and wording
 * **Track map**: a moving train's label no longer turns into a solid block of colour hiding its headcode (seen at London Victoria), labels keep clear of a train's front, and the overview shows no outline when the whole page is in view. The place box finds any part of a name (victoria finds London Victoria).
 * **File boxes**: click in an empty box (or press Down) to pick from the files used there before; Browse... opens in the folder of the file shown; a path pasted with quotes round it is taken as it is.

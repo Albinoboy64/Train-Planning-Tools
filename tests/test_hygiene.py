@@ -300,3 +300,34 @@ def test_the_qt_window_opens_without_readers_web_code_or_traceback(tmp_path):
         "w.close()\n")
     assert code == 0, err
     assert out.strip().splitlines()[-1] == "[]", out
+
+
+def test_no_app_module_loads_what_the_build_leaves_out():
+    """Every module of the app imports without loading a module the built app leaves out (the spec's EXCLUDES):
+    one that does fails only in the built app (4.3.0 to 4.9.0: the network view needed sqlite3, which the
+    build leaves out, so Network and Live failed with an error there while every test passed)."""
+    import ast
+    import pathlib
+    import subprocess
+    root = pathlib.Path(__file__).resolve().parent.parent
+    spec = (root / "packaging" / "TrainPlanningTools.spec").read_text(encoding="utf-8")
+    tree = ast.parse(spec)
+    excludes = next(ast.literal_eval(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                    and any(getattr(t, "id", "") == "EXCLUDES" for t in n.targets))
+    optional = ("bz2", "_bz2", "lzma", "_lzma")    # (Python's zipfile and shutil load these only if they are there)
+    left_out = sorted(m for m in excludes if m not in optional
+                      and not m.startswith(("unittest", "pytest", "pytestqt", "doctest", "pdb")))
+    mods = []
+    for folder in ("rstools", "cwn_compare", "tpt_qt"):
+        for f in sorted((root / folder).rglob("*.py")):
+            rel = f.relative_to(root).with_suffix("")
+            if rel.name == "__main__":
+                continue
+            mods.append(".".join(rel.parts[:-1] if rel.name == "__init__" else rel.parts))
+    code = "\n".join(["import importlib, sys",
+                      f"for m in {mods!r}:",
+                      "    importlib.import_module(m)",
+                      f"print(sorted(m for m in {left_out!r} if m in sys.modules))"])
+    out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=240)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.strip().splitlines()[-1] == "[]", out.stdout
