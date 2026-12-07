@@ -29,7 +29,6 @@ import json
 import math
 import os
 import sys
-import xml.etree.ElementTree as ET
 from typing import IO, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from rstools import limits, safexml
@@ -55,27 +54,9 @@ class Track(NamedTuple):
 
 
 # ------------------------------------------------------------------------------------------- reading the extract
-class _Capped:
-    """A stream that refuses to give more than `most` bytes (a member's stated size is not trusted)."""
-
-    def __init__(self, head: bytes, rest: IO[bytes], most: int, name: str):
-        self.head, self.rest, self.most, self.name, self.seen = head, rest, most, name, 0
-
-    def read(self, n: int = -1) -> bytes:
-        if self.head:
-            out, self.head = (self.head, b"") if n < 0 or n >= len(self.head) else (self.head[:n], self.head[n:])
-        else:
-            out = self.rest.read(n)
-        self.seen += len(out)
-        if self.seen > self.most:
-            raise ValueError(f"'{self.name}' is larger than {limits.size_text(self.most)} unpacked, the most a TPS "
-                             "extract is read to")
-        return out
-
-
-def _open(path: str, stack: contextlib.ExitStack) -> _Capped:
-    """The extract's XML as a capped stream, after checking its start (no DOCTYPE or ENTITY); what it opens is
-    closed with `stack`. A .tar.bz2 (as Network Rail serves it) is unpacked as it is read; an .xml is read as it is."""
+def _open(path: str, stack: contextlib.ExitStack) -> Tuple[IO[bytes], str]:
+    """The extract's XML as a stream, and its name; what it opens is closed with `stack`. A .tar.bz2 (as Network
+    Rail serves it) is unpacked as it is read; an .xml is read as it is."""
     most = limits.get("TPS_MAX_BYTES")
     raw: Optional[IO[bytes]]
     if path.lower().endswith((".tar.bz2", ".tbz2", ".tbz", ".tar")):
@@ -96,9 +77,7 @@ def _open(path: str, stack: contextlib.ExitStack) -> _Capped:
         raw = open(path, "rb")
         name = os.path.basename(path)
     stack.enter_context(raw)
-    head = raw.read(safexml.HEAD_BYTES)
-    safexml.check_head(head, name)
-    return _Capped(head, raw, most, name)
+    return raw, name
 
 
 def _code(text: Optional[str]) -> str:
@@ -106,14 +85,15 @@ def _code(text: Optional[str]) -> str:
     return "" if t in _NOT_SET else t
 
 
-def read(stream) -> Dict[str, List[Track]]:
-    """Each timing point's tracks from a TPS XML stream (only tracks with a run of two or more plan points)."""
+def read(stream, name: str = "TPS XML") -> Dict[str, List[Track]]:
+    """Each timing point's tracks from a TPS XML stream (only tracks with a run of two or more plan points), read
+    through rstools.safexml (no DOCTYPE or ENTITY, at most TPS_MAX_BYTES)."""
     nodes: Dict[str, Tuple[float, float]] = {}
     sa: Dict[str, str] = {}
     rop: Dict[str, str] = {}
     raw: Dict[str, List[Tuple[str, str, str, List[str]]]] = {}       # TIPLOC -> (platform, sa id, rop id, nodes)
     depth, root = 0, None
-    for event, el in ET.iterparse(stream, events=("start", "end")):
+    for event, el in safexml.iterparse(stream, name, "TPS_MAX_BYTES", events=("start", "end")):
         if event == "start":
             if root is None:
                 root = el
@@ -165,7 +145,7 @@ def read(stream) -> Dict[str, List[Track]]:
 def from_file(path: str) -> Dict[str, List[Track]]:
     """Each timing point's tracks from a TPS extract (.tar.bz2 or .xml)."""
     with contextlib.ExitStack() as stack:
-        return read(_open(path, stack))
+        return read(*_open(path, stack))
 
 
 def write(data: Dict[str, List[Track]], path: str = TPS_FILE) -> None:

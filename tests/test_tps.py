@@ -96,8 +96,8 @@ def test_the_builder_reads_the_tar_bz2_network_rail_serves_and_its_guards(tmp_pa
     try:
         with pytest.raises(ValueError, match="larger than"):
             tps.from_file(tar("big.tar.bz2", [("XML_p.xml", xml)]))
-        with pytest.raises(ValueError, match="larger than"):              # (a member's stated size is not trusted)
-            tps.read(tps._Capped(b"", io.BytesIO(xml), 1000, "XML_p.xml"))
+        with pytest.raises(ET.ParseError, match="larger than"):           # (a member's stated size is not trusted)
+            tps.read(io.BytesIO(xml))
     finally:
         limits.reload()
 
