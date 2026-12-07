@@ -639,10 +639,12 @@ def test_live_export_type_name_and_labels_and_repeated_keys(tmp_path):
 
 def test_detail_columns_sized_for_most_values_not_the_longest():
     """UI audit C5: one long value no longer widens its column (and pushes the next one across the pane); the
-    last column, which takes the spare width anyway, still fits its longest value."""
-    from rstools.live.listing import detail_width
-    lengths = [8] * 28 + [60, 70]
-    assert detail_width("Timetable", lengths) == 9                     # the heading is the widest of the rest
-    assert detail_width("Item", lengths) == 8
-    assert detail_width("Detail", lengths, last=True) == 70
-    assert detail_width("Item", []) == 4
+    last column, which takes the spare width anyway, still fits its longest value. The window measures the texts
+    chosen in its own font (characters differ in width)."""
+    from rstools.live.listing import typical_texts
+    texts = ["8 chars."] * 28 + ["x" * 60, "y" * 70]
+    assert typical_texts("Timetable", texts) == ["Timetable", "8 chars."]
+    assert typical_texts("Detail", texts, last=True)[:2] == ["Detail", "y" * 70]
+    assert typical_texts("Item", []) == ["Item"]
+    mixed = ["WWWW", "iiii", "ab"] * 4
+    assert set(typical_texts("Item", mixed)[1:]) == {"WWWW", "iiii", "ab"}      # several kept: widths differ

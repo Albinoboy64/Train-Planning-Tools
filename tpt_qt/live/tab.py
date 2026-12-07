@@ -304,6 +304,9 @@ class LiveTab(QWidget):
         self.detail.setHeaderLabels([""])                # (the columns come with a comparison)
         self.detail.setRootIsDecorated(True)
         self.detail.setUniformRowHeights(True)
+        self.detail.header().setStretchLastSection(True)           # the last column takes the spare width
+        self.detail.header().sectionResized.connect(self._column_resized)
+        self._sizing = False                                         # (the app is setting the widths)
         self.detail.currentItemChanged.connect(lambda _a, _b: self._row_picked())
         self.detail.itemClicked.connect(self._detail_clicked)
         rl.addWidget(self.detail, 3)
@@ -623,13 +626,9 @@ class LiveTab(QWidget):
                                                 len(res.items), len(self.fresh), diffs, len(res.warnings),
                                                 len(self.confirmed)))
         cols = list(res.columns)
-        widths = choices.column_widths(res)
         self.detail.setColumnCount(len(cols) + 1)
         self.detail.setHeaderLabels([""] + cols)                  # the change mark first (IMP-15)
-        char = self.detail.fontMetrics().averageCharWidth()
-        self.detail.setColumnWidth(0, char * 3)
-        for i, w in enumerate(widths, start=1):
-            self.detail.setColumnWidth(i, min(char * (w + 2), char * 60))
+        self._size_columns(cols, choices.column_texts(res))
         self._fill_list()
         self.export_button.setEnabled(bool(res.items))
         if not refresh:
@@ -1167,12 +1166,22 @@ class LiveTab(QWidget):
         screen = QGuiApplication.primaryScreen().availableGeometry()
         monitors = [(g.left(), g.top(), g.right() + 1, g.bottom() + 1)
                     for g in (s.availableGeometry() for s in QGuiApplication.screens())]
-        place = routeview.parse_geometry(routeview.fit_geometry(
-            self.window_.opts.live_window, (desk.x(), desk.y(), desk.width(), desk.height()),
-            (screen.width(), screen.height()), monitors))
-        if place:
-            w, h, x, y = place
-            win.setGeometry(x, y, w, h)
+        from PySide6.QtCore import QByteArray
+        state = self.window_.opts.live_window_state
+        restored = False
+        if state:
+            try:
+                restored = win.restoreGeometry(QByteArray.fromBase64(state.encode("ascii"))) and any(
+                    s.availableGeometry().intersects(win.frameGeometry()) for s in QGuiApplication.screens())
+            except (ValueError, UnicodeEncodeError):
+                restored = False
+        if not restored:                              # (the place an earlier version kept, read once; else a size)
+            place = routeview.parse_geometry(routeview.fit_geometry(
+                self.window_.opts.live_window, (desk.x(), desk.y(), desk.width(), desk.height()),
+                (screen.width(), screen.height()), monitors))
+            if place:
+                w, h, x, y = place
+                win.setGeometry(x, y, w, h)
         self.window_out = win
         self.out_note.setVisible(True)
         self.pop_button.setText("Bring back")
@@ -1208,9 +1217,48 @@ class LiveTab(QWidget):
     def _save_place(self, win) -> None:
         if win.isFullScreen():
             return
-        g = win.geometry()
-        self.window_.opts.live_window = f"{g.width()}x{g.height()}+{g.x()}+{g.y()}"
+        self.window_.opts.live_window_state = bytes(win.saveGeometry().toBase64().data()).decode("ascii")
         self.window_.save_app_settings()
+
+    # ------------------------------------------------------------------------------------------- detail columns
+    def _size_columns(self, cols: Sequence[str], texts: Sequence[Sequence[str]]) -> None:
+        """Each detail column as wide as its typical texts (choices.column_texts) measured in the pane's own font,
+        never wider than about half the pane; the last one takes the spare width. Widths set by hand for these
+        columns (dragging a heading's edge) are kept from one comparison to the next, and in the settings."""
+        from PySide6.QtGui import QFontMetrics
+        values = QFontMetrics(self.detail.font())
+        heads = QFontMetrics(self.detail.header().font())
+        pad = 2 * self.detail.style().pixelMetric(self.detail.style().PixelMetric.PM_HeaderMargin) + 18
+        most = max(160, int(max(self.detail.viewport().width(), 600) * 0.45))
+        kept = self.window_.opts.live_widths.get(self._columns_key(cols))
+        self._sizing = True
+        try:
+            self.detail.setColumnWidth(0, values.horizontalAdvance("~!") + pad)
+            for i, group in enumerate(texts, start=1):
+                head, rest = (group[0], list(group[1:])) if group else ("", [])
+                want = max([heads.horizontalAdvance(head)] + [values.horizontalAdvance(t) for t in rest]) + pad
+                want = max(40, min(want, most))
+                if kept and i - 1 < len(kept):
+                    want = max(24, kept[i - 1])                # set by hand: kept as it was
+                self.detail.setColumnWidth(i, want)
+        finally:
+            self._sizing = False
+
+    @staticmethod
+    def _columns_key(cols: Sequence[str]) -> str:
+        return " | ".join(cols)
+
+    def _column_resized(self, index: int, _old: int, new: int) -> None:
+        """A heading's edge dragged: that width is kept for these columns (not the last, which takes what is left)."""
+        if self._sizing or index == 0 or self.detail.columnCount() < 2 or index >= self.detail.columnCount() - 1:
+            return
+        cols = [self.detail.headerItem().text(i) for i in range(1, self.detail.columnCount())]
+        key = self._columns_key(cols)
+        widths = list(self.window_.opts.live_widths.get(key, []))
+        while len(widths) < len(cols):
+            widths.append(self.detail.columnWidth(len(widths) + 1))
+        widths[index - 1] = new
+        self.window_.opts.live_widths[key] = widths
 
     def toggle_full_screen(self) -> None:
         win = self.window_out

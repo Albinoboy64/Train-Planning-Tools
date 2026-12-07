@@ -199,18 +199,19 @@ def differences(items: Iterable) -> int:
     return sum(1 for it in items if it.state in DIFF_STATES)
 
 
-def column_widths(result) -> List[int]:
-    """How many characters wide each detail column is made (listing.detail_width over a spread of the items)."""
-    from .listing import detail_width
+def column_texts(result) -> List[List[str]]:
+    """For each detail column, the texts it is made wide enough for (listing.typical_texts over a spread of the
+    items); the window measures them in its own font."""
+    from .listing import typical_texts
     cols = list(result.columns)
-    seen: List[List[int]] = [[] for _c in cols]
+    seen: List[List[str]] = [[] for _c in cols]
     step = max(1, len(result.items) // 400)            # a spread of up to ~400 items is enough to size by
     for it in result.items[::step]:
         for row in it.rows:
             cap = 24 if row.state == "muted" else 200    # long details may be cut short rather than widen every column
             for i, cell in enumerate(row.cells[:len(cols)]):
-                seen[i].append(min(cap, len(str(cell))))
-    return [detail_width(c, s, last=i == len(cols) - 1) for i, (c, s) in enumerate(zip(cols, seen))]
+                seen[i].append(str(cell)[:cap])
+    return [typical_texts(c, s, last=i == len(cols) - 1) for i, (c, s) in enumerate(zip(cols, seen))]
 
 
 # ------------------------------------------------------------------------------------------------------ details

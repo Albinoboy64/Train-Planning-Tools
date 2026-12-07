@@ -2,7 +2,7 @@
 `tab_review`). The next or previous difference is `model.step_target`."""
 from __future__ import annotations
 
-from typing import Dict, Iterable, Iterator, Sequence, Set
+from typing import List, Dict, Iterable, Iterator, Sequence, Set
 
 from .specs import FILTERS, TICK
 
@@ -49,13 +49,14 @@ def progress_text(keys: Iterable[str], confirmed: Dict[str, str], reopened: Set[
     return text
 
 
-def detail_width(heading: str, lengths: Sequence[int], last: bool = False) -> int:
-    """How many characters wide a detail column is made: wide enough for nine values in ten of those `lengths`
-    (the longest value only for the last column, which takes the pane's spare width anyway), and never narrower
-    than its heading. One long value no longer pushes the columns after it across the pane (UI audit C5); a
-    value cut short shows in full in the notes box when its row is picked."""
-    if not lengths:
-        return len(heading)
-    ordered = sorted(lengths)
-    typical = ordered[-1] if last else ordered[min(len(ordered) - 1, (len(ordered) * 9) // 10)]
-    return max(len(heading), typical)
+def typical_texts(heading: str, texts: Sequence[str], last: bool = False, keep: int = 6) -> List[str]:
+    """The texts a detail column is made wide enough for, for the window to measure as it draws them: its heading
+    and the longest values up to nine in ten of `texts` (every value for the last column, which takes the pane's
+    spare width anyway). One long value does not push the columns after it across the pane; a value cut short shows
+    in full in the notes box when its row is picked. A few of them, as characters differ in width."""
+    if not texts:
+        return [heading]
+    ordered = sorted(texts, key=len)
+    cut = len(ordered) - 1 if last else min(len(ordered) - 1, (len(ordered) * 9) // 10)
+    upto = ordered[:cut + 1]
+    return [heading] + list(dict.fromkeys(reversed(upto)))[:keep]

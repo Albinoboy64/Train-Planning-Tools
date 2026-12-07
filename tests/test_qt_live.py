@@ -192,7 +192,7 @@ def test_the_results_pop_out_into_a_window_of_their_own_and_come_back(tab, qtbot
     win.close()                                                 # its own X brings the results back
     qtbot.waitUntil(lambda: tab.window_out is None, timeout=5000)
     assert tab.results.window() is tab.window() and not tab.out_note.isVisibleTo(tab)
-    assert tab.window_.opts.live_window                         # its place kept for next time
+    assert tab.window_.opts.live_window_state                   # its place kept for next time (as Qt saves it)
 
 
 def test_the_list_menu_offers_the_route_map_and_copying(tab, qtbot, tmp_path, monkeypatch):
@@ -253,3 +253,21 @@ def test_saving_a_compared_file_refreshes_the_comparison(tab, qtbot, tmp_path, m
         fh.write(b" ")
     qtbot.waitUntil(lambda: runs == [True], timeout=15000)
     qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+
+
+def test_detail_columns_are_measured_and_a_width_set_by_hand_is_kept(tab, qtbot):
+    """The detail columns fit their typical texts measured in the pane's font; a heading's edge dragged keeps that
+    width for the same columns next time (in the settings); the last column takes the spare width."""
+    cols = ["Item", "Original", "Updated"]
+    tab.detail.setColumnCount(len(cols) + 1)
+    tab.detail.setHeaderLabels([""] + cols)
+    tab._size_columns(cols, [["Item", "Booked time"], ["Original", "W" * 10], ["Updated", "i"]])
+    fm = tab.detail.fontMetrics()
+    assert tab.detail.columnWidth(1) >= fm.horizontalAdvance("Booked time")
+    assert tab.detail.columnWidth(2) >= fm.horizontalAdvance("W" * 10) > tab.detail.columnWidth(1) - 40
+    tab.detail.header().resizeSection(1, 333)                          # dragged by hand
+    key = tab._columns_key(cols)
+    assert tab.window_.opts.live_widths[key][0] == 333
+    tab._size_columns(cols, [["Item", "x"], ["Original", "y"], ["Updated", "z"]])
+    assert tab.detail.columnWidth(1) == 333
+    assert tab.detail.header().stretchLastSection()
