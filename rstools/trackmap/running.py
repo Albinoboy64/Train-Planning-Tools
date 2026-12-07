@@ -197,6 +197,7 @@ class TrackGraph:
             for c in _cells(self.nodes[i], self.nodes[j], 0.0):
                 self._grid.setdefault(c, []).append(k)
         self._paths: Dict[Tuple[Point, Point, Line, str, bool], List[Point]] = {}
+        self._straight: set = set()             # (ways path() could only draw straight: the tracks do not join)
         self.jumps: Dict[int, Tuple[int, Tuple[float, float]]] = {}   # node -> (its pair, the way in from there)
         heads = {li for li, pts in enumerate(lines) if self.kinds[li] == "points" and _arrowhead(pts)}
         arrows = {n for k, ij in enumerate(self.edges) if self.edge_line[k] in heads for n in ij}   # their nodes
@@ -363,10 +364,16 @@ class TrackGraph:
                or self._search(p, q, far))      # (the line's cost can make the only way too long: run it as any)
         if not got:
             got = [p, q]
+            self._straight.add(key)
         if len(self._paths) >= PATHS_KEPT:
             self._paths.clear()
         self._paths[key] = got
         return got
+
+    def joins(self, p: Point, q: Point, line: Line = ("", "")) -> bool:
+        """path(p, q, line) follows the tracks (not drawn straight because they do not join p to q)."""
+        self.path(p, q, line)
+        return (p, q, line, route_of(line), bool(getattr(line, "guess", False))) not in self._straight
 
     def _search(self, p: Point, q: Point, longest: float = math.inf) -> List[Point]:
         """The shortest way from p to q along the tracks (A*: the straight distance left guides it), [] when there is
@@ -1655,11 +1662,18 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
     i1 = next((j for j in range(w.next, len(pts)) if xy(j) is not None), None)
     near0 = i0 is not None and w.index - i0 <= EDGE_POINTS
     near1 = i1 is not None and i1 - w.next <= EDGE_POINTS
-    if i0 is not None and i1 is not None and i1 - i0 <= 12 and pts[i1].first - pts[i0].time <= 3 * 3600:
-        t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here
+    between = i0 is not None and i1 is not None and i1 - i0 <= 12 and pts[i1].first - pts[i0].time <= 3 * 3600
+    if between and i0 is not None and i1 is not None:
         a = ends.get((i0, "dep")) or cast_point(xy(i0))
         b = ends.get((i1, "arr")) or cast_point(xy(i1))
-        way = places.graph.path(a, b, _booked(pts, i0, i1))
+        line = _booked(pts, i0, i1)
+        if i1 - i0 > 1 and a != b and not places.graph.joins(a, b, line):
+            between = False                     # off the page in between (out to Crystal Palace and back to
+            near1 = near1 and w.index - i0 > i1 - w.next    # Norwood Jn): leaves by an exit, then comes back
+            near0 = near0 and not near1
+    if between and i0 is not None and i1 is not None:
+        t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here
+        way = places.graph.path(a, b, line)
     else:                                           # leaving the page, coming on to it, or passing over it
         edge = places.edge_run(route, i0 if near0 else None, i1 if near1 and not near0 else None, w)
         if edge is None:

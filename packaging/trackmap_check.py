@@ -271,8 +271,8 @@ def _movement(xmls: Sequence[str], vpts: Sequence[str], log) -> Dict[str, Any]:
                             count["turn back" if graph._search(a, b, far) else "straight"] += 1
                     for t in range(ta // STEP * STEP + STEP, tb, STEP):   # from its arrival at one to the next
                         w = r.where(t)
-                        if w.state == "at" and spots[w.index] is None:
-                            continue                    # (standing at a place this page does not show)
+                        if spots[w.index] is None and (w.state == "at" or spots[min(w.next, len(spots) - 1)] is None):
+                            continue                    # (at, or between, places this page does not show)
                         run = locate(r, t, places)
                         count["frames"] += 1
                         if run is None:
