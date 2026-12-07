@@ -262,6 +262,8 @@ class LiveDataPage(QWidget):
         client.stop(wait=2.0)                            # type: ignore[attr-defined]
         if not text:
             text = "Network Rail did not answer. Check the internet connection and try again."
+        elif text.startswith("Account refused: "):
+            text = "Refused: " + text[len("Account refused: "):]
         elif text == "Connected":
             text = "Connected: the account works."
         self.status.setText(text)

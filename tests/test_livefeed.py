@@ -16,11 +16,12 @@ from rstools.livefeed import model, stomp
 
 # ------------------------------------------------------------------------------------------- a fake feed
 class FakeFeed:
-    """A STOMP server on a free local port: answers CONNECT (or refuses a wrong passcode), records SUBSCRIBEs and
-    sends the frames it is given to each subscriber."""
+    """A STOMP server on a free local port: answers CONNECT (or refuses a wrong passcode, or the first `busy`
+    connections as a client still connected), records SUBSCRIBEs and sends the frames it is given to each
+    subscriber."""
 
-    def __init__(self, passcode: str = "right", frames=()) -> None:
-        self.passcode, self.frames = passcode, list(frames)
+    def __init__(self, passcode: str = "right", frames=(), busy: int = 0) -> None:
+        self.passcode, self.frames, self.busy = passcode, list(frames), busy
         self.srv = socket.socket()
         self.srv.bind(("127.0.0.1", 0))
         self.srv.listen(4)
@@ -52,6 +53,11 @@ class FakeFeed:
                 for f in reader.feed(data):
                     if f.command == "CONNECT":
                         self.connects.append(f.headers)
+                        if self.busy > 0:
+                            self.busy -= 1
+                            conn.sendall(stomp.encode(stomp.Frame("ERROR", {"message": "Client ID already in use"})))
+                            conn.close()
+                            return
                         if f.headers.get("passcode") != self.passcode:
                             conn.sendall(stomp.encode(stomp.Frame("ERROR", {"message": "Bad login or passcode"})))
                             conn.close()
@@ -144,7 +150,7 @@ def test_a_wrong_password_is_reported_once_and_not_tried_again():
         c.start()
         assert _wait(lambda: not c._thread.is_alive())
         assert len(feed.connects) == 1
-        assert states and states[0].startswith("Refused") and "passcode" in states[0]
+        assert states and states[0].startswith("Account refused") and "passcode" in states[0]
         assert "wrong" not in " ".join(states)                         # (the password is never repeated)
     finally:
         c.stop()
@@ -548,3 +554,74 @@ def test_reference_files_fetched_with_the_account_only_when_old(tmp_path, monkey
     assert len(asked) == 1                                             # (a week old at most: kept)
     download.reference("me@example.com", "pw", "CORPUS", folder, now=__import__("time").time() + 8 * 86400)
     assert len(asked) == 2
+
+
+def test_a_refusal_that_is_not_about_the_account_is_tried_again(monkeypatch):
+    """Network Rail refusing a connection for another reason (a client it still holds from before a drop) is tried
+    again, and Live stays on; each connection has a client ID of its own."""
+    monkeypatch.setattr(stomp, "WAITS", (0.05,))
+    feed = FakeFeed(busy=1)
+    states: list = []
+    c = stomp.Client("me@example.com", "right", ["TD_ALL_SIG_AREA"], lambda t, b: None, states.append,
+                     host="127.0.0.1", port=feed.port)
+    try:
+        c.start()
+        assert _wait(lambda: "Connected" in states)
+        assert states[0].startswith("Refused: ") and states[0].endswith("trying again") and c._thread.is_alive()
+        assert len(feed.connects) == 2
+    finally:
+        c.stop()
+        feed.close()
+    other = stomp.Client("me@example.com", "right", [], lambda t, b: None)
+    assert other.client_id != c.client_id and other.client_id.startswith("me@example.com-tpt-")
+
+
+def test_the_login_goes_to_network_rail_only_not_where_it_redirects(tmp_path, monkeypatch):
+    """Network Rail answers a file request with a redirect to the file's own store, which refuses a request carrying
+    a login (error 400): the login is sent to Network Rail and not carried on."""
+    import http.client
+    import http.server
+    import urllib.request
+
+    from rstools.livefeed import download
+
+    def local_only(self):
+        assert self.host == "127.0.0.1"
+        self.sock = socket.create_connection((self.host, self.port), self.timeout)
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", local_only)
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout=None: urllib.request.build_opener().open(req, timeout=timeout))
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):                                              # noqa: N802
+            auth = self.headers.get("Authorization")
+            seen.append((self.path, bool(auth)))
+            if self.path.startswith("/ntrod"):
+                self.send_response(302)
+                self.send_header("Location", "/store/file.gz")
+                self.end_headers()
+            elif auth:
+                self.send_response(400)
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.send_header("Content-Length", "4")
+                self.end_headers()
+                self.wfile.write(b"data")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_address[1]}/ntrod/x"
+        path = download.fetch("me@example.com", "pw", url, "got.gz", str(tmp_path), "LIVE_REFERENCE_MAX_BYTES")
+        with open(path, "rb") as fh:
+            assert fh.read() == b"data"
+        assert seen == [("/ntrod/x", True), ("/store/file.gz", False)]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(2)

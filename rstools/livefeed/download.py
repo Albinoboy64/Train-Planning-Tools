@@ -33,8 +33,10 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, name)
     token = base64.b64encode(f"{email}:{password}".encode("utf-8")).decode("ascii")
-    req = urllib.request.Request(url, headers={"Authorization": f"Basic {token}",
-                                               "User-Agent": "TrainPlanningTools-live"})
+    req = urllib.request.Request(url, headers={"User-Agent": "TrainPlanningTools-live"})
+    # (to Network Rail only: it answers with a redirect to the file's own store, which refuses a request that
+    # carries a login as well as its own signed address, error 400)
+    req.add_unredirected_header("Authorization", f"Basic {token}")
     most = limits.get(limit)
     try:
         opened = urllib.request.urlopen(req, timeout=120)

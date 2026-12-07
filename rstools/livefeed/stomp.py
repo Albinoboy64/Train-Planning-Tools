@@ -107,7 +107,9 @@ class Client:
         self.login, self.passcode, self.topics = login, passcode, list(topics)
         self.on_message, self.on_state = on_message, on_state
         self.host, self.port, self.tls = host or HOST, port or PORT, tls
-        self.client_id = client_id or f"{login}-tpt"
+        import secrets
+        self.client_id = client_id or f"{login}-tpt-{secrets.token_hex(4)}"   # (its own each time: a connection
+        #                                                 Network Rail still holds from before a drop never clashes)
         self.once = once                                 # only a test: connect once, then disconnect
         self._stop = threading.Event()
         self._sock: Optional[socket.socket] = None
@@ -141,9 +143,11 @@ class Client:
                 self._session()
                 tries = 0
             except StompError as e:
-                self.on_state(f"Refused: {e}")
-                if "login" in str(e).lower() or "password" in str(e).lower() or "auth" in str(e).lower():
+                words = str(e).lower()
+                if any(w in words for w in ("login", "password", "passcode", "auth", "credential")):
+                    self.on_state(f"Account refused: {e}")
                     return                              # (a wrong account is not tried again and again)
+                self.on_state(f"Refused: {e}; trying again")
             except OSError as e:
                 if self._stop.is_set():
                     return

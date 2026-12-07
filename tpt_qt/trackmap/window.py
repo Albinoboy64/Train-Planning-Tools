@@ -1457,8 +1457,8 @@ class MapPage(QWidget):
 
     def _live_state(self, text: str) -> None:
         self.status.setText(f"Live: {text}")
-        if text.startswith("Refused"):
-            self.live_button.setChecked(False)
+        if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
+            self.live_button.setChecked(False)      # again)
 
     def _live_moved(self) -> None:
         """The map's clock to now, then the live trains drawn where they are now (moved along their timetabled way
