@@ -579,18 +579,21 @@ def _box_points(boxes: Sequence[Box]) -> Dict[Tuple[int, RGB], array.array]:
     return {**edges, **fills}
 
 
-def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[RGB, array.array]:
-    out: Dict[RGB, array.array] = {}
+def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[Tuple[int, RGB], array.array]:
+    """The dots' edges (key (0, colour)) and then their fills (key (1, colour)), as with the boxes: every edge is
+    drawn before any fill, so a dot's fill is never covered by another dot's edge of a colour used earlier."""
+    edges: Dict[Tuple[int, RGB], array.array] = {}
+    fills: Dict[Tuple[int, RGB], array.array] = {}
     for x, y, r, fill, edge in dots:
-        for colour, radius in ((edge, r + 2), (fill, r)):
+        for colour, radius, into in ((edge, r + 2, edges), (fill, r, fills)):
             if colour is None:
                 continue
-            buf = out.setdefault(colour, array.array("f"))
+            buf = into.setdefault((0 if into is edges else 1, colour), array.array("f"))
             for i in range(sides):
                 a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
                 buf.extend((x, y, x + radius * math.cos(a0), y + radius * math.sin(a0),
                             x + radius * math.cos(a1), y + radius * math.sin(a1)))
-    return out
+    return {**edges, **fills}
 
 
 class OverlayLayer(QQuickItem):

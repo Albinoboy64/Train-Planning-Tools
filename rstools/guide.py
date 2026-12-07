@@ -1525,15 +1525,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "(a click catches it); with Windows' animation effects turned off, both happen at once. The arrow keys "
             "pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
             "• Network (N): every train of the day on a map of the network at the time shown, in place of the "
-            "track diagram page: each place at its real location (stations from the Department for Transport's "
-            "NaPTAN data; junctions and sidings placed between their neighbours), joined along the routes the "
-            "trains take, each train in its operator's colour (Southern, Gatwick Express, Thameslink, Great "
-            "Northern, and other operators' trains in their own colours when Show > Other operators is ticked). An "
-            "XML of the whole of GTR shows it all; where SNGX and TLGN are separate files, Plans > Add an Attune "
-            "XML... shows the other one too (a train in both is shown once). Play, the time bar, Previous and Next "
-            "(a minute at a time) and Find work on it; hover a train for where it runs, where it is and its next "
-            "stop, click it to pick it, and double-click a place to open its track diagram. Network again, or "
-            "choosing a place, goes back to the track diagram.",
+            "track diagram page. Stations are at their real locations (the Department for Transport's NaPTAN "
+            "data) and the lines follow the real railway (Network Rail's own track data), each drawn as wide as "
+            "it is busy; a junction sits where the trains' ways part, other points between their neighbours. "
+            "Each train is a dot in its operator's colour (Southern, Gatwick Express, Thameslink, Great Northern, "
+            "and other operators' trains in their own colours when Show > Other operators is ticked) with a short "
+            "tail showing which way it is going. An XML of the whole of GTR shows it all; where SNGX and TLGN are "
+            "separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown once). "
+            "Play, the time bar, Previous and Next (a minute at a time) and Find work on it; hover a train for "
+            "where it runs, where it is and its next stop, and click it to pick it. Zoom right into a place, or "
+            "double-click it, to open its track diagram; zoom well out of that page to come back to the network. "
+            "Right-click a train to show its whole route, follow it on the track diagrams or copy its train ID, "
+            "or a place to open its track diagram or zoom in. Network again, or choosing a place, goes back to "
+            "the track diagram.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
             "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
             "through its journey; a name on the page is glided to; another place is shown.",

@@ -28,6 +28,12 @@ _CODE = re.compile(r"^9100([A-Z0-9]{3,7})$")
 _TAIL = re.compile(r"\s+(rail station|railway station|station)$", re.I)
 
 Station = Tuple[str, float, float]            # (name, easting, northing)
+
+# stations trains call at that NaPTAN does not list yet (a new station still being built), from their published grid
+# reference: each is used only while NaPTAN has none of its own
+NOT_IN_NAPTAN: Dict[str, Station] = {
+    "WIXAMS": ("Wixams", 503700.0, 244300.0),  # TL037443, Midland Main Line between Bedford and Flitwick (Wikipedia)
+}
 _CACHE: Dict[str, Dict[str, Station]] = {}
 
 
@@ -76,6 +82,9 @@ def load(path: str = STATIONS_FILE) -> Dict[str, Station]:
                     out[k] = (v[0], float(v[1]), float(v[2]))
     except (OSError, ValueError, EOFError):
         out = {}
+    if path == STATIONS_FILE:                          # (the shipped list: with the stations NaPTAN lacks)
+        for tip, place in NOT_IN_NAPTAN.items():
+            out.setdefault(tip, place)
     _CACHE[path] = out
     return out
 

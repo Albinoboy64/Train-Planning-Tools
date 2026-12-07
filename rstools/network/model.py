@@ -18,7 +18,9 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from . import paths as railway_paths
 from . import stations as station_list
+from . import tracks as track_list
 
 Point = Tuple[float, float]
 UNIT = 100.0                        # metres in a network unit
@@ -60,6 +62,7 @@ def _within(centre: Point, p: Point, reach: float) -> Point:
 
 
 _LINE = re.compile(r"\b(branch|line|lines)\b", re.I)     # named after a line, not a station (Shepreth Branch Jn)
+_SIGNAL = re.compile(r"\b(signal|sig)\b", re.I)          # a station's own signal ('Three Bridges Signal T288')
 _GENERIC = {"north", "south", "east", "west", "upper", "lower", "new", "old", "great", "little", "st", "saint",
             "london", "kings", "port", "high", "low", "the"}
 
@@ -108,6 +111,9 @@ class Network:
     routes: List = field(default_factory=list)                    # the trains (route.Route)
     unplaced: List[str] = field(default_factory=list)             # points left out (trains run past them)
     timelines: List[Tuple[List[float], List[Point]]] = field(default_factory=list)   # per route: times, places
+    traffic: Counter = field(default_factory=Counter)             # line -> trains of the day running along it
+    shapes: Dict[Tuple[str, str], List[Point]] = field(default_factory=dict)  # each line's way, from its first
+    #                                                                           point to its second, along the rails
 
     @property
     def box(self) -> Tuple[float, float, float, float]:
@@ -129,13 +135,39 @@ class Spot:
     standing: bool
 
 
-def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] = None) -> Network:
-    """The network of these trains (see the module's note)."""
+_RAILWAYS: Dict[Tuple[int, float], railway_paths.Railway] = {}
+
+
+def _railway(graph: dict, north: float) -> railway_paths.Railway:
+    """The railway's lines in network units (made once for each graph and grid origin)."""
+    key = (id(graph), north)
+    if key not in _RAILWAYS:
+        _RAILWAYS[key] = railway_paths.Railway(graph, lambda e, n: (e / UNIT, (north - n) / UNIT))
+    return _RAILWAYS[key]
+
+
+def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] = None,
+          tracks: Optional[dict] = None) -> Network:
+    """The network of these trains (see the module's note). With the shipped stations (stations None) the shipped
+    railway lines are used too (tracks.py), unless `tracks` gives others ({} for none)."""
+    if tracks is None:
+        tracks = track_list.load() if stations is None else {}
     stations = station_list.load() if stations is None else stations
     net = Network(routes=list(routes))
     if not routes:
         return net
     north = max((n for _name, _e, n in stations.values()), default=0.0)
+    rail = _railway(tracks, north) if tracks and tracks.get("edges") else None
+    ways: Dict[Tuple[str, str], Optional[List[Point]]] = {}
+
+    def way(a: str, b: str) -> Optional[List[Point]]:
+        """The run along the rails from a's place to b's (None: not on the railway shipped, or no way between)."""
+        if rail is None or a == b:
+            return None
+        if (a, b) not in ways:
+            got = rail.way(net.places[a], net.places[b])
+            ways[(a, b)], ways[(b, a)] = got, (got[::-1] if got else None)
+        return ways[(a, b)]
     for r in routes:
         for p in r.points:
             net.names.setdefault(p.loc, p.name or p.loc)
@@ -167,9 +199,18 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
         hit, rest = everyone.match(name)
         if hit is not None and not _PASSED.search(rest):
             net.places[tip] = grid[hit]
-    # else between its placed neighbours on the routes, by time (the median of every route through it: one odd
-    # timing does not move it)
+    # a junction where trains' ways part (or meet): two trains from the same place through it that go on to
+    # different next points leave each other's way at the junction itself, which the rails show to the metre
+    if rail is not None:
+        for tip, found in _splits(routes, net, way).items():
+            net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
+    # else between its placed neighbours on the routes, by time, along the rails between them where they are known
+    # (the median of every route through it: one odd timing does not move it). Trains passing both neighbours run
+    # at an even speed, so only theirs are used where there are any: a train starting from a stop is still slow
+    # when it passes the point, which would put the point too far along (Balcombe Tunnel Jn 5 km from Three
+    # Bridges, not 3)
     sums: Dict[str, List[Point]] = {}
+    steady: Dict[str, List[Point]] = {}
     for r in routes:
         pts = r.points
         known = [i for i, p in enumerate(pts) if p.loc in net.places]
@@ -177,18 +218,30 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             if b - a < 2:
                 continue
             (ax, ay), (bx, by) = net.places[pts[a].loc], net.places[pts[b].loc]
+            run = way(pts[a].loc, pts[b].loc)
             ta, tb = pts[a].time, pts[b].first
             for k in range(a + 1, b):
                 frac = (pts[k].first - ta) / (tb - ta) if tb > ta else (k - a) / (b - a)
                 frac = min(max(frac, 0.0), 1.0)
-                sums.setdefault(pts[k].loc, []).append((ax + (bx - ax) * frac, ay + (by - ay) * frac))
+                at = railway_paths.along(run, frac) if run else (ax + (bx - ax) * frac, ay + (by - ay) * frac)
+                sums.setdefault(pts[k].loc, []).append(at)
+                if not pts[a].stops and not pts[b].stops and tb > ta:
+                    steady.setdefault(pts[k].loc, []).append(at)
     for tip, found in sums.items():
+        found = steady.get(tip) or found
         if tip not in net.places and found:
             net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
-            # a signal or junction named after a station (not after a line) is near it, whatever the timings say
-            named = None if _LINE.search(net.names[tip]) else ours.match(net.names[tip], loose=False)[0]
-            if named is not None:
+            # a signal or junction named after a station (not after a line) is near it, whatever the timings say;
+            # along the rails only a signal is (a station's own signals are at it, but Arundel Jn is 4 km from
+            # Arundel, and the timings along the rails find it)
+            name = net.names[tip]
+            named = None if _LINE.search(name) else ours.match(name, loose=False)[0]
+            if named is not None and (rail is None or _SIGNAL.search(name)):
                 net.places[tip] = _within(net.places[named], net.places[tip], NEAR_STATION)
+            if rail is not None:                         # a median of several runs, or one pulled near its
+                on = rail.locate(net.places[tip], NEAR_STATION)     # station: put back on the line it is by
+                if on is not None:
+                    net.places[tip] = on[2]
     # a route's first or last points beyond its placed ones (a depot or sidings): just past the end of the line
     beyond: Dict[str, List[float]] = {}
     for r in routes:
@@ -234,30 +287,204 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             if a == b:
                 continue
             key = (a, b) if a < b else (b, a)
+            net.traffic[key] += 1
             if key in seen:
                 continue
+            run = way(*key)
             (ax, ay), (bx, by) = net.places[a], net.places[b]
-            if math.hypot(bx - ax, by - ay) <= LONG_GAP:
+            if run is not None or math.hypot(bx - ax, by - ay) <= LONG_GAP:
                 seen.add(key)
                 net.lines.append(key)
-    net.timelines = [_timeline(r, net.places) for r in routes]
+                net.shapes[key] = run if run is not None else [net.places[key[0]], net.places[key[1]]]
+    legs: Dict[Tuple[str, str], Tuple[List[Point], List[float]]] = {}
+    net.timelines = [_timeline(r, net.places, net.shapes, legs) for r in routes]
     return net
 
 
-def _timeline(route, places: Dict[str, Point]) -> Tuple[List[float], List[Point]]:
-    """A route's placed points as times and places: arriving and leaving (standing between), in time order."""
+SPLIT = 0.3                         # two ways more than this apart (30 m) have parted (parallel tracks are ~5 m)
+SPLITS_KEPT = 8                     # pairs of ways looked at for each point (the median of their parting places)
+PARTED_FOR = 8.0                    # ... each way going on at least this far (800 m) beyond where they part
+
+
+def _splits(routes: Sequence, net: Network, way: Callable[[str, str], Optional[List[Point]]]
+            ) -> Dict[str, List[Point]]:
+    """Where each point not yet placed is found from the trains' ways: for two trains coming through it from the same
+    point before it (on the same timing point just before) that go on to different timing points just after it,
+    the place where their ways along the rails part; the same for two that come from different points and go on
+    together. A point no two trains part at (a signal, a junction on one way only) is not here."""
+    leave: Dict[Tuple[str, str, str], Dict[str, str]] = {}    # (point, placed before, point before) -> next: after
+    join: Dict[Tuple[str, str, str], Dict[str, str]] = {}     # (point, placed after, point after) -> before: placed
+    for r in routes:
+        pts = r.points
+        known = [i for i, p in enumerate(pts) if p.loc in net.places]
+        for a, b in zip(known, known[1:]):
+            for k in range(a + 1, b):
+                tip = pts[k].loc
+                if tip in net.places:
+                    continue
+                leave.setdefault((tip, pts[a].loc, pts[k - 1].loc), {}).setdefault(pts[k + 1].loc, pts[b].loc)
+                join.setdefault((tip, pts[b].loc, pts[k + 1].loc), {}).setdefault(pts[k - 1].loc, pts[a].loc)
+    out: Dict[str, List[Point]] = {}
+    for groups in (leave, join):
+        for (tip, here, _near), onward in groups.items():
+            ends = list(dict.fromkeys(onward.values()))
+            if len(ends) < 2 or len(out.get(tip, ())) >= SPLITS_KEPT:
+                continue
+            for i in range(len(ends)):
+                for j in range(i + 1, len(ends)):
+                    w1, w2 = way(here, ends[i]), way(here, ends[j])
+                    at = _parting(w1, w2) if w1 and w2 else None
+                    if at is not None:
+                        out.setdefault(tip, []).append(at)
+    return out
+
+
+def _parting(w1: Sequence[Point], w2: Sequence[Point]) -> Optional[Point]:
+    """Where two ways from the same place part: the last point of w1 still on w2 before it leaves it, when both go
+    on well beyond it (PARTED_FOR); None when one ends on or near the other's way (a way to a station can turn off
+    onto a platform line just before it ends), or they never part."""
+    j = 0
+    last: Optional[Point] = None
+    gone = 0.0
+    total1 = railway_paths.length(w1)
+    for i, v in enumerate(w1[1:], start=1):
+        best, best_j = math.inf, j
+        for jj in range(j, min(j + 12, len(w2) - 1)):
+            d = _to_segment(v, w2[jj], w2[jj + 1])
+            if d < best:
+                best, best_j = d, jj
+        if best > SPLIT:
+            if last is None:
+                return None
+            left2 = railway_paths.length(w2[best_j:])
+            return last if total1 - gone >= PARTED_FOR and left2 >= PARTED_FOR else None
+        gone += math.dist(w1[i - 1], v)
+        j, last = best_j, v
+    return None
+
+
+def _to_segment(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d2 = dx * dx + dy * dy
+    t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
+    return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
+
+
+def shape_of(shapes: Dict[Tuple[str, str], List[Point]], a: str, b: str) -> Optional[List[Point]]:
+    """The way along the rails from point a to point b (a line's shape, turned round when it runs b to a)."""
+    if (a, b) in shapes:
+        return shapes[(a, b)]
+    back = shapes.get((b, a))
+    return back[::-1] if back is not None else None
+
+
+def _leg(shapes: Dict[Tuple[str, str], List[Point]], legs: Dict[Tuple[str, str], Tuple[List[Point], List[float]]],
+         a: str, b: str) -> Optional[Tuple[List[Point], List[float]]]:
+    """The bends of the rails from point a to point b and the share of the way gone at each (made once for all
+    trains)."""
+    if (a, b) not in legs:
+        run = shape_of(shapes, a, b)
+        if run is None or len(run) <= 2:
+            return None
+        total = railway_paths.length(run)
+        gone, shares = 0.0, []
+        for q0, q1 in zip(run[:-2], run[1:-1]):
+            gone += math.dist(q0, q1)
+            shares.append(gone / total if total else 0.0)
+        legs[(a, b)] = (run[1:-1], shares)
+    return legs.get((a, b))
+
+
+def _timeline(route, places: Dict[str, Point], shapes: Optional[Dict[Tuple[str, str], List[Point]]] = None,
+              legs: Optional[Dict[Tuple[str, str], Tuple[List[Point], List[float]]]] = None
+              ) -> Tuple[List[float], List[Point]]:
+    """A route's placed points as times and places: arriving and leaving (standing between), in time order; between
+    two points, the bends of the rails between them, passed in proportion to the distance."""
     times: List[float] = []
     where: List[Point] = []
+    last: Optional[str] = None
+    legs = {} if legs is None else legs
     for p in route.points:
         pos = places.get(p.loc)
         if pos is None:
             continue
+        leg = _leg(shapes, legs, last, p.loc) if shapes and last is not None and last != p.loc and times else None
+        if leg is not None:
+            t0, t1 = times[-1], max(float(p.first), times[-1])
+            bends, shares = leg
+            times.extend(t0 + (t1 - t0) * f for f in shares)
+            where.extend(bends)
         for t in ((p.first, p.time) if p.time != p.first else (p.time,)):
             if times and t < times[-1]:
                 t = times[-1]
             times.append(float(t))
             where.append(pos)
+        last = p.loc
     return times, where
+
+
+# how the network is drawn (tpt_qt/trackmap/network.py draws it)
+TRAIL_SECS = 150.0                  # a train's tail: where it was this long before the time shown
+OPEN_HINT = 15.0                    # zoomed in this far (pixels per 100 m), a place's track diagram is offered ...
+OPEN_FROM = 30.0                    # ... and from this far it opens
+RETURN_BELOW = 0.55                 # a page opened from the network, zoomed out below this of its whole-page zoom:
+#                                     back to the network
+
+
+def line_width(trains: int, busiest: int) -> float:
+    """A line's width in pixels by the trains of the day along it: 1.5 for a quiet line to 4.5 for the busiest."""
+    if busiest <= 0:
+        return 2.0
+    return 1.5 + 3.0 * math.log1p(max(trains, 0)) / math.log1p(busiest)
+
+
+def place_near(net: Network, point: Point, reach: float, wanted: Callable[[str], bool]) -> Optional[str]:
+    """The station nearest `point` within `reach` that `wanted` accepts (one with a track diagram page), else any
+    such place; None when there is none."""
+    best: Optional[Tuple[float, str]] = None
+    for tip, (x, y) in net.places.items():
+        d = math.hypot(x - point[0], y - point[1]) * (1.0 if net.stations.get(tip) else 1.5)
+        if d <= reach and (best is None or d < best[0]) and wanted(net.names.get(tip, tip)):
+            best = (d, tip)
+    return best[1] if best else None
+
+
+def trail(net: Network, index: int, t: float, back: float) -> List[Point]:
+    """Where a train has been from `back` seconds before t to t, along its way (empty when it was standing): the
+    tail drawn behind it, so it shows which way it is going."""
+    times, where = net.timelines[index]
+    if not times or t <= times[0]:
+        return []
+    start = max(t - back, times[0])
+    i, j = bisect.bisect_right(times, start), bisect.bisect_right(times, t)
+    out = [_point_at(times, where, start)] + where[i:j] + [_point_at(times, where, min(t, times[-1]))]
+    tidy: List[Point] = []
+    for p in out:
+        if not tidy or p != tidy[-1]:
+            tidy.append(p)
+    return tidy if len(tidy) > 1 else []
+
+
+def _point_at(times: Sequence[float], where: Sequence[Point], t: float) -> Point:
+    k = bisect.bisect_right(times, t)
+    if k <= 0:
+        return where[0]
+    if k >= len(times):
+        return where[-1]
+    (ax, ay), (bx, by) = where[k - 1], where[k]
+    ta, tb = times[k - 1], times[k]
+    f = (t - ta) / (tb - ta) if tb > ta else 0.0
+    return ax + (bx - ax) * f, ay + (by - ay) * f
+
+
+def route_way(net: Network, index: int) -> List[Point]:
+    """A train's whole way, as drawn when it is picked (its route on the map)."""
+    _times, where = net.timelines[index]
+    out: List[Point] = []
+    for p in where:
+        if not out or p != out[-1]:
+            out.append(p)
+    return out
 
 
 def trains_at(net: Network, t: float, day: Optional[int] = None) -> List[Spot]:

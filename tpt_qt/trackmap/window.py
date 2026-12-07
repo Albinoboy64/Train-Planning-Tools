@@ -88,6 +88,7 @@ class MapPage(QWidget):
         self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
         self._plans_req = 0
         self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
+        self._from_network: Optional[str] = None   # the network place whose page is shown (zoom out: back to it)
         self._pages_for: Dict[str, bool] = {}   # a network place's name -> it has a track diagram page (found once)
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
@@ -582,6 +583,7 @@ class MapPage(QWidget):
         self.show_place()
 
     def _manual_show(self) -> None:
+        self._from_network = None
         if self.network_shown():                       # a place chosen: its track diagram
             self.show_network(False)
         if self.following is not None:
@@ -754,6 +756,13 @@ class MapPage(QWidget):
         self.settle_timer.start(SETTLE_MS)
 
     def _settled(self) -> None:
+        if self._from_network and self.view is not None and not self.network_shown():
+            from rstools.network.model import RETURN_BELOW
+            page = self.view.page
+            whole = min(self.map.width() / max(page.width, 1.0), self.map.height() / max(page.height, 1.0))
+            if self.map.scale_ < RETURN_BELOW * whole:
+                self._back_to_network()
+                return
         self._rebuild_static()
         self._draw_units()
 
@@ -1290,6 +1299,8 @@ class MapPage(QWidget):
                 from tpt_qt.trackmap.network import NetworkView
                 self.network = NetworkView(self)
                 self.network.openPlace.connect(self._open_from_network)
+                self.network.hint.connect(self._network_hint)
+                self.network.menuWanted.connect(self._network_menu)
                 self._map_holder.addWidget(self.network, 1)
                 self.network.has_page = self._has_page
             if not self.network.isHidden():
@@ -1329,8 +1340,12 @@ class MapPage(QWidget):
         from rstools.trackmap.engine import clock_day
         if self.network_shown():
             n = self.network.running()
-            self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Double-click a "
-                                "place to open its track diagram.")
+            self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Zoom right into a "
+                                "place, or double-click it, to open its track diagram.")
+
+    def _network_hint(self, text: str) -> None:
+        if self.network_shown():
+            self.status.setText(text)
 
     def _has_page(self, name: str) -> bool:
         """A place of the network has a place of the track map to open (rstools.trackmap.find)."""
@@ -1350,6 +1365,69 @@ class MapPage(QWidget):
         self.show_network(False)
         self.place.setCurrentText(got.place)
         self._manual_show()
+        self._from_network = name                      # (zoomed out past the whole page: back to the network)
+
+    def _back_to_network(self) -> None:
+        """Zoomed well out of a page opened from the network: the network again, at that place."""
+        name, self._from_network = self._from_network, None
+        self.show_network(True)
+        tip = next((t for t, n in self.network.net.names.items() if n == name), None) if name else None
+        if tip is not None and tip in self.network.net.places:
+            self.network.fly_to_place(tip)
+
+    def network_menu_for(self, what) -> QMenu:
+        """The network's right-click menu for what is under the pointer (NetworkView.what_at): a train's route,
+        following it and its ID; a place's track diagram and a closer look; and the whole network, a picture of it
+        and the way back to the track diagram. Made, not shown, so the tests can use it."""
+        net = self.network
+        menu = QMenu(self)
+        if what is not None and what[0] == "train" and 0 <= what[1] < len(net.net.routes):
+            i = what[1]
+            r = net.net.routes[i]
+            pts = r.points
+            head = menu.addAction(f"{r.headcode} {pts[0].name} to {pts[-1].name}" if pts else r.headcode)
+            head.setEnabled(False)
+            shown = net.route_shown == i
+            menu.addAction("Hide its route" if shown else "Show its route").triggered.connect(
+                lambda _c=False: net.show_route(None if shown else i))
+            ours = any(x is r for x in self._routes)
+            follow = menu.addAction("Follow it on the track diagrams")
+            follow.setEnabled(ours)                    # (a train of another plan or operator is not in this XML)
+            follow.triggered.connect(lambda _c=False: self._follow_from_network(r.train))
+            menu.addAction("Copy its train ID").triggered.connect(lambda _c=False: self._copy(r.train))
+            menu.addSeparator()
+        elif what is not None and what[0] == "place":
+            tip = what[1]
+            name = net.net.names.get(tip, tip)
+            head = menu.addAction(name)
+            head.setEnabled(False)
+            open_it = menu.addAction("Open its track diagram")
+            open_it.setEnabled(self._has_page(name))
+            open_it.triggered.connect(lambda _c=False: self._open_from_network(name))
+            menu.addAction("Zoom in here").triggered.connect(lambda _c=False: net.zoom_to(tip))
+            menu.addAction("Copy its name").triggered.connect(lambda _c=False: self._copy(name))
+            menu.addSeparator()
+        if net.route_shown is not None:
+            menu.addAction("Hide the route shown").triggered.connect(lambda _c=False: net.show_route(None))
+        menu.addAction("Show the whole network").triggered.connect(lambda _c=False: net.fit())
+        menu.addAction("Export a picture...").triggered.connect(lambda _c=False: self.export())
+        back = menu.addAction("Back to the track diagram")
+        back.setEnabled(self.view is not None)
+        back.triggered.connect(lambda _c=False: self.show_network(False))
+        return menu
+
+    def _network_menu(self, x: float, y: float, what) -> None:
+        menu = self.network_menu_for(what)
+        menu.exec(self.network.container.mapToGlobal(_point(x, y)))
+
+    def _follow_from_network(self, train: str) -> None:
+        self.show_network(False)
+        self.follow_train(train)
+
+    def _copy(self, text: str) -> None:
+        from PySide6.QtGui import QGuiApplication
+        QGuiApplication.clipboard().setText(text)
+        self.status.setText(f"Copied: {text}")
 
     # ================================================================================================ the overview
     def _view_box(self) -> Tuple[float, float, float, float]:

@@ -1,13 +1,14 @@
-"""The network view of the track map: every place the day's trains call at, at its real place, the lines between
-them, and every train on its way at the time shown, drawn by the GPU in its own Qt Quick scene (the same map item,
-corner and card as a track diagram page). The rules are rstools.network.model's; the track map page (window.py)
-drives its time, day and Find, and opens a place's track diagram when one is double-clicked."""
+"""The network view of the track map: every place the day's trains call at, at its real place, the railway between
+them along Network Rail's own lines, and every train on its way at the time shown, drawn by the GPU in its own Qt
+Quick scene (the same map item, corner and card as a track diagram page). The rules are rstools.network.model's; the
+track map page (window.py) drives its time, day and Find, opens a place's track diagram when one is double-clicked
+or zoomed right into, and makes the menu a right-click asks for."""
 from __future__ import annotations
 
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen, QSurfaceFormat
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QSurfaceFormat
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
@@ -16,10 +17,14 @@ from rstools.trackmap import style
 from tpt_qt.trackmap.hud import OVERVIEW, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView
 
-TRAIN_PX = 9                         # a train's square, in pixels
+TRAIN_R = 4.5                        # a train's dot (radius in pixels; its ring of the map's colour round it) ...
+PICKED_R = 7.0                       # ... and the one picked
+TRAIN_PX = 2 * (TRAIN_R + 2)         # the size the pointer finds a train within
 NAMES_ALWAYS = 24                    # the busiest places named at any zoom ...
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
+
+RGB = Tuple[int, int, int]
 
 
 def _seen_on(colour: str, dark: bool) -> str:
@@ -30,15 +35,24 @@ def _seen_on(colour: str, dark: bool) -> str:
     return c.name()
 
 
-def _rgb(colour: str) -> Tuple[int, int, int]:
+def _rgb(colour: str) -> RGB:
     c = QColor(colour)
     return c.red(), c.green(), c.blue()
 
 
+def _mix(a: RGB, b: RGB, f: float) -> RGB:
+    """a moved a fraction f of the way to b."""
+    return (round(a[0] + (b[0] - a[0]) * f), round(a[1] + (b[1] - a[1]) * f), round(a[2] + (b[2] - a[2]) * f))
+
+
 class NetworkView(QWidget):
-    """`openPlace(name)`: a place double-clicked, to be shown on its track diagram page."""
+    """`openPlace(name)`: a place double-clicked or zoomed right into, to be shown on its track diagram page;
+    `hint(text)`: a line for the status bar; `menuWanted(x, y, what)`: a right-click at (x, y) on the map, what is
+    ('train', route index), ('place', TIPLOC) or None."""
 
     openPlace = Signal(str)
+    hint = Signal(str)
+    menuWanted = Signal(float, float, object)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -47,13 +61,16 @@ class NetworkView(QWidget):
         self.spots: List[model.Spot] = []
         self.t = 8 * 3600.0
         self.picked: Optional[int] = None
+        self.route_shown: Optional[int] = None           # a train whose whole way is drawn (Show its route)
         self.colours: Dict[str, str] = dict(style.LIGHT)
         self._routes_key: tuple = ()
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
-        self._train_colours: List[Tuple[int, int, int]] = []    # each train's colour, by its place in net.routes
+        self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
+        self._marks: List[Tuple[Tuple[float, float], float, bool]] = []    # (place, radius, a station) to draw
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
+        self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -74,7 +91,7 @@ class NetworkView(QWidget):
         self.corner.fitAll.connect(self.fit)
         self.corner.centreOn.connect(self._centre_on)
         self.card = HoverCard(self.quick.contentItem())
-        self.map.left.connect(self.card.hide_card)
+        self.map.left.connect(self._left)
         self.container = QWidget.createWindowContainer(self.quick, self)
         self.container.setAccessibleName("Network map")
         self.container.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -100,10 +117,12 @@ class NetworkView(QWidget):
         was_empty = not self.net.places
         old = self.net.routes
         picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None
+        shown = old[self.route_shown] if self.route_shown is not None and self.route_shown < len(old) else None
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = model.build(list(routes))
         self._wide = {}
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
+        self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
         x0, y0, x1, y1 = self.net.box
         self.map.set_page([], [], QRectF(x0 - 20, y0 - 20, x1 - x0 + 40, y1 - y0 + 40))
         self._colour_trains()
@@ -128,16 +147,24 @@ class NetworkView(QWidget):
                                for r in self.net.routes]
 
     def _static(self) -> None:
-        """The lines, the places' dots and their names for the zoom now (names that can be read at it)."""
-        net, c, k = self.net, self.colours, max(self.map.scale_, 1e-6)
-        line = _rgb(c.get("running", "#6E6E80"))
-        ink = _rgb(c.get("map_text", "#404040"))
-        lines = [(net.places[a][0], net.places[a][1], net.places[b][0], net.places[b][1], 2.0, line)
-                 for a, b in net.lines]
-        for tip, (x, y) in net.places.items():
-            lines.append((x, y, x, y, 6.0 if net.stations.get(tip) else 3.0, ink))
-        self.map.lines.set_lines(lines)
-        self.map.lines.set_scale(k)
+        """The railway's lines along their real way, each as wide as it is busy, over a casing of the map's own
+        colour (so lines that cross stay clear); the stations and other points as dots; their names."""
+        net, c = self.net, self.colours
+        line, back = _rgb(c.get("running", "#6E6E80")), _rgb(c.get("background", "#FFFFFF"))
+        busiest = max(net.traffic.values(), default=0)
+        casing, lines = [], []
+        for key in net.lines:
+            pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
+            width = model.line_width(net.traffic.get(key, 0), busiest)
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                casing.append((ax, ay, bx, by, width + 2.5, back))
+                lines.append((ax, ay, bx, by, width, line))
+        self.map.lines.set_lines(casing + lines)
+        self.map.lines.set_scale(max(self.map.scale_, 1e-6))
+        busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
+        self._marks = sorted(((net.places[t], 4.0 if t in busy else 3.0, True) for t in net.places
+                              if net.stations.get(t)), key=lambda m: m[1])
+        self._marks += [(net.places[t], 1.6, False) for t in net.places if not net.stations.get(t)]
         self._names()
         self._overview()
 
@@ -152,6 +179,7 @@ class NetworkView(QWidget):
         from tpt_qt.trackmap.window import _font
         net, k = self.net, max(self.map.scale_, 1e-6)
         ink = _rgb(self.colours.get("map_text", "#404040"))
+        quiet = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.35)
         px = 11
         metrics = QFontMetricsF(_font(px))
         busiest = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
@@ -175,7 +203,7 @@ class NetworkView(QWidget):
             wide = self._wide.get(tip)
             if wide is None:
                 wide = self._wide[tip] = metrics.horizontalAdvance(text)
-            box = (sx + 6, sy - metrics.height() / 2, sx + 8 + wide, sy + metrics.height() / 2)
+            box = (sx + 7, sy - metrics.height() / 2, sx + 9 + wide, sy + metrics.height() / 2)
             cells = [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
                      for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
             if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
@@ -184,32 +212,58 @@ class NetworkView(QWidget):
             for c in cells:
                 grid.setdefault(c, []).append(box)
             spots.add(place)
-            words.append((sx + 8 + wide / 2, sy, text, px, ink, station and net.stops[tip] > 0))
+            calls = station and net.stops[tip] > 0
+            words.append((sx + 9 + wide / 2, sy, text, px, ink if station else quiet, calls))
         self._words = words
         self._draw()
 
     def _draw(self) -> None:
-        """The trains running now as squares in screen pixels, one mesh per colour (only those in view; the one
-        picked larger, in the picked colour, over the rest), under the places' names."""
+        """What moves with the time, in screen pixels over the lines: the way of the train whose route is shown,
+        each running train's tail (where it was over the last minutes, so it shows which way it is going), the
+        stations as rings and other points as dots, the trains as dots of their operator's colour (the one picked
+        larger, over the rest), then the places' names. Only what is in view is drawn."""
+        net, k = self.net, max(self.map.scale_, 1e-6)
         w, h = self.map.width(), self.map.height()
-        edge = _rgb(self.colours.get("background", "#FFFFFF"))
-        half = TRAIN_PX / 2
-        boxes = []
+        c = self.colours
+        back, ink = _rgb(c.get("background", "#FFFFFF")), _rgb(c.get("map_text", "#404040"))
+        line = _rgb(c.get("running", "#6E6E80"))
+        to = self.map.to_screen
+
+        def seen(x: float, y: float, pad: float = 12) -> bool:
+            return -pad <= x <= w + pad and -pad <= y <= h + pad
+        polys: list = []
+        if self.route_shown is not None and self.route_shown < len(net.timelines):
+            way = [to(p) for p in model.route_way(net, self.route_shown)]
+            if len(way) > 1:
+                polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
+        dots: list = []
+        for place, r, station in self._marks:
+            if not station and k < ALL_FROM:
+                continue
+            x, y = to(place)
+            if seen(x, y):
+                dots.append((x, y, r, back, ink) if station else (x, y, r, line, None))
         picked = None
+        trains: list = []
         for s in self.spots:
-            x, y = self.map.to_screen((s.x, s.y))
-            if not (-10 <= x <= w + 10 and -10 <= y <= h + 10):
+            x, y = to((s.x, s.y))
+            if not seen(x, y, 40):
+                continue
+            colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
+            if not s.standing:
+                tail = [to(p) for p in model.trail(net, s.index, self.t, model.TRAIL_SECS)]
+                if len(tail) > 1:
+                    polys.append((tail, 3.0, _mix(colour, back, 0.45)))
+            if not seen(x, y):
                 continue
             if s.index == self.picked:
                 picked = (x, y)
                 continue
-            colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
-            boxes.append((x - half, y - half, x + half, y + half, colour, edge, 1))
+            trains.append((x, y, TRAIN_R, colour, back))
+        dots += trains
         if picked is not None:
-            big = half + 3
-            boxes.append((picked[0] - big, picked[1] - big, picked[0] + big, picked[1] + big, _rgb(style.PICKED),
-                          edge, 2))
-        self.map.overlay.set_items([], boxes, [], self._words)
+            dots.append((picked[0], picked[1], PICKED_R, _rgb(style.PICKED), back))
+        self.map.overlay.set_items(polys, [], dots, self._words)
 
     def _overview(self) -> None:
         net = self.net
@@ -223,9 +277,12 @@ class NetworkView(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(QPen(QColor(self.colours.get("running", "#6E6E80")), 1))
         ox, oy = x0 - 20, y0 - 20
-        for a, b in net.lines:
-            (ax, ay), (bx, by) = net.places[a], net.places[b]
-            p.drawLine(QPointF((ax - ox) * k, (ay - oy) * k), QPointF((bx - ox) * k, (by - oy) * k))
+        for key in net.lines:
+            pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
+            path = QPainterPath(QPointF((pts[0][0] - ox) * k, (pts[0][1] - oy) * k))
+            for x, y in pts[1:]:
+                path.lineTo(QPointF((x - ox) * k, (y - oy) * k))
+            p.drawPath(path)
         p.end()
         self._ov_origin = (ox, oy)
         self.corner.set_image(image if net.places else None, k, self.colours)
@@ -252,6 +309,11 @@ class NetworkView(QWidget):
         x, y = self.net.places[tip]
         self.map.fly_to(QRectF(x - 40, y - 30, 80, 60))
 
+    def zoom_to(self, tip: str, around: float = 12.0) -> None:
+        """Glide to a place, close in (about `around` network units, 1.2 km, either side)."""
+        x, y = self.net.places[tip]
+        self.map.fly_to(QRectF(x - around, y - around * 0.75, 2 * around, 1.5 * around))
+
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
         self.corner.place()
@@ -264,7 +326,24 @@ class NetworkView(QWidget):
         self._names()
 
     def _settled(self) -> None:
+        """After a zoom or a move: the lines and names for it; zoomed right into a place with a track diagram page,
+        that page (offered first, from OPEN_HINT)."""
         self._rescaled()
+        k = self.map.scale_
+        if k < model.OPEN_HINT or not self.net.places or not self.isVisible():
+            return
+        at = self._pointer if self._pointer is not None else (self.map.width() / 2, self.map.height() / 2)
+        tip = model.place_near(self.net, self.map.to_page(*at), self._reach(160), self.has_page)
+        if tip is None:
+            tip = model.place_near(self.net, self.map.to_page(self.map.width() / 2, self.map.height() / 2),
+                                   self._reach(160), self.has_page)
+        if tip is None:
+            return
+        name = self.net.names.get(tip, tip)
+        if k >= model.OPEN_FROM:
+            self.openPlace.emit(name)
+        else:
+            self.hint.emit(f"Zoom in further to open the track diagram at {name}.")
 
     def _view_box(self) -> Tuple[float, float, float, float]:
         ox, oy = self._ov_origin
@@ -287,34 +366,60 @@ class NetworkView(QWidget):
     def _reach(self, px: float) -> float:
         return px / max(self.map.scale_, 1e-6)
 
-    def _hovered(self, x: float, y: float) -> None:
-        from rstools.trackmap.engine import clock
+    def what_at(self, x: float, y: float) -> Optional[Tuple[str, object]]:
+        """What is under the screen point: ('train', route index), ('place', TIPLOC) or None."""
         here = self.map.to_page(x, y)
         spot = model.train_at(self.spots, here, self._reach(TRAIN_PX))
         if spot is not None:
+            return "train", spot.index
+        tip = model.place_at(self.net, here, self._reach(8))
+        return ("place", tip) if tip is not None else None
+
+    def _left(self) -> None:
+        self._pointer = None
+        self.card.hide_card()
+
+    def _hovered(self, x: float, y: float) -> None:
+        from rstools.trackmap.engine import clock
+        self._pointer = (x, y)
+        what = self.what_at(x, y)
+        if what is not None and what[0] == "train":
+            spot = next(s for s in self.spots if s.index == what[1])
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)
             self.card.show_at(("train", spot.index, int(self.t)), model.card(self.net, spot, self.t, clock), x, y,
                               self.colours)
             return
-        tip = model.place_at(self.net, here, self._reach(8))
+        tip = what[1] if what is not None else None
         self.container.setCursor(Qt.CursorShape.PointingHandCursor if tip else Qt.CursorShape.ArrowCursor)
-        if tip is not None:
+        if isinstance(tip, str):
             from rstools.naming import plural
             calls, name = self.net.stops[tip], self.net.names.get(tip, tip)
             rows = [(name, "title"),
                     (f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping", "")]
             if self.has_page(name):
-                rows.append(("Double-click to open its track diagram", ""))
+                rows.append(("Double-click, or zoom right in, to open its track diagram", ""))
+            rows.append(("Right-click for more", ""))
             self.card.show_at(("place", tip), rows, x, y, self.colours)
         else:
             self.card.hide_card()
 
     def _clicked(self, x: float, y: float, button) -> None:
+        if button == Qt.MouseButton.RightButton:
+            self.card.hide_card()
+            self.menuWanted.emit(x, y, self.what_at(x, y))
+            return
         spot = model.train_at(self.spots, self.map.to_page(x, y), self._reach(TRAIN_PX))
         self.pick(spot.index if spot is not None and spot.index != self.picked else None)
 
     def pick(self, index: Optional[int]) -> None:
         self.picked = index
+        self._draw()
+
+    def show_route(self, index: Optional[int]) -> None:
+        """Draw a train's whole way (None: take it off), and pick it."""
+        self.route_shown = index
+        if index is not None:
+            self.picked = index
         self._draw()
 
     def _double_clicked(self, x: float, y: float) -> None:

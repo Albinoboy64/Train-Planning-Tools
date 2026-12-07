@@ -45,6 +45,7 @@ dist/
 !rstools/timetable/section4_builtin.info.json
 !rstools/timetable/section4_builtin.json.gz
 !rstools/network/stations.json.gz
+!rstools/network/tracks.json.gz
 # other office, archive and mail formats a timetable or train list can come in
 *.[oO][dD][sStTpP]
 *.[rR][tT][fF]
