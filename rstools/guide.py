@@ -1678,9 +1678,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "the operators' colours).",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
             "(fast or slow, up or down), from Network Rail's Train Planning System (TPS, built in). Between timing "
-            "points it follows the tracks TPS routes it along: the way the signals face, straight on rather than "
-            "over a crossover, onto the next booked platform or line. Where TPS does not know the platform or line, "
-            "or its route cannot be followed on the map, the train keeps to the track nearest its timing points.",
+            "points it follows the tracks TPS routes it along, the whole way: the way the signals face, straight on "
+            "rather than over a crossover, onto the next booked platform or line. Where TPS does not know the "
+            "platform or line, or its route cannot be followed on the map, the train keeps to the track nearest its "
+            "timing points.",
             "• Berths at their signals: a train in a train describer berth runs along the track from the signal it "
             "last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal "
             "T273), at the speed it made through the berth before, and waits just before that signal until it "

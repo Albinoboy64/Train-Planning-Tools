@@ -13,10 +13,10 @@ across among the shipped tracks (tracks.py).
 Between timing points a train is routed through TPS's tracks (Router): the plain stretches between points (each
 with its length, and the way its signals face: a stretch signalled only one way is run the other way only at a
 cost), from the booked track at one timing point to the booked track at the next, turning off at a junction only at
-a cost, so it keeps to its line. Each long stretch it runs has its middle placed on the map from its mileage (TPS
-gives every point its Engineer's Line Reference and metres along it, placed by mileage.py) with how far across the
-railway it is there, so the train is drawn on that track there too. Contains information of Network Rail
-Infrastructure Limited, licensed under Network Rail's data feeds licence.
+a cost, so it keeps to its line. Every stretch has a point every 250 m or so placed on the map from its
+mileage (TPS gives every point its Engineer's Line Reference and metres along it, placed by mileage.py) with how far
+across the railway its track is there, so the train is drawn along TPS's route on its own track the whole way.
+Contains information of Network Rail Infrastructure Limited, licensed under Network Rail's data feeds licence.
 
 The app ships what it needs (tps.json.gz beside this file), made from the TPS extract on Network Rail's open data
 platform (SupportingFileAuthenticate?type=TPS, a tar.bz2 of one XML file, with the planner's own account) with:
@@ -50,7 +50,8 @@ TPS_FILE = os.path.join(HERE, "tps.json.gz")
 ATTRIBUTION = ("Platforms and running lines: Network Rail TPS network model. Contains information of Network Rail "
                "Infrastructure Limited, licensed under Network Rail's data feeds licence.")
 SAME_TRACK = 4.0                            # plan units: tracks this near across are one track (tracks are 12 apart)
-MID_FROM = 400                              # metres: a stretch this long has its middle placed on the map
+MARK_STEP = 250.0                           # metres between the points of a stretch placed on the map ...
+MARK_END = 60.0                             # ... none nearer than this to its ends (where it meets other tracks)
 ACROSS_PLAN = 72.0                          # plan units looked across either side of a stretch's middle (6 tracks)
 GAP_PLAN = 18.0                             # ... tracks further apart than this in the plan are not one railway
 AGAINST = 4.0                               # a stretch run against its signals counts this many times its length
@@ -76,9 +77,11 @@ class Track(NamedTuple):
     nodes: Tuple[int, ...] = ()
 
 
-class Mid(NamedTuple):
-    """A long stretch's middle: where it is on the map (British National Grid) and how far across the railway its
-    track is there, looking from its first point to its last (0 the far left to 1 the far right), of how many."""
+class Mark(NamedTuple):
+    """A point of a stretch placed on the map: how far along the stretch it is (metres from its first point), where
+    it is on the map (British National Grid) and how far across the railway its track is there, looking from its
+    first point to its last (0 the far left to 1 the far right), of how many."""
+    at: float
     east: float
     north: float
     frac: float
@@ -88,13 +91,14 @@ class Mid(NamedTuple):
 class Chain(NamedTuple):
     """A plain stretch of track between two points (or a point and an end): its points, the distance to each from
     the first, the way its signals face (0 either or none, 1 only first to last, 2 only last to first), its heading
-    in the plan leaving the first point and arriving at the last (degrees), and its middle when it is long."""
+    in the plan leaving the first point and arriving at the last (degrees), and its points placed on the map (one
+    every MARK_STEP or so, none within MARK_END of its ends)."""
     nodes: Tuple[int, ...]
     run: Tuple[float, ...]
     way: int
     h0: float
     h1: float
-    mid: Optional[Mid]
+    marks: Tuple[Mark, ...] = ()
 
 
 class Signal(NamedTuple):
@@ -313,9 +317,20 @@ class _PlanGrid:
         return ((mine - lo) / (n - 1) if n > 1 else 0.5), n
 
 
+def _mark_places(length: float) -> List[float]:
+    """Where along a stretch this long its points placed on the map are (metres from its first point)."""
+    room = length - 2 * MARK_END
+    if room < 0:
+        return []
+    count = int(room // MARK_STEP) + 1
+    if count == 1:
+        return [length / 2]
+    return [MARK_END + k * room / (count - 1) for k in range(count)]
+
+
 def build(raw: _Raw, mileages=None) -> Model:
     """What is shipped from what was read: each timing point's tracks, and the plain stretches between points with
-    the middles of the long ones placed on the map (by `mileages`, rstools.network.mileage.Mileages; the shipped
+    a point every MARK_STEP or so placed on the map (by `mileages`, rstools.network.mileage.Mileages; the shipped
     mileages when None)."""
     if mileages is None:
         from rstools.network import mileage
@@ -332,21 +347,20 @@ def build(raw: _Raw, mileages=None) -> Model:
         fwd = any((a, b) in raw.signals for a, b in zip(path, path[1:]))
         back = any((b, a) in raw.signals for a, b in zip(path, path[1:]))
         way = 1 if fwd and not back else 2 if back and not fwd else 0
-        mid = None
-        if run[-1] >= MID_FROM:
-            half = run[-1] / 2
-            i = max(k for k in range(len(run) - 1) if run[k] <= half)
+        marks: List[Mark] = []
+        for where in _mark_places(run[-1]):
+            i = max(k for k in range(len(run) - 1) if run[k] <= where)
             seg = run[i + 1] - run[i]
-            t = (half - run[i]) / seg if seg else 0.0
+            t = (where - run[i]) / seg if seg else 0.0
             (ax, ay, ae, ak), (bx, by, be, bk) = pts[i], pts[i + 1]
             elr, km = (ae, ak + (bk - ak) * t) if ae == be else ((ae, ak) if t < 0.5 else (be, bk))
             at = mileages.place(elr, km / MILE) if elr else None
             d = math.hypot(bx - ax, by - ay)
             side = grid.across(ax + (bx - ax) * t, ay + (by - ay) * t, (bx - ax) / d, (by - ay) / d) if d else None
             if at is not None and side is not None:
-                mid = Mid(round(at[0]), round(at[1]), round(side[0], 3), side[1])
+                marks.append(Mark(round(where), round(at[0]), round(at[1]), round(side[0], 3), side[1]))
         chains.append(Chain(tuple(number[n] for n in path), tuple(round(r) for r in run), way,
-                            _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), mid))
+                            _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), tuple(marks)))
     signals: List[Signal] = []
     for name, a, b in raw.named:
         m = _SIGNAL.match(name)
@@ -399,7 +413,7 @@ def from_file(path: str, mileages=None) -> Model:
 
 def write(model: Model, path: str = TPS_FILE) -> None:
     rows = {tip: [list(t[:6]) + [list(t.nodes)] for t in tracks] for tip, tracks in model.tracks.items()}
-    chains = [[c.way, c.h0, c.h1, list(c.mid) if c.mid else None, list(c.nodes), list(c.run)] for c in model.chains]
+    chains = [[c.way, c.h0, c.h1, [list(m) for m in c.marks], list(c.nodes), list(c.run)] for c in model.chains]
     signals = [list(sg) for sg in model.signals]
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
         fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals},
@@ -423,11 +437,12 @@ def _chain(row) -> Optional[Chain]:
             and isinstance(row[4], list) and isinstance(row[5], list) and len(row[4]) == len(row[5]) >= 2
             and all(type(v) is int and v >= 0 for v in row[4]) and all(_number(v) for v in row[5])):
         return None
-    mid = row[3]
-    if mid is not None and not (isinstance(mid, list) and len(mid) == 4 and all(_number(v) for v in mid)):
+    marks = row[3]
+    if not (isinstance(marks, list) and all(isinstance(m, list) and len(m) == 5 and all(_number(v) for v in m)
+                                            for m in marks)):
         return None
     return Chain(tuple(row[4]), tuple(float(v) for v in row[5]), row[0], float(row[1]), float(row[2]),
-                 Mid(float(mid[0]), float(mid[1]), float(mid[2]), int(mid[3])) if mid else None)
+                 tuple(Mark(float(m[0]), float(m[1]), float(m[2]), float(m[3]), int(m[4])) for m in marks))
 
 
 def _signal(row) -> Optional[Signal]:
@@ -658,17 +673,18 @@ class Router:
             state = prev[state]
         return [first] + steps[::-1] + [last]
 
-    def mids(self, steps: Iterable[Step]) -> List[Mid]:
-        """The middles of the long stretches a route runs past, in order, each looking the way the train runs."""
-        out = []
+    def marks(self, steps: Iterable[Step]) -> List[Mark]:
+        """The points placed on the map that a route runs past, in the order it passes them, each looking the way
+        the train runs (its `at`: how far along the route it is)."""
+        out: List[Mark] = []
+        gone = 0.0
         for s in steps:
-            c = self.chains[s.chain]
-            if c.mid is None:
-                continue
-            half = c.run[-1] / 2
-            if min(s.a, s.b) <= half <= max(s.a, s.b) and s.a != s.b:
-                m = c.mid
-                out.append(m if s.forward else Mid(m.east, m.north, round(1.0 - m.frac, 3), m.of))
+            lo, hi = min(s.a, s.b), max(s.a, s.b)
+            here = [m for m in self.chains[s.chain].marks if lo <= m.at <= hi]
+            for m in sorted(here, key=lambda m: m.at, reverse=not s.forward):
+                out.append(Mark(gone + abs(m.at - s.a), m.east, m.north,
+                                m.frac if s.forward else round(1.0 - m.frac, 3), m.of))
+            gone += hi - lo
         return out
 
 
@@ -762,11 +778,10 @@ def main(argv: Sequence[str]) -> int:
         return 2
     model = from_file(argv[0])
     write(model)
-    mids = sum(1 for c in model.chains if c.mid)
+    marks = sum(len(c.marks) for c in model.chains)
     print(f"{len(model.tracks):,} timing points, {sum(len(v) for v in model.tracks.values()):,} tracks, "
-          f"{len(model.chains):,} stretches of track ({mids:,} placed), {len(model.signals):,} signals written to "
-          f"{TPS_FILE} "
-          f"({os.path.getsize(TPS_FILE) // 1024} KB)")
+          f"{len(model.chains):,} stretches of track ({marks:,} points placed), {len(model.signals):,} signals "
+          f"written to {TPS_FILE} ({os.path.getsize(TPS_FILE) // 1024} KB)")
     return 0
 
 
