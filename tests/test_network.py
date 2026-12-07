@@ -529,3 +529,25 @@ def test_every_routes_detail_from_network_rails_timetable(tmp_path, monkeypatch)
     schedule.save_day(plans, dt.date(2026, 12, 7))
     got = national.load_today(dt.date(2026, 12, 7))
     assert got is not None and len(got.plans) == 4
+
+
+
+def test_timing_points_placed_wrongly_are_left_out():
+    """A timing point whose neighbours in the timetable are typically far away (BPLAN puts a few in the wrong place)
+    is left out of every route's stretches, and of Live's places."""
+    from rstools.livefeed import position, schedule
+    from rstools.mapdata import national
+    spots = {"AAA": (0.0, 0.0), "BBB": (2000.0, 0.0), "CCC": (4000.0, 0.0), "WRONG": (300000.0, 500000.0)}
+    plans = [schedule.Plan(f"U{i}", "1A01", "SN", "", "", [schedule.Call(t, None, 3600 * 8 + 60 * j, None)
+                                                         for j, t in enumerate(("AAA", "WRONG", "BBB", "CCC"))])
+             for i in range(3)]
+    assert national.doubtful(plans, spots.get) == {"WRONG"}
+    nat = national.National(plans)
+    nat_bad = national.doubtful(plans, spots.get)
+    assert nat_bad == {"WRONG"}
+    net = model.Network()
+    net.north = 1000000.0
+    net.places = {"AAA": (0.0, 0.0)}
+    place = position.place_finder(net, {"WRONG", "AAA"})
+    assert place("WRONG") is None and place("AAA") == (0.0, 0.0)          # (the plan's own place always counts)
+    assert nat.find("1A01", 8 * 3600) is not None

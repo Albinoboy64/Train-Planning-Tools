@@ -31,10 +31,35 @@ class Place(NamedTuple):
     stanox: str
 
 
-def from_geography(path: str) -> Dict[str, Place]:
-    """The timing points of a BPLAN geography file with a place in Great Britain (current records only)."""
+NEAR_TRACK = 500.0                  # metres: a timing point further than this from every shipped track is left out
+#                                     (BPLAN puts about one in six somewhere else: Amington Jn in the Highlands)
+_CELL = 250.0
+
+
+def _track_cells(graph) -> set:
+    import math
+    nodes = graph.get("nodes", [])
+    cells = set()
+    for a, b, mid in graph.get("edges", []):
+        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
+            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // 100))
+            for i in range(steps + 1):
+                f = i / steps
+                cells.add((int((e1 + (e2 - e1) * f) // _CELL), int((n1 + (n2 - n1) * f) // _CELL)))
+    return cells
+
+
+def from_geography(path: str, graph=None) -> Dict[str, Place]:
+    """The timing points of a BPLAN geography file with a place in Great Britain (current records only) near a
+    track of `graph` (the shipped tracks when None; {} keeps every one)."""
     from rstools.network.tracks import BOX
     limits.check_size(path, "BPLAN_MAX_BYTES", "BPLAN file")
+    if graph is None:
+        from rstools.network import tracks
+        graph = tracks.load()
+    cells = _track_cells(graph) if graph and graph.get("edges") else None
+    reach = int(NEAR_TRACK // _CELL)
     out: Dict[str, Place] = {}
     with open(path, encoding="latin-1", newline="") as fh:
         for line in fh:
@@ -46,6 +71,11 @@ def from_geography(path: str) -> Dict[str, Place]:
             e, n = int(r[6]), int(r[7])
             if not (e and n and BOX[0] <= e <= BOX[2] and BOX[1] <= n <= BOX[3]):
                 continue
+            if cells is not None:
+                i, j = int(e // _CELL), int(n // _CELL)
+                if not any((i + di, j + dj) in cells for di in range(-reach, reach + 1)
+                           for dj in range(-reach, reach + 1)):
+                    continue
             out[r[2].strip()] = Place(r[3].strip(), e, n, r[10].strip())
     return dict(sorted(out.items()))
 

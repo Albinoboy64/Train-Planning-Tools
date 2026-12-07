@@ -830,6 +830,8 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     try:
         page.live_button.setChecked(True)
         assert page.live_button.isChecked() and page.network_shown()
+        assert page.slider.isHidden() and page.play_button.isHidden() and page.day.isHidden()   # (plan only)
+        assert page.time_label.text().startswith("Live ")
         qtbot.waitUntil(lambda: len(page.network.live) == 2, timeout=20000)
         net = page.network
         assert {s.train.headcode for s in net.live} == {"1A23", "2C99"}
@@ -865,6 +867,7 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         assert page.live_on_page() == []                           # (the synthetic page draws no signals)
         page.live_button.setChecked(False)
         assert not page.feed.on and page.status.text().startswith("Live is off")
+        assert not page.slider.isHidden() and not page.play_button.isHidden()
         opened: list = []
         monkeypatch.setattr(page.window_, "open_outputs", opened.extend)
         qtbot.waitUntil(lambda: bool(__import__("rstools.livefeed.model", fromlist=["kept"]).kept()), timeout=10000)

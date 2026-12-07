@@ -153,9 +153,9 @@ def _along(way: Sequence[Point], f: float) -> Tuple[float, float, float]:
     return q[0], q[1], math.atan2(q[1] - p[1], q[0] - p[0])
 
 
-def place_finder(net) -> Callable[[str], Optional[Point]]:
-    """A timing point's place in the network's units: the plan's own, else the shipped timing points' (BPLAN), else
-    the station list's."""
+def place_finder(net, bad: Optional[set] = None) -> Callable[[str], Optional[Point]]:
+    """A timing point's place in the network's units: the plan's own, else the station list's, else the shipped
+    timing points' (BPLAN); none for one in `bad` (placed wrongly)."""
     from rstools.network import places as place_list
     from rstools.network import stations as station_list
     from rstools.network.model import UNIT
@@ -163,15 +163,17 @@ def place_finder(net) -> Callable[[str], Optional[Point]]:
     stations = station_list.load()
 
     def place(tip: str) -> Optional[Point]:
+        if bad and tip in bad and tip not in net.places:
+            return None
         if tip in net.places:
             return net.places[tip]
         if not net.north:
             return None
+        s = stations.get(tip)                            # (the station list's places are the surer)
+        if s is not None:
+            return s[1] / UNIT, (net.north - s[2]) / UNIT
         p = gb.get(tip)
-        if p is not None:
-            return p.east / UNIT, (net.north - p.north) / UNIT
-        s = stations.get(tip)
-        return (s[1] / UNIT, (net.north - s[2]) / UNIT) if s is not None else None
+        return (p.east / UNIT, (net.north - p.north) / UNIT) if p is not None else None
     return place
 
 

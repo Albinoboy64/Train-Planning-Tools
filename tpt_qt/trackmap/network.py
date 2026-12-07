@@ -46,6 +46,9 @@ def _mix(a: RGB, b: RGB, f: float) -> RGB:
     return (round(a[0] + (b[0] - a[0]) * f), round(a[1] + (b[1] - a[1]) * f), round(a[2] + (b[2] - a[2]) * f))
 
 
+LONGEST_STRETCH = 400.0             # network units (40 km): no two timing points of a train are further apart
+
+
 def _to_segment(p, a, b) -> float:
     dx, dy = b[0] - a[0], b[1] - a[1]
     d2 = dx * dx + dy * dy
@@ -88,9 +91,11 @@ class NetworkView(QWidget):
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
         self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
+        self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
+        self.tails = True                                # moving trains' tails, where each has just been (Show)
         self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
         self.national: Any = None                        # the day's national timetable (rstools.mapdata.national)
-        self.national_on = True                          # ... every route coloured by its busiest hour (Show)
+        self.national_on = False                         # ... every route coloured by its busiest hour (Show)
         self.plan_shown: List[Tuple[float, float]] = []  # a national train's planned way, drawn (Show its route)
         self._nat_ways: Dict[Tuple[str, str], Optional[List[Tuple[float, float]]]] = {}   # stretches' ways
         self._nat_wanted: List[Tuple[str, str]] = []     # ... still to find (a few each tick, while there are any)
@@ -98,7 +103,7 @@ class NetworkView(QWidget):
         self._nat_way: Any = None
         from PySide6.QtCore import QTimer
         self._nat_timer = QTimer(self)
-        self._nat_timer.setInterval(60)
+        self._nat_timer.setInterval(100)
         self._nat_timer.timeout.connect(self._warm_national)
         self.signalling: list = []                       # learned signals, occupied track (onmap.SignalMark): Live
         self.background_on = False                       # the background map under the network (Show)
@@ -106,6 +111,7 @@ class NetworkView(QWidget):
         self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
         from tpt_qt import workers
         self._bg_asked = 0                               # backgrounds asked for (only the last one painted is shown)
+        self._bg_making = False                          # the background's shapes are being made
         self._bg_queue = workers.SignalQueue()
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in}, self)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
@@ -174,6 +180,12 @@ class NetworkView(QWidget):
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = model.add_stations(model.build(list(routes)))     # (every station of GB, the plan's or not)
         self._wide = {}
+        net_now = self.net
+
+        def index_tracks() -> None:                      # (every track's index made now, in a helper thread, not on
+            model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))   # the first zoom in)
+        from tpt_qt import workers
+        workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
         x0, y0, x1, y1 = self.net.box
@@ -219,19 +231,24 @@ class NetworkView(QWidget):
         self._paint_background()
 
     def _background_shapes(self):
-        if self._background is None or self._background.north != self.net.north:
-            from rstools.network import basemap
-            data = basemap.load()
-            if not data or not self.net.north:
-                return None
-            from tpt_qt.trackmap.basemap import Background
-            self._background = Background(data, self.net.north)
-        return self._background
+        """The background's shapes for this network, or None while they are still being made (in the helper thread
+        that paints it: making them takes about a second)."""
+        if self._background is not None and self._background.north == self.net.north:
+            return self._background
+        return None
 
     def _paint_background(self) -> None:
-        """The background of the view (and a margin round it) painted for the zoom now, under the tracks."""
-        bg = self._background_shapes() if self.background_on else None
-        if bg is None or self.map.width() <= 0:
+        """The background of the view (and a margin round it) painted for the zoom now, under the tracks (in a
+        helper thread, which first makes the shapes when there are none for this network yet)."""
+        import os
+
+        from rstools.network import basemap
+        if not self.background_on or not self.net.north or not os.path.isfile(basemap.BASEMAP_FILE):
+            self._bg_asked += 1                          # (a painting still under way is not shown)
+            self.map.backdrop.set_image(None, QRectF())
+            return
+        bg = self._background_shapes()
+        if self.map.width() <= 0:
             self._bg_asked += 1                          # (a painting still under way is not shown)
             self.map.backdrop.set_image(None, QRectF())
             return
@@ -245,14 +262,30 @@ class NetworkView(QWidget):
         self._bg_asked += 1
         asked = self._bg_asked
 
+        north = self.net.north
+        if bg is None:
+            if self._bg_making:                          # (the shapes are being made: the view now is painted when
+                return                                   # they are ready)
+            self._bg_making = True
+
         def paint() -> None:                             # (in a helper thread: the window never waits for it)
-            self._bg_queue.put(("background", asked, bg.render(box, size, scale, colours), box))
+            shapes = bg
+            if shapes is None:
+                from tpt_qt.trackmap.basemap import Background
+                shapes = Background(basemap.load(), north)
+            self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
         from tpt_qt import workers
         workers.start(paint)
 
-    def _background_in(self, asked: int, image, box) -> None:
+    def _background_in(self, asked: int, image, box, shapes) -> None:
         """A background painted: shown, unless the view has been asked for again since (or it was turned off)."""
         from tpt_qt.trackmap.basemap import rect_of
+        if shapes is not None and shapes.north == self.net.north:
+            made = self._background is not shapes and self._bg_making
+            self._background, self._bg_making = shapes, False   # (the place names come from them too)
+            if made and asked != self._bg_asked:         # (zoomed again while they were made: paint the view now)
+                self._paint_background()
+                return
         if asked == self._bg_asked and self.background_on:
             self.map.backdrop.set_image(image, rect_of(box))
 
@@ -530,12 +563,12 @@ class NetworkView(QWidget):
         picked = None
         trains: list = []
         size = TRAIN_R if k >= 0.8 else TRAIN_R - 1.5      # (smaller zoomed right out, so they do not pile up)
-        for s in self.spots:
-            x, y = to((s.x, s.y))
+        for s in self.spots if not self.live or self.live_show_plan else ():   # (Live: the real trains alone,
+            x, y = to((s.x, s.y))                                                # unless Show asks for the plan's)
             if not seen(x, y, 40):
                 continue
             colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
-            if not s.standing:
+            if not s.standing and self.tails:
                 tail = [to(p) for p in model.trail(net, s.index, self.t, model.TRAIL_SECS)]
                 if len(tail) > 1:
                     polys.append((tail, 3.0, _mix(colour, back, 0.45)))
@@ -564,6 +597,7 @@ class NetworkView(QWidget):
             from rstools.livefeed.onmap import colour as late_colour
             chosen = self.live_picked
             named = k >= NAMES_FROM / 2 or len(self.live) < 60
+            taken: set = set()                           # (screen cells holding a headcode: one label a cell)
             for spot in self.live:
                 x, y = to((spot.x, spot.y))
                 if not seen(x, y):
@@ -581,7 +615,9 @@ class NetworkView(QWidget):
                     dots.append((x, y, r, fill, back, spot.heading))
                 else:
                     dots.append((x, y, r, fill, back))
-                if named or mine:
+                cell_xy = (int((x + size + 6) // 34), int((y - size - 4) // 14))
+                if mine or (named and cell_xy not in taken):
+                    taken.add(cell_xy)
                     words.append((x + size + 6, y - size - 4, spot.train.headcode, 9, ink, True))
         self.map.overlay.set_items(polys, [], dots, words + self._words)
 
@@ -932,8 +968,8 @@ class NetworkView(QWidget):
         out = []
         for (a, b), n in self.national.busiest().items():
             pa, pb = place(a), place(b)
-            if pa is None or pb is None:
-                continue
+            if pa is None or pb is None or math.dist(pa, pb) > LONGEST_STRETCH:
+                continue                                 # (a stretch this long is a place put wrongly)
             if box is not None:
                 inside = lambda p: box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]   # noqa: E731
                 if not inside(pa) and not inside(pb):
@@ -953,7 +989,7 @@ class NetworkView(QWidget):
         """A few more stretches' ways along the rails (60 ms a tick at most), drawn again when some were found."""
         import time as _time
         place, way = self._finders()
-        end, found = _time.monotonic() + 0.04, 0
+        end, found = _time.monotonic() + 0.015, 0      # (15 ms in every 100: the window stays quick)
         while self._nat_wanted and _time.monotonic() < end:
             key = self._nat_wanted.pop()
             if key not in self._nat_ways:

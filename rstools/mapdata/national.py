@@ -21,6 +21,7 @@ class National:
         self.at: Dict[str, List[Tuple[int, int]]] = {}         # TIPLOC -> (plan index, call index)
         self.hours: Dict[Tuple[str, str], Counter] = {}        # stretch (TIPLOCs, sorted) -> hour -> trains
         self.by_headcode: Dict[str, List[int]] = {}
+        self.bad: set = set()                                  # timing points placed wrongly (doubtful), left out
         self._busiest: Optional[Dict[Tuple[str, str], int]] = None
         for i, p in enumerate(self.plans):
             self.by_headcode.setdefault(p.headcode.upper(), []).append(i)
@@ -33,9 +34,12 @@ class National:
                 self.hours.setdefault(key, Counter())[(c.at // 3600) % 24] += 1
 
     def busiest(self) -> Dict[Tuple[str, str], int]:
-        """Each stretch's trains in its busiest hour (both ways together); worked out once."""
+        """Each stretch's trains in its busiest hour (both ways together), none touching a point placed wrongly;
+        worked out once."""
         if self._busiest is None:
-            self._busiest = {k: max(v.values()) for k, v in self.hours.items() if v}
+            self.bad = doubtful(self.plans, gb_place)
+            self._busiest = {k: max(v.values()) for k, v in self.hours.items()
+                             if v and k[0] not in self.bad and k[1] not in self.bad}
         return self._busiest
 
     def calls(self, tip: str) -> int:
@@ -77,6 +81,60 @@ class National:
             rows.append((f"Next {clock(when % DAY)}", f"{p.headcode} to {names(p.calls[-1].tiploc)}"
                          + (f", platform {c.platform}" if c.platform else "") + f" ({operator_name(p.operator)})"))
         return rows
+
+
+FAR_NEIGHBOUR = 15000.0             # metres: a timing point whose neighbours in the timetable are typically further
+#                                     than this away is placed wrongly (BPLAN puts a few so; they are left out)
+
+
+def doubtful(plans: Sequence[Plan], place: Callable[[str], Optional[Tuple[float, float]]]) -> set:
+    """The timing points placed wrongly: the median distance (by `place`, in metres) to the points before and after
+    them in the trains' journeys is more than FAR_NEIGHBOUR. The worst is taken out first and its neighbours judged
+    again without it (a point beside a wrongly placed one looks far from its neighbours only because of it)."""
+    import math
+    import statistics
+    near: Dict[str, Dict[str, float]] = {}
+    for p in plans:
+        for c, d in zip(p.calls, p.calls[1:]):
+            a, b = c.tiploc, d.tiploc
+            if a == b or b in near.get(a, {}):
+                continue
+            pa, pb = place(a), place(b)
+            if pa is None or pb is None:
+                continue
+            g = math.dist(pa, pb)
+            near.setdefault(a, {})[b] = g
+            near.setdefault(b, {})[a] = g
+    median = {t: statistics.median(n.values()) for t, n in near.items() if n}
+    bad = set()
+    while median:
+        far = [t for t, m in median.items() if m > FAR_NEIGHBOUR]
+        if not far:
+            break
+        worst = max(far, key=lambda t: (sum(1 for g in near[t].values() if g > FAR_NEIGHBOUR), median[t]))
+        bad.add(worst)
+        del median[worst]
+        for other in near.pop(worst, {}):
+            others = near.get(other)
+            if others is None:
+                continue
+            others.pop(worst, None)
+            if others:
+                median[other] = statistics.median(others.values())
+            else:
+                median.pop(other, None)
+    return bad
+
+
+def gb_place(tip: str) -> Optional[Tuple[float, float]]:
+    """A timing point's place in metres (British National Grid): the station list's, else BPLAN's."""
+    from rstools.network import places as place_list
+    from rstools.network import stations as station_list
+    s = station_list.load().get(tip)
+    if s is not None:
+        return s[1], s[2]
+    p = place_list.load().get(tip)
+    return (p.east, p.north) if p is not None else None
 
 
 def _plat(kv: Tuple[str, int]) -> Tuple[int, str]:

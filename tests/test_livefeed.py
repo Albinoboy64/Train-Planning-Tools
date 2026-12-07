@@ -466,7 +466,7 @@ def test_every_timing_point_of_great_britain_from_bplan(tmp_path):
                               "\t1\t9\tN\t ",
                               "LOC\tA\tNOWHERE\tNowhere\t01-01-1995 00:00:00\t\t0\t0\tO\t1\t\tN\t ",
                               "NWK\tA\tTESTA\tTESTB\tFL"]), encoding="latin-1")
-    got = places.from_geography(str(geo))
+    got = places.from_geography(str(geo), {})
     assert list(got) == ["TESTA"] and got["TESTA"] == places.Place("Test A", 530000, 180000, "99001")
     out = str(tmp_path / "places.json.gz")
     places.write(got, out)
@@ -567,7 +567,7 @@ def test_a_refusal_that_is_not_about_the_account_is_tried_again(monkeypatch):
     try:
         c.start()
         assert _wait(lambda: "Connected" in states)
-        assert states[0].startswith("Refused: ") and states[0].endswith("trying again") and c._thread.is_alive()
+        assert states[0].startswith("Refused: ") and "trying again" in states[0] and c._thread.is_alive()
         assert len(feed.connects) == 2
     finally:
         c.stop()
@@ -625,3 +625,8 @@ def test_the_login_goes_to_network_rail_only_not_where_it_redirects(tmp_path, mo
         srv.shutdown()
         srv.server_close()
         t.join(2)
+
+
+def test_a_busy_server_is_said_in_words():
+    assert "could not open a session" in stomp.plain("AMQ339009 Exception getting session")
+    assert stomp.plain("something else") == "Refused: something else"

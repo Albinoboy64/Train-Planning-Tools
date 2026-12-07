@@ -242,7 +242,8 @@ class MapPage(QWidget):
         bar_row.setSpacing(theme.GAP)
         bar_row.addWidget(QLabel("Place"))
         bar_row.addWidget(self.place, 3)
-        bar_row.addWidget(QLabel("Page"))
+        self._page_label = QLabel("Page")
+        bar_row.addWidget(self._page_label)
         bar_row.addWidget(self.page_box, 2)
         bar_row.addWidget(self.day)
         bar_row.addWidget(self.mode)
@@ -1050,7 +1051,11 @@ class MapPage(QWidget):
             if self._track_near[0] is not page:
                 self._track_near = (page, {})
             near = self._track_near[1]
+            show_track = self.show_ticks["livetrack"].isChecked()
+            show_signals = self.show_ticks["livesignals"].isChecked()
             for m in self.live_signalling_on_page():
+                if m.kind == "track" and not show_track or m.kind != "track" and not show_signals:
+                    continue                             # (Show: either may be taken away)
                 if m.kind == "track":                    # an occupied track circuit: its track by the signal
                     if m.sign not in near:
                         near[m.sign] = track_near(page, m.sign.on)
@@ -1457,6 +1462,7 @@ class MapPage(QWidget):
         """Real trains now from Network Rail's feeds (the planner's own account): the network shown at today's time,
         the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
         if not on:
+            self._live_layout(False)
             if self.feed is not None and self.feed.on:
                 self.feed.stop()
                 if self.network is not None:
@@ -1483,8 +1489,26 @@ class MapPage(QWidget):
             self.toggle_play()
         if not self.network_shown():
             self.show_network(True)
+        self._live_layout(True)
         self._live_moved()
         self._live_restrictions()
+
+    def _live_layout(self, on: bool) -> None:
+        """While Live is on, the controls for the plan's time (page, day, mode, play, the time bar, following a
+        train, more plans) are put away: Live is now; they come back when it goes off."""
+        plan_only = (self._page_label, self.page_box, self.day, self.mode, self.back, self.play_button, self.fwd,
+                     self.speed, self.slider, self.follow_box, self.follow_button, self.stop_button,
+                     self.follow_label, self.plans_button)
+        if on:
+            self._live_hid = [w for w in plan_only if not w.isHidden()]
+            for w in self._live_hid:
+                w.hide()
+        else:
+            for w in getattr(self, "_live_hid", []):
+                w.show()
+            self._live_hid = []
+            if self.network_shown():
+                self.plans_button.setVisible(True)
 
     def _live_state(self, text: str) -> None:
         self.status.setText(f"Live: {text}")
@@ -1503,6 +1527,8 @@ class MapPage(QWidget):
             self.day.setCurrentIndex(weekday)
         if self.t != t:
             self.set_time(t)
+        from rstools.trackmap.engine import clock
+        self.time_label.setText(f"Live {clock(t)}")
         if self.network is not None and self.network_shown():
             self.network.reports = feed.reports_of
             self.network.set_live(feed.spots(self.network.net, t + (time.time() % 1)))
@@ -2070,7 +2096,7 @@ class MapPage(QWidget):
         if key == "nationallines" and self.network is not None:
             self.network.national_on = self.show_ticks["nationallines"].isChecked()
             self.network._static()
-        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background"):
+        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background", "liveplan", "tails"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
             self._network_signalling()
@@ -2199,6 +2225,11 @@ class MapPage(QWidget):
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
         seats = self.show_ticks["seats"].isChecked()
         plan = self.show_ticks["planlines"].isChecked()
+        if (net.live_show_plan, net.tails) != (self.show_ticks["liveplan"].isChecked(),
+                                               self.show_ticks["tails"].isChecked()):
+            net.live_show_plan = self.show_ticks["liveplan"].isChecked()
+            net.tails = self.show_ticks["tails"].isChecked()
+            net._draw()
         net.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
         if net.live_by_operator != self.show_ticks["liveoperators"].isChecked():
             net.live_by_operator = not net.live_by_operator

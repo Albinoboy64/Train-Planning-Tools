@@ -147,7 +147,8 @@ class Client:
                 if any(w in words for w in ("login", "password", "passcode", "auth", "credential")):
                     self.on_state(f"Account refused: {e}")
                     return                              # (a wrong account is not tried again and again)
-                self.on_state(f"Refused: {e}; trying again")
+                wait = WAITS[min(tries, len(WAITS) - 1)]
+                self.on_state(f"{plain(str(e))}; trying again in {wait} seconds")
             except OSError as e:
                 if self._stop.is_set():
                     return
@@ -230,6 +231,15 @@ class Client:
                 if pending is not None:
                     pending.extend(got[1:])
                 return got[0]
+
+
+def plain(reason: str) -> str:
+    """Network Rail's server's reason for refusing a connection, in words (its own text kept for the log)."""
+    words = reason.lower()
+    if "amq339009" in words or "getting session" in words or "amq229" in words:
+        return ("Network Rail's feed could not open a session for the account (it may be connected elsewhere, "
+                "such as live-learn or another copy of the app, or the feed is busy)")
+    return f"Refused: {reason}"
 
 
 def topics_for(td: bool, trust: bool, extra: Sequence[str] = ()) -> List[str]:

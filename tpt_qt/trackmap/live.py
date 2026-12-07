@@ -11,8 +11,9 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from tpt_qt import workers
 
-REDRAW_MS = 250                     # the trains moved and drawn again this often while Live is on (smoothly)
-WARM_SECS = 0.03                    # ... finding a few more legs' ways along the rails each time
+REDRAW_MS = 400                     # the trains moved and drawn again this often while Live is on (a frame of every
+#                                     train in Great Britain takes ~55 ms, so the window always has time to spare)
+WARM_SECS = 0.015                   # ... finding a few more legs' ways along the rails each time
 KEEP_EVERY = 60.0                   # seconds between adding the real times to the day's file
 
 
@@ -40,6 +41,8 @@ class LiveFeed(QObject):
         self.state = ""
         self._kept_at = 0.0
         self.plans: Dict[str, Any] = {}                  # today's timetable by train UID (rstools.livefeed.schedule)
+        self.bad: set = set()                            # its timing points placed wrongly (national.doubtful)
+        self._pos_bad: Any = None
         self.positioner: Any = None                      # rstools.livefeed.position.Positioner for the network shown
         self._pos_net: Any = None
         self._halt = threading.Event()                   # stops the timetable's download when Live goes off
@@ -120,8 +123,9 @@ class LiveFeed(QObject):
         """Every live train on the network `net` at time t (seconds from midnight): along its timetabled way where
         Network Rail's timetable is read, else where it was last reported (rstools.livefeed.onmap.placed)."""
         from rstools.livefeed import onmap, position
-        if self.positioner is None or self._pos_net is not net:
-            self.positioner = position.Positioner(position.place_finder(net), position.way_finder(net),
+        if self.positioner is None or self._pos_net is not net or self._pos_bad is not self.bad:
+            self._pos_bad = self.bad
+            self.positioner = position.Positioner(position.place_finder(net, self.bad), position.way_finder(net),
                                                  position.track_finder(net))
             self._pos_net = net
         self.positioner.warm(WARM_SECS)
@@ -180,15 +184,18 @@ class LiveFeed(QObject):
                 if self._halt.is_set():
                     return
                 schedule.save_day(plans, day)
-            self.q.put(("plans", {p.uid: p for p in plans}, live, ""))
+            from rstools.mapdata.national import doubtful, gb_place
+            self.q.put(("plans", {p.uid: p for p in plans}, live, "", doubtful(plans, gb_place)))
         except Exception as exc:              # noqa: BLE001 - said, and in the error log
             from rstools import errorlog
-            self.q.put(("plans", {}, live, errorlog.describe(exc)))
+            self.q.put(("plans", {}, live, errorlog.describe(exc), set()))
 
-    def _plans_in(self, plans: dict, live, error: str) -> None:
+    def _plans_in(self, plans: dict, live, error: str, bad: set) -> None:
         if live is not self.live:
             return
         self.plans.update(plans)
+        if bad:
+            self.bad = set(bad)                          # (timing points placed wrongly: left out)
         if error:
             self.stateChanged.emit("Network Rail's timetable could not be fetched (trains are shown where they "
                                    "were last reported): " + (error.splitlines() or ["failed"])[0])

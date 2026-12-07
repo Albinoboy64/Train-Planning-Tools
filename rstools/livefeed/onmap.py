@@ -57,12 +57,26 @@ def place_of(net, tip: str, stations: Optional[Dict[str, Tuple[str, float, float
     return got[1] / UNIT, (net.north - got[2]) / UNIT
 
 
+_BY_HEADCODE: Dict[int, Tuple[Any, Dict[str, List[int]]]] = {}
+
+
+def _headcodes(net) -> Dict[str, List[int]]:
+    """The plan's trains by headcode (made once for a network: thousands of live trains look up each frame)."""
+    got = _BY_HEADCODE.get(id(net))
+    if got is None or got[0] is not net:
+        index: Dict[str, List[int]] = {}
+        for i, r in enumerate(net.routes):
+            index.setdefault(getattr(r, "headcode", ""), []).append(i)
+        _BY_HEADCODE.clear()
+        got = _BY_HEADCODE[id(net)] = (net, index)
+    return got[1]
+
+
 def planned_index(net, headcode: str, t: float) -> Optional[int]:
     """The plan's train with this headcode running nearest the time t (seconds from midnight), if any."""
     best, best_gap = None, NEAR_PLAN + 1.0
-    for i, r in enumerate(net.routes):
-        if getattr(r, "headcode", "") != headcode:
-            continue
+    for i in _headcodes(net).get(headcode, ()):
+        r = net.routes[i]
         gap = 0.0 if r.start <= t <= r.end else min(abs(t - r.start), abs(t - r.end))
         if gap < best_gap:
             best, best_gap = i, gap
