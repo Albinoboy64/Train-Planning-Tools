@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.4.0** - Trains on the track maps move as they really run
+* **The right line**: an Attune XML gives no running lines, so each leg now takes the line Network Rail's BPLAN says it most likely runs on (the only one there is, or the one whose sectional running time fits the timetable, or the line of the leg beside it). A VPT's own line codes still come first.
+* **No more trains drawn across the page**: a train that goes off the page between two of its stops drawn there (out to Crystal Palace and back to Norwood Junction, to Eastbourne and back to Hampden Park) runs off by the page's exit and comes back, instead of being drawn straight across the station or turning back through the points. Checked on every page of the real books, trains drawn off the line fell from 893 moments in a day to 12, and legs turning back through points from 412 to 99.
+* **No trains drawn on top of each other**: a train that would be drawn on another is held back behind it along its own way.
+* **Trains no longer vanish at stations**: a GTR train standing at any station on the page is drawn there, not only at the place chosen. Crystal Palace's platform 1 is found by the label beside it (trains were put on the out-of-use platform).
+* **Moving trains** have a hover card (where it is going, its next stop, its units) and a right-click menu (follow it, copy its train ID).
+* **Signals, points and level crossings** each page names are read from it, ready to be shown when zoomed in.
+
 **4.3.0** - The network view on the real railway, and the timetable summary
 * **Timetable summary (Stats Pack)**: *Create a timetable summary* makes a quick reference to a timetable from its Attune XML alone: for each passenger service group (a headcode group, with groups Southern and Great Northern share shown apart), its trains, trains per hour in the standard hour (10:00-16:00), the extra trains in the morning and evening peaks, the unit diagrams that work it and the most units it has in service at once, its stock and formations, and its first and last trains; each route with its journey time and usual calls; and each fleet's units in use against those available. *Compare two timetable summaries* lists what changed in the passenger timetable between two XMLs, and Live View can browse every group and route side by side. Excel, PDF or Word, and on the command line (`statspack --timetable-summary`).
 * **Place details on the network**: right-click a place for *Details...*: the routes it is on with its mileage in miles and chains (from Network Rail's own route lines), the day's trains through it with the busiest hour, its platforms and service groups, and the distance to each next place along the rails.

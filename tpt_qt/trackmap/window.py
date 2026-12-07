@@ -1382,10 +1382,6 @@ class MapPage(QWidget):
     def show_network(self, on: bool) -> None:
         """The network in place of the track diagram page (the time, day, Find and play work on it), or back."""
         from rstools.trackmap.engine import clock_day
-        if on and not self._routes:
-            self.status.setText("Choose the Attune XML first: the network is made from its trains.")
-            self.network_button.setChecked(False)
-            return
         if on:
             if self.network is None:
                 from tpt_qt.trackmap.network import NetworkView
@@ -1437,10 +1433,6 @@ class MapPage(QWidget):
                     self.network.set_live([])
                 self._draw_units()
                 self.status.setText("Live is off: the plan's trains are shown.")
-            return
-        if not self._routes:
-            self.status.setText("Choose the Attune XML first: live trains are shown on the network of its plan.")
-            self.live_button.setChecked(False)
             return
         if self.feed is None:
             from tpt_qt.trackmap.live import LiveFeed
@@ -1502,6 +1494,10 @@ class MapPage(QWidget):
     def _network_status(self) -> None:
         from rstools.naming import plural
         from rstools.trackmap.engine import clock_day
+        if self.network_shown() and not self._routes:
+            self.status.setText("The railway of Great Britain. Choose the Attune XML to see its trains, or press "
+                                "Live for the real trains now.")
+            return
         if self.network_shown():
             n = self.network.running()
             self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Right-click a "

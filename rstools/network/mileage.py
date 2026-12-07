@@ -1,5 +1,5 @@
 """Where a place is in Network Rail's own terms: the route (Engineer's Line Reference, ELR) it is on and its mileage
-along it, in miles and chains. Made from Network Rail's reference line of each ELR across the GTR area (one line per
+along it, in miles and chains. Made from Network Rail's reference line of each ELR across Great Britain (one line per
 route, with the mileage at its two ends, in Network Rail's miles.yards: 21.0683 is 21 miles 683 yards), the mileage
 between taken in proportion to the distance along the line, which is good to a few chains. Contains information
 from Network Rail's Infrastructure Network Model, released under the Open Government Licence v3.0.

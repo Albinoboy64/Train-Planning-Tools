@@ -249,7 +249,7 @@ them in new text; the README's version history has the detail.
 - Rebuild the network view's station places (writes `rstools/network/stations.json.gz`, from the Department for
   Transport's NaPTAN rail stops, area 910; OGL v3, credited in the notices):
   `python -m rstools.network.stations NAPTAN-910.csv`
-- Rebuild the network view's railway lines (writes `rstools/network/tracks.json.gz`, every running track of GTR's area
+- Rebuild the network view's railway lines (writes `rstools/network/tracks.json.gz`, every running track of Great Britain
   from Network Rail's Infrastructure Network Model, `network-model.gpkg` from github.com/openraildata/network-rail-gis;
   OGL v3, credited in the notices). Check the result with the real plans before shipping it: every leg's speed along
   the rails and the junctions' places should still be sensible.

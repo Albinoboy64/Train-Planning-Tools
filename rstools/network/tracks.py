@@ -1,5 +1,5 @@
-"""Where the railway's lines run, for the network view: every running track of Network Rail's network across the GTR
-area and round it, as a graph of the points where tracks meet joined by the tracks between them, in British
+"""Where the railway's lines run, for the network view: every running track of Network Rail's network across Great
+Britain, as a graph of the points where tracks meet joined by the tracks between them, in British
 National Grid metres. Contains information from Network Rail's Infrastructure Network Model, released under the
 Open Government Licence v3.0.
 
@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TRACKS_FILE = os.path.join(HERE, "tracks.json.gz")
 ATTRIBUTION = ("Railway lines: Network Rail Infrastructure Network Model. Contains information released under the "
                "Open Government Licence v3.0.")
-BOX = (440000, 80000, 660000, 330000)      # British National Grid (E0, N0, E1, N1): GTR's area and round it
+BOX = (0, 0, 700000, 1250000)              # British National Grid (E0, N0, E1, N1): the whole of Great Britain
 SIMPLIFY = 8.0                              # metres a shipped line may be from Network Rail's
 JOIN = 150.0                                # metres: a route's end this near another route's line meets it there
 LINK_JOIN = 5.0                             # ... and a track link's end this near another link (they meet exactly)

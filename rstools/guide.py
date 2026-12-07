@@ -1578,7 +1578,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "(a click catches it); with Windows' animation effects turned off, both happen at once. The arrow keys "
             "pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
             "• Network (N): every train of the day on a map of the network at the time shown, in place of the "
-            "track diagram page. Stations are at their real locations (the Department for Transport's NaPTAN "
+            "track diagram page. It covers the whole railway of Great Britain, and opens before an Attune XML is "
+            "chosen (the railway alone, or Live's real trains): zoomed out a line for each route, zoomed in every "
+            "track. Stations are at their real locations (the Department for Transport's NaPTAN "
             "data) and the lines follow the real railway (Network Rail's own track data), each drawn as wide as "
             "it is busy; a junction sits where the trains' ways part, other points between their neighbours. "
             "Each train is a dot in its operator's colour (Southern, Gatwick Express, Thameslink, Great Northern, "

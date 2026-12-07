@@ -84,8 +84,8 @@ class NetworkView(QWidget):
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
         self.unit_shown = ""                             # ... that unit ('' for none)
         self.follow_unit = False                         # ... kept in view as the time moves
-        self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
-        self._tracks_on = False                          # every track is among the static lines now
+        self._track_mode = ""                            # what the faint layer draws: '', 'routes' or 'tracks'
+        self._built_box: Optional[Tuple[float, float, float, float]] = None   # ... the tracks round this box
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.quick = QQuickView()
@@ -170,13 +170,16 @@ class NetworkView(QWidget):
         busiest = max(net.traffic.values(), default=0)
         casing, lines = [], []
         faint: list = []
-        self._tracks_on = self._every_track()
-        if self._tracks_on:                              # every track: faint under the plan's lines, or plain
-            if self._all_tracks is None or self._all_tracks[0] is not net:
-                self._all_tracks = (net, model.all_tracks(net))
-            pale = _mix(line, back, 0.6) if self.plan_lines else line
-            width = 1.0 if self.plan_lines else 1.4
-            for pts in self._all_tracks[1]:
+        self._track_mode, self._built_box = self._wanted_tracks(), None
+        if self._track_mode:                             # the railway itself: faint under the plan's lines, or plain
+            pale = _mix(line, back, 0.6) if self.plan_lines and net.routes else line
+            width = 1.0 if self.plan_lines and net.routes else 1.4
+            if self._track_mode == "tracks":             # zoomed in: every track round the view
+                self._built_box = self._around_view()
+                drawn = model.tracks_in(net, self._built_box)
+            else:                                        # zoomed out: a line for each route
+                drawn = model.route_lines(net)
+            for pts in drawn:
                 for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                     faint.append((ax, ay, bx, by, width, pale))
         hours = model.busiest_hours(net) if self.tph else {}
@@ -196,7 +199,7 @@ class NetworkView(QWidget):
                 lines.append((ax, ay, bx, by, width, colour))
         self.map.lines.set_lines(faint + casing + lines)
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
-        busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
+        busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
         self._marks = sorted(((net.places[t], t in busy, True) for t in net.places if net.stations.get(t)),
                              key=lambda m: m[1])
         self._marks += [(net.places[t], False, False) for t in net.places if not net.stations.get(t)]
@@ -204,17 +207,41 @@ class NetworkView(QWidget):
         self._overview()
 
     def _rescaled(self) -> None:
-        """After a zoom: the lines' width for the new scale and the names that can be read at it (and every track
-        added or taken away as the zoom passes model.TRACKS_FROM)."""
-        if self._every_track() != self._tracks_on:
+        """After a zoom or a move: the lines' width for the new scale and the names that can be read at it (the
+        railway drawn again as the zoom passes model.TRACKS_FROM, or when the view has moved off the tracks drawn
+        round it)."""
+        mode = self._wanted_tracks()
+        box = self._built_box
+        if mode != self._track_mode or (mode == "tracks" and box is not None and not self._inside(box)):
             self._static()
             return
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         self._names()
 
-    def _every_track(self) -> bool:
-        """Every track is drawn: zoomed in with Show's details, or always when the plan's lines are off."""
-        return (self.detail and self.map.scale_ >= model.TRACKS_FROM) or not self.plan_lines
+    @property
+    def _tracks_on(self) -> bool:
+        return bool(self._track_mode)
+
+    def _wanted_tracks(self) -> str:
+        """What the railway layer draws now: every track round the view zoomed in (with Show's details), a line for
+        each route zoomed out when there are no plan's lines to show (they are off, or there is no plan), else
+        nothing."""
+        plain = not self.plan_lines or not self.net.routes
+        if self.map.scale_ >= model.TRACKS_FROM and (self.detail or plain):
+            return "tracks"
+        return "routes" if plain else ""
+
+    def _around_view(self) -> Tuple[float, float, float, float]:
+        """The view's box (network units) with a view's width and height more on every side."""
+        x0, y0 = self.map.to_page(0, 0)
+        x1, y1 = self.map.to_page(self.map.width(), self.map.height())
+        w, h = x1 - x0, y1 - y0
+        return x0 - w, y0 - h, x1 + w, y1 + h
+
+    def _inside(self, box: Tuple[float, float, float, float]) -> bool:
+        x0, y0 = self.map.to_page(0, 0)
+        x1, y1 = self.map.to_page(self.map.width(), self.map.height())
+        return box[0] <= x0 and box[1] <= y0 and x1 <= box[2] and y1 <= box[3]
 
     def _names(self) -> None:
         """The places' names in screen pixels (sharp at any zoom), the busiest first, each left out where it would
@@ -225,7 +252,7 @@ class NetworkView(QWidget):
         quiet = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.35)
         px = 11
         metrics = QFontMetricsF(_font(px))
-        busiest = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
+        busiest = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}    # (no plan: none is busiest)
         order = sorted(net.places, key=lambda t: (not net.stations.get(t), -net.stops[t], t))
         w, h = self.map.width(), self.map.height()
         cell = 64.0
@@ -306,7 +333,7 @@ class NetworkView(QWidget):
                 dots.append((x, y, 2.4 if links == 4 else 1.8, pts_ink, None))
             for p in got.ends:
                 x, y = to(p)
-                dots.append((x, y, 2.2, back, pts_ink))
+                dots.append((x, y, 1.6, back, pts_ink))
             for kind, width, colour in (("tunnels", 2.0, _mix(ink, back, 0.2)),     # (thin, over the line:
                                         ("bridges", 2.0, _rgb(style.CROSSING_MARK)),   # a wide one hides it)
                                         ("platforms", min(3.0, max(1.0, k / 30.0)),   # (thin while
@@ -331,8 +358,8 @@ class NetworkView(QWidget):
                 words.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False))
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
         for place, busy, station in self._marks:         # small ring, so the lines are not strings of beads
-            if not station and k < ALL_FROM:
-                continue
+            if (not station and k < ALL_FROM) or (not net.routes and k < NAMES_FROM):
+                continue                                 # (no plan: no dots zoomed out, the lines alone)
             x, y = to(place)
             if not seen(x, y):
                 continue
@@ -410,8 +437,12 @@ class NetworkView(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(QPen(QColor(self.colours.get("running", "#6E6E80")), 1))
         ox, oy = x0 - 20, y0 - 20
-        for key in net.lines:
-            pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
+        ways = [net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]] for key in net.lines]
+        if not ways:                                     # (no plan: the railway's routes)
+            ways = model.route_lines(net)
+        for pts in ways:
+            if len(pts) < 2:
+                continue
             path = QPainterPath(QPointF((pts[0][0] - ox) * k, (pts[0][1] - oy) * k))
             for x, y in pts[1:]:
                 path.lineTo(QPointF((x - ox) * k, (y - oy) * k))

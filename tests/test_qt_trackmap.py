@@ -468,8 +468,10 @@ def test_a_label_with_a_coloured_edge_keeps_its_fill_over_the_edge():
 def test_the_network_shows_the_days_trains_and_opens_a_places_track_diagram(page, qtbot, world):
     """Network (N): the day's trains on a map of the network at the time shown, in place of the track diagram;
     Find and the time work on it; a place double-clicked opens its track diagram, and the side panel comes back."""
-    page.network_button.setChecked(True)                      # no XML yet: it says what to do first
-    assert not page.network_button.isChecked() and "Attune XML" in page.status.text()
+    page.network_button.setChecked(True)                      # no XML yet: the railway alone
+    assert page.network_shown() and "Attune XML" in page.status.text()
+    assert page.network.net.routes == [] and len(page.network.net.places) > 2000
+    page.network_button.setChecked(False)
     _shown(page, qtbot, world)
     page.network_button.setChecked(True)
     net = page.network
@@ -789,8 +791,6 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     import test_livefeed as tl
 
     from rstools.livefeed import account, stomp
-    page.live_button.setChecked(True)
-    assert not page.live_button.isChecked() and "Attune XML" in page.status.text()
     _shown(page, qtbot, world)
     page.live_button.setChecked(True)
     assert not page.live_button.isChecked() and "Settings > Live data" in page.status.text()

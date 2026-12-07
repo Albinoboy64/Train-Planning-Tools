@@ -161,7 +161,7 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     stations = station_list.load() if stations is None else stations
     net = Network(routes=list(routes))
     if not routes:
-        return net
+        return railway_only(stations) if stations else net
     north = max((n for _name, _e, n in stations.values()), default=0.0)
     net.north = north
     rail = _railway(tracks, north) if tracks and tracks.get("edges") else None
@@ -596,6 +596,89 @@ class Detail:
     platforms: List[Tuple[List[Point], str]] = field(default_factory=list)
     tunnels: List[Tuple[List[Point], str]] = field(default_factory=list)
     bridges: List[Tuple[List[Point], str]] = field(default_factory=list)
+
+
+def railway_only(stations: Optional[Dict[str, station_list.Station]] = None) -> Network:
+    """The railway with no plan: every station of the list at its place (no lines of trains), so the network (and
+    Live) can be shown before an Attune XML is chosen."""
+    stations = station_list.load() if stations is None else stations
+    net = Network()
+    net.north = max((n for _name, _e, n in stations.values()), default=0.0)
+    for tip, (name, east, nth) in stations.items():
+        net.places[tip] = (east / UNIT, (net.north - nth) / UNIT)
+        net.names[tip] = name
+        net.stations[tip] = True
+    return net
+
+
+_TRACK_INDEX: Dict[Tuple[int, int, float], Tuple[Dict[Tuple[int, int], List[int]], List[List[Point]]]] = {}
+INDEX_CELL = 50.0                   # network units (5 km): every track is found by cells of this size
+
+
+def _track_index(net: Network, graph, osm_data):
+    """Every track (the graph's and OpenStreetMap's gaps) in the network's units, and the cells each passes
+    through, made once for each graph and grid origin."""
+    key = (id(graph), id(osm_data), net.north)
+    got = _TRACK_INDEX.get(key)
+    if got is None:
+        nodes = graph.get("nodes", [])
+        lines: List[List[Point]] = []
+        for a, b, mid in graph.get("edges", []):
+            pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+            lines.append([(e / UNIT, (net.north - n) / UNIT) for e, n in pts])
+        for flat, _name in (osm_data or {}).get("rails", []):
+            lines.append([(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)])
+        cells: Dict[Tuple[int, int], List[int]] = {}
+        for k, line in enumerate(lines):
+            seen = set()
+            for (x1, y1), (x2, y2) in zip(line, line[1:]):
+                for i in range(int(min(x1, x2) // INDEX_CELL), int(max(x1, x2) // INDEX_CELL) + 1):
+                    for j in range(int(min(y1, y2) // INDEX_CELL), int(max(y1, y2) // INDEX_CELL) + 1):
+                        if (i, j) not in seen:
+                            seen.add((i, j))
+                            cells.setdefault((i, j), []).append(k)
+        _TRACK_INDEX.clear()
+        got = _TRACK_INDEX[key] = (cells, lines)
+    return got
+
+
+def tracks_in(net: Network, box: Tuple[float, float, float, float], graph=None, osm_data=None) -> List[List[Point]]:
+    """Every track passing through the box (network units): the shipped graph's, and OpenStreetMap's where Network
+    Rail's leaves one out (drawn when zoomed in, only round the view)."""
+    if graph is None:
+        from . import tracks
+        graph = tracks.load()
+        if osm_data is None:
+            from . import osm
+            osm_data = osm.load()
+    cells, lines = _track_index(net, graph, osm_data)
+    x0, y0, x1, y1 = box
+    hit: set = set()
+    for i in range(int(x0 // INDEX_CELL), int(x1 // INDEX_CELL) + 1):
+        for j in range(int(y0 // INDEX_CELL), int(y1 // INDEX_CELL) + 1):
+            hit.update(cells.get((i, j), ()))
+    return [lines[k] for k in sorted(hit)]
+
+
+_ROUTE_LINES: Dict[Tuple[int, float], List[List[Point]]] = {}
+ROUTES_SIMPLE = 40.0                # metres: the routes drawn zoomed out are this close to their line
+
+
+def route_lines(net: Network, data=None) -> List[List[Point]]:
+    """One line for each route (Network Rail's reference line of each ELR), simplified, in the network's units:
+    the whole railway drawn zoomed out, where every track would be too many and too close to tell apart."""
+    from . import mileage
+    from .tracks import _simplify
+    lines = mileage.load() if data is None else data
+    key = (id(lines), net.north)
+    if key not in _ROUTE_LINES:
+        out = []
+        for _elr, pts in lines:
+            simple = _simplify([(e, n) for e, n, _m in pts], ROUTES_SIMPLE)
+            out.append([(e / UNIT, (net.north - n) / UNIT) for e, n in simple])
+        _ROUTE_LINES.clear()
+        _ROUTE_LINES[key] = out
+    return _ROUTE_LINES[key]
 
 
 def all_tracks(net: Network, graph=None, osm_data=None) -> List[List[Point]]:
