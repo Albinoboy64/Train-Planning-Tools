@@ -1,0 +1,251 @@
+"""Trains where they are now, from Network Rail's feeds: the train describer's berth steps (TD: CA step, CB cancel, CC
+interpose; CT is a heart-beat) and train movements (TRUST: 0003, each train's actual time at a place against its
+planned one). SMART says which place (STANOX) and platform a berth step is, CORPUS which TIPLOC a STANOX is; both are
+the open data platform's reference files, read once.
+
+Message formats (Network Rail's JSON): TD messages arrive as a list of {"CA_MSG": {"time", "area_id", "msg_type",
+"from", "to", "descr"}}; TRUST as a list of {"header": {"msg_type"}, "body": {"train_id", "loc_stanox",
+"actual_timestamp", "planned_timestamp", "timetable_variation", "variation_status", "platform", "event_type"}}."""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import threading
+import time
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from rstools import limits
+
+STALE = 20 * 60                     # seconds: a train not heard of for this long is no longer shown
+
+
+@dataclass
+class LiveTrain:
+    headcode: str
+    seen: float                     # when last heard of (seconds since 1970, the feed's time)
+    area: str = ""                  # its berth now (train describer)
+    berth: str = ""
+    tiploc: str = ""                # the place it was last at (a berth step SMART names, or a TRUST report)
+    platform: str = ""
+    late: Optional[int] = None      # minutes late (negative: early), from TRUST
+    train_id: str = ""              # TRUST's ten-character ID
+    event: str = ""                 # 'arrival', 'departure' or 'pass' (TRUST), or 'berth' (TD)
+
+
+@dataclass
+class Movement:
+    """One TRUST report, kept for the actual-against-planned report."""
+    train_id: str
+    headcode: str
+    tiploc: str
+    stanox: str
+    event: str
+    actual: int                     # seconds since 1970 (UTC)
+    planned: Optional[int]
+    late: Optional[int]
+    platform: str = ""
+
+
+def _ms(v) -> Optional[int]:
+    try:
+        return int(int(str(v)) / 1000)
+    except (TypeError, ValueError):
+        return None
+
+
+class Reference:
+    """SMART's berth steps and CORPUS's STANOX to TIPLOC, read from the reference files."""
+
+    def __init__(self) -> None:
+        self.steps: Dict[Tuple[str, str, str], Tuple[str, str]] = {}     # (area, from, to) -> (STANOX, platform)
+        self.berths: Dict[Tuple[str, str], str] = {}                     # (area, berth) -> STANOX
+        self.tiplocs: Dict[str, str] = {}                                # STANOX -> TIPLOC
+
+    def tiploc(self, stanox: str) -> str:
+        return self.tiplocs.get((stanox or "").strip(), "")
+
+    @classmethod
+    def read(cls, smart: Optional[str], corpus: Optional[str]) -> "Reference":
+        ref = cls()
+        for row in _rows(smart, "BERTHDATA"):
+            area, a, b = str(row.get("TD", "")).strip(), str(row.get("FROMBERTH", "")).strip(), \
+                str(row.get("TOBERTH", "")).strip()
+            stanox = str(row.get("STANOX", "")).strip()
+            if area and stanox:
+                ref.steps[(area, a, b)] = (stanox, str(row.get("PLATFORM", "")).strip())
+                if b:
+                    ref.berths.setdefault((area, b), stanox)
+        for row in _rows(corpus, "TIPLOCDATA"):
+            stanox, tip = str(row.get("STANOX", "")).strip(), str(row.get("TIPLOC", "")).strip()
+            if stanox and tip:
+                ref.tiplocs.setdefault(stanox, tip)
+        return ref
+
+
+def _rows(path: Optional[str], key: str) -> List[dict]:
+    """The rows of a reference file (JSON, or JSON gzipped), size-checked; [] when there is none."""
+    if not path or not os.path.isfile(path):
+        return []
+    limits.check_size(path, "LIVE_REFERENCE_MAX_BYTES", "reference file")
+    opener = gzip.open if path.lower().endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
+        data = json.load(fh)
+    rows = data.get(key, []) if isinstance(data, dict) else []
+    return [r for r in rows if isinstance(r, dict)]
+
+
+class LiveState:
+    """Every train heard of, kept up to date as messages arrive (from the feed's thread; read from the window's)."""
+
+    def __init__(self, ref: Optional[Reference] = None) -> None:
+        self.ref = ref or Reference()
+        self.trains: Dict[str, LiveTrain] = {}
+        self.berths: Dict[Tuple[str, str], str] = {}       # (area, berth) -> headcode in it
+        self.movements: List[Movement] = []                # TRUST reports not yet kept to disk
+        self.messages = 0
+        self._lock = threading.Lock()
+
+    def take(self, topic: str, body: bytes) -> None:
+        """One message's body from the feed."""
+        try:
+            items = json.loads(body.decode("utf-8", "replace"))
+        except ValueError:
+            return
+        if isinstance(items, dict):
+            items = [items]
+        with self._lock:
+            for item in items if isinstance(items, list) else []:
+                if not isinstance(item, dict):
+                    continue
+                self.messages += 1
+                if "header" in item and "body" in item:
+                    self._trust(item["header"] or {}, item["body"] or {})
+                else:
+                    for kind, msg in item.items():
+                        if isinstance(msg, dict) and kind in ("CA_MSG", "CB_MSG", "CC_MSG"):
+                            self._td(kind[:2], msg)
+
+    def _td(self, kind: str, m: dict) -> None:
+        area = str(m.get("area_id", "")).strip()
+        descr = str(m.get("descr", "")).strip().upper()
+        a, b = str(m.get("from", "")).strip(), str(m.get("to", "")).strip()
+        when = _ms(m.get("time")) or int(time.time())
+        if kind == "CB":
+            if self.berths.get((area, a)) == descr:
+                del self.berths[(area, a)]
+            return
+        if not descr or not b:
+            return
+        if kind == "CA":
+            self.berths.pop((area, a), None)
+        self.berths[(area, b)] = descr
+        t = self.trains.get(descr) or LiveTrain(descr, when)
+        t.seen, t.area, t.berth, t.event = when, area, b, "berth"
+        step = self.ref.steps.get((area, a, b)) if kind == "CA" else None
+        stanox = step[0] if step else self.ref.berths.get((area, b), "")
+        tip = self.ref.tiploc(stanox)
+        if tip:
+            t.tiploc = tip
+            if step and step[1]:
+                t.platform = step[1]
+        self.trains[descr] = t
+
+    def _trust(self, head: dict, body: dict) -> None:
+        if str(head.get("msg_type", "")) != "0003":
+            return
+        train_id = str(body.get("train_id", "")).strip()
+        headcode = train_id[2:6].upper() if len(train_id) >= 6 else ""
+        stanox = str(body.get("loc_stanox", "")).strip()
+        actual = _ms(body.get("actual_timestamp"))
+        if not headcode or actual is None:
+            return
+        try:
+            late: Optional[int] = int(str(body.get("timetable_variation", "")).strip())
+        except ValueError:
+            late = None
+        status = str(body.get("variation_status", "")).upper()
+        if late is not None and status == "EARLY":
+            late = -late
+        tip = self.ref.tiploc(stanox)
+        event = {"ARRIVAL": "arrival", "DEPARTURE": "departure"}.get(str(body.get("event_type", "")).upper(), "pass")
+        plat = str(body.get("platform", "")).strip()
+        t = self.trains.get(headcode) or LiveTrain(headcode, actual)
+        t.seen, t.late, t.train_id, t.event = actual, late, train_id, event
+        if tip:
+            t.tiploc, t.platform = tip, plat or t.platform
+        self.trains[headcode] = t
+        planned = _ms(body.get("planned_timestamp"))
+        self.movements.append(Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat))
+
+    def now(self, at: Optional[float] = None) -> List[LiveTrain]:
+        """The trains heard of in the last STALE seconds (copies, safe to read in another thread)."""
+        cut = (at if at is not None else time.time()) - STALE
+        with self._lock:
+            return [LiveTrain(**vars(t)) for t in self.trains.values() if t.seen >= cut]
+
+    def take_movements(self) -> List[Movement]:
+        with self._lock:
+            out, self.movements = self.movements, []
+        return out
+
+
+def lateness_band(late: Optional[int]) -> int:
+    """0 on time (or not known), 1 up to 5 minutes late, 2 more than 5, 3 early."""
+    if late is None or late == 0:
+        return 0
+    if late < 0:
+        return 3
+    return 1 if late <= 5 else 2
+
+
+# ------------------------------------------------------------------------------------------- kept times
+def store_dir() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "livefeed")
+
+
+def keep(movements: Iterable[Movement], folder: Optional[str] = None, days: int = 90,
+         today: Optional[float] = None) -> int:
+    """Add TRUST reports to the day's file (one JSON line each) in the settings folder, and remove files older than
+    `days`; the number added. Never more than LIVE_KEPT_MAX_BYTES a day is kept."""
+    folder = folder or store_dir()
+    os.makedirs(folder, exist_ok=True)
+    now = today if today is not None else time.time()
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    target = os.path.join(folder, f"trust-{day}.jsonl")
+    most = limits.get("LIVE_KEPT_MAX_BYTES")
+    added = 0
+    rows = [json.dumps(vars(m), separators=(",", ":")) for m in movements]
+    if rows and (not os.path.isfile(target) or os.path.getsize(target) < most):
+        with open(target, "a", encoding="utf-8") as fh:
+            for line in rows:
+                fh.write(line + "\n")
+                added += 1
+    cut = time.strftime("%Y-%m-%d", time.gmtime(now - days * 86400))
+    for name in os.listdir(folder):
+        if name.startswith("trust-") and name.endswith(".jsonl") and name[6:16] < cut:
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError:
+                pass
+    return added
+
+
+def kept(folder: Optional[str] = None) -> List[Movement]:
+    """Every TRUST report kept (oldest day first)."""
+    folder = folder or store_dir()
+    out: List[Movement] = []
+    if not os.path.isdir(folder):
+        return out
+    for name in sorted(os.listdir(folder)):
+        if not (name.startswith("trust-") and name.endswith(".jsonl")):
+            continue
+        with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    out.append(Movement(**json.loads(line)))
+                except (ValueError, TypeError):
+                    continue
+    return out

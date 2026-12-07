@@ -1,0 +1,232 @@
+"""A small STOMP 1.2 client of the app's own (no other package), enough for Network Rail's feeds: connect with the
+account, keep the connection alive with heart-beats, subscribe to topics, and hand each message's body to a function.
+It runs in a thread of its own and connects again (waiting longer each time) when the connection drops, until stop().
+
+Network Rail's feeds: host publicdatafeeds.networkrail.co.uk, port 61618 (STOMP), the account's email and password as
+the login, a client-id and only the topics switched on for the account."""
+from __future__ import annotations
+
+import socket
+import ssl
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+HOST, PORT = "publicdatafeeds.networkrail.co.uk", 61618
+HEARTBEAT = 15000                   # milliseconds each way
+WAITS = (2, 5, 10, 30, 60, 120)     # seconds before connecting again, longer each time it fails
+MOST_FRAME = 8 * 1024 * 1024        # bytes: a frame longer than this is not a feed's (the connection is closed)
+
+
+class StompError(OSError):
+    """The feed refused the connection or the account (the server's own words where it gave them)."""
+
+
+@dataclass
+class Frame:
+    command: str
+    headers: Dict[str, str] = field(default_factory=dict)
+    body: bytes = b""
+
+
+def _escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n").replace(":", "\\c")
+
+
+def _unescape(text: str) -> str:
+    out, i = [], 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text):
+            out.append({"\\": "\\", "r": "\r", "n": "\n", "c": ":"}.get(text[i + 1], text[i + 1]))
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def encode(frame: Frame) -> bytes:
+    """A frame as STOMP 1.2 sends it (the CONNECT frame's headers are not escaped, as the standard says)."""
+    head = [frame.command]
+    for k, v in frame.headers.items():
+        head.append(f"{k}:{v}" if frame.command == "CONNECT" else f"{_escape(k)}:{_escape(v)}")
+    return ("\n".join(head) + "\n\n").encode("utf-8") + frame.body + b"\x00"
+
+
+class Reader:
+    """Frames out of the bytes a connection gives (heart-beats, lone newlines, are left out)."""
+
+    def __init__(self) -> None:
+        self.buf = b""
+
+    def feed(self, data: bytes) -> List[Frame]:
+        self.buf += data
+        out: List[Frame] = []
+        while True:
+            self.buf = self.buf.lstrip(b"\r\n")
+            end = self.buf.find(b"\n\n")
+            if end < 0:
+                if len(self.buf) > MOST_FRAME:
+                    raise StompError("The feed sent a frame too long to be one of its messages.")
+                return out
+            head = self.buf[:end].decode("utf-8", "replace").replace("\r", "").split("\n")
+            headers: Dict[str, str] = {}
+            for line in head[1:]:
+                k, _, v = line.partition(":")
+                if k and _unescape(k) not in headers:          # (the first of a repeated header counts)
+                    headers[_unescape(k)] = _unescape(v)
+            start = end + 2
+            if "content-length" in headers and headers["content-length"].isdecimal():
+                stop = start + int(headers["content-length"])
+                if len(self.buf) < stop + 1:
+                    return out
+                body = self.buf[start:stop]
+                self.buf = self.buf[stop + 1:]
+            else:
+                stop = self.buf.find(b"\x00", start)
+                if stop < 0:
+                    if len(self.buf) > MOST_FRAME:
+                        raise StompError("The feed sent a frame too long to be one of its messages.")
+                    return out
+                body = self.buf[start:stop]
+                self.buf = self.buf[stop + 1:]
+            out.append(Frame(head[0].strip(), headers, body))
+
+
+class Client:
+    """One connection to the feed, in a thread of its own. on_message(topic, body) is called (in that thread) for
+    each message; on_state(text) as it connects, is refused or drops. stop() closes it."""
+
+    def __init__(self, login: str, passcode: str, topics: Sequence[str], on_message: Callable[[str, bytes], None],
+                 on_state: Callable[[str], None] = lambda s: None, host: str = HOST, port: int = PORT,
+                 tls: bool = False, client_id: str = "") -> None:
+        self.login, self.passcode, self.topics = login, passcode, list(topics)
+        self.on_message, self.on_state = on_message, on_state
+        self.host, self.port, self.tls = host, port, tls
+        self.client_id = client_id or f"{login}-tpt"
+        self._stop = threading.Event()
+        self._sock: Optional[socket.socket] = None
+        self._thread: Optional[threading.Thread] = None
+        self.received = 0
+        self.connected = False
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="tpt-livefeed", daemon=True)
+        self._thread.start()
+
+    def stop(self, wait: float = 5.0) -> None:
+        self._stop.set()
+        sock = self._sock
+        if sock is not None:
+            try:
+                sock.sendall(encode(Frame("DISCONNECT", {"receipt": "bye"})))
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if self._thread is not None:
+            self._thread.join(wait)
+
+    def _run(self) -> None:
+        tries = 0
+        while not self._stop.is_set():
+            try:
+                self._session()
+                tries = 0
+            except StompError as e:
+                self.on_state(f"Refused: {e}")
+                if "login" in str(e).lower() or "password" in str(e).lower() or "auth" in str(e).lower():
+                    return                              # (a wrong account is not tried again and again)
+            except OSError as e:
+                if self._stop.is_set():
+                    return
+                self.on_state(f"Connection lost ({e.strerror or e}); trying again")
+            finally:
+                self._close()
+            self.connected = False
+            wait = WAITS[min(tries, len(WAITS) - 1)]
+            tries += 1
+            if self._stop.wait(wait):
+                return
+
+    def _close(self) -> None:
+        sock, self._sock = self._sock, None
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    def _open(self) -> socket.socket:
+        raw = socket.create_connection((self.host, self.port), timeout=30)
+        if self.tls:
+            return ssl.create_default_context().wrap_socket(raw, server_hostname=self.host)
+        return raw
+
+    def _session(self) -> None:
+        sock = self._sock = self._open()
+        sock.settimeout(HEARTBEAT / 1000 / 2)           # (woken to send a heart-beat while the feed is quiet)
+        sock.sendall(encode(Frame("CONNECT", {"accept-version": "1.2", "host": self.host, "login": self.login,
+                                              "passcode": self.passcode, "client-id": self.client_id,
+                                              "heart-beat": f"{HEARTBEAT},{HEARTBEAT}"})))
+        reader = Reader()
+        first = self._next(sock, reader)
+        if first.command == "ERROR":
+            raise StompError(first.headers.get("message") or first.body.decode("utf-8", "replace")[:200] or
+                             "the feed gave no reason")
+        if first.command != "CONNECTED":
+            raise StompError(f"the feed answered {first.command}")
+        self.connected = True
+        self.on_state("Connected")
+        for n, topic in enumerate(self.topics):
+            sock.sendall(encode(Frame("SUBSCRIBE", {"destination": f"/topic/{topic}", "id": str(n), "ack": "auto"})))
+        pending: List[Frame] = []
+        while not self._stop.is_set():
+            frame = pending.pop(0) if pending else self._next(sock, reader, pending)
+            if frame.command == "MESSAGE":
+                self.received += 1
+                topic = frame.headers.get("destination", "").rsplit("/", 1)[-1]
+                try:
+                    self.on_message(topic, frame.body)
+                except Exception:                       # noqa: BLE001 - one bad message never ends the feed
+                    pass
+            elif frame.command == "ERROR":
+                raise StompError(frame.headers.get("message") or "the feed ended the connection")
+
+    def _next(self, sock: socket.socket, reader: Reader, pending: Optional[List[Frame]] = None) -> Frame:
+        heard = time.monotonic()
+        while True:
+            try:
+                data = sock.recv(65536)
+            except socket.timeout:
+                if self._stop.is_set():
+                    raise OSError("stopped") from None
+                sock.sendall(b"\n")                     # (a heart-beat, as agreed when connecting)
+                if time.monotonic() - heard > HEARTBEAT / 1000 * 3:
+                    raise OSError("the feed went quiet") from None
+                continue
+            heard = time.monotonic()
+            if not data:
+                raise OSError("the feed closed the connection")
+            got = reader.feed(data)
+            if got:
+                if pending is not None:
+                    pending.extend(got[1:])
+                return got[0]
+
+
+def topics_for(td: bool, trust: bool, extra: Sequence[str] = ()) -> List[str]:
+    """The topics Live subscribes to: the train describer's (all areas) and train movements' (all operators)."""
+    return (["TD_ALL_SIG_AREA"] if td else []) + (["TRAIN_MVT_ALL_TOC"] if trust else []) + list(extra)
+
+
+def parse_address(text: str) -> Tuple[str, int]:
+    """'host:port' (or just a host) as typed in Settings."""
+    host, _, port = (text or "").strip().rpartition(":")
+    if not host:
+        return (text or HOST).strip() or HOST, PORT
+    return host, int(port) if port.isdecimal() else PORT
