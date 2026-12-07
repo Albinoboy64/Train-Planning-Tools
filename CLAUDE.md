@@ -276,7 +276,7 @@ them in new text; the README's version history has the detail.
   `python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
 - Rebuild Live's platforms and running lines (writes `rstools/network/tps.json.gz`: each timing point's tracks, with
   platform, line code and order across the railway, and every plain stretch of track between points with its length,
-  the way its signals face and, for long ones, its middle placed by ELR mileage (`mileage.json.gz`, so rebuild
+  the way its signals face and a point every 250 m placed by ELR mileage (`mileage.json.gz`, so rebuild
   mileages first if both change), and every numbered signal's place, facing and track (Live's berths: berth 0273 is
   signal T273, matched near SMART's place for it in `tps.BerthSignals`); from Network Rail's TPS network model, the tar.bz2 served at
   `SupportingFileAuthenticate?type=TPS` with the owner's account, downloaded by the owner; Network Rail's data feeds

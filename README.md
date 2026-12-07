@@ -206,9 +206,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.24.0** - Live without the lag
+**4.25.0** - Live without the lag
 * **Smoother Live**: the live trains are now placed in a helper thread, so the window only draws them; their updates wait while you drag or zoom the map and catch up as soon as it stops; and the network is drawn once a tick instead of twice.
 * **Fixed**: after quick zooms, two background maps could be painted at once from the same shapes, which could corrupt memory and end the app; they are now painted one at a time, the latest view next.
+
+**4.24.0** - Live trains on TPS's route the whole way
+* **The whole leg on its own track**: between timing points a Live train now follows the route Network Rail's Train Planning System (TPS, built in) gives it all the way, placed on its own track every 250 m or so, not only at the timing points and the middle of long stretches. Where a point of the route cannot be reached on the map without going the long way round, it is passed by; where the route cannot be followed at all, the train keeps to the tracks nearest its timing points as before.
 
 **4.23.0** - Train describer berths at their signals
 * **Berths at their signals**: a Live train in a train describer berth now runs smoothly along the track from the signal it last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273), at the speed it made through the berth before, and waits just before that signal until it steps on. So it shows where it really is rather than where its timetable and lateness put it, or round the station. Learned signals on the network are drawn at the signal too. Where each signal is comes from Network Rail's Train Planning System network model (TPS, built in). A berth with no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the train is drawn by its timetable, or at its station, as before.
@@ -246,9 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.15.0** - Network Rail's signalling tables in Live
 * **Signalling tables** (*Settings > Live data > Add tables...*): an area's S-class definitions, as the Open Rail Data wiki lists them (one line a bit, such as *XA0D:3 R505A(M)*), give its signals at once without learning. The signal's card names any route set from it and says the meaning is from the table; bits a table leaves out are still learned. The tables are kept in the Live data folder and are not shipped with the app.
-
-**4.14.0** - Signals and track circuits in Live
-* **Signals in Live**: the train describer's signalling data (S-class) is now read. Network Rail does not publish what each bit means, so Live learns it on your PC from the trains' berth steps: a bit that changes just after a train steps past a signal, and back before the next one does, is that signal; one that changes as a train enters a berth and back as it leaves, its track circuit. Learned signals show red (on) or green (off) at the signal on track diagram pages, and occupied track circuits as a red stretch of track; hover over a signal for its state, when it last changed and how sure the meaning is. On the network they show when zoomed in (*Show > Live: signals on the network*, on; *Show > Live: occupied track circuits on the network*, off). What is learned is kept in the Live data folder and grows each time Live is on; a meaning that stops fitting, after resignalling say, is learned again.
 
 ## Command line (optional)
 

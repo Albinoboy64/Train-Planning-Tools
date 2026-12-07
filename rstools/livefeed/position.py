@@ -210,12 +210,13 @@ ON_PLACE = 10.0                     # a timing point this far (1 km) from every 
 ACROSS_EDGE = 0.1                   # network units (10 m) looked across past the outer tracks of a timing point ...
 ACROSS_EACH = 0.08                  # ... and this much (8 m) for each track TPS has there
 ACROSS_GAP = 0.2                    # tracks further apart than this (20 m) are not of the same railway
-MID_REACH = 1.0                     # a stretch's middle this far (100 m) from every shipped track is not placed
+MID_REACH = 1.0                     # a route's point this far (100 m) from every shipped track is not placed
 STEP_ROOM = 2.0                     # a run between two berths' signals this many times the straight distance, plus ...
 STEP_SLACK = 2.0                    # ... this much (200 m), is a long way round: the train is not taken along it
 LEG_ROOM = 3.0                      # a leg's route may be this many times the straight distance, plus ...
 LEG_SLACK = 3000.0                  # ... this many metres
-PIECE_ROOM = 1.25                   # a run to a stretch's middle this many times the straight distance, plus ...
+BACK_SLACK = 0.3                    # a route's point 30 m further from the leg's end than the last is behind it
+PIECE_ROOM = 1.25                   # a run to a route's point this many times the straight distance, plus ...
 PIECE_SLACK = 1.0                   # ... this much (100 m), is a long way round: that track is not the train's
 TPS_ROOM = 1.5                      # a TPS route this many times the straight distance, plus ...
 TPS_SLACK = 1000.0                  # ... this many metres, is not the train's
@@ -278,9 +279,9 @@ class Placer:
         return sorted(lines, key=lambda pt: abs(lines.index(pt) - want) + lines.index(pt) * 1e-6)
 
     def leg(self, a: Spot, b: Spot, pa: Point, pb: Point) -> Optional[List[Point]]:
-        """The run from pa (on the booked track a was found by) to pb (b's), past the middle of each long stretch
-        of TPS's route between them, on its track there; None when TPS has no route or it cannot be followed on
-        the map."""
+        """The run from pa (on the booked track a was found by) to pb (b's) along TPS's route between them: past
+        each of its points placed on the map (tps.Mark, one every 250 m or so of every stretch it runs), each on its
+        track there; None when TPS has no route or it cannot be followed on the map."""
         from rstools.network import model
         if not self._load():
             return None
@@ -297,11 +298,13 @@ class Placer:
             return None                     # (none, or the long way round: the train's way there is not known)
         run = tps.length(steps) / model.UNIT
         out: List[Point] = [pa]
-        for m in self._router.mids(steps):
+        for m in self._router.marks(steps):
             here = (m.east / model.UNIT, (self.north - m.north) / model.UNIT)
             if math.dist(pa, here) + math.dist(here, pb) > run * LEG_LONGER + 3.0:
                 continue                                            # (not on the way: placed on the wrong line)
             for got in self._across(here, out[-1], pb, m.frac, m.of, MID_REACH):
+                if math.dist(got, pb) > math.dist(out[-1], pb) + BACK_SLACK:
+                    break                                           # (behind the last: its mileage is out)
                 piece = self._piece(out[-1], got)
                 if piece is not None:                               # (the first of the tracks there it can reach)
                     out += piece[1:]

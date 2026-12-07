@@ -80,9 +80,11 @@ def test_the_stretches_between_points_with_their_signals_and_their_middles_on_th
     main = max(model.chains, key=lambda c: c.run[-1])
     assert main.run == (0, 10, 1010, 1020, 2020, 2030) and main.way == 1          # signalled first to last only
     assert (main.h0, main.h1) == (90.0, 90.0)                                      # (down the page)
-    assert main.mid == tps.Mid(530000, 180000 + round(1050 / tps.MILE * tps.MILE), pytest.approx(2 / 3, abs=1e-3),
-                               4)                       # 1,050 m along TST1; platform 2: two thirds across, of 4
-    assert len(model.chains) == 4 and all(c.mid is None for c in model.chains if c is not main)   # (short ones)
+    assert [m.at for m in main.marks] == [round(x) for x in tps._mark_places(2030)]  # one every 250 m or so
+    assert tps._mark_places(2030)[0] == tps.MARK_END and len(main.marks) == 8
+    assert main.marks[0] == tps.Mark(60, 530000, 180145, 0.5, 1)        # 145 m along TST1, the only track there
+    assert tps._mark_places(300) == [150.0] and tps._mark_places(100) == []
+    assert len(model.chains) == 4 and all(not c.marks for c in model.chains if c is not main)   # (short ones)
     two = next(t for t in model.tracks["TESTS"] if t.platform == "2")
     assert [main.nodes.index(n) for n in two.nodes] == [2, 3]          # its track's points, in the shipped numbering
 
@@ -152,7 +154,7 @@ def test_the_shipped_file_is_written_the_same_each_time_and_read_with_its_guards
     assert tps.load(str(tmp_path / "missing.json.gz")) == {}
     shipped = tps.load_model()
     assert len(shipped.tracks) > 10000 and len(shipped.chains) > 30000  # (every timing point TPS has tracks for)
-    assert sum(1 for c in shipped.chains if c.mid) > 8000
+    assert sum(len(c.marks) for c in shipped.chains) > 100000
     assert tps.booked("ECROYDN", "6", "", "NORWDJ", "SCROYDN") == (0.0, 6)    # East Croydon's Down Slow
 
 
@@ -216,14 +218,14 @@ def test_live_trains_stand_at_their_platform_and_run_between_their_booked_tracks
 
 
 def test_a_route_through_tps_keeps_to_its_signals_and_its_line():
-    def chain(a, b, length, way=0, h0=90.0, h1=90.0, mid=None):
-        return tps.Chain((a, b), (0.0, length), way, h0, h1, mid)
-    mid = tps.Mid(530000, 180000, 0.25, 4)
+    def chain(a, b, length, way=0, h0=90.0, h1=90.0, marks=()):
+        return tps.Chain((a, b), (0.0, length), way, h0, h1, marks)
+    mid = tps.Mark(550, 530000, 180000, 0.25, 4)
     start = tps.Booked(tps.Track("1", "", 0, 1, 0, 0, (0, 1)), True, 0.5, 1)
     goal = tps.Booked(tps.Track("1", "", 0, 1, 0, 10, (4, 5)), True, 0.5, 1)
 
     def via(main_way):              # a straight stretch (1,000 m) beside a way round that turns off (1,100 m)
-        chains = [chain(0, 1, 100), chain(1, 4, 1000, main_way), chain(1, 4, 1100, 0, 135.0, 45.0, mid),
+        chains = [chain(0, 1, 100), chain(1, 4, 1000, main_way), chain(1, 4, 1100, 0, 135.0, 45.0, (mid,)),
                   chain(4, 5, 100)]
         router = tps.Router(tps.Model({"A": [start.track], "B": [goal.track]}, chains))
         steps = router.route(start, goal, 1e9)
@@ -232,10 +234,10 @@ def test_a_route_through_tps_keeps_to_its_signals_and_its_line():
     steps, router = via(0)
     assert [s.chain for s in steps[1:-1]] == [1]                       # straight on, not turning off
     steps, router = via(2)                                             # (straight on is signalled the other way)
-    assert [s.chain for s in steps[1:-1]] == [2] and router.mids(steps) == [mid]
+    assert [s.chain for s in steps[1:-1]] == [2] and router.marks(steps) == [mid]   # (550 m along the route)
     assert tps.length(steps) == 1100
     back = tps.Step(2, False, 1100, 0)
-    assert router.mids([back]) == [tps.Mid(530000, 180000, 0.75, 4)]    # (looking the other way)
+    assert router.marks([back]) == [tps.Mark(550, 530000, 180000, 0.75, 4)]    # (looking the other way)
     assert router.route(start, goal, 500) is None                      # (not within reach)
     model = _model()
     on = tps.Router(model)
