@@ -212,6 +212,9 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Any station's trains**: a station's card gives its calls today, and its Details add Network Rail's timetable: calls and passes, operators, first and last call, the busiest hour, platforms and the next departures.
 * **A real train's planned route**: right-click any live train for *Show its planned route*, drawn along the rails from Network Rail's timetable.
 
+**4.18.0** - Live trains on their own platform and line
+* **Platforms and lines in Live**: a train now stands at the platform its timetable books and runs on its booked line between timing points (fast or slow, up or down), not on whichever track is nearest. Where each platform and line lies across the railway comes from Network Rail's Train Planning System network model (TPS), built in. Where TPS does not know the platform or line, the train is put on the nearest track as before.
+
 **4.16.0** - Speed restrictions, punctuality and Live that stays on
 * **Temporary speed restrictions**: Network Rail's restrictions in force (the TSR feed) are drawn in red along the rails with their speed; hover one for its line, dates and reason. They are kept on this PC, as Network Rail publishes them weekly. *Show > Live: temporary speed restrictions* takes them away.
 * **Punctuality today**: right-click the network for Network Rail's live punctuality (the RTPPM feed) in the panel: the country's and each operator's PPM, with GTR's service groups, the last hour's figure and the trains late or cancelled, refreshed each minute.
@@ -246,12 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.10.1** - The network without the plan's lines
 * **Show > Network: the plan's lines (wide where busy)**: untick it to take off the wide lines the plan's trains run on (on the network and in Live). Every track is then drawn plainly at any zoom, so the railway's own detail shows under the trains.
-
-**4.10.0** - Other tools' results, stabling and diagrams on the network
-* **Live View on the network**: right-click a row for *Show where the differences are on the network*. Each place with differences is marked in its colour (red an issue, purple removed, amber changed, green added) with how many are there, and hovering a mark lists them. It works for CWN comparisons (by location tab), the Section 4 check, associations and the TPR check; the task's Attune XML is read for the map when it has none.
-* **Units stabled overnight** (*Show > Network*): each place's count of unit diagrams whose last train of the day ends there, with the diagrams in its card.
-* **A diagram's day**: right-click a train on the network for *Show diagram ...'s day*. Every train it works is drawn, the one it is on is picked as the time moves, and the map keeps it in view while it plays.
-* **Checked**: every output is the same as 4.9.2's.
 
 ## Command line (optional)
 

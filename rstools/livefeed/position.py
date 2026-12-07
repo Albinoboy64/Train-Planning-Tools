@@ -13,6 +13,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from rstools.livefeed.schedule import Plan
 
 Point = Tuple[float, float]
+Spot = Tuple[str, str, str, str, str]           # (TIPLOC, platform, line, the timing point before, the one after)
+TrackFinder = Callable[[str, str, str, str, str], Optional[Point]]
 AFTER_END = 120                     # seconds a train is still shown at its destination after it is due there
 BEFORE_START = 300                  # ... and at its origin before it is due to leave
 
@@ -28,12 +30,18 @@ class Fix:
 
 class Positioner:
     """The day's trains' ways, in the network's units: `place(tiploc)` gives a timing point's place (None when it
-    has none), `way(a, b)` the run along the rails between two places (None when there is none)."""
+    has none), `way(a, b)` the run along the rails between two places (None when there is none; `way(a, b, True)`
+    keeps to the very tracks a and b are on), and `track(tiploc, platform, line, before, after)` the point on the
+    train's booked platform or line there (None when it is not known: the timing point's place is used)."""
 
-    def __init__(self, place: Callable[[str], Optional[Point]], way: Callable[[Point, Point], Optional[List[Point]]]):
-        self.place, self.way = place, way
-        self.legs: Dict[Tuple[str, str], Optional[List[Point]]] = {}
-        self.wanted: List[Tuple[str, str]] = []
+    def __init__(self, place: Callable[[str], Optional[Point]], way: Callable[..., Optional[List[Point]]],
+                 track: Optional[TrackFinder] = None):
+        self.place, self.way, self.track = place, way, track
+        self.legs: Dict[Tuple[Point, Point, bool], Optional[List[Point]]] = {}
+        self.wanted: List[Tuple[Point, Point, bool]] = []
+        self.spots: Dict[Spot, Optional[Point]] = {}
+        self.wanted_spots: List[Spot] = []
+        self._asked: set = set()
         self._points: Dict[str, Optional[Point]] = {}
 
     def _at(self, tip: str) -> Optional[Point]:
@@ -42,30 +50,56 @@ class Positioner:
         return self._points[tip]
 
     def warm(self, budget: float = 0.05) -> int:
-        """Find the ways of legs trains have needed, for at most `budget` seconds; how many were found."""
+        """Find the booked tracks and the ways of legs trains have needed, for at most `budget` seconds; how many
+        were found."""
         end, n = time.monotonic() + budget, 0
+        while self.wanted_spots and time.monotonic() < end:
+            key = self.wanted_spots.pop()
+            self._asked.discard(key)
+            if key not in self.spots and self.track is not None:
+                self.spots[key] = self.track(*key)
+                n += 1
         while self.wanted and time.monotonic() < end:
-            a, b = self.wanted.pop()
-            if (a, b) in self.legs:
+            pa, pb, exact = self.wanted.pop()
+            self._asked.discard((pa, pb, exact))
+            if (pa, pb, exact) in self.legs:
                 continue
-            pa, pb = self._at(a), self._at(b)
-            got = self.way(pa, pb) if pa is not None and pb is not None else None
-            self.legs[(a, b)] = got
-            self.legs[(b, a)] = got[::-1] if got else got
+            got = self.way(pa, pb, True) if exact else self.way(pa, pb)
+            self.legs[(pa, pb, exact)] = got
+            self.legs[(pb, pa, exact)] = got[::-1] if got else got
             n += 1
         return n
 
-    def _leg(self, a: str, b: str) -> List[Point]:
-        pa, pb = self._at(a), self._at(b)
-        if pa is None or pb is None:
-            return [p for p in (pa, pb) if p is not None]
-        if (a, b) in self.legs:
-            got = self.legs[(a, b)]
-            if got and len(got) > 1:
-                return got
+    def _ask(self, queue: list, key) -> None:
+        if key not in self._asked:
+            self._asked.add(key)
+            queue.append(key)
+
+    def _spot(self, calls, k: int) -> Tuple[Point, Optional[bool]]:
+        """Where the train is at the k-th placed call: on its booked track (and True) when that is found, else at
+        the timing point's place (and False; None while its track is still to be looked for)."""
+        c = calls[k][1]
+        here = self._at(c.tiploc)
+        assert here is not None
+        if self.track is None or not (c.platform or c.line):
+            return here, False
+        key = (c.tiploc, c.platform, c.line, calls[k - 1][1].tiploc if k > 0 else "",
+               calls[k + 1][1].tiploc if k + 1 < len(calls) else "")
+        if key in self.spots:
+            got = self.spots[key]
+            return (got, True) if got is not None else (here, False)
+        self._ask(self.wanted_spots, key)
+        return here, None
+
+    def _leg(self, pa: Point, pb: Point, exact: Optional[bool]) -> List[Point]:
+        """The way from pa to pb (straight until it is found; not looked for while an end's track is not known)."""
+        if exact is None:
             return [pa, pb]
-        if (a, b) not in self.wanted:
-            self.wanted.append((a, b))
+        if (pa, pb, exact) in self.legs:
+            got = self.legs[(pa, pb, exact)]
+            return got if got and len(got) > 1 else [pa, pb]
+        if pa != pb:
+            self._ask(self.wanted, (pa, pb, exact))
         return [pa, pb]
 
     def fix(self, plan: Plan, t: float) -> Optional[Fix]:
@@ -77,21 +111,20 @@ class Positioner:
         times = [c.arr if c.arr is not None else c.at for _i, c in calls]
         k = bisect.bisect_right(times, t) - 1
         if k < 0:
-            i, c = calls[0]
-            p = self._at(c.tiploc)
-            assert p is not None
-            return Fix(p[0], p[1], self._heading(calls, 0), True, i)
+            p, _exact = self._spot(calls, 0)
+            return Fix(p[0], p[1], self._heading(calls, 0), True, calls[0][0])
         i, c = calls[k]
         leave = c.dep if c.dep is not None else c.at
-        here = self._at(c.tiploc)
-        assert here is not None
+        here, on_track = self._spot(calls, k)
         if k == len(calls) - 1 or t <= leave:                   # standing at the point (or arrived at the end)
             return Fix(here[0], here[1], self._heading(calls, k), True, i)
         j, d = calls[k + 1]
         arrive = d.arr if d.arr is not None else d.at
         span = max(arrive - leave, 1)
         f = min(max((t - leave) / span, 0.0), 1.0)
-        way = self._leg(c.tiploc, d.tiploc)
+        there, on_track_too = self._spot(calls, k + 1)
+        both = None if on_track is None or on_track_too is None else on_track and on_track_too
+        way = self._leg(here, there, both)
         x, y, h = _along(way, f)
         return Fix(x, y, h, False, i)
 
@@ -142,15 +175,73 @@ def place_finder(net) -> Callable[[str], Optional[Point]]:
     return place
 
 
-def way_finder(net) -> Callable[[Point, Point], Optional[List[Point]]]:
-    """The run along the shipped tracks between two places in the network's units (None when there is none)."""
+def way_finder(net) -> Callable[..., Optional[List[Point]]]:
+    """The run along the shipped tracks between two places in the network's units (None when there is none); with
+    `exact`, from the very track the first is on to the very track the second is on."""
     from rstools.network import model, tracks
 
     graph = tracks.load()
     rail = model._railway(graph, net.north) if graph.get("edges") and net.north else None
 
-    def way(a: Point, b: Point) -> Optional[List[Point]]:
+    def way(a: Point, b: Point, exact: bool = False) -> Optional[List[Point]]:
         if rail is None or a == b:
             return None
-        return rail.way(a, b)
+        return rail.way(a, b, exact=exact)
     return way
+
+
+ACROSS_EDGE = 0.1                   # network units (10 m) looked across past the outer tracks of a timing point ...
+ACROSS_EACH = 0.08                  # ... and this much (8 m) for each track TPS has there
+ACROSS_GAP = 0.2                    # tracks further apart than this (20 m) are not of the same railway
+
+
+def track_finder(net) -> Optional[TrackFinder]:
+    """The point on a train's booked platform or line at a timing point, in the network's units: how far across the
+    railway that track is (rstools.network.tps, from Network Rail's TPS), taken that far across the shipped tracks
+    at the timing point, looking the way the train runs (from the timing point before to the one after). None when
+    TPS or the tracks are not shipped."""
+    from rstools.network import model, tps, tracks
+
+    data = tps.load()
+    graph = tracks.load()
+    if not data or not graph.get("edges") or not net.north:
+        return None
+    rail = model._railway(graph, net.north)
+    place = place_finder(net)
+
+    def track(tip: str, platform: str, line: str, before: str, after: str) -> Optional[Point]:
+        got = tps.booked(tip, platform, line, before, after, data)
+        p = place(tip)
+        if got is None or p is None:
+            return None
+        frac, count = got
+        a, b = (place(before) if before else None), (place(after) if after else None)
+        near = rail.locate(p)
+        if near is None:
+            return None
+        k, s, q, _d = near
+        frm, to = a or q, b or q                        # which way it runs: from the point before to the one after
+        go = (to[0] - frm[0], to[1] - frm[1])
+        if go == (0.0, 0.0):
+            return None
+        hx, hy = rail.heading(k, s)
+        if hx * go[0] + hy * go[1] < 0:
+            hx, hy = -hx, -hy
+        lines = rail.across(q, (hx, hy), ACROSS_EDGE + ACROSS_EACH * count)
+        lines = _railway_at(lines, q)
+        return lines[round(frac * (len(lines) - 1))] if lines else None
+    return track
+
+
+def _railway_at(lines: List[Point], q: Point) -> List[Point]:
+    """The tracks across that are of the railway q is on: the run of them, each within ACROSS_GAP of the next,
+    that holds the one nearest q."""
+    if not lines:
+        return []
+    mine = min(range(len(lines)), key=lambda i: math.dist(lines[i], q))
+    lo = hi = mine
+    while lo > 0 and math.dist(lines[lo - 1], lines[lo]) <= ACROSS_GAP:
+        lo -= 1
+    while hi + 1 < len(lines) and math.dist(lines[hi], lines[hi + 1]) <= ACROSS_GAP:
+        hi += 1
+    return lines[lo:hi + 1]
