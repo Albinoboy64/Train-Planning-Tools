@@ -1,0 +1,292 @@
+"""The railway details OpenStreetMap has for the network view when zoomed in: signals with their numbers, level
+crossings, platforms, tunnels and bridges, in British National Grid metres. Data (c) OpenStreetMap contributors,
+available under the Open Database Licence (ODbL); the layer made from it is too.
+
+The app ships what it needs (osm.json.gz beside this file), made from OpenStreetMap extracts in the PBF format
+(Geofabrik's county files) with:
+
+    python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]
+
+The PBF files are read here with a small reader of their own (protocol buffer fields and zlib, no other package):
+only blocks holding railway features are looked at closely. Only features inside tracks.BOX are kept."""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import struct
+import sys
+import zlib
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
+
+from rstools import limits
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OSM_FILE = os.path.join(HERE, "osm.json.gz")
+ATTRIBUTION = ("Signals, level crossings, platforms, tunnels and bridges: (c) OpenStreetMap contributors, under the "
+               "Open Database Licence (openstreetmap.org/copyright).")
+KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges")
+_CACHE: Dict[str, dict] = {}
+
+
+# ------------------------------------------------------------------------------------------- protocol buffers
+def _varint(buf: bytes, i: int) -> Tuple[int, int]:
+    shift = result = 0
+    while True:
+        b = buf[i]
+        i += 1
+        result |= (b & 0x7F) << shift
+        if b < 0x80:
+            return result, i
+        shift += 7
+
+
+def _fields(buf: bytes) -> Iterator[Tuple[int, int, Any]]:
+    """(field number, wire type, value) of a message: an int for varints, bytes for length-delimited fields."""
+    i, n = 0, len(buf)
+    while i < n:
+        key, i = _varint(buf, i)
+        field, wire = key >> 3, key & 7
+        if wire == 0:
+            v, i = _varint(buf, i)
+            yield field, wire, v
+        elif wire == 2:
+            size, i = _varint(buf, i)
+            yield field, wire, buf[i:i + size]
+            i += size
+        elif wire == 1:
+            yield field, wire, buf[i:i + 8]
+            i += 8
+        elif wire == 5:
+            yield field, wire, buf[i:i + 4]
+            i += 4
+        else:
+            raise ValueError("an OpenStreetMap file with a field this reader does not know")
+
+
+def _packed(buf: bytes) -> List[int]:
+    out, i, n = [], 0, len(buf)
+    while i < n:
+        v, i = _varint(buf, i)
+        out.append(v)
+    return out
+
+
+def _zig(v: int) -> int:
+    return (v >> 1) ^ -(v & 1)
+
+
+def _deltas(buf: bytes) -> List[int]:
+    out, total = [], 0
+    for v in _packed(buf):
+        total += _zig(v)
+        out.append(total)
+    return out
+
+
+def _blocks(path: str) -> Iterator[bytes]:
+    """Each OSMData block of a PBF file, unpacked."""
+    with open(path, "rb") as fh:
+        while True:
+            head = fh.read(4)
+            if len(head) < 4:
+                return
+            size = struct.unpack(">I", head)[0]
+            kind, length = "", 0
+            for f, _w, v in _fields(fh.read(size)):
+                if f == 1:
+                    kind = bytes(v).decode("ascii", "replace")
+                elif f == 3:
+                    length = int(v)
+            blob = fh.read(length)
+            if kind != "OSMData":
+                continue
+            raw = b""
+            for f, _w, v in _fields(blob):
+                if f == 1:
+                    raw = bytes(v)
+                elif f == 3:
+                    raw = zlib.decompress(bytes(v))
+            yield raw
+
+
+def _block(raw: bytes):
+    """A block's string table, granularity and offsets, and its groups."""
+    strings: List[bytes] = []
+    groups: List[bytes] = []
+    gran, lat_off, lon_off = 100, 0, 0
+    for f, _w, v in _fields(raw):
+        if f == 1:
+            strings = [bytes(s) for ff, _ww, s in _fields(v) if ff == 1]
+        elif f == 2:
+            groups.append(v)
+        elif f == 17:
+            gran = int(v)
+        elif f == 19:
+            lat_off = _zig(int(v))
+        elif f == 20:
+            lon_off = _zig(int(v))
+    return strings, gran, lat_off, lon_off, groups
+
+
+def _dense(group: bytes, strings: List[bytes], gran: int, lat_off: int, lon_off: int, tags: bool):
+    """(id, lat, lon, tags) of each node of a group's dense nodes (tags {} unless asked for)."""
+    ids: List[int] = []
+    lats: List[int] = []
+    lons: List[int] = []
+    kv: List[int] = []
+    for f, _w, v in _fields(group):
+        if f == 2:
+            for ff, _ww, vv in _fields(v):
+                if ff == 1:
+                    ids = _deltas(vv)
+                elif ff == 8:
+                    lats = _deltas(vv)
+                elif ff == 9:
+                    lons = _deltas(vv)
+                elif ff == 10 and tags:
+                    kv = _packed(vv)
+    k = 0
+    for n, node in enumerate(ids):
+        t: Dict[str, str] = {}
+        if tags and kv:
+            while k < len(kv) and kv[k] != 0:
+                t[strings[kv[k]].decode("utf-8", "replace")] = strings[kv[k + 1]].decode("utf-8", "replace")
+                k += 2
+            k += 1
+        yield node, 1e-9 * (lat_off + gran * lats[n]), 1e-9 * (lon_off + gran * lons[n]), t
+
+
+def _ways(group: bytes, strings: List[bytes]):
+    """(tags, node ids) of each way of a group."""
+    for f, _w, v in _fields(group):
+        if f != 3:
+            continue
+        keys: List[int] = []
+        vals: List[int] = []
+        refs: List[int] = []
+        for ff, _ww, vv in _fields(v):
+            if ff == 2:
+                keys = _packed(vv)
+            elif ff == 3:
+                vals = _packed(vv)
+            elif ff == 8:
+                refs = _deltas(vv)
+        yield ({strings[a].decode("utf-8", "replace"): strings[b].decode("utf-8", "replace")
+                for a, b in zip(keys, vals)}, refs)
+
+
+# ------------------------------------------------------------------------------------------- the railway's details
+def _way_kind(t: Dict[str, str]) -> Optional[str]:
+    rail = t.get("railway", "")
+    if rail == "platform" or (t.get("public_transport") == "platform" and t.get("train") == "yes"):
+        return "platforms"
+    if rail in ("rail", "light_rail") and t.get("tunnel") in ("yes", "building_passage"):
+        return "tunnels"
+    if rail in ("rail", "light_rail") and t.get("bridge") not in (None, "no"):
+        return "bridges"
+    return None
+
+
+def from_pbf(paths: Sequence[str]) -> dict:
+    """{"signals": [[e, n, ref], ...], "crossings": [[e, n, name], ...], "platforms": [[[e, n, ...], ref], ...],
+    "tunnels": [[[e, n, ...], name], ...], "bridges": [[[e, n, ...], name], ...]} inside BOX, to the metre; a feature
+    in two files (a county's border) kept once."""
+    from rstools.network.grid import BNG, to_grid, wgs84_to_osgb36
+    from rstools.network.tracks import BOX
+
+    def bng(lat: float, lon: float) -> Tuple[int, int]:
+        e, n = to_grid(*wgs84_to_osgb36(lat, lon), BNG)
+        return round(e), round(n)
+
+    def inside(p: Tuple[int, int]) -> bool:
+        return BOX[0] <= p[0] <= BOX[2] and BOX[1] <= p[1] <= BOX[3]
+    out: Dict[str, Dict[object, list]] = {k: {} for k in KINDS}
+    for path in paths:
+        limits.check_size(path, "OSM_MAX_BYTES", "OpenStreetMap file")
+        wanted: List[Tuple[str, Dict[str, str], List[int]]] = []
+        needed: Set[int] = set()
+        for raw in _blocks(path):                                   # first: the railway's nodes and ways
+            if b"railway" not in raw and b"platform" not in raw:
+                continue
+            strings, gran, lat_off, lon_off, groups = _block(raw)
+            for g in groups:
+                for node, lat, lon, t in _dense(g, strings, gran, lat_off, lon_off, True):
+                    rail = t.get("railway", "")
+                    if rail not in ("signal", "level_crossing"):
+                        continue
+                    p = bng(lat, lon)
+                    if not inside(p):
+                        continue
+                    if rail == "signal":
+                        out["signals"][node] = [p[0], p[1], t.get("ref", "")]
+                    else:
+                        out["crossings"][node] = [p[0], p[1], t.get("name", "")]
+                for t, refs in _ways(g, strings):
+                    kind = _way_kind(t)
+                    if kind and len(refs) >= 2:
+                        wanted.append((kind, t, refs))
+                        needed.update(refs)
+        if not wanted:
+            continue
+        where: Dict[int, Tuple[int, int]] = {}
+        for raw in _blocks(path):                                   # then: where those ways' nodes are
+            strings, gran, lat_off, lon_off, groups = _block(raw)
+            for g in groups:
+                for node, lat, lon, _t in _dense(g, strings, gran, lat_off, lon_off, False):
+                    if node in needed:
+                        where[node] = bng(lat, lon)
+        for kind, t, refs in wanted:
+            pts = [where[r] for r in refs if r in where]
+            if len(pts) < 2 or not any(inside(p) for p in pts):
+                continue
+            label = t.get("ref", "") if kind == "platforms" else t.get("name", "") or t.get("tunnel:name", "")
+            out[kind][(kind, tuple(refs))] = [[c for p in pts for c in p], label]
+    return {k: sorted(v.values(), key=lambda x: json.dumps(x)) for k, v in out.items()}
+
+
+def write(data: dict, path: str = OSM_FILE) -> None:
+    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+        fh.write(json.dumps({"source": ATTRIBUTION, **data}, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+
+
+def load(path: str = OSM_FILE) -> dict:
+    """The shipped details (each kind empty when missing or not readable)."""
+    if path in _CACHE:
+        return _CACHE[path]
+    out: dict = {k: [] for k in KINDS}
+    try:
+        most = limits.get("STATIONS_MAX_BYTES")
+        with gzip.open(path, "rb") as fh:
+            unpacked = fh.read(most + 1)
+        if len(unpacked) <= most:
+            data = json.loads(unpacked.decode("utf-8"))
+            if isinstance(data, dict) and all(isinstance(data.get(k), list) for k in KINDS):
+                out = {k: data[k] for k in KINDS}
+    except (OSError, ValueError, EOFError):
+        pass
+    _CACHE[path] = out
+    return out
+
+
+def main(argv: Sequence[str]) -> int:
+    if not argv:
+        print(__doc__)
+        return 2
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=min(len(argv), os.cpu_count() or 1)) as pool:
+        parts = list(pool.map(from_pbf, [[p] for p in argv]))
+    merged: Dict[str, Dict[str, list]] = {k: {} for k in KINDS}
+    for part in parts:
+        for k in KINDS:
+            for item in part[k]:
+                merged[k][json.dumps(item)] = item
+    data = {k: sorted(v.values(), key=lambda x: json.dumps(x)) for k, v in merged.items()}
+    write(data)
+    print(", ".join(f"{len(data[k]):,} {k}" for k in KINDS) + f" written to {OSM_FILE} "
+          f"({os.path.getsize(OSM_FILE) // 1024} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

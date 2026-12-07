@@ -498,6 +498,27 @@ RETURN_BELOW = 0.55                 # a page opened from the network, zoomed out
 #                                     back to the network
 
 
+TPH_STEPS = (2, 4, 8)               # trains in the busiest hour: a line's colour changes past each (Show)
+
+
+def busiest_hours(net: Network) -> Dict[Tuple[str, str], int]:
+    """Each line's trains in its busiest hour of the day (both ways together), by when they leave its first end."""
+    hours: Dict[Tuple[str, str], Counter] = {}
+    for r in net.routes:
+        placed = [p for p in r.points if p.loc in net.places]
+        for p, q in zip(placed, placed[1:]):
+            if p.loc == q.loc:
+                continue
+            key = (p.loc, q.loc) if p.loc < q.loc else (q.loc, p.loc)
+            hours.setdefault(key, Counter())[int(p.time) // 3600 % 24] += 1
+    return {k: max(c.values()) for k, c in hours.items()}
+
+
+def tph_band(trains: int) -> int:
+    """Which of the TPH_STEPS bands a busiest-hour count is in: 0 (up to 2 an hour) to 3 (more than 8)."""
+    return sum(1 for s in TPH_STEPS if trains > s)
+
+
 def line_width(trains: int, busiest: int) -> float:
     """A line's width in pixels by the trains of the day along it: 1.5 for a quiet line to 4.5 for the busiest."""
     if busiest <= 0:
@@ -557,6 +578,109 @@ def route_way(net: Network, index: int) -> List[Point]:
 def grid_of(net: Network, place: Point) -> Point:
     """A network place as a British National Grid easting and northing (metres)."""
     return place[0] * UNIT, net.north - place[1] * UNIT
+
+
+TRACKS_FROM = 3.0                   # pixels per 100 m: every track of the railway drawn, faint, from this zoom ...
+POINTS_FROM = 8.0                   # ... its points, crossings and buffer stops from this one ...
+POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one
+_DETAIL_CELL = 20.0                 # network units (2 km): the details are found by cells of this size
+_DETAIL: Dict[int, tuple] = {}
+
+
+@dataclass
+class Detail:
+    """The railway's own details in view, in network units: from Network Rail (rstools.network.infra) points and
+    crossings ((x, y), links), track ends (x, y) and mileposts ((x, y), ELR, miles); from OpenStreetMap
+    (rstools.network.osm) signals ((x, y), number), level crossings ((x, y), name), and platforms, tunnels and
+    bridges as lines ([(x, y), ...], name)."""
+    points: List[Tuple[Point, int]] = field(default_factory=list)
+    ends: List[Point] = field(default_factory=list)
+    posts: List[Tuple[Point, str, float]] = field(default_factory=list)
+    signals: List[Tuple[Point, str]] = field(default_factory=list)
+    crossings: List[Tuple[Point, str]] = field(default_factory=list)
+    platforms: List[Tuple[List[Point], str]] = field(default_factory=list)
+    tunnels: List[Tuple[List[Point], str]] = field(default_factory=list)
+    bridges: List[Tuple[List[Point], str]] = field(default_factory=list)
+
+
+def all_tracks(net: Network, graph=None) -> List[List[Point]]:
+    """Every track of the shipped graph (rstools.network.tracks) round the network, in its units: the railway
+    trains of this plan do not run on as well as the lines they do (drawn faint when zoomed in)."""
+    if not net.places:
+        return []
+    from . import tracks
+    graph = tracks.load() if graph is None else graph
+    x0, y0, x1, y1 = net.box
+    pad = 50.0
+    nodes = graph.get("nodes", [])
+    out: List[List[Point]] = []
+    for a, b, mid in graph.get("edges", []):
+        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid), 2)] + [nodes[b]]
+        line = [(e / UNIT, (net.north - n) / UNIT) for e, n in pts]
+        if any(x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad for x, y in line):
+            out.append(line)
+    return out
+
+
+def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, data=None, osm_data=None) -> Detail:
+    """The details to draw in the view `box` (network units) at zoom k (pixels per 100 m): none below POINTS_FROM,
+    the mileposts and signals' numbers only from POSTS_FROM."""
+    out = Detail()
+    if k < POINTS_FROM or not net.places:
+        return out
+    key = id(net)
+    kept = _DETAIL.get(key)
+    if kept is None or kept[0] is not net:
+        from . import infra
+        d = infra.load() if data is None else data
+        cells: Dict[Tuple[int, int], List[tuple]] = {}
+
+        def put(kind: str, e: float, n: float, *rest) -> None:
+            x, y = e / UNIT, (net.north - n) / UNIT
+            cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append((kind, (x, y)) + rest)
+        for e, n, links in d.get("points", []):
+            put("point", e, n, links)
+        for e, n in d.get("ends", []):
+            put("end", e, n)
+        for e, n, elr, miles in d.get("posts", []):
+            put("post", e, n, elr, miles)
+        from . import osm
+        o = osm.load() if osm_data is None else osm_data
+        for e, n, ref in o.get("signals", []):
+            put("signal", e, n, ref)
+        for e, n, name in o.get("crossings", []):
+            put("crossing", e, n, name)
+        for kind in ("platforms", "tunnels", "bridges"):
+            for flat, name in o.get(kind, []):
+                line = [(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)]
+                if line:
+                    x, y = line[0]
+                    cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append(
+                        (kind, (x, y), line, name))
+        _DETAIL.clear()
+        kept = _DETAIL[key] = (net, cells)
+    cells = kept[1]
+    x0, y0, x1, y1 = box
+    for i in range(int(x0 // _DETAIL_CELL), int(x1 // _DETAIL_CELL) + 1):
+        for j in range(int(y0 // _DETAIL_CELL), int(y1 // _DETAIL_CELL) + 1):
+            for item in cells.get((i, j), ()):
+                (x, y) = item[1]
+                if not (x0 <= x <= x1 and y0 <= y <= y1):
+                    continue
+                kind = item[0]
+                if kind == "point":
+                    out.points.append((item[1], item[2]))
+                elif kind == "end":
+                    out.ends.append(item[1])
+                elif kind == "signal":
+                    out.signals.append((item[1], item[2] if k >= POSTS_FROM else ""))
+                elif kind == "crossing":
+                    out.crossings.append((item[1], item[2]))
+                elif kind in ("platforms", "tunnels", "bridges"):
+                    getattr(out, kind).append((item[2], item[3]))
+                elif kind == "post" and k >= POSTS_FROM:
+                    out.posts.append((item[1], item[2], item[3]))
+    return out
 
 
 def appendix_entry(net: Network, tip: str, appendix, mileages=None):

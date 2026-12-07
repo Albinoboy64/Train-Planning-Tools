@@ -17,6 +17,7 @@ GHOST_LINE = "#5E6A80"
 SIGNAL_MARK = "#C0392B"                          # a signal named on the page (Show > Signals, points and crossings)
 POINTS_MARK = "#7D3C98"                          # ... a set of points
 CROSSING_MARK = "#D68910"                        # ... a level crossing
+PLATFORM_NET = "#A569BD"                         # a platform's outline on the network (OpenStreetMap)
 LEADER = "#9AA5B8"                               # the line from a label placed away to its train
 LABEL_EDGE = "#C8CFDA"
 ROAD_BADGE = ("#EEF3E9", "#5DAA45", "#2F6B1F")    # a counted road's number: fill, edge, text
@@ -28,7 +29,11 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
         ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True),
-        ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False))
+        ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False),
+        ("netdetail", "Network: every track, points and mileposts when zoomed in", True),
+        ("autoopen", "Network: open the track diagram when zoomed right in", True),
+        ("tph", "Network: colour the lines by trains in their busiest hour", False))
+TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour
 ORIGINAL_PX = 4096                               # the page as drawn: this many pixels across (sharp to ~5 px a point)
 ORIGINAL_LINES = 0.35                            # ... with the map's own lines this opaque over it
 SIGNS_FROM = 2.5                                 # screen pixels per page point: signals and points shown from here

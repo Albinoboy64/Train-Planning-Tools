@@ -682,3 +682,29 @@ def test_the_page_as_drawn_under_the_map(page, qtbot, world):
     page.show_ticks["original"].setChecked(True)                # (kept: back at once)
     assert page.map.backdrop.image is not None
     page.show_ticks["original"].setChecked(False)
+
+
+def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
+    """Zoomed in, the network draws every track, the railway's points, ends and mileposts (and OpenStreetMap's
+    details), without opening the track diagram when Show says not to; lines can be coloured by their busiest hour."""
+    from rstools.network import model
+    _shown(page, qtbot, world)
+    page.show_ticks["autoopen"].setChecked(False)
+    page.network_button.setChecked(True)
+    net = page.network
+    assert net.auto_open is False and net.detail
+    tip = next(iter(net.net.places))
+    x, y = net.net.places[tip]
+    m = net.map
+    k = model.OPEN_FROM + 5
+    m.set_view(k, m.width() / 2 - x * k, m.height() / 2 - y * k)
+    m.settle()
+    assert page.network_shown() and net._tracks_on
+    page.show_ticks["tph"].setChecked(True)
+    assert net.tph
+    page.show_ticks["netdetail"].setChecked(False)
+    assert not net._tracks_on
+    page.show_ticks["tph"].setChecked(False)
+    page.show_ticks["netdetail"].setChecked(True)
+    page.show_ticks["autoopen"].setChecked(True)
+    page.network_button.setChecked(False)

@@ -305,3 +305,62 @@ def test_mileages_in_network_rails_terms_and_a_places_details(tmp_path):
     assert "Next place" in rows and "km" in rows["Next place"]
     junction = dict(model.place_details(net, "JNC", mileage.Mileages([])))
     assert junction["Kind"].startswith("Junction") and "Route and mileage" not in junction
+
+
+def test_every_track_and_the_railways_details_when_zoomed_in(tmp_path):
+    """Every track of the shipped graph near the network, in its units; the points, track ends, mileposts and
+    OpenStreetMap's signals, crossings and platforms in view, by zoom (none below POINTS_FROM, mileposts and
+    signals' numbers from POSTS_FROM)."""
+    net = model.build(_routes(), STATIONS)
+    graph = {"nodes": [[500000, 100000], [510000, 100000], [900000, 900000], [900100, 900000]],
+             "edges": [[0, 1, [505000, 100000]], [2, 3, []]]}
+    lines = model.all_tracks(net, graph)
+    assert len(lines) == 1 and len(lines[0]) == 3                       # (the far one is left out)
+    e, n = model.grid_of(net, lines[0][1])
+    assert (round(e), round(n)) == (505000, 100000)
+    x, y = lines[0][1]
+    infra = {"points": [[505000, 100000, 3]], "ends": [[505600, 100000]], "posts": [[505100, 100000, "AAA1", 3.25]]}
+    osm = {"signals": [[505200, 100000, "T123"]], "crossings": [[505300, 100000, "Beta LC"]],
+           "platforms": [[[505400, 100010, 505500, 100010], "1"]], "tunnels": [], "bridges": []}
+    box = (x - 20, y - 20, x + 20, y + 20)
+    model._DETAIL.clear()
+    assert model.detail_in(net, box, model.POINTS_FROM - 1, infra, osm) == model.Detail()
+    near = model.detail_in(net, box, model.POINTS_FROM, infra, osm)
+    assert [lk for _p, lk in near.points] == [3] and near.posts == [] and near.signals[0][1] == ""
+    close = model.detail_in(net, box, model.POSTS_FROM, infra, osm)
+    assert close.posts[0][1:] == ("AAA1", 3.25) and close.signals[0][1] == "T123"
+    assert close.crossings[0][1] == "Beta LC" and close.platforms[0][1] == "1" and len(close.ends) == 1
+    far = model.detail_in(net, (x + 500, y + 500, x + 600, y + 600), model.POSTS_FROM, infra, osm)
+    assert far == model.Detail()
+
+
+def test_the_railways_details_files(tmp_path):
+    """Network Rail's points, ends and posts and OpenStreetMap's details are shipped as small files read safely
+    (nothing when missing or damaged); an OpenStreetMap block is read field by field (protocol buffers)."""
+    from rstools.network import infra, osm
+    data = {"points": [[1, 2, 3]], "ends": [[4, 5]], "posts": [[6, 7, "AAA", 1.5]]}
+    path = str(tmp_path / "infra.json.gz")
+    infra.write(data, path)
+    assert infra.load(path) == data and infra.load(str(tmp_path / "none.json.gz"))["points"] == []
+    o = {k: [] for k in osm.KINDS}
+    o["signals"] = [[1, 2, "T1"]]
+    path = str(tmp_path / "osm.json.gz")
+    osm.write(o, path)
+    assert osm.load(path)["signals"] == [[1, 2, "T1"]]
+    (tmp_path / "bad.json.gz").write_bytes(b"not gzip")
+    assert osm.load(str(tmp_path / "bad.json.gz")) == {k: [] for k in osm.KINDS}
+    # a message: field 1 varint 150, field 2 bytes 'hi', field 3 packed zigzag deltas 1, 1, -1 (= 1, 2, 1)
+    msg = bytes([0x08, 0x96, 0x01, 0x12, 0x02]) + b"hi" + bytes([0x1A, 0x03, 0x02, 0x02, 0x01])
+    got = list(osm._fields(msg))
+    assert got[0] == (1, 0, 150) and got[1][2] == b"hi" and osm._deltas(got[2][2]) == [1, 2, 1]
+    assert osm._way_kind({"railway": "platform"}) == "platforms"
+    assert osm._way_kind({"railway": "rail", "tunnel": "yes"}) == "tunnels"
+    assert osm._way_kind({"railway": "rail", "bridge": "viaduct"}) == "bridges"
+    assert osm._way_kind({"railway": "rail"}) is None
+
+
+def test_the_lines_coloured_by_trains_in_their_busiest_hour():
+    net = model.build(_routes(), STATIONS)
+    hours = model.busiest_hours(net)
+    assert hours and all(v >= 1 for v in hours.values())
+    assert [model.tph_band(n) for n in (1, 2, 3, 4, 5, 8, 9)] == [0, 0, 1, 1, 2, 2, 3]

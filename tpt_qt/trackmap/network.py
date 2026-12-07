@@ -72,6 +72,11 @@ class NetworkView(QWidget):
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
+        self.detail = True                               # the railway's own details when zoomed in (Show)
+        self.auto_open = True                            # zoomed right into a place, its track diagram opens
+        self.tph = False                                 # the lines coloured by trains in their busiest hour
+        self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
+        self._tracks_on = False                          # every track is among the static lines now
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.quick = QQuickView()
@@ -153,13 +158,25 @@ class NetworkView(QWidget):
         line, back = _rgb(c.get("running", "#6E6E80")), _rgb(c.get("background", "#FFFFFF"))
         busiest = max(net.traffic.values(), default=0)
         casing, lines = [], []
+        faint: list = []
+        self._tracks_on = self.detail and self.map.scale_ >= model.TRACKS_FROM
+        if self._tracks_on:                              # every track, faint, under the lines trains run on
+            if self._all_tracks is None or self._all_tracks[0] is not net:
+                self._all_tracks = (net, model.all_tracks(net))
+            pale = _mix(line, back, 0.6)
+            for pts in self._all_tracks[1]:
+                for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                    faint.append((ax, ay, bx, by, 1.0, pale))
+        hours = model.busiest_hours(net) if self.tph else {}
+        bands = [_rgb(x) for x in style.TPH_COLOURS]
         for key in net.lines:
             pts = net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]]
             width = model.line_width(net.traffic.get(key, 0), busiest)
+            colour = bands[model.tph_band(hours.get(key, 0))] if self.tph else line
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 casing.append((ax, ay, bx, by, width + 2.5, back))
-                lines.append((ax, ay, bx, by, width, line))
-        self.map.lines.set_lines(casing + lines)
+                lines.append((ax, ay, bx, by, width, colour))
+        self.map.lines.set_lines(faint + casing + lines)
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS)}
         self._marks = sorted(((net.places[t], t in busy, True) for t in net.places if net.stations.get(t)),
@@ -169,7 +186,11 @@ class NetworkView(QWidget):
         self._overview()
 
     def _rescaled(self) -> None:
-        """After a zoom: the lines' width for the new scale and the names that can be read at it."""
+        """After a zoom: the lines' width for the new scale and the names that can be read at it (and every track
+        added or taken away as the zoom passes model.TRACKS_FROM)."""
+        if (self.detail and self.map.scale_ >= model.TRACKS_FROM) != self._tracks_on:
+            self._static()
+            return
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         self._names()
 
@@ -237,6 +258,39 @@ class NetworkView(QWidget):
             if len(way) > 1:
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
         dots: list = []
+        words: list = []
+        if self.detail and k >= model.POINTS_FROM:      # the railway's points, track ends and mileposts
+            x0, y0 = self.map.to_page(0, 0)
+            x1, y1 = self.map.to_page(w, h)
+            got = model.detail_in(net, (x0, y0, x1, y1), k)
+            pts_ink = _mix(line, ink, 0.4)
+            for p, links in got.points:
+                x, y = to(p)
+                dots.append((x, y, 2.4 if links == 4 else 1.8, pts_ink, None))
+            for p in got.ends:
+                x, y = to(p)
+                dots.append((x, y, 2.2, back, pts_ink))
+            for kind, width, colour in (("tunnels", 2.0, _mix(ink, back, 0.2)),     # (thin, over the line:
+                                        ("bridges", 2.0, _rgb(style.CROSSING_MARK)),   # a wide one hides it)
+                                        ("platforms", 3.0, _rgb(style.PLATFORM_NET))):
+                for pts, _name in getattr(got, kind):
+                    polys.append(([to(p) for p in pts], width, colour))
+            signal = _rgb(style.SIGNAL_MARK)
+            for p, ref in got.signals:
+                x, y = to(p)
+                dots.append((x, y, 2.6, signal, back))
+                if ref:
+                    words.append((x + 6, y - 6, ref, 8, signal, False))
+            crossing = _rgb(style.CROSSING_MARK)
+            for p, _name in got.crossings:
+                x, y = to(p)
+                dots.append((x, y, 3.0, back, crossing))
+            from rstools.network.mileage import miles_chains
+            quiet = _mix(ink, back, 0.45)
+            for p, elr, miles in got.posts:
+                x, y = to(p)
+                dots.append((x, y, 1.4, quiet, None))
+                words.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False))
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
         for place, busy, station in self._marks:         # small ring, so the lines are not strings of beads
             if not station and k < ALL_FROM:
@@ -271,7 +325,7 @@ class NetworkView(QWidget):
         dots += trains
         if picked is not None:
             dots.append((picked[0], picked[1], PICKED_R if k >= 0.8 else PICKED_R - 1.5, _rgb(style.PICKED), back))
-        self.map.overlay.set_items(polys, [], dots, self._words)
+        self.map.overlay.set_items(polys, [], dots, words + self._words)
 
     def _overview(self) -> None:
         net = self.net
@@ -350,6 +404,8 @@ class NetworkView(QWidget):
         if tip is None:
             return
         name = self.net.names.get(tip, tip)
+        if not self.auto_open:
+            return
         if k >= model.OPEN_FROM:
             self.openPlace.emit(name)
         else:

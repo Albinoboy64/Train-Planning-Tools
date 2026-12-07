@@ -1370,6 +1370,7 @@ class MapPage(QWidget):
                 self.network.menuWanted.connect(self._network_menu)
                 self._map_holder.addWidget(self.network, 1)
                 self.network.has_page = self._has_page
+                self._network_flags()
             if not self.network.isHidden():
                 return
             self.container.hide()
@@ -1771,7 +1772,24 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
+        if key in ("netdetail", "autoopen", "tph"):
+            self._network_flags()
         self._draw_units()
+
+    def _network_flags(self) -> None:
+        """The network view's Show ticks: its details when zoomed in, and opening the track diagram from it."""
+        net = self.network
+        if net is None:
+            return
+        detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
+        net.auto_open = self.show_ticks["autoopen"].isChecked()
+        if (detail, tph) != (net.detail, net.tph):
+            net.detail, net.tph = detail, tph
+            if net.net.places:
+                net._static()
+        if tph:
+            self.status.setText("Lines coloured by trains in their busiest hour: pale blue up to 2, blue 3 to 4, "
+                                "orange 5 to 8, red more than 8.")
 
     def _backdrop(self) -> None:
         """The page as drawn under the map when Show asks for it (its PDF page rendered once by a helper process,

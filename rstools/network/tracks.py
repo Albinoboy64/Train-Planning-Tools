@@ -8,7 +8,7 @@ The app ships the graph it needs (tracks.json.gz beside this file), made from Ne
 
     python -m rstools.network.tracks network-model.gpkg
 
-Only the tracks trains run on are kept (not those marked unused or disconnected), joined where they meet (within
+Every track link is kept (its status is not to be trusted in the release: _running), joined where they meet (within
 LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line."""
 from __future__ import annotations
 
@@ -115,7 +115,9 @@ def _clip(line: List[Point], box) -> List[List[Point]]:
 
 def _running(status: Optional[str]) -> bool:
     """A track trains run on: in use, private (a depot's) or missing from Network Rail's own mapping system (GEOGIS)
-    but there; never one marked unused or disconnected."""
+    but there; never one marked unused or disconnected. Not used by from_gpkg: in the release the attributes of
+    NetworkLinks are shuffled against their lines (a link 8.5 km long has a 110-yard mileage), so a link's status
+    says nothing about it, and filtering by it dropped about one track in twenty at random."""
     s = (status or "").upper()
     return bool(s) and "UNUSED" not in s and "DISCONNECTED" not in s
 
@@ -129,8 +131,8 @@ def from_gpkg(path: str) -> Graph:
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     lines: List[List[Point]] = []
     seen: set = set()
-    for asset, status, blob in db.execute("SELECT ASSETID, TRACK_STAT, geom FROM NetworkLinks ORDER BY fid"):
-        if blob is None or asset in seen or not _running(status):
+    for asset, blob in db.execute("SELECT ASSETID, geom FROM NetworkLinks ORDER BY fid"):
+        if blob is None or asset in seen:
             continue
         seen.add(asset)
         for raw in _wkb_lines(blob):
