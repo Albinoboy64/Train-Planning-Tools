@@ -142,11 +142,17 @@ class LiveFeed(QObject):
                                                   track, leg)
             self._pos_net, self._pos_bad, self._placer, self._berths = net, self.bad, placer, None
 
-    def berth_places(self, net):
+    def berth_places(self, net, build: bool = True):
         """Where each train describer berth's signal is on the network `net` (BerthPlaces.at), or None when TPS or
-        Network Rail's SMART file is not read."""
+        Network Rail's SMART file is not read. Only the trains' helper thread (spots) builds it (`build`: reading
+        TPS takes about half a second); the window's own thread asks with build=False and gets None until it is
+        built."""
         from rstools.livefeed import position
         ref = self.live.ref if self.live is not None else None
+        if not build:
+            got = self._berths
+            ready = got is not None and self._pos_net is net and got.ref is ref and got.ready()
+            return got.at if ready else None
         self._position(net)
         if ref is None or not getattr(ref, "berths", None) or self._placer is None:
             return None

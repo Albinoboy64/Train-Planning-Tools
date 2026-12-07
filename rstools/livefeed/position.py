@@ -362,6 +362,10 @@ class BerthPlaces:
             self._signals = tps.BerthSignals(self.placer.model.signals, known)
         return self._signals
 
+    def ready(self) -> bool:
+        """The berths are matched to their signals (so `at` reads nothing more)."""
+        return self._signals is not None
+
     def at(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
         key = (area, berth)
         if key not in self._at:
