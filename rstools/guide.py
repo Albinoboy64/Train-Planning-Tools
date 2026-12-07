@@ -1677,9 +1677,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
             "the operators' colours).",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
-            "(fast or slow, up or down) between timing points, as Network Rail's Train Planning System (TPS, built "
-            "in) lays the tracks out across the railway. Where TPS does not know the platform or line, the train is "
-            "put on the track nearest the timing point.",
+            "(fast or slow, up or down), from Network Rail's Train Planning System (TPS, built in). Between timing "
+            "points it follows the tracks TPS routes it along: the way the signals face, straight on rather than "
+            "over a crossover, onto the next booked platform or line. Where TPS does not know the platform or line, "
+            "or its route cannot be followed on the map, the train keeps to the track nearest its timing points.",
             "• Click a real train for its panel on the right: its operator, lateness and last report, then every "
             "timing point of its journey with its planned time, the time Network Rail reported and how late, the "
             "point it is at picked. Keep in view follows it; Close puts the panel away. A train of the plan "

@@ -122,7 +122,7 @@ class LiveFeed(QObject):
         from rstools.livefeed import onmap, position
         if self.positioner is None or self._pos_net is not net:
             self.positioner = position.Positioner(position.place_finder(net), position.way_finder(net),
-                                                 position.track_finder(net))
+                                                 *position.on_booked_lines(net))
             self._pos_net = net
         self.positioner.warm(WARM_SECS)
         return onmap.placed(net, self.trains(), t, self.plans, self.positioner)
