@@ -31,6 +31,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
+                      ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
                       ("associations", "Check associations and RSIDs against the tracker")]),
 ]
 Log = Callable[[str], None]
@@ -70,6 +71,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode == "units":
         return unit_plans((files.get("xa") or [""])[0], " ; ".join(files["ta"]), (files.get("xb") or [""])[0],
                           " ; ".join(files["tb"]), log, pack)
+    if mode == "tprcheck":
+        return tpr_check(files["xa"][0], files["a"], log)
     from rstools.timetable.engine import compare_files
     cmp = compare_files(mode, files["a"], files["b"], log=log, passenger_only=passenger_only)
     if mode == "prints":
@@ -79,6 +82,26 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode in ("s4docs", "tprs"):
         return documents(cmp)
     return timetables(cmp, passenger_only, header, timing)
+
+
+def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
+    """The Timetable Planning Rules check (the same as Timing Tools'), one item per train breaking a rule."""
+    from rstools.timetable.engine import compare_files
+    from rstools.trackmap.engine import clock
+    res = compare_files("tprcheck", [xml], list(pdfs), log=log)
+    by_train: Dict[str, List] = {}
+    for b in res.breaches:
+        by_train.setdefault(b.train, []).append(b)
+    items: List[LiveItem] = []
+    for train, bs in sorted(by_train.items()):
+        rows = [LiveRow([b.kind, b.place, clock(b.at), f"{b.required:g}", f"{b.given:g}",
+                         b.other or b.rule], ISSUE) for b in bs]
+        status = ", ".join(f"{plural(n, k.lower())}" for k, n in
+                           sorted({b.kind: sum(1 for x in bs if x.kind == b.kind) for b in bs}.items()))
+        items.append(LiveItem(train, "TPR", f"{train[:4]} ({train})", ISSUE, status, rows))
+    title = (f"Timetable Planning Rules: {plural(res.trains, 'train')} checked, "
+             f"{plural(len(res.breaches), 'breach', 'breaches')}")
+    return LiveResult(title, ["Rule", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items)
 
 
 def _same(a: str, b: str) -> bool:

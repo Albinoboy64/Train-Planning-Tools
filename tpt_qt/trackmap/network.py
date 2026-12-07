@@ -77,6 +77,7 @@ class NetworkView(QWidget):
         self.tph = False                                 # the lines coloured by trains in their busiest hour
         self.seats = False                               # ... or by seats through the day (rstools.mapdata.seats)
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
+        self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self._all_tracks: Optional[Tuple[object, list]] = None      # (the network, every track in its units)
         self._tracks_on = False                          # every track is among the static lines now
@@ -321,6 +322,18 @@ class NetworkView(QWidget):
                 dots.append((x, y, (4.0 if busy else 3.0) if close else 2.5, back, ink))
             else:
                 dots.append((x, y, 1.8, ink, None))
+        if self.breaches:                                # TPR breaches: a red ring and how many at each place
+            red = _rgb(style.POSSESSION_CLASH)
+            for tip, n, _what in self.breaches:
+                spot = net.places.get(tip)
+                if spot is None:
+                    continue
+                x, y = to(spot)
+                if not seen(x, y):
+                    continue
+                dots.append((x, y, 6.0 + min(6.0, n ** 0.5), back, red))
+                if k >= NAMES_FROM / 2:
+                    words.append((x, y - 14, str(n), 9, red, True))
         picked = None
         trains: list = []
         size = TRAIN_R if k >= 0.8 else TRAIN_R - 1.5      # (smaller zoomed right out, so they do not pile up)

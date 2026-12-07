@@ -927,6 +927,22 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Output as for Section 4 (including the Book column and the highlighted PDFs). Command line: '
              'timetable --tpr OLD.pdf [...] --vs-tpr NEW.pdf [...] [--highlight-pdfs].'),
         ]),
+        ('Check an Attune XML against the Timetable Planning Rules', [
+            ('• Inputs: the Attune XML of the timetable, and the route TPR PDFs for the routes it runs on (e.g. '
+             'TPR 2027 V4 SX.pdf). The headway tables (section 5.2) are read: each section with its Down and Up '
+             'headway, following a non-stopping or a stopping train. Where a table gives a headway by line (Slow, '
+             'Fast) the smaller is used; headways given in words (single line, one train working) are not checked.'),
+            ('• Each pair of trains running the same way through a section on the same day, the second after the '
+             'first, is checked at both ends: closer than the headway is listed, with the rule and its page. '
+             'Trains on different platforms, or that BPLAN puts on different lines, are not a following pair.'),
+            ("• Each train's time between two timing points is checked against Network Rail's sectional running "
+             'time for its unit type (BPLAN, built in): a leg timed faster is listed to check, as BPLAN can be '
+             'older than the timetable.'),
+            ('• Junction margins, dwells and turnrounds are not checked yet. Headways whose places are not in the '
+             'XML, and table rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word. '
+             'Live View can show it train by train, and Maps > Check the trains against the TPRs... marks the '
+             'places on the network. Command line: timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...].'),
+        ]),
         ('Check an Attune XML against Section 4 possessions', [
             ("• Inputs: the Attune XML of the timetable, and Network Rail's Engineering Access Statement "
              'Section 4 (Standard Possession Opportunities) PDFs for the routes it runs on (e.g. 2027 EAS V4 '
@@ -1655,6 +1671,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "section4"): "Check an Attune XML against Section 4 possessions",
     ("Timing Tools", "s4docs"): "Compare two sets of Section 4 documents",
     ("Timing Tools", "tprs"): "Compare two sets of Timetable Planning Rules",
+    ("Timing Tools", "tprcheck"): "Check an Attune XML against the Timetable Planning Rules",
     ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
 }
 

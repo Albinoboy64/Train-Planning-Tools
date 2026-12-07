@@ -58,6 +58,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "s4docs": [("a", "Original Section 4 PDF(s):", (".pdf",), True),
                ("b", "Updated Section 4 PDF(s):", (".pdf",), True)],
     "tprs": [("a", "Original TPR PDF(s):", (".pdf",), True), ("b", "Updated TPR PDF(s):", (".pdf",), True)],
+    "tprcheck": [("xa", "Attune XML:", (".xml",), False), ("a", "Route TPR PDF(s):", (".pdf",), True)],
     "s4check": [("xa", "Attune XML:", (".xml",), False),
                 ("a", "Section 4 PDF(s) (optional):", (".pdf",), True),
                 ("xb", "GTR VPT (optional):", (".vpt",), False),
@@ -76,7 +77,7 @@ OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # b
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
-UNPAIRED_MODES = ("associations", "s4check")      # a check of one set of files: nothing is paired (C6)
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck")      # a check of one set of files: nothing is paired
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

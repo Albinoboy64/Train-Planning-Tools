@@ -131,6 +131,15 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.1.0** - The track map upgraded, and the last of the old window's ways
+* **Track map: more room**: the controls above the map are one slim bar; the XML, VPT and other operators' files fold away once the XML is read (*Files* shows them). The side panel hides with a button or F9, and F11 fills the screen with the map (F11 or Esc to come back).
+* **Track map: Find** (Ctrl+F): type a headcode or a place and the map glides there; a train at the place is picked, one elsewhere is followed.
+* **Track map: overview and zoom buttons**: zoom in, zoom out and fit sit in the map's corner beside an overview of the page; click or drag on the overview to move there.
+* **Track map: trains**: hovering a train shows a card with where it goes next, its next stop, where it stands and when, what it came in as, its units and length. Trains between stations have an arrow showing the way they go.
+* **Track map: Stop**: *Regenerate maps*, *Trim maps* and reading older maps again can be stopped; the maps being read are finished and the rest kept as they were.
+* **Settings lists**: a click on a column's heading sorts the list shown (the file keeps its own order).
+* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.0.0's.
+
 **4.0.0** - A new window
 * **New window**: Train Planning Tools has a new window, built with Qt 6. The five tools are listed down the left with an icon each (Ctrl+1 to Ctrl+5), and each tool's page has its name and what it is for at the top, its choices in cards, and a bar at the foot with the run button, progress, Stop and the outputs. A run ends with what it made shown above that bar instead of a message box; *Details* shows what the run did. Light, dark and high contrast follow Windows or your choice, and the window is sharp at every display scaling. Every tool makes exactly the same files as before: the planning calculations have not changed.
 * **Track map**: the track map is a tool of its own in the list (it was opened from Live View), with the plan and place at the top, the map below, and the time, following a train, what is shown and export at its foot. It is drawn by the graphics card.

@@ -20,6 +20,7 @@ MODE_TEXT = {
     "lists": ("Compare two Attune train lists", "Compare train lists"),
     "s4docs": ("Compare two sets of Section 4 documents", "Compare Section 4 documents"),
     "tprs": ("Compare two sets of Timetable Planning Rules", "Compare TPRs"),
+    "tprcheck": ("Check an Attune XML against the Timetable Planning Rules", "Check against the TPRs"),
 }
 SIDES = {
     "timetables": ("GTR timetable:", "Network Rail timetable:"),
@@ -29,6 +30,7 @@ SIDES = {
     "lists": ("Original Attune train list:", "Updated Attune train list:"),
     "s4docs": ("Original Section 4 PDF(s):", "Updated Section 4 PDF(s):"),
     "tprs": ("Original TPR PDF(s):", "Updated TPR PDF(s):"),
+    "tprcheck": ("Attune XML:", "Route TPR PDF(s):"),
 }
 XL, PR, LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 PV = PR + (".vpt",)                                    # two sets of train prints: or Attune VPT exports
@@ -38,11 +40,13 @@ FILETYPES = {PV: [("Train prints and VPT exports", "*.pdf *.docx *.docm *.vpt"),
              PR: [("Train prints", "*.pdf *.docx *.docm"), ("PDF", "*.pdf"), ("Word", "*.docx *.docm"),
                   ("All files", "*.*")],
              LI: [("Excel workbook or CSV", "*.xlsx *.xlsm *.csv"), ("All files", "*.*")],
-             (".pdf",): [("PDF", "*.pdf"), ("All files", "*.*")]}
+             (".pdf",): [("PDF", "*.pdf"), ("All files", "*.*")],
+             (".xml",): [("Attune XML", "*.xml"), ("All files", "*.*")]}
 EXTS = {"timetables": (XL, XL), "print_tt": (PR, XL), "list_tt": (LI, XL), "prints": (PV, PV),
-        "lists": (LI, LI), "s4docs": ((".pdf",), (".pdf",)), "tprs": ((".pdf",), (".pdf",))}
+        "lists": (LI, LI), "s4docs": ((".pdf",), (".pdf",)), "tprs": ((".pdf",), (".pdf",)),
+        "tprcheck": ((".xml",), (".pdf",))}
 MULTI = {"print_tt": (True, False), "prints": (True, True), "s4docs": (True, True),     # boxes that take several
-         "tprs": (True, True)}                                                          # files
+         "tprs": (True, True), "tprcheck": (False, True)}                               # files
 SEP = " ; "
 S4 = "section4"                 # the Section 4 possession check
 ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
@@ -59,6 +63,7 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
                           ("list_tt", MODE_TEXT["list_tt"][0])]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
     ("Section 4 and Timetable Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
+                                      ("tprcheck", MODE_TEXT["tprcheck"][0]),
                                       ("s4docs", MODE_TEXT["s4docs"][0]), ("tprs", MODE_TEXT["tprs"][0])]),
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
 ]
@@ -109,7 +114,7 @@ def layout(mode: str, last_cmp: str) -> Look:
     section = "s4" if mode == S4 else "assoc" if mode == ASSOC else "compare"
     run_text = "Check Section 4" if mode == S4 else "Check associations" if mode == ASSOC else MODE_TEXT[cmp][1]
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
-                cmp not in ("print_tt", "list_tt"), mode != ASSOC, run_text)
+                cmp not in ("print_tt", "list_tt", "tprcheck"), mode != ASSOC, run_text)
 
 
 def fits(cmp: str, side: int, text: str) -> bool:

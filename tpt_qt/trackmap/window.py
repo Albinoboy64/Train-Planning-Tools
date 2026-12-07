@@ -103,7 +103,7 @@ class MapPage(QWidget):
                                                       "maps_progress": self._maps_progress,
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "backdrop": self._backdrop_in,
-                                                      "possessions": self._possessions_in,
+                                                      "possessions": self._possessions_in, "tpr": self._tpr_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -2402,6 +2402,10 @@ class MapPage(QWidget):
         m.clear()
         m.addAction("Add PDFs...").triggered.connect(self._add_pdfs)
         m.addAction("Coverage report").triggered.connect(self._coverage)
+        tpr = m.addAction("Check the trains against the TPRs...")
+        tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
+                       "than BPLAN's running times")
+        tpr.triggered.connect(self._ask_tpr)
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
         appendix = m.addAction("Add Sectional Appendix PDFs...")
         appendix.setToolTip("Read line speeds and signalling for the network view's place details")
@@ -2419,6 +2423,50 @@ class MapPage(QWidget):
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
             trim.addAction("Include all pages again").triggered.connect(self._untrim)
+
+    def _ask_tpr(self) -> None:
+        xml = self.xml.text().strip()
+        if not os.path.isfile(xml):
+            QMessageBox.information(self, TITLE, "Choose the Attune XML first: its trains are checked.")
+            return
+        paths, _f = QFileDialog.getOpenFileNames(self, "Choose the route Timetable Planning Rules PDFs", "",
+                                                 "PDF (*.pdf);;All files (*.*)")
+        if paths:
+            self.check_tpr(xml, [os.path.normpath(p) for p in paths])
+
+    def check_tpr(self, xml: str, pdfs: Sequence[str]) -> None:
+        """The trains checked against the TPRs (rstools.timetable.tprcheck, as Timing Tools' task) in a helper
+        thread, the breaches then marked on the network."""
+        self.status.setText("Checking the trains against the Timetable Planning Rules...")
+
+        def work() -> None:
+            from rstools.timetable.tprcheck import TPRCheckError, check
+            try:
+                self.q.put(("tpr", check(xml, pdfs), ""))
+            except TPRCheckError as exc:
+                self.q.put(("tpr", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("tpr", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _tpr_in(self, value, error: str) -> None:
+        if error or value is None:
+            self.status.setText("The TPR check failed.")
+            QMessageBox.warning(self, TITLE, error or "The Timetable Planning Rules could not be checked.")
+            return
+        from rstools.naming import plural
+        from rstools.timetable.tprcheck import on_map
+        self.show_network(True)
+        if self.network is None:
+            return
+        self.network.breaches = on_map(value, self.network.net.places)
+        self.network._draw()
+        heads = sum(1 for b in value.breaches if b.kind == "Headway")
+        self.status.setText(f"TPRs: {plural(heads, 'headway')} closer than the rules and "
+                            f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
+                            f"{plural(len(self.network.breaches), 'place')} (red). Timing Tools' task saves them "
+                            "all as a report.")
 
     def _add_appendix(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail Sectional Appendix PDFs", "",

@@ -143,6 +143,8 @@ def default_name(mode: str, first: Sequence[str], second: Sequence[str]) -> str:
     if mode in ("timetables", "print_tt", "list_tt"):
         return ""
     a, b = (first[0] if first else ""), (second[0] if second else "")
+    if mode == "tprcheck":
+        return clip(f"{os.path.splitext(os.path.basename(a))[0]} TPR Check") if a else ""
     what = {"prints": "Train Print Comparison", "s4docs": "Section 4 Comparison",
             "tprs": "TPR Comparison"}.get(mode, "Train List Comparison")
     return clip(f"{compare_name(a, b)} {what}") if a and b else ""
@@ -184,6 +186,13 @@ def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
         return _cmp_lists(first[0], second[0], p, lg)
     if mode in ("s4docs", "tprs"):
         return _cmp_docs(mode, first, second, p, lg)
+    if mode == "tprcheck":
+        from .tprcheck import TPRCheckError, check as tpr_check
+        p(0.1, "Reading the Timetable Planning Rules...")
+        try:
+            return tpr_check(first[0], second, log=lg)
+        except TPRCheckError as exc:
+            raise TimetableRunError(str(exc)) from None
     raise TimetableRunError(f"Unknown comparison '{mode}'.")
 
 
@@ -201,6 +210,21 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         raise TimetableRunError(f"The output folder does not exist:\n{out_dir or '(none chosen)'}")
     cmp = compare_files(mode, first, second, p, lg, passenger_only)
     p(0.8, "Writing the comparison...")
+    if mode == "tprcheck":
+        from rstools.trackmap.engine import clock
+        from .tprcheck import write_report
+        path = _out(out_dir, clip(name or default_name("tprcheck", first, second)), fmt)
+        from rstools.fsutil import save_output
+        save_output(lambda: write_report(path, cmp, clock), path, TimetableRunError)
+        heads = sum(1 for b in cmp.breaches if b.kind == "Headway")
+        runs = len(cmp.breaches) - heads
+        lines = [f"{plural(cmp.trains, 'train')} checked against {plural(len(cmp.rules), 'headway')}",
+                 nonzero([(heads, lambda n: "headway" + "s" * (n != 1) + " closer than the rules"),
+                          (runs, lambda n: "leg" + "s" * (n != 1) + " faster than BPLAN to check")],
+                         "no breaches")]
+        notes = ([f"{plural(len(cmp.unplaced), 'headway')} whose places are not in the XML"] if cmp.unplaced else []) \
+            + ([f"{plural(len(cmp.unread), 'headway row')} that could not be read"] if cmp.unread else [])
+        return RunResult(path, lines, notes, len(cmp.breaches))
     if mode == "prints":
         from .prints import build_workbook
         path = _out(out_dir, clip(name or default_name("prints", first, second)), fmt)

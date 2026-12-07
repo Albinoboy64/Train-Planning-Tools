@@ -35,6 +35,7 @@ Command-line use:
                                     [--other-vpt OTHER.vpt ...] [--out DIR] [--name NAME] [--format xlsx|pdf|docx]
     TrainPlanningTools.exe timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...] [--highlight-pdfs]
     TrainPlanningTools.exe timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...] [--highlight-pdfs]
+    TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]
     TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
     TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
@@ -605,6 +606,8 @@ def timetable_cli(argv):
                                                    "(checked against --check)")
     g.add_argument("--base-list", help="Attune train list as the reference (checked against --check)")
     g.add_argument("--tpr", nargs="+", help="original Timetable Planning Rules PDF(s) (compared with --vs-tpr)")
+    g.add_argument("--tpr-check", metavar="XML", help="check an Attune XML against the Timetable Planning Rules "
+                                                      "(headways, and BPLAN's running times) in --tpr-pdf")
     g.add_argument("--s4-check", metavar="XML", help="Section 4 check: the Attune XML to check against the Section 4 "
                                                      "PDF(s) in --s4 (or the rule set in use)")
     ap.add_argument("--check", help="timetable workbook (GTR or Network Rail layout) to check")
@@ -619,6 +622,7 @@ def timetable_cli(argv):
                                                         "compared with --vs-s4")
     ap.add_argument("--vs-s4", nargs="+", default=[], help="updated Section 4 PDF(s), compared with --s4")
     ap.add_argument("--vs-tpr", nargs="+", default=[], help="updated TPR PDF(s), compared with --tpr")
+    ap.add_argument("--tpr-pdf", nargs="+", default=[], help="route TPR PDF(s) for --tpr-check")
     ap.add_argument("--highlight-pdfs", action="store_true",
                     help="with --s4 / --vs-s4 or --tpr / --vs-tpr: also save the PDFs with the changes highlighted")
     ap.add_argument("--passenger-only", action="store_true",
@@ -656,7 +660,13 @@ def timetable_cli(argv):
         _check_s4_files(ap, a.s4_check, a.s4, a.vpt, a.other_vpt, "--s4")
         _run_section4(a)
         return
-    if a.s4_compare:
+    if a.tpr_pdf and not a.tpr_check:
+        ap.error("--tpr-pdf is used with --tpr-check")
+    if a.tpr_check and not a.tpr_pdf:
+        ap.error("--tpr-check needs the route TPR PDF(s) after --tpr-pdf")
+    if a.tpr_check:
+        mode, first, second = "tprcheck", [a.tpr_check], a.tpr_pdf
+    elif a.s4_compare:
         mode, first, second = "s4docs", a.s4, a.vs_s4
     elif a.tpr:
         mode, first, second = "tprs", a.tpr, a.vs_tpr

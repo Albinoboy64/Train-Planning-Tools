@@ -347,6 +347,8 @@ jobs:
           if (!(Test-Path 'smoke\s4_new - highlighted.pdf')) { throw "exe did not save the highlighted Section 4 PDFs" }
           $p = Run-Exe @('timetable','--tpr','smoke\tpr_old.pdf','--vs-tpr','smoke\tpr_new.pdf','--out','smoke','--name','tprcmp')
           if (!(Test-Path smoke\tprcmp.xlsx)) { throw "exe did not compare two sets of TPR documents" }
+          $p = Run-Exe @('timetable','--tpr-check','smoke\s4plan.xml','--tpr-pdf','smoke\tpr_new.pdf','--out','smoke','--name','tprcheck')
+          if (!(Test-Path smoke\tprcheck.xlsx)) { throw "exe did not check an XML against the TPRs" }
           $p = Run-Exe @('timetable','--s4-check','smoke\s4plan.xml','--s4','smoke\s4_old.pdf','--out','smoke','--name','s4check')
           if (!(Test-Path smoke\s4check.xlsx)) { throw "exe did not run the Section 4 check" }
           $p = Run-Exe @('timetable','--s4-check','smoke\s4plan.xml','--s4','smoke\s4_old.pdf','--vpt','smoke\v1.vpt','--other-vpt','smoke\v2.vpt','--out','smoke','--name','s4check_vpt')

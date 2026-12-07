@@ -206,6 +206,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.8.0** - The timetable checked against the Timetable Planning Rules
+* **Check an Attune XML against the Timetable Planning Rules** (Timing Tools): reads the headway tables of the route TPR PDFs and lists every pair of trains following each other through a section closer than its headway (the stopping headway behind a train that stops in the section), with the rule and the page it is on; trains on different platforms or lines are not a following pair. Each leg is also checked against Network Rail's sectional running times (BPLAN) for the train's unit type and listed to check where it is faster. Excel, PDF or Word, Live View, the command line (`timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf`), and *Maps > Check the trains against the TPRs...* marks the places on the network in red. Junction margins, dwells and turnrounds are not checked yet.
+
 **4.7.0** - Seats and Section 4 on the map
 * **Seats on a stretch**: on the network, right-click a place for *Seats from here to...*, then another place for *Seats between...*: the trains, seats and standing room each way in each hour between two times you choose, saved to Excel, PDF or Word. A train's seats come from its units in the Attune XML and the fleet list (Settings > Fleet data); a train that splits or joins on the way is counted with its whole formation.
 * **Seats on the lines**: *Show > Network: colour the lines by seats through the day*. A moving train's hover card gives its seats and standing room.
@@ -272,15 +275,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Shortcuts and wording**: the Shortcuts window lists Live View's and the track map's keys; messages no longer say PDF(s) and the like, and two save failures say what to do next.
 * **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.1.0's.
 
-**4.1.0** - The track map upgraded, and the last of the old window's ways
-* **Track map: more room**: the controls above the map are one slim bar; the XML, VPT and other operators' files fold away once the XML is read (*Files* shows them). The side panel hides with a button or F9, and F11 fills the screen with the map (F11 or Esc to come back).
-* **Track map: Find** (Ctrl+F): type a headcode or a place and the map glides there; a train at the place is picked, one elsewhere is followed.
-* **Track map: overview and zoom buttons**: zoom in, zoom out and fit sit in the map's corner beside an overview of the page; click or drag on the overview to move there.
-* **Track map: trains**: hovering a train shows a card with where it goes next, its next stop, where it stands and when, what it came in as, its units and length. Trains between stations have an arrow showing the way they go.
-* **Track map: Stop**: *Regenerate maps*, *Trim maps* and reading older maps again can be stopped; the maps being read are finished and the rest kept as they were.
-* **Settings lists**: a click on a column's heading sorts the list shown (the file keeps its own order).
-* **Checked**: the full test suite passes, with tests for each change; every output is the same, cell for cell, as 4.0.0's.
-
 
 ## Command line (optional)
 
@@ -319,6 +313,7 @@ TrainPlanningTools.exe timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.
 TrainPlanningTools.exe timetable --prints OLD.pdf --vs NEW.pdf --passenger-only
 TrainPlanningTools.exe timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...]       (two sets of Section 4 documents)
 TrainPlanningTools.exe timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...]   (two sets of TPRs)
+TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (an XML against the TPRs' headways)
                [--highlight-pdfs]                                     (also save the PDFs with the changes marked)
 TrainPlanningTools.exe section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt|F3.pdf ...]
                [--out FOLDER] [--name NAME] [--format xlsx|pdf|docx]                   (Section 4 check)
