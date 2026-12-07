@@ -1,0 +1,99 @@
+"""The panel beside the network for the train clicked: its headcode, operator and journey in a line or two, then
+every timing point of its journey (planned times, and for a real train the times Network Rail reported and how
+late), the point it is at or last passed picked. Its words and rows come from the backend (rstools.livefeed.onmap,
+rstools.trackmap.route); this only shows them."""
+from __future__ import annotations
+
+from typing import List, Optional, Sequence, Tuple
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
+
+COLUMNS = ("Place", "Plat", "Planned", "Actual", "Late")
+
+
+class TrainPanel(QWidget):
+    """`closed()`: the panel's Close was pressed; `followChanged(on)`: Keep in view ticked or not."""
+
+    closed = Signal()
+    followChanged = Signal(bool)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setAccessibleName("Train details")
+        self.setMinimumWidth(340)
+        self.setMaximumWidth(460)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        self.title = QLabel("")
+        self.title.setProperty("role", "title")
+        self.title.setWordWrap(True)
+        self.title.setAccessibleName("Train")
+        self.summary = QLabel("")
+        self.summary.setWordWrap(True)
+        self.summary.setAccessibleName("Train summary")
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setAccessibleName("Train journey")
+        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        head = self.table.horizontalHeader()
+        head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for i in range(1, len(COLUMNS)):
+            head.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        buttons = QHBoxLayout()
+        self.follow = QPushButton("Keep in view")
+        self.follow.setCheckable(True)
+        self.follow.setAccessibleName("Keep the train in view")
+        self.follow.toggled.connect(self.followChanged.emit)
+        close = QPushButton("Close")
+        close.setAccessibleName("Close the train details")
+        close.clicked.connect(self.closed.emit)
+        buttons.addWidget(self.follow)
+        buttons.addStretch(1)
+        buttons.addWidget(close)
+        lay.addWidget(self.title)
+        lay.addWidget(self.summary)
+        lay.addWidget(self.table, 1)
+        lay.addLayout(buttons)
+        self.key: Optional[tuple] = None                # what is shown (to keep the row picked as it refreshes)
+        self._rows: List[Tuple[str, ...]] = []
+
+    def show_train(self, key: tuple, title: str, summary: Sequence[str], rows: Sequence[Tuple[str, ...]],
+                   at: Optional[int] = None) -> None:
+        """Show a train (or refresh it, when `key` is the one shown): rows of (place, platform, planned, actual,
+        late); `at` the row it is at or last passed."""
+        self.title.setText(title)
+        self.summary.setText("\n".join(s for s in summary if s))
+        rows = [tuple(r) + ("",) * (len(COLUMNS) - len(r)) for r in rows]
+        if rows != self._rows:
+            self._rows = rows
+            self.table.setRowCount(len(rows))
+            for i, row in enumerate(rows):
+                for j, text in enumerate(row[:len(COLUMNS)]):
+                    item = self.table.item(i, j)
+                    if item is None:
+                        item = QTableWidgetItem()
+                        self.table.setItem(i, j, item)
+                    item.setText(text)
+                    item.setTextAlignment((Qt.AlignmentFlag.AlignLeft if j == 0 else Qt.AlignmentFlag.AlignCenter)
+                                          | Qt.AlignmentFlag.AlignVCenter)
+        if at is not None and 0 <= at < len(rows) and (key != self.key or self.table.currentRow() != at):
+            self.table.selectRow(at)
+            item = self.table.item(at, 0)
+            if item is not None:
+                self.table.scrollToItem(item, QAbstractItemView.ScrollHint.PositionAtCenter)
+        self.key = key
+        self.show()
+
+    def clear(self) -> None:
+        self.key = None
+        self._rows = []
+        self.table.setRowCount(0)
+        self.follow.setChecked(False)
+        self.hide()
+
+
+__all__ = ["TrainPanel"]

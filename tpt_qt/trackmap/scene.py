@@ -633,7 +633,8 @@ def animations_on() -> bool:
 # shapes in screen pixels, rebuilt each frame from the backend's scene (trains, their labels, badges, counts)
 Poly = Tuple[Sequence[Tuple[float, float]], float, RGB]                 # points, width, colour
 Box = Tuple[float, float, float, float, RGB, Optional[RGB], float]       # x0, y0, x1, y1, fill, edge, edge width
-Dot = Tuple[float, float, float, RGB, Optional[RGB]]                     # x, y, radius, fill, edge
+Dot = Tuple                                     # (x, y, radius, fill, edge[, heading]): with a heading (radians),
+#                                                 an arrow pointing that way instead of a round dot
 Words = Tuple[float, float, str, int, RGB, bool]                         # centre x, centre y, text, px, colour, bold
 
 
@@ -669,11 +670,22 @@ def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[Tuple[int, RGB], a
     drawn before any fill, so a dot's fill is never covered by another dot's edge of a colour used earlier."""
     edges: Dict[Tuple[int, RGB], array.array] = {}
     fills: Dict[Tuple[int, RGB], array.array] = {}
-    for x, y, r, fill, edge in dots:
+    for dot in dots:
+        x, y, r, fill, edge = dot[:5]
+        heading = dot[5] if len(dot) > 5 else None
         for colour, radius, into in ((edge, r + 2, edges), (fill, r, fills)):
             if colour is None:
                 continue
             buf = into.setdefault((0 if into is edges else 1, colour), array.array("f"))
+            if heading is not None:                     # an arrow: its point ahead, two corners behind
+                c, s = math.cos(heading), math.sin(heading)
+                tip = (x + c * radius * 1.7, y + s * radius * 1.7)
+                back = 2.45
+                left = (x + math.cos(heading + back) * radius * 1.2, y + math.sin(heading + back) * radius * 1.2)
+                right = (x + math.cos(heading - back) * radius * 1.2, y + math.sin(heading - back) * radius * 1.2)
+                notch = (x - c * radius * 0.4, y - s * radius * 0.4)
+                buf.extend((*tip, *left, *notch, *tip, *notch, *right))
+                continue
             for i in range(sides):
                 a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
                 buf.extend((x, y, x + radius * math.cos(a0), y + radius * math.sin(a0),

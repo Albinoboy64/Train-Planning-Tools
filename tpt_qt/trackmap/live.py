@@ -3,14 +3,16 @@ account, the trains it tells of (rstools.livefeed.model), and the real times kep
 the connection through a queue and is told to draw again every few seconds, only while Live is on."""
 from __future__ import annotations
 
+import threading
 import time
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from tpt_qt import workers
 
-REDRAW_MS = 2000                    # the trains drawn again this often while Live is on
+REDRAW_MS = 250                     # the trains moved and drawn again this often while Live is on (smoothly)
+WARM_SECS = 0.03                    # ... finding a few more legs' ways along the rails each time
 KEEP_EVERY = 60.0                   # seconds between adding the real times to the day's file
 
 
@@ -23,7 +25,8 @@ class LiveFeed(QObject):
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"state": self._state_in, "ref": self._ref_in}, self)
+        self.dispatcher = workers.Dispatcher(self.q, {"state": self._state_in, "ref": self._ref_in,
+                                                      "plans": self._plans_in, "vstp": self._vstp_in}, self)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
         self.timer.timeout.connect(self._tick)
@@ -31,6 +34,10 @@ class LiveFeed(QObject):
         self.live: Any = None                            # rstools.livefeed.model.LiveState
         self.state = ""
         self._kept_at = 0.0
+        self.plans: Dict[str, Any] = {}                  # today's timetable by train UID (rstools.livefeed.schedule)
+        self.positioner: Any = None                      # rstools.livefeed.position.Positioner for the network shown
+        self._pos_net: Any = None
+        self._halt = threading.Event()                   # stops the timetable's download when Live goes off
 
     @property
     def on(self) -> bool:
@@ -56,7 +63,11 @@ class LiveFeed(QObject):
                 from rstools import errorlog
                 self.q.put(("ref", None, live, errorlog.describe(exc)))
         workers.start(read_ref)
-        self.client = stomp.Client(email, password, stomp.topics_for(True, True), live.take,
+        self._halt.clear()
+        self.plans = {}
+        workers.start(lambda: self._timetable(email, password, live))
+        self.client = stomp.Client(email, password, stomp.topics_for(True, True, ["VSTP_ALL"]),
+                                   lambda topic, body: self._message(topic, body, live),
                                    lambda text: self.q.put(("state", text)))
         self.client.start()
         self.state = "Connecting..."
@@ -67,6 +78,7 @@ class LiveFeed(QObject):
 
     def stop(self) -> None:
         self.timer.stop()
+        self._halt.set()
         client, self.client = self.client, None
         if client is not None:
             client.stop(wait=2.0)
@@ -75,6 +87,74 @@ class LiveFeed(QObject):
 
     def trains(self) -> list:
         return self.live.now() if self.live is not None else []
+
+    def spots(self, net, t: float) -> list:
+        """Every live train on the network `net` at time t (seconds from midnight): along its timetabled way where
+        Network Rail's timetable is read, else where it was last reported (rstools.livefeed.onmap.placed)."""
+        from rstools.livefeed import onmap, position
+        if self.positioner is None or self._pos_net is not net:
+            self.positioner = position.Positioner(position.place_finder(net), position.way_finder(net))
+            self._pos_net = net
+        self.positioner.warm(WARM_SECS)
+        return onmap.placed(net, self.trains(), t, self.plans, self.positioner)
+
+    def reports_of(self, train_id: str) -> list:
+        return self.live.reports_of(train_id) if self.live is not None else []
+
+    # ------------------------------------------------------------------------------------------- the timetable
+    def _message(self, topic: str, body: bytes, live) -> None:
+        """A message from the feed (in its thread): short-notice trains to the window, the rest to the state."""
+        if topic != "VSTP_ALL":
+            live.take(topic, body)
+            return
+        import json
+
+        from rstools.livefeed import schedule
+        try:
+            plan = schedule.vstp_plan(json.loads(body.decode("utf-8", "replace")), schedule.today())
+        except ValueError:
+            return
+        if plan is not None:
+            self.q.put(("vstp", plan, live))
+
+    def _timetable(self, email: str, password: str, live) -> None:
+        """Today's timetable (in a helper thread): as kept today, else fetched from Network Rail with the account
+        and the day's trains picked out and kept."""
+        from rstools.livefeed import schedule
+        day = schedule.today()
+        try:
+            plans = schedule.load_day(day)
+            if plans is None:
+                self.q.put(("state", "Fetching Network Rail's timetable for today (once a day)..."))
+
+                def said(n: int) -> None:
+                    if n % (50 << 20) < (1 << 20):           # (every 50 MB or so)
+                        self.q.put(("state", f"Fetching Network Rail's timetable: {n >> 20} MB..."))
+                path = schedule.fetch(email, password, progress=said, stop=self._halt.is_set)
+                self.q.put(("state", "Reading today's trains from the timetable..."))
+                plans = schedule.day_plans(schedule.lines_of(path), day, self._halt.is_set)
+                if self._halt.is_set():
+                    return
+                schedule.save_day(plans, day)
+            self.q.put(("plans", {p.uid: p for p in plans}, live, ""))
+        except Exception as exc:              # noqa: BLE001 - said, and in the error log
+            from rstools import errorlog
+            self.q.put(("plans", {}, live, errorlog.describe(exc)))
+
+    def _plans_in(self, plans: dict, live, error: str) -> None:
+        if live is not self.live:
+            return
+        self.plans.update(plans)
+        if error:
+            self.stateChanged.emit("Network Rail's timetable could not be fetched (trains are shown where they "
+                                   "were last reported): " + (error.splitlines() or ["failed"])[0])
+        else:
+            from rstools.naming import plural
+            self.stateChanged.emit(f"Timetable read: {plural(len(plans), 'train')} today across Great Britain.")
+
+    def _vstp_in(self, plan, live) -> None:
+        if live is self.live:
+            self.plans[plan.uid] = plan
 
     def heard(self) -> int:
         return self.live.messages if self.live is not None else 0

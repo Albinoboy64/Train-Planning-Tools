@@ -1456,20 +1456,20 @@ class MapPage(QWidget):
             self.live_button.setChecked(False)
 
     def _live_moved(self) -> None:
-        """The map's clock to now, then the live trains drawn where the feed last put them."""
-        from rstools.livefeed.onmap import now_on_the_day, spots
+        """The map's clock to now, then the live trains drawn where they are now (moved along their timetabled way
+        between reports, several times a second)."""
+        from rstools.livefeed.onmap import now_on_the_day
         feed = self.feed
         if feed is None or not feed.on:
             return
         t, weekday = now_on_the_day()
         if self.day.currentIndex() != weekday:
             self.day.setCurrentIndex(weekday)
-        trains = feed.trains()
+        if self.t != t:
+            self.set_time(t)
         if self.network is not None and self.network_shown():
-            self.set_time(t)
-            self.network.set_live(spots(self.network.net, trains, t))
-        else:
-            self.set_time(t)
+            self.network.reports = feed.reports_of
+            self.network.set_live(feed.spots(self.network.net, t + (time.time() % 1)))
 
     def live_on_page(self) -> list:
         """The live trains on the page shown, at the signals their berths are named after: (Sign, LiveTrain)."""
@@ -1926,7 +1926,7 @@ class MapPage(QWidget):
             self._refresh_network()
         if key == "original":
             self._backdrop()
-        if key in ("netdetail", "tph", "seats", "planlines"):
+        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators"):
             self._network_flags()
         if key == "stabling":
             self._stabling()
@@ -2053,6 +2053,9 @@ class MapPage(QWidget):
         detail, tph = self.show_ticks["netdetail"].isChecked(), self.show_ticks["tph"].isChecked()
         seats = self.show_ticks["seats"].isChecked()
         plan = self.show_ticks["planlines"].isChecked()
+        if net.live_by_operator != self.show_ticks["liveoperators"].isChecked():
+            net.live_by_operator = not net.live_by_operator
+            net._draw()
         if (detail, tph, seats, plan) != (net.detail, net.tph, net.seats, net.plan_lines):
             net.detail, net.tph, net.seats, net.plan_lines = detail, tph, seats, plan
             if net.net.places:

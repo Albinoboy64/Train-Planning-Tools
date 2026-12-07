@@ -981,6 +981,33 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     return rows
 
 
+def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str] = str
+                 ) -> Tuple[str, List[str], List[Tuple[str, str, str, str, str]], Optional[int]]:
+    """A train of the plan for the panel: its title, lines in words, each point's (place, platform, planned, '',
+    '') and the row it is at or last passed at t."""
+    r = net.routes[index]
+    pts = r.points
+    title = f"{r.headcode} {pts[0].name} to {pts[-1].name}" if pts else r.headcode
+    lines = [f"Runs {clock(r.start)} to {clock(r.end)}"]
+    if r.units:
+        fleets = list(r.fleets) + [""] * len(r.units)
+        lines.append(" + ".join(f"{f} {u}".strip() for f, u in zip(fleets, r.units)))
+    if getattr(r, "operator", ""):
+        lines.append(f"Operator {r.operator}")
+    rows = []
+    for p in pts:
+        if p.stops and p.first is not None and p.time is not None and p.first != p.time:
+            planned = f"{clock(p.first)} - {clock(p.time)}"
+        elif p.stops:
+            planned = clock(p.time if p.time is not None else p.first)
+        else:
+            planned = f"pass {clock(p.time if p.time is not None else p.first)}"
+        rows.append((p.name, p.plat or "", planned, "", ""))
+    w = r.where(t)
+    at = w.index if pts and w.state in ("at", "moving") else (len(pts) - 1 if pts and t >= r.end else None)
+    return title, lines, rows, at
+
+
 def find(net: Network, text: str, t: float, day: Optional[int]) -> Tuple[str, object]:
     """What the Find box's text is on the network: ('train', Spot) for a train running now, ('route', index) for
     one of the day not running at t, ('place', TIPLOC), or ('', message)."""

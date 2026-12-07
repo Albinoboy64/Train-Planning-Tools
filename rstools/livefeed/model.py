@@ -34,6 +34,8 @@ class LiveTrain:
     event: str = ""                 # 'arrival', 'departure' or 'pass' (TRUST), or 'berth' (TD)
     stanox: str = ""                # the place TRUST last named (kept to find its TIPLOC once CORPUS is read)
     came_from: str = ""             # the berth it stepped from (a step's place, once SMART is read)
+    uid: str = ""                   # its timetable's train UID (from TRUST's activation), to find its plan
+    cancelled: bool = False         # TRUST reported it cancelled
 
 
 @dataclass
@@ -64,9 +66,19 @@ class Reference:
         self.steps: Dict[Tuple[str, str, str], Tuple[str, str]] = {}     # (area, from, to) -> (STANOX, platform)
         self.berths: Dict[Tuple[str, str], str] = {}                     # (area, berth) -> STANOX
         self.tiplocs: Dict[str, str] = {}                                # STANOX -> TIPLOC
+        self.use_places = True                                           # ... else the shipped timing points'
+        self._places: Optional[Dict[str, str]] = None
 
     def tiploc(self, stanox: str) -> str:
-        return self.tiplocs.get((stanox or "").strip(), "")
+        """The TIPLOC of a STANOX: CORPUS's, else the shipped timing points' (BPLAN, rstools.network.places)."""
+        stanox = (stanox or "").strip()
+        got = self.tiplocs.get(stanox, "")
+        if got or not stanox or not self.use_places:
+            return got
+        if self._places is None:
+            from rstools.network.places import by_stanox
+            self._places = by_stanox()
+        return self._places.get(stanox, "")
 
     @classmethod
     def read(cls, smart: Optional[str], corpus: Optional[str]) -> "Reference":
@@ -106,6 +118,8 @@ class LiveState:
         self.trains: Dict[str, LiveTrain] = {}
         self.berths: Dict[Tuple[str, str], str] = {}       # (area, berth) -> headcode in it
         self.movements: List[Movement] = []                # TRUST reports not yet kept to disk
+        self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
+        self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
         self._lock = threading.Lock()
 
@@ -169,9 +183,22 @@ class LiveState:
         self.trains[descr] = t
 
     def _trust(self, head: dict, body: dict) -> None:
-        if str(head.get("msg_type", "")) != "0003":
-            return
+        kind = str(head.get("msg_type", ""))
         train_id = str(body.get("train_id", "")).strip()
+        if kind in ("0001", "0002") and len(train_id) >= 6:      # an activation (its timetable) or a cancellation
+            headcode = train_id[2:6].upper()
+            t = self.trains.get(headcode) or LiveTrain(headcode, _ms(body.get("creation_timestamp") or
+                                                                     body.get("canx_timestamp")) or time.time())
+            t.train_id = train_id
+            if kind == "0001":
+                t.uid = str(body.get("train_uid", "")).strip() or t.uid
+                self.uids[train_id] = t.uid
+            else:
+                t.cancelled = True
+            self.trains[headcode] = t
+            return
+        if kind != "0003":
+            return
         headcode = train_id[2:6].upper() if len(train_id) >= 6 else ""
         stanox = str(body.get("loc_stanox", "")).strip()
         actual = _ms(body.get("actual_timestamp"))
@@ -189,17 +216,29 @@ class LiveState:
         plat = str(body.get("platform", "")).strip()
         t = self.trains.get(headcode) or LiveTrain(headcode, actual)
         t.seen, t.late, t.train_id, t.event, t.stanox = actual, late, train_id, event, stanox
+        t.uid = t.uid or self.uids.get(train_id, "")
         if tip:
             t.tiploc, t.platform = tip, plat or t.platform
+        t.cancelled = False
         self.trains[headcode] = t
         planned = _ms(body.get("planned_timestamp"))
-        self.movements.append(Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat))
+        move = Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat)
+        self.movements.append(move)
+        self.actuals.setdefault(train_id, []).append(move)
 
     def now(self, at: Optional[float] = None) -> List[LiveTrain]:
         """The trains heard of in the last STALE seconds (copies, safe to read in another thread)."""
         cut = (at if at is not None else time.time()) - STALE
         with self._lock:
+            if len(self.actuals) > 2 * len(self.trains) + 100:      # (reports of trains long gone, let go)
+                live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
+                self.actuals = {k: v for k, v in self.actuals.items() if k in live}
             return [LiveTrain(**vars(t)) for t in self.trains.values() if t.seen >= cut]
+
+    def reports_of(self, train_id: str) -> List[Movement]:
+        """The train's TRUST reports heard today (copies)."""
+        with self._lock:
+            return list(self.actuals.get(train_id, ()))
 
     def take_movements(self) -> List[Movement]:
         with self._lock:

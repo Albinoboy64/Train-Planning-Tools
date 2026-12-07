@@ -206,6 +206,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.12.0** - Every train in Great Britain, live, with its whole journey
+* **Every train**: Live shows every train Network Rail reports across Great Britain, with or without an Attune XML. Once a day it fetches Network Rail's whole timetable (the SCHEDULE feed, with each planner's own account) and adds short-notice trains (VSTP) as they come, so each train moves smoothly along the rails between reports, where its timetable and lateness put it now.
+* **Arrows by lateness**: trains are arrows pointing the way they go, green on time, amber up to 5 minutes late, red later, blue early; *Show > Live: colour the trains by operator* colours them by operator instead.
+* **The train's panel**: click a train for every timing point of its journey on the right, with its planned time, the time Network Rail reported and how late, its operator and last report; *Keep in view* follows it. A train of the plan shows its journey there too.
+* **Timing points of Great Britain** ship with the app (Network Rail's BPLAN, OGL), so train movements are placed without the CORPUS file.
+
 **4.11.0** - The whole railway of Great Britain on the network
 * **Great Britain**: the network now covers every track, points, buffer stop, milepost and route mileage of Network Rail's network across Great Britain, not only GTR's area (Network Rail's Infrastructure Network Model, OGL). Zoomed out it draws a line for each route; zoomed in, every track round the view, so it stays quick.
 * **No XML needed**: Network and Live open before an Attune XML is chosen, showing the railway alone (or Live's real trains on it); choose the XML to add its trains.
@@ -249,11 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **The railway's details**: closer in, Network Rail's points and diamond crossings, buffer stops and quarter-mile posts with their ELR and mileage; and from OpenStreetMap, signals with their numbers where mapped, level crossings, platform outlines, tunnels and bridges.
 * **Busiest hour**: *Show > Network: colour the lines by trains in their busiest hour* colours each line by its trains in its busiest hour (up to 2, 3 to 4, 5 to 8, more than 8).
 * **Stay on the network**: *Show > Network: open the track diagram when zoomed right in* can be turned off, to look closely at a place without its track diagram opening.
-
-**4.5.0** - The track map in more detail
-* **The page as drawn**: *Show > The page as drawn, under the map* lays Network Rail's own PDF page under the map (drawn by the graphics card), with the map's lines faded over it; right-click the map for *Show the page as drawn...* to open it in a window of its own, in colour.
-* **Signals, points and level crossings**: zoom in to see every signal, set of points and level crossing the page names, each marked on its track; hover over one for its number and the line it is on (*Show > Signals, points and crossings*). Find takes a signal's number too.
-* **Right-click a place** on the track map: the page as drawn, the place on the network and its details, live trains there on Realtime Trains, OpenTrainTimes or Traksy (opened in your browser), and copy its name or TIPLOC. The network's place menu offers the live sites and the TIPLOC too.
 
 ## Command line (optional)
 

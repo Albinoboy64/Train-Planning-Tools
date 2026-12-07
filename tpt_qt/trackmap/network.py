@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QSurfaceFormat
 from PySide6.QtQuick import QQuickView
-from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from rstools.network import model
 from rstools.trackmap import style
@@ -79,6 +79,8 @@ class NetworkView(QWidget):
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
+        self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
+        self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -86,8 +88,9 @@ class NetworkView(QWidget):
         self.follow_unit = False                         # ... kept in view as the time moves
         self._track_mode = ""                            # what the faint layer draws: '', 'routes' or 'tracks'
         self._built_box: Optional[Tuple[float, float, float, float]] = None   # ... the tracks round this box
-        lay = QVBoxLayout(self)
+        lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
         self.quick = QQuickView()
         fmt = QSurfaceFormat()
         fmt.setSamples(4)
@@ -114,6 +117,14 @@ class NetworkView(QWidget):
         self.container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.container.setMinimumSize(400, 300)
         lay.addWidget(self.container, 1)
+        from tpt_qt.trackmap.trainpanel import TrainPanel
+        self.panel = TrainPanel(self)                    # the train clicked, its whole journey
+        self.panel.hide()
+        self.panel.closed.connect(self.close_panel)
+        self.panel.followChanged.connect(self._follow_panel)
+        lay.addWidget(self.panel)
+        self.reports: Callable[[str], list] = lambda _train_id: []    # a real train's TRUST reports (Live)
+        self.panel_follow = False                        # the train in the panel kept in view
         self.quick.contentItem().widthChanged.connect(self._resized)
         self.quick.contentItem().heightChanged.connect(self._resized)
 
@@ -414,15 +425,29 @@ class NetworkView(QWidget):
         dots += trains
         if picked is not None:
             dots.append((picked[0], picked[1], PICKED_R if k >= 0.8 else PICKED_R - 1.5, _rgb(style.PICKED), back))
-        if self.live:
+        if self.live:                                    # real trains: arrows the way they go, coloured by lateness
             from rstools.livefeed.onmap import colour as late_colour
+            chosen = self.live_picked
+            named = k >= NAMES_FROM / 2 or len(self.live) < 60
             for spot in self.live:
                 x, y = to((spot.x, spot.y))
                 if not seen(x, y):
                     continue
-                dots.append((x, y, size + 1.0, _rgb(late_colour(spot.train.late)), ink))
-                if k >= NAMES_FROM:
-                    words.append((x + size + 4, y - size - 4, spot.train.headcode, 9, ink, True))
+                mine = chosen is not None and spot.train.headcode == chosen
+                if mine:
+                    fill = _rgb(style.PICKED)
+                elif self.live_by_operator:
+                    from rstools.livefeed.onmap import operator_colour
+                    fill = _rgb(operator_colour(spot.plan.operator if spot.plan is not None else ""))
+                else:
+                    fill = _rgb(late_colour(spot.train.late))
+                r = (size + 2.0 if mine else size) if k >= 0.8 else size - 1.0
+                if spot.heading is not None:
+                    dots.append((x, y, r, fill, back, spot.heading))
+                else:
+                    dots.append((x, y, r, fill, back))
+                if named or mine:
+                    words.append((x + size + 6, y - size - 4, spot.train.headcode, 9, ink, True))
         self.map.overlay.set_items(polys, [], dots, words + self._words)
 
     def _overview(self) -> None:
@@ -461,6 +486,8 @@ class NetworkView(QWidget):
             self.picked = on_now(self.net, self.unit_routes, t)
             if self.follow_unit:
                 self._keep_in_view()
+        if self.picked is not None and self.live_picked is None and not self.panel.isHidden():
+            self._show_panel()
         self._draw()
 
     def show_unit(self, unit: str, indexes: List[int], follow: bool = True) -> None:
@@ -489,7 +516,61 @@ class NetworkView(QWidget):
     def set_live(self, found: list) -> None:
         """The real trains now (onmap.LiveSpot; [] takes them off)."""
         self.live = list(found)
+        if self.live_picked is not None:
+            self._show_panel()
         self._draw()
+
+    # ------------------------------------------------------------------------------------------- the panel
+    def place_name(self, tip: str) -> str:
+        """A timing point's name: the plan's, else Network Rail's (BPLAN), else its TIPLOC."""
+        if tip in self.net.names:
+            return self.net.names[tip]
+        from rstools.network import places
+        got = places.load().get(tip)
+        return got.name if got is not None else tip
+
+    def _show_panel(self) -> None:
+        """The panel for the train picked: a real train's journey with its reported times, or a plan's train's."""
+        from rstools.trackmap.engine import clock
+        if self.live_picked is not None:
+            spot = next((s for s in self.live if s.train.headcode == self.live_picked), None)
+            if spot is None:
+                return                                   # (not heard of for a while: the panel keeps what it had)
+            from rstools.livefeed.onmap import journey, summary
+            title, lines, at = summary(spot, self.place_name, clock)
+            rows = []
+            if spot.plan:
+                rows = journey(spot.plan, self.reports(spot.train.train_id), self.place_name, clock)
+            self.panel.show_train(("live", self.live_picked), title, lines, rows, at)
+            if self.panel_follow:
+                self._keep_spot_in_view(spot.x, spot.y)
+            return
+        if self.picked is not None and self.picked < len(self.net.routes):
+            title, lines, rows, at = model.journey_rows(self.net, self.picked, self.t, clock)
+            self.panel.show_train(("plan", self.picked), title, lines, rows, at)
+            if self.panel_follow:
+                spot = next((s for s in self.spots if s.index == self.picked), None)
+                if spot is not None:
+                    self._keep_spot_in_view(spot.x, spot.y)
+
+    def close_panel(self) -> None:
+        self.live_picked = None
+        self.panel_follow = False
+        self.panel.clear()
+        self.pick(None)
+
+    def _follow_panel(self, on: bool) -> None:
+        self.panel_follow = on
+        if on:
+            self._show_panel()
+
+    def _keep_spot_in_view(self, px: float, py: float) -> None:
+        x, y = self.map.to_screen((px, py))
+        w, h = self.map.width(), self.map.height()
+        if 0.15 * w <= x <= 0.85 * w and 0.15 * h <= y <= 0.85 * h:
+            return
+        m = self.map
+        m.set_view(m.scale_, m.dx + w / 2 - x, m.dy + h / 2 - y)
 
     # ------------------------------------------------------------------------------------------- moving about
     def fit(self) -> None:
@@ -614,8 +695,21 @@ class NetworkView(QWidget):
             self.card.hide_card()
             self.menuWanted.emit(x, y, self.what_at(x, y))
             return
+        what = self.what_at(x, y)
+        if what is not None and what[0] == "live":       # a real train: its journey in the panel
+            got: Any = what[1]
+            self.live_picked, self.picked = got.train.headcode, None
+            self._show_panel()
+            self._draw()
+            return
         spot = model.train_at(self.spots, self.map.to_page(x, y), self._reach(TRAIN_PX))
-        self.pick(spot.index if spot is not None and spot.index != self.picked else None)
+        index = spot.index if spot is not None and spot.index != self.picked else None
+        self.live_picked = None
+        self.pick(index)
+        if index is not None:
+            self._show_panel()
+        elif not self.panel.isHidden():
+            self.panel.clear()
 
     def pick(self, index: Optional[int]) -> None:
         self.picked = index

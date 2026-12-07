@@ -11,6 +11,7 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from cwn_compare.options import Options  # noqa: E402
@@ -796,10 +797,17 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     assert not page.live_button.isChecked() and "Settings > Live data" in page.status.text()
     now = int(clock_time.time() * 1000)
     td = json.dumps([{"CC_MSG": {"time": str(now), "area_id": "ZZ", "to": "0001", "descr": "1A23"}}]).encode()
-    trust = json.dumps([{"header": {"msg_type": "0003"},
+    trust = json.dumps([{"header": {"msg_type": "0001"},                 # activated: its timetable's UID
+                         "body": {"train_id": "872C99MZ07", "train_uid": "TT001", "creation_timestamp": str(now)}},
+                        {"header": {"msg_type": "0003"},
                          "body": {"train_id": "872C99MZ07", "loc_stanox": "99001", "actual_timestamp": str(now),
                                   "planned_timestamp": str(now - 420000), "timetable_variation": "7",
-                                  "variation_status": "LATE", "event_type": "ARRIVAL"}}]).encode()
+                                  "variation_status": "LATE", "event_type": "DEPARTURE"}}]).encode()
+    from rstools.livefeed import schedule                    # today's timetable kept already (nothing fetched)
+    t0 = clock_time.localtime().tm_hour * 3600 + clock_time.localtime().tm_min * 60
+    schedule.save_day([schedule.Plan("TT001", "2C99", "SN", "OO", "EMU", [
+        schedule.Call("BRGHTN", None, t0 - 900, None, "4", "", True),
+        schedule.Call("HOVE", t0 + 1200, None, None, "1", "", True)])], schedule.today())
     (world / "smart.json").write_text(json.dumps({"BERTHDATA": [{"TD": "ZZ", "FROMBERTH": "", "TOBERTH": "0001",
                                                                  "STANOX": "99001"}]}))
     (world / "corpus.json").write_text(json.dumps({"TIPLOCDATA": [{"STANOX": "99001", "TIPLOC": "BRGHTN"}]}))
@@ -814,7 +822,16 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         qtbot.waitUntil(lambda: len(page.network.live) == 2, timeout=20000)
         net = page.network
         assert {s.train.headcode for s in net.live} == {"1A23", "2C99"}
-        assert next(s for s in net.live if s.train.headcode == "2C99").train.late == 7
+        two = next(s for s in net.live if s.train.headcode == "2C99")
+        assert two.train.late == 7 and two.plan is not None and two.plan.uid == "TT001"
+        qtbot.waitUntil(lambda: "Timetable read" in page.status.text() or bool(page.feed.plans), timeout=10000)
+        x2, y2 = net.map.to_screen((two.x, two.y))              # clicked: its journey in the panel
+        net._clicked(x2, y2, Qt.MouseButton.LeftButton)
+        assert not net.panel.isHidden() and net.panel.title.text().startswith("2C99")
+        assert net.panel.table.rowCount() == 2 and net.panel.table.item(0, 1).text() == "4"
+        net.panel.follow.setChecked(True)
+        net.close_panel()
+        assert net.panel.isHidden() and net.live_picked is None
         assert abs(page.t - (clock_time.localtime().tm_hour * 3600 + clock_time.localtime().tm_min * 60)) < 120
         spot = net.live[0]
         x, y = net.map.to_screen((spot.x, spot.y))

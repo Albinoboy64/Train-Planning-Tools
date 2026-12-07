@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.livefeed.model import LiveTrain, lateness_band
 
@@ -24,6 +24,8 @@ class LiveSpot:
     y: float
     train: LiveTrain
     planned: Optional[int]          # the plan's route (net.routes index) with this headcode, running now
+    heading: Optional[float] = None  # radians, the way it is going (from its timetable), None when not known
+    plan: Any = None                # its timetable (rstools.livefeed.schedule.Plan), when Network Rail's is read
 
 
 def colour(late: Optional[int]) -> str:
@@ -88,6 +90,106 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
                 x, y = p[0] + SPREAD * (ring + 1) * math.cos(a), p[1] + SPREAD * (ring + 1) * math.sin(a)
             out.append(LiveSpot(x, y, tr, planned_index(net, tr.headcode, t)))
     return out
+
+
+def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str, Any]] = None, positioner=None,
+           stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> List[LiveSpot]:
+    """Every live train on the map: a train whose timetable is known (plans by UID) where it would be now along its
+    way given how late it is (rstools.livefeed.position), the rest at the place last reported (spots)."""
+    out: List[LiveSpot] = []
+    rest: List[LiveTrain] = []
+    for tr in trains:
+        if tr.cancelled:
+            continue
+        plan = plans.get(tr.uid) if plans and tr.uid else None
+        fix = positioner.fix(plan, t - (tr.late or 0) * 60) if plan is not None and positioner is not None else None
+        if fix is None:
+            rest.append(tr)
+            continue
+        out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan))
+    for s in spots(net, rest, t, stations):
+        s.plan = plans.get(s.train.uid) if plans and s.train.uid else None
+        out.append(s)
+    return out
+
+
+def journey(plan, reports: Sequence, names: Callable[[str], str] = lambda s: s,
+            clock: Callable[[int], str] = str) -> List[Tuple[str, str, str, str, str]]:
+    """A train's whole journey for its panel: (place, platform, planned, actual, late) for each timing point, the
+    real times from its TRUST reports (rstools.livefeed.model.Movement) where it has passed."""
+    by_place: Dict[str, List] = {}
+    for m in reports:
+        by_place.setdefault(m.tiploc, []).append(m)
+    rows = []
+    for c in plan.calls:
+        if c.passes is not None:
+            planned = f"pass {clock(c.passes)}"
+        elif c.arr is not None and c.dep is not None:
+            planned = f"{clock(c.arr)} - {clock(c.dep)}"
+        else:
+            planned = clock(c.at)
+        actual = late = ""
+        got = by_place.get(c.tiploc, [])
+        if got:
+            m = next((x for x in got if x.event == "departure"), got[-1])
+            lt = time.localtime(m.actual)
+            actual = f"{lt.tm_hour:02d}:{lt.tm_min:02d}"
+            late = late_text(m.late) if m.late is not None else ""
+        rows.append((names(c.tiploc), c.platform, planned, actual, late))
+    return rows
+
+
+OPERATORS = {"SN": "Southern", "TL": "Thameslink", "GN": "Great Northern", "GX": "Gatwick Express",
+             "SE": "Southeastern", "SW": "South Western Railway", "GW": "Great Western Railway",
+             "VT": "Avanti West Coast", "GR": "LNER", "XC": "CrossCountry", "EM": "East Midlands Railway",
+             "LE": "Greater Anglia", "NT": "Northern", "TP": "TransPennine Express", "SR": "ScotRail",
+             "AW": "Transport for Wales", "CH": "Chiltern Railways", "LM": "West Midlands Trains",
+             "LO": "London Overground", "XR": "Elizabeth line", "HT": "Hull Trains", "GC": "Grand Central",
+             "LD": "Lumo", "CS": "Caledonian Sleeper", "IL": "Island Line", "ME": "Merseyrail",
+             "HX": "Heathrow Express", "ZZ": "Freight or other"}
+
+
+OPERATOR_COLOURS = {"SN": "#3A8A2E", "GX": "#C8102E", "TL": "#C4167E", "GN": "#2E2A7C", "SE": "#00A3E0",
+                    "SW": "#24398C", "GW": "#0A493E", "VT": "#004354", "GR": "#CE0E2D", "XC": "#660F21",
+                    "EM": "#4C2F48", "LE": "#D70428", "NT": "#262262", "TP": "#09A4EC", "SR": "#1E467D",
+                    "AW": "#FF0000", "CH": "#00BFFF", "LM": "#FF8300", "LO": "#EE7623", "XR": "#6950A1",
+                    "HT": "#DE005C", "GC": "#1D1D1B", "LD": "#2B6EF2", "ZZ": "#7F7F7F"}
+
+
+def operator_colour(code: str) -> str:
+    """The train's operator's colour (grey for freight, engineering and operators not listed)."""
+    return OPERATOR_COLOURS.get((code or "").strip().upper(), "#7F7F7F")
+
+
+def operator_name(code: str) -> str:
+    return OPERATORS.get((code or "").strip().upper(), code or "Operator not known")
+
+
+def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
+            clock: Callable[[int], str] = str) -> Tuple[str, List[str], Optional[int]]:
+    """The panel's title, its lines in words, and the journey row it is at or last passed (None when not known),
+    for a real train."""
+    tr, plan = spot.train, spot.plan
+    lines: List[str] = []
+    if plan is not None and plan.calls:
+        title = (f"{tr.headcode} {names(plan.calls[0].tiploc)} {clock(plan.start)} to "
+                 f"{names(plan.calls[-1].tiploc)}")
+        lines.append(operator_name(plan.operator) + (" (short-notice train)" if plan.short_notice else ""))
+    else:
+        title = f"{tr.headcode} (live)"
+        lines.append("Network Rail's timetable for this train is not read yet.")
+    lines.append(late_text(tr.late))
+    if tr.tiploc:
+        verb = {"arrival": "Arrived at", "departure": "Left", "pass": "Passed"}.get(tr.event, "Last seen at")
+        heard = time.localtime(tr.seen)
+        lines.append(f"{verb} {names(tr.tiploc)}" + (f", platform {tr.platform}" if tr.platform else "")
+                     + f" at {heard.tm_hour:02d}:{heard.tm_min:02d}")
+    if tr.berth:
+        lines.append(f"Signal berth {tr.area} {tr.berth}")
+    at = None
+    if plan is not None and tr.tiploc:
+        at = next((i for i in range(len(plan.calls) - 1, -1, -1) if plan.calls[i].tiploc == tr.tiploc), None)
+    return title, lines, at
 
 
 def at_point(found: Sequence[LiveSpot], point: Point, reach: float) -> Optional[LiveSpot]:

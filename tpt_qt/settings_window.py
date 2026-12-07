@@ -191,9 +191,9 @@ class LiveDataPage(QWidget):
         lay.addLayout(buttons)
         lay.addWidget(_note(
             "Live shows real trains now on the track map's network and track diagrams. It needs your own free "
-            f"account on Network Rail's open data platform ({account.SIGN_UP}), with the TD and train movements "
-            "feeds switched on for it. The password is kept protected for your Windows login and is only sent to "
-            "Network Rail."))
+            f"account on Network Rail's open data platform ({account.SIGN_UP}), with the TD, train movements, VSTP "
+            "and SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is "
+            "only sent to Network Rail."))
         lay.addWidget(_note(
             "SMART and CORPUS are Network Rail's reference files, downloaded from the same platform with your "
             "account: they say where each signal berth and each TIPLOC is, so trains can be placed. Real train "

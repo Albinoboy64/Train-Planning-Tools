@@ -299,3 +299,171 @@ def test_late_running_by_place_and_hour(tmp_path):
     assert secs[0].rows[0][:2] == ["Test A", "TESTA"]
     path = report.write(str(tmp_path / "late.xlsx"), ms, lambda t: t)
     assert os.path.getsize(path) > 0
+
+
+# ------------------------------------------------------------------------------------------- the timetable
+def _schedule(uid, stp, days="1111111", start="2020-01-01", end="2099-12-31", head="1A23", calls=None):
+    calls = calls or [{"location_type": "LO", "tiploc_code": "TESTA", "departure": "0800", "platform": "2",
+                       "public_departure": "0800"},
+                      {"location_type": "LI", "tiploc_code": "TESTJ", "pass": "0805H"},
+                      {"location_type": "LT", "tiploc_code": "TESTB", "arrival": "0812", "public_arrival": "0812"}]
+    return {"JsonScheduleV1": {"CIF_train_uid": uid, "CIF_stp_indicator": stp, "schedule_start_date": start,
+                               "schedule_end_date": end, "schedule_days_runs": days, "atoc_code": "SN",
+                               "schedule_segment": {"signalling_id": head, "CIF_train_category": "OO",
+                                                    "CIF_power_type": "EMU", "schedule_location": calls}}}
+
+
+def test_the_days_trains_from_network_rails_timetable(tmp_path):
+    import datetime as dt
+
+    from rstools.livefeed import schedule
+    day = dt.date(2026, 12, 7)                                         # a Monday
+    objects = [_schedule("A1", "P"), _schedule("A1", "O", head="2A23"),          # an overlay wins
+               _schedule("B2", "P"), _schedule("B2", "C"),                       # a cancellation: not shown
+               _schedule("C3", "P", days="0000011"),                             # weekends only
+               _schedule("D4", "P", end="2025-01-01"),                           # ended
+               {"JsonTimetableV1": {}}, {"TiplocV1": {"tiploc_code": "TESTA"}}]
+    plans = schedule.day_plans(objects, day)
+    assert [(p.uid, p.headcode) for p in plans] == [("A1", "2A23")]
+    p = plans[0]
+    assert [c.tiploc for c in p.calls] == ["TESTA", "TESTJ", "TESTB"] and p.start == 8 * 3600
+    assert p.calls[1].passes == 8 * 3600 + 5 * 60 + 30 and p.calls[2].arr == 8 * 3600 + 12 * 60
+    assert p.calls[0].public and not p.calls[1].public and p.calls[0].platform == "2" and p.operator == "SN"
+    late = _schedule("E5", "P", calls=[{"tiploc_code": "TESTA", "departure": "2350"},
+                                       {"tiploc_code": "TESTB", "arrival": "0010"}])
+    (night,) = schedule.day_plans([late], day)
+    assert night.end == 24 * 3600 + 600                                # (carried past midnight)
+    folder = str(tmp_path / "kept")
+    schedule.save_day(plans, day, folder)
+    again = schedule.load_day(day, folder)
+    assert again is not None and again[0].calls[1].passes == p.calls[1].passes and again[0].headcode == "2A23"
+    assert schedule.load_day(dt.date(2026, 12, 8), folder) is None
+    path = tmp_path / "full.json"
+    path.write_text("\n".join(json.dumps(o) for o in objects) + "\nnot json\n", encoding="utf-8")
+    assert [p.uid for p in schedule.day_plans(schedule.lines_of(str(path)), day)] == ["A1"]
+    vstp = {"VSTPCIFMsgV1": {"schedule": dict(_schedule("V9", "N")["JsonScheduleV1"],
+                                              schedule_segment=[{"signalling_id": "5V99", "schedule_location": [
+                                                  {"tiploc_code": "TESTA", "departure": "091500"},
+                                                  {"tiploc_code": "TESTB", "arrival": "093000"}]}])}}
+    v = schedule.vstp_plan(vstp, day)
+    assert v is not None and v.short_notice and v.headcode == "5V99" and v.end == 9 * 3600 + 1800
+
+
+def test_the_timetable_is_fetched_with_the_account_from_a_server_on_this_pc(tmp_path, monkeypatch):
+    import base64
+    import gzip
+    import http.client
+    import http.server
+    import urllib.request
+
+    from rstools.livefeed import schedule
+
+    def local_only(self):                                              # (the tests block the web: this PC only)
+        assert self.host == "127.0.0.1"
+        self.sock = socket.create_connection((self.host, self.port), self.timeout)
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", local_only)
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout=None: urllib.request.build_opener().open(req, timeout=timeout))
+    body = gzip.compress(json.dumps(_schedule("A1", "P")).encode())
+    seen = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):                                              # noqa: N802
+            seen["auth"] = self.headers.get("Authorization", "")
+            if seen["auth"] != "Basic " + base64.b64encode(b"me@example.com:right").decode():
+                self.send_response(401)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_address[1]}/ntrod"
+        got = schedule.fetch("me@example.com", "right", str(tmp_path), url)
+        assert [p.uid for p in schedule.day_plans(schedule.lines_of(got), schedule.today())] == ["A1"]
+        with pytest.raises(OSError):
+            schedule.fetch("me@example.com", "wrong", str(tmp_path), url)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(2)
+
+
+def test_trains_move_along_their_timetabled_way():
+    from rstools.livefeed import position, schedule
+    places = {"TESTA": (0.0, 0.0), "TESTJ": (50.0, 0.0), "TESTB": (100.0, 0.0)}
+    asked = []
+
+    def way(a, b):
+        asked.append((a, b))
+        return [a, ((a[0] + b[0]) / 2, 10.0), b]                       # (a bend, to tell it from straight)
+    pos = position.Positioner(places.get, way)
+    plan = schedule.day_plans([_schedule("A1", "P")], __import__("datetime").date(2026, 12, 7))[0]
+    h = 8 * 3600
+    assert pos.fix(plan, h - position.BEFORE_START - 1) is None
+    first = pos.fix(plan, h - 60)
+    assert first is not None and first.standing and (first.x, first.y) == (0.0, 0.0)
+    mid = pos.fix(plan, h + 165)                                       # half way from A to J (330 s)
+    assert mid is not None and not mid.standing and mid.x == pytest.approx(25.0) and mid.y == 0.0
+    assert pos.wanted and not asked                                    # (straight until its way is found)
+    assert pos.warm(1.0) >= 1 and asked
+    bent = pos.fix(plan, h + 165)
+    assert bent is not None and bent.y == pytest.approx(10.0)          # along the rails now
+    end = pos.fix(plan, h + 12 * 60 + 30)
+    assert end is not None and end.standing and end.x == 100.0
+    assert pos.fix(plan, h + 12 * 60 + position.AFTER_END + 1) is None
+
+
+def test_live_trains_placed_by_their_timetable_with_their_journey():
+    import datetime as dt
+
+    from rstools.livefeed import onmap, position, schedule
+    from rstools.network import model as net_model
+    net = net_model.Network()
+    net.places = {"TESTA": (0.0, 0.0), "TESTJ": (50.0, 0.0), "TESTB": (100.0, 0.0)}
+    net.names = {"TESTA": "Test A", "TESTJ": "Test Jn", "TESTB": "Test B"}
+    plan = schedule.day_plans([_schedule("A1", "P")], dt.date(2026, 12, 7))[0]
+    live = model.LiveState(_ref())
+    act = [{"header": {"msg_type": "0001"}, "body": {"train_id": "871A23MZ07", "train_uid": "A1",
+                                                    "creation_timestamp": "1765100000000"}}]
+    live.take("TRAIN_MVT_ALL_TOC", json.dumps(act).encode())
+    live.take("TRAIN_MVT_ALL_TOC", TRUST)                              # left TESTA 3 late
+    (tr,) = live.now(at=1765100100)
+    assert tr.uid == "A1" and tr.late == 3
+    pos = position.Positioner(net.places.get, lambda a, b: None)
+    got = onmap.placed(net, [tr], 8 * 3600 + 165 + 180, {"A1": plan}, pos)   # 3 late: half way to the junction
+    assert len(got) == 1 and got[0].x == pytest.approx(25.0) and got[0].heading == pytest.approx(0.0)
+    assert got[0].plan is plan
+    hhmm = lambda s: f"{s // 3600:02d}{s % 3600 // 60:02d}"            # noqa: E731
+    rows = onmap.journey(plan, live.reports_of("871A23MZ07"), net.names.get, hhmm)
+    assert rows[0][0] == "Test A" and rows[0][1] == "2" and rows[0][4] == "3 minutes late" and rows[0][3]
+    assert rows[1][2].startswith("pass") and rows[1][3] == ""
+    title, lines, at = onmap.summary(got[0], net.names.get, str)
+    assert title.startswith("1A23 Test A") and lines[0] == "Southern" and at == 0
+    cancel = [{"header": {"msg_type": "0002"}, "body": {"train_id": "871A23MZ07", "canx_timestamp": "1765100090000"}}]
+    live.take("TRAIN_MVT_ALL_TOC", json.dumps(cancel).encode())
+    assert onmap.placed(net, live.now(at=1765100100), 8 * 3600, {"A1": plan}, pos) == []
+
+
+def test_every_timing_point_of_great_britain_from_bplan(tmp_path):
+    from rstools.network import places
+    geo = tmp_path / "Geography_test.txt"
+    geo.write_text("\n".join(["LOC\tA\tTESTA\tTest A\t01-01-1995 00:00:00\t\t530000\t180000\tT\t1\t99001\tN\t ",
+                              "LOC\tA\tGONE\tGone\t01-01-1995 00:00:00\t01-01-2000 00:00:00\t530000\t180000\tT"
+                              "\t1\t9\tN\t ",
+                              "LOC\tA\tNOWHERE\tNowhere\t01-01-1995 00:00:00\t\t0\t0\tO\t1\t\tN\t ",
+                              "NWK\tA\tTESTA\tTESTB\tFL"]), encoding="latin-1")
+    got = places.from_geography(str(geo))
+    assert list(got) == ["TESTA"] and got["TESTA"] == places.Place("Test A", 530000, 180000, "99001")
+    out = str(tmp_path / "places.json.gz")
+    places.write(got, out)
+    assert places.load(out) == got and places.by_stanox(got) == {"99001": "TESTA"}
+    assert places.load(str(tmp_path / "missing.json.gz")) == {}
+    assert len(places.load()) > 5000                                   # (the shipped list: all of GB)
