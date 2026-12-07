@@ -206,10 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.17.0** - Signals worked out from recordings
+**4.19.0** - Signals worked out from recordings
 * **Recordings**: while Live is on, the train describer's berth steps and signalling are kept on this PC, one file a day for 14 days, so the signalling can be worked out again at any time.
 * **live-learn** (command line): `live-learn --hours 14` listens with your saved account without the window, learning and recording as it goes (Ctrl+C stops it). `live-learn --work-out` tries every answer for every bit over the recordings: each nearby berth, as its signal or its track circuit, either way round, at every steady timing. It keeps an answer only when it stands clear of the next best and holds in each half of the recording. The answers are kept for Live, and a CSV report lists each one. Where signalling tables are added, it says how many answers agree with them.
 * **Signal cards** say when a meaning was worked out from the recordings.
+
+**4.18.0** - Live trains on their own platform and line
+* **Platforms and lines in Live**: a train now stands at the platform its timetable books and runs on its booked line between timing points (fast or slow, up or down), not on whichever track is nearest. Where each platform and line lies across the railway comes from Network Rail's Train Planning System network model (TPS), built in. Where TPS does not know the platform or line, the train is put on the nearest track as before.
 
 **4.16.0** - Speed restrictions, punctuality and Live that stays on
 * **Temporary speed restrictions**: Network Rail's restrictions in force (the TSR feed) are drawn in red along the rails with their speed; hover one for its line, dates and reason. They are kept on this PC, as Network Rail publishes them weekly. *Show > Live: temporary speed restrictions* takes them away.
@@ -245,12 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.10.1** - The network without the plan's lines
 * **Show > Network: the plan's lines (wide where busy)**: untick it to take off the wide lines the plan's trains run on (on the network and in Live). Every track is then drawn plainly at any zoom, so the railway's own detail shows under the trains.
-
-**4.10.0** - Other tools' results, stabling and diagrams on the network
-* **Live View on the network**: right-click a row for *Show where the differences are on the network*. Each place with differences is marked in its colour (red an issue, purple removed, amber changed, green added) with how many are there, and hovering a mark lists them. It works for CWN comparisons (by location tab), the Section 4 check, associations and the TPR check; the task's Attune XML is read for the map when it has none.
-* **Units stabled overnight** (*Show > Network*): each place's count of unit diagrams whose last train of the day ends there, with the diagrams in its card.
-* **A diagram's day**: right-click a train on the network for *Show diagram ...'s day*. Every train it works is drawn, the one it is on is picked as the time moves, and the map keeps it in view while it plays.
-* **Checked**: every output is the same as 4.9.2's.
 
 ## Command line (optional)
 

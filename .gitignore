@@ -51,6 +51,7 @@ dist/
 !rstools/network/infra.json.gz
 !rstools/network/osm.json.gz
 !rstools/network/places.json.gz
+!rstools/network/tps.json.gz
 !rstools/network/basemap.json.gz
 # other office, archive and mail formats a timetable or train list can come in
 *.[oO][dD][sStTpP]

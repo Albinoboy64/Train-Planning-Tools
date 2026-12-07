@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.10.0** - Other tools' results, stabling and diagrams on the network
+* **Live View on the network**: right-click a row for *Show where the differences are on the network*. Each place with differences is marked in its colour (red an issue, purple removed, amber changed, green added) with how many are there, and hovering a mark lists them. It works for CWN comparisons (by location tab), the Section 4 check, associations and the TPR check; the task's Attune XML is read for the map when it has none.
+* **Units stabled overnight** (*Show > Network*): each place's count of unit diagrams whose last train of the day ends there, with the diagrams in its card.
+* **A diagram's day**: right-click a train on the network for *Show diagram ...'s day*. Every train it works is drawn, the one it is on is picked as the time moves, and the map keeps it in view while it plays.
+* **Checked**: every output is the same as 4.9.2's.
+
 **4.9.2** - The network view drawn cleanly at every zoom
 * **No more grey wedges or stray lines**: zoomed in, the network drew large grey wedges and long straight lines across the map (since 4.6.0). Each colour is now drawn in parts small enough for the graphics card's numbering, and thin tracks stay whole at full zoom.
 * **Zoom stays on the network**: zooming in, or double-clicking, no longer opens a place's track diagram, and the network now zooms in to about four pixels a metre, where each track and platform can be told apart. Right-click a place and choose *Open its track diagram* to open it. (*Show > Network: open the track diagram when zoomed right in* has gone.)

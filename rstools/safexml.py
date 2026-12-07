@@ -1,5 +1,5 @@
-"""Guards for the XML the app reads: Attune XML exports (read as a stream) and the XML parts of Word and Excel
-files.
+"""Guards for the XML the app reads: Attune XML exports (read as a stream), the XML parts of Word and Excel
+files, and Network Rail's TPS extract (a stream unpacked from its archive, in its builder).
 
 Attune exports and Office parts never contain a document type declaration, so any '<!DOCTYPE' or '<!ENTITY' is
 refused before parsing: that rules out entity expansion ('billion laughs') and external entities / references
@@ -65,6 +65,32 @@ def check_file(path: str) -> str:
     with open(path, "rb") as fh:
         check_head(fh.read(HEAD_BYTES), os.path.basename(path))
     return path
+
+
+class _Capped:
+    """A stream that refuses to give more than `most` bytes (an archive member's stated size is not trusted)."""
+
+    def __init__(self, head: bytes, rest, most: int, name: str):
+        self.head, self.rest, self.most, self.name, self.seen = head, rest, most, name, 0
+
+    def read(self, n: int = -1) -> bytes:
+        if self.head:
+            out, self.head = (self.head, b"") if n < 0 or n >= len(self.head) else (self.head[:n], self.head[n:])
+        else:
+            out = self.rest.read(n)
+        self.seen += len(out)
+        if self.seen > self.most:
+            raise UnsafeXMLError(f"'{self.name}' is larger than {limits.size_text(self.most)}, the most it is read "
+                                 "to, so it was not read")
+        return out
+
+
+def iterparse(stream, name: str, limit: str, events=("end",)):
+    """ET.iterparse of a stream (a file unpacked from an archive as it is read), after checking its start for a
+    declaration, reading no more of it than the limit `limit` (a name in rstools.limits)."""
+    head = stream.read(HEAD_BYTES)
+    check_head(head, name)
+    return ET.iterparse(_Capped(head, stream, limits.get(limit), name), events=events)
 
 
 def fromstring(data: bytes, name: str = "XML") -> ET.Element:
