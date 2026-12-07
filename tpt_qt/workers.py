@@ -13,7 +13,7 @@ from typing import Callable, Dict, List
 
 from PySide6.QtCore import QObject, Qt, Signal
 
-from rstools.cancel import StopQueue
+from rstools.cancel import Cancelled, StopQueue
 
 
 class _Bell(QObject):
@@ -60,8 +60,14 @@ _threads: List[threading.Thread] = []
 
 
 def start(fn: Callable[[], None], name: str = "tpt-qt-worker") -> threading.Thread:
-    """Run fn on a daemon thread (the backend's jobs catch their own errors and report them on the queue)."""
-    t = threading.Thread(target=fn, name=name, daemon=True)
+    """Run fn on a daemon thread (the backend's jobs catch their own errors and report them on the queue; a task
+    stopped by the user ends here, quietly, its ('stopped',) already sent)."""
+    def run() -> None:
+        try:
+            fn()
+        except Cancelled:
+            pass
+    t = threading.Thread(target=run, name=name, daemon=True)
     _threads[:] = [x for x in _threads if x.is_alive()]
     _threads.append(t)
     t.start()

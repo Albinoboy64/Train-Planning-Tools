@@ -326,7 +326,7 @@ def test_files_dropped_on_the_map_and_its_boxes_reach_the_page(page, qtbot, worl
     assert got == [[os.path.normpath(str(world / "plan.xml"))]]
     from PySide6.QtGui import QDragEnterEvent
     from PySide6.QtWidgets import QApplication
-    enter = QDragEnterEvent(QPointF(5, 5).toPoint(), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+    enter = QDragEnterEvent(QPointF(5, 5), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
                             Qt.KeyboardModifier.NoModifier)
     enter.ignore()
     QApplication.sendEvent(page.xml, enter)                 # on the XML box (as a real drag: enter, then drop)

@@ -301,10 +301,10 @@ def _drag(widget, paths, kind):
     data.setUrls([QUrl.fromLocalFile(p) for p in paths])
     point = QPointF(5, 5)
     if kind == "enter":
-        event = QDragEnterEvent(point.toPoint(), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+        event = QDragEnterEvent(point, Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
                                 Qt.KeyboardModifier.NoModifier)
     elif kind == "move":
-        event = QDragMoveEvent(point.toPoint(), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+        event = QDragMoveEvent(point, Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
                                Qt.KeyboardModifier.NoModifier)
     else:
         event = QDropEvent(point, Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
