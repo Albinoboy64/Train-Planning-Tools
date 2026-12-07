@@ -16,9 +16,10 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from rstools import limits
+from rstools.livefeed.recording import line_of
 
 STALE = 20 * 60                     # seconds: a train not heard of for this long is no longer shown
 
@@ -52,6 +53,17 @@ class Movement:
     planned: Optional[int]
     late: Optional[int]
     platform: str = ""
+
+
+MOST_HELD = 2_000_000                # TD messages held for the recording between saves (a minute is ~5,000)
+
+
+def _ms_exact(v) -> int:
+    """A message's time in milliseconds (now when it has none)."""
+    try:
+        return int(str(v))
+    except (TypeError, ValueError):
+        return int(time.time() * 1000)
 
 
 def _ms(v) -> Optional[int]:
@@ -125,7 +137,8 @@ class LiveState:
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
         self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
-        self.signalling = None                             # rstools.livefeed.sclass.Signalling, given by Live
+        self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
+        self.recording: Optional[List[str]] = None         # TD messages to keep (rstools.livefeed.recording), if on
         self._lock = threading.Lock()
 
     def set_ref(self, ref: Reference) -> None:
@@ -158,6 +171,10 @@ class LiveState:
                     self._trust(item["header"] or {}, item["body"] or {})
                 else:
                     for kind, msg in item.items():
+                        if self.recording is not None and isinstance(msg, dict) and len(self.recording) < MOST_HELD:
+                            line = line_of(kind[:2], msg, _ms_exact(msg.get("time")))
+                            if line:
+                                self.recording.append(line)
                         if isinstance(msg, dict) and kind in ("CA_MSG", "CB_MSG", "CC_MSG"):
                             self._td(kind[:2], msg)
                         elif isinstance(msg, dict) and kind in ("SF_MSG", "SG_MSG", "SH_MSG") and \
@@ -249,6 +266,14 @@ class LiveState:
         """The train's TRUST reports heard today (copies)."""
         with self._lock:
             return list(self.actuals.get(train_id, ()))
+
+    def take_recording(self) -> List[str]:
+        """The TD messages heard since last time, as recording lines."""
+        with self._lock:
+            if self.recording is None:
+                return []
+            out, self.recording = self.recording, []
+        return out
 
     def take_movements(self) -> List[Movement]:
         with self._lock:

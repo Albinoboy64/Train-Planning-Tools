@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.9.2** - The network view drawn cleanly at every zoom
+* **No more grey wedges or stray lines**: zoomed in, the network drew large grey wedges and long straight lines across the map (since 4.6.0). Each colour is now drawn in parts small enough for the graphics card's numbering, and thin tracks stay whole at full zoom.
+* **Zoom stays on the network**: zooming in, or double-clicking, no longer opens a place's track diagram, and the network now zooms in to about four pixels a metre, where each track and platform can be told apart. Right-click a place and choose *Open its track diagram* to open it. (*Show > Network: open the track diagram when zoomed right in* has gone.)
+* **Only the railway's own details**: tram and Underground platforms, and details far from any track (such as mileposts of the old Wimbledon line, now the tramway), are left out. Dense platforms are drawn thinner until you zoom in.
+* **Tracks Network Rail's data leaves out** (some depots, sidings and High Speed 1) are drawn from OpenStreetMap; heritage railways are not.
+* **Stations on the rails**: each station sits on the track beside it, so a line through it no longer steps off the rails to the station's dot.
+
 **4.9.1** - Network and Live open in the app again
 * **Network and Live**: in the downloaded app both stopped with *No module named 'sqlite3'* (since 4.3.0): the network's track reader asked for a module the app leaves out, needed only to rebuild its data. It now asks for it only then.
 * **Checked**: a new test imports every part of the app and fails if any of them needs a module the app leaves out, so a fault like this is caught before a release.

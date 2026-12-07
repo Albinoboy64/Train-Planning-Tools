@@ -206,6 +206,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.17.0** - Signals worked out from recordings
+* **Recordings**: while Live is on, the train describer's berth steps and signalling are kept on this PC, one file a day for 14 days, so the signalling can be worked out again at any time.
+* **live-learn** (command line): `live-learn --hours 14` listens with your saved account without the window, learning and recording as it goes (Ctrl+C stops it). `live-learn --work-out` tries every answer for every bit over the recordings: each nearby berth, as its signal or its track circuit, either way round, at every steady timing. It keeps an answer only when it stands clear of the next best and holds in each half of the recording. The answers are kept for Live, and a CSV report lists each one. Where signalling tables are added, it says how many answers agree with them.
+* **Signal cards** say when a meaning was worked out from the recordings.
+
 **4.16.0** - Speed restrictions, punctuality and Live that stays on
 * **Temporary speed restrictions**: Network Rail's restrictions in force (the TSR feed) are drawn in red along the rails with their speed; hover one for its line, dates and reason. They are kept on this PC, as Network Rail publishes them weekly. *Show > Live: temporary speed restrictions* takes them away.
 * **Punctuality today**: right-click the network for Network Rail's live punctuality (the RTPPM feed) in the panel: the country's and each operator's PPM, with GTR's service groups, the last hour's figure and the trains late or cancelled, refreshed each minute.
@@ -246,13 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Units stabled overnight** (*Show > Network*): each place's count of unit diagrams whose last train of the day ends there, with the diagrams in its card.
 * **A diagram's day**: right-click a train on the network for *Show diagram ...'s day*. Every train it works is drawn, the one it is on is picked as the time moves, and the map keeps it in view while it plays.
 * **Checked**: every output is the same as 4.9.2's.
-
-**4.9.2** - The network view drawn cleanly at every zoom
-* **No more grey wedges or stray lines**: zoomed in, the network drew large grey wedges and long straight lines across the map (since 4.6.0). Each colour is now drawn in parts small enough for the graphics card's numbering, and thin tracks stay whole at full zoom.
-* **Zoom stays on the network**: zooming in, or double-clicking, no longer opens a place's track diagram, and the network now zooms in to about four pixels a metre, where each track and platform can be told apart. Right-click a place and choose *Open its track diagram* to open it. (*Show > Network: open the track diagram when zoomed right in* has gone.)
-* **Only the railway's own details**: tram and Underground platforms, and details far from any track (such as mileposts of the old Wimbledon line, now the tramway), are left out. Dense platforms are drawn thinner until you zoom in.
-* **Tracks Network Rail's data leaves out** (some depots, sidings and High Speed 1) are drawn from OpenStreetMap; heritage railways are not.
-* **Stations on the rails**: each station sits on the track beside it, so a line through it no longer steps off the rails to the station's dot.
 
 ## Command line (optional)
 
@@ -315,6 +313,8 @@ TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xm
 TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
 TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
+TrainPlanningTools.exe live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
+TrainPlanningTools.exe live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]   (work every bit out from the recordings; a CSV report)
 TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
 ```
 

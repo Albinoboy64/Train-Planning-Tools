@@ -61,6 +61,7 @@ class LiveFeed(QObject):
                     f"{account.SIGN_UP}, then add it in Settings > Live data.")
         self.live = model.LiveState()
         self.live.signalling = sclass.Signalling()       # (the meanings kept from before are read in a moment)
+        self.live.recording = []                         # (the TD messages kept, to work the signalling out again)
         smart, corpus = account.files()
         live = self.live
         workers.start(lambda: self.q.put(("learned", sclass.load(), sclass.load_tables(), live)))
@@ -253,7 +254,8 @@ class LiveFeed(QObject):
             return
         rows: List = live.take_movements()
         signalling = live.signalling if live.signalling is not None and live.signalling.dirty else None
-        if not rows and signalling is None:
+        heard = live.take_recording()
+        if not rows and signalling is None and not heard:
             return
 
         def work() -> None:
@@ -266,6 +268,13 @@ class LiveFeed(QObject):
                 errorlog.note_once("Live times could not be kept", exc)
             if signalling is not None:
                 signalling.keep()
+            if heard:
+                from rstools.livefeed import recording
+                try:
+                    recording.append(heard)
+                except OSError as exc:
+                    from rstools import errorlog
+                    errorlog.note_once("The train describer recording could not be kept", exc)
         workers.start(work)
 
 
