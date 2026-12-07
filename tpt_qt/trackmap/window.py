@@ -1545,7 +1545,9 @@ class MapPage(QWidget):
         signals, tracks = self.show_ticks["livesignals"].isChecked(), self.show_ticks["livetrack"].isChecked()
         states = feed.signalling() if feed is not None and feed.on and (signals or tracks) else []
         ref = feed.live.ref if states else None
-        net.set_signalling(network_signalling(net.net, states, ref, signals, tracks) if states else [])
+        berth_at = feed.berth_places(net.net) if states and feed is not None else None
+        net.set_signalling(network_signalling(net.net, states, ref, signals, tracks, berth_at=berth_at)
+                           if states else [])
 
     def _live_restrictions(self) -> None:
         """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""

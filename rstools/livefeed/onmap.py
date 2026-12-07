@@ -15,6 +15,8 @@ Point = Tuple[float, float]
 
 LATE_COLOURS = ("#2E8B57", "#E0902F", "#C0392B", "#3F7CB8")    # on time (or not known), up to 5 late, more, early
 SPREAD = 1.2                        # network units (120 m) between live trains set round one place
+BEHIND_SIGNAL = 0.3                 # a train in a berth is drawn this far (30 m) before the berth's signal
+BerthAt = Callable[[str, str], Optional[Tuple[float, float, float]]]   # (area, berth) -> x, y, heading
 NEAR_PLAN = 15 * 60                 # seconds: the plan's train with this headcode, running within this of now
 
 
@@ -84,13 +86,22 @@ def planned_index(net, headcode: str, t: float) -> Optional[int]:
 
 
 def spots(net, trains: Sequence[LiveTrain], t: float,
-          stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> List[LiveSpot]:
-    """Where each live train is drawn (a train whose place is not known is left out)."""
+          stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
+          berth_at: Optional[BerthAt] = None) -> List[LiveSpot]:
+    """Where each live train is drawn: in its train describer berth, just before the signal the berth is named after
+    (berth_at, from TPS), else at the place last reported (a train whose place is not known is left out)."""
     at: Dict[str, List[LiveTrain]] = {}
-    for tr in sorted(trains, key=lambda x: x.headcode):
-        if tr.tiploc:
-            at.setdefault(tr.tiploc, []).append(tr)
     out: List[LiveSpot] = []
+    in_berth: Dict[Tuple[str, str], int] = {}
+    for tr in sorted(trains, key=lambda x: x.headcode):
+        sig = berth_at(tr.area, tr.berth) if berth_at is not None and tr.area and tr.berth else None
+        if sig is not None:
+            n = in_berth[(tr.area, tr.berth)] = in_berth.get((tr.area, tr.berth), -1) + 1
+            back = BEHIND_SIGNAL + n * SPREAD * 0.5                  # (before the signal, the way trains come)
+            x, y, h = sig[0] - back * math.cos(sig[2]), sig[1] - back * math.sin(sig[2]), sig[2]
+            out.append(LiveSpot(x, y, tr, planned_index(net, tr.headcode, t), h))
+        elif tr.tiploc:
+            at.setdefault(tr.tiploc, []).append(tr)
     for tip, here in at.items():
         p = place_of(net, tip, stations)
         if p is None:
@@ -107,9 +118,11 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
 
 
 def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str, Any]] = None, positioner=None,
-           stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> List[LiveSpot]:
+           stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
+           berth_at: Optional[BerthAt] = None) -> List[LiveSpot]:
     """Every live train on the map: a train whose timetable is known (plans by UID) where it would be now along its
-    way given how late it is (rstools.livefeed.position), the rest at the place last reported (spots)."""
+    way given how late it is (rstools.livefeed.position), the rest in their berth or at the place last reported
+    (spots)."""
     out: List[LiveSpot] = []
     rest: List[LiveTrain] = []
     for tr in trains:
@@ -121,7 +134,7 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
             rest.append(tr)
             continue
         out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan))
-    for s in spots(net, rest, t, stations):
+    for s in spots(net, rest, t, stations, berth_at):
         s.plan = plans.get(s.train.uid) if plans and s.train.uid else None
         out.append(s)
     return out
@@ -265,7 +278,8 @@ TRACK_REACH = 25.0                          # page points of track either side o
 @dataclass
 class SignalMark:
     """A learned signal, or an occupied track circuit ('track'), where it is drawn: on a track diagram page at the
-    signal its berth is named after (`sign`), or on the network at the place SMART gives its berth (x, y)."""
+    signal its berth is named after (`sign`), or on the network (x, y) at that signal (TPS) or the place SMART gives
+    its berth."""
     kind: str
     area: str
     berth: str
@@ -333,11 +347,14 @@ def _to_segment(p: Point, a: Point, b: Point) -> float:
 
 
 def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks: bool = False,
-                       stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> List[SignalMark]:
-    """The learned signals (and occupied track circuits) on the network: at the place SMART gives each berth, set
-    in a small ring round it. Berths SMART does not name are left out."""
+                       stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
+                       berth_at: Optional[BerthAt] = None) -> List[SignalMark]:
+    """The learned signals (and occupied track circuits) on the network: at the signal each berth is named after
+    (berth_at, from TPS; a track circuit just before it), else in a small ring round the place SMART gives the berth.
+    Berths neither names are left out."""
     from rstools.livefeed.sclass import signals_by_berth, tracks_by_berth
     at: Dict[str, List[SignalMark]] = {}
+    out_now: List[SignalMark] = []
     groups = []
     if signals:
         groups.append(("signal", signals_by_berth(states)))
@@ -347,11 +364,17 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
         for (area, berth), bits in sorted(got.items()):
             if kind == "track" and not any(b.on for b in bits):
                 continue
+            sig = berth_at(area, berth) if berth_at is not None else None
+            if sig is not None:
+                back = BEHIND_SIGNAL if kind == "track" else 0.0
+                out_now.append(SignalMark(kind, area, berth, bits, sig[0] - back * math.cos(sig[2]),
+                                          sig[1] - back * math.sin(sig[2])))
+                continue
             stanox = ref.berths.get((area, berth)) or ref.berths.get((area, berth.zfill(4)), "") if ref else ""
             tip = ref.tiploc(stanox) if stanox else ""
             if tip:
                 at.setdefault(tip, []).append(SignalMark(kind, area, berth, bits))
-    out: List[SignalMark] = []
+    out: List[SignalMark] = out_now
     for tip, here in sorted(at.items()):
         p = place_of(net, tip, stations)
         if p is None:

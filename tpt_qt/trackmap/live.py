@@ -45,6 +45,8 @@ class LiveFeed(QObject):
         self._pos_bad: Any = None
         self.positioner: Any = None                      # rstools.livefeed.position.Positioner for the network shown
         self._pos_net: Any = None
+        self._placer: Any = None                         # ... its rstools.livefeed.position.Placer (TPS)
+        self._berths: Any = None                         # ... and BerthPlaces (each berth's signal, from TPS)
         self._halt = threading.Event()                   # stops the timetable's download when Live goes off
         from rstools.livefeed.tsr import Restrictions
         self.tsr = Restrictions()                        # temporary speed restrictions (kept on this PC)
@@ -122,14 +124,31 @@ class LiveFeed(QObject):
     def spots(self, net, t: float) -> list:
         """Every live train on the network `net` at time t (seconds from midnight): along its timetabled way where
         Network Rail's timetable is read, else where it was last reported (rstools.livefeed.onmap.placed)."""
-        from rstools.livefeed import onmap, position
-        if self.positioner is None or self._pos_net is not net or self._pos_bad is not self.bad:
-            self._pos_bad = self.bad
-            self.positioner = position.Positioner(position.place_finder(net, self.bad), position.way_finder(net),
-                                                 *position.on_booked_lines(net))
-            self._pos_net = net
+        from rstools.livefeed import onmap
+        self._position(net)
         self.positioner.warm(WARM_SECS)
-        return onmap.placed(net, self.trains(), t, self.plans, self.positioner)
+        return onmap.placed(net, self.trains(), t, self.plans, self.positioner, berth_at=self.berth_places(net))
+
+    def _position(self, net) -> None:
+        from rstools.livefeed import position
+        if self.positioner is None or self._pos_net is not net or self._pos_bad is not self.bad:
+            placer = position.placer_for(net, self.bad)
+            track, leg = (placer.track, placer.leg) if placer is not None else (None, None)
+            self.positioner = position.Positioner(position.place_finder(net, self.bad), position.way_finder(net),
+                                                  track, leg)
+            self._pos_net, self._pos_bad, self._placer, self._berths = net, self.bad, placer, None
+
+    def berth_places(self, net):
+        """Where each train describer berth's signal is on the network `net` (BerthPlaces.at), or None when TPS or
+        Network Rail's SMART file is not read."""
+        from rstools.livefeed import position
+        ref = self.live.ref if self.live is not None else None
+        self._position(net)
+        if ref is None or not getattr(ref, "berths", None) or self._placer is None:
+            return None
+        if self._berths is None or self._berths.ref is not ref:
+            self._berths = position.BerthPlaces(self._placer, ref)
+        return self._berths.at
 
     def signalling(self) -> list:
         """The signalling bits whose meaning is learned, as they are now (rstools.livefeed.sclass.BitState)."""

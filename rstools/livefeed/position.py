@@ -221,9 +221,9 @@ class Placer:
     on the tracks TPS routes it along. Made for the network `net` (its grid origin and places); TPS is read when
     it is first needed (about a third of a second), not when the Placer is made."""
 
-    def __init__(self, net):
+    def __init__(self, net, bad: Optional[set] = None):
         self.net, self.north = net, net.north
-        self.place = place_finder(net)
+        self.place = place_finder(net, bad)
         self.rail: Optional[paths.Railway] = None
         self._router: Optional[tps.Router] = None
         self._loaded = False
@@ -326,13 +326,63 @@ class Placer:
         return piece if far <= math.dist(a, b) * PIECE_ROOM + PIECE_SLACK else None
 
 
+class BerthPlaces:
+    """Where each train describer berth's signal is on the network (tps.BerthSignals, from the berths SMART lists in
+    `ref`, rstools.livefeed.model.Reference): `at(area, berth)` gives (x, y, heading), the signal on its track in
+    the network's units with the way trains pass it (radians, y down), or None. Read when first asked for."""
+
+    def __init__(self, placer: Placer, ref):
+        self.placer, self.ref = placer, ref
+        self._signals: Optional[tps.BerthSignals] = None
+        self._at: Dict[Tuple[str, str], Optional[Tuple[float, float, float]]] = {}
+
+    def _ready(self) -> Optional[tps.BerthSignals]:
+        if self._signals is None:
+            from rstools.network import places
+            if not self.placer._load():
+                return None
+            gb = places.load()
+            known: Dict[Tuple[str, str], Tuple[float, float]] = {}
+            for (area, berth), stanox in getattr(self.ref, "berths", {}).items():
+                p = gb.get(self.ref.tiploc(stanox))
+                if p is not None:
+                    known[(area, berth)] = (p.east, p.north)
+            self._signals = tps.BerthSignals(self.placer.model.signals, known)
+        return self._signals
+
+    def at(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
+        key = (area, berth)
+        if key not in self._at:
+            self._at[key] = self._place(area, berth)
+        return self._at[key]
+
+    def _place(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
+        from rstools.network.model import UNIT
+        signals = self._ready()
+        sg = signals.find(area, berth) if signals is not None else None
+        if sg is None:
+            return None
+        here = (sg.east / UNIT, (self.placer.north - sg.north) / UNIT)
+        a = math.radians(sg.heading)
+        way = (math.cos(a), -math.sin(a))                           # (the grid's north is up; the network's y down)
+        got = self.placer._across(here, (here[0] - way[0], here[1] - way[1]), here, sg.frac, sg.of, MID_REACH)
+        p = got[0] if got else here
+        return p[0], p[1], math.atan2(way[1], way[0])
+
+
+def placer_for(net, bad: Optional[set] = None) -> Optional[Placer]:
+    """A Placer for the network `net`, leaving out the timing points in `bad` (placed wrongly); None when TPS is not
+    shipped or the network has no grid origin."""
+    if not net.north or not os.path.isfile(tps.TPS_FILE):
+        return None
+    return Placer(net, bad)
+
+
 def on_booked_lines(net) -> Tuple[Optional[TrackFinder], Optional[LegFinder]]:
     """A Positioner's `track` and `leg` for the network `net`, from TPS (None, None when TPS or the tracks are not
     shipped)."""
-    if not net.north or not os.path.isfile(tps.TPS_FILE):
-        return None, None
-    placer = Placer(net)
-    return placer.track, placer.leg
+    placer = placer_for(net)
+    return (placer.track, placer.leg) if placer is not None else (None, None)
 
 
 def _railway_at(lines: List[Point], q: Point) -> List[Point]:

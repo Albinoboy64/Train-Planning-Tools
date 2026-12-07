@@ -67,8 +67,8 @@ Running lines, sectional running times and timing points (the track map's choice
   Licence v3.0.
 Background map (the network view, Show): Contains OS data (c) Crown copyright and database right. Made from Ordnance
   Survey's OS Open Zoomstack, released under the Open Government Licence v3.0.
-Platforms and running lines (where Live places each train across the railway): Network Rail's TPS (Train Planning
-  System) network model, from Network Rail's open data platform. Contains information of Network Rail
+Platforms, running lines and signals (where Live places each train on the railway, and each train describer berth):
+  Network Rail's TPS (Train Planning System) network model, from Network Rail's open data platform. Contains information of Network Rail
   Infrastructure Limited, licensed under Network Rail's data feeds licence.
 Live trains (Live, only with the planner's own account): Network Rail's open data feeds (train describer and train
   movements) and reference files (SMART, CORPUS). Contains information of Network Rail Infrastructure Limited,
