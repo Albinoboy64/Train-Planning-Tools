@@ -126,7 +126,7 @@ class LiveFeed(QObject):
         if self.positioner is None or self._pos_net is not net or self._pos_bad is not self.bad:
             self._pos_bad = self.bad
             self.positioner = position.Positioner(position.place_finder(net, self.bad), position.way_finder(net),
-                                                 position.track_finder(net))
+                                                 *position.on_booked_lines(net))
             self._pos_net = net
         self.positioner.warm(WARM_SECS)
         return onmap.placed(net, self.trains(), t, self.plans, self.positioner)

@@ -1,14 +1,21 @@
-"""Which track a train's booked platform or line is at each timing point, from Network Rail's TPS network model
-(the Train Planning System's detailed model of every track). Live uses it to put a train on its own platform and
-running line rather than on whichever track is nearest the timing point.
+"""Which track a train's booked platform or line is at each timing point, and the tracks it runs on between them,
+from Network Rail's TPS network model (the Train Planning System's detailed model of every track). Live uses it to
+put a train on its own platform and running line rather than on whichever track is nearest.
 
 TPS lists, for each timing point (a TIPLOC), its tracks: each platform or running line once for each way it can be
 run, with its platform number or line name (the CIF timetable's 'platform'), its Sectional Appendix line code (the
 CIF 'line': FL, SL, DS...) and its run through TPS's own track plan. That plan is a schematic, not a map, so only the
 order of the tracks across the railway is used from it: how far across from the left, looking the way a train runs,
-the booked track is. The plan is drawn as trains run in Great Britain, on the left: at two-track stations a train's
-own track is on its left 3,078 times and on its right 72 times (TPS 4.13, December 2026). Live then picks the track
-that far across among the shipped tracks (tracks.py) at the timing point. Contains information of Network Rail
+a track is. The plan is drawn as trains run in Great Britain, on the left: at two-track stations a train's own track
+is on its left 3,078 times and on its right 72 times (TPS 4.13, December 2026). Live then picks the track that far
+across among the shipped tracks (tracks.py).
+
+Between timing points a train is routed through TPS's tracks (Router): the plain stretches between points (each
+with its length, and the way its signals face: a stretch signalled only one way is run the other way only at a
+cost), from the booked track at one timing point to the booked track at the next, turning off at a junction only at
+a cost, so it keeps to its line. Each long stretch it runs has its middle placed on the map from its mileage (TPS
+gives every point its Engineer's Line Reference and metres along it, placed by mileage.py) with how far across the
+railway it is there, so the train is drawn on that track there too. Contains information of Network Rail
 Infrastructure Limited, licensed under Network Rail's data feeds licence.
 
 The app ships what it needs (tps.json.gz beside this file), made from the TPS extract on Network Rail's open data
@@ -16,20 +23,24 @@ platform (SupportingFileAuthenticate?type=TPS, a tar.bz2 of one XML file, with t
 
     python -m rstools.network.tps TPS_Data.tar.bz2
 
-The XML (one <tps_data> element) has, among much else: <node businessnumber netx nety> (a point of the track plan),
-<edge> (the track between two nodes, with its length in metres and speed), and <station abbrev=TIPLOC stanox ...>
-with a <track name="D-1" longname="1" description="D-1 Slow Down" trackcategory salinecode roplinecode directed> for
-each way along each of its tracks, its run through the plan as <way><point nodeid/>...</way>. Line codes are
-numbers, named by <salinecodedesc id text> and <roplinecodedesc id text>."""
+The XML (one <tps_data> element) has, among much else: <node businessnumber netx nety kmregionid kmvalue> (a point
+of the track plan, and its ELR and metres along it), <kmregionmasterdesc id vanillatext> (the ELRs), <edge length>
+(the track between two nodes, once each way, <directed><start><point nodeid/></start><end>...</end></directed>),
+<signal> (on an edge, facing from its start node to its end node, the same <directed>), and <station abbrev=TIPLOC>
+with a <track longname="1" description="D-1 Slow Down" salinecode roplinecode> for each way along each of its
+tracks, its run as <way><point nodeid/>...</way>. Line codes are numbers, named by <salinecodedesc id text> and
+<roplinecodedesc id text>."""
 from __future__ import annotations
 
 import contextlib
 import gzip
+import heapq
 import json
 import math
 import os
 import sys
-from typing import IO, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from collections import defaultdict
+from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from rstools import limits, safexml
 
@@ -38,19 +49,53 @@ TPS_FILE = os.path.join(HERE, "tps.json.gz")
 ATTRIBUTION = ("Platforms and running lines: Network Rail TPS network model. Contains information of Network Rail "
                "Infrastructure Limited, licensed under Network Rail's data feeds licence.")
 SAME_TRACK = 4.0                            # plan units: tracks this near across are one track (tracks are 12 apart)
+MID_FROM = 400                              # metres: a stretch this long has its middle placed on the map
+ACROSS_PLAN = 72.0                          # plan units looked across either side of a stretch's middle (6 tracks)
+GAP_PLAN = 18.0                             # ... tracks further apart than this in the plan are not one railway
+AGAINST = 4.0                               # a stretch run against its signals counts this many times its length
+TURN = 150.0                                # metres a turn off at a junction counts (so a train keeps to its line)
+TURN_FROM = 35.0                            # degrees in the plan: a turn this sharp is a turn off
+MILE = 1609.344
 _NOT_SET = {"", "NOT SET", "_", "-", "---"}
-_CACHE: Dict[str, Dict[str, List["Track"]]] = {}
+_CACHE: Dict[str, "Model"] = {}
 
 
 class Track(NamedTuple):
     """One way along one track of a timing point: its platform or line name, its line code, the way it runs in the
-    plan (a unit vector, y down) and its middle in the plan."""
+    plan (a unit vector, y down), its middle in the plan and its run (the plan's points, in the shipped numbering)."""
     platform: str
     line: str
     vx: float
     vy: float
     mx: float
     my: float
+    nodes: Tuple[int, ...] = ()
+
+
+class Mid(NamedTuple):
+    """A long stretch's middle: where it is on the map (British National Grid) and how far across the railway its
+    track is there, looking from its first point to its last (0 the far left to 1 the far right), of how many."""
+    east: float
+    north: float
+    frac: float
+    of: int
+
+
+class Chain(NamedTuple):
+    """A plain stretch of track between two points (or a point and an end): its points, the distance to each from
+    the first, the way its signals face (0 either or none, 1 only first to last, 2 only last to first), its heading
+    in the plan leaving the first point and arriving at the last (degrees), and its middle when it is long."""
+    nodes: Tuple[int, ...]
+    run: Tuple[float, ...]
+    way: int
+    h0: float
+    h1: float
+    mid: Optional[Mid]
+
+
+class Model(NamedTuple):
+    tracks: Dict[str, List[Track]]
+    chains: List[Chain]
 
 
 # ------------------------------------------------------------------------------------------- reading the extract
@@ -85,13 +130,29 @@ def _code(text: Optional[str]) -> str:
     return "" if t in _NOT_SET else t
 
 
-def read(stream, name: str = "TPS XML") -> Dict[str, List[Track]]:
-    """Each timing point's tracks from a TPS XML stream (only tracks with a run of two or more plan points), read
-    through rstools.safexml (no DOCTYPE or ENTITY, at most TPS_MAX_BYTES)."""
-    nodes: Dict[str, Tuple[float, float]] = {}
+def _ends(el) -> Optional[Tuple[str, str]]:
+    a, b = el.find("directed/start/point"), el.find("directed/end/point")
+    if a is None or b is None:
+        return None
+    return a.get("nodeid", ""), b.get("nodeid", "")
+
+
+class _Raw(NamedTuple):
+    nodes: Dict[str, Tuple[float, float, str, float]]      # id -> plan x, y, ELR, metres along it
+    edges: Dict[Tuple[str, str], float]                     # (lower id, higher id) -> metres
+    signals: Set[Tuple[str, str]]                           # (from, to): a signal facing that way
+    stations: Dict[str, List[Tuple[str, str, List[str]]]]   # TIPLOC -> (platform, line, plan points)
+
+
+def _read_raw(stream, name: str) -> _Raw:
+    nodes: Dict[str, Tuple[float, float, str, float]] = {}
+    elrs: Dict[str, str] = {}
     sa: Dict[str, str] = {}
     rop: Dict[str, str] = {}
-    raw: Dict[str, List[Tuple[str, str, str, List[str]]]] = {}       # TIPLOC -> (platform, sa id, rop id, nodes)
+    edges: Dict[Tuple[str, str], float] = {}
+    signals: Set[Tuple[str, str]] = set()
+    raw: Dict[str, List[Tuple[str, str, str, List[str]]]] = {}
+    node_elr: Dict[str, str] = {}
     depth, root = 0, None
     for event, el in safexml.iterparse(stream, name, "TPS_MAX_BYTES", events=("start", "end")):
         if event == "start":
@@ -105,9 +166,26 @@ def read(stream, name: str = "TPS XML") -> Dict[str, List[Track]]:
         tag = el.tag
         if tag == "node":
             try:
-                nodes[el.get("businessnumber", "")] = (float(el.get("netx", "")), float(el.get("nety", "")))
+                i = el.get("businessnumber", "")
+                nodes[i] = (float(el.get("netx", "")), float(el.get("nety", "")), "", float(el.get("kmvalue") or 0))
+                node_elr[i] = el.get("kmregionid", "")
             except ValueError:
                 pass
+        elif tag == "edge":
+            ends = _ends(el)
+            if ends is not None and ends[0] != ends[1]:
+                key = (min(ends), max(ends))
+                try:
+                    length = float(el.get("length", ""))
+                except ValueError:
+                    continue
+                edges[key] = min(edges.get(key, length), length)
+        elif tag == "signal":
+            ends = _ends(el)
+            if ends is not None:
+                signals.add(ends)
+        elif tag == "kmregionmasterdesc":
+            elrs[el.get("id", "")] = _code(el.get("vanillatext") or el.get("text"))
         elif tag == "salinecodedesc":
             sa[el.get("id", "")] = _code(el.get("text"))
         elif tag == "roplinecodedesc":
@@ -123,63 +201,223 @@ def read(stream, name: str = "TPS XML") -> Dict[str, List[Track]]:
                                                         tr.get("roplinecode", ""), pts))
         if root is not None:
             root.clear()                    # (each element read is dropped, so memory stays small)
-    out: Dict[str, List[Track]] = {}
-    for tip, tracks in raw.items():
+    for i, (x, y, _e, km) in nodes.items():
+        nodes[i] = (x, y, elrs.get(node_elr.get(i, ""), ""), km)
+    stations = {tip: [(p, sa.get(s, "") or rop.get(r, ""), pts) for p, s, r, pts in rows] for tip, rows in raw.items()}
+    return _Raw(nodes, {k: v for k, v in edges.items() if k[0] in nodes and k[1] in nodes}, signals, stations)
+
+
+def _heading(a: Sequence, b: Sequence) -> float:
+    return round(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), 1)
+
+
+def _chains(raw: _Raw) -> List[Tuple[List[str], List[float]]]:
+    """The plain stretches between points (and ends): each as its points and the distance to each."""
+    adj: Dict[str, List[str]] = defaultdict(list)
+    for a, b in raw.edges:
+        adj[a].append(b)
+        adj[b].append(a)
+    stops = {n for n, v in adj.items() if len(v) != 2}
+    done: Set[Tuple[str, str]] = set()
+    out = []
+    for start in sorted(stops, key=lambda s: (len(s), s)):
+        for first in sorted(adj[start], key=lambda s: (len(s), s)):
+            if (start, first) in done:
+                continue
+            path = [start, first]
+            while path[-1] not in stops:
+                ahead = [n for n in adj[path[-1]] if n != path[-2]]
+                if not ahead or len(path) > len(adj) + 1:
+                    break
+                path.append(ahead[0])
+            run = [0.0]
+            for a, b in zip(path, path[1:]):
+                done.add((a, b))
+                done.add((b, a))
+                run.append(run[-1] + raw.edges[(min(a, b), max(a, b))])
+            out.append((path, run))
+    return out
+
+
+class _PlanGrid:
+    """The plan's track segments, filed in a grid, for looking across the railway in the plan."""
+    CELL = 50.0
+
+    def __init__(self, raw: _Raw):
+        self.segs: List[Tuple[float, float, float, float]] = []
+        self.grid: Dict[Tuple[int, int], List[int]] = defaultdict(list)
+        for a, b in raw.edges:
+            (ax, ay, _e, _k), (bx, by, _f, _l) = raw.nodes[a], raw.nodes[b]
+            k = len(self.segs)
+            self.segs.append((ax, ay, bx, by))
+            for cx in range(int(min(ax, bx) // self.CELL), int(max(ax, bx) // self.CELL) + 1):
+                for cy in range(int(min(ay, by) // self.CELL), int(max(ay, by) // self.CELL) + 1):
+                    self.grid[(cx, cy)].append(k)
+
+    def across(self, px: float, py: float, ux: float, uy: float) -> Optional[Tuple[float, int]]:
+        """How far across (0 left to 1 right, looking along (ux, uy)) the track at (px, py) is among the tracks
+        beside it, and how many there are; None when no track is found there."""
+        nx, ny = -uy, ux
+        a, b = (px - nx * ACROSS_PLAN, py - ny * ACROSS_PLAN), (px + nx * ACROSS_PLAN, py + ny * ACROSS_PLAN)
+        found: List[float] = []
+        seen: Set[int] = set()
+        for cx in range(int(min(a[0], b[0]) // self.CELL), int(max(a[0], b[0]) // self.CELL) + 1):
+            for cy in range(int(min(a[1], b[1]) // self.CELL), int(max(a[1], b[1]) // self.CELL) + 1):
+                for k in self.grid.get((cx, cy), ()):
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    ax, ay, bx, by = self.segs[k]
+                    dx, dy = bx - ax, by - ay
+                    den = nx * dy - ny * dx
+                    if abs(den) < 1e-9:
+                        continue
+                    t = ((ax - px) * dy - (ay - py) * dx) / den
+                    u = ((ax - px) * ny - (ay - py) * nx) / den
+                    if 0.0 <= u <= 1.0 and abs(t) <= ACROSS_PLAN:
+                        found.append(t)
+        if not found:
+            return None
+        found.sort()
+        lanes: List[float] = []
+        for t in found:
+            if not lanes or t - lanes[-1] > SAME_TRACK:
+                lanes.append(t)
+        mine = min(range(len(lanes)), key=lambda i: abs(lanes[i]))
+        lo = hi = mine
+        while lo > 0 and lanes[lo] - lanes[lo - 1] <= GAP_PLAN:
+            lo -= 1
+        while hi + 1 < len(lanes) and lanes[hi + 1] - lanes[hi] <= GAP_PLAN:
+            hi += 1
+        n = hi - lo + 1
+        return ((mine - lo) / (n - 1) if n > 1 else 0.5), n
+
+
+def build(raw: _Raw, mileages=None) -> Model:
+    """What is shipped from what was read: each timing point's tracks, and the plain stretches between points with
+    the middles of the long ones placed on the map (by `mileages`, rstools.network.mileage.Mileages; the shipped
+    mileages when None)."""
+    if mileages is None:
+        from rstools.network import mileage
+        mileages = mileage.Mileages(mileage.load())
+    found = _chains(raw)
+    number: Dict[str, int] = {}
+    for path, _run in found:
+        for n in path:
+            number.setdefault(n, len(number))
+    grid = _PlanGrid(raw)
+    chains: List[Chain] = []
+    for path, run in found:
+        pts = [raw.nodes[n] for n in path]
+        fwd = any((a, b) in raw.signals for a, b in zip(path, path[1:]))
+        back = any((b, a) in raw.signals for a, b in zip(path, path[1:]))
+        way = 1 if fwd and not back else 2 if back and not fwd else 0
+        mid = None
+        if run[-1] >= MID_FROM:
+            half = run[-1] / 2
+            i = max(k for k in range(len(run) - 1) if run[k] <= half)
+            seg = run[i + 1] - run[i]
+            t = (half - run[i]) / seg if seg else 0.0
+            (ax, ay, ae, ak), (bx, by, be, bk) = pts[i], pts[i + 1]
+            elr, km = (ae, ak + (bk - ak) * t) if ae == be else ((ae, ak) if t < 0.5 else (be, bk))
+            at = mileages.place(elr, km / MILE) if elr else None
+            d = math.hypot(bx - ax, by - ay)
+            side = grid.across(ax + (bx - ax) * t, ay + (by - ay) * t, (bx - ax) / d, (by - ay) / d) if d else None
+            if at is not None and side is not None:
+                mid = Mid(round(at[0]), round(at[1]), round(side[0], 3), side[1])
+        chains.append(Chain(tuple(number[n] for n in path), tuple(round(r) for r in run), way,
+                            _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), mid))
+    tracks: Dict[str, List[Track]] = {}
+    for tip, rows in raw.stations.items():
         got: List[Track] = []
-        for platform, sa_id, rop_id, ids in tracks:
-            pts = [nodes[i] for i in ids if i in nodes]
+        for platform, line, ids in rows:
+            pts = [raw.nodes[i] for i in ids if i in raw.nodes]
             if len(pts) < 2:
                 continue
             vx, vy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
             d = math.hypot(vx, vy)
             if d == 0:
                 continue
-            line = sa.get(sa_id, "") or rop.get(rop_id, "")
             got.append(Track(platform, line, round(vx / d, 3), round(vy / d, 3),
-                             round(sum(p[0] for p in pts) / len(pts), 1), round(sum(p[1] for p in pts) / len(pts), 1)))
+                             round(sum(p[0] for p in pts) / len(pts), 1), round(sum(p[1] for p in pts) / len(pts), 1),
+                             tuple(number[i] for i in ids if i in number)))
         if got:
-            out[tip] = sorted(set(got))
-    return dict(sorted(out.items()))
+            tracks[tip] = sorted(set(got))
+    return Model(dict(sorted(tracks.items())), chains)
 
 
-def from_file(path: str) -> Dict[str, List[Track]]:
-    """Each timing point's tracks from a TPS extract (.tar.bz2 or .xml)."""
+def read(stream, name: str = "TPS XML", mileages=None) -> Model:
+    """What is shipped, from a TPS XML stream, read through rstools.safexml (no DOCTYPE or ENTITY, at most
+    TPS_MAX_BYTES)."""
+    return build(_read_raw(stream, name), mileages)
+
+
+def from_file(path: str, mileages=None) -> Model:
+    """What is shipped, from a TPS extract (.tar.bz2 or .xml)."""
     with contextlib.ExitStack() as stack:
-        return read(*_open(path, stack))
+        return read(*_open(path, stack), mileages=mileages)
 
 
-def write(data: Dict[str, List[Track]], path: str = TPS_FILE) -> None:
-    rows = {tip: [list(t) for t in tracks] for tip, tracks in data.items()}
+def write(model: Model, path: str = TPS_FILE) -> None:
+    rows = {tip: [list(t[:6]) + [list(t.nodes)] for t in tracks] for tip, tracks in model.tracks.items()}
+    chains = [[c.way, c.h0, c.h1, list(c.mid) if c.mid else None, list(c.nodes), list(c.run)] for c in model.chains]
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
-        fh.write(json.dumps({"source": ATTRIBUTION, "places": rows}, separators=(",", ":"),
+        fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains}, separators=(",", ":"),
                             sort_keys=True).encode("utf-8"))
 
 
-def load(path: str = TPS_FILE) -> Dict[str, List[Track]]:
-    """The shipped tracks of each timing point ({} when the file is missing or not readable)."""
+def _number(v) -> bool:
+    return type(v) in (int, float) and math.isfinite(v)
+
+
+def _track(row) -> Optional[Track]:
+    if not (isinstance(row, list) and len(row) == 7 and isinstance(row[0], str) and isinstance(row[1], str)
+            and all(_number(v) for v in row[2:6]) and isinstance(row[6], list)
+            and all(type(v) is int and v >= 0 for v in row[6])):
+        return None
+    return Track(row[0], row[1], float(row[2]), float(row[3]), float(row[4]), float(row[5]), tuple(row[6]))
+
+
+def _chain(row) -> Optional[Chain]:
+    if not (isinstance(row, list) and len(row) == 6 and row[0] in (0, 1, 2) and _number(row[1]) and _number(row[2])
+            and isinstance(row[4], list) and isinstance(row[5], list) and len(row[4]) == len(row[5]) >= 2
+            and all(type(v) is int and v >= 0 for v in row[4]) and all(_number(v) for v in row[5])):
+        return None
+    mid = row[3]
+    if mid is not None and not (isinstance(mid, list) and len(mid) == 4 and all(_number(v) for v in mid)):
+        return None
+    return Chain(tuple(row[4]), tuple(float(v) for v in row[5]), row[0], float(row[1]), float(row[2]),
+                 Mid(float(mid[0]), float(mid[1]), float(mid[2]), int(mid[3])) if mid else None)
+
+
+def load_model(path: str = TPS_FILE) -> Model:
+    """The shipped model (empty when the file is missing or not readable)."""
     if path in _CACHE:
         return _CACHE[path]
-    out: Dict[str, List[Track]] = {}
+    out = Model({}, [])
     try:
         most = limits.get("STATIONS_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
-            for tip, rows in ((data.get("places") if isinstance(data, dict) else None) or {}).items():
-                if isinstance(rows, list):
-                    got = [Track(r[0], r[1], *(float(v) for v in r[2:])) for r in rows if _valid(r)]
-                    if got:
-                        out[str(tip)] = got
+            data = data if isinstance(data, dict) else {}
+            tracks: Dict[str, List[Track]] = {}
+            for tip, rows in (data.get("places") or {}).items():
+                got = [t for t in (_track(r) for r in rows) if t is not None] if isinstance(rows, list) else []
+                if got:
+                    tracks[str(tip)] = got
+            chains = [c for c in (_chain(r) for r in data.get("chains") or []) if c is not None]
+            out = Model(tracks, chains)
     except (OSError, ValueError, EOFError):
-        out = {}
+        out = Model({}, [])
     _CACHE[path] = out
     return out
 
 
-def _valid(row) -> bool:
-    return (isinstance(row, list) and len(row) == 6 and isinstance(row[0], str) and isinstance(row[1], str)
-            and all(type(v) in (int, float) and math.isfinite(v) for v in row[2:]))
+def load(path: str = TPS_FILE) -> Dict[str, List[Track]]:
+    """The shipped tracks of each timing point ({} when the file is missing or not readable)."""
+    return load_model(path).tracks
 
 
 # ------------------------------------------------------------------------------------------- the booked track
@@ -194,21 +432,30 @@ def _line_names(code: str) -> List[str]:
     return [d + c for d in "UD" for c in dict.fromkeys((code, base))]
 
 
-def booked(tip: str, platform: str = "", line: str = "", before: str = "", after: str = "",
-           data: Optional[Dict[str, List[Track]]] = None) -> Optional[Tuple[float, int]]:
-    """How far across the railway at timing point `tip` the train's booked track is, looking the way it runs (from
-    the timing point `before` towards `after`; either may be ''): (0 at the far left to 1 at the far right, how
-    many tracks there are across). None when TPS does not know the platform or line there, or which way the train
-    runs. The platform is looked for first (the platform's name), then the line (its line code, or a running line's
-    name, or either way of it: _line_names)."""
+class Booked(NamedTuple):
+    track: Track
+    along: bool                     # the train runs the way the track's run goes
+    frac: float                     # how far across the railway, looking the way it runs (0 left to 1 right)
+    of: int                         # of how many tracks
+
+
+def pick(tip: str, platform: str = "", line: str = "", before: str = "", after: str = "",
+         data: Optional[Dict[str, List[Track]]] = None) -> Optional[Booked]:
+    """The train's booked track at timing point `tip`, looking the way it runs (from the timing point `before`
+    towards `after`; either may be ''), and how far across the railway it is. None when TPS does not know the
+    platform or line there, or which way the train runs. The platform is looked for first (the platform's name),
+    then the line (its line code, or a running line's name, or either way of it: _line_names). With neither, the
+    track is the one there that runs the train's way, when there is only one (a two-track line's)."""
     data = load() if data is None else data
     here = data.get(tip)
     if not here:
         return None
     p, ln = _code(platform), _code(line)
     names = _line_names(ln) if ln else []
-    want = ([t for t in here if p and t.platform == p] or [t for t in here if ln and ln in (t.line, t.platform)]
-            or [t for t in here if t.line in names or t.platform in names])
+    vague = not (p or ln)
+    want = here if vague else ([t for t in here if p and t.platform == p]
+                               or [t for t in here if ln and ln in (t.line, t.platform)]
+                               or [t for t in here if t.line in names or t.platform in names])
     if not want:
         return None
     centre = _centre(here)
@@ -218,7 +465,8 @@ def booked(tip: str, platform: str = "", line: str = "", before: str = "", after
     if hx == 0 and hy == 0:
         return None
     track = max(want, key=lambda t: t.vx * hx + t.vy * hy)    # the way of the track that goes the train's way
-    ux, uy = (track.vx, track.vy) if track.vx * hx + track.vy * hy >= 0 else (-track.vx, -track.vy)
+    along = track.vx * hx + track.vy * hy >= 0
+    ux, uy = (track.vx, track.vy) if along else (-track.vx, -track.vy)
 
     def across(t: Track) -> float:          # how far to the right of the way it runs (y down: left is negative)
         return ux * (t.my - centre[1]) - uy * (t.mx - centre[0])
@@ -227,18 +475,169 @@ def booked(tip: str, platform: str = "", line: str = "", before: str = "", after
     for o in offsets:
         if not lanes or o - lanes[-1] > SAME_TRACK:
             lanes.append(o)
-    mine = across(track)
-    rank = min(range(len(lanes)), key=lambda i: abs(lanes[i] - mine))
-    return (rank / (len(lanes) - 1) if len(lanes) > 1 else 0.5), len(lanes)
+    def lane(t: Track) -> int:
+        return min(range(len(lanes)), key=lambda i: abs(lanes[i] - across(t)))
+    if vague:                               # only one track runs the train's way
+        norm = math.hypot(hx, hy)
+        if len({lane(t) for t in here if t.vx * hx + t.vy * hy > 0.5 * norm}) != 1:
+            return None
+    rank = lane(track)
+    return Booked(track, along, (rank / (len(lanes) - 1) if len(lanes) > 1 else 0.5), len(lanes))
+
+
+def booked(tip: str, platform: str = "", line: str = "", before: str = "", after: str = "",
+           data: Optional[Dict[str, List[Track]]] = None) -> Optional[Tuple[float, int]]:
+    """How far across the railway the booked track is (pick): (0 at the far left to 1 at the far right, how many
+    tracks there are across), or None."""
+    got = pick(tip, platform, line, before, after, data)
+    return (got.frac, got.of) if got else None
+
+
+# ------------------------------------------------------------------------------------------- between timing points
+class Step(NamedTuple):
+    """A part of a route: along chain `chain`, first to last point (forward) or back, from distance a to b along
+    it (a > b going back)."""
+    chain: int
+    forward: bool
+    a: float
+    b: float
+
+
+def _turn(h_in: float, h_out: float) -> float:
+    d = abs((h_out - h_in + 180.0) % 360.0 - 180.0)
+    return TURN if d > TURN_FROM else 0.0
+
+
+class Router:
+    """Routes along TPS's tracks between two booked tracks."""
+
+    def __init__(self, model: Model):
+        self.chains = model.chains
+        self.adj: Dict[int, List[Tuple[int, bool]]] = defaultdict(list)    # point -> (chain, leaving forward)
+        for k, c in enumerate(self.chains):
+            self.adj[c.nodes[0]].append((k, True))
+            self.adj[c.nodes[-1]].append((k, False))
+        wanted = {n for rows in model.tracks.values() for t in rows for n in t.nodes}
+        self.where: Dict[int, List[Tuple[int, int]]] = defaultdict(list)   # a track's point -> (chain, index)
+        for k, c in enumerate(self.chains):
+            for i, n in enumerate(c.nodes):
+                if n in wanted:
+                    self.where[n].append((k, i))
+
+    def _edge(self, a: int, b: int) -> Optional[Tuple[int, int, bool]]:
+        """The chain holding the track from point a to point b next to it: (chain, a's index, forward)."""
+        for k, i in self.where.get(a, ()):
+            nodes = self.chains[k].nodes
+            if i + 1 < len(nodes) and nodes[i + 1] == b:
+                return k, i, True
+            if i > 0 and nodes[i - 1] == b:
+                return k, i, False
+        return None
+
+    def _cost(self, k: int, forward: bool, length: float) -> float:
+        way = self.chains[k].way
+        return length * (AGAINST if (way == 2 and forward) or (way == 1 and not forward) else 1.0)
+
+    def _h_in(self, k: int, forward: bool) -> float:
+        c = self.chains[k]
+        return c.h1 if forward else c.h0 + 180.0
+
+    def _h_out(self, k: int, forward: bool) -> float:
+        c = self.chains[k]
+        return c.h0 if forward else c.h1 + 180.0
+
+    def route(self, start: Booked, goal: Booked, most: float) -> Optional[List[Step]]:
+        """The route from leaving the start's track to arriving on the goal's, each the way the train runs on it,
+        or None when there is none within `most` (metres, counted with the costs of running against signals and
+        turning off)."""
+        sa = list(start.track.nodes if start.along else start.track.nodes[::-1])
+        ga = list(goal.track.nodes if goal.along else goal.track.nodes[::-1])
+        if len(sa) < 2 or len(ga) < 2:
+            return None
+        leave = self._edge(sa[-2], sa[-1])          # the start track's last bit, the way it runs
+        enter = self._edge(ga[0], ga[1])            # ... and the goal's first
+        if leave is None or enter is None:
+            return None
+        lk, li_prev, lf = leave
+        li = li_prev + (1 if lf else -1)            # the index of the start track's last point on its chain
+        ek, ei, ef = enter
+        lc, ec = self.chains[lk], self.chains[ek]
+        if lk == ek and lf == ef and (ei >= li if lf else ei <= li):                   # on along the same stretch
+            return [Step(lk, lf, lc.run[li], ec.run[ei])]
+        # first: on to the end of the start's stretch
+        end = lc.nodes[-1] if lf else lc.nodes[0]
+        first = Step(lk, lf, lc.run[li], lc.run[-1] if lf else 0.0)
+        c0 = self._cost(lk, lf, abs(first.b - first.a))
+        # last: from the start of the goal's stretch (the way it runs) to the goal's first point
+        entry = ec.nodes[0] if ef else ec.nodes[-1]
+        last = Step(ek, ef, 0.0 if ef else ec.run[-1], ec.run[ei])
+        c_last = self._cost(ek, ef, abs(last.b - last.a))
+        State = Tuple[int, int, bool]                                   # (point, chain arrived by, forward)
+        best: Dict[State, float] = {(end, lk, lf): c0}
+        prev: Dict[State, State] = {}
+        heap: List[Tuple[float, int, bool, int]] = [(c0, end, lf, lk)]
+        found: Optional[Tuple[float, State]] = None
+        while heap:
+            cost, node, fwd, k = heapq.heappop(heap)
+            state = (node, k, fwd)
+            if cost > best.get(state, math.inf) or cost > most:
+                continue
+            if found is not None and cost >= found[0]:
+                break
+            h_in = self._h_in(k, fwd)
+            if node == entry:
+                total = cost + _turn(h_in, self._h_out(ek, ef)) + c_last
+                if found is None or total < found[0]:
+                    found = (total, state)
+            for nk, nf in self.adj.get(node, ()):
+                if nk == k and nf != fwd and self.chains[k].nodes[0] != self.chains[k].nodes[-1]:
+                    continue                                           # (no turning back on the same stretch)
+                c = self.chains[nk]
+                nxt = c.nodes[-1] if nf else c.nodes[0]
+                ncost = cost + _turn(h_in, self._h_out(nk, nf)) + self._cost(nk, nf, c.run[-1])
+                nstate = (nxt, nk, nf)
+                if ncost < best.get(nstate, math.inf) and ncost <= most:
+                    best[nstate] = ncost
+                    prev[nstate] = state
+                    heapq.heappush(heap, (ncost, nxt, nf, nk))
+        if found is None or found[0] > most:
+            return None
+        steps: List[Step] = []
+        state = found[1]
+        while state in prev:
+            _node, k, fwd = state
+            c = self.chains[k]
+            steps.append(Step(k, fwd, 0.0 if fwd else c.run[-1], c.run[-1] if fwd else 0.0))
+            state = prev[state]
+        return [first] + steps[::-1] + [last]
+
+    def mids(self, steps: Iterable[Step]) -> List[Mid]:
+        """The middles of the long stretches a route runs past, in order, each looking the way the train runs."""
+        out = []
+        for s in steps:
+            c = self.chains[s.chain]
+            if c.mid is None:
+                continue
+            half = c.run[-1] / 2
+            if min(s.a, s.b) <= half <= max(s.a, s.b) and s.a != s.b:
+                m = c.mid
+                out.append(m if s.forward else Mid(m.east, m.north, round(1.0 - m.frac, 3), m.of))
+        return out
+
+
+def length(steps: Iterable[Step]) -> float:
+    return sum(abs(s.b - s.a) for s in steps)
 
 
 def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print(__doc__)
         return 2
-    data = from_file(argv[0])
-    write(data)
-    print(f"{len(data):,} timing points, {sum(len(v) for v in data.values()):,} tracks written to {TPS_FILE} "
+    model = from_file(argv[0])
+    write(model)
+    mids = sum(1 for c in model.chains if c.mid)
+    print(f"{len(model.tracks):,} timing points, {sum(len(v) for v in model.tracks.values()):,} tracks, "
+          f"{len(model.chains):,} stretches of track ({mids:,} placed) written to {TPS_FILE} "
           f"({os.path.getsize(TPS_FILE) // 1024} KB)")
     return 0
 

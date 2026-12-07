@@ -206,6 +206,16 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.22.0** - Live quick and steady, and the map back in shape
+* **No more hang**: with every train in Great Britain on the map, each frame of Live took over half a second, four times a second, so the window stopped answering and Windows closed it. A frame now takes about a twentieth of a second, the trains are moved every 0.4 seconds, the background map and the track index are made in helper threads, and working out ways along the rails takes at most 15 ms in every 100.
+* **Lines across the country gone**: Network Rail's BPLAN puts about one timing point in six in the wrong place (Amington Jn in the Highlands). Those off every track, and those far from their neighbours in the timetable, are now left out, so routes and live trains stay on the railway.
+* **A clearer Live**: while Live is on, the controls for the plan's time (page, day, play, the time bar, following a train, more plans) are put away, the time reads *Live*, and the plan's trains are left off unless *Show > Live: the plan's trains too* is ticked. Headcodes are written only where there is room.
+* **New Show choices**: *Network: trains' tails*, and *Live: occupied track circuits in red*, which now covers the track diagrams as well as the network (off at first). *Every route coloured by trains in its busiest hour* is off at first.
+* **The feed's refusals in words**: Network Rail's server failing to open a session (AMQ339009) now says so, and that it may mean the account is connected elsewhere, such as live-learn or another copy of the app; Live keeps trying.
+
+**4.21.0** - Live trains keep to their line between timing points
+* **Along the booked line**: between timing points a Live train now follows the tracks Network Rail's Train Planning System (TPS, built in) routes it along: the way the signals face, straight on rather than over a crossover, onto its next booked platform or line. So a train on the fast line stays on the fast line all the way, not just at the timing points. Where TPS has no route, or its route cannot be followed on the map, the train keeps to the tracks nearest its timing points as before.
+
 **4.20.0** - Every route's detail on the network
 * **Every station**: the network has every station of Great Britain, with or without an Attune XML; those no train of the plan calls at show once zoomed in, and the first view still fits the plan's own area.
 * **Every route by its busiest hour**: once Live has fetched Network Rail's timetable for the day, each route's stretches are coloured by their trains in the busiest hour, all operators (*Show > Network: every route coloured...*), along the rails when zoomed in.
@@ -241,16 +251,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Great Britain in detail**: signals, level crossings, platforms, bridges and tunnels from OpenStreetMap now show across the whole country when zoomed in, and the tracks Network Rail's data leaves out are drawn there too.
 * **Fixed**: a picture under the map (the background, or the page as drawn) could end the app some time after its window was closed; its graphics are now let go while the window's graphics are still there.
 * The release download is about 3 MB larger (the build's limit is raised from 60 MB to 70 MB).
-
-**4.12.0** - Every train in Great Britain, live, with its whole journey
-* **Every train**: Live shows every train Network Rail reports across Great Britain, with or without an Attune XML. Once a day it fetches Network Rail's whole timetable (the SCHEDULE feed, with each planner's own account) and adds short-notice trains (VSTP) as they come, so each train moves smoothly along the rails between reports, where its timetable and lateness put it now.
-* **Arrows by lateness**: trains are arrows pointing the way they go, green on time, amber up to 5 minutes late, red later, blue early; *Show > Live: colour the trains by operator* colours them by operator instead.
-* **The train's panel**: click a train for every timing point of its journey on the right, with its planned time, the time Network Rail reported and how late, its operator and last report; *Keep in view* follows it. A train of the plan shows its journey there too.
-* **Timing points of Great Britain** ship with the app (Network Rail's BPLAN, OGL), so train movements are placed without the CORPUS file.
-
-**4.11.0** - The whole railway of Great Britain on the network
-* **Great Britain**: the network now covers every track, points, buffer stop, milepost and route mileage of Network Rail's network across Great Britain, not only GTR's area (Network Rail's Infrastructure Network Model, OGL). Zoomed out it draws a line for each route; zoomed in, every track round the view, so it stays quick.
-* **No XML needed**: Network and Live open before an Attune XML is chosen, showing the railway alone (or Live's real trains on it); choose the XML to add its trains.
 
 ## Command line (optional)
 

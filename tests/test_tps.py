@@ -11,10 +11,18 @@ from rstools import limits
 from rstools.network import paths, tps
 
 
+class _Miles:
+    """Mileages that put every ELR due north from (530000, 180000), a mile a mile."""
+
+    def place(self, elr, miles):
+        return (530000.0, 180000.0 + miles * tps.MILE) if elr == "TST1" else None
+
+
 def _xml() -> bytes:
     """A four-track station (TESTS) running north to south, with a timing point either side. In TPS's plan y runs
     down the page, so a Down train (southbound) runs +y and its left is +x: platform 4 (Down Slow) is on the left
-    of a Down train, platform 1 (Up Fast) on its right."""
+    of a Down train, platform 1 (Up Fast) on its right. The Down Fast runs on from TESTN through platform 2 to
+    TESTSS (2,030 m, signalled southbound); the other platforms are short tracks of their own."""
     lines = [("1", "UF"), ("2", "DF"), ("3", "US"), ("4", "DS"), ("5", "Not set")]
     nodes, tracks, n = [], [], 0
     for k, (plat, x, down) in enumerate([("1", 0, False), ("2", 12, True), ("3", 24, False), ("4", 36, True)]):
@@ -28,8 +36,18 @@ def _xml() -> bytes:
            '<version main="4" sub="13"><property name="P_X"></property></version>']
     out += [f'<salinecodedesc id="{i}" text="{t}" lastmodified=""/>' for i, t in lines]
     out += ['<roplinecodedesc id="0" text="Not set"/>', '<roplinecodedesc id="7" text="ML"/>']
-    out += [f'<node businessnumber="{i}" netx="{x}.0" nety="{y}.0" name=""><point lineid="0" nodeid="{i}"/></node>'
-            for i, x, y in nodes]
+    out += ['<kmregionmasterdesc id="0" text="---" vanillatext="---"/>',
+            '<kmregionmasterdesc id="5" text="" vanillatext="TST1"/>']
+    out += [f'<node businessnumber="{i}" netx="{x}.0" nety="{y}.0" kmregionid="5" kmvalue="{1000 + y * 10}" '
+            f'name=""><point lineid="0" nodeid="{i}"/></node>' for i, x, y in nodes]
+
+    def directed(tag, a, b, extra=""):
+        return (f'<{tag} {extra}><directed><start><point lineid="0" nodeid="{a}"/></start><end><point lineid="0" '
+                f'nodeid="{b}"/></end></directed></{tag}>')
+    for a, b, metres in [(91, 92, 10), (92, 3, 1000), (3, 4, 10), (4, 93, 1000), (93, 94, 10), (1, 2, 10),
+                         (5, 6, 10), (7, 8, 10)]:
+        out += [directed("edge", a, b, f'length="{metres}"'), directed("edge", b, a, f'length="{metres}"')]
+    out += [directed("signal", 92, 3, 'name="SIG: T1"'), directed("signal", 3, 4, 'name="SIG: T2"')]
     out += ['<station abbrev="TESTS" stanox="1">' + "".join(tracks) + "</station>",
             '<station abbrev="TESTN"><track longname="ML" salinecode="5" roplinecode="7"><way><point nodeid="91"/>'
             '<point nodeid="92"/></way></track></station>',
@@ -43,8 +61,12 @@ def _xml() -> bytes:
     return "\n".join(out).encode("latin-1")
 
 
+def _model() -> tps.Model:
+    return tps.read(io.BytesIO(_xml()), mileages=_Miles())
+
+
 def test_each_timing_points_tracks_are_read_from_the_tps_xml():
-    got = tps.read(io.BytesIO(_xml()))
+    got = _model().tracks
     assert sorted(got) == ["TESTN", "TESTS", "TESTSS"]                # (no name, or no run of two points: left out)
     assert [(t.platform, t.line) for t in got["TESTS"]] == [("1", "UF"), ("2", "DF"), ("3", "US"), ("4", "DS")]
     one = got["TESTS"][3]
@@ -52,8 +74,20 @@ def test_each_timing_points_tracks_are_read_from_the_tps_xml():
     assert got["TESTN"][0].line == "ML"                                # (the ROP code's line where the SA's is not set)
 
 
+def test_the_stretches_between_points_with_their_signals_and_their_middles_on_the_map():
+    model = _model()
+    main = max(model.chains, key=lambda c: c.run[-1])
+    assert main.run == (0, 10, 1010, 1020, 2020, 2030) and main.way == 1          # signalled first to last only
+    assert (main.h0, main.h1) == (90.0, 90.0)                                      # (down the page)
+    assert main.mid == tps.Mid(530000, 180000 + round(1050 / tps.MILE * tps.MILE), pytest.approx(2 / 3, abs=1e-3),
+                               4)                       # 1,050 m along TST1; platform 2: two thirds across, of 4
+    assert len(model.chains) == 4 and all(c.mid is None for c in model.chains if c is not main)   # (short ones)
+    two = next(t for t in model.tracks["TESTS"] if t.platform == "2")
+    assert [main.nodes.index(n) for n in two.nodes] == [2, 3]          # its track's points, in the shipped numbering
+
+
 def test_the_booked_track_is_found_across_the_railway_the_way_the_train_runs():
-    data = tps.read(io.BytesIO(_xml()))
+    data = _model().tracks
 
     def across(**kw):
         return tps.booked("TESTS", data=data, **kw)
@@ -70,6 +104,8 @@ def test_the_booked_track_is_found_across_the_railway_the_way_the_train_runs():
     assert across(platform="9", line="", **down) is None               # not a platform TPS has
     assert across(platform="4") is None                                # which way it runs is not known
     assert tps.booked("NOWHERE", "1", "", "TESTN", "TESTSS", data) is None
+    assert across(**down) is None                                      # no platform or line: two tracks go its way
+    assert tps.booked("TESTN", after="TESTS", data=data) == (0.5, 1)   # ... but one track is the one
 
 
 def test_the_builder_reads_the_tar_bz2_network_rail_serves_and_its_guards(tmp_path):
@@ -83,10 +119,11 @@ def test_the_builder_reads_the_tar_bz2_network_rail_serves_and_its_guards(tmp_pa
                 info.size = len(body)
                 t.addfile(info, io.BytesIO(body))
         return str(path)
-    assert tps.from_file(tar("TPS_Data.tar.bz2", [("XML_p.xml", xml)])) == tps.read(io.BytesIO(xml))
+    want = _model()
+    assert tps.from_file(tar("TPS_Data.tar.bz2", [("XML_p.xml", xml)]), _Miles()) == want
     plain = tmp_path / "XML_p.xml"
     plain.write_bytes(xml)
-    assert tps.from_file(str(plain)) == tps.read(io.BytesIO(xml))
+    assert tps.from_file(str(plain), _Miles()) == want
     with pytest.raises(ValueError, match="one XML file"):
         tps.from_file(tar("two.tar.bz2", [("a.xml", xml), ("b.xml", xml)]))
     bad = xml.replace(b"<tps_data>", b'<!DOCTYPE t [<!ENTITY e "x">]><tps_data>', 1)
@@ -103,17 +140,18 @@ def test_the_builder_reads_the_tar_bz2_network_rail_serves_and_its_guards(tmp_pa
 
 
 def test_the_shipped_file_is_written_the_same_each_time_and_read_with_its_guards(tmp_path):
-    data = tps.read(io.BytesIO(_xml()))
+    data = _model()
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     a, b = str(tmp_path / "a" / "tps.json.gz"), str(tmp_path / "b" / "tps.json.gz")
     tps.write(data, a)
     tps.write(data, b)
     assert (tmp_path / "a" / "tps.json.gz").read_bytes() == (tmp_path / "b" / "tps.json.gz").read_bytes()
-    assert tps.load(a) == data
+    assert tps.load_model(a) == data and tps.load(a) == data.tracks
     assert tps.load(str(tmp_path / "missing.json.gz")) == {}
-    shipped = tps.load()
-    assert len(shipped) > 10000                                         # (every timing point TPS has tracks for)
+    shipped = tps.load_model()
+    assert len(shipped.tracks) > 10000 and len(shipped.chains) > 30000  # (every timing point TPS has tracks for)
+    assert sum(1 for c in shipped.chains if c.mid) > 8000
     assert tps.booked("ECROYDN", "6", "", "NORWDJ", "SCROYDN") == (0.0, 6)    # East Croydon's Down Slow
 
 
@@ -176,13 +214,99 @@ def test_live_trains_stand_at_their_platform_and_run_between_their_booked_tracks
     assert end is not None and end.standing and (end.x, end.y) == (100.0, 0.0)
 
 
-def test_a_train_is_put_on_east_croydons_platform_by_the_shipped_tps_and_tracks():
+def test_a_route_through_tps_keeps_to_its_signals_and_its_line():
+    def chain(a, b, length, way=0, h0=90.0, h1=90.0, mid=None):
+        return tps.Chain((a, b), (0.0, length), way, h0, h1, mid)
+    mid = tps.Mid(530000, 180000, 0.25, 4)
+    start = tps.Booked(tps.Track("1", "", 0, 1, 0, 0, (0, 1)), True, 0.5, 1)
+    goal = tps.Booked(tps.Track("1", "", 0, 1, 0, 10, (4, 5)), True, 0.5, 1)
+
+    def via(main_way):              # a straight stretch (1,000 m) beside a way round that turns off (1,100 m)
+        chains = [chain(0, 1, 100), chain(1, 4, 1000, main_way), chain(1, 4, 1100, 0, 135.0, 45.0, mid),
+                  chain(4, 5, 100)]
+        router = tps.Router(tps.Model({"A": [start.track], "B": [goal.track]}, chains))
+        steps = router.route(start, goal, 1e9)
+        assert steps is not None and steps[0].chain == 0 and steps[-1].chain == 3
+        return steps, router
+    steps, router = via(0)
+    assert [s.chain for s in steps[1:-1]] == [1]                       # straight on, not turning off
+    steps, router = via(2)                                             # (straight on is signalled the other way)
+    assert [s.chain for s in steps[1:-1]] == [2] and router.mids(steps) == [mid]
+    assert tps.length(steps) == 1100
+    back = tps.Step(2, False, 1100, 0)
+    assert router.mids([back]) == [tps.Mid(530000, 180000, 0.75, 4)]    # (looking the other way)
+    assert router.route(start, goal, 500) is None                      # (not within reach)
+    model = _model()
+    on = tps.Router(model)
+    a = tps.pick("TESTN", "", "ML", "", "TESTS", model.tracks)
+    b = tps.pick("TESTS", "2", "", "TESTN", "TESTSS", model.tracks)
+    assert a is not None and b is not None
+    main = max(range(len(model.chains)), key=lambda k: model.chains[k].run[-1])
+    assert on.route(a, b, 5000) == [tps.Step(main, True, 10, 1010)]    # along the same stretch: straight on
+
+
+def test_live_legs_follow_tps_and_fall_back_where_it_cannot():
+    from rstools.livefeed import position, schedule
+    places = {"TESTA": (0.0, 0.0), "TESTB": (100.0, 0.0)}
+    asked = []
+
+    def way(a, b, exact=False):
+        asked.append(("way", a, b, exact))
+        return [a, b]
+
+    def track(tip, platform, line, before, after):
+        return (places[tip][0], 1.0)
+
+    def leg(ka, kb, pa, pb):
+        asked.append(("leg", ka[0], kb[0]))
+        return [pa, (50.0, 20.0), pb] if ka[2] == "FL" else None
+    calls = [{"location_type": "LO", "tiploc_code": "TESTA", "departure": "0800", "line": "FL"},
+             {"location_type": "LT", "tiploc_code": "TESTB", "arrival": "0810"}]
+    plan = schedule.day_plans([{"JsonScheduleV1": {
+        "CIF_train_uid": "A1", "CIF_stp_indicator": "P", "schedule_start_date": "2020-01-01",
+        "schedule_end_date": "2099-12-31", "schedule_days_runs": "1111111", "atoc_code": "SN",
+        "schedule_segment": {"signalling_id": "1A23", "schedule_location": calls}}}],
+        __import__("datetime").date(2026, 12, 7))[0]
+    pos = position.Positioner(places.get, way, track, leg)
+    for _ in range(3):
+        pos.fix(plan, 8 * 3600 + 300)
+        pos.warm(1.0)
+    assert asked == [("leg", "TESTA", "TESTB")]                        # TPS's way: no other way asked for
+    got = pos.fix(plan, 8 * 3600 + 300)
+    assert got is not None and got.y == pytest.approx(20.0)            # half way: at the bend TPS's way has
+    plan.calls[0].line = "SL"                                          # (a line TPS's leg does not know)
+    pos2 = position.Positioner(places.get, way, track, leg)
+    for _ in range(3):
+        pos2.fix(plan, 8 * 3600 + 300)
+        pos2.warm(1.0)
+    assert asked[-1] == ("way", (0.0, 1.0), (100.0, 1.0), True)        # kept to its tracks instead
+
+
+def test_a_train_is_put_on_its_platform_and_line_by_the_shipped_tps_and_tracks():
     from rstools.livefeed import position
+    from rstools.livefeed.position import _along
     from rstools.network import model
     net = model.railway_only()
-    track = position.track_finder(net)
-    assert track is not None
+    track, leg = position.on_booked_lines(net)
+    assert track is not None and leg is not None
     six, one = track("ECROYDN", "6", "", "NORWDJ", "SCROYDN"), track("ECROYDN", "1", "", "NORWDJ", "SCROYDN")
     assert six is not None and one is not None
     assert six[0] > one[0] and 0.3 < math.dist(six, one) < 0.8         # platform 6 is 30 to 80 m east of platform 1
     assert track("ECROYDN", "99", "", "NORWDJ", "SCROYDN") is None
+    ways = {}
+    for line in ("SL", "FL"):                    # South Croydon to Purley Oaks: the slow and fast lines kept apart
+        ka, kb = ("SCROYDN", "", line, "ECROYDN", "PURLEYO"), ("PURLEYO", "", line, "SCROYDN", "PURLEY")
+        pa, pb = track(*ka), track(*kb)
+        assert pa is not None and pb is not None
+        ways[line] = leg(ka, kb, pa, pb)
+        assert ways[line] is not None
+    apart = [math.dist(_along(ways["SL"], f)[:2], _along(ways["FL"], f)[:2]) for f in (0.2, 0.4, 0.6, 0.8)]
+    assert min(apart) > 0.05                                            # (over 5 m apart all the way)
+
+
+def test_a_mileage_on_an_elr_is_placed_on_its_line():
+    from rstools.network import mileage
+    miles = mileage.Mileages([("TST1", [(0.0, 0.0, 0.0), (1000.0, 0.0, 1.0), (1000.0, 500.0, 1.5)])])
+    assert miles.place("TST1", 0.5) == (500.0, 0.0) and miles.place("TST1", 1.25) == (1000.0, 250.0)
+    assert miles.place("TST1", 1.52) == (1000.0, 500.0)                # (just past its end)
+    assert miles.place("TST1", 2.0) is None and miles.place("NONE", 0.5) is None

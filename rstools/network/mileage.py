@@ -138,6 +138,23 @@ class Mileages:
                         best[elr] = (am + (bm - am) * t, d)
         return sorted(((elr, m, d) for elr, (m, d) in best.items()), key=lambda x: x[2])
 
+    def place(self, elr: str, miles: float, slack: float = 0.05) -> Optional[Tuple[float, float]]:
+        """Where a mileage on an ELR is (easting, northing), or None when the ELR is not shipped or the mileage is
+        more than `slack` miles past its ends."""
+        if not hasattr(self, "_by_elr"):
+            self._by_elr = {e: pts for e, pts in self.lines}
+        pts = self._by_elr.get(elr)
+        if not pts:
+            return None
+        for (ax, ay, am), (bx, by, bm) in zip(pts, pts[1:]):
+            lo, hi = min(am, bm), max(am, bm)
+            if lo <= miles <= hi:
+                t = 0.0 if bm == am else (miles - am) / (bm - am)
+                return ax + (bx - ax) * t, ay + (by - ay) * t
+        ends = [pts[0], pts[-1]]
+        near = min(ends, key=lambda p: abs(p[2] - miles))
+        return (near[0], near[1]) if abs(near[2] - miles) <= slack else None
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
