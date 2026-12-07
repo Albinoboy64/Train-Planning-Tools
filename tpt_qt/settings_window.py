@@ -8,11 +8,12 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSortFilterProxyModel, Qt
+from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.naming import plural
 from tpt_qt import APP_TITLE, workers
@@ -183,8 +184,9 @@ class LimitsPage(QWidget):
 
 
 class ListPage(QWidget):
-    """One settings list in a table: Search, Add row, Remove, Back to built-in, Open in Excel and Save (the built-in
-    file is never written)."""
+    """One settings list in a table (a model under a filter: only the rows in view are drawn): Search, sorting by a
+    column's heading, Add row, Remove, Back to built-in, Open in Excel and Save. The file keeps its own row order
+    whatever the sorting shown, and the built-in file is never written."""
 
     def __init__(self, window, name: str) -> None:
         super().__init__()
@@ -202,20 +204,29 @@ class ListPage(QWidget):
         self.search.setAccessibleName(f"Search {name}")
         self.search.setClearButtonEnabled(True)
         self.search.setMaximumWidth(320)
-        self.search.textChanged.connect(self.filter)
+        self.search.textChanged.connect(lambda _t: self.filter())
         self.shown = QLabel("")
         self.shown.setProperty("role", "note")
         find.addWidget(self.search)
         find.addWidget(self.shown, 1)
         lay.addLayout(find)
-        self.table = QTableWidget(0, len(self.columns))
+        self.model = QStandardItemModel(0, len(self.columns), self)
+        self.model.setHorizontalHeaderLabels([c.name for c in self.columns])
+        self.model.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
+        self.proxy = QSortFilterProxyModel(self)
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setFilterKeyColumn(-1)                      # any column
+        self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.proxy.setSortCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.table = QTableView()
+        self.table.setModel(self.proxy)
         self.table.setAccessibleName(name)
-        self.table.setHorizontalHeaderLabels([c.name for c in self.columns])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
+        self.table.setSortingEnabled(True)
+        self.table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)   # the file's own order until a heading is clicked
         for i, c in enumerate(self.columns):
             self.table.setColumnWidth(i, c.width)
-        self.table.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
         lay.addWidget(self.table, 1)
         bar = QHBoxLayout()
         for text, slot in (("Add row", self.add_row), ("Remove rows", self.remove_rows),
@@ -243,33 +254,32 @@ class ListPage(QWidget):
             return []
 
     def load(self, rows: List[Dict[str, str]]) -> None:
-        self.table.blockSignals(True)
-        self.table.setRowCount(len(rows))
-        for r, row in enumerate(rows):
-            for c, col in enumerate(self.columns):
-                self.table.setItem(r, c, QTableWidgetItem(row.get(col.name, "")))
-        self.table.blockSignals(False)
+        self.model.blockSignals(True)
+        self.model.setRowCount(0)
+        for row in rows:
+            self.model.appendRow([QStandardItem(row.get(col.name, "")) for col in self.columns])
+        self.model.blockSignals(False)
+        self.proxy.invalidate()
         self.dirty = False
         self.filter()
 
     def filter(self) -> None:
         """Show only the rows with the searched text in any column (any letter case); every row when it is empty."""
-        text = self.search.text().strip().casefold()
-        total = self.table.rowCount()
-        hidden = 0
-        for r in range(total):
-            cells = (self.table.item(r, c) for c in range(self.table.columnCount()))
-            miss = bool(text) and not any(i is not None and text in i.text().casefold() for i in cells)
-            self.table.setRowHidden(r, miss)
-            hidden += miss
-        self.shown.setText(f"Showing {total - hidden:,} of {plural(total, 'row')}" if text else "")
+        text = self.search.text().strip()
+        self.proxy.setFilterFixedString(text)
+        total = self.model.rowCount()
+        self.shown.setText(f"Showing {self.proxy.rowCount():,} of {plural(total, 'row')}" if text else "")
+
+    def shown_rows(self) -> List[int]:
+        """The rows shown (their place in the file), in the order shown."""
+        return [self.proxy.mapToSource(self.proxy.index(r, 0)).row() for r in range(self.proxy.rowCount())]
 
     def rows(self) -> List[Dict[str, str]]:
         out = []
-        for r in range(self.table.rowCount()):
+        for r in range(self.model.rowCount()):
             row = {}
             for c, col in enumerate(self.columns):
-                item = self.table.item(r, c)
+                item = self.model.item(r, c)
                 row[col.name] = item.text() if item else ""
             if any(v.strip() for v in row.values()):
                 out.append(row)
@@ -277,14 +287,16 @@ class ListPage(QWidget):
 
     def add_row(self) -> None:
         self.search.clear()                  # (the new row is never hidden by the search)
-        self.table.insertRow(self.table.rowCount())
-        self.table.scrollToBottom()
+        self.model.appendRow([QStandardItem("") for _c in self.columns])
+        shown = self.proxy.mapFromSource(self.model.index(self.model.rowCount() - 1, 0))
+        self.table.scrollTo(shown)
+        self.table.setCurrentIndex(shown)
         self.dirty = True
 
     def remove_rows(self) -> None:
-        for r in sorted({i.row() for i in self.table.selectedIndexes() if not self.table.isRowHidden(i.row())},
-                        reverse=True):
-            self.table.removeRow(r)
+        picked = {self.proxy.mapToSource(i).row() for i in self.table.selectionModel().selectedRows()}
+        for r in sorted(picked, reverse=True):
+            self.model.removeRow(r)
             self.dirty = True
         self.filter()
 

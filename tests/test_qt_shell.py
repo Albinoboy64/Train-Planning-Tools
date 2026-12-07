@@ -277,9 +277,9 @@ def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     win = open_settings(window, "Depots")
     qtbot.waitExposed(win)
     page = win.pages["Depots"]
-    assert page.table.rowCount() > 0
+    assert page.model.rowCount() > 0
     page.add_row()
-    page.table.setItem(page.table.rowCount() - 1, 0, page.table.item(0, 0).clone())
+    page.model.setItem(page.model.rowCount() - 1, 0, page.model.item(0, 0).clone())
     assert page.dirty and page.save() and not page.dirty
     assert os.path.abspath(page.path) != os.path.abspath(page.spec.default)
     for name in PAGES:
@@ -299,15 +299,19 @@ def test_a_settings_list_is_searched_in_every_column(window, qtbot):
     page = win.pages["Depots"]
     page.load([{page.columns[0].name: "Brighton"}, {page.columns[0].name: "Selhurst"},
                {page.columns[-1].name: "near BRIGHTON"}])
+    first = page.columns[0].name
+    page.table.sortByColumn(0, Qt.SortOrder.DescendingOrder)           # sorted by a heading: shown in that order
+    assert page.shown_rows() == [1, 0, 2]
+    assert [r.get(first, "") for r in page.rows()][:2] == ["Brighton", "Selhurst"]   # the file keeps its order
+    page.table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
     page.search.setText("brighton")
-    shown = [r for r in range(page.table.rowCount()) if not page.table.isRowHidden(r)]
-    assert shown == [0, 2] and page.shown.text() == "Showing 2 of 3 rows"
+    assert page.shown_rows() == [0, 2] and page.shown.text() == "Showing 2 of 3 rows"
     page.table.selectAll()
     page.remove_rows()
-    assert page.table.rowCount() == 1 and page.table.item(0, 0).text() == "Selhurst"
+    assert page.model.rowCount() == 1 and page.model.item(0, 0).text() == "Selhurst"
     page.search.setText("selhurst")
     page.add_row()
-    assert page.search.text() == "" and not any(page.table.isRowHidden(r) for r in range(page.table.rowCount()))
+    assert page.search.text() == "" and page.shown_rows() == [0, 1]
     assert page.shown.text() == ""
     page.dirty = False
     win.close()
