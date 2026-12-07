@@ -175,7 +175,7 @@ class RoutePane(QWidget):
         opts = self.tab.window_.opts
         path, _f = QFileDialog.getOpenFileName(self, "Choose the Attune XML to read train routes from",
                                                os.path.dirname(getattr(opts, "live_route_xml", "") or ""),
-                                               "Attune diagram XML (*.xml);;All files (*.*)")
+                                               "Attune XML (*.xml);;All files (*.*)")
         if path:
             opts.live_route_xml = os.path.normpath(path)
             self.tab.window_.save_app_settings()

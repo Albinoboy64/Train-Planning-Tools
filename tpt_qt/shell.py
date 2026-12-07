@@ -23,7 +23,6 @@ TOOLS: List[Tuple[str, str, bool]] = [
     ("trackmap", "Track map", True),
 ]
 TAB_OF = {"stock": 0, "stats": 1, "timing": 2, "live": 3}      # a tool's place in Saved settings' tabs
-READY = "Ready"
 PREBUILD_AFTER = 1500               # ms after the window first shows: the other tool pages are built, one ...
 PREBUILD_GAP = 300                  # ... every this many ms (so none holds up what is being done)
 NAV_ICON_GAP = 10                   # px between a navigation icon and its name
@@ -111,7 +110,6 @@ class MainWindow(QMainWindow):
         row.addWidget(self.rail)
         row.addWidget(right, 1)
         self.setCentralWidget(body)
-        self.statusBar().showMessage(READY)
         self.statusBar().setSizeGripEnabled(True)
         self._build_menus()
         self._build_shortcuts()
@@ -542,8 +540,10 @@ class MainWindow(QMainWindow):
             return
         try:
             page.set_state(state)                                                     # type: ignore[attr-defined]
-        except Exception as exc:                     # noqa: BLE001 - a damaged entry must not break the app
-            QMessageBox.critical(self, APP_TITLE, f"The saved settings '{name}' could not be loaded ({exc}).\n\n"
+        except Exception:                            # noqa: BLE001 - a damaged entry must not break the app
+            from rstools import errorlog
+            errorlog.write(f"Saved settings '{name}' not loaded: " + errorlog.format_exc())
+            QMessageBox.critical(self, APP_TITLE, f"The saved settings '{name}' could not be loaded.\n\n"
                                                   "Save the settings again, or delete them from Saved settings.")
             return
         missing = [p for p in page.files_in_state(state) if not os.path.exists(p)]       # type: ignore[attr-defined]

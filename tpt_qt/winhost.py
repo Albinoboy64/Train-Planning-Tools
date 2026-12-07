@@ -87,6 +87,6 @@ def open_path(path: str) -> str:
                 f"\n{path}")
     try:
         os.startfile(path)  # type: ignore[attr-defined]
-    except (OSError, AttributeError) as exc:
-        return f"This could not be opened:\n{path}\n\n{exc}"
+    except (OSError, AttributeError):
+        return f"This could not be opened from the app:\n{path}\n\nOpen it from File Explorer instead."
     return ""

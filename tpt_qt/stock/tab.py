@@ -382,10 +382,8 @@ class StockTab(QWidget):
         self.merge_list.setAccessibleName("Other operators' files")
         self.merge_list.setMaximumHeight(70)
         self.merge_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.merge_list.setToolTip("Other operators' files: their trains at the station are merged into the book, "
-                                   "marked with the operator. Attune XML is preferred (it has the unit diagrams, so it "
-                                   "gives the stock); a VPT export or an Attune Single Train Report (F3) print, PDF or "
-                                   "Word, also works but the stock is blank. Add... or drop files.")
+        self.merge_list.setToolTip("Their trains at the station are merged into the book, marked with the "
+                                   "operator; an Attune XML gives their stock too (see the user guide, F1).")
         g.addWidget(self.merge_list, 7, 1)
         ml = QVBoxLayout()
         for text, slot in (("Add...", self._add_merge), ("Remove", lambda: self._remove_from(self.merge_list,
@@ -870,7 +868,8 @@ class StockTab(QWidget):
             return
         if error:
             self._book_stations = []
-            self.book_note.setText(f"The XML could not be read: {error}")
+            self.book_note.setText(f"The XML could not be read: {error} Check it is an Attune XML, then choose it "
+                                   "again.")
             return
         self._book_stations = list(stations)
         typed = self.book["station"].text()

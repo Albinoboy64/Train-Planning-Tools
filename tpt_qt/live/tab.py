@@ -44,9 +44,8 @@ TIPS = {
               "differences are greyed and do not make a train 'changed'.",
     "passenger": "Hide passing times and times shown in one file only (intermediate timing points), for comparing "
                  "timetables where one file does not show them.",
-    "confirm": "Mark the selected train as confirmed (checked), or take the mark off. Marks are saved automatically "
-               "for these files; a train that changes after it was confirmed loses its mark and is listed under "
-               "'Changed since confirmed'.",
+    "confirm": "Mark the selected train as confirmed (checked), or take the mark off. Marks are saved for these "
+               "files, and a train that changes afterwards loses its mark.",
 }
 
 
@@ -263,17 +262,14 @@ class LiveTab(QWidget):
         self.on_top.setVisible(False)
         more.addWidget(self.on_top)
         more.addStretch(1)
-        res.addLayout(tools)
-        res.addLayout(more)
-        counts = QHBoxLayout()
-        self.count_label = _small("")
+        self.count_label = _small("")                     # (on this row: no row of its own, empty until a run)
         self.count_label.setAccessibleName("Trains shown")
         self.progress_label = _small("")
         self.progress_label.setAccessibleName("Trains confirmed")
-        counts.addWidget(self.count_label)
-        counts.addWidget(self.progress_label)
-        counts.addStretch(1)
-        res.addLayout(counts)
+        more.addWidget(self.count_label)
+        more.addWidget(self.progress_label)
+        res.addLayout(tools)
+        res.addLayout(more)
         split = QSplitter(Qt.Orientation.Horizontal)
         from tpt_qt.live.trains import TrainList
         self._brushes: Dict[str, Optional[QBrush]] = {}               # a list state -> its shading (this theme)
@@ -303,7 +299,8 @@ class LiveTab(QWidget):
         rl.addWidget(self.head)
         self.detail = QTreeWidget()
         self.detail.setAccessibleName("Details")
-        self.detail.setHeaderLabels([""])                # (the columns come with a comparison)
+        self.detail.setHeaderLabels([""])                # (the columns come with a comparison: no empty
+        self.detail.setHeaderHidden(True)                #  heading strip before one)
         self.detail.setRootIsDecorated(True)
         self.detail.setUniformRowHeights(True)
         self.detail.header().setStretchLastSection(True)           # the last column takes the spare width
@@ -632,6 +629,7 @@ class LiveTab(QWidget):
         try:
             self.detail.setColumnCount(len(cols) + 1)
             self.detail.setHeaderLabels([""] + cols)              # the change mark first (IMP-15)
+            self.detail.setHeaderHidden(False)
         finally:
             self._sizing = False
         self._size_columns(cols, choices.column_texts(res))
@@ -950,7 +948,7 @@ class LiveTab(QWidget):
             QMessageBox.warning(self, TITLE, error)
             return
         from rstools.fsutil import excel_warning
-        self.status.setText(f"Exported to {path}")
+        self.status.setText(f"Saved to {path}")
         warn = excel_warning([path])
         if warn:
             QMessageBox.warning(self, TITLE, warn)

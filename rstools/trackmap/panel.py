@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools.naming import plural
+
 Row = Tuple[str, str]
 
 
@@ -134,7 +136,7 @@ def rows(view, sc, t: int, show: Dict[str, bool], picked: Optional[int], followi
             room = f" ({road.metres:.0f} m)" if road.metres else f" ({road.cars} cars)"
         out.append((f"{where}{room}: " + "  ".join(train_text(tr, flags, clock, view.night)) + "\n", f"train{i}"))
     for name, _where, n in sc.counts:
-        out.append((f"{name}: {n} units\n", ""))
+        out.append((f"{name}: {plural(n, 'unit')}\n", ""))
     if sc.unplaced:
         out.append(("\nNot drawn on this page\n", "head"))
         for (loc, plat), group in sorted(sc.unplaced.items(), key=lambda it: road_order(it[0])):

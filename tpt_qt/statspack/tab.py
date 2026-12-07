@@ -125,12 +125,9 @@ class StatsTab(QWidget):
             grid.addWidget(label, r, 0)
             grid.addWidget(box, r, 1)
             self.box_labels[key], self.boxes[key] = label, box
-            if multi:                                      # a box that can hold several prints can be emptied
-                clear = QPushButton("Clear")
-                clear.setAccessibleName(f"Clear {key}")
-                clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
-                grid.addWidget(clear, r, 2)
-                self.clears[key] = clear
+            if multi:                                      # a box that can hold several prints can be emptied, by
+                box.edit.setClearButtonEnabled(True)       # the field's own clear button (no column of its own,
+                #                                            so the boxes line up with the Output card's)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.in_card)
 

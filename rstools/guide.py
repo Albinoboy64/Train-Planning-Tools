@@ -426,7 +426,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '...] [--out FOLDER] [--name NAME].'),
             ("• Add other operators' trains to a CWN or platform workings saves a copy (... (other operators "
              "added).xlsx) with other operators' trains added from their Attune XML, VPT or Network Rail CIF "
-             "files (Other operators' files: use Browse to add several, or drop them on the box). The existing"
+             "files (Other operators (optional): use Browse to add several, or drop them on the box). The existing"
              ' rows keep their text and formatting; the new rows go in among them in time order, in grey '
              'italics:'),
             ("• Which station: each tab's station comes from its name or the title above its headings "
@@ -741,7 +741,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timing Tools', [
         ('Timing Tools', [
             ('Choose the Task at the top (the list is grouped: Timetable checks, Train prints and lists, '
-             'Section 4 and Planning Rules). Under 1. Input choose its files (or drag and drop them on that '
+             'Section 4 and Timetable Planning Rules). Under 1. Input choose its files (or drag and drop them on that '
              'section, or anywhere on the tab: the comparison type and the boxes are picked from the files), '
              'then press its run button (or F5). The Section 4 check has its own boxes: the Attune XML, Network '
              "Rail's Section 4 PDF(s) and, optionally, VPTs (see Section 4 check). Output can be Excel "
@@ -1088,13 +1088,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(an update download) (whole numbers; anything else is ignored).'),
         ]),
         ('Appearance', [
-            ('• The tools: Stock Tools, Stats Pack, Timing Tools and Live View are listed down the left of the '
-             'window; click one to show it. Ctrl+1 to Ctrl+4 show them too, and Ctrl+Tab moves to the next. '
+            ('• The tools: Stock Tools, Stats Pack, Timing Tools, Live View and Track map are listed down the left '
+             'of the window; click one to show it. Ctrl+1 to Ctrl+5 show them too, and Ctrl+Tab moves to the next. '
              'The app opens on the tool you last used.'),
-            ('• When a run ends with warnings, or fails, while you are using the app, a message bar across the '
-             'top of the window says so (amber for warnings, red for a failure), with Show all for a long '
-             'message; close it with its cross. If the app was in the background, a box says it instead, so '
-             'you see it when you come back.'),
+            ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made '
+             '(green when it finished, amber with warnings), with buttons to open what it saved; close it with '
+             'its Close button, or the next run does. A run that fails says why in a box. If the app was in the '
+             'background, Windows shows a notification instead, so you see it when you come back.'),
             ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode "
              'and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep '
              'that look whatever Windows uses; High contrast is white on black with yellow for the focus and '
@@ -1108,9 +1108,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Display scaling: the app follows Windows' scaling (100%, 150%, 200% and the rest). Moved to "
              'a display with other scaling, the window redraws itself for it. The window opens where it was '
              'last closed, and on the screen it was on if that screen is still there.'),
-            ('• Start menu and desktop (Settings > General > Add to Start menu, Add to desktop): a shortcut to the '
-             "app, so it can be found by typing its name in Start. Add it again after moving the app's folder; "
-             'an update keeps it working.'),
+            ('• Start menu and desktop: right-click TrainPlanningTools.exe in its folder and choose Pin to Start, '
+             'or Show more options > Send to > Desktop (create shortcut), so the app can be found by typing its '
+             "name in Start. Make it again after moving the app's folder; an update keeps it working."),
             ("• Taskbar: while a run goes, the app's taskbar button fills green as it does, so a long run can be "
              'followed with the window minimised or behind others. If a run fails while you are in another '
              'window, the button turns red until you come back to the app. Hover over the button for the '
@@ -1294,11 +1294,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'as before.'),
             ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the '
              'view:'),
-            ('• Through the day: drag the time slider, step from one arrival or departure to the next (<< / '
-             '>>, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real time (a second '
-             'of the day each second, from the time shown) or 1, 5 or 15 minutes a second. Choosing another '
-             'speed while it plays carries on at that speed. Trains on their way glide: they are drawn where '
-             'they are to the part second, about 30 times a second in Real time and 60 at the faster speeds.'),
+            ('• Through the day: drag the time slider, step from one arrival or departure to the next '
+             '(Previous and Next, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real '
+             'time (a second of the day each second, from the time shown) or 1, 5 or 15 minutes a second. '
+             'Choosing another speed while it plays carries on at that speed. Trains on their way glide: they are '
+             'drawn where they are to the part second, about 30 times a second in Real time and 60 at the faster '
+             'speeds.'),
             ("• Overnight berthing: the units berthed after the day's last trains, each train labelled with "
              "the train it came in on and its next day's working - the headcode, the time it leaves and the "
              "diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the "
@@ -1448,13 +1449,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'list), right-click a train on the map, or click Follow ... through its journey under a picked '
              'train. The map shows the place the train is at; between stations the train is drawn moving along'
              ' the line on the page (with Trains between stations under Show), and the map moves on to the '
-             'next place it stops at once the train leaves the page, as the time moves - by the slider, >>, '
-             'or Play - with the train picked and the line beside Stop following saying where it is '
+             'next place it stops at once the train leaves the page, as the time moves - by the slider, '
+             'Next or Play - with the train picked and the line beside Stop following saying where it is '
              '(Between Brighton (dep 05:22) and ...; next stop ...). Picking another place by hand stops '
              'following. Choose Real time as the speed (beside Play) to play the map at real speed - a second '
-             'of the day each second - from the time shown. The slider, << and >> still choose the time of '
-             'day, and it carries on from there. Following from the Live View with its Real time ticked starts '
-             'the map playing in Real time.'),
+             'of the day each second - from the time shown. The slider, Previous and Next still choose '
+             'the time of day, and it carries on from there. Following from the Live View with its Real time '
+             'ticked starts the map playing in Real time.'),
             ("Sidings the map names differently. The XML and Network Rail's maps do not always use the same "
              'name (Streatham Hill Shed in the XML is the UP SIDINGS on Sussex 85). The app writes out the '
              "XML's short forms (Dn Sdg Nth, C.S.), completes names the XML cut short (Selhurst Depot Field "
@@ -1536,8 +1537,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "where it runs, where it is and its next stop, and click it to pick it. Zoom right into a place, or "
             "double-click it, to open its track diagram; zoom well out of that page to come back to the network. "
             "Right-click a train to show its whole route, follow it on the track diagrams or copy its train ID, "
-            "or a place to open its track diagram or zoom in. Network again, or choosing a place, goes back to "
-            "the track diagram.",
+            "or a place to open its track diagram or zoom in; anywhere, to show the whole network, export it "
+            "(Export...) or go back to the track diagram. Network again, or choosing a place, goes back to the "
+            "track diagram.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
             "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
             "through its journey; a name on the page is glided to; another place is shown.",

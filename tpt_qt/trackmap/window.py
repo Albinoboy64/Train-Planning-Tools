@@ -114,6 +114,7 @@ class MapPage(QWidget):
         self.xml_timer.timeout.connect(lambda: self._read_places(True))
         self._build()
         self._dark = False
+        self._contrast: Optional[Dict[str, str]] = None   # the map in high contrast (recolour)
         self.recolour()
         xml = opts.trackmap_xml if isinstance(opts.trackmap_xml, str) else ""
         if xml and os.path.isfile(xml):
@@ -182,7 +183,7 @@ class MapPage(QWidget):
         line = self.place.lineEdit()
         if line is not None:
             line.returnPressed.connect(self._manual_show)
-            line.setPlaceholderText("Type or pick a place")
+            line.setPlaceholderText("Type a place")
         self.page_box = QComboBox()
         self.page_box.setAccessibleName("Page")
         self.page_box.setMinimumWidth(100)
@@ -459,10 +460,18 @@ class MapPage(QWidget):
 
     # ================================================================================================ colours
     def recolour(self) -> None:
-        """Light or dark map, as the window is."""
+        """Light or dark map, as the window is; in high contrast the dark map on the palette's own window and text
+        colours (Windows' high contrast ones)."""
+        from PySide6.QtGui import QGuiApplication, QPalette
         from tpt_qt import theme
-        self._dark = theme.current(self.window_.opts.theme) == "dark"
-        colours = style.DARK if self._dark else style.LIGHT
+        name = theme.current(self.window_.opts.theme)
+        self._dark = name in ("dark", "contrast")
+        self._contrast = None
+        if name == "contrast":
+            pal = QGuiApplication.palette()
+            self._contrast = dict(style.DARK, background=pal.color(QPalette.ColorRole.Window).name(),
+                                  map_text=pal.color(QPalette.ColorRole.WindowText).name())
+        colours = self.colours()
         self.quick.setColor(QColor(colours["background"]))
         if self.view is not None:
             self.minimap.set_page(self.view.page, colours)
@@ -475,6 +484,8 @@ class MapPage(QWidget):
         self._draw_units()
 
     def colours(self) -> Dict[str, str]:
+        if self._contrast is not None:
+            return self._contrast
         return style.DARK if self._dark else style.LIGHT
 
     # ================================================================================================ the XML
@@ -1393,7 +1404,7 @@ class MapPage(QWidget):
             menu.addAction("Hide its route" if shown else "Show its route").triggered.connect(
                 lambda _c=False: net.show_route(None if shown else i))
             ours = any(x is r for x in self._routes)
-            follow = menu.addAction("Follow it on the track diagrams")
+            follow = menu.addAction(f"Follow {r.headcode} through its journey")
             follow.setEnabled(ours)                    # (a train of another plan or operator is not in this XML)
             follow.triggered.connect(lambda _c=False: self._follow_from_network(r.train))
             menu.addAction("Copy its train ID").triggered.connect(lambda _c=False: self._copy(r.train))
@@ -1412,7 +1423,7 @@ class MapPage(QWidget):
         if net.route_shown is not None:
             menu.addAction("Hide the route shown").triggered.connect(lambda _c=False: net.show_route(None))
         menu.addAction("Show the whole network").triggered.connect(lambda _c=False: net.fit())
-        menu.addAction("Export a picture...").triggered.connect(lambda _c=False: self.export())
+        menu.addAction("Export...").triggered.connect(lambda _c=False: self.export())
         back = menu.addAction("Back to the track diagram")
         back.setEnabled(self.view is not None)
         back.triggered.connect(lambda _c=False: self.show_network(False))

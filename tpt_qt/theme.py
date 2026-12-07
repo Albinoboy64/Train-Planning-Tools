@@ -230,9 +230,12 @@ QLabel[role="title"] {{ color: {c["fg"]}; }}
 QLabel[role="subtitle"], QLabel[role="note"] {{ color: {c["muted"]}; }}
 QLabel[role="warn"] {{ color: {c["warn"]}; }}
 
+QPushButton:checked {{
+    background: {pill_on}; color: {pill_on_fg}; border: 1px solid {c["accent"]}; border-radius: {CONTROL_RADIUS}px;
+    padding: 4px 10px; }}
 QPushButton[role="primary"] {{
     background: {c["accent"]}; color: {c["accent_fg"]}; border: 1px solid {c["accent"]};
-    border-radius: {CONTROL_RADIUS}px; padding: 5px 18px; min-height: 20px; font-weight: 600; }}
+    border-radius: {CONTROL_RADIUS}px; padding: 4px 16px; font-weight: 600; }}
 QPushButton[role="primary"]:hover {{ background: {c["accent_hover"]}; border-color: {c["accent_hover"]}; }}
 QPushButton[role="primary"]:pressed {{ background: {c["accent_press"]}; border-color: {c["accent_press"]}; }}
 QPushButton[role="primary"]:disabled {{ background: {c["control"]}; color: {c["disabled"]};
@@ -268,6 +271,11 @@ QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QAbstractItemView, QAbstract
     border: 1px solid palette(window-text); }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QAbstractItemView:focus {{
     border: 2px solid palette(highlight); }}
+QComboBox {{
+    background: palette(base); color: palette(text); border: 1px solid palette(window-text); border-radius: 4px;
+    padding: 2px 6px; }}
+QComboBox:focus {{ border: 2px solid palette(highlight); }}
+QComboBox:disabled {{ color: {disabled}; border-color: {disabled}; }}
 QPushButton:!flat {{
     background: palette(button); color: palette(button-text); border: 1px solid palette(button-text);
     border-radius: 4px; padding: 4px 12px; }}

@@ -76,8 +76,11 @@ class UpdateWindow(QDialog):
                     q.put(("found", updater.latest_release(token)))
                 except updater.UpdateError as exc:
                     q.put(("error", str(exc)))
-                except Exception as exc:                 # noqa: BLE001 - anything unexpected still ends the check
-                    q.put(("error", f"The update check failed: {exc}"))
+                except Exception:                        # noqa: BLE001 - anything unexpected still ends the check
+                    from rstools import errorlog
+                    errorlog.write("Update check: " + errorlog.format_exc())
+                    q.put(("error", "Check the internet connection, then try again (Help > Check for updates...). "
+                                    "Details are in the error log."))
             workers.start(work, "tpt-update-check")
 
     # ------------------------------------------------------------------------------------------------ results
@@ -128,8 +131,11 @@ class UpdateWindow(QDialog):
                 q.put(("downloaded", updater.download(rel, target, token, lambda f: q.put(("progress", f)))))
             except updater.UpdateError as exc:
                 q.put(("error", str(exc)))
-            except Exception as exc:                     # noqa: BLE001
-                q.put(("error", f"The download failed: {exc}"))
+            except Exception:                            # noqa: BLE001
+                from rstools import errorlog
+                errorlog.write("Update download: " + errorlog.format_exc())
+                q.put(("error", "Check the internet connection, then press Download and install again. Details "
+                                "are in the error log."))
         workers.start(work, "tpt-update-download")
 
     def downloaded(self, path: str) -> None:

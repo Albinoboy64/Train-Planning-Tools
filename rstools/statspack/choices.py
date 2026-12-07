@@ -24,8 +24,8 @@ NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable]
                  "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
                  "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]"}
 EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a pack saved with macros too)
-FILETYPES = {"xml": [("Attune diagram XML", "*.xml"), ("All files", "*.*")],
-             "trent": [("TRENT VehicleLayout29 print (Word)", "*.docx"), ("All files", "*.*")],
+FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
+             "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
              "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "plans": ("Compare two plans (XML + TRENT print each)", "Compare plans"),
@@ -67,12 +67,10 @@ DEFAULT_STATION, DEFAULT_FROM, DEFAULT_TO = "London Victoria", "07:00", "10:00"
 FLEET_TIP = "The fleets in the TRENT print chosen; those not in it are greyed out."
 ONE_DAY_TIP = "With one day ticked, a single-day stats pack is made."
 STOP_TIP = "Stop the run (Esc). Nothing is saved from a stopped run."
-WASH_CARRY_TIP = ("Take the week as repeating: the days without a wash at the end of the week run on into the start "
-                  "of the next, so a unit washed only on Thursday goes 6 days (Friday to Wednesday), not 3. "
+WASH_CARRY_TIP = ("Take the week as repeating, so the days without a wash at its end run on into the next week. "
                   "Whole-week reports only.")
-POSSIBLE_TIP = ("Adds a 'Could be added at' note to each unit, and a tab listing stops long enough for a wash, CET "
-                "or fuel at places where the TRENT print does them but this unit does not. 'Only units overdue for "
-                "it': units past the wash, CET or fuel limit. Whole-week reports only.")
+POSSIBLE_TIP = ("Adds a note to each unit, and a tab, of stops long enough for a wash, CET or fuel where the TRENT "
+                "print does them. Whole-week reports only.")
 MONTH_TIP = ("A month of the timetable (from the TRENT print), or type one, e.g. January 2027. A month the "
              "timetable starts or ends in is cut to the timetable's dates.")
 DATES_TIP = "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027."

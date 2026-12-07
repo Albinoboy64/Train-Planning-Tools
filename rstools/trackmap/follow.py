@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
+from rstools.naming import plural
 
 OTHER_LINGER = 300                  # seconds another operator's train is shown standing at its first and last points
 
@@ -177,9 +178,9 @@ def report_text(view, cmp, only: bool) -> str:
         return (f"{DAY_NAMES[v.day]}: {cmp.headcode} at {v.place}, both versions from the Live View's own trains "
                 "(no Attune XML, so other trains are not shown).")
     if v.night:
-        head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {len(v.stands)} units at {v.place}"
+        head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {plural(len(v.stands), 'unit')} at {v.place}"
     else:
-        head = f"{DAY_NAMES[v.day]}: {len(v.stands)} unit stands at {v.place}"
+        head = f"{DAY_NAMES[v.day]}: {plural(len(v.stands), 'unit')} standing at {v.place}"
     return (f"{head}; {placed} of {roads} platforms / roads on this page. "
             + " ".join(w if w.endswith((".", ":")) else w + "." for w in v.warnings))
 
@@ -189,7 +190,7 @@ def coverage_summary(rows: Sequence, path: str) -> Tuple[str, List[Tuple[str, st
     full = sum(1 for r in rows if r.roads and r.placed == r.roads)
     some = sum(1 for r in rows if 0 < r.placed < r.roads)
     other = sum(getattr(r, "elsewhere", 0) for r in rows)
-    text = (f"{full} of {len(rows)} places fully on the maps, {some} partly"
+    text = (f"{full} of {plural(len(rows), 'place')} fully on the maps, {some} partly"
             + (f" ({other} more platforms / roads on another page)" if other else "") + f". Saved: {path}")
     return text, ([("Coverage (busiest first)\n", "head")]
                   + [(f"{r.place}: {r.placed} of {r.roads}"

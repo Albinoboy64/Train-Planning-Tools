@@ -140,7 +140,7 @@ def test_progress_saved_and_loaded_and_the_list_exported(tab, qtbot, tmp_path):
     out = str(tmp_path / "out" / "Live View.xlsx")
     os.makedirs(os.path.dirname(out))
     tab.export(out)
-    qtbot.waitUntil(lambda: tab.status.text().startswith("Exported to"), timeout=30000)
+    qtbot.waitUntil(lambda: tab.status.text().startswith("Saved to"), timeout=30000)
     assert os.path.isfile(out)
 
 

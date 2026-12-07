@@ -52,13 +52,13 @@ S4_BOXES = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDF(s):", "A
 S4_CLEARABLE = ("pdf", "others", "vpt")
 ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
                 [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")]),
-               ("xml", "Attune XML:", (".xml",), [("Attune diagram XML", "*.xml"), ("All files", "*.*")]),
+               ("xml", "Attune XML:", (".xml",), [("Attune XML", "*.xml"), ("All files", "*.*")]),
                ("vpt", "Attune VPT:", (".vpt",), [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0])]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
-    ("Section 4 and Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
+    ("Section 4 and Timetable Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
                                       ("s4docs", MODE_TEXT["s4docs"][0]), ("tprs", MODE_TEXT["tprs"][0])]),
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
 ]

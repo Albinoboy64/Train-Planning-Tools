@@ -19,6 +19,8 @@ from rstools.naming import plural
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import JobControls
 
+START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
+             "Send to > Desktop (create shortcut)")
 TITLE = f"{APP_TITLE} - Settings"
 PAGES = ("General", "Updates", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
          "Berthing locations", "Berthing notes", "Track map names", "Rules")
@@ -82,7 +84,7 @@ class GeneralPage(QWidget):
         lay.addWidget(clear, 0, Qt.AlignmentFlag.AlignLeft)
         lay.addWidget(_note("Empties the files, folders, names, stations and locations filled in from earlier runs. "
                             "Colours, options and saved settings are kept."))
-        lay.addWidget(_note("Start menu and desktop shortcuts are made from Train Planning Tools itself."))
+        lay.addWidget(_note("To open the app from the Start menu or the desktop, " + START_PIN + "."))
         lay.addStretch(1)
 
 
@@ -398,6 +400,8 @@ class BerthingPage(QWidget):
         self.job = JobControls(self.info, self)
         bar.addWidget(self.job)
         bar.addStretch(1)
+        lay.addLayout(bar)
+        find = QHBoxLayout()                               # (on the left above the list, as on every list page)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search this list")
         self.search.setAccessibleName("Search berthing locations")
@@ -406,9 +410,9 @@ class BerthingPage(QWidget):
         self.search.textChanged.connect(lambda _t: self.filter())
         self.shown = QLabel("")
         self.shown.setProperty("role", "note")
-        bar.addWidget(self.shown)
-        bar.addWidget(self.search)
-        lay.addLayout(bar)
+        find.addWidget(self.search)
+        find.addWidget(self.shown, 1)
+        lay.addLayout(find)
         self.table = QTableWidget(0, len(sets.FIELDS))
         self.table.setAccessibleName("Berthing locations")
         self.table.setHorizontalHeaderLabels(list(sets.FIELDS))
@@ -908,6 +912,9 @@ class SettingsWindow(QDialog):
         from tpt_qt import theme
         self.heading.setFont(theme.section_font(self.heading.font()))
         self.heading.setAccessibleName("Settings page")
+        from PySide6.QtWidgets import QStyle
+        inset = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutLeftMargin)
+        self.heading.setContentsMargins(inset, 4, 0, 0)    # (in line with the page below, which keeps that margin)
         right = QVBoxLayout()
         right.addWidget(self.heading)
         right.addWidget(self.stack, 1)

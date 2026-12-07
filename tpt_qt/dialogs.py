@@ -6,7 +6,8 @@ import os
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import (QDesktopServices, QFont, QFontDatabase, QFontInfo, QGuiApplication, QIcon, QKeySequence,
+                           QShortcut)
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTextBrowser,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -115,6 +116,12 @@ def shortcuts(parent: QWidget) -> QDialog:
     grid.setVerticalSpacing(4)
     bold = QFont(win.font())
     bold.setWeight(QFont.Weight.DemiBold)
+    from PySide6.QtGui import QFontMetrics
+    keys_wide = QFontMetrics(bold)                    # every section's keys in one column width, so they line up
+    key_column = max(keys_wide.horizontalAdvance(k.replace("Return", "Enter").replace("Escape", "Esc"))
+                     for k, _w in menus.shortcut_rows() + [MENU_KEYS] +
+                     [row for _t, rows in menus.PAGE_SHORTCUTS for row in rows]) + 8
+    grid.setColumnMinimumWidth(0, key_column)
     for r, (keys, what) in enumerate(menus.shortcut_rows() + [MENU_KEYS]):
         k = QLabel(keys.replace("Return", "Enter").replace("Escape", "Esc"))
         k.setFont(bold)
@@ -132,7 +139,7 @@ def shortcuts(parent: QWidget) -> QDialog:
             k.setFont(bold)
             page_grid.addWidget(k, r, 0)
             page_grid.addWidget(QLabel(what), r, 1)
-        page_grid.setColumnMinimumWidth(0, grid.columnMinimumWidth(0) or 160)
+        page_grid.setColumnMinimumWidth(0, key_column)
         lay.addLayout(page_grid)
     lay.addSpacing(theme.GAP)
     lay.addWidget(heading("Drag and drop"))
@@ -161,7 +168,12 @@ def notices_text() -> str:
 
 
 def mono() -> QFont:
-    return QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    """Windows' own fixed-width font (Consolas), else the system's (which can be Courier New)."""
+    font = QFont("Consolas")
+    font.setStyleHint(QFont.StyleHint.Monospace)
+    if not QFontInfo(font).fixedPitch():
+        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    return font
 
 
 def licences(parent: QWidget) -> QDialog:
@@ -172,7 +184,10 @@ def licences(parent: QWidget) -> QDialog:
     box.setReadOnly(True)
     box.setFont(mono())
     box.setAccessibleName("Third-party software and licences")
-    box.setMinimumSize(760, 480)
+    box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)       # (its lines are broken already: wrapping them
+    from PySide6.QtGui import QFontMetrics                        #  again left single words on lines of their own)
+    longest = min(max((len(line) for line in box.toPlainText().splitlines()), default=80), 120)
+    box.setMinimumSize(QFontMetrics(box.font()).horizontalAdvance("M" * longest) + 40, 480)
     lay.addWidget(box)
     _close_button(win, lay)
     win.show()
@@ -242,9 +257,10 @@ class ErrorLogDialog(QDialog):
         try:
             saved = self.errorlog.export(self.shown(), folder)
         except OSError as exc:
-            QMessageBox.critical(self, APP_TITLE, f"The error log could not be saved:\n{exc}")
+            QMessageBox.critical(self, APP_TITLE, self.errorlog.file_problem(exc) or
+                                 "The error log could not be saved there. Choose another folder and try again.")
             return
-        QMessageBox.information(self, APP_TITLE, f"Saved:\n{saved}")
+        QMessageBox.information(self, APP_TITLE, f"Saved to {saved}")
 
     def open_folder(self) -> None:
         from tpt_qt.winhost import open_path
@@ -305,6 +321,10 @@ class GuideWindow(QDialog):
             for section, paras in sections:
                 self.entries.append((chapter, section, paras))
         self._fill(self.entries)
+        # the sections' list as wide as its longest name (indents included), within reason, the rest for the text
+        self.list.resizeColumnToContents(0)
+        wide = min(max(self.list.sizeHintForColumn(0) + 32, 300), 480)
+        split.setSizes([wide, 1100 - wide])
         self.list.currentItemChanged.connect(self._shown)
         find = QShortcut(QKeySequence("Ctrl+F"), self)
         find.activated.connect(self.search.setFocus)

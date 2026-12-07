@@ -37,7 +37,7 @@ BERTH_MODES = {
                    "Brighton) with each day's berthing arrangements made from the trains: what stands at each "
                    "platform and siding at the end of the day, and the train it works next."),
     "add_others": ("Add other operators' trains to a CWN or platform workings",
-                   [("CWN or platform workings:", "xlsx"), ("Other operators' files:", "other")],
+                   [("CWN or platform workings:", "xlsx"), ("Other operators (optional):", "other")],
                    "Add other operators' trains", "Saves a copy of a CWN or platform workings with other operators' "
                    "trains (from their Attune XML, a VPT or a Network Rail CIF) added in time order, in grey italics, "
                    "with the operator code as the stock. The existing rows are not changed."),
