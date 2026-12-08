@@ -123,9 +123,10 @@ def run_card(route, run, t: int, clock: Callable[[int], str], fleet=None) -> Lis
     if pts:
         rows.append((f"From {pts[0].name} at {clock(pts[0].time)}", ""))
     if route.units:
-        rows.append(("Units " + ", ".join(route.units), ""))
+        rows.append((("Unit " if len(route.units) == 1 else "Units ") + ", ".join(route.units), ""))
     if route.fleets:
-        rows.append(("Fleets " + ", ".join(dict.fromkeys(route.fleets)), ""))
+        fleets = list(dict.fromkeys(route.fleets))
+        rows.append((("Fleet " if len(fleets) == 1 else "Fleets ") + ", ".join(fleets), ""))
     if fleet is not None and route.fleets:              # (the fleet list's seats: rstools.mapdata.seats)
         from rstools.mapdata.seats import train_seats
         s = train_seats(route, fleet)
@@ -208,8 +209,9 @@ def report_text(view, cmp, only: bool) -> str:
         head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {plural(len(v.stands), 'unit')} at {v.place}"
     else:
         head = f"{DAY_NAMES[v.day]}: {plural(len(v.stands), 'unit')} standing at {v.place}"
-    return (f"{head}; {placed} of {roads} platforms / roads on this page. "
-            + " ".join(w if w.endswith((".", ":")) else w + "." for w in v.warnings))
+    shown = (f"; {placed} of {plural(roads, 'platform or road', 'platforms or roads')} on this page" if roads
+             else "")
+    return (f"{head}{shown}. " + " ".join(w if w.endswith((".", ":")) else w + "." for w in v.warnings)).strip()
 
 
 def coverage_summary(rows: Sequence, path: str) -> Tuple[str, List[Tuple[str, str]]]:
@@ -218,7 +220,8 @@ def coverage_summary(rows: Sequence, path: str) -> Tuple[str, List[Tuple[str, st
     some = sum(1 for r in rows if 0 < r.placed < r.roads)
     other = sum(getattr(r, "elsewhere", 0) for r in rows)
     text = (f"{full} of {plural(len(rows), 'place')} fully on the maps, {some} partly"
-            + (f" ({other} more platforms / roads on another page)" if other else "") + f". Saved: {path}")
+            + (f" ({plural(other, 'more platform or road', 'more platforms or roads')} on another page)" if other
+               else "") + f". Saved: {path}")
     return text, ([("Coverage (busiest first)\n", "head")]
                   + [(f"{r.place}: {r.placed} of {r.roads}"
                       + (f" ({r.map_name}: {r.page})" if r.map_name else " (no page)") + "\n", "") for r in rows])

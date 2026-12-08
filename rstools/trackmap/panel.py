@@ -108,7 +108,7 @@ def card(view, tr, routes: Sequence = (), day: Optional[int] = None, clock: Call
                     + (f" from {came_from.points[0].name}" if came_from and came_from.points else ""), ""))
     units = train_text(tr, {"headcodes": False, "diagrams": True, "types": True, "length": False}, clock, night)
     out += [(line, "") for line in units if line]
-    out.append((f"{tr.cars} cars", ""))
+    out.append((plural(tr.cars, "car"), ""))
     if tr.over:
         out.append(("Longer than the platform or siding", "warn"))
     return out

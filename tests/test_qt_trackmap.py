@@ -1177,3 +1177,19 @@ def test_train_markers_are_pointers_with_a_ring_and_can_be_larger():
     xs = got[(2, fill)][0::2]
     assert max(xs[:len(xs) // 2]) == pytest.approx(5.0 * scene.NOSE)               # (the nose points along x)
     assert math.isclose(max(got[(0, edge)][0::2][:48]), 5.0 + 3.0, rel_tol=1e-6)   # (the edge round the ring)
+
+
+def test_overnight_greys_play_and_a_place_not_found_leaves_nothing_of_the_last(page, qtbot, world):
+    """M9: overnight left Play and Speed on, doing nothing. M6: a place that could not be shown kept the last
+    place's pages, overview and heading."""
+    from rstools.trackmap import style
+    _shown(page, qtbot, world)
+    assert page.page_box.count() > 0 and page.side_head.text().startswith("At ")
+    page.mode.setCurrentText(style.NIGHT_MODE)
+    page._mode_changed()
+    assert not page.play_button.isEnabled() and not page.speed.isEnabled()
+    page.mode.setCurrentText(style.DAY_MODE)
+    page._mode_changed()
+    assert page.play_button.isEnabled()
+    page._view_in((page._req, None, None, None), "Nowhere Town is not in the XML.")
+    assert page.page_box.count() == 0 and page.side_head.text() == "" and page.minimap.image is None

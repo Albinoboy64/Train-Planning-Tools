@@ -656,7 +656,7 @@ class MapPage(QWidget):
 
     def _mode_changed(self) -> None:
         night = self.mode.currentText() == style.NIGHT_MODE
-        for w in (self.back, self.fwd, self.slider):
+        for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
             w.setEnabled(not night)
         if night and self.playing:
             self.toggle_play()
@@ -738,6 +738,10 @@ class MapPage(QWidget):
             self.map.overlay.set_items([], [], [], [])
             self.info.setPlainText(first)
             self.table.setRowCount(0)
+            self._choices, self._pages = [], []          # (nothing left of the last place: its pages, overview and
+            self.page_box.clear()                        # heading went with its map)
+            self.minimap.set_page(None, self.colours())
+            self.side_head.setText("")
             return
         from rstools.trackmap.session import page_labels
         if pages is not None:
@@ -1178,6 +1182,7 @@ class MapPage(QWidget):
         self._fill_table(sc)
 
     def _fill_table(self, sc) -> None:
+        from rstools.naming import plural
         from rstools.trackmap.engine import clock
         from rstools.trackmap.pdfmap import map_text
         from rstools.trackmap.scene import train_text
@@ -1189,7 +1194,7 @@ class MapPage(QWidget):
             road = view.roads.get(tr.key)
             where = map_text(road.name) if road else (view.locations.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
             lines = train_text(tr, flags, clock, view.night)
-            cells = [where, lines[0] if lines else "", " ".join(lines[1:]), f"{tr.cars} cars"]
+            cells = [where, lines[0] if lines else "", " ".join(lines[1:]), plural(tr.cars, "car")]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setData(Qt.ItemDataRole.UserRole, r)
@@ -2182,6 +2187,10 @@ class MapPage(QWidget):
             name = place_at(self.view.page.labels, self.map.to_page(x, y), self._places(), 40.0)
             if name:
                 menu = self.place_menu_for(name)
+                if self.following is not None:         # (kept: the place's menu took the whole menu's place)
+                    menu.addSeparator()
+                    menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(
+                        self.stop_following)
             else:
                 menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
         if not menu.isEmpty():
@@ -2667,7 +2676,7 @@ class MapPage(QWidget):
             self._read_places(then_show=False)
         if self.mode.currentText() == style.NIGHT_MODE:
             self.mode.setCurrentText(style.DAY_MODE)
-            for w in (self.back, self.fwd, self.slider):
+            for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
                 w.setEnabled(True)
         try:
             place = follow_target(xml, route, t)[0]
@@ -3377,7 +3386,7 @@ class MapPage(QWidget):
         self._day_chosen = bool(st.get("day_chosen"))
         self.mode.setCurrentText(st.get("mode", style.DAY_MODE))
         night = self.mode.currentText() == style.NIGHT_MODE
-        for w in (self.back, self.fwd, self.slider):
+        for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
             w.setEnabled(not night)
         self.t = playclock.clamp(int(st.get("t", self.t)))
         self._quiet = True

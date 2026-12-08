@@ -222,7 +222,7 @@ def test_the_coverage_report_names_the_page_a_road_is_on_when_not_the_best_one(t
     from rstools.trackmap.follow import coverage_summary
     rows = [engine.Cover("Cambridge", 10, 3, 2, "Anglia", "Page 46", ["Cambridge Reception Sdgs (on Page 47)"], 1)]
     text, _lines = coverage_summary(rows, "x.xlsx")
-    assert "(1 more platforms / roads on another page)" in text
+    assert "(1 more platform or road on another page)" in text
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     path = engine.save_coverage(rows, str(tmp_path), 0)
