@@ -1199,7 +1199,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• With Refresh when a file is saved ticked, the files are watched. Save either one (e.g. after '
              'correcting a time in Excel) and the comparison re-runs, usually within a second or two. Only the'
              ' saved file is read again. The selected train stays selected, and trains changed by the save are'
-             ' marked * in bold, with Show: Updated by the last refresh listing just those.'),
+             ' marked * in bold, with Show: Updated by the last refresh listing just those. The status says how'
+             ' many changed and how many are no longer listed. Changing the days or an option compares again '
+             'without marking anything, as no file changed.'),
+            ('• Notes about the comparison (e.g. days a file does not cover, or trains left out) are shown in '
+             'the warning colour above the list; point at them to read them all.'),
             ('• Passenger times only (CWNs, timetables and train prints): hides passing times and times shown '
              'in one file only, for comparing timetables where one does not show the intermediate timing '
              'points. Check header differences and Check timing differences (timetables and train prints, both'

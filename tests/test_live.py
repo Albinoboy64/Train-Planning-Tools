@@ -176,6 +176,9 @@ def test_view_toggles_ignore_source_only_and_pair_without_checking():
     changed = next(i for i in paired.items if i.label == "1A02")
     assert changed.notes == [] and all(r.state == SAME for r in changed.rows)
     assert [i.label for i in view(res, True, False).items] == ["1A01", "1A02", "1A04"]
+    placed = LiveResult("t", ["A", "B"], [LiveItem("5", "g", "c", CHANGED, "Clash", [], where=("BRGHTN",))])
+    assert view(placed, check=False).items[0].where == ("BRGHTN",)   # user run L9: still marked on the map
+    assert "items are paired" in view(placed, check=False, word="items").warnings[-1]
 
 
 def test_live_f3_prints_side_by_side():
@@ -286,6 +289,14 @@ def test_live_new_modes(tmp_path):
                  '<location tiploc="BBB" longDesc="Beta Jn"/></locationList></diagramExchange>')
     chk = compute("s4check", {"xa": [x], "a": [f["s4_old"]]})
     assert any(i.group == "Clashes" and i.label.startswith("1A01XX") for i in chk.items), [i.label for i in chk.items]
+    with open(x, encoding="utf-8") as fh:              # user run L17: rules older than the timetable, as Timing Tools
+        later = fh.read().replace('startdate="2026-12-13" enddate="2027-05-15"',
+                                  'startdate="2031-12-14" enddate="2032-05-15"')
+    x2 = os.path.join(d, "later.xml")
+    with open(x2, "w", encoding="utf-8") as fh:
+        fh.write(later)
+    stale = compute("s4check", {"xa": [x2], "a": [f["s4_old"]]})
+    assert "may be out of date" in stale.warnings[0], stale.warnings
 
 
 def test_live_berthing_and_units(tmp_path, monkeypatch):
@@ -475,6 +486,9 @@ def test_live_new_round_on_a_comparison_cwn(tmp_path):
     from rstools.errors import LiveError
     with pytest.raises(LiveError, match="not a comparison CWN"):
         compute("cwn_round", {"a": [a], "b": [c]})
+    for mode in ("cwn", "cwn_round"):                    # user run L17: refused as the updated CWN, as Stock Tools
+        with pytest.raises(LiveError, match="is a comparison CWN made by this app"):
+            compute(mode, {"a": [first["cwn"] if mode == "cwn_round" else a], "b": [first["cwn"]]})
 
 
 def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):

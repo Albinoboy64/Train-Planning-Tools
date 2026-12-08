@@ -176,6 +176,10 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
     from cwn_compare.model import FIELD_LABELS
     from rstools.timetable.engine import read_jobs
 
+    from cwn_compare.meta import is_comparison_output
+    if is_comparison_output(upd, quiet=True):      # (as Stock Tools refuses it: its marks are not the plan)
+        raise LiveError(f"'{os.path.basename(upd)}' is a comparison CWN made by this app. Choose the clean updated "
+                        "CWN instead.")
     log(f"Reading {os.path.basename(orig)} and {os.path.basename(upd)}")
     m_old, m_new = read_jobs([(baseline_of if previous else model_of, orig), (model_of, upd)])
     from cwn_compare.model import leave_out_unread
@@ -654,6 +658,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     own = plan_of(vpt) if vpt else None              # kept while unchanged, like the XML
     theirs = [plan_of(o) for o in others]
     res = check(plan, statement, own, theirs)
+    stale = rules.coverage_warning(statement, plan.start, plan.end)    # (as Timing Tools warns)
     items: List[LiveItem] = []
 
     def rows_of(c) -> List[LiveRow]:
@@ -688,7 +693,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
         items.append(LiveItem(f"Skipped|{train}", "Not checked", train, SAME, why,
                               [LiveRow(["Not checked", why, ""], "muted")], [], len(items)))
     return LiveResult(f"Section 4 check - {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
-                      list(statement.warnings) + list(res.warnings))
+                      ([stale] if stale else []) + list(statement.warnings) + list(res.warnings))
 
 
 # --------------------------------------------------------------------------- associations

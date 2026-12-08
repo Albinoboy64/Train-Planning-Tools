@@ -31,6 +31,13 @@ class TrainList(QAbstractTableModel):
         self.rows: List[Row] = []
         self.where: Dict[str, int] = {}
         self.brush = brush
+        self.headings = list(HEADINGS)
+
+    def set_item_heading(self, text: str) -> None:
+        """The name column's heading: Train, or Item for a task that lists other things."""
+        if self.headings[2] != text:
+            self.headings[2] = text
+            self.headerDataChanged.emit(Qt.Orientation.Horizontal, 2, 2)
 
     # -------------------------------------------------------------------------------------- the model's answers
     def rowCount(self, parent: Any = NO_PARENT) -> int:    # noqa: N802 (Qt's names)
@@ -41,7 +48,7 @@ class TrainList(QAbstractTableModel):
 
     def headerData(self, section: int, orientation, role: int = Qt.ItemDataRole.DisplayRole):    # noqa: N802
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return HEADINGS[section]
+            return self.headings[section]
         return None
 
     def data(self, index: "QModelIndex | QPersistentModelIndex", role: int = Qt.ItemDataRole.DisplayRole):
