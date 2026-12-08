@@ -214,6 +214,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.25** - A tidier track map page, and fewer trains drawn over one another
+* **Track map page**: Previous, Play, Next, Network, Live trains, Follow, Show, Export and Print have icons, and the Find box a search icon you can click. The time, follow, export and print controls work only once a place or the network is shown, so they no longer look usable with nothing to act on. What to do first is said once, in the middle of the map, rather than twice. The empty side panel says what it will list, the status line takes no room while it has nothing to say, and the map has the same thin edge as the cards.
+* **Every tool page**: Stop and the open buttons (*Open output*, *Open report*, *Open folder*) have icons.
+* **Trains drawn over one another**: a train between two timing points the page draws at one spot (Selhurst Depot's points, found by the station's name, and the same at Victoria) was drawn as a dot that could not be moved aside, so trains waiting there were drawn on top of each other. It now stands at that spot, a train long, along the track it came by. A timing point is also looked for first by its own longer name (*Selhurst Depot*), which the page may label apart from its station. On the real books, trains drawn over another fell from 304 moments in a day to 18.
+
 **4.35.24** - Maps: trains that move like trains, newer railway data, less lag
 * **Movement**: on the track maps, the network view and Live, a train that stops now picks up speed as it leaves and brakes into its next stop, instead of running at one even speed from platform to platform. Trains are kept apart along the line and from units standing in platforms, so one no longer runs through another.
 * **The network view** runs each planned train on the track its timetable books where Network Rail's TPS knows it, keeping left: a stopping train on the outer line, a fast one on the inner. Trains passing the other way now run beside one another rather than through each other (about a tenth as many close passes on a busy day). The day before's trains still running after midnight are shown, on the track maps too.
@@ -250,11 +255,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.16** - Seats and standing room from GTR's booked capacities
 * **Fleet data**: the built-in seats and standing room now follow GTR's booked capacities, as used in the 2026-27 P08 passenger loading counts. 377/1 is added. 377/2 has 20 First Class seats. 377/6 and 377/7 have 24 First Class seats, 276 Standard Class seats and room for 176 standing. The 387s have room for 141 standing. 700/0 has 26 and 403 seats with room for 575 standing, and 700/1 has 26 and 642 seats with room for 902. 377/3, 377/4, 379/0 and 717/0 already agreed. A fleet list you have edited keeps your own figures: a class takes the new ones only if all four of its seat and standing figures are still the old built-in ones. Seat and capacity outputs change to match.
-
-**4.35.15** - Rail periods
-* **Mileage by rail period**: *Create mileage for a period* can now add up one rail period (*One rail period*, picked from the timetable's periods or typed, e.g. 2026-27 P10; `--mileage-period rail_period --rail-period "2026-27 P10"`). A period the timetable starts or ends in is cut to its dates. Mileage for the whole timetable also has a new *Mileage by Rail Period* tab with each period's days and miles.
-* **Rail periods on PTAC reports**: *Diagrams Run*, *Unit Swaps* and *Diagrams Run Summary* have a *Rail period* column (e.g. 2026-27 P09 day 19), and the capacity report's Notes give the rail periods of the archive's days.
-* The app works out the railway calendar itself, with no internet needed: 13 periods a year from 1 April, period 1 ending on the first Saturday on or after 26 April, periods 2 to 12 four weeks each and period 13 ending on 31 March. The rule was checked against OpenTrainTimes' Rail Date API (Rail Data Marketplace) on 17 dates from 1996 to 2034; nothing from the API is kept in the app.
 
 ## Command line (optional)
 

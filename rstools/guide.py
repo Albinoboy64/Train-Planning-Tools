@@ -1425,7 +1425,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'as before.'),
             ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the '
              'view:'),
-            ('• Through the day: drag the time slider, step from one arrival or departure to the next '
+            ('• Through the day (once a place or the network is shown): drag the time slider, step from one '
+             'arrival or departure to the next '
              '(Previous and Next, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real '
              'time (a second of the day each second, from the time shown) or 1, 5 or 15 minutes a second. '
              'Choosing another speed while it plays carries on at that speed. Trains on their way glide: they are '
