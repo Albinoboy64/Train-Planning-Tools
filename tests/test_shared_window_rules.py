@@ -114,7 +114,7 @@ def test_every_task_has_a_layout_and_a_run_button():
         look = stock_state.layout(mode)
         assert look.run_text and look.cards
     assert stock_state.layout("compare").cards == {"compare", "categories", "compare_options"}
-    assert stock_state.layout("station").out_card == "Stations and output"
+    assert stock_state.layout("station").out_card == "Output"            # (its stations: a card of their own)
     assert stock_state.layout("batch").orig_label == "Original CWN folder:"
     assert stock_state.layout("berth_round").colour and not stock_state.layout("berth_make").colour
     assert stock_state.layout("berth_make").run_text == BERTH_MODES["berth_make"][2]
@@ -610,3 +610,26 @@ def test_stats_pack_checks_options_after_the_folder_and_keeps_options_when_clear
         ("days", "off", True, True, False)
     back = choices.normalise({"mode": "create"}, dict(st, last_dir="C:/was", output_dir="C:/out"))
     assert back["last_dir"] == "" and back["output_dir"] == ""                # (not saved: none, as the Tk tab read it)
+
+
+def test_result_bar_words_day_picks_and_the_merge_counts():
+    """K19: the result bar keeps to three paragraphs (the rest under Details). K20: Weekend is not offered for a
+    weekday CWN. K21: with merging the trains counted were put in order or merged; nothing to do says both. K16:
+    '(More in ... Notes sheet.)' only for a chart."""
+    from cwn_compare import stock_jobs
+    from rstools import run_texts
+    text = "\n\n".join(["Saved: x", "a", "b", "c", "d", "(More in the run log and on the chart's Notes sheet.)"])
+    assert stock_state.short_result(text) == ("Saved: x\n\na\n\nb\n\n(2 more notes under Details and on the chart's "
+                                              "Notes sheet.)")
+    assert stock_state.short_result("Saved: x\n\na") == "Saved: x\n\na"
+    picks = dict(run_texts.DAY_PICKS)
+    assert not stock_state.pick_offered({0, 1, 2, 3, 4}, picks["Weekend"])
+    assert stock_state.pick_offered({0, 1}, picks["None"]) and stock_state.pick_offered({5}, picks["Weekend"])
+    assert not stock_state.pick_offered(set(), picks["All"])
+    assert stock_jobs.reorder_text(4, 1, 8, True).startswith("4 trains on 1 tab had their day variants put in order "
+                                                             "or merged; 8 variants were merged")
+    assert stock_jobs.reorder_text(0, 0, 0, True) == ("Every train's day variants are already in order and none can "
+                                                      "be merged, so no copy was saved.")
+    notes = ["n1", "n2", "n3", "n4", "n5"]
+    assert stock_jobs.chart_message("s", "c.xlsx", "", notes).endswith("Notes sheet.)")
+    assert stock_jobs.chart_message("s", "c.xlsx", "", notes, notes_sheet=False).endswith("(More in the run log.)")

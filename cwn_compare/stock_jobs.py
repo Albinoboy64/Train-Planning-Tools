@@ -264,12 +264,15 @@ def chart_message(summary: str, chart: str, report: str, notes: Sequence[str], n
             + "".join(f"\n\n{w}" for w in notes[:4]) + (more if len(notes) > 4 else ""))
 
 
-def reorder_text(n: int, tabs: int, merged: int) -> str:
+def reorder_text(n: int, tabs: int, merged: int, merge: bool = False) -> str:
+    """Putting variants in order: what changed. `n` counts the trains whose variants moved or merged (K21: with
+    merging, more trains change than are only put in order, so the words say both)."""
+    if not n:
+        return ("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
+                + ", so no copy was saved.")
     return (f"{plural(n, 'train')} on {plural(tabs, 'tab')} had their day variants put in order"
-            + (f"; {plural(merged, 'variant')} {'was' if merged == 1 else 'were'} merged into "
-               "another that differs only in its days."
-               if merged else ".") if n else
-            "Every train's day variants are already in order, so no copy was saved.")
+            + (f" or merged; {plural(merged, 'variant')} {'was' if merged == 1 else 'were'} merged into "
+               "another that differs only in its days." if merged else "."))
 
 
 def batch_summary(made: list, failed: int, warn: str) -> str:

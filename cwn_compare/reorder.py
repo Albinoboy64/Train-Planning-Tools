@@ -497,7 +497,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     """Write a copy of the CWN at `path` with every train's day variants in order (and, if `merge`, variants
     that are the same apart from their days merged into one). A comparison CWN made by this app can be put in
     order too: its highlights, struck-through previous values and change notes move with their rows.
-    Returns {'path', 'trains', 'merged', 'tabs', 'warnings', 'apart'}."""
+    Returns {'path', 'trains', 'merged', 'tabs', 'warnings', 'apart', 'merge'}."""
     from rstools.fsutil import output_folder, unique_stem
     from .loader import load_any
     from .meta import is_comparison_output
@@ -554,7 +554,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
         log("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
             + " - no copy was saved.")
         progress(1.0, "Nothing to change")
-        return {"path": "", "trains": 0, "merged": 0, "tabs": 0, "warnings": warnings, "apart": apart_all}
+        return {"path": "", "trains": 0, "merged": 0, "tabs": 0, "warnings": warnings, "apart": apart_all,
+                "merge": merge}
     _fix_hyperlinks(wb, row_maps, set())
     _unlink_diagram_cells(wb, model)
     folder = output_folder(out_dir)
@@ -567,7 +568,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     log(f"Saved: {out}")
     progress(1.0, "Done")
     return {"path": out, "trains": trains, "merged": merged_n, "tabs": tabs, "warnings": warnings,
-            "apart": apart_all}
+            "apart": apart_all, "merge": merge}
 
 
 def _unlink_diagram_cells(wb, model):

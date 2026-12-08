@@ -91,6 +91,7 @@ class StockTab(QWidget):
         self._build_berthing(left)
         self._build_output(left)
         left.addStretch(1)
+        self._build_book_card(right)
         self._build_categories(right)
         right.addStretch(1)
         outer.addWidget(self._build_run())
@@ -147,6 +148,7 @@ class StockTab(QWidget):
         self.berth_rows: Dict[str, List[QWidget]] = {}
         self.berth_boxes: Dict[str, List[FileBox]] = {}
         self.berth_pages: Dict[str, QWidget] = {}
+        self.berth_intros: Dict[str, QLabel] = {}
         for mode, (_t, rows, _r, intro) in BERTH_MODES.items():
             page = QWidget()
             grid = QGridLayout(page)
@@ -163,14 +165,15 @@ class StockTab(QWidget):
                 grid.addWidget(box, i, 1)
                 boxes.append(box)
                 row_widgets += [lab, box]
-            intro_label = _small(intro)
-            grid.addWidget(intro_label, len(rows), 0, 1, 2)
+            self.berth_intros[mode] = _small(intro)
             self.berth_boxes[mode], self.berth_rows[mode], self.berth_pages[mode] = boxes, row_widgets, page
             lay.addWidget(page)
         self.use_others = QCheckBox("Include other operators' trains")
         self.use_others.setToolTip("Untick to leave the other operators' files out of this run (they stay in the box "
                                    "for next time).")
-        lay.addWidget(self.use_others)
+        lay.addWidget(self.use_others)             # (under the other operators' box, before the task's note)
+        for intro_label in self.berth_intros.values():
+            lay.addWidget(intro_label)
         opts = QGridLayout()
         self.issue_lbl = QLabel("Issue on cover:")
         self.issue = QComboBox()
@@ -247,7 +250,6 @@ class StockTab(QWidget):
         self.merge.toggled.connect(lambda _on: self._boxes_changed())
         ol.addWidget(_small("Only each train's own variants move (or merge); nothing else in the CWN changes."))
         lay.addWidget(self.order_box)
-        self._build_book(lay)
         # comparison options
         self.cmp_options = QWidget()
         cl = QGridLayout(self.cmp_options)
@@ -264,7 +266,9 @@ class StockTab(QWidget):
                                 "The updated CWN as it is, with anything new or changed highlighted. The original "
                                 "versions are not shown: no previous values, no change notes and no cancelled trains "
                                 "(they are still listed in the change report)."),
-                               ("acwn", "ACWN (amended trains only)", "")):
+                               ("acwn", "ACWN (amended trains only)",
+                                "Only the amended trains: unchanged trains, and tabs with no changes, are left "
+                                "out.")):
             b = QRadioButton(text)
             b.setToolTip(tip)
             b.toggled.connect(lambda _on: self._out_type_changed())
@@ -333,6 +337,12 @@ class StockTab(QWidget):
         dl.addWidget(self.day_note, 2, 0, 1, 2)
         lay.addWidget(self.days_row)
         left.addWidget(self.out_card)
+
+    def _build_book_card(self, right: QVBoxLayout) -> None:
+        """The station book's stations and headings, in the right-hand column (beside its input and output)."""
+        self.book_card = _card("Stations")
+        self._build_book(QVBoxLayout(self.book_card))
+        right.addWidget(self.book_card)
 
     def _build_book(self, lay: QVBoxLayout) -> None:
         self.book_box = QWidget()
@@ -620,7 +630,7 @@ class StockTab(QWidget):
         self.util_card.setVisible("util" in look.cards)
         self.berth_card.setVisible("berth" in look.cards)
         self.order_box.setVisible("order" in look.cards)
-        self.book_box.setVisible("book" in look.cards)
+        self.book_card.setVisible("book" in look.cards)
         self.cats_card.setVisible("categories" in look.cards)
         self.cmp_options.setVisible("compare_options" in look.cards)
         self.days_row.setVisible(look.days)
@@ -631,6 +641,7 @@ class StockTab(QWidget):
         self.colour_row.setVisible(look.colour)
         for m, page in self.berth_pages.items():
             page.setVisible(m == mode)
+            self.berth_intros[m].setVisible(m == mode)
         self.orig_lbl.setText(look.orig_label)
         self.upd_lbl.setText(look.upd_label)
         self.util_lbl.setText(look.util_label)
@@ -643,6 +654,7 @@ class StockTab(QWidget):
         self.out_card.setTitle(look.out_card)
         self.open_rep.setVisible(look.report_button)
         self.swap.setVisible(look.swap)
+        self.prev_info.setVisible(mode in ("cumulative", "batch"))   # (else an empty row under Swap)
         if not self.running:
             self.status.setText(run_texts.READY)
         self._operator_changed()
@@ -765,8 +777,8 @@ class StockTab(QWidget):
         pending = self._pending_days if days else None
         self.days.set_enabled_keys({str(i) for i in days})
         self.days.set_chosen({str(i) for i in range(7) if ((i in pending) if pending else (i in days or not days))})
-        for b in self.day_picks:
-            b.setEnabled(bool(days))
+        for b, (_text, test) in zip(self.day_picks, run_texts.DAY_PICKS):
+            b.setEnabled(stock_state.pick_offered(days, test))
         self.day_note.setText(note)
         if reading:
             return
@@ -1171,7 +1183,7 @@ class StockTab(QWidget):
         """A run's closing message, said in the result bar above the action bar (a Windows notification says it
         when the window is not in front)."""
         head, _sep, rest = text.partition("\n\n")
-        self.action_bar.result.say(head, rest.strip(), warn)
+        self.action_bar.result.say(head, stock_state.short_result(rest.strip()), warn)
 
     # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:
@@ -1232,7 +1244,7 @@ class StockTab(QWidget):
         from rstools.fsutil import excel_warning
         self._finish()
         n, tabs, path = res["trains"], res["tabs"], res["path"]
-        text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0))
+        text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0), bool(res.get("merge")))
         self.window_.notify_done(f"{self._run_task} finished", text)
         notes = list(res["warnings"])
         if path:

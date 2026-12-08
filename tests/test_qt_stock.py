@@ -432,3 +432,25 @@ def test_a_batch_shows_only_what_it_uses_and_a_station_book_says_what_is_wrong_w
     tab.util.set_text(str(bad))
     qtbot.waitUntil(lambda: tab.book_note.text().startswith("The XML could not be read"), timeout=10000)
     assert tab.book_note.text().count("could not be read") == 1, tab.book_note.text()
+
+
+def test_the_page_puts_each_control_where_it_belongs(tab, qtbot):
+    """K19: no empty row under Swap; the other operators' tick under their box; a station book's stations in the
+    right-hand column. K20: the ACWN choice has a tooltip; Weekend is not offered for a weekday CWN."""
+    tab.set_mode("compare")
+    assert tab.prev_info.isHidden()
+    tab.set_mode("cumulative")
+    assert not tab.prev_info.isHidden()
+    tab.set_mode("station")
+    assert tab.book_card.isVisibleTo(tab) and tab.right_col.isAncestorOf(tab.book_card)
+    assert tab.out_card.title() == "Output"
+    tab.set_mode("add_others")
+    lay = tab.berth_card.layout()
+    at = {lay.indexOf(w): w for w in (tab.berth_pages["add_others"], tab.use_others, tab.berth_intros["add_others"])}
+    assert [at[i] for i in sorted(at)] == [tab.berth_pages["add_others"], tab.use_others,
+                                           tab.berth_intros["add_others"]]
+    tab.set_mode("compare")
+    assert tab.out_types["acwn"].toolTip()
+    tab._show_days({0, 1, 2, 3, 4}, "weekdays")
+    enabled = {b.text(): b.isEnabled() for b in tab.day_picks}
+    assert enabled == {"All": True, "Weekdays": True, "Weekend": False, "None": True}

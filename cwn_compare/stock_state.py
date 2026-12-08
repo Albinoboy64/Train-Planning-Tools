@@ -114,7 +114,7 @@ class Layout:
     util_label: str
     run_text: str
     run_card: str               # 'Run'
-    out_card: str               # 'Output' or 'Stations and output'
+    out_card: str               # 'Output' (a station book's stations have a card of their own)
     colour: bool                # the highlight colour is shown
     report_button: bool         # 'Open report' is shown
     swap: bool                  # 'Swap the two files' is shown
@@ -146,7 +146,7 @@ def layout(mode: str) -> Layout:
                   else "Original CWN:",
                   "Updated CWN folder:" if batch else "Updated CWN:",
                   "Attune XML:" if station else "CWN:",
-                  run, "Run", "Stations and output" if station else "Output",
+                  run, "Run", "Output",
                   not single or mode in ("berth_round", "berth_compare"),
                   not single or mode in ("berth_round", "berth_compare"),
                   mode not in ("cumulative", "batch"),
@@ -294,6 +294,12 @@ def days_found(found: Dict[str, Optional[tuple]]):
     if unread:
         note += f" Not read: {', '.join(unread)}."
     return days, note, cache
+
+
+def pick_offered(days, test) -> bool:
+    """A quick pick under the days (All, Weekdays, Weekend, None) is offered when the days are known and it would
+    tick one of them (None always: it clears them); Weekend on a weekday CWN is not."""
+    return bool(days) and (not any(test(d) for d in range(7)) or any(test(d) for d in days))
 
 
 def chosen_days(available: set, ticked: set) -> List[int]:
@@ -470,3 +476,21 @@ def files_in_state(s: dict) -> List[str]:
     if s.get("mode") in ("reorder", "station"):
         return [s["original"]] if s.get("original") else []
     return [p for p in (s.get("original", ""), s.get("updated", "")) if p]
+
+
+RESULT_PARAGRAPHS = 3          # the result bar's paragraphs under its first line (the rest are in the run's details)
+
+
+def short_result(details: str, keep: int = RESULT_PARAGRAPHS) -> str:
+    """A run's closing message under its first line, kept to `keep` paragraphs so the result bar and the run's
+    details (shown together after a warning) leave room for the page; the others are counted, and are all in the
+    log. A '(More in ...)' line of the message's own is replaced by the count."""
+    paras = [p for p in details.split("\n\n") if p.strip()]
+    sheet = bool(paras) and paras[-1].startswith("(More in") and "Notes sheet" in paras[-1]
+    if paras and paras[-1].startswith("(More in"):
+        paras.pop()
+    if len(paras) <= keep:
+        return "\n\n".join(paras)
+    from rstools.naming import plural
+    where = " under Details and on the chart's Notes sheet" if sheet else " under Details"
+    return "\n\n".join(paras[:keep] + [f"({plural(len(paras) - keep, 'more note')}{where}.)"])
