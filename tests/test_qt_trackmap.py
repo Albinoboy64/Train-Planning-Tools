@@ -1291,3 +1291,20 @@ def test_other_operators_from_network_rails_timetable_are_an_option(page, qtbot,
     assert tick.isChecked()
     tick.setChecked(False)
     assert not page.window_.opts.trackmap_others_national
+
+
+def test_the_kept_maps_are_read_ahead_when_the_page_is_first_shown(world, qtbot, monkeypatch):
+    from rstools.trackmap import engine
+    began = []
+    monkeypatch.setattr(engine, "warm_up", lambda stop=None: began.append(stop) or 0)
+    qt_app.make_app()
+    w = shell.MainWindow(Options(output_dir=str(world)), save_settings=False)
+    monkeypatch.setattr(w.host, "recent", lambda paths: True)
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    assert not began                                       # not while another tool is shown
+    w.show_tool("trackmap")
+    qtbot.waitUntil(lambda: len(began) == 1, timeout=10000)
+    w.page("trackmap").close_page()
+    assert began[0].is_set()                               # (closing the page ends it)

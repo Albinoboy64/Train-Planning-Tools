@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import os
+import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -133,6 +134,7 @@ class MapPage(QWidget):
         self.files_button.setChecked(not (xml and os.path.isfile(xml)))
         self.files_row.setVisible(self.files_button.isChecked())
         self._fill_notes()
+        self._warm_stop = threading.Event()   # (ends the kept maps' warm-up when the page closes)
         self._started = False             # the saved XML read, the network warmed and maps checked: on first showing
 
     def showEvent(self, event) -> None:    # noqa: N802
@@ -157,6 +159,9 @@ class MapPage(QWidget):
         from rstools.network import model as network_model
         workers.start(network_model.warm)                # (the network view's railway ready before it is opened)
         if not self.in_window:            # (once, on the main window's map on opening)
+            from rstools.trackmap import engine
+            stop = self._warm_stop                       # the kept maps read ahead, so the first place found is quick
+            workers.start(lambda: engine.warm_up(stop), name="tpt-trackmap-warm-up")
             QTimer.singleShot(200, self, self._check_outdated)
 
     # ================================================================================================ layout
@@ -3609,6 +3614,7 @@ class MapPage(QWidget):
                                              "from the next start (a little slower). The cause is in the error log.")
 
     def close_page(self) -> None:
+        self._warm_stop.set()
         if self.feed is not None:
             self.feed.stop()
         self.playing = False
