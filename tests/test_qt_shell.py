@@ -733,3 +733,34 @@ def test_a_settings_list_that_cannot_be_read_is_kept_aside_before_it_is_shown_em
     import pathlib
     assert kept and pathlib.Path(folder, kept[0]).read_bytes() == b"\x00\x01\x02" * 1000
     win.close()
+
+
+def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, monkeypatch, tmp_path):
+    """H7: an update window closed while it downloaded left the download going, and a new window started a second
+    one into the same file."""
+    import threading
+
+    from rstools import updater
+    from tpt_qt import update_window
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api=updater.ASSET_API + "1",
+                          asset_size=1, digest="")
+    go, calls = threading.Event(), []
+
+    def download(r, target, token, progress):
+        calls.append(target)
+        go.wait(10)
+        raise updater.UpdateError("Stopped by the test.")
+    monkeypatch.setattr(updater, "download", download)
+    monkeypatch.setattr(updater, "download_target", lambda r: str(tmp_path / "new.zip"))
+    first = update_window.UpdateWindow(window, rel)
+    first.install_button.click()
+    qtbot.waitUntil(lambda: bool(calls), timeout=5000)
+    first.close()
+    second = update_window.UpdateWindow(window, rel)
+    assert not second.install_button.isEnabled() and "already being downloaded" in second.sub.text()
+    second.download()
+    go.set()
+    from tpt_qt import workers
+    workers.wait()
+    assert len(calls) == 1
+    second.close()
