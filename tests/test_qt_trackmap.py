@@ -139,7 +139,7 @@ def test_overnight_and_dark_mode(page, qtbot, world):
     page.window_.do("theme", "light")
 
 
-def test_the_map_is_exported_as_a_picture_and_a_pdf_never_over_a_file(page, qtbot, world):
+def test_the_map_is_exported_as_a_picture_and_a_pdf_never_over_a_file(page, qtbot, world, monkeypatch):
     _shown(page, qtbot, world)
     first = page.save_picture(str(world / "map picture.png"))
     second = page.save_picture(str(world / "map picture.png"))
@@ -148,6 +148,13 @@ def test_the_map_is_exported_as_a_picture_and_a_pdf_never_over_a_file(page, qtbo
     assert pdf and pdf.endswith(".pdf")
     with open(pdf, "rb") as fh:
         assert fh.read(4) == b"%PDF"
+    assert page.minimap.isVisible()
+    shown = []
+    real = type(page.quick).grabWindow
+    monkeypatch.setattr(type(page.quick), "grabWindow",
+                        lambda self: (shown.append(page.minimap.isVisible()), real(self))[1])
+    page.picture()
+    assert shown == [False] and page.minimap.isVisible()          # the overview corner is left out, then back
 
 
 def test_a_wheel_turn_eases_and_turns_meanwhile_add_to_it(page, qtbot, world):

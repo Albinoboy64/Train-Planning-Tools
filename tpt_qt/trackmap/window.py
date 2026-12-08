@@ -3442,10 +3442,36 @@ class MapPage(QWidget):
             holder.close()
 
     def picture(self) -> QImage:
-        """The map as shown: the network when it is shown, else the track diagram page."""
+        """The map as shown: the network when it is shown, else the track diagram page, without what sits over it
+        (the overview corner and zoom buttons, the hover card)."""
         if self.network_shown():
-            return self.network.quick.grabWindow()
-        return self.quick.grabWindow()
+            quick, over = self.network.quick, (self.network.corner, self.network.card)
+        else:
+            quick, over = self.quick, (self.minimap, self.card)
+        shown = [item for item in over if item.isVisible()]
+        for item in shown:
+            item.setVisible(False)
+        try:
+            return quick.grabWindow()
+        finally:
+            for item in shown:
+                item.setVisible(True)
+
+    def _paint_page(self, painter: QPainter, image: QImage) -> None:
+        """A PDF or printed page: the map's title (place, day and time) at the top, the map under it, centred."""
+        target = painter.viewport()
+        font = painter.font()
+        font.setPointSizeF(12)
+        painter.setFont(font)
+        line = painter.fontMetrics().height()
+        title = QRectF(0, 0, target.width(), line * 1.5)
+        painter.drawText(title, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                         self.default_stem().replace(" - ", ", "))
+        room = target.size()
+        room.setHeight(max(1, int(target.height() - title.height())))
+        size = image.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
+        painter.drawImage(QRectF((target.width() - size.width()) / 2, title.height(), size.width(), size.height()),
+                          image)
 
     def default_stem(self) -> str:
         from rstools.trackmap.engine import clock
@@ -3486,9 +3512,7 @@ class MapPage(QWidget):
                 painter = QPainter(writer)
                 if not painter.isActive():                 # (the PDF could not be started: nothing is saved)
                     raise OSError(f"The PDF could not be saved: {final}")
-                target = painter.viewport()
-                scaled = image.size().scaled(target.size(), Qt.AspectRatioMode.KeepAspectRatio)
-                painter.drawImage(QRectF(0, 0, scaled.width(), scaled.height()), image)
+                self._paint_page(painter, image)
                 painter.end()
             elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
                 raise OSError(f"The picture could not be saved: {final}")
@@ -3505,9 +3529,7 @@ class MapPage(QWidget):
         if QPrintDialog(printer, self).exec():
             image = self.picture()
             painter = QPainter(printer)
-            target = painter.viewport()
-            size = image.size().scaled(target.size(), Qt.AspectRatioMode.KeepAspectRatio)
-            painter.drawImage(QRectF(0, 0, size.width(), size.height()), image)
+            self._paint_page(painter, image)
             painter.end()
 
     def _graphics_failed(self, _error, message: str) -> None:
