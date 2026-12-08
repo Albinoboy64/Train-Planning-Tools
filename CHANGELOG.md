@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.30.0** - Live trains to the end of their run, and Network Rail's known faults handled
+* **Cancelled part way**: a train TRUST cancels en route now runs as far as the place it is cancelled from, instead of disappearing from the map. One cancelled off its route ends where it is.
+* **Finished trains go**: a train TRUST reports as terminated leaves the map 2 minutes after it arrives, not 20 minutes later. A new train later in the day with the same headcode starts afresh.
+* **Corrected times**: when TRUST corrects a report, the correction replaces the first report in the train's journey, the kept times and the late-running report, so a time is no longer counted twice.
+* **Between reports**: a train with no timetable now runs on towards the next place TRUST expects it, at the running time TRUST gives, instead of waiting at its last report.
+* **Network Rail's known faults**: a train describer message dated a day out around midnight is put right, and the test train describer (area Z1) is left out. A speed restriction Network Rail dates to the year 3999 now reads *until further notice*. A connection lost during Network Rail's weekly break (early on Sunday, about 02:00 to 02:15) now says so.
+
 **4.29.0** - Live trains where they really run
 * **Changes Network Rail makes on the day**: a Live train now follows TRUST's reinstatements (a cancelled train running again), changes of origin (starting from somewhere other than its timetable says) and changes of location (calling at another place). Its route on the map and its journey in its card follow the change.
 * **Summer time**: in British Summer Time several of TRUST's times arrive an hour fast. Live now takes the hour off, so lateness, the journey's actual times and when a train was last heard of are right from the end of March. It checks each report against the time Network Rail sent it, so nothing changes if Network Rail puts the fault right.

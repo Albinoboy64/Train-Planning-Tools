@@ -214,6 +214,15 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.4** - Fixes from using every part of the app as a planner would
+* **Stop and closing**: a run stopped just before saving now says nothing was saved, and long writes stop too. Stop reaches a Stock Tools batch, and pressing Run twice starts one batch. Closing the window mid-run stops the reads in progress, so they don't carry on inside the window.
+* **Settings**: a run in one tool no longer resets another tool's settings. Esc and the close button ask about unsaved changes, and Enter no longer saves without asking. A damaged settings file or list is kept aside, not saved over, and a folder that can't be written says so rather than "saved". *Open when finished*, the theme and the text size show the same everywhere. Settings > File limits lists every limit a message can name (the usual ones first, then *More limits*). The Live account test ends when Settings closes.
+* **Stock Tools**: *Load and run* with chosen days runs. A new round reads its earlier rounds when the file is typed or chosen. A batch shows only the choices it uses. The station book refuses platforms the station doesn't have and names the real ones. Default output names are cut at a word break, with platform runs as ranges. Dropped files go to the right boxes, and the cards have no numbers.
+* **Stats Pack and Timing Tools**: saved choices are kept, and runs wait for the TRENT print. Missing days and every refused print are named. The TPR check's warnings appear in the log and in Live View, and wrong PDFs are said plainly.
+* **Track map**: Live trains puts the planner's day and time back when it goes off. One unreadable other operator's file no longer hides the rest. The page fits a small screen. Full screen and back keep a fitted map fitted. Export and Print leave out the overview corner and hover card, and a PDF or printed page has a title. Results of Add PDFs, *Read maps again* and Trim stay on the status line. A place's *Details...* opens the network for it.
+* **Words and access**: counts use the right plural everywhere ("1 car", "2 platforms or roads"). Menus show a name's "&", and Ctrl+Enter on the number pad runs the task. Screen-reader names keep names' capitals (*Attune XML*), and Live View's boxes are named by their labels. The guide matches the window.
+* **CWN reading**: a row cleared of its values but still holding a link is no longer read as a train. A changed CWN that kept only a link in an empty cell no longer gets the link address written in as text.
+
 **4.35.3** - Live trains kept as one train where the describers can't see them
 * **Live trains out of reach**: a train silent for up to an hour, on a line with no train describer (often a freight train), was shown as a new train when it was heard of again far on, and the old one stayed where it was last seen. Where one of Network Rail's booked journeys for its headcode passes both places at about those times, it is now the same train. A train heard of again first in a berth with no known place is joined once it reaches a timing point. On a recorded day this took the trains split in two from 12 to 3 out of about 1,050 new trains, with none wrongly joined.
 
@@ -264,13 +273,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Diverted trains**: when TRUST reports a train at a place not in its timetable, Live shows it where it was reported instead of where its timetable would put it, and its card says it is diverted.
 * **New headcodes**: a freight or engineering train that TRUST gives a new headcode part way (a change of identity) keeps its timetable, lateness and journey under the new headcode.
 * **Line and direction**: TRUST's line for a report (fast or slow) helps put the train on the right track, and the card says whether it is running in the up or down direction (from TRUST, or from SMART for a berth step).
-
-**4.30.0** - Live trains to the end of their run, and Network Rail's known faults handled
-* **Cancelled part way**: a train TRUST cancels en route now runs as far as the place it is cancelled from, instead of disappearing from the map. One cancelled off its route ends where it is.
-* **Finished trains go**: a train TRUST reports as terminated leaves the map 2 minutes after it arrives, not 20 minutes later. A new train later in the day with the same headcode starts afresh.
-* **Corrected times**: when TRUST corrects a report, the correction replaces the first report in the train's journey, the kept times and the late-running report, so a time is no longer counted twice.
-* **Between reports**: a train with no timetable now runs on towards the next place TRUST expects it, at the running time TRUST gives, instead of waiting at its last report.
-* **Network Rail's known faults**: a train describer message dated a day out around midnight is put right, and the test train describer (area Z1) is left out. A speed restriction Network Rail dates to the year 3999 now reads *until further notice*. A connection lost during Network Rail's weekly break (early on Sunday, about 02:00 to 02:15) now says so.
 
 ## Command line (optional)
 
