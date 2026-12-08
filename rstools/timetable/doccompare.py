@@ -113,6 +113,16 @@ class DocItem:
         return [f for f in self.fields if f[1] != f[2] and not same_text(f[1], f[2])]
 
 
+_ODD = re.compile("[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]")      # control characters; symbol-font glyphs
+
+
+def shown(text: str) -> str:
+    """Text read from a PDF as the window shows it: without the control characters and symbol-font glyphs
+    (Wingdings' private-use characters, e.g. U+F08C) some Section 4 headings carry, which show as boxes. The
+    reports keep the text as read (planners compare them)."""
+    return " ".join(_ODD.sub(" ", text or "").split())
+
+
 @dataclass
 class DocComparison:
     kind: str                               # 'Section 4' / 'TPR'
@@ -123,6 +133,7 @@ class DocComparison:
     compared: List[str] = field(default_factory=list)       # what was compared, in words
     not_compared: List[str] = field(default_factory=list)   # what was left out (headers and the like)
     info: List[Tuple[str, str]] = field(default_factory=list)   # (label, text): what the documents' headers say
+    read_warnings: List[str] = field(default_factory=list)  # for the log only, never written into the report
 
     def count(self, status: str) -> int:
         return sum(1 for i in self.items if i.status == status)
@@ -176,9 +187,12 @@ def build_workbook(cmp: DocComparison):
 
 
 def summary_lines(cmp: DocComparison) -> List[str]:
+    """The run's log lines (counts of 0 left out; the window's summary says when nothing differs)."""
     changed = cmp.count(CHANGED)
-    return [f"{changed + cmp.count(SAME)} {cmp.kind} {agree(changed + cmp.count(SAME), 'item', 'items')} in both: "
-            f"{changed} changed",
-            nonzero([(cmp.count(ADDED), "added"), (cmp.count(REMOVED), "removed"),
-                     (sum(len(i.changes) for i in cmp.items if i.status == CHANGED),
-                      lambda n: "individual change" + "s" * (n != 1))], "no differences")]
+    both = changed + cmp.count(SAME)
+    first = (f"{both:,} {cmp.kind} {agree(both, 'item', 'items')} in both: "
+             + (f"{changed:,} changed" if changed else "none changed")) if both else f"No {cmp.kind} items in both"
+    rest = nonzero([(cmp.count(ADDED), "added"), (cmp.count(REMOVED), "removed"),
+                    (sum(len(i.changes) for i in cmp.items if i.status == CHANGED),
+                     lambda n: "individual change" + "s" * (n != 1))])
+    return [first] + ([rest] if rest else [])

@@ -14,7 +14,7 @@ from typing import List, Sequence, cast
 
 from .compare import Comparison, service_groups
 from .parse import TTrain
-from rstools.naming import agree, plural
+from rstools.naming import agree, nonzero, plural
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "template.xlsx")
@@ -246,7 +246,8 @@ def summary_lines(cmp: Comparison) -> List[str]:
     for res in cmp.sections:
         issues = sum(len(m.issues) for m in res.matched)
         B, O = cmp.base_label, cmp.other_label
-        lines.append(f"{res.section}: {len(res.nr_trains)} {B} / {len(res.gtr_trains)} {O} trains, "
-                     f"{len(res.matched)} matched, {len(res.missing)} missing from {O}, {plural(issues, 'issue')}, "
-                     f"{plural(len(res.headcode_mismatches), 'headcode mismatch')}")
+        found = nonzero([(len(res.missing), f"missing from {O}"), (issues, lambda n: "issue" + "s" * (n != 1)),
+                         (len(res.headcode_mismatches), lambda n: "headcode mismatch" + "es" * (n != 1))])
+        lines.append(f"{res.section}: {len(res.nr_trains):,} {B} / {len(res.gtr_trains):,} {O} trains, "
+                     f"{len(res.matched):,} matched" + (f", {found}" if found else ""))
     return lines

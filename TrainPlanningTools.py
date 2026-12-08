@@ -700,7 +700,7 @@ def timetable_cli(argv):
                   passenger_only=a.passenger_only, highlight_pdfs=a.highlight_pdfs)
     except Exception as exc:                 # the readers' and engine's own messages; anything else is logged
         _fail(exc)
-    for line in res.lines:
+    for line in res.lines + ([res.summary] if res.summary else []):
         print(line)
     print("Saved:", res.path)
 

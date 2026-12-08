@@ -97,7 +97,7 @@ def output_stem(name: str) -> str:
     return clip(safe_stem(name)).rstrip(" .")
 
 
-_PLAIN_FIRST = {"original", "updated", "earlier", "timetable", "train"}
+_PLAIN_FIRST = {"original", "updated", "earlier", "timetable", "train", "associations", "route", "other"}
 
 
 def file_label(label: str) -> str:

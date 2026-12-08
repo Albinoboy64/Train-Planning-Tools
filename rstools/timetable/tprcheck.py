@@ -83,6 +83,7 @@ class TPRResult:
     unread: List[str]                   # headway rows that could not be read
     trains: int
     legs_timed: int                     # legs checked against a running time
+    warnings: List[str] = field(default_factory=list)      # about the PDFs read (for the log; not in the report)
 
 
 # ------------------------------------------------------------------------------------------- reading the rules
@@ -360,20 +361,28 @@ def check_running_times(routes_by_day: Mapping[int, Sequence], lines=None) -> Tu
 
 
 def check(xml: str, tpr_pdfs: Sequence[str], days: Sequence[int] = range(7),
-          log: Callable[[str], None] = lambda m: None) -> TPRResult:
+          log: Callable[[str], None] = lambda m: None,
+          progress: Callable[[float, str], None] = lambda f, m: None) -> TPRResult:
     """The whole check of an Attune XML against route TPR PDFs and BPLAN's running times."""
     from rstools.statspack.seats import Stations
     from rstools.trackmap.route import RouteError, plan_of, trains_on
     from rstools.timetable.tpr import read_tpr
     if not tpr_pdfs:
         raise TPRCheckError("Choose the route Timetable Planning Rules PDFs.")
+    progress(0.05, "Reading the Attune XML...")
     try:
         plan = plan_of(xml)
     except RouteError as e:
         raise TPRCheckError(str(e)) from None
     log("Reading the Timetable Planning Rules")
+    progress(0.15, "Reading the Timetable Planning Rules...")
     doc = read_tpr(list(tpr_pdfs), log)
     rules, unread = headways(doc)
+    from rstools.timetable.tpr import not_tpr_warnings
+    warnings = not_tpr_warnings(doc) + list(doc.warnings)
+    if not rules and not unread:
+        warnings.append("No headways (section 5.2.1) were found in the TPR PDFs, so only running times were checked. "
+                        "Choose the route's Timetable Planning Rules.")
     stations = Stations(plan.locations)
     placed: List[Headway] = []
     unplaced: List[str] = []
@@ -385,12 +394,42 @@ def check(xml: str, tpr_pdfs: Sequence[str], days: Sequence[int] = range(7),
         else:
             unplaced.append(f"{h.lor} {h.a} - {h.b}")
     from rstools.statspack.summary import _versions_on         # (STP over LTP, as every reader of the plan)
+    progress(0.5, "Finding each day's trains...")
     routes_by_day = {d: _versions_on(trains_on(xml, d), d) for d in days}
     log("Checking headways and running times")
+    progress(0.6, "Checking headways...")
     breaches = check_headways(routes_by_day, placed, plan.locations)
+    progress(0.7, "Checking running times...")
     timed_breaches, timed = check_running_times(routes_by_day)
     trains = len({r.train for rs in routes_by_day.values() for r in rs})
-    return TPRResult(_unique(breaches + timed_breaches), placed, sorted(set(unplaced)), unread, trains, timed)
+    return TPRResult(_unique(breaches + timed_breaches), placed, sorted(set(unplaced)), unread, trains, timed,
+                     warnings)
+
+
+def notes(res: TPRResult) -> List[str]:
+    """The run's warnings for the log: the PDFs read, and the headways not checked (listed in 'Not checked')."""
+    from rstools.naming import agree, plural
+    out = list(res.warnings)
+    if res.unplaced:
+        n = len(res.unplaced)
+        out.append(f"{plural(n, 'headway')} {agree(n, 'is', 'are')} at places not in the XML, so "
+                   f"{agree(n, 'it was', 'they were')} not checked (see 'Not checked').")
+    if res.unread:
+        n = len(res.unread)
+        out.append(f"{plural(n, 'headway row')} could not be read, so {agree(n, 'it was', 'they were')} not "
+                   "checked (see 'Not checked').")
+    return out
+
+
+def summary(res: TPRResult) -> str:
+    """The check's result in a sentence (counts of 0 left out)."""
+    from rstools.naming import nonzero
+    heads = sum(1 for b in res.breaches if b.kind == "Headway")
+    found = nonzero([(heads, lambda n: "headway" + "s" * (n != 1) + " closer than the rules"),
+                     (len(res.breaches) - heads, lambda n: "leg" + "s" * (n != 1) + " faster than BPLAN to check")])
+    if not found:
+        return "No headways closer than the rules and no legs faster than BPLAN."
+    return found[:1].upper() + found[1:] + "."
 
 
 def _unique(breaches: List[Breach]) -> List[Breach]:
