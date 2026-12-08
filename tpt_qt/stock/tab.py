@@ -1259,9 +1259,14 @@ class StockTab(QWidget):
             self.window_.open_outputs([os.path.dirname(cwns[0])], saved=cwns)
         self._box(summary, warn=bool(failed or warn))
 
-    def _stopped(self) -> None:
+    def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
-        self.log_line("Stopped: nothing was saved.")
+        if saved:                                 # (the stop came after the run had saved these)
+            self.status.setText(run_texts.stopped(saved))
+            for path in saved:
+                self.log_line("Saved before the stop: " + path)
+        else:
+            self.log_line("Stopped: nothing was saved.")
 
     def _failed(self, text: str) -> None:
         self._finish("failed")

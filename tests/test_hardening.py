@@ -240,6 +240,57 @@ def test_a_stopped_run_ends_at_its_next_step():
     assert not q.stopping
 
 
+def test_a_run_stopped_while_saving_saves_nothing_and_one_stopped_after_says_what_it_saved(tmp_path):
+    """Stop pressed while an output is written: it never takes its name (the window's 'nothing was saved' is
+    true). Stop pressed after an output took its name: the run's next report ends it and says the file was saved."""
+    import threading
+    from rstools import fsutil
+    from rstools.cancel import Cancelled, StopQueue
+    q = StopQueue()
+    seen = []
+
+    def save(name: str, stop_while_writing: bool) -> None:
+        q.put(("log", "writing " + name))
+        try:
+            with fsutil.atomic_new_path(str(tmp_path / name)) as tmp:
+                with open(tmp, "w") as fh:
+                    fh.write("x")
+                if stop_while_writing:
+                    q.stop()
+            q.put(("log", "saved " + name))
+        except Cancelled:
+            seen.append(name)
+
+    def worker(name: str, stop_while_writing: bool) -> None:
+        t = threading.Thread(target=save, args=(name, stop_while_writing))
+        t.start()
+        t.join()
+
+    worker("a.xlsx", True)
+    items = [q.get_nowait() for _ in range(q.qsize())]
+    assert seen == ["a.xlsx"] and not (tmp_path / "a.xlsx").exists() and items[-1] == ("stopped",)
+    assert [p.name for p in tmp_path.iterdir()] == []              # (no temporary file left either)
+    q.reset()
+
+    def saved_then_stopped() -> None:
+        q.put(("log", "a new run"))
+        with fsutil.atomic_new_path(str(tmp_path / "b.xlsx")) as tmp:
+            with open(tmp, "w") as fh:
+                fh.write("x")
+        q.stop()
+        try:
+            q.put(("log", "saved b"))
+        except Cancelled:
+            seen.append("b.xlsx")
+    t = threading.Thread(target=saved_then_stopped)
+    t.start()
+    t.join()
+    items = [q.get_nowait() for _ in range(q.qsize())]
+    assert (tmp_path / "b.xlsx").exists() and items[-1] == ("stopped", [str(tmp_path / "b.xlsx")])
+    from rstools.run_texts import stopped
+    assert stopped(items[-1][1]) == "Stopped: 1 file was saved before the stop" and stopped() == stopped([])
+
+
 def test_left_out_categories_are_not_counted_as_changes(tmp_path):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_compare as tc

@@ -243,8 +243,16 @@ def flush_to_disk(path: str) -> None:
 
 def move_new(tmp: str, final: str):
     """Move a finished temporary file to `final` only if nothing is there yet (an output is never written over,
-    even when another run took the same name after unique_stem chose it): FileExistsError instead."""
+    even when another run took the same name after unique_stem chose it): FileExistsError instead. A run stopped
+    meanwhile ends here, saving nothing (rstools.cancel)."""
+    from rstools import cancel
     flush_to_disk(tmp)
+    cancel.before_save()
+    _move_new(tmp, final)
+    cancel.saved(final)
+
+
+def _move_new(tmp: str, final: str):
     if os.name == "nt":
         os.rename(tmp, final)            # Windows: refuses (FileExistsError) when `final` exists
         return
@@ -294,7 +302,10 @@ def atomic_path(path: str):
     try:
         yield tmp
         flush_to_disk(tmp)
+        from rstools import cancel
+        cancel.before_save()
         os.replace(tmp, long_path(path))
+        cancel.saved(path)
     except BaseException:
         if not taken:
             try:

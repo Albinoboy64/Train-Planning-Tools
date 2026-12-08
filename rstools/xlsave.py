@@ -283,6 +283,8 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
 
     class Writer(ExcelWriter):
         def write_worksheet(self, ws):
+            from rstools import cancel
+            cancel.check()                        # (Stop ends a long write, a sheet at a time)
             super().write_worksheet(ws)
             done[0] += 1
             if progress:

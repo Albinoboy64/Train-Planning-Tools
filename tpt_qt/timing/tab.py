@@ -575,9 +575,14 @@ class TimingTab(QWidget):
         self.log_line(summary, "ok")              # (the check's own log already said where it saved)
         self._finished([path], summary, "Associations check finished")
 
-    def _stopped(self) -> None:
+    def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
-        self.log_line("Stopped: nothing was saved.", "warn")
+        if saved:                                 # (the stop came after the run had saved these)
+            self.status.setText(run_texts.stopped(saved))
+            for path in saved:
+                self.log_line("Saved before the stop: " + path, "warn")
+        else:
+            self.log_line("Stopped: nothing was saved.", "warn")
 
     def _failed(self, text: str) -> None:
         self._finish("failed")

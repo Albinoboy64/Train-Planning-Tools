@@ -14,6 +14,7 @@ import re
 from functools import cache
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from rstools import cancel
 from rstools.xlsave import ignore_text_numbers
 from rstools.zipw import write_zip
 
@@ -222,6 +223,8 @@ class SheetWriter:
         """cells: (column number, value, style index), in column order. Hot path: written once
         per row of every tab, so it avoids per-cell helper calls."""
         self.r += 1
+        if self.r % cancel.CHECK_EVERY == 0:
+            cancel.check()                        # (Stop ends a long write)
         r = str(self.r)
         sst = self.sst.get
         widths = self.widths if self._measure else None

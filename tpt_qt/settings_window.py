@@ -777,11 +777,12 @@ class BerthingPage(QWidget):
     def _step(self, text: str) -> None:
         self.job.step(text)
 
-    def _make_stopped(self) -> None:
+    def _make_stopped(self, saved: Sequence[str] = ()) -> None:
         from rstools.berthing import sets
         self.job.end()
         self.make_button.setEnabled(True)
-        self.info.setText("Stopped: the locations were not changed. " + sets.describe(self._shown))
+        self.info.setText(("Stopped after the locations were saved. " if saved else
+                           "Stopped: the locations were not changed. ") + sets.describe(self._shown))
 
     def _made(self, value, error: str) -> None:
         from rstools.berthing import sets
@@ -1064,10 +1065,10 @@ class RulesPage(QWidget):
     def _step(self, text: str) -> None:
         self.job.step(text)
 
-    def _add_stopped(self) -> None:
+    def _add_stopped(self, saved: Sequence[str] = ()) -> None:
         self.job.end()
         self.add_button.setEnabled(True)
-        self.status.setText("Stopped: no rule set was added.")
+        self.status.setText("Stopped after the rule set was added." if saved else "Stopped: no rule set was added.")
 
     def _added(self, info, error: str) -> None:
         from rstools import rules

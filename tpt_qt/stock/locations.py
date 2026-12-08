@@ -107,7 +107,7 @@ class LocationsDialog(QDialog):
         self.job.begin(self.q, "Reading the XML...")
         workers.run_job(self.q, "found", lambda log: list(find(log)))
 
-    def _find_stopped(self) -> None:
+    def _find_stopped(self, _saved: Sequence[str] = ()) -> None:
         self.job.end()
         self.find_button.setEnabled(True)
         self.status.setText("Stopped: no locations were added.")

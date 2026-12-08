@@ -3,13 +3,17 @@
 Every task reports its progress and log lines to the window through a queue. StopQueue is that queue: once
 stop() has been called, the next progress or log message a worker thread sends raises Cancelled there, so the
 run ends between two steps. Outputs are written to a temporary file and only renamed when complete, so a
-stopped run leaves nothing half-written. The window then receives a ('stopped',) message."""
+stopped run leaves nothing half-written: just before a finished output takes its name (rstools.fsutil), a run
+stopped meanwhile ends there (before_save), and each output that did take its name is noted (saved). The window
+then receives ('stopped',), or ('stopped', [the outputs saved before the stop]) when the run had saved some."""
 from __future__ import annotations
 
 import queue
 import threading
 
 REPORTS = ("log", "prog", "progress", "status", "phase", "step")     # messages a worker sends while it works
+MOST_NOTED = 20                     # outputs a queue remembers as saved since its run started (the last ones)
+_run = threading.local()            # the StopQueue a worker thread reports to (known from its first message)
 
 
 class Cancelled(SystemExit):
@@ -24,22 +28,51 @@ class StopQueue(queue.Queue):
     def __init__(self):
         super().__init__()
         self._stop = threading.Event()
+        self.saved: list = []        # the outputs this run has saved (each path, as it took its name)
 
     def stop(self):
         """Ask the running task to stop at its next step."""
         self._stop.set()
 
     def reset(self):
-        """A new run starts: forget an earlier stop."""
+        """A new run starts: forget an earlier stop and what the run before saved."""
         self._stop.clear()
+        self.saved = []
 
     @property
     def stopping(self) -> bool:
         return self._stop.is_set()
 
     def put(self, item, block=True, timeout=None):
-        if (self._stop.is_set() and isinstance(item, tuple) and item and item[0] in REPORTS
-                and threading.current_thread() is not threading.main_thread()):
-            super().put(("stopped",), block, timeout)
-            raise Cancelled()
+        if threading.current_thread() is not threading.main_thread():
+            _run.queue = self
+            if self._stop.is_set() and isinstance(item, tuple) and item and item[0] in REPORTS:
+                self._say_stopped()
         super().put(item, block, timeout)
+
+    def _say_stopped(self):
+        super().put(("stopped", list(self.saved)) if self.saved else ("stopped",))
+        raise Cancelled()
+
+
+CHECK_EVERY = 2000                  # rows an output writer writes between two looks at Stop (check)
+
+
+def check():
+    """A long piece of work with no report to send (an output being written): a run stopped meanwhile ends here."""
+    before_save()
+
+
+def before_save():
+    """Just before a finished output takes its name: a run stopped meanwhile ends here, so nothing is saved (as
+    the window will say)."""
+    q = getattr(_run, "queue", None)
+    if q is not None and q.stopping and threading.current_thread() is not threading.main_thread():
+        q._say_stopped()
+
+
+def saved(path: str):
+    """An output has taken its name: a stop from now on says it was saved."""
+    q = getattr(_run, "queue", None)
+    if q is not None and threading.current_thread() is not threading.main_thread():
+        q.saved = (q.saved + [path])[-MOST_NOTED:]

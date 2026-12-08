@@ -134,7 +134,10 @@ def _docx_table(sec: Section) -> str:
            + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>",
            '<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>'
            + "".join(cell(c, h, HEAD_FILL, True) for c, h in enumerate(sec.headers)) + "</w:tr>"]
+    from rstools import cancel
     for r, row in enumerate(sec.rows):
+        if r % cancel.CHECK_EVERY == 0:
+            cancel.check()                        # (Stop ends a long write)
         row_fill = sec.fills.get((r, -1))
         bold, strike = r in sec.bold_rows, r in sec.strike_rows
         cells = [cell(c, _cell(v), sec.fills.get((r, c), row_fill), bold, strike)
@@ -270,6 +273,8 @@ _DEFERRED = None
 
 
 def _pdf_table(sec: Section, width: float, colors, LongTable, TableStyle, Paragraph, ParagraphStyle):
+    from rstools import cancel
+    cancel.check()                                # (Stop ends a long write, a table at a time)
     ncols = len(sec.headers)
     size = 7 if ncols <= 10 else 6
     cell_style = ParagraphStyle("c", fontName="Helvetica", fontSize=size, leading=size + 1.5)

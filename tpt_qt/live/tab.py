@@ -652,7 +652,7 @@ class LiveTab(QWidget):
         if self.window_.isActiveWindow():
             QMessageBox.warning(self, TITLE, msg[:1500])
 
-    def _stopped(self) -> None:
+    def _stopped(self, _saved: Sequence[str] = ()) -> None:
         self._again = False
         self._finished()
         self.status.setText("Stopped")

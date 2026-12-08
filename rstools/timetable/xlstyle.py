@@ -53,7 +53,10 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
     shaded = {k: PatternFill("solid", fgColor=v) for k, v in FILLS.items()}
     bold = Font(name="Calibri", size=11, bold=True)
     styles: dict = {}                   # (column, fill, bold) -> finished style, built once and copied
+    from rstools import cancel
     for r, row in enumerate(rows, start=2):
+        if r % cancel.CHECK_EVERY == 0:
+            cancel.check()                        # (Stop ends a long write)
         fill_key = fills.get(r - 2, "")
         is_bold = bold_last and r == len(rows) + 1
         for c, value in enumerate(row, start=1):
