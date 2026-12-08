@@ -44,6 +44,7 @@ from collections import defaultdict
 from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from rstools import limits, safexml
+from rstools.network.packing import PACKED, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TPS_FILE = os.path.join(HERE, "tps.json.gz")
@@ -549,13 +550,36 @@ def from_file(path: str, mileages=None) -> Model:
 
 def write(model: Model, path: str = TPS_FILE) -> None:
     rows = {tip: [list(t[:6]) + [list(t.nodes)] for t in tracks] for tip, tracks in model.tracks.items()}
-    chains = [[c.way, c.h0, c.h1, [list(m) for m in c.marks], list(c.nodes), list(c.run), list(c.speeds)]
+    chains = [[c.way, c.h0, c.h1, _pack_marks(c.marks), steps(c.nodes), steps(c.run), list(c.speeds)]
               + ([list(c.sets), list(c.grades), c.signalled] if c.sets else []) for c in model.chains]
     signals = [list(sg) for sg in model.signals]
     sets = [[g, [list(p) for p in other]] for g, other in model.speed_sets]
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
         fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals,
-                             "speedsets": sets}, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+                             "speedsets": sets, "packed": PACKED}, separators=(",", ":"),
+                            sort_keys=True).encode("utf-8"))
+
+
+def _pack_marks(marks: Sequence[Mark]) -> list:
+    """A stretch's marks by column: how far along, east and north in steps; then across, and of how many."""
+    if not marks:
+        return []
+    cols = list(zip(*marks))
+    return [steps(cols[0]), steps(cols[1]), steps(cols[2]), list(cols[3]), list(cols[4])]
+
+
+def _unpack_chain(row):
+    """A stored chain as written before it was packed (anything unexpected is left for _chain to refuse)."""
+    if not (isinstance(row, list) and len(row) >= 6 and all(isinstance(row[i], list) for i in (3, 4, 5))):
+        return row
+    try:
+        marks = row[3]
+        if marks:
+            at, east, north, frac, of = marks
+            marks = [list(m) for m in zip(unsteps(at), unsteps(east), unsteps(north), frac, of)]
+        return row[:3] + [marks, unsteps(row[4]), unsteps(row[5])] + row[6:]
+    except (TypeError, ValueError):
+        return None
 
 
 def _number(v) -> bool:
@@ -628,7 +652,10 @@ def load_model(path: str = TPS_FILE) -> Model:
                 got = [t for t in (_track(r) for r in rows) if t is not None] if isinstance(rows, list) else []
                 if got:
                     tracks[str(tip)] = got
-            chains = [c for c in (_chain(r) for r in data.get("chains") or []) if c is not None]
+            rows = data.get("chains") or []
+            if packed(data) and isinstance(rows, list):
+                rows = [_unpack_chain(r) for r in rows]
+            chains = [c for c in (_chain(r) for r in rows) if c is not None]
             signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
             sets = [_speed_set(r) for r in data.get("speedsets") or []]
             out = Model(tracks, chains, signals, sets)

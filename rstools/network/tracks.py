@@ -22,6 +22,7 @@ from collections import defaultdict
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from rstools import limits
+from rstools.network.packing import PACKED, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TRACKS_FILE = os.path.join(HERE, "tracks.json.gz")
@@ -245,7 +246,8 @@ def _graph(lines: List[List[Point]]) -> Graph:
 
 
 def write(graph: Graph, path: str = TRACKS_FILE) -> None:
-    data = {"source": ATTRIBUTION, **graph}
+    data = {"source": ATTRIBUTION, "packed": PACKED, "nodes": graph["nodes"],
+            "edges": [[a, b, steps(mid, 2)] for a, b, mid in graph["edges"]]}
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same release)
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
@@ -263,6 +265,11 @@ def load(path: str = TRACKS_FILE) -> Graph:
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             nodes, edges = (data.get("nodes"), data.get("edges")) if isinstance(data, dict) else (None, None)
+            if packed(data) and isinstance(edges, list):
+                try:
+                    edges = [[e[0], e[1], unsteps(e[2], 2)] for e in edges]
+                except (TypeError, IndexError, KeyError):
+                    edges = None
             if isinstance(nodes, list) and isinstance(edges, list) and _valid(nodes, edges):
                 out = {"nodes": nodes, "edges": edges}
     except (OSError, ValueError, EOFError):

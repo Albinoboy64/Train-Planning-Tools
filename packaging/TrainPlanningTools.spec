@@ -36,6 +36,8 @@ if not os.path.isfile(NOTICES):
 EXCLUDES = [
     "tkinter", "_tkinter",                # no Tk window since 4.0 (Train Planning Tools Classic keeps it)
     "bz2", "_bz2", "lzma", "_lzma",       # zipfile handles their absence
+    "compression.zstd", "_zstd",          # (zipfile and shutil too: Zstandard is optional to both)
+    "asyncio",                            # nothing the app runs imports it
     "numpy", "pandas", "lxml",            # optional openpyxl extras, not used
     "cryptography",                       # pypdf extra for encrypted PDFs (train prints are not encrypted)
     "charset_normalizer",                 # reportlab: only its XML parser uses it (not used here)

@@ -24,12 +24,14 @@ import zlib
 from typing import Any, Dict, Iterator, List, Sequence, Set, Tuple
 
 from rstools import limits
+from rstools.network.packing import PACKED, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OSM_FILE = os.path.join(HERE, "osm.json.gz")
 ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges, tracks and electrification: (c) OpenStreetMap "
                "contributors, under the Open Database Licence (openstreetmap.org/copyright).")
 KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "rails", "electric")
+LINES = ("platforms", "tunnels", "bridges", "rails", "electric")     # (kinds stored as lines: [[e, n, ...], ...])
 ELECTRIC = {"contact_line": "o", "rail": "r", "4th_rail": "4", "yes": "?"}   # how a line is electrified: overhead,
 #                                     third rail, fourth rail, or not said (OpenStreetMap's electrified=)
 ELECTRIC_STEP = 5.0                 # metres: an electrified line's points kept to within this of its way
@@ -359,8 +361,25 @@ def from_pbf(paths: Sequence[str]) -> dict:
 
 
 def write(data: dict, path: str = OSM_FILE) -> None:
+    def pack(r):
+        line = r[0] if isinstance(r, list) and r else None
+        if isinstance(line, list) and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in line):
+            return [steps(line, 2)] + list(r[1:])
+        return r                                                        # (a damaged row is kept for load to refuse)
+    stored = {k: [pack(r) for r in v] if k in LINES else v for k, v in data.items()}
     with gzip.GzipFile(path, "wb", mtime=0) as fh:
-        fh.write(json.dumps({"source": ATTRIBUTION, **data}, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+        fh.write(json.dumps({"source": ATTRIBUTION, "packed": PACKED, **stored}, separators=(",", ":"),
+                            sort_keys=True).encode("utf-8"))
+
+
+def _unpack_row(row: object) -> object:
+    """A stored line as written before it was packed (anything unexpected is left for _row_ok to refuse)."""
+    if isinstance(row, list) and row and isinstance(row[0], list):
+        try:
+            return [unsteps(row[0], 2)] + row[1:]
+        except TypeError:
+            return None
+    return row
 
 
 def load(path: str = OSM_FILE) -> dict:
@@ -375,7 +394,9 @@ def load(path: str = OSM_FILE) -> dict:
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             if isinstance(data, dict):
-                out = {k: [r for r in data.get(k) or [] if _row_ok(k, r)] if isinstance(data.get(k), list) else []
+                unpack = packed(data)
+                out = {k: [r for r in ((_unpack_row(x) if unpack and k in LINES else x) for x in data.get(k) or [])
+                           if _row_ok(k, r)] if isinstance(data.get(k), list) else []
                        for k in KINDS}
     except (OSError, ValueError, EOFError):
         pass

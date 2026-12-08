@@ -314,7 +314,8 @@ def test_no_app_module_loads_what_the_build_leaves_out():
     tree = ast.parse(spec)
     excludes = next(ast.literal_eval(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign)
                     and any(getattr(t, "id", "") == "EXCLUDES" for t in n.targets))
-    optional = ("bz2", "_bz2", "lzma", "_lzma")    # (Python's zipfile and shutil load these only if they are there)
+    optional = ("bz2", "_bz2", "lzma", "_lzma", "compression.zstd", "_zstd")   # (zipfile and shutil load these
+    #                                                                           only if they are there)
     left_out = sorted(m for m in excludes if m not in optional
                       and not m.startswith(("unittest", "pytest", "pytestqt", "doctest", "pdb")))
     mods = []
