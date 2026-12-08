@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.19.0** - Signals worked out from recordings
+* **Recordings**: while Live is on, the train describer's berth steps and signalling are kept on this PC, one file a day for 14 days, so the signalling can be worked out again at any time.
+* **live-learn** (command line): `live-learn --hours 14` listens with your saved account without the window, learning and recording as it goes (Ctrl+C stops it). `live-learn --work-out` tries every answer for every bit over the recordings: each nearby berth, as its signal or its track circuit, either way round, at every steady timing. It keeps an answer only when it stands clear of the next best and holds in each half of the recording. The answers are kept for Live, and a CSV report lists each one. Where signalling tables are added, it says how many answers agree with them.
+* **Signal cards** say when a meaning was worked out from the recordings.
+
 **4.18.0** - Live trains on their own platform and line
 * **Platforms and lines in Live**: a train now stands at the platform its timetable books and runs on its booked line between timing points (fast or slow, up or down), not on whichever track is nearest. Where each platform and line lies across the railway comes from Network Rail's Train Planning System network model (TPS), built in. Where TPS does not know the platform or line, the train is put on the nearest track as before.
 

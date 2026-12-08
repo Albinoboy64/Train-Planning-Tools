@@ -652,3 +652,103 @@ def test_a_train_not_activated_while_live_was_on_finds_its_timetable():
     assert onmap.match_plan(tr3, index, 8 * 3600 + 30 * 60 + 300).uid in ("A1", "A2")
     assert onmap.match_plan(model.LiveTrain("1A23", 0.0), index, 15 * 3600) is None   # (none running then)
     assert onmap.match_plan(model.LiveTrain("9Z99", 0.0), index, 8 * 3600) is None
+
+
+def test_summer_time_and_trusts_times_an_hour_fast_in_it():
+    """In British Summer Time TRUST's planned and actual times arrive an hour fast (the Open Rail Data wiki): the hour
+    is taken off, unless a movement's actual time agrees with its queue time (Network Rail has put it right)."""
+    import calendar
+    utc = lambda *a: calendar.timegm(a + (0,) * (6 - len(a)))         # noqa: E731
+    assert not model.summer_time(utc(2026, 3, 29, 0, 59, 59)) and model.summer_time(utc(2026, 3, 29, 1))
+    assert model.summer_time(utc(2026, 10, 25, 0, 59)) and not model.summer_time(utc(2026, 10, 25, 1))
+    assert not model.summer_time(utc(2026, 12, 8, 12)) and model.summer_time(utc(2027, 7, 1))
+
+    def movement(queued, actual, planned):
+        return json.dumps([{"header": {"msg_type": "0003", "msg_queue_timestamp": str(queued * 1000)},
+                            "body": {"train_id": "871A23MZ07", "loc_stanox": "99001",
+                                     "actual_timestamp": str(actual * 1000), "planned_timestamp": str(planned * 1000),
+                                     "timetable_variation": "3", "variation_status": "LATE",
+                                     "event_type": "DEPARTURE"}}]).encode()
+    noon = utc(2026, 7, 1, 12)
+    live = model.LiveState(_ref())
+    live.take("TRAIN_MVT_ALL_TOC", movement(noon + 30, noon + 3600, noon + 3420))       # (an hour fast)
+    (m,) = live.take_movements()
+    assert (m.actual, m.planned) == (noon, noon - 180) and live.summer_fast
+    assert live.now(at=noon + 60)[0].seen == noon
+    live.take("TRAIN_MVT_ALL_TOC", movement(noon + 90, noon + 60, noon - 120))          # (put right: kept as sent)
+    (m,) = live.take_movements()
+    assert (m.actual, m.planned) == (noon + 60, noon - 120) and not live.summer_fast
+    winter = utc(2026, 12, 8, 12)
+    live = model.LiveState(_ref())
+    live.take("TRAIN_MVT_ALL_TOC", movement(winter + 30, winter, winter - 180))
+    assert live.take_movements()[0].actual == winter
+
+
+def test_reinstatements_changes_of_origin_and_changes_of_location():
+    """TRUST's reinstatement (0005), change of origin (0006) and change of location (0008): the train runs again,
+    starts where it now starts, and calls where it now calls, on the map and in its journey."""
+    import datetime as dt
+
+    from rstools.livefeed import onmap, position, schedule
+    from rstools.network import model as net_model
+    ref = _ref()
+    ref.tiplocs.update({"99003": "TESTJ", "99004": "TESTC"})
+    live = model.LiveState(ref)
+    plan = schedule.day_plans([_schedule("A1", "P")], dt.date(2026, 12, 7))[0]       # TESTA, TESTJ, TESTB
+
+    def trust(kind, **body):
+        live.take("TRAIN_MVT_ALL_TOC", json.dumps([{"header": {"msg_type": kind},
+                                                     "body": {"train_id": "871A23MZ07", **body}}]).encode())
+    trust("0001", train_uid="A1", creation_timestamp="1765100000000")
+    trust("0002", canx_timestamp="1765100010000")
+    assert live.now(at=1765100100)[0].cancelled
+    trust("0006", loc_stanox="99003", coo_timestamp="1765100020000")                  # starts at the junction
+    trust("0005", loc_stanox="99003", reinstatement_timestamp="1765100030000")        # and runs again
+    trust("0008", loc_stanox="99004", original_loc_stanox="99002", event_timestamp="1765100040000")
+    (tr,) = live.now(at=1765100100)
+    assert not tr.cancelled and tr.origin == "TESTJ" and tr.tiploc == "TESTJ" and tr.swaps == (("TESTB", "TESTC"),)
+    run = onmap.as_run(plan, tr)
+    assert [c.tiploc for c in run.calls] == ["TESTJ", "TESTC"] and [c.tiploc for c in plan.calls][0] == "TESTA"
+    assert onmap.as_run(plan, tr) is run                                               # (made once)
+    assert onmap.as_run(plan, model.LiveTrain("1A23", 0.0)) is plan and onmap.as_run(None, tr) is None
+    net = net_model.Network()
+    net.places = {"TESTA": (0.0, 0.0), "TESTJ": (50.0, 0.0), "TESTB": (100.0, 0.0), "TESTC": (100.0, 40.0)}
+    pos = position.Positioner(net.places.get, lambda a, b: None)
+    got = onmap.placed(net, [tr], 8 * 3600 + 9 * 60, {"A1": plan}, pos)       # (its first call 08:05)
+    assert len(got) == 1 and got[0].plan.calls[-1].tiploc == "TESTC" and got[0].y > 0   # (on its way to TESTC)
+
+
+def test_the_line_and_platform_a_train_is_really_on():
+    """SMART's line for a berth step and TRUST's platform put the train on the track it is really on; arriving, a
+    timetabled train is put on the line it arrives by (the timetable's path), not the one it leaves by."""
+    import datetime as dt
+    import tempfile
+
+    from rstools.livefeed import onmap, position, schedule
+    smart = {("ZZ", "0101", "0103"): "SL"}
+    ref = _ref()
+    ref.lines.update(smart)
+    live = model.LiveState(ref)
+    live.take("TD_ALL_SIG_AREA", TD)
+    trains = {t.headcode: t for t in live.now(at=1765100002)}
+    assert (trains["1A23"].tiploc, trains["1A23"].platform, trains["1A23"].line) == ("TESTA", "2", "SL")
+    live.take("TRAIN_MVT_ALL_TOC", TRUST.replace(b'"99001"', b'"99002"').replace(b'"2"', b'""'))
+    t = {t.headcode: t for t in live.now(at=1765100100)}["1A23"]
+    assert (t.tiploc, t.platform, t.line) == ("TESTB", "", "")                        # (not the last place's)
+    calls = [{"location_type": "LO", "tiploc_code": "TESTA", "departure": "0800", "platform": "2", "line": "FL"},
+             {"location_type": "LT", "tiploc_code": "TESTB", "arrival": "0812", "platform": "1", "path": "SL"}]
+    plan = schedule.day_plans([_schedule("A1", "P", calls=calls)], dt.date(2026, 12, 7))[0]
+    assert (plan.calls[0].line, plan.calls[1].path) == ("FL", "SL")
+    tr = model.LiveTrain("1A23", 0.0, tiploc="TESTA", platform="4", line="SL")
+    run = onmap.as_run(plan, tr)
+    assert (run.calls[0].platform, run.calls[0].line) == ("4", "SL") and run.calls[1] is plan.calls[1]
+    assert onmap.as_run(plan, model.LiveTrain("1A23", 0.0, tiploc="TESTA", platform="2")) is plan
+    pos = position.Positioner({"TESTA": (0.0, 0.0), "TESTB": (100.0, 0.0)}.get, lambda *a: None,
+                              track=lambda *key: None)
+    pos.fix(plan, 8 * 3600 + 360)
+    assert ("TESTB", "1", "SL", "TESTA", "") in pos.wanted_spots                      # (arriving by the slow line)
+    assert ("TESTA", "2", "FL", "", "TESTB") in pos.wanted_spots
+    with tempfile.TemporaryDirectory() as folder:
+        schedule.save_day([plan], dt.date(2026, 12, 7), folder)
+        (back,) = schedule.load_day(dt.date(2026, 12, 7), folder)
+        assert back.calls[1].path == "SL"

@@ -7,8 +7,9 @@ The feed's JSON (one object a line, gzipped): {"JsonScheduleV1": {"CIF_train_uid
 C), "schedule_start_date", "schedule_end_date", "schedule_days_runs" ("1111100", Monday first), "atoc_code",
 "schedule_segment": {"signalling_id", "CIF_train_category", "CIF_power_type", "schedule_location": [{"location_type"
 (LO, LI, LT), "tiploc_code", "arrival", "departure", "pass", "public_arrival", "public_departure", "platform",
-"line"}]}}}. Short-notice trains (VSTP) arrive on the feed's VSTP_ALL topic in the same shape, inside
-{"VSTPCIFMsgV1": {"schedule": {...}}}, with times to the second ("080000")."""
+"line" (the line it leaves by), "path" (the line it arrives by)}]}}}. Short-notice trains (VSTP) arrive on the
+feed's VSTP_ALL topic in the same shape, inside {"VSTPCIFMsgV1": {"schedule": {...}}}, with times to the second
+("080000")."""
 from __future__ import annotations
 
 import datetime as dt
@@ -34,6 +35,7 @@ class Call:
     platform: str = ""
     line: str = ""
     public: bool = False                # a public (advertised) stop
+    path: str = ""                      # the line it arrives by (line: the one it leaves by)
 
     @property
     def at(self) -> int:
@@ -97,7 +99,7 @@ def _plan_of(s: dict, short: bool = False) -> Optional[Plan]:
         public = bool((loc.get("public_arrival") or "").strip() not in ("", "0000")
                       or (loc.get("public_departure") or "").strip() not in ("", "0000"))
         call = Call(tip, arr, dep, pas, str(loc.get("platform") or "").strip(), str(loc.get("line") or "").strip(),
-                    public)
+                    public, str(loc.get("path") or "").strip())
         last = max(last, call.at)
         plan.calls.append(call)
     return plan if plan.uid and len(plan.calls) >= 2 else None
@@ -179,7 +181,8 @@ def save_day(plans: List[Plan], day: dt.date, folder: Optional[str] = None) -> s
     os.makedirs(folder, exist_ok=True)
     path = day_path(day, folder)
     rows = [[p.uid, p.headcode, p.operator, p.category, p.power, int(p.short_notice),
-             [[c.tiploc, c.arr, c.dep, c.passes, c.platform, c.line, int(c.public)] for c in p.calls]] for p in plans]
+             [[c.tiploc, c.arr, c.dep, c.passes, c.platform, c.line, int(c.public), c.path] for c in p.calls]]
+            for p in plans]
     with atomic_path(path) as tmp:
         with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
             fh.write(json.dumps({"day": day.isoformat(), "trains": rows}, separators=(",", ":")).encode("utf-8"))
@@ -206,8 +209,9 @@ def load_day(day: dt.date, folder: Optional[str] = None) -> Optional[List[Plan]]
     for row in data.get("trains", []) if isinstance(data, dict) else []:
         try:
             uid, head, op, cat, power, short, calls = row
-            out.append(Plan(uid, head, op, cat, power, [Call(c[0], c[1], c[2], c[3], c[4], c[5], bool(c[6]))
-                                                        for c in calls], bool(short)))
+            kept = [Call(c[0], c[1], c[2], c[3], c[4], c[5], bool(c[6]), str(c[7]) if len(c) > 7 else "")
+                    for c in calls]
+            out.append(Plan(uid, head, op, cat, power, kept, bool(short)))
         except (TypeError, ValueError, IndexError):
             continue
     return out

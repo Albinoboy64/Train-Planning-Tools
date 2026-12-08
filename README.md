@@ -206,6 +206,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.29.0** - Live trains where they really run
+* **Changes Network Rail makes on the day**: a Live train now follows TRUST's reinstatements (a cancelled train running again), changes of origin (starting from somewhere other than its timetable says) and changes of location (calling at another place). Its route on the map and its journey in its card follow the change.
+* **Summer time**: in British Summer Time several of TRUST's times arrive an hour fast. Live now takes the hour off, so lateness, the journey's actual times and when a train was last heard of are right from the end of March. It checks each report against the time Network Rail sent it, so nothing changes if Network Rail puts the fault right.
+* **The platform and line it is really on**: a train is drawn on the platform and line it was last reported on (TRUST's platform, or the line SMART gives for its berth step) where they differ from its timetable. Arriving, a timetabled train is put on the line it arrives by, not the one it leaves by. The arrival lines come with the next fetch of Network Rail's timetable (once a day).
+* A train's platform from one place is no longer carried on to the next place it is reported at.
+
 **4.28.0** - Signalling tables straight from the Open Rail Data wiki
 * **Wiki pages as signalling tables**: *Settings > Live data > Add tables...* now reads a train describer area's Open Rail Data wiki page saved from the browser (a web page, .html), or its table copied into a text file, as well as the typed lines it read before. The wiki has tables for over 50 areas, among them Three Bridges (TB), Victoria (VC), the Sussex WestCAD (XA, XB), X8 and Chichester (CH): over 4,000 bits for GTR's areas, so their signals and routes show at once without learning. Routes written with their kind before their letter, as XA's page writes them, now read as routes too. The tables stay on this PC; the wiki's pages are under a Creative Commons licence (CC BY-SA).
 
@@ -242,11 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Every route by its busiest hour**: once Live has fetched Network Rail's timetable for the day, each route's stretches are coloured by their trains in the busiest hour, all operators (*Show > Network: every route coloured...*), along the rails when zoomed in.
 * **Any station's trains**: a station's card gives its calls today, and its Details add Network Rail's timetable: calls and passes, operators, first and last call, the busiest hour, platforms and the next departures.
 * **A real train's planned route**: right-click any live train for *Show its planned route*, drawn along the rails from Network Rail's timetable.
-
-**4.19.0** - Signals worked out from recordings
-* **Recordings**: while Live is on, the train describer's berth steps and signalling are kept on this PC, one file a day for 14 days, so the signalling can be worked out again at any time.
-* **live-learn** (command line): `live-learn --hours 14` listens with your saved account without the window, learning and recording as it goes (Ctrl+C stops it). `live-learn --work-out` tries every answer for every bit over the recordings: each nearby berth, as its signal or its track circuit, either way round, at every steady timing. It keeps an answer only when it stands clear of the next best and holds in each half of the recording. The answers are kept for Live, and a CSV report lists each one. Where signalling tables are added, it says how many answers agree with them.
-* **Signal cards** say when a meaning was worked out from the recordings.
 
 ## Command line (optional)
 

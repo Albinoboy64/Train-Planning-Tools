@@ -5,9 +5,15 @@ the open data platform's reference files, read once.
 
 Message formats (Network Rail's JSON): TD messages arrive as a list of {"CA_MSG": {"time", "area_id", "msg_type",
 "from", "to", "descr"}}, and the signalling (S-class: SF, SG, SH) as {"SF_MSG": {"time", "area_id", "address",
-"data"}}, decoded and learned in rstools.livefeed.sclass; TRUST as a list of {"header": {"msg_type"}, "body":
-{"train_id", "loc_stanox", "actual_timestamp", "planned_timestamp", "timetable_variation", "variation_status",
-"platform", "event_type"}}."""
+"data"}}, decoded and learned in rstools.livefeed.sclass; TRUST as a list of {"header": {"msg_type",
+"msg_queue_timestamp"}, "body": {"train_id", "loc_stanox", "actual_timestamp", "planned_timestamp",
+"timetable_variation", "variation_status", "platform", "event_type"}}; besides movements (0003) TRUST sends
+activations (0001), cancellations (0002), reinstatements (0005), changes of origin (0006: the train starts at
+loc_stanox) and changes of location (0008: it calls at loc_stanox instead of original_loc_stanox).
+
+In British Summer Time seven of TRUST's time fields (SUMMER_FAST) arrive an hour fast (the Open Rail Data wiki's
+Train Movements page); _summer_fix takes the hour off, judging from each movement's actual time against the time
+the message was queued (always right) whether Network Rail still sends them so."""
 from __future__ import annotations
 
 import gzip
@@ -42,6 +48,10 @@ class LiveTrain:
     stepped: float = 0.0            # when it last stepped into a berth (train describer; 0: not known)
     step_secs: float = 0.0          # how long it took over the berth before (0: not known)
     before: str = ""                # the berth it was in before came_from (with step_secs, how fast it is going)
+    line: str = ""                  # the line it is on at tiploc (SMART's line for its last berth step)
+    origin: str = ""                # where it now starts (TRUST change of origin: its timetable's calls before are
+    #                                 not run)
+    swaps: Tuple[Tuple[str, str], ...] = ()   # (timetabled place, place it calls at instead), TRUST change of location
 
 
 @dataclass
@@ -58,6 +68,9 @@ class Movement:
     platform: str = ""
 
 
+SUMMER_FAST = ("gbtt_timestamp", "planned_timestamp", "actual_timestamp", "canx_timestamp", "dep_timestamp",
+               "orig_dep_timestamp", "original_loc_timestamp")
+FAST_BY = 30 * 60                   # seconds: a movement's actual time this far past its message's queue time is fast
 MOST_HELD = 2_000_000                # TD messages held for the recording between saves (a minute is ~5,000)
 
 
@@ -67,6 +80,19 @@ def _ms_exact(v) -> int:
         return int(str(v))
     except (TypeError, ValueError):
         return int(time.time() * 1000)
+
+
+def summer_time(t: float) -> bool:
+    """Whether the moment t (seconds since 1970) is in British Summer Time: from 01:00 GMT on the last Sunday of
+    March to 01:00 GMT on the last Sunday of October."""
+    import calendar
+    year = time.gmtime(t).tm_year
+
+    def last_sunday(month: int) -> float:
+        day = max(d for d in range(25, 32) if d <= calendar.monthrange(year, month)[1]
+                  and calendar.weekday(year, month, d) == 6)
+        return calendar.timegm((year, month, day, 1, 0, 0))
+    return last_sunday(3) <= t < last_sunday(10)
 
 
 def _ms(v) -> Optional[int]:
@@ -81,6 +107,7 @@ class Reference:
 
     def __init__(self) -> None:
         self.steps: Dict[Tuple[str, str, str], Tuple[str, str]] = {}     # (area, from, to) -> (STANOX, platform)
+        self.lines: Dict[Tuple[str, str, str], str] = {}                 # (area, from, to) -> line it is on there
         self.berths: Dict[Tuple[str, str], str] = {}                     # (area, berth) -> STANOX
         self.tiplocs: Dict[str, str] = {}                                # STANOX -> TIPLOC
         self.use_places = True                                           # ... else the shipped timing points'
@@ -106,6 +133,9 @@ class Reference:
             stanox = str(row.get("STANOX", "")).strip()
             if area and stanox:
                 ref.steps[(area, a, b)] = (stanox, str(row.get("PLATFORM", "")).strip())
+                line = str(row.get("TOLINE") or row.get("FROMLINE") or "").strip()
+                if line:
+                    ref.lines[(area, a, b)] = line
                 if b:
                     ref.berths.setdefault((area, b), stanox)
         for row in _rows(corpus, "TIPLOCDATA"):
@@ -140,6 +170,7 @@ class LiveState:
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
         self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
+        self.summer_fast = True                            # TRUST's times still an hour fast in summer (judged)
         self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
         self.recording: Optional[List[str]] = None         # TD messages to keep (rstools.livefeed.recording), if on
         self._lock = threading.Lock()
@@ -154,8 +185,9 @@ class LiveState:
                 step = ref.steps.get((t.area, t.came_from, t.berth)) if t.came_from else None
                 stanox = t.stanox or (step[0] if step else ref.berths.get((t.area, t.berth), ""))
                 t.tiploc = ref.tiploc(stanox)
-                if step and step[1] and t.tiploc:
-                    t.platform = step[1]
+                if step and t.tiploc:
+                    t.platform = step[1] or t.platform
+                    t.line = ref.lines.get((t.area, t.came_from, t.berth), "")
 
     def take(self, topic: str, body: bytes) -> None:
         """One message's body from the feed."""
@@ -212,14 +244,49 @@ class LiveState:
         stanox = step[0] if step else self.ref.berths.get((area, b), "")
         tip = self.ref.tiploc(stanox)
         if tip:
+            if tip != t.tiploc:
+                t.line = t.platform = ""                # (what it had at the place before)
             t.tiploc = tip
-            if step and step[1]:
-                t.platform = step[1]
+            if step:
+                t.platform = step[1] or t.platform
+                t.line = self.ref.lines.get((area, a, b), "") or t.line
         self.trains[descr] = t
+
+    def _summer_fix(self, kind: str, head: dict, body: dict) -> dict:
+        """The message's body with the hour taken off its SUMMER_FAST times when it was sent in summer time and
+        Network Rail's times are still fast (each movement tells: its actual time against its queue time)."""
+        queued = _ms(head.get("msg_queue_timestamp"))
+        if queued is None or not summer_time(queued):
+            return body
+        if kind == "0003":
+            actual = _ms(body.get("actual_timestamp"))
+            if actual is not None:
+                self.summer_fast = actual - queued > FAST_BY
+        if not self.summer_fast:
+            return body
+        out = dict(body)
+        for k in SUMMER_FAST:
+            v = _ms(out.get(k))
+            if v is not None and v > 0:
+                out[k] = str((v - 3600) * 1000)
+        return out
+
+    def _train_of(self, train_id: str, when: Optional[float]) -> Optional[LiveTrain]:
+        if len(train_id) < 6:
+            return None
+        headcode = train_id[2:6].upper()
+        t = self.trains.get(headcode) or LiveTrain(headcode, when or time.time())
+        t.train_id = train_id
+        self.trains[headcode] = t
+        return t
 
     def _trust(self, head: dict, body: dict) -> None:
         kind = str(head.get("msg_type", ""))
+        body = self._summer_fix(kind, head, body)
         train_id = str(body.get("train_id", "")).strip()
+        if kind in ("0005", "0006", "0008"):
+            self._trust_change(kind, train_id, body)
+            return
         if kind in ("0001", "0002") and len(train_id) >= 6:      # an activation (its timetable) or a cancellation
             headcode = train_id[2:6].upper()
             t = self.trains.get(headcode) or LiveTrain(headcode, _ms(body.get("creation_timestamp") or
@@ -253,6 +320,8 @@ class LiveState:
         t.seen, t.late, t.train_id, t.event, t.stanox = actual, late, train_id, event, stanox
         t.uid = t.uid or self.uids.get(train_id, "")
         if tip:
+            if tip != t.tiploc:
+                t.line = t.platform = ""
             t.tiploc, t.platform = tip, plat or t.platform
         t.cancelled = False
         self.trains[headcode] = t
@@ -260,6 +329,26 @@ class LiveState:
         move = Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat)
         self.movements.append(move)
         self.actuals.setdefault(train_id, []).append(move)
+
+    def _trust_change(self, kind: str, train_id: str, body: dict) -> None:
+        """A reinstatement (0005: it runs again, from loc_stanox), a change of origin (0006: it starts at
+        loc_stanox) or a change of location (0008: it calls at loc_stanox instead of original_loc_stanox)."""
+        when = _ms(body.get("reinstatement_timestamp") or body.get("coo_timestamp") or body.get("event_timestamp"))
+        t = self._train_of(train_id, when)
+        if t is None:
+            return
+        t.uid = t.uid or self.uids.get(train_id, "")
+        tip = self.ref.tiploc(str(body.get("loc_stanox", "")).strip())
+        if kind == "0005":
+            t.cancelled = False
+        if kind in ("0005", "0006") and tip:
+            t.origin = tip
+            if not t.stanox and not t.area:             # (not reported anywhere yet: it waits at its new origin)
+                t.tiploc = tip
+        elif kind == "0008" and tip:
+            was = self.ref.tiploc(str(body.get("original_loc_stanox", "")).strip())
+            if was and was != tip:
+                t.swaps = tuple((a, b) for a, b in t.swaps if a != was) + ((was, tip),)
 
     def now(self, at: Optional[float] = None) -> List[LiveTrain]:
         """The trains heard of in the last STALE seconds (copies, safe to read in another thread)."""

@@ -190,7 +190,7 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
     for tr in trains:
         if tr.cancelled:
             continue
-        plan = plans.get(tr.uid) if plans and tr.uid else None
+        plan = as_run(plans.get(tr.uid), tr) if plans and tr.uid else None
         fix = positioner.fix(plan, t - (tr.late or 0) * 60) if plan is not None and positioner is not None else None
         sig = berth_at(tr.area, tr.berth) if berth_at is not None and tr.area and tr.berth else None
         if fix is None or (sig is not None and math.dist((fix.x, fix.y), sig[:2]) <= SNAP_REACH):
@@ -198,9 +198,54 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
             continue
         out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan))
     for s in spots(net, rest, t, stations, berth_at, berth_way, now, berth_time):
-        s.plan = plans.get(s.train.uid) if plans and s.train.uid else None
+        s.plan = as_run(plans.get(s.train.uid), s.train) if plans and s.train.uid else None
         out.append(s)
     return out
+
+
+_AS_RUN: Dict[Tuple, Any] = {}
+AS_RUN_KEPT = 20000                 # timetables as run kept made (let go all at once past this)
+
+
+def as_run(plan, tr: LiveTrain):
+    """A train's timetable as it is really running: starting where TRUST said it now starts (a change of origin or
+    reinstatement), calling where TRUST moved its calls to (changes of location), and at the place it was last
+    reported, on the platform and line it was reported on there (TRUST, or SMART's for its berth step) when they
+    differ from the timetable's. The timetable itself when nothing differs (None stays None)."""
+    calls = getattr(plan, "calls", None)
+    if calls is None:
+        return plan
+    swaps = dict(tr.swaps)
+    start = 0
+    if tr.origin:
+        start = next((i for i, c in enumerate(calls) if swaps.get(c.tiploc, c.tiploc) == tr.origin), 0)
+        start = start if start < len(calls) - 1 else 0
+    here, plat, line = tr.tiploc, tr.platform, tr.line
+    moved = here and (plat or line) and any(
+        swaps.get(c.tiploc, c.tiploc) == here and ((plat and plat != c.platform) or (line and line != c.line))
+        for c in calls)
+    if not (start or moved or any(c.tiploc in swaps for c in calls)):
+        return plan
+    key = (id(plan), start, tr.swaps, here if moved else "", plat if moved else "", line if moved else "")
+    got = _AS_RUN.get(key)
+    if got is not None and got[0] is plan:
+        return got[1]
+    from dataclasses import replace
+    out = []
+    for c in calls[start:]:
+        tip = swaps.get(c.tiploc, c.tiploc)
+        if moved and tip == here:
+            out.append(replace(c, tiploc=tip, platform=plat or c.platform, line=line or c.line,
+                               path=line or c.path))
+        elif tip != c.tiploc:
+            out.append(replace(c, tiploc=tip))
+        else:
+            out.append(c)
+    run = replace(plan, calls=out)
+    if len(_AS_RUN) >= AS_RUN_KEPT:
+        _AS_RUN.clear()
+    _AS_RUN[key] = (plan, run)
+    return run
 
 
 MATCH_BEFORE, MATCH_AFTER = 1800, 900  # seconds: a timetable counts from this before its start to this after its end

@@ -82,16 +82,17 @@ class Positioner:
             self._asked.add(key)
             queue.append(key if item is None else item)
 
-    def _spot(self, calls, k: int) -> Tuple[Point, Optional[bool], Optional[Spot]]:
+    def _spot(self, calls, k: int, arriving: bool = False) -> Tuple[Point, Optional[bool], Optional[Spot]]:
         """Where the train is at the k-th placed call: on its booked track (and True, and what it was looked for
         by) when that is found, else at the timing point's place (and False; None while its track is still to be
-        looked for)."""
+        looked for). Arriving, the line is the one it arrives by (the timetable's path) where that is given."""
         c = calls[k][1]
         here = self._at(c.tiploc)
         assert here is not None
         if self.track is None:
             return here, False, None
-        key = (c.tiploc, c.platform, c.line, calls[k - 1][1].tiploc if k > 0 else "",
+        line = (c.path or c.line) if arriving else c.line
+        key = (c.tiploc, c.platform, line, calls[k - 1][1].tiploc if k > 0 else "",
                calls[k + 1][1].tiploc if k + 1 < len(calls) else "")
         if key in self.spots:
             got = self.spots[key]
@@ -131,7 +132,7 @@ class Positioner:
         arrive = d.arr if d.arr is not None else d.at
         span = max(arrive - leave, 1)
         f = min(max((t - leave) / span, 0.0), 1.0)
-        there, on_track_too, kb = self._spot(calls, k + 1)
+        there, on_track_too, kb = self._spot(calls, k + 1, arriving=True)
         both = None if on_track is None or on_track_too is None else on_track and on_track_too
         way = self._leg(here, there, both, ka, kb)
         x, y, h = _along(way, f)

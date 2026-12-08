@@ -1674,7 +1674,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "Network Rail's whole timetable (the SCHEDULE feed, with your account), so each train moves smoothly "
             "along the rails between reports, where its timetable and lateness put it now; short-notice trains "
             "(VSTP) are added as they are planned. A train that set off before Live was turned on is matched to "
-            "its timetable by its headcode, the time and where it was reported. Trains are arrows pointing the "
+            "its timetable by its headcode, the time and where it was reported. When Network Rail starts a train "
+            "somewhere else, sends it to another place or puts it back after cancelling it, the train follows "
+            "that, and it is drawn on the platform and line it was last reported on. Trains are arrows pointing the "
             "way they go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
             "the operators' colours).",
