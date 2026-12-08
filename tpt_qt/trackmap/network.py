@@ -82,7 +82,9 @@ class NetworkView(QWidget):
         self.route_shown: Optional[int] = None           # a train whose whole way is drawn (Show its route)
         self.colours: Dict[str, str] = dict(style.LIGHT)
         self._routes_key: tuple = ()
-        self._made_asked = 0                             # networks asked for (only the last one made is shown)
+        self._made_asked = 0                             # networks asked for (only the last one made is shown) ...
+        self._made_done = 0                              # ... and the last of them done with (shown, or failed)
+        self._shown_key: tuple = ()                      # the trains of the network shown (_routes_key once made)
         self._when_made: List[Callable[[], None]] = []   # what waits for the network being made (when_made)
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
@@ -201,7 +203,7 @@ class NetworkView(QWidget):
         key = tuple(id(r) for r in routes)
         self._set_colours(colours)
         self.op_colours = dict(op_colours or {})
-        if key == self._routes_key and (self.net.routes or self._made_asked):
+        if key == self._routes_key and (self.net.routes or self._making()):
             self._static()
             return
         self._routes_key = key
@@ -241,9 +243,13 @@ class NetworkView(QWidget):
         workers.start(index_tracks)
         self._paint_background()
 
+    def _making(self) -> bool:
+        """A network asked for is still being made in a helper thread."""
+        return self._made_done != self._made_asked
+
     def when_made(self, then: Callable[[], None]) -> None:
         """Run `then` once the network asked for is shown: now, or when the helper thread making it is done."""
-        if self._made_asked:
+        if self._making():
             self._when_made.append(then)
         else:
             then()
@@ -252,12 +258,13 @@ class NetworkView(QWidget):
         """A network made (set_routes), shown unless another has been asked for since (None: it could not be made,
         so the one shown stays). (`trains` keeps the day's trains alive while it is made: the key is their ids.)"""
         if asked != self._made_asked:
-            return
-        self._made_asked = 0
+            return                                       # (an older one, finished late: a newer one is coming)
+        self._made_done = asked
         waiting, self._when_made = self._when_made, []
         if net is None:
-            self._routes_key = ()
+            self._routes_key = self._shown_key           # (the same trains asked again try once more)
         else:
+            self._shown_key = self._routes_key
             self._show_network(net, later)
         for then in waiting:
             then()

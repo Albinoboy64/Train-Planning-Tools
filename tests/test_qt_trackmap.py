@@ -1336,6 +1336,25 @@ def test_a_big_day_s_network_is_made_in_a_helper_thread(page, qtbot, world, monk
     net.set_routes(routes[:-1], page.colours())
     qtbot.waitUntil(lambda: len(made) == 2, timeout=10000)
     assert len(net.net.routes) == len(routes) - 1
+    import threading                                          # (found in the audit) a big day, a small one made at
+    from tpt_qt import workers                                # once, another big one: the first big one finishing
+    first, last = threading.Event(), threading.Event()        # first is never shown over the last
+    real_build = N.model.build
+    hold = {len(routes): first, 2: last}
+    monkeypatch.setattr(N.model, "build", lambda r, *a, **k: (len(r) not in hold or hold[len(r)].wait(10))
+                        and real_build(r))
+    net.set_routes(routes, page.colours())                    # A: big, held
+    monkeypatch.setattr(N, "MADE_HERE", 10_000)
+    net.set_routes(routes[:1], page.colours())                # B: small, shown at once
+    assert len(net.net.routes) == 1
+    monkeypatch.setattr(N, "MADE_HERE", 0)
+    net.set_routes(routes[:2], page.colours())                # C: big, held
+    first.set()                                               # A done first: not shown
+    qtbot.wait(300)
+    assert len(net.net.routes) == 1
+    last.set()
+    qtbot.waitUntil(lambda: len(net.net.routes) == 2, timeout=10000)
+    workers.wait()
 
 
 def test_the_network_s_data_is_let_go_while_no_map_is_shown(page, qtbot, world, monkeypatch):

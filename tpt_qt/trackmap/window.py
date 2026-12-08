@@ -3660,7 +3660,9 @@ class MapPage(QWidget):
         400 MB), read again when next needed. Not while Live is on, a train plays or a helper thread works."""
         from tpt_qt import workers
         from tpt_qt.widgets import alive
-        if self.isVisible() or any(alive(w) and w.isVisible() for w in _OPEN):
+        def seen(w) -> bool:                             # (Qt counts a minimised window as visible)
+            return w.isVisible() and not w.window().isMinimized()
+        if seen(self) or any(alive(w) and seen(w) for w in _OPEN):
             return
         if (self.feed is not None and self.feed.on) or self.playing or workers.busy():
             self._rest_timer.start()                     # (tried again later)

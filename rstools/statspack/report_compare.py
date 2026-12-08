@@ -28,7 +28,9 @@ ONLY_OLD, ONLY_NEW = "Only in the original", "Only in the updated"
 
 
 def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    """A count or amount, whose change is worked out; a time of day (Clock) is not: it is the same, or Changed."""
+    from .stats import Clock
+    return isinstance(v, (int, float)) and not isinstance(v, (bool, Clock))
 
 
 def keyed_rows(rows: Sequence[Sequence], nkeys: int) -> Dict[tuple, Sequence]:

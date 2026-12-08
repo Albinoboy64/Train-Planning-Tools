@@ -270,7 +270,7 @@ def _counted_canvas():
             self.beginForm("pages")
             self.setFont("Helvetica", 7)
             self.setFillColor(colors.HexColor("#7F7F7F"))
-            self.drawRightString(_TOTAL_W, 0, str(self.getPageNumber() - 1))
+            self.drawString(0, 0, str(self.getPageNumber() - 1))     # (just after "of ")
             self.endForm()
             super().save()
     return Counted

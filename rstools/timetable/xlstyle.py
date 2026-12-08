@@ -98,7 +98,8 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
 
 
 A4_WIDE = 200                       # columns' widths in all (characters) that print readably one A4 page wide ...
-A3_WIDE = 290                       # ... and one A3 page wide; wider sheets print several pages across
+A3_WIDE = 350                       # ... and one A3 page wide (fitted, about 60% at this width); a wider sheet
+#                                     prints at 60% over several pages across, never smaller
 
 
 def print_setup(ws, heading_rows: int = 1, gridlines: bool = False, key_cols: int = 1, footer: bool = True):

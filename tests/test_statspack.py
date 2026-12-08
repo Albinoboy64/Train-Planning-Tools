@@ -1560,3 +1560,9 @@ def test_a_timetable_summary_says_which_days_have_no_trains():
         train_days = choices.read_xmls([[x]])[4]
         assert train_days == {0, 1}
         assert choices.day_note("summary", [0, 5], {0}, set(), train_days)[0] == "Not in the XML: Sat"
+
+
+def test_report_comparison_says_a_changed_time_of_day_is_changed_not_a_number():
+    from rstools.statspack import report_compare
+    from rstools.statspack.stats import Clock, Dur
+    assert not report_compare._num(Clock(21600)) and report_compare._num(Dur(60)) and report_compare._num(3)
