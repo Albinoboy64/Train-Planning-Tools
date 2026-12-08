@@ -754,3 +754,95 @@ def test_mileages_are_stored_in_steps_and_read_back_the_same(tmp_path):
     old = tmp_path / "old.json.gz"                            # (a file from before 4.35.9: points as they are)
     old.write_bytes(gzip.compress(json.dumps({"lines": [["XYZ", [c for p in lines[1][1] for c in p]]]}).encode()))
     assert mileage.load(str(old)) == lines[1:]
+
+
+def test_track_links_mapped_twice_are_kept_once_and_simplified_finely():
+    """Two of Network Rail's links with the same line (either way round, under different asset numbers) make one
+    edge; a branch still joins the main line at the very point; a bend 3 m off the straight is kept."""
+    from rstools.network import tracks
+    main = [(500000.0, 100000.0), (500500.0, 100003.0), (501000.0, 100000.0)]
+    branch = [(500500.0, 100003.0), (500500.0, 100500.0)]
+    graph = tracks.pieces_of([main, list(reversed(main)), branch, list(main)], tol=2.0)
+    assert len(graph["edges"]) == 3                                     # (main in two at the branch, the branch)
+    assert sorted(graph["nodes"]) == [[500000, 100000], [500500, 100003], [500500, 100500], [501000, 100000]]
+    bend = [(500000.0, 100000.0), (500500.0, 100003.0), (501000.0, 100000.0), (501500.0, 100000.0)]
+    assert tracks.pieces_of([bend], tol=8.0)["edges"] == [[0, 1, []]]   # (8 m: the 3 m bend smoothed away)
+    assert tracks.pieces_of([bend], tol=2.0)["edges"] == [[0, 1, [500500, 100003]]]
+    assert tracks.SIMPLIFY < 4.5                                        # (finer than the space between two tracks)
+    loop = [(500000.0, 100000.0), (500100.0, 100004.0), (500200.0, 100000.0)]       # (a loop's other track: kept)
+    near = [(500000.0, 100000.0), (500100.0, 100001.0), (500200.0, 100000.0)]       # (the same track, 1 m off)
+    straight = [(500000.0, 100000.0), (500200.0, 100000.0)]
+    assert len(tracks.pieces_of([straight, loop, near], tol=0.5)["edges"]) == 2
+
+
+def test_the_track_file_is_stored_compactly_and_older_files_still_read(tmp_path):
+    from rstools.network import tracks
+    path = tmp_path / "t.json.gz"
+    tracks.write(_rails(), str(path))
+    data = json.loads(gzip.decompress(path.read_bytes()))
+    assert data["compact"] == 1 and data["nodes"][:4] == [500000, 100000, 5000, 3000]
+    assert data["ends"][:4] == [0, 1, 0, 1] and data["mids"][0] == [2500, 2500]
+    old = tmp_path / "old.json.gz"                            # (a file from before 4.35.23: nodes as they are)
+    old.write_bytes(gzip.compress(json.dumps({"packed": 1, "nodes": _rails()["nodes"],
+                                              "edges": [[0, 1, [502500, 102500]]]}).encode()))
+    assert tracks.load(str(old))["edges"] == [[0, 1, [502500, 102500]]]
+    for name, bad in (("index", dict(data, ends=[0, 99] + data["ends"][2:])),
+                      ("count", dict(data, mids=data["mids"][:-1])), ("text", dict(data, mids=["x"] * 4))):
+        p = tmp_path / f"{name}.json.gz"
+        p.write_bytes(gzip.compress(json.dumps(bad).encode()))
+        assert tracks.load(str(p)) == {"nodes": [], "edges": []}, name
+
+
+def test_openstreetmap_details_kept_to_the_railway():
+    """Signals mapped twice are one (the numbered one kept); signals and level crossings far from every track (a
+    heritage line) are left out, those near a shipped track or OpenStreetMap's rails kept; a pipeline bundle's
+    track is not a railway; a third rail said to carry 25 kV, or a voltage of 0, is not given."""
+    from rstools.network import osm
+    graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
+    rails = [[[600000, 100000, 601000, 100000], "Siding"]]
+    data = {k: [] for k in osm.KINDS}
+    data["rails"] = rails
+    data["signals"] = [[500100, 100005, ""], [500101, 100006, "T12"], [500300, 100004, "T14"],
+                       [600500, 100010, "S1"], [500500, 100200, "H3"]]
+    data["crossings"] = [[500700, 100020, "Near LC"], [550000, 100000, "Heritage LC"], [600900, 99990, "Yard LC"]]
+    got = osm.on_tracks(data, graph)
+    assert sorted(r[2] for r in got["signals"]) == ["S1", "T12", "T14"]
+    assert sorted(r[2] for r in got["crossings"]) == ["Near LC", "Yard LC"]
+    assert got["rails"] == rails and data["signals"][0][2] == ""        # (the input left as it was)
+    near = osm.near_tracks(graph, 30.0)
+    assert near(500500, 100025) and not near(500500, 100080)
+    bundle = {"railway": "rail", "usage": "industrial", "service": "yard", "name": "Subsea 7 Bundle Track",
+              "note": "Pipeline building"}
+    assert osm._way_kinds(bundle) == []
+    assert osm._way_kinds({"railway": "rail", "usage": "industrial", "name": "Grain Terminal"}) == ["rails"]
+    assert osm._volts({"electrified": "rail", "voltage": "25000"}) == 0
+    assert osm._volts({"electrified": "rail", "voltage": "750"}) == 750
+    assert osm._volts({"electrified": "contact_line", "voltage": "25000;1500"}) == 25000
+    assert osm._volts({"electrified": "contact_line", "voltage": "0"}) == 0
+    assert osm._volts({"electrified": "contact_line", "voltage": "lots"}) == 0
+    assert osm._volts({"electrified": "contact_line", "voltage": "60000"}) == 0
+
+
+def test_mileposts_of_closed_lines_are_left_out(tmp_path, monkeypatch):
+    """A milepost more than POST_NEAR metres from every shipped track (a closed line's) is left out of the details
+    file; one beside a track, the points and the track ends are kept."""
+    import sqlite3
+    import struct
+
+    from rstools.network import grid, infra
+    monkeypatch.setattr(grid, "utm30_to_bng", lambda e, n: (e, n))        # (the test's places are already grid)
+    path = tmp_path / "model.gpkg"
+    db = sqlite3.connect(str(path))
+    db.execute("CREATE TABLE VectorNodes (CONNECTED_ INTEGER, geom BLOB)")
+    db.execute("CREATE TABLE Waymarks (ELR TEXT, WAYMARK_VA REAL, geom BLOB)")
+    db.execute("INSERT INTO VectorNodes VALUES (3, ?)", (_gp(1, struct.pack("<dd", 500500, 100000)),))
+    db.execute("INSERT INTO VectorNodes VALUES (1, ?)", (_gp(1, struct.pack("<dd", 501000, 100000)),))
+    db.execute("INSERT INTO Waymarks VALUES ('AAA', 1.044, ?)", (_gp(1, struct.pack("<dd", 500200, 100010)),))
+    db.execute("INSERT INTO Waymarks VALUES ('OLD', 2.0, ?)", (_gp(1, struct.pack("<dd", 500200, 100300)),))
+    db.commit()
+    db.close()
+    graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
+    got = infra.from_gpkg(str(path), graph)
+    assert [p[2] for p in got["posts"]] == ["AAA"] and got["points"] == [[500500, 100000, 3]]
+    assert got["ends"] == [[501000, 100000]]
+    assert [p[2] for p in infra.from_gpkg(str(path))["posts"]] == ["AAA", "OLD"]    # (no tracks given: all kept)

@@ -21,7 +21,7 @@ import os
 import struct
 import sys
 import zlib
-from typing import Any, Dict, Iterator, List, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Sequence, Set, Tuple
 
 from rstools import limits
 from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
@@ -39,6 +39,9 @@ GAP = 12.0                          # metres: an OpenStreetMap track further tha
 #                                     Network Rail's model leaves out ...
 GAP_LEAST = 40.0                    # ... when at least this long
 _FINE = 4.0                         # metres: the shipped tracks' places are kept by cells of this size, for that
+ON_TRACK = 30.0                     # metres: a signal or level crossing further than about this from every track
+#                                     (shipped or rails) is left out: most are on heritage or closed lines
+SAME_SIGNAL = 2.0                   # metres: signals this near each other are one mapped twice
 _CACHE: Dict[str, dict] = {}
 
 
@@ -231,6 +234,8 @@ def _way_kinds(t: Dict[str, str]) -> List[str]:
     if rail == "platform" or (t.get("public_transport") == "platform" and t.get("train") == "yes"):
         other = any(t.get(k) == "yes" for k in ("tram", "subway", "light_rail", "monorail"))
         return [] if other and t.get("train") != "yes" else ["platforms"]   # (a tram or Underground stop's)
+    if rail == "rail" and _not_a_railway(t):
+        return []
     heritage = t.get("usage") in ("tourism", "heritage") or t.get("railway:preserved") == "yes"
     out = ["rails"] if rail == "rail" and not heritage else []         # (a heritage line is not Network Rail's)
     if rail == "rail" and not heritage and t.get("electrified") in ELECTRIC:
@@ -242,13 +247,34 @@ def _way_kinds(t: Dict[str, str]) -> List[str]:
     return out
 
 
-def _covered(graph) -> Set[Tuple[int, int]]:
-    """The _FINE cells the shipped tracks pass through (walked every half cell)."""
-    import math
+def _not_a_railway(t: Dict[str, str]) -> bool:
+    """Whether a way mapped as railway=rail is not a railway trains run on: an industrial track that launches
+    pipeline bundles (Subsea 7's at Wick, which OpenStreetMap maps as rail)."""
+    if t.get("usage") != "industrial":
+        return False
+    said = " ".join(t.get(k, "") for k in ("name", "note", "description", "operator")).lower()
+    return any(word in said for word in ("pipeline", "bundle"))
+
+
+def _volts(t: Dict[str, str]) -> int:
+    """An electrified line's voltage, 0 when not given or not believable: none, 0, over 50 kV, or a third or
+    fourth rail said to carry more than 1,500 V (such as 25 kV: a line tagged wrongly)."""
+    volts = (t.get("voltage") or "").split(";")[0].strip()
+    v = int(volts) if volts.isascii() and volts.isdecimal() else 0
+    if v > 50000 or (t.get("electrified") in ("rail", "4th_rail") and v > 1500):
+        return 0
+    return v
+
+
+def _covered(graph, lines: Sequence[Sequence[float]] = ()) -> Set[Tuple[int, int]]:
+    """The _FINE cells the shipped tracks (and any other lines given, each [e, n, ...]) pass through (walked every
+    half cell)."""
     nodes = graph.get("nodes", [])
     cells: Set[Tuple[int, int]] = set()
-    for a, b, mid in graph.get("edges", []):
-        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+    walks = [[nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+             for a, b, mid in graph.get("edges", [])]
+    walks += [[flat[i:i + 2] for i in range(0, len(flat) - 1, 2)] for flat in lines]
+    for pts in walks:
         for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
             steps = max(1, int(math.hypot(e2 - e1, n2 - n1) / (_FINE / 2)))
             for i in range(steps + 1):
@@ -257,16 +283,23 @@ def _covered(graph) -> Set[Tuple[int, int]]:
     return cells
 
 
-def gaps(rails: Sequence[list], graph) -> List[list]:
-    """The parts of OpenStreetMap's tracks (each [[e, n, ...], name]) more than GAP metres from every shipped track,
-    at least GAP_LEAST long, each carried on to the shipped track at its ends (so it joins it)."""
-    import math
-    cells = _covered(graph)
-    reach = int(math.ceil(GAP / _FINE))
+def near_tracks(graph, metres: float, lines: Sequence[Sequence[float]] = ()) -> Callable[[float, float], bool]:
+    """Whether a place is within about `metres` (to the next _FINE cell) of a track of the graph or of a line given
+    ([e, n, ...])."""
+    cells = _covered(graph, lines)
+    reach = int(math.ceil(metres / _FINE))
+    around = [(di, dj) for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1)]
 
     def near(e: float, n: float) -> bool:
         i, j = int(e // _FINE), int(n // _FINE)
-        return any((i + di, j + dj) in cells for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1))
+        return any((i + di, j + dj) in cells for di, dj in around)
+    return near
+
+
+def gaps(rails: Sequence[list], graph) -> List[list]:
+    """The parts of OpenStreetMap's tracks (each [[e, n, ...], name]) more than GAP metres from every shipped track,
+    at least GAP_LEAST long, each carried on to the shipped track at its ends (so it joins it)."""
+    near = near_tracks(graph, GAP)
     out: List[list] = []
     for flat, name in rails:
         pts = [(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)]
@@ -290,6 +323,26 @@ def gaps(rails: Sequence[list], graph) -> List[list]:
                 from rstools.network.tracks import _simplify
                 simple = _simplify(run, 1.0)
                 out.append([[round(c) for p in simple for c in p], name])
+    return out
+
+
+def on_tracks(data: dict, graph) -> dict:
+    """The details with signals mapped twice (within SAME_SIGNAL metres; the one with a number kept) made one, and
+    the signals and level crossings more than about ON_TRACK metres from every shipped track and every rails line
+    left out."""
+    near = near_tracks(graph, ON_TRACK, [flat for flat, _name in data.get("rails", [])])
+    kept: Dict[Tuple[int, int], List[list]] = {}
+    signals: List[list] = []
+    for row in sorted(data.get("signals", []), key=lambda r: (r[2] == "", r[0], r[1], r[2])):
+        i, j = int(row[0] // SAME_SIGNAL), int(row[1] // SAME_SIGNAL)
+        twin = any(math.dist(row[:2], other[:2]) <= SAME_SIGNAL
+                   for di in (-1, 0, 1) for dj in (-1, 0, 1) for other in kept.get((i + di, j + dj), ()))
+        if not twin:
+            kept.setdefault((i, j), []).append(row)
+            signals.append(row)
+    out = dict(data)
+    out["signals"] = sorted((r for r in signals if near(r[0], r[1])), key=lambda x: json.dumps(x))
+    out["crossings"] = [r for r in data.get("crossings", []) if near(r[0], r[1])]
     return out
 
 
@@ -348,12 +401,9 @@ def from_pbf(paths: Sequence[str]) -> dict:
                 continue
             if kind == "electric":                          # (how, and its voltage: [[e, n, ...], 'o', 25000])
                 from rstools.network.tracks import _simplify
-                volts = (t.get("voltage") or "").split(";")[0].strip()
                 simple = _simplify([(float(p[0]), float(p[1])) for p in pts], ELECTRIC_STEP)
                 out[kind][(kind, tuple(refs))] = [[round(c) for p in simple for c in p],
-                                                  ELECTRIC[t.get("electrified", "yes")],
-                                                  int(volts) if volts.isascii() and volts.isdecimal()
-                                                  and int(volts) <= 50000 else 0]
+                                                  ELECTRIC[t.get("electrified", "yes")], _volts(t)]
                 continue
             label = t.get("ref", "") if kind == "platforms" else t.get("name", "") or t.get("tunnel:name", "")
             out[kind][(kind, tuple(refs))] = [[c for p in pts for c in p], label]
@@ -429,6 +479,16 @@ def main(argv: Sequence[str]) -> int:
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(max_workers=min(len(argv), os.cpu_count() or 1)) as pool:
         parts = list(pool.map(from_pbf, [[p] for p in argv]))
+    data = finish(parts)
+    write(data)
+    print(", ".join(f"{len(data[k]):,} {k}" for k in KINDS) + f" written to {OSM_FILE} "
+          f"({os.path.getsize(OSM_FILE) // 1024} KB)")
+    return 0
+
+
+def finish(parts: Sequence[dict]) -> dict:
+    """The details read from each file as the layer shipped: each feature once, the rails cut to what the shipped
+    tracks leave out, and the signals and crossings kept to the tracks."""
     merged: Dict[str, Dict[str, list]] = {k: {} for k in KINDS}
     for part in parts:
         for k in KINDS:
@@ -437,10 +497,7 @@ def main(argv: Sequence[str]) -> int:
     data = {k: sorted(v.values(), key=lambda x: json.dumps(x)) for k, v in merged.items()}
     from rstools.network import tracks
     data["rails"] = sorted(gaps(data["rails"], tracks.load()), key=lambda x: json.dumps(x))
-    write(data)
-    print(", ".join(f"{len(data[k]):,} {k}" for k in KINDS) + f" written to {OSM_FILE} "
-          f"({os.path.getsize(OSM_FILE) // 1024} KB)")
-    return 0
+    return on_tracks(data, tracks.load())
 
 
 if __name__ == "__main__":
