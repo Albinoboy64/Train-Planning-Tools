@@ -8,7 +8,7 @@ import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEvent, QSortFilterProxyModel, QStringListModel, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel, QTextCharFormat
+from PySide6.QtGui import QColor, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox, QCompleter,
                                QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
@@ -616,6 +616,16 @@ class ActionBar(QFrame):
         else:
             self.details_button.hide()
         lay.addWidget(run_bar)
+        self.buttons = list(buttons)
+        self.paint_icons(self.palette().color(QPalette.ColorRole.ButtonText).name())
+
+    def paint_icons(self, ink: str) -> None:
+        """Icons on Stop and the open buttons, in the theme's text colour (again after a change of theme)."""
+        from tpt_qt import icons
+        self.run_bar.stop.setIcon(icons.icon("stop", ink, 14, 4))
+        for b in self.buttons:
+            if isinstance(b, QPushButton) and b.text().startswith("Open"):
+                b.setIcon(icons.icon("folder" if "folder" in b.text() else "open", ink, 16, 4))
 
     def show_details(self, on: bool) -> None:
         self.details_button.setChecked(on)

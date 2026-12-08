@@ -207,6 +207,7 @@ QGroupBox {{
     font-weight: 600; background: {c["card"]}; border: 1px solid {edge}; border-radius: {RADIUS}px;
     margin-top: 0px; padding: 24px 6px 4px 6px; }}
 QGroupBox#mapControls {{ padding-top: 6px; }}
+QFrame#mapFrame {{ border: 1px solid {edge}; background: {c["card"]}; }}
 QGroupBox::title {{
     subcontrol-origin: padding; subcontrol-position: top left; left: 15px; top: 11px;
     padding: 0; color: {c["fg"]}; font-weight: 600; }}

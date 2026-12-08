@@ -15,12 +15,12 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QRectF, QStringListModel, Qt, QTimer
-from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QShortcut,
+from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QShortcut,
                            QSurfaceFormat)
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider,
-                               QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolTip,
+                               QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
@@ -40,6 +40,14 @@ _UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim,
 def rgb(colour: str) -> Tuple[int, int, int]:
     c = colour.lstrip("#")
     return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+class _StatusLine(QLabel):
+    """The page's status line, shown only while it says something (an empty one left a gap over the map)."""
+
+    def setText(self, text: str) -> None:   # noqa: N802 (Qt's name)
+        super().setText(text)
+        self.setVisible(bool(text))
 
 
 class MapPage(QWidget):
@@ -273,7 +281,7 @@ class MapPage(QWidget):
         self.find_box.setPlaceholderText("Find a train or place")
         self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map moves there (Ctrl+F)")
         self.find_box.setClearButtonEnabled(True)
-        self.find_box.setMinimumWidth(120)
+        self.find_box.setMinimumWidth(160)
         self._find_words = QStringListModel(self)
         finder = QCompleter(self._find_words, self.find_box)
         finder.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -336,7 +344,7 @@ class MapPage(QWidget):
         self.old_note.setProperty("role", "warn")
         self.old_note.hide()
         lay.addWidget(self.old_note)
-        self.status = QLabel("")
+        self.status = _StatusLine("")
         self.status.setWordWrap(True)
         self.status.setProperty("role", "note")
         self.status.setAccessibleName("Status")
@@ -419,9 +427,10 @@ class MapPage(QWidget):
         self.legend.setWordWrap(True)
         # the map, the minimap and the side panel
         split = QSplitter(Qt.Orientation.Horizontal)
-        holder = QWidget()
+        holder = QFrame()
+        holder.setObjectName("mapFrame")              # (a thin edge, as the cards have)
         hl = QVBoxLayout(holder)
-        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setContentsMargins(1, 1, 1, 1)
         self.quick = QQuickView()
         self.quick.sceneGraphError.connect(self._graphics_failed)
         fmt = QSurfaceFormat()
@@ -467,6 +476,8 @@ class MapPage(QWidget):
         self.info = QTextBrowser()
         self.info.setAccessibleName("Trains here")
         self.info.setOpenLinks(False)
+        self.info.setPlaceholderText("The trains at the place shown are listed here, with their times, roads and "
+                                     "units. Click one to pick it on the map.")
         self.info.anchorClicked.connect(self._link)
         tl.addWidget(self.info, 1)
         side.addTab(trains, "Trains")
@@ -513,10 +524,12 @@ class MapPage(QWidget):
         more.addWidget(self.follow_label, 1)
         more.addWidget(self.legend)
         more.addWidget(self.show_button)
-        for text, slot in (("Export...", self.export), ("Print...", self.print_map)):
-            b = QPushButton(text)
-            b.clicked.connect(slot)
-            more.addWidget(b)
+        self.export_button = QPushButton("Export...")
+        self.export_button.clicked.connect(self.export)
+        self.print_button = QPushButton("Print...")
+        self.print_button.clicked.connect(self.print_map)
+        more.addWidget(self.export_button)
+        more.addWidget(self.print_button)
         self.side_button = QPushButton()
         self.side_button.setCheckable(True)
         self.side_button.setChecked(side.isVisibleTo(self) or bool(self.window_.opts.trackmap_side))
@@ -530,6 +543,12 @@ class MapPage(QWidget):
         for b in (self.side_button, self.full_button):
             b.setFixedWidth(36)
             more.addWidget(b)
+        self._find_icon = self.find_box.addAction(QIcon(), QLineEdit.ActionPosition.LeadingPosition)
+        self._find_icon.setToolTip("Find")
+        self._find_icon.triggered.connect(lambda: self.find_on_map(self.find_box.text()))
+        for tb in self.find_box.findChildren(QToolButton):
+            if self._find_icon in tb.actions() or tb.defaultAction() is self._find_icon:
+                tb.setAccessibleName("Find")
         self._button_icons()
         bl.addLayout(more)
         lay.addWidget(bar)
@@ -595,9 +614,12 @@ class MapPage(QWidget):
             title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a place."
         else:
             title, text = "Choose a place", "Type or pick a place, or open the network to see every train."
-        self.status.setText(text)
         if self.view is None:
             self.empty_hint.show_hint(title, text, self.colours())
+            self.status.setText("")                   # (said once, on the map)
+        else:
+            self.status.setText(text)
+        self._controls_state()
 
     def _xml_changed(self) -> None:
         if not self._vpt_by_hand:
@@ -688,8 +710,7 @@ class MapPage(QWidget):
 
     def _mode_changed(self) -> None:
         night = self.mode.currentText() == style.NIGHT_MODE
-        for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
-            w.setEnabled(not night)
+        self._controls_state()                          # (overnight: one picture)
         if night and self.playing:
             self.toggle_play()
         self.show_place()
@@ -787,6 +808,7 @@ class MapPage(QWidget):
             self.page_box.setCurrentIndex(index)
         self.view, self.ghost = view, ghost
         self.empty_hint.setVisible(False)
+        self._controls_state()
         self.picked = self._pick_key = None
         self._run_places = None
         self._page_routes = None
@@ -1398,10 +1420,33 @@ class MapPage(QWidget):
         ink = self.palette().color(QPalette.ColorRole.ButtonText).name()      # (light, dark or high contrast)
         full = self._full is not None
         self.side_button.setIcon(icons.icon("side_panel", ink))
+        for b, name in ((self.back, "previous"), (self.fwd, "next"), (self.network_button, "network"),
+                        (self.live_button, "live_feed"), (self.export_button, "save"),
+                        (self.print_button, "print"), (self.follow_button, "follow"), (self.show_button, "show")):
+            b.setIcon(icons.icon(name, ink, 16, 4))
+        self._find_icon.setIcon(icons.icon("search", ink, 14))
+        self._play_icon()
         self.full_button.setIcon(icons.icon("back_to_window" if full else "full_screen", ink))
         for b, text in ((self.side_button, "Panel"), (self.full_button, "Full")):
             b.setText("" if not b.icon().isNull() else text)
         self.full_button.setToolTip("Back to the window (F11 or Esc)" if full else "Fill the screen with the map (F11)")
+
+    def _play_icon(self) -> None:
+        from tpt_qt import theme
+        fg = theme.colours(theme.current(self.window_.opts.theme))["accent_fg"]
+        self.play_button.setIcon(icons.icon("pause" if self.playing else "play", fg, 16, 4))
+
+    def _controls_state(self) -> None:
+        """The time, follow, export and print controls work only with a map shown (a place, or the network)."""
+        on, net = self.view is not None or self.network_shown(), self.network_shown()
+        night = self.mode.currentText() == style.NIGHT_MODE       # (overnight: one picture; the network's time
+        groups: List[Tuple[Tuple[QWidget, ...], bool]] = [         # moves in Night mode too)
+            ((self.back, self.fwd, self.slider), on and (net or not night)),
+            ((self.play_button, self.speed), on and not night),
+            ((self.follow_box, self.follow_button, self.export_button, self.print_button), on)]
+        for widgets, enabled in groups:
+            for w in widgets:
+                w.setEnabled(enabled)
 
     def show_side(self, on: bool) -> None:
         """The side panel (Trains, List) shown or hidden; remembered (with the network, shown when it is left)."""
@@ -1565,11 +1610,9 @@ class MapPage(QWidget):
             self._draw_units()
             self._follow_check()
             self._report()
-        night = self.mode.currentText() == style.NIGHT_MODE
         for w in (self.page_box, self.mode):
             w.setEnabled(not on)
-        for b in (self.back, self.fwd, self.slider):   # the network's time moves in Night mode too
-            b.setEnabled(on or not night)
+        self._controls_state()
         self.plans_button.setVisible(on)
         if self.network_button.isChecked() != on:
             self.network_button.setChecked(on)
@@ -2600,6 +2643,7 @@ class MapPage(QWidget):
             return
         self.playing = not self.playing
         self.play_button.setText("Pause" if self.playing else "Play")
+        self._play_icon()
         if self.playing:
             self._restart_play()
         else:
@@ -2616,6 +2660,7 @@ class MapPage(QWidget):
             self._mode_changed()
         self.playing = True
         self.play_button.setText("Pause")
+        self._play_icon()
         self._restart_play()
 
     def _speed_changed(self) -> None:
@@ -2777,8 +2822,7 @@ class MapPage(QWidget):
             self._read_places(then_show=False)
         if self.mode.currentText() == style.NIGHT_MODE:
             self.mode.setCurrentText(style.DAY_MODE)
-            for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
-                w.setEnabled(True)
+            self._controls_state()
         try:
             place = follow_target(xml, route, t)[0]
         except RouteError as exc:
@@ -3545,9 +3589,7 @@ class MapPage(QWidget):
         self.day.setCurrentIndex(int(st.get("day", self.day.currentIndex())))
         self._day_chosen = bool(st.get("day_chosen"))
         self.mode.setCurrentText(st.get("mode", style.DAY_MODE))
-        night = self.mode.currentText() == style.NIGHT_MODE
-        for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
-            w.setEnabled(not night)
+        self._controls_state()                          # (overnight: one picture)
         self.t = playclock.clamp(int(st.get("t", self.t)))
         self._quiet = True
         try:

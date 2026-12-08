@@ -596,7 +596,7 @@ def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbo
     assert page.network_shown() and "No track diagram kept" in page.status.text()
     page.network_button.setChecked(False)
     assert not page.playing and not page.play_timer.isActive()   # nothing left to play on
-    assert page.side.isVisible() and page.slider.isEnabled()
+    assert page.side.isVisible() and not page.slider.isEnabled()  # (no place shown: no time to move)
 
 
 def test_the_networks_right_click_menus_and_zooming_into_a_place_and_back(page, qtbot, world):

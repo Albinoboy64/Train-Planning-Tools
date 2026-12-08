@@ -184,6 +184,10 @@ class MainWindow(QMainWindow):
             button.setIcon(icons.icon(key, fg, 18, NAV_ICON_GAP))
         self.settings_button.setIcon(icons.icon("settings", fg, 18, NAV_ICON_GAP))
         self.help_button.setIcon(icons.icon("help", fg, 18, NAV_ICON_GAP))
+        from tpt_qt.widgets import ActionBar
+        for page in self.made.values():
+            for bar in page.findChildren(ActionBar):
+                bar.paint_icons(fg)
         from tpt_qt.app import icon_path
         from PySide6.QtGui import QIcon
         if os.path.exists(icon_path()):

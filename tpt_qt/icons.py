@@ -39,6 +39,15 @@ GLYPHS: Dict[str, str] = {
     "back_to_window": chr(0xE73F),  # BackToWindow
     "side_panel": chr(0xE8A0),  # OpenPane
     "files": chr(0xE8B7),       # Folder
+    "previous": chr(0xE892),    # Previous
+    "next": chr(0xE893),        # Next
+    "pause": chr(0xE769),       # Pause
+    "network": chr(0xE909),     # World
+    "live_feed": chr(0xEC05),   # NetworkTower
+    "print": chr(0xE749),       # Print
+    "save": chr(0xE74E),        # Save
+    "follow": chr(0xE707),      # MapPin
+    "show": chr(0xE7B3),        # RedEye
 }
 _cache: Dict[Tuple[str, str, int, float, int], QIcon] = {}
 
