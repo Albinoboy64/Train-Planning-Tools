@@ -591,6 +591,67 @@ def test_a_file_box_takes_a_quoted_path_offers_its_recent_files_and_browses_from
     box.edit.completer().popup().hide()
 
 
+def test_live_data_errors_are_plain_and_an_earlier_test_cannot_end_a_later_one(window, qtbot, tmp_path, monkeypatch):
+    """A folder that cannot be written gives a plain message (no system text); the account test's answer or time up
+    for an earlier test leaves a later one running."""
+    from rstools import errorlog
+    from rstools.livefeed import account, sclass
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Live data")
+    qtbot.waitExposed(win)
+    page = win.pages["Live data"]
+    with monkeypatch.context() as m:
+        def refuse(*_a, **_k):
+            raise PermissionError(13, "Access is denied", str(tmp_path / "x"))
+        m.setattr(sclass, "add_table", refuse)
+        m.setattr(sclass, "remove_tables", refuse)
+        m.setattr(account, "save", refuse)
+        m.setattr(errorlog, "write", lambda text: "")
+        page.add_tables([str(tmp_path / "t.txt")])
+        assert "was not added: it could not be read" in page.status.text()
+        page.remove_tables()
+        assert page.status.text().startswith("The tables could not all be removed.")
+        assert page.save() is False and page.status.text().startswith("The account could not be saved.")
+        assert "denied" not in page.status.text()
+
+    class Client:
+        stopped = False
+
+        def stop(self, wait: float = 0.0) -> None:
+            self.stopped = True
+    old, new = Client(), Client()
+    page._test = new
+    page._tested("", old)                                       # an earlier test's time up
+    assert page._test is new and not new.stopped
+    page._tested("Connected", new)
+    assert page._test is None and new.stopped and page.status.text() == "Connected: the account works."
+    win.close()
+
+
+def test_the_track_map_reads_its_xml_only_when_first_shown(qtbot, tmp_path, monkeypatch):
+    """The track map page built ahead (the prebuild) reads no Attune XML, warms no network and asks nothing until it
+    is first shown."""
+    from rstools.network import model
+    from tpt_qt.trackmap.window import MapPage
+    qt_app.make_app()
+    xml = tmp_path / "plan.xml"
+    xml.write_text("<x/>", encoding="utf-8")
+    warmed: list = []
+    monkeypatch.setattr(model, "warm", lambda: warmed.append(1))
+    monkeypatch.setattr(MapPage, "_xml_changed", lambda self, *a: None)
+    monkeypatch.setattr(MapPage, "_check_outdated", lambda self: None)
+    w = shell.MainWindow(Options(trackmap_xml=str(xml)), save_settings=False)
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    page = w.page("trackmap")
+    assert page.xml.text() == "" and not page._started and not warmed
+    w.show_tool("trackmap")
+    assert page._started and page.xml.text() == str(xml)
+    qtbot.waitUntil(lambda: bool(warmed), timeout=5000)
+    w.close()
+
+
 def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp_path):
     from tpt_qt.settings_window import open_settings
     win = open_settings(window, "Live data")

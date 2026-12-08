@@ -108,12 +108,20 @@ class StretchSeats(QDialog):
         from rstools.fsutil import output_folder, unique_stem
         from rstools.mapdata import seats
         from rstools.trackmap.engine import clock
-        folder = output_folder(self.folder())
-        os.makedirs(folder, exist_ok=True)
         a, b = self.names.get(self.a, self.a), self.names.get(self.b, self.b)
-        stem = unique_stem(folder, f"Seats {a} - {b}", (ext,))
-        path = os.path.join(folder, stem + ext)
         start, end = self.span()
-        seats.write(path, a, b, start, end, self.rows, clock)
+        try:
+            folder = output_folder(self.folder())
+            os.makedirs(folder, exist_ok=True)
+            stem = unique_stem(folder, f"Seats {a} - {b}", (ext,))
+            path = os.path.join(folder, stem + ext)
+            seats.write(path, a, b, start, end, self.rows, clock)
+        except OSError as exc:
+            from rstools import errorlog
+            errorlog.note_once("Seats on a stretch", exc)
+            self.note.setText(errorlog.file_problem(exc).split("\n\n")[0] or
+                              "The seats could not be saved. Check the output folder in Settings can be written to, "
+                              "then try again.")
+            return None
         self.saved(path)
         return path

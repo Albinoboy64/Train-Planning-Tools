@@ -6,7 +6,7 @@ rstools.berthing.sets and notes, rstools.rules)."""
 from __future__ import annotations
 
 import os
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QSortFilterProxyModel, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
@@ -242,8 +242,14 @@ class LiveDataPage(QWidget):
         for path in paths or []:
             try:
                 areas, bits = sclass.add_table(path)
-            except (OSError, ValueError) as exc:
+            except ValueError as exc:                    # (sclass's own words: no table lines in it)
                 said.append(f"{plain_file_name(path)} was not added: {exc}")
+                continue
+            except OSError as exc:
+                from rstools import errorlog
+                errorlog.note_once("Adding signalling tables", exc)
+                said.append(f"{plain_file_name(path)} was not added: it could not be read or kept. Check it is not "
+                            "open in another program and that the Live data folder can be written to.")
                 continue
             said.append(f"Added {plural(bits, 'bit')} for {', '.join(areas)}.")
         if said:
@@ -255,7 +261,9 @@ class LiveDataPage(QWidget):
         try:
             sclass.remove_tables()
         except OSError as exc:
-            self.status.setText(f"The tables could not all be removed: {exc}")
+            from rstools import errorlog
+            errorlog.note_once("Removing signalling tables", exc)
+            self.status.setText("The tables could not all be removed. Close any program using them, then try again.")
         else:
             self.status.setText("The signalling tables are removed. Live goes on learning signals itself.")
         self._show_tables()
@@ -274,7 +282,10 @@ class LiveDataPage(QWidget):
             account.save(email, typed if typed else None, self.days.value())
             account.set_files(self.smart.text(), self.corpus.text())
         except OSError as exc:
-            self.status.setText(f"The account could not be saved: {exc}")
+            from rstools import errorlog
+            errorlog.note_once("Saving the Live account", exc)
+            self.status.setText("The account could not be saved. Check the settings folder can be written to and "
+                                "the disk is not full, then try again.")
             return False
         self.password.clear()
         if typed:
@@ -302,14 +313,20 @@ class LiveDataPage(QWidget):
             return
         self.status.setText("Connecting to Network Rail...")
         self.test_button.setEnabled(False)
-        client = stomp.Client(email, password, [], lambda _t, _b: None, lambda text: self.q.put(("state", text)),
-                              once=True)
+        holder: list = []                                # (the client, once made: its answers and timer are its own)
+        client = stomp.Client(email, password, [], lambda _t, _b: None,
+                              lambda text: self.q.put(("state", text, holder[0] if holder else None)), once=True)
+        holder.append(client)
         self._test = client
         client.start()
         from PySide6.QtCore import QTimer
-        QTimer.singleShot(self.TEST_SECS * 1000, self, lambda: self._tested(""))
+        QTimer.singleShot(self.TEST_SECS * 1000, self, lambda: self._tested("", client))
 
-    def _tested(self, text: str) -> None:
+    def _tested(self, text: str, which: Any = None) -> None:
+        """The test's answer (or, with `text` '', its time up); one for an earlier test (`which` another client)
+        is left alone."""
+        if which is not None and which is not self._test:
+            return
         client, self._test = self._test, None
         if client is None:
             return

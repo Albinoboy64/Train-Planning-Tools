@@ -76,6 +76,9 @@ class NetworkView(QWidget):
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
+        self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
+        self._metrics: Dict[int, QFontMetricsF] = {}     # the names' font metrics, by size
+        self._bg_index: Any = None                       # the background's names by kind and grid cell (_bg_names)
         self._marks: List[Tuple[Tuple[float, float], bool, bool, bool]] = []   # (place, busy, a station, quiet)
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
         self._ov_key: tuple = ()                         # ... what it was drawn for (the plan and the colours)
@@ -192,6 +195,7 @@ class NetworkView(QWidget):
         old = self.net.routes
         picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None
         shown = old[self.route_shown] if self.route_shown is not None and self.route_shown < len(old) else None
+        unit_trains = [old[i] for i in self.unit_routes if i < len(old)]
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = model.add_stations(model.build(list(routes)))     # (every station of GB, the plan's or not)
         self._wide = {}
@@ -203,6 +207,11 @@ class NetworkView(QWidget):
         workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
+        if self.unit_routes:                             # the unit's trains found again in the new list (by
+            now = {id(r): i for i, r in enumerate(self.net.routes)}   # the train, not its old place); gone ones
+            self.unit_routes = [now[id(r)] for r in unit_trains if id(r) in now]   # left out
+            if not self.unit_routes:
+                self.unit_shown, self.follow_unit = "", False
         x0, y0, x1, y1 = self.net.box
         self.map.set_page([], [], QRectF(x0 - 20, y0 - 20, x1 - x0 + 40, y1 - y0 + 40))
         self._colour_trains()
@@ -539,10 +548,16 @@ class NetworkView(QWidget):
             x0, y0 = self.map.to_page(0, 0)
             x1, y1 = self.map.to_page(w, h)
             soft = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.45)
-            for px_, py_, kind, text in bg.names_in((x0, y0, x1, y1), k):
+            for px_, py_, kind, text in self._bg_names(bg, (x0, y0, x1, y1), k):
                 size = (14, 13, 11, 10, 10)[kind]
                 sx, sy = self.map.to_screen((px_, py_))
-                half = QFontMetricsF(_font(size)).horizontalAdvance(text) / 2
+                wide = self._bg_wide.get((text, size))
+                if wide is None:
+                    metrics_ = self._metrics.get(size)
+                    if metrics_ is None:
+                        metrics_ = self._metrics[size] = QFontMetricsF(_font(size))
+                    wide = self._bg_wide[(text, size)] = metrics_.horizontalAdvance(text)
+                half = wide / 2
                 box = (sx - half, sy - size / 2, sx + half, sy + size / 2)
                 cells = [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
                          for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
@@ -554,6 +569,42 @@ class NetworkView(QWidget):
                 words.append((sx, sy, text, size, soft, kind <= 1))
         self._words = words
         self._draw()
+
+    def _bg_names(self, bg: Any, box: Tuple[float, float, float, float], k: float) -> list:
+        """The background's place names in the box shown at this zoom, the largest places first (as
+        Background.names_in), found from a grid of them made once, so a pan or zoom looks at the few cells in view
+        and only the kinds shown, not every name of Great Britain."""
+        from tpt_qt.trackmap.basemap import NAME_FROM
+        idx = self._bg_index
+        if idx is None or idx[0] is not bg:
+            names = bg.names
+            if not names:
+                return []
+            ox, oy = min(n[0] for n in names), min(n[1] for n in names)
+            span = max(max(n[0] for n in names) - ox, max(n[1] for n in names) - oy, 1.0)
+            cell = span / 64
+            grids: Dict[int, Dict[Tuple[int, int], List[int]]] = {}
+            for i, n in enumerate(names):
+                grids.setdefault(n[2], {}).setdefault((int((n[0] - ox) // cell), int((n[1] - oy) // cell)), []
+                                                      ).append(i)
+            idx = self._bg_index = (bg, ox, oy, cell, grids)
+        _bg, ox, oy, cell, grids = idx
+        x0, y0, x1, y1 = box
+        i0, i1 = int((x0 - ox) // cell), int((x1 - ox) // cell)
+        j0, j1 = int((y0 - oy) // cell), int((y1 - oy) // cell)
+        found: List[int] = []
+        for kind, grid in grids.items():
+            if k < NAME_FROM[kind]:
+                continue
+            if (i1 - i0 + 1) * (j1 - j0 + 1) >= len(grid):
+                found.extend(i for got in grid.values() for i in got)
+            else:
+                for i in range(i0, i1 + 1):
+                    for j in range(j0, j1 + 1):
+                        found.extend(grid.get((i, j), ()))
+        names = bg.names
+        return [names[i] for i in sorted(found)
+                if x0 <= names[i][0] <= x1 and y0 <= names[i][1] <= y1]
 
     def _draw(self) -> None:
         """What moves with the time, in screen pixels over the lines: the way of the train whose route is shown,
@@ -778,7 +829,7 @@ class NetworkView(QWidget):
         self.spots = model.trains_at(self.net, t)
         if self.unit_routes:                             # the unit's train now picked (and kept in view)
             from rstools.mapdata.marks import on_now
-            self.picked = on_now(self.net, self.unit_routes, t)
+            self.picked = on_now(self.net, [i for i in self.unit_routes if i < len(self.net.routes)], t)
             if self.follow_unit:
                 self._keep_in_view()
         if self.picked is not None and self.live_picked is None and not self.panel.isHidden():

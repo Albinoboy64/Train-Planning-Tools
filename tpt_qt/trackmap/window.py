@@ -107,7 +107,7 @@ class MapPage(QWidget):
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "backdrop": self._backdrop_in,
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
-                                                      "live_spots": self._live_spots_in,
+                                                      "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)
@@ -124,18 +124,34 @@ class MapPage(QWidget):
         self._contrast: Optional[Dict[str, str]] = None   # the map in high contrast (recolour)
         self.recolour()
         xml = opts.trackmap_xml if isinstance(opts.trackmap_xml, str) else ""
-        if xml and os.path.isfile(xml):
+        self.files_button.setChecked(not (xml and os.path.isfile(xml)))
+        self.files_row.setVisible(self.files_button.isChecked())
+        self._fill_notes()
+        self._started = False             # the saved XML read, the network warmed and maps checked: on first showing
+
+    def showEvent(self, event) -> None:    # noqa: N802
+        super().showEvent(event)
+        if not self._started and not getattr(self.window_, "prebuild_switch", False):
+            self._start_up()
+
+    def _start_up(self) -> None:
+        """What the page does when first shown, not when the app builds it ahead (shell's prebuild): the saved
+        Attune XML read (unless one was given meanwhile), the network view's railway warmed in a helper thread and,
+        on the main window's map, the maps checked once against the plans."""
+        self._started = True
+        opts = self.window_.opts
+        xml = opts.trackmap_xml if isinstance(opts.trackmap_xml, str) else ""
+        if self.xml.text().strip():
+            pass                                         # (Live View or a test gave one before the page was shown)
+        elif xml and os.path.isfile(xml):
             self.xml.setText(xml)
             self.place.setCurrentText(opts.trackmap_place or "")
         else:
             self._hint()
-        self.files_button.setChecked(not os.path.isfile(self.xml.text().strip()))
-        self.files_row.setVisible(self.files_button.isChecked())
-        self._fill_notes()
         from rstools.network import model as network_model
         workers.start(network_model.warm)                # (the network view's railway ready before it is opened)
-        if not in_window:                 # (once, on the main window's map on opening)
-            QTimer.singleShot(200, self._check_outdated)
+        if not self.in_window:            # (once, on the main window's map on opening)
+            QTimer.singleShot(200, self, self._check_outdated)
 
     # ================================================================================================ layout
     def _build(self) -> None:
@@ -602,6 +618,12 @@ class MapPage(QWidget):
             QMessageBox.warning(self, TITLE, note)
         if self.day.currentIndex() != day:
             self.day.setCurrentIndex(day)
+        if self.network_shown() and self.network is not None:   # Show's overnight units and Section 4 made
+            self.network.day = day                     # again for this plan and day (not the last one's)
+            if self.show_ticks["stabling"].isChecked():
+                self._stabling(say=False)
+            if self.show_ticks["possessions"].isChecked():
+                self._possessions()
         self.follow_box.clear()
         self.follow_box.addItems([r.label() for r in self._routes])
         self.follow_box.setCurrentText("")
@@ -1485,10 +1507,14 @@ class MapPage(QWidget):
             self._live_layout(False)
             if self.feed is not None and self.feed.on:
                 self.feed.stop()
-                if self.network is not None:
-                    self.network.set_live([])
-                    self.network.restrictions = []
-                    self.network.set_signalling([])
+                net = self.network
+                if net is not None:
+                    net.restrictions = []                # (taken off before the redraw, so no TSR is left drawn)
+                    net.signalling = []
+                    if net.panel.key is not None and net.panel.key[0] in ("live", "ppm"):
+                        net.close_panel()                # (a real train's journey or today's punctuality)
+                    net.live_picked = None
+                    net.set_live([])
                 self._draw_units()
                 self.status.setText("Live is off: the plan's trains are shown.")
             return
@@ -1543,8 +1569,10 @@ class MapPage(QWidget):
         if feed is None or not feed.on:
             return
         t, weekday = now_on_the_day()
-        if self.day.currentIndex() != weekday:
+        if self.day.currentIndex() != weekday:         # (past midnight: the new day's plan read)
             self.day.setCurrentIndex(weekday)
+            self._day_chosen = True                    # (as _day_picked, without a track map page: Live shows
+            self._read_places(then_show=False)         # the network)
         if self.t != t:
             self.set_time(t)
         from rstools.trackmap.engine import clock
@@ -1565,19 +1593,19 @@ class MapPage(QWidget):
                 try:
                     spots = feed.spots(plan_net, when)          # (builds the berth places the signals use)
                     marks = self._signalling_marks(feed, plan_net, *shown) if due else None
-                    self.q.put(("live_spots", spots, plan_net, "", marks))
-                except Exception as exc:      # noqa: BLE001 - in the error log; the trains stay where they were
-                    from rstools import errorlog
-                    self.q.put(("live_spots", None, plan_net, errorlog.describe(exc), None))
+                    self.q.put(("live_spots", spots, plan_net, None, marks))
+                except Exception as exc:      # noqa: BLE001 - in the error log once; the trains stay where they were
+                    self.q.put(("live_spots", None, plan_net, exc, None))
             workers.start(place)
 
-    def _live_spots_in(self, spots, plan_net, error: str, marks=None) -> None:
-        """The live trains placed (in the helper thread): drawn, if Live is still on that network."""
+    def _live_spots_in(self, spots, plan_net, error: Optional[BaseException], marks=None) -> None:
+        """The live trains placed (in the helper thread): drawn, if Live is still on that network; an error is
+        logged once a session (it may come again at every tick)."""
         self._spots_asked = False
         net = self.network
-        if error:
+        if error is not None:
             from rstools import errorlog
-            errorlog.note_once("Live trains could not be placed", RuntimeError(error))
+            errorlog.note_once("Live trains could not be placed", error)
             return
         if spots is not None and net is not None and net.net is plan_net and self.feed is not None and self.feed.on:
             net.set_live(spots)
@@ -1897,13 +1925,19 @@ class MapPage(QWidget):
                 got = run(render_page, pdf, page, 2400, original, name=os.path.basename(pdf))
                 self.q.put(("table_a", (got, title, original), ""))
             except (OSError, ValueError, ReaderCrashed) as exc:
-                self.q.put(("table_a", None, str(exc)))
+                from rstools import errorlog
+                plain = errorlog.file_problem(exc)
+                if not plain:
+                    errorlog.describe(exc)               # (the detail in the error log; the message stays plain)
+                self.q.put(("table_a", None, plain or "failed"))
         workers.start(work)
 
     def _table_a_in(self, value, error: str) -> None:
         if error or value is None:
             self.status.setText("The page could not be shown.")
-            QMessageBox.warning(self, TITLE, error or "The page could not be shown.")
+            QMessageBox.warning(self, TITLE, error if error and error != "failed" else
+                                "The page could not be shown: its PDF could not be read. Check the PDF opens in a "
+                                "PDF reader, then add it again. Details are in the error log.")
             return
         from tpt_qt.dialogs import table_a_page
         (pixels, w, h), title, original = value
@@ -1969,23 +2003,39 @@ class MapPage(QWidget):
         win.show_stretch(net.routes, a, b, net.names, self.day.currentIndex())
         return win
 
-    def late_running(self) -> str:
-        """The late running report from the real times kept (rstools.livefeed.report), saved as Excel in the
-        output folder and opened; the path, or '' when no times are kept yet."""
-        from rstools.fsutil import output_folder, unique_stem
-        from rstools.livefeed import model, report
-        kept = model.kept()
-        if not kept:
-            self.status.setText("No live times are kept yet: switch Live on, and the real times are kept as trains "
-                                "run.")
-            return ""
-        names = self.network.net.names if self.network is not None else {}
-        folder = output_folder(self.window_.opts.output_dir or "")
-        os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
-        report.write(path, kept, lambda tip: names.get(tip, tip))
-        self._stretch_saved(path)
-        return path
+    def late_running(self) -> None:
+        """The late running report from the real times kept (rstools.livefeed.report), read and saved as Excel in
+        the output folder in a helper thread (every kept day is read), then opened."""
+        names = dict(self.network.net.names) if self.network is not None else {}
+        out = self.window_.opts.output_dir or ""
+        self.status.setText("Making the late running report...")
+
+        def work() -> None:
+            from rstools.fsutil import output_folder, unique_stem
+            from rstools.livefeed import model, report
+            try:
+                kept = model.kept()
+                if not kept:
+                    self.q.put(("late", "", "No live times are kept yet: switch Live on, and the real times are "
+                                            "kept as trains run."))
+                    return
+                folder = output_folder(out)
+                os.makedirs(folder, exist_ok=True)
+                path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
+                report.write(path, kept, lambda tip: names.get(tip, tip))
+                self.q.put(("late", path, ""))
+            except OSError as exc:
+                from rstools import errorlog
+                errorlog.note_once("Late running report", exc)
+                self.q.put(("late", "", errorlog.file_problem(exc) or "The late running report could not be saved. "
+                                        "Check the output folder in Settings can be written to, then try again."))
+        workers.start(work)
+
+    def _late_in(self, path: str, message: str) -> None:
+        if path:
+            self._stretch_saved(path)
+        else:
+            self.status.setText(message.split("\n\n")[0])
 
     def _stretch_saved(self, path: str) -> None:
         self.status.setText(f"Saved to {path}")
@@ -2186,8 +2236,9 @@ class MapPage(QWidget):
             self._possessions()
         self._draw_units()
 
-    def _stabling(self) -> None:
-        """Show > Network: units stabled overnight: each place's count of units whose last train ends there."""
+    def _stabling(self, say: bool = True) -> None:
+        """Show > Network: units stabled overnight: each place's count of units whose last train ends there
+        (`say` False: made again for another plan or day, without a word in the status line)."""
         net = self.network
         if net is None:
             return
@@ -2198,8 +2249,9 @@ class MapPage(QWidget):
             from rstools.naming import plural
             net.stabled = stabling(net.net, self.day.currentIndex())
             units = sum(m.count for m in net.stabled)
-            self.status.setText(f"Overnight: {plural(units, 'unit')} at {plural(len(net.stabled), 'place')}, "
-                                "where each unit's last train of the day ends. Hover a count for its units.")
+            if say:
+                    self.status.setText(f"Overnight: {plural(units, 'unit')} at {plural(len(net.stabled), 'place')}, "
+                                    "where each unit's last train of the day ends. Hover a count for its units.")
         net._draw()
 
     def show_unit_day(self, unit: str) -> None:
@@ -2402,7 +2454,13 @@ class MapPage(QWidget):
     def _real_time(self) -> bool:
         return self.speed.currentText() == style.REAL_TIME
 
+    def _live_running(self) -> bool:
+        """Live is on: the map's clock is now, so play, the time keys and Real time leave it alone."""
+        return self.feed is not None and self.feed.on
+
     def toggle_play(self) -> None:
+        if self._live_running() and not self.playing:
+            return
         if not self.playing and not self.network_shown() and (self.view is None or self.view.night):
             return
         self.playing = not self.playing
@@ -2415,6 +2473,8 @@ class MapPage(QWidget):
 
     def play_real_time(self) -> None:
         """Play in Real time from the time shown (as the Live View's route pane does)."""
+        if self._live_running():
+            return
         self.speed.setCurrentText(style.REAL_TIME)
         if self.mode.currentText() == style.NIGHT_MODE:
             self.mode.setCurrentText(style.DAY_MODE)
@@ -2483,6 +2543,8 @@ class MapPage(QWidget):
         self.time_label.setText(clock_day(self.t))
 
     def step(self, direction: int) -> None:
+        if self._live_running():
+            return
         if self.network_shown():                       # the network: a minute at a time
             self.set_time(self.t + 60 * direction)
             return

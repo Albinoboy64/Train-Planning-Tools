@@ -78,6 +78,7 @@ class MainWindow(QMainWindow):
         from tpt_qt.winhost import Host
         self.opts = opts if opts is not None else settings_file.load()
         self.save_settings = save_settings              # (the tests keep their own Options)
+        self.prebuild_switch = False                    # (pages switched to and back after the prebuild)
         from rstools import imported
         imported.ENABLED = bool(self.opts.keep_imported)
         self.setWindowTitle(APP_TITLE)
@@ -642,10 +643,12 @@ class MainWindow(QMainWindow):
         # of a second, whichever page) is done now and not on the first click
         here = self.pages.currentIndex()
         self.setUpdatesEnabled(False)
+        self.prebuild_switch = True            # (a page shown only for this does not start its work: the track map)
         try:
             self.pages.setCurrentIndex((here + 1) % self.pages.count())
             self.pages.setCurrentIndex(here)
         finally:
+            self.prebuild_switch = False
             self.setUpdatesEnabled(True)
 
     def changeEvent(self, event) -> None:    # noqa: N802
