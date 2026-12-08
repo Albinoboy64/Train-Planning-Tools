@@ -711,3 +711,25 @@ def test_f1_and_esc_on_the_track_map(window, qtbot, monkeypatch):
     assert esc and not any(sc.isEnabled() for sc in esc)
     window.show_tool("stock")
     assert all(sc.isEnabled() for sc in esc)
+
+
+def test_a_settings_list_that_cannot_be_read_is_kept_aside_before_it_is_shown_empty(window, qtbot):
+    """H6: an unreadable list showed empty, and Save then wrote the empty list over the planner's own."""
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Depots")
+    page = win.pages["Depots"]
+    page.add_row()
+    page.model.setItem(page.model.rowCount() - 1, 0, page.model.item(0, 0).clone())
+    assert page.save()
+    path = page.path
+    win.close()
+    with open(path, "wb") as fh:
+        fh.write(b"\x00\x01\x02" * 1000)
+    win = open_settings(window, "Depots")
+    page = win.pages["Depots"]
+    assert page.model.rowCount() == 0 and "could not be read" in page.status.text()
+    folder, name = os.path.split(path)
+    kept = [n for n in os.listdir(folder) if n.startswith(os.path.splitext(name)[0] + " (damaged")]
+    import pathlib
+    assert kept and pathlib.Path(folder, kept[0]).read_bytes() == b"\x00\x01\x02" * 1000
+    win.close()
