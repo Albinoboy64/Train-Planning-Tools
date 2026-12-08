@@ -346,13 +346,14 @@ class MainWindow(QMainWindow):
         if handler is not None:
             handler()
 
-    def set_option(self, key: str, value) -> None:
+    def set_option(self, key: str, value) -> bool:
         setattr(self.opts, key, value)
         if key == "keep_imported":
             from rstools import imported
             imported.ENABLED = bool(value)
-        self.save_app_settings()
+        saved = self.save_app_settings()
         self.option_changed.emit(key)
+        return saved
 
     def add_recent(self, kind: str, *paths: str) -> None:
         """Files a run used, first in their kind's recent files (eight kept)."""
@@ -362,9 +363,9 @@ class MainWindow(QMainWindow):
     def colours(self) -> Dict[str, str]:
         return theme.colours(self.opts.theme)
 
-    def save_app_settings(self) -> None:
-        if self.save_settings:
-            settings_file.save(self.opts)
+    def save_app_settings(self) -> bool:
+        """The settings saved; False when the settings folder cannot be written."""
+        return settings_file.save(self.opts) if self.save_settings else True
 
     def set_theme(self, mode: str) -> None:
         from rstools.palette import MODES

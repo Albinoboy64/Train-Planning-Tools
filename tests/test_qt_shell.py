@@ -827,3 +827,22 @@ def test_open_when_finished_and_the_theme_show_the_same_everywhere(window, qtbot
     window.do("text_size", "large")
     assert next(b for b in general.size_group.buttons() if b.isChecked()).property("key") == "large"
     win.close()
+
+
+def test_a_settings_folder_that_cannot_be_written_is_said_not_called_saved(window, qtbot, monkeypatch):
+    """H13: with a read-only settings folder, the token said 'Token saved.' and the account 'is forgotten'."""
+    from rstools import fsutil
+    from tpt_qt.settings_window import open_settings
+    monkeypatch.setattr(fsutil, "write_json", lambda path, data: False)
+    window.save_settings = True
+    win = open_settings(window, "Updates")
+    page = win.pages["Updates"]
+    page.token.setText("abc")
+    page.save()
+    assert "could not be saved" in page.status.text()
+    win.show_page("Live data")
+    live = win.pages["Live data"]
+    live.forget()
+    assert "could not be forgotten" in live.status.text()
+    window.save_settings = False
+    win.close()

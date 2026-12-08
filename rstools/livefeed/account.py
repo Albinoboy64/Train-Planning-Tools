@@ -84,9 +84,8 @@ def set_files(smart: str, corpus: str, where: Optional[str] = None) -> None:
 
 
 def forget(where: Optional[str] = None) -> None:
-    """Remove the saved account (the days to keep stay)."""
-    from rstools.fsutil import write_json
+    """Remove the saved account (the days to keep stay); OSError when the settings folder cannot be written."""
     data = _read(where)
     data.pop("email", None)
     data.pop("password", None)
-    write_json(where or path(), data)
+    _write(where or path(), data)

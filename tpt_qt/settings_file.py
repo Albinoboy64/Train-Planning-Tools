@@ -29,7 +29,6 @@ def load() -> Options:
 
 def save(opts: Options) -> bool:
     try:
-        opts.save()
-        return True
+        return bool(opts.save())
     except OSError:
         return False

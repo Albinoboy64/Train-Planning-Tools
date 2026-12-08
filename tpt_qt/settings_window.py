@@ -148,7 +148,10 @@ class UpdatesPage(QWidget):
     def save(self) -> None:
         from rstools import updater
         text = self.token.text().strip()
-        self.window_.set_option("github_token", updater.protect(text))
+        if not self.window_.set_option("github_token", updater.protect(text)):
+            self.status.setText("The token could not be saved. Check the settings folder can be written to, then "
+                                "try again.")
+            return
         self.status.setText("Token saved." if text else "Token removed.")
 
 
@@ -312,7 +315,12 @@ class LiveDataPage(QWidget):
 
     def forget(self) -> None:
         from rstools.livefeed import account
-        account.forget()
+        try:
+            account.forget()
+        except OSError:
+            self.status.setText("The account could not be forgotten. Check the settings folder can be written to, "
+                                "then try again.")
+            return
         self.email.clear()
         self.password.clear()
         self.password.setPlaceholderText("")
@@ -578,8 +586,8 @@ class ListPage(QWidget):
             return False
         if os.path.abspath(self.path) == os.path.abspath(self.spec.default) or \
                 not write_csv(self.path, self.columns, rows):
-            QMessageBox.warning(self, TITLE, f"{self.name} could not be saved. Close the file if it is open in Excel "
-                                             "and try again.")
+            QMessageBox.warning(self, TITLE, f"{self.name} could not be saved. Close the file if it is open in Excel, "
+                                             "check the settings folder can be written to, and try again.")
             return False
         self.dirty = False
         self.status.setText(f"Saved: {self.path}")

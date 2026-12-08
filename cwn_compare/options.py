@@ -137,10 +137,10 @@ class Options:
         from rstools.branding import settings_dir
         return os.path.join(settings_dir(), "settings.json")
 
-    def save(self, path: Optional[str] = None):
-        """Saved to settings.json (or to path)."""
+    def save(self, path: Optional[str] = None) -> bool:
+        """Saved to settings.json (or to path); False when the folder cannot be written (the old file is kept)."""
         from rstools.fsutil import write_json
-        write_json(path or self.settings_path(), asdict(self))
+        return write_json(path or self.settings_path(), asdict(self))
 
     @classmethod
     def load(cls, path: Optional[str] = None) -> "Options":
