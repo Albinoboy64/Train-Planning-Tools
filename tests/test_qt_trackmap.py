@@ -919,6 +919,9 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     monkeypatch.setattr(stomp, "PORT", feed.port)
     account.save("me@example.com", "right", 30)
     account.set_files(str(world / "smart.json"), str(world / "corpus.json"))
+    other = (clock_time.localtime().tm_wday + 3) % 7         # the planner's own day and time (M2: put back after)
+    page.day.setCurrentIndex(other)
+    page.set_time(5 * 3600)
     try:
         page.live_button.setChecked(True)
         assert page.live_button.isChecked() and page.network_shown()
@@ -961,6 +964,10 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         page.live_button.setChecked(False)
         assert not page.feed.on and page.status.text().startswith("Live trains is off")
         assert not page.slider.isHidden() and not page.play_button.isHidden()
+        assert page.day.currentIndex() == other and page.t == 5 * 3600
+        assert not page.time_label.text().startswith("Live")
+        page._live_state("Connection lost; trying again")         # (a late message from the feed switched off)
+        assert page.status.text().startswith("Live trains is off")
         opened: list = []
         monkeypatch.setattr(page.window_, "open_outputs", opened.extend)
         qtbot.waitUntil(lambda: bool(__import__("rstools.livefeed.model", fromlist=["kept"]).kept()), timeout=10000)

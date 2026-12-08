@@ -75,7 +75,10 @@ class MapPage(QWidget):
         self._ends: Dict[int, Any] = {}
         self._page_routes: Any = None
         self._req = self._places_req = self._others_req = 0
-        self._others_warned: set = set()                # (problems with other operators' files already shown)
+        self._others_warned: set = set()
+        self._before_live: Optional[tuple] = None        # (day, time, day chosen) before Live moved them to now
+        self._live_refused = ""                          # why Live went off, kept over the plan's own messages
+        self._sticky_status = ""                # (problems with other operators' files already shown)
         self._day_chosen = False
         self._hand_keys: List[Tuple[str, str, str]] = []
         self._picking: Optional[Tuple[str, str, str]] = None
@@ -638,11 +641,13 @@ class MapPage(QWidget):
         self.place.setCurrentText(typed)
         if then_show and typed.strip():
             self.show_place(self._restore.get("page") if self._restore else None)
+        elif self._sticky_status:
+            self.status.setText(self._sticky_status)
         elif not typed.strip():
             from rstools.naming import plural
             busy = sum(1 for _p, n in places if n)
-            self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one "
-                                "(busiest first).")
+            self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one.")
+        self._sticky_status = ""
 
     def _day_picked(self) -> None:
         self._day_chosen = True
@@ -1506,6 +1511,20 @@ class MapPage(QWidget):
         the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
         if not on:
             self._live_layout(False)
+            said = self._live_refused or "Live trains is off: the plan's trains are shown."
+            self._live_refused = ""
+            before, self._before_live = self._before_live, None
+            if before is not None:                       # the planner's own day and time back (Live moved them to
+                day, t, chosen = before                  # now)
+                if self.day.currentIndex() != day:
+                    self.day.setCurrentIndex(day)
+                    self._day_chosen = chosen
+                    self._sticky_status = said           # (kept over the place hint once the day is read)
+                    self._read_places(then_show=False)
+                self.set_time(t)
+                from rstools.trackmap.engine import clock_day
+                self.time_label.setText(clock_day(self.t))
+                self.status.setText(said)
             if self.feed is not None and self.feed.on:
                 self.feed.stop()
                 net = self.network
@@ -1517,7 +1536,7 @@ class MapPage(QWidget):
                     net.live_picked = None
                     net.set_live([])
                 self._draw_units()
-                self.status.setText("Live trains is off: the plan's trains are shown.")
+                self.status.setText(said)
             return
         if self.feed is None:
             from tpt_qt.trackmap.live import LiveFeed
@@ -1534,9 +1553,11 @@ class MapPage(QWidget):
             return
         if self.playing:
             self.toggle_play()
+        self._before_live = (self.day.currentIndex(), self.t, self._day_chosen)
         if not self.network_shown():
             self.show_network(True)
         self._live_layout(True)
+        self.status.setText("Live trains: connecting...")
         self._live_moved()
         self._live_restrictions()
 
@@ -1561,9 +1582,12 @@ class MapPage(QWidget):
         if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
             from rstools import errorlog            # again; Network Rail's own words go to the error log)
             errorlog.write(f"Live: {text}")
-            self.status.setText("Live trains is off: Network Rail refused the account. Check the email and password in "
-                                "Settings > Live data.")
+            self._live_refused = ("Live trains is off: Network Rail refused the account. Check the email and "
+                                  "password in Settings > Live data.")
+            self.status.setText(self._live_refused)
             self.live_button.setChecked(False)
+            return
+        if self.feed is None or not self.feed.on:      # (a message from a feed already switched off)
             return
         self.status.setText(f"Live trains: {text}")
 

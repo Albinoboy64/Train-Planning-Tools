@@ -1310,7 +1310,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
             ('• Type or pick the station or siding: the box lists the places units stand at in the XML, '
-             'busiest first, and suggests names as you type (any part of the name: victoria finds London '
+             'A to Z, and suggests names as you type (any part of the name: victoria finds London '
              'Victoria). The page showing most of its platforms and roads '
              'is found in every book added and drawn straight away, zoomed to the place (Fit to place or Home '
              '/ Whole page; scroll or + and - to zoom, drag to move). The Page box lists the other pages that '
