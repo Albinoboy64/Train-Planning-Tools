@@ -600,7 +600,7 @@ TRACKS_FROM = 3.0                   # pixels per 100 m: every track of the railw
 POINTS_FROM = 8.0                   # ... its points, crossings and buffer stops from this one ...
 POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one
 _DETAIL_CELL = 20.0                 # network units (2 km): the details are found by cells of this size
-_DETAIL: Dict[int, tuple] = {}
+_DETAIL: Dict[int, tuple] = {}     # 0 -> ((graph, infra, osm, north), cells): the last made
 
 
 @dataclass
@@ -782,14 +782,15 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
     out = Detail()
     if k < POINTS_FROM or not net.places:
         return out
-    key = id(net)
-    kept = _DETAIL.get(key)
-    if kept is None or kept[0] is not net:
-        from . import infra
-        if graph is None and data is None:
-            from . import tracks
-            graph = tracks.load()
-        d = infra.load() if data is None else data
+    from . import infra, osm
+    if graph is None and data is None:
+        from . import tracks
+        graph = tracks.load()
+    d = infra.load() if data is None else data
+    o = osm.load() if osm_data is None else osm_data
+    made_of = (graph, d, o, net.north)                  # (only these decide the cells: a new plan's network on the
+    kept = _DETAIL.get(0)                               # same railway uses them again, not made again for it)
+    if kept is None or kept[0][3] != net.north or any(a is not b for a, b in zip(kept[0][:3], made_of[:3])):
         cells: Dict[Tuple[int, int], List[tuple]] = {}
         on_rails = track_cells(graph) if graph else None
 
@@ -804,8 +805,6 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
             put("end", e, n)
         for e, n, elr, miles in d.get("posts", []):
             put("post", e, n, elr, miles)
-        from . import osm
-        o = osm.load() if osm_data is None else osm_data
         for e, n, ref in o.get("signals", []):
             put("signal", e, n, ref)
         for e, n, name in o.get("crossings", []):
@@ -821,7 +820,7 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
                     cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append(
                         (kind, (x, y), line, name))
         _DETAIL.clear()
-        kept = _DETAIL[key] = (net, cells)
+        kept = _DETAIL[0] = (made_of, cells)
     cells = kept[1]
     x0, y0, x1, y1 = box
     for i in range(int(x0 // _DETAIL_CELL), int(x1 // _DETAIL_CELL) + 1):

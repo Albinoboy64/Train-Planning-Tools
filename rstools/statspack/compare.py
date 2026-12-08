@@ -617,7 +617,8 @@ def _read_both(old_path: str, new_path: str):
         pending = pool.submit(read_pack, old_path)
     except Exception:
         return read_pack(old_path), read_pack(new_path)
-    try:
+    from rstools import pools
+    with pools.stoppable(pool):                # (an error, a stop or the window closing ends the helper at once)
         new = read_pack(new_path)
         try:
             old = pending.result()
@@ -626,8 +627,6 @@ def _read_both(old_path: str, new_path: str):
         except Exception:                      # the helper process failed - read it here instead
             old = read_pack(old_path)
         return old, new
-    finally:
-        pool.shutdown(cancel_futures=True)
 
 
 def compare_pack_files(old_path: str, new_path: str, out_path: str,

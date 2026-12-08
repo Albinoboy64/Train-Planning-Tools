@@ -819,8 +819,9 @@ def refresh_outdated(names: Optional[Iterable[str]] = None,
     failed = _failed()
     before = dict(failed)
     done: List[str] = []
-    todo = [(n, s) for n, s in outdated_maps() if (wanted is None or n in wanted) and n in retry]
-    left = [n for n, _s in outdated_maps() if (n, _s) not in todo and (wanted is None or n in wanted)]
+    outdated = outdated_maps()
+    todo = [(n, s) for n, s in outdated if (wanted is None or n in wanted) and n in retry]
+    left = [n for n, _s in outdated if (n, _s) not in todo and (wanted is None or n in wanted)]
     with _ADD_LOCK:
         for name, src, got in _read_books(todo, progress, stop):
             if got is None:                                     # not started (stopped): still to be read again

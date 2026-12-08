@@ -371,8 +371,7 @@ class NetworkView(QWidget):
         over = self._speed_lines() if self.speed_overlay else []
         if over:                                         # (the plan's lines pale under line speeds or gradients)
             lines = [(ax, ay, bx, by, w, _mix(col, back, 0.7)) for ax, ay, bx, by, w, col in lines]
-        self.map.lines.set_lines(faint + casing + lines + over)
-        self.map.lines.set_scale(max(self.map.scale_, 1e-6))
+        self.map.lines.set_lines(faint + casing + lines + over, max(self.map.scale_, 1e-6))
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
         self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t]) for t in net.places
                               if net.stations.get(t)), key=lambda m: m[1])

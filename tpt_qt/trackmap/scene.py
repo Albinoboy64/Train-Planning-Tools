@@ -197,8 +197,11 @@ class LineLayer(QQuickItem):
         #                                         when they were last built): 32-bit floats far from it cannot hold
         #                                         a stroke a fraction of a millimetre wide, zoomed right in
 
-    def set_lines(self, lines: Sequence[Line]) -> None:
+    def set_lines(self, lines: Sequence[Line], scale: float = 0.0) -> None:
+        """New strokes, built once (at `scale`, the view's now, when given: not again by set_scale after)."""
         self._lines = list(lines)
+        if scale > 0 and self.pixel_widths:
+            self._scale = scale
         self._rebuild()
 
     def set_scale(self, scale: float) -> None:

@@ -175,7 +175,7 @@ def main(argv: Sequence[str] = ()) -> int:
     app = make_app([a for a in args])
     sys.excepthook = _excepthook
     threading.excepthook = _thread_excepthook
-    from tpt_qt.trackmap.window import use_renderer
+    from tpt_qt.trackmap.renderer import use_renderer
     use_renderer()
     window = MainWindow()
     theme.apply(app, window.opts.theme, window.opts.text_size)
