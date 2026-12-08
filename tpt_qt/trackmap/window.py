@@ -79,6 +79,7 @@ class MapPage(QWidget):
         self._before_live: Optional[tuple] = None        # (day, time, day chosen) before Live moved them to now
         self._live_refused = ""                          # why Live went off, kept over the plan's own messages
         self._sticky_status = ""                # (problems with other operators' files already shown)
+        self._said_before_view = ""             # a maps job's result, kept when the page it brought in is shown
         self._day_chosen = False
         self._hand_keys: List[Tuple[str, str, str]] = []
         self._picking: Optional[Tuple[str, str, str]] = None
@@ -777,6 +778,9 @@ class MapPage(QWidget):
         else:
             self.fit()
         self._report()
+        said, self._said_before_view = self._said_before_view, ""
+        if said:                                       # (what a maps job said stays in front of the place's report)
+            self.status.setText(f"{said} {self.status.text()}")
         if self._want is not None:
             train, self._want = self._want, None
             self.set_time(self.t)
@@ -3141,7 +3145,8 @@ class MapPage(QWidget):
         self.status.setText("Added: " + "; ".join(done) if done else "Nothing was added.")
         if errors:
             QMessageBox.warning(self, TITLE, "\n\n".join(errors))
-        if done:
+        if done and self.place.currentText().strip():
+            self._said_before_view = self.status.text().rstrip(".") + "."
             self.show_place()
 
     def _coverage(self) -> None:
@@ -3311,6 +3316,8 @@ class MapPage(QWidget):
             if QMessageBox.question(self, TITLE, question) == QMessageBox.StandardButton.Yes:
                 from rstools.trackmap.trim import apply_trim
                 self._maps_work("trimmed", "Trimming the track maps...", lambda _p, _s: apply_trim(plan))
+            else:
+                self.status.setText("Nothing was trimmed: every page is kept.")
             return
         if kind == "outdated":
             done, self._outdated = result
@@ -3351,6 +3358,7 @@ class MapPage(QWidget):
                                     + (("These could not be read again (see the error log): " + ", ".join(failed))
                                        if failed else ""))
         if self.view is not None:
+            self._said_before_view = self.status.text().rstrip(".") + "."
             self.show_place()
 
     # ================================================================================================ files

@@ -1219,3 +1219,10 @@ def test_the_map_page_fits_a_small_screen_with_a_train_followed(page, qtbot, wor
     page.follow_box.addItem("9Z99 " + "a very long train label " * 10)
     page.page_box.addItem("Sussex 25 - BRIGHTON: a very long page name " * 4)
     assert page.minimumSizeHint().width() <= base
+
+
+def test_a_maps_jobs_result_stays_in_front_when_its_page_is_shown_again(page, qtbot, world):
+    _shown(page, qtbot, world)
+    page._added_in((["Book X"], [], []), "")
+    qtbot.waitUntil(lambda: page.status.text().startswith("Added: Book X. ") and len(page.status.text()) > 20,
+                    timeout=30000)
