@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.31.0** - Diverted trains and new headcodes in Live
+* **Diverted trains**: when TRUST reports a train at a place not in its timetable, Live shows it where it was reported instead of where its timetable would put it, and its card says it is diverted.
+* **New headcodes**: a freight or engineering train that TRUST gives a new headcode part way (a change of identity) keeps its timetable, lateness and journey under the new headcode.
+* **Line and direction**: TRUST's line for a report (fast or slow) helps put the train on the right track, and the card says whether it is running in the up or down direction (from TRUST, or from SMART for a berth step).
+
 **4.30.0** - Live trains to the end of their run, and Network Rail's known faults handled
 * **Cancelled part way**: a train TRUST cancels en route now runs as far as the place it is cancelled from, instead of disappearing from the map. One cancelled off its route ends where it is.
 * **Finished trains go**: a train TRUST reports as terminated leaves the map 2 minutes after it arrives, not 20 minutes later. A new train later in the day with the same headcode starts afresh.
