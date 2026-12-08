@@ -658,13 +658,13 @@ def period_name(trent: TrentData, period) -> str:
 
 
 def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str, month: str = "", start: str = "",
-                   end: str = "", progress: Callable[[float, str], None] = lambda f, m: None
+                   end: str = "", progress: Callable[[float, str], None] = lambda f, m: None, rail: str = ""
                    ) -> Tuple[List[str], List[str], str]:
-    """The stats pack's mileage tabs added up over the whole timetable, one month or a custom period (see
-    rstools.statspack.period). Returns ([path], warnings, summary)."""
+    """The stats pack's mileage tabs added up over the whole timetable, one month, one rail period (`rail`, e.g.
+    '2026-27 P09') or a custom period (see rstools.statspack.period). Returns ([path], warnings, summary)."""
     from . import period as pm
     try:
-        per = pm.resolve(plan.trent, kind, month, start, end)
+        per = pm.resolve(plan.trent, kind, month, start, end, rail)
         info = plan_info(plan, version)
         info["inputs"] += f"\nPeriod: {per.label}"
         totals, by_date, warnings = pm.build(plan.trent, plan.attune, opts.operators, opts.fleets, per, info,
@@ -775,7 +775,7 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
         st = extra["mileage"]
         warnings += plans[0].warnings
         outs, w, summary = period_mileage(plans[0], opts, st["kind"], version, st.get("month", ""),
-                                          st.get("from", ""), st.get("to", ""), progress)
+                                          st.get("from", ""), st.get("to", ""), progress, st.get("rail", ""))
         return outs, warnings + w, "Mileage created for " + summary
     for pre, p in zip(labels, plans):
         flagged += [pre + m for m in day_availability(p, opts.days)]

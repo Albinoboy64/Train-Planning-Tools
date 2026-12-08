@@ -219,18 +219,24 @@ class StatsTab(QWidget):
         self.month.setAccessibleName("Month")
         self.month.setToolTip(choices.MONTH_TIP)
         ml.addWidget(self.month, 2, 1, 1, 3)
+        self.rail_period = QComboBox()
+        self.rail_period.setEditable(True)
+        self.rail_period.setAccessibleName("Rail period")
+        self.rail_period.setToolTip(choices.RAIL_TIP)
+        ml.addWidget(self.rail_period, 3, 1, 1, 3)
         self.date_from, self.date_to = QLineEdit(), QLineEdit()
         for box, name in ((self.date_from, "First date"), (self.date_to, "Last date")):
             box.setAccessibleName(name)
             box.setToolTip(choices.DATES_TIP)
             box.setMaximumWidth(120)
-        ml.addWidget(self.date_from, 3, 1)
-        ml.addWidget(QLabel("to"), 3, 2)
-        ml.addWidget(self.date_to, 3, 3)
+        ml.addWidget(self.date_from, 4, 1)
+        ml.addWidget(QLabel("to"), 4, 2)
+        ml.addWidget(self.date_to, 4, 3)
         self.month.editTextChanged.connect(lambda _t: self._period_typed("month"))
+        self.rail_period.editTextChanged.connect(lambda _t: self._period_typed("rail_period"))
         self.date_from.textEdited.connect(lambda _t: self._period_typed("custom"))
         self.date_to.textEdited.connect(lambda _t: self._period_typed("custom"))
-        ml.addWidget(_small(choices.MILEAGE_NOTE), 4, 0, 1, 4)
+        ml.addWidget(_small(choices.MILEAGE_NOTE), 5, 0, 1, 4)
         ml.setColumnStretch(3, 1)
         lay.addWidget(self.mileage_box)
         left.addWidget(self.opt_card)
@@ -531,7 +537,8 @@ class StatsTab(QWidget):
                           "loadings": split_paths(self.loadings.text()),
                           "consists": split_paths(self.consists.text())},
                 "mileage": {"kind": next((k for k, b in self.mileage_kinds.items() if b.isChecked()), "timetable"),
-                            "month": self.month.currentText(), "from": self.date_from.text(),
+                            "month": self.month.currentText(), "rail": self.rail_period.currentText(),
+                            "from": self.date_from.text(),
                             "to": self.date_to.text()}}
 
     def _apply(self, st: Dict[str, Any]) -> None:
@@ -585,6 +592,7 @@ class StatsTab(QWidget):
             self.consists.set_text("; ".join(seats.get("consists") or []))
             mileage = st["mileage"]
             self.month.setEditText(mileage["month"])
+            self.rail_period.setEditText(mileage.get("rail", ""))
             self.date_from.setText(mileage["from"])
             self.date_to.setText(mileage["to"])
             self.mileage_kinds[mileage["kind"]].setChecked(True)
@@ -633,9 +641,10 @@ class StatsTab(QWidget):
         self._run_when_read = False
         for f, b in self.fleet_boxes.items():
             b.setChecked(f.upper() != "MAINT" and self.fleet_info.get(f, ("", True))[1])
-        self.month.blockSignals(True)                 # (emptied, not typed in: the period kind is kept)
-        self.month.clear()
-        self.month.blockSignals(False)
+        for box in (self.month, self.rail_period):    # (emptied, not typed in: the period kind is kept)
+            box.blockSignals(True)
+            box.clear()
+            box.blockSignals(False)
         self._said_error = {}
         self._mode_changed()                          # the boxes are empty: the fleets, notes and name hint follow
         if self._mode == "packs":                     # (which reads nothing itself)
@@ -806,12 +815,14 @@ class StatsTab(QWidget):
                 self._run_when_read = False
                 self.status.setText(run_texts.READY)
                 QTimer.singleShot(0, self.run)
-                current = self.month.currentText()
-                self.month.blockSignals(True)
-                self.month.clear()
-                self.month.addItems(choices.months_of(self._prints))
-                self.month.setEditText(current)
-                self.month.blockSignals(False)
+                for box, items in ((self.month, choices.months_of(self._prints)),
+                                   (self.rail_period, choices.rail_periods_of(self._prints))):
+                    current = box.currentText()
+                    box.blockSignals(True)
+                    box.clear()
+                    box.addItems(items)
+                    box.setEditText(current)
+                    box.blockSignals(False)
         self._update_day_note()
         self._update_name_hint()
 

@@ -1,4 +1,4 @@
-"""Mileage over a period: the whole timetable, one month, or any dates.
+"""Mileage over a period: the whole timetable, one month, one rail period (rstools.raildate) or any dates.
 
 Each date in the period is counted with the diagrams that run on it: those for its day of the week whose dates
 (in the TRENT print) cover it, with an STP or draft version used in place of the LTP one only on the dates it is
@@ -10,6 +10,7 @@ import datetime as _dt
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools import raildate
 from rstools.days import DAY_NAMES, DAYS
 
 from .fleet import FleetTable
@@ -21,7 +22,8 @@ from .output import save_sink
 
 MILEAGE_TABS = ["Mileage by Formation", "Mileage by Unit", "Mileage by Vehicle", "Formation Mileage by Service Co",
                 "Unit Mileage by Service Code", "Vehicle Mileage by Service Code"]
-KINDS = {"timetable": "The whole timetable", "month": "One month", "custom": "From one date to another"}
+KINDS = {"timetable": "The whole timetable", "month": "One month", "rail_period": "One rail period",
+         "custom": "From one date to another"}
 MAX_DAYS = 400                          # a period longer than this is not a timetable period
 
 
@@ -34,6 +36,7 @@ class Period:
     start: _dt.date
     end: _dt.date
     label: str                          # 'December 2026 timetable', 'January 2027', '01/02/2027 - 28/02/2027'
+    kind: str = ""                      # the KINDS key it was chosen as
 
     @property
     def days(self) -> int:
@@ -101,14 +104,38 @@ def months(trent: TrentData) -> List[str]:
     return out
 
 
-def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: str = "") -> Period:
-    """The period chosen: the whole timetable, a month (cut to the timetable's dates) or the dates typed."""
+def rail_periods(trent: TrentData) -> List[str]:
+    """The rail periods the timetable runs in, e.g. ['2026-27 P09', '2026-27 P10', ...]."""
+    a, b = timetable_span(trent)
+    if a is None or b is None:
+        return []
+    return [raildate.period_label(y, p) for y, p in raildate.periods_between(a, b)][:30]
+
+
+def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: str = "",
+            rail: str = "") -> Period:
+    """The period chosen: the whole timetable, a month or a rail period (cut to the timetable's dates) or the dates
+    typed."""
     a, b = timetable_span(trent)
     if kind == "timetable":
         if a is None or b is None:
             raise PeriodError("The TRENT print gives no diagram dates, so the timetable's period is not known. "
                               "Choose the dates instead.")
-        return Period(a, b, f"{a:%d/%m/%Y} - {b:%d/%m/%Y} (whole timetable)")
+        return Period(a, b, f"{a:%d/%m/%Y} - {b:%d/%m/%Y} (whole timetable)", kind)
+    if kind == "rail_period":
+        try:
+            year, number = raildate.parse_period(rail)
+        except raildate.RailDateError as exc:
+            raise PeriodError(str(exc) if (rail or "").strip() else "Choose or type the rail period, e.g. "
+                              "2026-27 P09.")
+        first, last = raildate.span(year, number)
+        name = raildate.period_label(year, number)
+        whole = f" ({first:%d/%m/%Y} - {last:%d/%m/%Y})"
+        if a is not None and b is not None:
+            if last < a or first > b:
+                raise PeriodError(f"{name}{whole} is outside the timetable ({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
+            first, last = max(first, a), min(last, b)
+        return Period(first, last, f"{name} ({first:%d/%m/%Y} - {last:%d/%m/%Y})", kind)
     if kind == "month":
         y, m = parse_month(month)
         first, last = _dt.date(y, m, 1), _dt.date(y, m, calendar.monthrange(y, m)[1])
@@ -117,7 +144,7 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
                 raise PeriodError(f"{calendar.month_name[m]} {y} is outside the timetable "
                                   f"({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
             first, last = max(first, a), min(last, b)
-        return Period(first, last, f"{calendar.month_name[m]} {y}"
+        return Period(first, last, kind=kind, label=f"{calendar.month_name[m]} {y}"
                       + (f" ({first:%d/%m/%Y} - {last:%d/%m/%Y})" if (first.day != 1 or last.month != m
                                                                     or last.day != calendar.monthrange(y, m)[1])
                          else ""))
@@ -129,7 +156,7 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
             raise PeriodError(f"Choose a period of at most {MAX_DAYS} days.")
         if a is not None and b is not None and (e < a or s > b):     # (the same words as for a month)
             raise PeriodError(f"{s:%d/%m/%Y} - {e:%d/%m/%Y} is outside the timetable ({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
-        return Period(s, e, f"{s:%d/%m/%Y} - {e:%d/%m/%Y}")
+        return Period(s, e, f"{s:%d/%m/%Y} - {e:%d/%m/%Y}", kind)
     raise PeriodError(f"'{kind}' is not a period: use " + ", ".join(KINDS) + ".")
 
 
@@ -213,6 +240,32 @@ def build(trent: TrentData, attune, operators, fleets, period: Period, info: dic
     return totals, Table("Mileage by Date", date_rows), warnings
 
 
+RAIL_HEADERS = ["Rail period", "From", "To", "Days", "Empty (unit miles)", "In Service (unit miles)",
+                "Total (unit miles)", "Total (vehicle miles)"]
+
+
+def by_rail_period(by_date: Table) -> Table:
+    """Mileage by Date added up for each rail period (the first and last cut to the dates counted)."""
+    groups: Dict[Tuple[int, int], List[Row]] = {}
+    for r in by_date.rows:
+        if r.kind == "body" and isinstance(r.cells[0], _dt.date):
+            got = raildate.rail_date(r.cells[0])
+            groups.setdefault((got.year, got.period), []).append(r)
+    rows: List[Row] = []
+    for (year, number), group in groups.items():
+        sums: list = []
+        for ci in range(4, 8):
+            vals = [g.cells[ci] for g in group]
+            sums.append(None if any(v is None for v in vals) else round(sum(vals), 2))
+        rows.append(Row([raildate.period_label(year, number), group[0].cells[0], group[-1].cells[0], len(group)]
+                        + sums))
+    total = [r for r in by_date.rows if r.kind == "total"]
+    if total:
+        rows.append(Row(["Total", None, None, sum(len(g) for g in groups.values())] + list(total[-1].cells[4:8]),
+                        "total"))
+    return Table("Mileage by Rail Period", rows)
+
+
 DATE_HEADERS = ["Date", "Day", "Diagrams", "STP / draft diagrams", "Empty (unit miles)", "In Service (unit miles)",
                 "Total (unit miles)", "Total (vehicle miles)"]
 
@@ -230,6 +283,12 @@ def write(totals: Sequence[Table], by_date: Table, period: Period, fmt: str, pat
             "diagrams only on the dates they are valid for.")
     sink.report(Report("Mileage by Date", f"Mileage by Date - {period.label}", DATE_HEADERS,
                        [r.cells for r in by_date.rows], [r.kind for r in by_date.rows], note))
+    if period.kind == "timetable":
+        rail = by_rail_period(by_date)
+        sink.report(Report("Mileage by Rail Period", f"Mileage by Rail Period - {period.label}", RAIL_HEADERS,
+                           [r.cells for r in rail.rows], [r.kind for r in rail.rows],
+                           "Mileage by Date added up for each rail period; the first and last periods are cut to "
+                           "the timetable's dates."))
     for t in totals:
         title = {"Formation Mileage by Service Co": "Formation Mileage by Service Code"}.get(t.name, t.name)
         sink.table(t.name, f"{title} - total ({period.label})", t)

@@ -214,6 +214,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.15** - Rail periods
+* **Mileage by rail period**: *Create mileage for a period* can now add up one rail period (*One rail period*, picked from the timetable's periods or typed, e.g. 2026-27 P10; `--mileage-period rail_period --rail-period "2026-27 P10"`). A period the timetable starts or ends in is cut to its dates. Mileage for the whole timetable also has a new *Mileage by Rail Period* tab with each period's days and miles.
+* **Rail periods on PTAC reports**: *Diagrams Run*, *Unit Swaps* and *Diagrams Run Summary* have a *Rail period* column (e.g. 2026-27 P09 day 19), and the capacity report's Notes give the rail periods of the archive's days.
+* The app works out the railway calendar itself, with no internet needed: 13 periods a year from 1 April, period 1 ending on the first Saturday on or after 26 April, periods 2 to 12 four weeks each and period 13 ending on 31 March. The rule was checked against OpenTrainTimes' Rail Date API (Rail Data Marketplace) on 17 dates from 1996 to 2034; nothing from the API is kept in the app.
+
 **4.35.14** - Which unit worked each diagram, from the PTAC archive
 * **Diagrams run**: a new unit report, *Diagrams run (PTAC archive)* (`--unit-reports ran --consists FILE...` on the command line), reads days of the PTAC archive and shows which unit actually worked each unit diagram of the plan. *Diagrams Run* lists the units in the order they worked it, the fleet run and the result: As planned, Unit swapped, Other fleet, Not in the archive, or Not in the plan for a diagram of the plan's depots that the plan does not have that day. *Unit Swaps* lists each change of unit with its train and time, and *Diagrams Run Summary* counts each day. Diagrams are matched by their number (e.g. BI117), so the archive's days should be from the plan's timetable; the Notes tab says when they are not. Checked on 3 December 2026 against the May 27 Thursday diagrams: 241 of 268 diagrams found, 62 with a unit swap.
 
@@ -262,10 +267,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.6** - Other operators from Network Rail's timetable, as an option
 * **Other operators without files**: the Other operators' files menu on the track map has a new choice, *Use Network Rail's timetable when no files are added*. It draws freight and other operators' trains from the day's timetable that Live trains fetches, on the same day of the week only, and only those running through the plan's places. GTR's own trains are left out. It is off until chosen, and the choice is remembered.
 
-**4.35.5** - Other operators' live trains on the track diagrams, and a lighter network view
-* **Other operators on the map**: with Live trains on, freight and other operators' trains now show on the track diagram pages at their own signals. A berth is matched to a signal by its full plate (*T273*), not its number alone, so trains are no longer put on pages of another area. On the network, trains at junctions and yards that have no timing point place are placed from Network Rail's track model, so more of them show.
-* **Memory**: the network view no longer keeps the background map's raw shapes once they are drawn, so the window uses about 150 MB less after the network has been shown.
-
 ## Command line (optional)
 
 ```
@@ -294,8 +295,9 @@ TrainPlanningTools.exe statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx
                [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
 TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports ran --consists passenger-consist-20261203.log.gz ...
                (which unit worked each diagram, from the PTAC archive)
-TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
-               [--month 2027-01] [--period-from 14/12/2026 --period-to 20/12/2026]   (mileage over a period)
+TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|rail_period|custom
+               [--month 2027-01] [--rail-period "2026-27 P10"] [--period-from 14/12/2026 --period-to 20/12/2026]
+               (mileage over a period)
 TrainPlanningTools.exe statspack --xml PLAN.xml --timetable-summary [--days MO,WO,SO,SU]   (no TRENT print needed)
 TrainPlanningTools.exe statspack --old-xml OLD.xml --xml NEW.xml --timetable-summary [--days WO]   (what changed)
 

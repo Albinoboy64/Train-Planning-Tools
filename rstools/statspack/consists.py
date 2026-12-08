@@ -325,4 +325,7 @@ def notes(book: Consists, matched: int, unmatched: int) -> List[str]:
            f"from and ends at and the time it leaves (within {TOLERANCE // 60} minutes); "
            f"{plural(unmatched, 'train')} had none. A train is short-formed on a day it ran with fewer cars than "
            "planned at the places the report counts it."]
+    if book.first is not None and book.last is not None:
+        from rstools.raildate import label_of
+        out.append(f"Rail periods of the archive's days: {label_of(book.first)} to {label_of(book.last)}.")
     return out

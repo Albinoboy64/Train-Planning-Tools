@@ -16,6 +16,7 @@ from collections import defaultdict
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
+from rstools.raildate import label_of
 
 from .consists import Consists, Unit
 from .units_model import DayDiagram
@@ -91,6 +92,7 @@ def diagrams_run(per_day: Dict[int, List[DayDiagram]], book: Consists,
     summary: List[list] = []
     for date in dates:
         planned = {x.key.upper(): x for x in per_day.get(date.weekday(), [])}
+        rail = label_of(date)
         depots = {_depot(k) for k in planned}
         ran = by_date.get(date, {})
         counts = {k: 0 for k in ("As planned", "Unit swapped", "Other fleet", "Not in the archive")}
@@ -105,30 +107,33 @@ def diagrams_run(per_day: Dict[int, List[DayDiagram]], book: Consists,
                               for i, (u, when, code) in enumerate(seq))
             fleets = ", ".join(dict.fromkeys(u.fleet for u, _w, _c in seq))
             trains = len({code for _s, code, _u in ran.get(key, [])})
-            rows.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], key, x.fleet, units, fleets, trains, res])
+            rows.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], rail, key, x.fleet, units, fleets, trains,
+                         res])
             for (off, _w0, _c0), (on, when, code) in zip(seq, seq[1:]):
-                swaps.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], key, x.fleet, off.number, on.number,
-                              code, _hhmm(when)])
+                swaps.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], rail, key, x.fleet, off.number,
+                              on.number, code, _hhmm(when)])
         extra = sorted(k for k in ran if k not in planned and _depot(k) in depots)
         for key in extra:
             seq = _sequence(ran[key])
-            rows.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], key, "",
+            rows.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], rail, key, "",
                          ", ".join(u.number for u, _w, _c in seq),
                          ", ".join(dict.fromkeys(u.fleet for u, _w, _c in seq)),
                          len({code for _s, code, _u in ran[key]}), "Not in the plan"])
         found = sum(1 for k in planned if k in ran)
-        summary.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], len(planned), found, counts["As planned"],
-                        counts["Unit swapped"], counts["Other fleet"], counts["Not in the archive"], len(extra)])
-    head = ["Date", "Day", "Diagram", "Planned fleet", "Units that worked it", "Fleet run", "Trains", "Result"]
+        summary.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], rail, len(planned), found,
+                        counts["As planned"], counts["Unit swapped"], counts["Other fleet"],
+                        counts["Not in the archive"], len(extra)])
+    head = ["Date", "Day", "Rail period", "Diagram", "Planned fleet", "Units that worked it", "Fleet run", "Trains",
+            "Result"]
     reports = [
         Report("Diagrams Run", "Every diagram of the plan on each day of the PTAC archive", head, rows,
                ["body"] * len(rows), "Units in the order they worked the diagram; a later one with the train and "
                "time it took over."),
         Report("Unit Swaps", "Every change of unit on a diagram during the day",
-               ["Date", "Day", "Diagram", "Planned fleet", "Unit off", "Unit on", "Train", "Time"], swaps,
-               ["body"] * len(swaps)),
+               ["Date", "Day", "Rail period", "Diagram", "Planned fleet", "Unit off", "Unit on", "Train", "Time"],
+               swaps, ["body"] * len(swaps)),
         Report("Diagrams Run Summary", "Diagrams on each day of the PTAC archive",
-               ["Date", "Day", "Diagrams planned", "Found in the archive", "As planned", "Unit swapped",
+               ["Date", "Day", "Rail period", "Diagrams planned", "Found in the archive", "As planned", "Unit swapped",
                 "Other fleet", "Not in the archive", "Not in the plan"], summary, ["body"] * len(summary),
                "Other fleet counts a diagram worked by a fleet other than the planned one, swapped or not."),
     ]

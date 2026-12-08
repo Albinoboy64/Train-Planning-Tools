@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.5** - Other operators' live trains on the track diagrams, and a lighter network view
+* **Other operators on the map**: with Live trains on, freight and other operators' trains now show on the track diagram pages at their own signals. A berth is matched to a signal by its full plate (*T273*), not its number alone, so trains are no longer put on pages of another area. On the network, trains at junctions and yards that have no timing point place are placed from Network Rail's track model, so more of them show.
+* **Memory**: the network view no longer keeps the background map's raw shapes once they are drawn, so the window uses about 150 MB less after the network has been shown.
+
 **4.35.4** - Fixes from using every part of the app as a planner would
 * **Stop and closing**: a run stopped just before saving now says nothing was saved, and long writes stop too. Stop reaches a Stock Tools batch, and pressing Run twice starts one batch. Closing the window mid-run stops the reads in progress, so they don't carry on inside the window.
 * **Settings**: a run in one tool no longer resets another tool's settings. Esc and the close button ask about unsaved changes, and Enter no longer saves without asking. A damaged settings file or list is kept aside, not saved over, and a folder that can't be written says so rather than "saved". *Open when finished*, the theme and the text size show the same everywhere. Settings > File limits lists every limit a message can name (the usual ones first, then *More limits*). The Live account test ends when Settings closes.

@@ -63,9 +63,11 @@ def test_each_diagram_gets_its_units_in_order_and_a_result():
     assert (got["BI3"]["Fleet run"], got["BI3"]["Result"]) == ("387/1", "Other fleet")
     assert (got["BI4"]["Units that worked it"], got["BI4"]["Result"]) == ("", "Not in the archive")
     assert (got["BI9"]["Planned fleet"], got["BI9"]["Result"]) == ("", "Not in the plan")
-    assert rows(reports[1]) == [{"Date": "03/12/2026", "Day": "Thursday", "Diagram": "BI2", "Planned fleet": "377/4",
+    assert rows(reports[1]) == [{"Date": "03/12/2026", "Day": "Thursday", "Rail period": "2026-27 P09 day 19",
+                                 "Diagram": "BI2", "Planned fleet": "377/4",
                                  "Unit off": "377402", "Unit on": "377403", "Train": "1B03", "Time": "12:30"}]
-    assert rows(reports[2])[0] == {"Date": "03/12/2026", "Day": "Thursday", "Diagrams planned": 4,
+    assert rows(reports[2])[0] == {"Date": "03/12/2026", "Day": "Thursday", "Rail period": "2026-27 P09 day 19",
+                                   "Diagrams planned": 4,
                                    "Found in the archive": 3, "As planned": 1, "Unit swapped": 1, "Other fleet": 1,
                                    "Not in the archive": 1, "Not in the plan": 1}
     assert "03/12/2026" in notes[0] and len(notes) == 1

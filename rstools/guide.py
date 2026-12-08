@@ -526,20 +526,27 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Mileage for a period', [
             ("Create mileage for a period (Stats Pack task) adds up the stats pack's mileage tabs over the "
              "whole timetable, one month (picked from the months the TRENT print's diagrams run in, or typed, "
-             "e.g. January 2027; a month the timetable starts or ends in is cut to the timetable's dates) or "
-             'any dates (From ... to, DD/MM/YYYY). Each date counts the diagrams that run on it: those for its'
+             "e.g. January 2027; a month the timetable starts or ends in is cut to the timetable's dates), one "
+             'rail period (picked or typed the same way, e.g. 2026-27 P09) or any dates (From ... to, '
+             'DD/MM/YYYY). Rail periods are the railway calendar: 13 a year from 1 April, period 1 ending on '
+             'the first Saturday on or after 26 April, periods 2 to 12 four weeks each (Sunday to Saturday) and '
+             "period 13 ending on 31 March. The app works them out itself; the rule matches OpenTrainTimes' "
+             'Rail Date API. Each date counts the diagrams that run on it: those for its'
              ' day of the week whose dates in the TRENT print cover it, with an STP or draft version only on '
              "the dates it is valid for (attach the week's STP print with the LTP one, separated by ;). The "
              'operators and fleets ticked are used; the day ticks are not. The workbook (or PDF / Word) has:'),
             ('• Mileage by Date: every date with its day, diagrams, STP / draft diagrams, unit miles (empty, '
              'in service, total) and vehicle miles, and a total row. A date with no diagrams (e.g. Christmas '
              'Day, or a day the print has no diagrams for) counts as no miles and is listed in the warnings.'),
+            ('• Mileage by Rail Period (whole timetable only): Mileage by Date added up for each rail period, '
+             "with its first and last dates and days; the first and last periods are cut to the timetable's "
+             'dates.'),
             ('• Mileage by Formation, Mileage by Unit, Mileage by Vehicle, Formation / Unit / Vehicle Mileage '
              "by Service Code: the stats pack's tabs added up over the period, titled with it."),
-            ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx or DEC26 '
-             'Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml PLAN.xml --trent PRINT.docx'
-             ' --mileage-period timetable|month|custom [--month "January 2027"] [--period-from DD/MM/YYYY '
-             '--period-to DD/MM/YYYY].'),
+            ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx, DEC26 Mileage '
+             '2026-27 P10.xlsx or DEC26 Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml '
+             'PLAN.xml --trent PRINT.docx --mileage-period timetable|month|rail_period|custom [--month '
+             '"January 2027"] [--rail-period "2026-27 P10"] [--period-from DD/MM/YYYY --period-to DD/MM/YYYY].'),
         ]),
         ('Comparisons', [
             ('• Compare two plans builds both stats packs with the same days, operators and fleets, then '

@@ -55,7 +55,8 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
-MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("custom", "From:"))
+MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("rail_period", "One rail period:"),
+                   ("custom", "From:"))
 UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"), ("off", "Off"))
 UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workings)"),
                 ("days", "Each day separately"),
@@ -82,6 +83,8 @@ POSSIBLE_TIP = ("Adds a note to each unit, and a tab, of stops long enough for a
                 "print does them. Whole-week reports only.")
 MONTH_TIP = ("A month of the timetable (from the TRENT print), or type one, e.g. January 2027. A month the "
              "timetable starts or ends in is cut to the timetable's dates.")
+RAIL_TIP = ("A rail period of the timetable (13 a year, from 1 April), or type one, e.g. 2026-27 P09. A period "
+            "the timetable starts or ends in is cut to the timetable's dates.")
 DATES_TIP = "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027."
 MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT print's dates), with STP and draft "
                 "diagrams only on the dates they are valid for; the days ticked below are not used. The workbook has "
@@ -158,7 +161,7 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
             from .engine import period_name
             from .period import resolve
             name = period_name(prints[0], resolve(prints[0], mileage["kind"], mileage["month"], mileage["from"],
-                                                  mileage["to"]))
+                                                  mileage["to"], mileage["rail"]))
         elif mode == "units" and prints:
             tt = timetable(prints[0])
             name = f"Unit report for {tt}" + (f" {DAYS[ticked[0]]}" if len(ticked) == 1 else "") if tt else None
@@ -305,6 +308,11 @@ def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list, An
     return days, sorted(groups.items()), sorted(stations, key=str.casefold), starts, train_days
 
 
+def rail_periods_of(prints: Sequence[Any]) -> List[str]:
+    from .period import rail_periods
+    return rail_periods(prints[0]) if prints else []
+
+
 def months_of(prints: Sequence[Any]) -> List[str]:
     from .period import months
     return months(prints[0]) if prints else []
@@ -441,7 +449,7 @@ def defaults() -> Dict[str, Any]:
             "compare": {k: k == "summary" for k, _t in COMPARE_CHOICES}, "flag_on": True, "flag_miles": 10.0,
             "unit_reports": {k: k != "ran" for k in UNIT_REPORTS}, "unit_period": "week", "unit_possible": "every",
             "wash_carry": False, "seats": default_seats(), "two_plans": False,
-            "mileage": {"kind": "timetable", "month": "", "from": "", "to": ""}}
+            "mileage": {"kind": "timetable", "month": "", "rail": "", "from": "", "to": ""}}
 
 
 def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -505,7 +513,7 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                 st[key] = [p for p in given if isinstance(p, str) and p.strip()]
     mileage = s.get("mileage")
     if isinstance(mileage, dict):
-        for key in ("month", "from", "to"):
+        for key in ("month", "rail", "from", "to"):
             if isinstance(mileage.get(key), str):
                 out["mileage"][key] = mileage[key]
         if mileage.get("kind") in dict(MILEAGE_PERIODS):
@@ -561,7 +569,8 @@ def seat_state(state: Dict[str, Any]) -> Dict[str, Any]:
 
 def mileage_state(state: Dict[str, Any]) -> Dict[str, str]:
     m = state["mileage"]
-    return {"kind": m["kind"], "month": m["month"].strip(), "from": m["from"].strip(), "to": m["to"].strip()}
+    return {"kind": m["kind"], "month": m["month"].strip(), "rail": m.get("rail", "").strip(),
+            "from": m["from"].strip(), "to": m["to"].strip()}
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:
@@ -579,7 +588,7 @@ def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     seats.update(groups={"Service group": "", "Corridor": ""}, journey=["", ""], station=DEFAULT_STATION, loadings=[],
                  consists=[], **{"from": DEFAULT_FROM, "to": DEFAULT_TO})
     out["seats"] = seats
-    out["mileage"] = {"kind": out["mileage"]["kind"], "month": "", "from": "", "to": ""}
+    out["mileage"] = {"kind": out["mileage"]["kind"], "month": "", "rail": "", "from": "", "to": ""}
     out["fleets"] = {}
     out["days"] = list(range(len(DAYS)))
     return out
@@ -611,6 +620,14 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
         st = mileage_state(state)
         if st["kind"] == "month" and not st["month"]:
             return "Choose or type the month, e.g. January 2027."
+        if st["kind"] == "rail_period":
+            from rstools.raildate import RailDateError, parse_period
+            if not st["rail"]:
+                return "Choose or type the rail period, e.g. 2026-27 P09."
+            try:
+                parse_period(st["rail"])
+            except RailDateError as exc:
+                return str(exc)
         if st["kind"] == "custom":
             from .period import PeriodError, parse_date
             try:

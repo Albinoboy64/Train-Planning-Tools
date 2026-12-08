@@ -337,3 +337,11 @@ def test_diagrams_run_tick_and_its_archive_box(tab):
     assert box.text() == ""
     ran.setChecked(False)
     assert not box.isEnabled()
+
+
+def test_typing_a_rail_period_chooses_it_for_mileage(tab):
+    tab.rail_period.setEditText("2026-27 P10")
+    assert tab.mileage_kinds["rail_period"].isChecked()
+    assert tab._state()["mileage"]["rail"] == "2026-27 P10"
+    tab.month.setEditText("January 2027")
+    assert tab.mileage_kinds["month"].isChecked()
