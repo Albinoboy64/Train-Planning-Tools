@@ -426,7 +426,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '...] [--out FOLDER] [--name NAME].'),
             ("• Add other operators' trains to a CWN or platform workings saves a copy (... (other operators "
              "added).xlsx) with other operators' trains added from their Attune XML, VPT or Network Rail CIF "
-             "files (Other operators (optional): use Browse to add several, or drop them on the box). The existing"
+             "files (Other operators: use Browse to add several, or drop them on the box). The existing"
              ' rows keep their text and formatting; the new rows go in among them in time order, in grey '
              'italics:'),
             ("• Which station: each tab's station comes from its name or the title above its headings "
@@ -931,10 +931,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Inputs: the Attune XML of the timetable, and the route TPR PDFs for the routes it runs on (e.g. '
              'TPR 2027 V4 SX.pdf). The headway tables (section 5.2) are read: each section with its Down and Up '
              'headway, following a non-stopping or a stopping train. Where a table gives a headway by line (Slow, '
-             'Fast) the smaller is used; headways given in words (single line, one train working) are not checked.'),
-            ('• Each pair of trains running the same way through a section on the same day, the second after the '
-             'first, is checked at both ends: closer than the headway is listed, with the rule and its page. '
-             'Trains on different platforms, or that BPLAN puts on different lines, are not a following pair.'),
+             'Fast), in one cell or on rows of their own, the smaller is used; headways given in words (single '
+             'line, one train working) are not checked, and where only one direction is given in words the other '
+             'is still checked.'),
+            ('• Each pair of trains running the same way through a section, the second after the first, is '
+             'checked at both ends, a pair either side of midnight included: closer than the headway is listed, '
+             'with the rule, its page and the days it happens. The stopping headway applies when the first train '
+             'stops between the ends of the section or at its far end. Where the LTP and STP versions of a train both '
+             'run on a day, only the STP one is checked. Trains on different platforms, or that BPLAN puts on '
+             'different lines, are not a following pair.'),
             ("• Each train's time between two timing points is checked against Network Rail's sectional running "
              'time for its unit type (BPLAN, built in): a leg timed faster is listed to check, as BPLAN can be '
              'older than the timetable.'),

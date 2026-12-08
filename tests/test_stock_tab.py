@@ -91,3 +91,15 @@ def test_jobs_report_through_the_queue(tmp_path):
     assert items and items[-1][0] == "error"
     stock_jobs.book_operators([], 1, q)
     assert q.get_nowait() == ("bookops", 1, [])
+
+
+def test_adding_other_operators_trains_needs_their_files(tmp_path):
+    """Add other operators' trains cannot run without their files, so the box is required and checked up front."""
+    from cwn_compare.options import Options
+    from cwn_compare.stock_checks import berthing
+    from cwn_compare.stock_specs import BERTH_MODES
+    assert BERTH_MODES["add_others"][1][1][0] == "Other operators:"
+    cwn = tmp_path / "cwn.xlsx"
+    cwn.write_bytes(b"")
+    assert berthing(Options(mode="add_others"), [str(cwn), ""]) == "Choose the other operators."
+    assert berthing(Options(mode="add_others"), [str(cwn), str(cwn)]) == ""

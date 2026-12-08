@@ -7,8 +7,8 @@ A portable Windows desktop app for GTR train planning (formerly *Rolling Stock T
 * **Stock Tools** compares two **Carriage Working Notices (CWNs)**, puts a multi-day CWN's day variants in order ([see below](#putting-day-variants-in-order)) and makes **TRACS-RS style station working books** from an Attune XML ([see below](#station-working-book-tracs-rs-layout)). A comparison produces:
   1. **A comparison CWN.** This is the updated CWN with every amendment highlighted in a colour you choose. Tabs that contain changes are highlighted too.
   2. **A change report.** This is a separate Excel workbook summarising every change by category, by location tab and by train.
-* **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check) and **capacity reports** from an Attune diagram XML and the TRENT unit diagram prints (SNGX and TLGN). It can also compare two plans, or two stats packs, to show the mileage and other effects of a new plan. See [Stats Pack](#stats-pack).
-* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** (each as the reference) and writes the approved *Consolidated TT Comparison* workbook. It also compares two sets of train prints (PDF or Word) or Attune VPT exports, two Attune train list exports (Excel or CSV), two sets of **Section 4** documents and two sets of **Timetable Planning Rules**, and runs the **Section 4 check** (the trains running in a possession window). See [Timing Tools](#timing-tools).
+* **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check) and **capacity reports** from an Attune diagram XML and the TRENT unit diagram prints (SNGX and TLGN). It can also compare two plans, or two stats packs, to show the mileage and other effects of a new plan, and make a **timetable summary** of an Attune XML (or compare two). See [Stats Pack](#stats-pack).
+* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** (each as the reference) and writes the approved *Consolidated TT Comparison* workbook. It also compares two sets of train prints (PDF or Word) or Attune VPT exports, two Attune train list exports (Excel or CSV), two sets of **Section 4** documents and two sets of **Timetable Planning Rules**, runs the **Section 4 check** (the trains running in a possession window) and checks an Attune XML against the **Timetable Planning Rules** (headways, and BPLAN's sectional running times). See [Timing Tools](#timing-tools).
 * **Live View** shows any of these comparisons inside the app, train by train, and refreshes as you save the files. See [Live View](#live-view).
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight. See [Track map](#track-map).
 
@@ -146,6 +146,10 @@ In the app: *Help > User guide > Stats Pack > Comparing two timetables (unit and
 
 In the app: *Help > User guide > Stats Pack > Capacity report*.
 
+### Timetable summary
+
+In the app: *Help > User guide > Stats Pack > Timetable summary*.
+
 ## Timing Tools
 
 In the app: *Help > User guide > Timing Tools*.
@@ -173,6 +177,10 @@ In the app: *Help > User guide > Timing Tools > Compare two sets of Section 4 do
 ### Compare two sets of Timetable Planning Rules
 
 In the app: *Help > User guide > Timing Tools > Compare two sets of Timetable Planning Rules*.
+
+### Check an Attune XML against the Timetable Planning Rules
+
+In the app: *Help > User guide > Timing Tools > Check an Attune XML against the Timetable Planning Rules*.
 
 ### Section 4 check
 
@@ -205,6 +213,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**4.34.1** - Fixes from a full audit of 4.2.1 to 4.34.0
+* **Live**: the clock correction for train describer messages dated the wrong day is judged against this PC's clock, so a long gap in the feed (a PC asleep overnight) no longer leaves every train a day out. Signalling learning is no longer stalled for a day by one message with a wrong date. Trains running past midnight keep their timetable, and the new day's timetable is read at midnight while Live stays on. A refused Network Rail account is recognised, rather than tried again for ever, and after a dropped connection Live reconnects at once if it had been connected. Live's reference files, account file and feed messages are size-checked, and an account that could not be saved now says so.
+* **Network**: line speeds, gradients and signalling now cover short stretches through junctions and stations too (96% of the track, up from 90%). Hovering a train before the line speeds are read no longer pauses the window. Trains' routes along the rails can no longer reverse through a set of points. Each unit is shown with its own fleet (a three-unit 377 + 387 train showed the wrong classes), and seats count every unit.
+* **Track map window**: a unit's day no longer shows another train's day (or fails) after the day or plan changes. Space and the arrow keys no longer start play while Live is on. Switching Live off clears its speed restrictions and panels. Units stabled overnight and Section 4 possessions follow a change of day or plan. The late running report is made in the background, and a folder that cannot be saved to is said plainly. The track map no longer reads its saved timetable at every start-up, only when the page is first opened. Panning the network with the background map on is quicker.
+* **Timetable Planning Rules check**: a section with one direction given in words is still checked the other way; only one version of a train (STP over LTP) is checked on a day; trains either side of midnight are compared; headways given by line take the smaller, as the guide says; each breach lists every day it happens (the report's column is now *Days*); and the running-time check no longer depends on which headways were found.
+* **Other fixes**: *Add other operators' trains* asks for the other operators' files before it starts. The command line refuses flags a task would ignore. A Sectional Appendix that cannot be read is no longer replaced when another book is added. The builders of the shipped network data refuse damaged files plainly.
 
 **4.34.0** - Electrification, signalling and curves on the network
 * **Electrified lines** (*Show > Network*): colours the lines electrified by overhead line, third rail or fourth rail, from OpenStreetMap. Hover a line for how it is electrified and its voltage where given.
@@ -253,10 +268,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.26.0** - Live trains through each berth at line speed
 * **Timed by line speed**: a Live train between two train describer berths now runs at the line speeds Network Rail's Train Planning System (TPS, built in) gives along the way (an electric unit's where TPS has one), slowed as much as it was through the berth before, rather than at one steady speed. So it slows for a junction or a station and picks up again after it, and waits just before the next signal until it steps on, as before.
 
-**4.25.0** - Live without the lag
-* **Smoother Live**: the live trains are now placed in a helper thread, so the window only draws them; their updates wait while you drag or zoom the map and catch up as soon as it stops; and the network is drawn once a tick instead of twice.
-* **Fixed**: after quick zooms, two background maps could be painted at once from the same shapes, which could corrupt memory and end the app; they are now painted one at a time, the latest view next.
-
 ## Command line (optional)
 
 ```
@@ -294,8 +305,8 @@ TrainPlanningTools.exe timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.
 TrainPlanningTools.exe timetable --prints OLD.pdf --vs NEW.pdf --passenger-only
 TrainPlanningTools.exe timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...]       (two sets of Section 4 documents)
 TrainPlanningTools.exe timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...]   (two sets of TPRs)
-TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (an XML against the TPRs' headways)
                [--highlight-pdfs]                                     (also save the PDFs with the changes marked)
+TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (TPR headways and BPLAN running times)
 TrainPlanningTools.exe section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt|F3.pdf ...]
                [--out FOLDER] [--name NAME] [--format xlsx|pdf|docx]                   (Section 4 check)
                (--other and --others are other names for --other-vpt; --operator for berthing's --chart-operator)

@@ -94,7 +94,7 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
         by_train.setdefault(b.train, []).append(b)
     items: List[LiveItem] = []
     for train, bs in sorted(by_train.items()):
-        rows = [LiveRow([b.kind, b.place, clock(b.at), f"{b.required:g}", f"{b.given:g}",
+        rows = [LiveRow([b.kind, b.days_text(), b.place, clock(b.at), f"{b.required:g}", f"{b.given:g}",
                          b.other or b.rule], ISSUE) for b in bs]
         status = ", ".join(f"{plural(n, k.lower())}" for k, n in
                            sorted({b.kind: sum(1 for x in bs if x.kind == b.kind) for b in bs}.items()))
@@ -102,7 +102,7 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
                               where=tuple(dict.fromkeys(b.tips[0] for b in bs))))
     title = (f"Timetable Planning Rules: {plural(res.trains, 'train')} checked, "
              f"{plural(len(res.breaches), 'breach', 'breaches')}")
-    return LiveResult(title, ["Rule", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items)
+    return LiveResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items)
 
 
 def _same(a: str, b: str) -> bool:

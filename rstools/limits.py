@@ -50,6 +50,14 @@ DEFAULTS: Dict[str, int] = {
     "LIVE_RECORDING_MAX_BYTES": 1 * GB,  # a day's train describer recording, gzipped (all of Great Britain: ~100 MB)
     "BASEMAP_MAX_BYTES": 96 * MB,        # the background map, unpacked (the shipped one is ~25 MB)
     "STATIONS_MAX_BYTES": 16 * MB,      # the network view's station places, unpacked (the shipped list is ~250 KB)
+    "NETWORK_DATA_MAX_BYTES": 256 * MB,  # a shipped network layer, unpacked (TPS, tracks, OpenStreetMap...: the
+    #                                     largest, TPS, is ~13 MB)
+    "APPENDIX_MAX_BYTES": 256 * MB,     # the Sectional Appendix books read, kept unpacked (a whole set is tens of MB)
+    "STOMP_FRAME_MAX_BYTES": 8 * MB,    # one message from Network Rail's live feeds (real ones are a few KB)
+    "LIVE_REFERENCE_UNPACKED_MAX_BYTES": 2 * GB,  # SMART or CORPUS unpacked (each is under 100 MB)
+    "PBF_HEADER_MAX_BYTES": 64 * 1024,  # one block header of an OpenStreetMap PBF (the format's own limit)
+    "PBF_BLOB_MAX_BYTES": 32 * MB,      # one block of an OpenStreetMap PBF, packed or unpacked (the format's own
+    #                                     limit)
 }
 FILE_NAME = "limits.json"
 
@@ -123,7 +131,13 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
           "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
           "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",
-          "OFFICE_MAX_BYTES": "Excel or Word file", "RULESET_MAX_BYTES": "Saved Section 4 rule set"
+          "OFFICE_MAX_BYTES": "Excel or Word file", "RULESET_MAX_BYTES": "Saved Section 4 rule set",
+          "NETWORK_DATA_MAX_BYTES": "Network map data (unpacked)",
+          "APPENDIX_MAX_BYTES": "Sectional Appendix books read (unpacked)",
+          "STOMP_FRAME_MAX_BYTES": "One Live feed message",
+          "LIVE_REFERENCE_UNPACKED_MAX_BYTES": "Live reference file (unpacked)",
+          "PBF_BLOB_MAX_BYTES": "One block of an OpenStreetMap file",
+          "PBF_HEADER_MAX_BYTES": "One block header of an OpenStreetMap file"
           }
 
 

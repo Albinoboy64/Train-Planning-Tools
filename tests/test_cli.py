@@ -250,3 +250,16 @@ def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
     assert code in (None, 0), err
     assert out.strip().splitlines()[-1] == ("4 trains on 1 tab had their day variants put in order; 8 variants "
                                             "were merged into another that differs only in its days.")
+
+
+@pytest.mark.parametrize("argv, says", [
+    (["timetable", "--s4-check", "plan.xml", "--tpr-pdf", "tpr.pdf"], "--tpr-pdf is used with --tpr-check"),
+    (["statspack", "--xml", "a.xml", "--timetable-summary", "--output", "totals"],
+     "--output cannot be used with --timetable-summary"),
+    (["statspack", "--xml", "a.xml", "--timetable-summary", "--possible", "over", "--wash-carry"],
+     "--possible, --wash-carry cannot be used with --timetable-summary"),
+])
+def test_flags_another_task_would_ignore_are_refused_first(argv, says, no_reads):
+    """--tpr-pdf is never dropped by --s4-check, and a timetable summary refuses the stats pack's own flags."""
+    code, out, err = _run(argv)
+    assert code == 2 and says in err and "ERROR:" not in out, (code, out, err)

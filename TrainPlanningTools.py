@@ -35,11 +35,14 @@ Command-line use:
                                     [--other-vpt OTHER.vpt ...] [--out DIR] [--name NAME] [--format xlsx|pdf|docx]
     TrainPlanningTools.exe timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...] [--highlight-pdfs]
     TrainPlanningTools.exe timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...] [--highlight-pdfs]
-    TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]
+    TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (headways and BPLAN running times)
     TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
+    TrainPlanningTools.exe statspack --xml NEW.xml [--old-xml OLD.xml] --timetable-summary   (no TRENT print needed)
     TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
+    TrainPlanningTools.exe live-learn --hours HOURS [--no-record]       (learn Live's signalling data)
+    TrainPlanningTools.exe live-learn --work-out [--areas TB,XA] [--no-keep]
     TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe)
 The README's "Command line" section lists every option.
 """
@@ -395,7 +398,15 @@ def statspack_cli(argv):
                                           ("--unit-reports", a.unit_reports), ("--capacity-group", a.seats_group),
                                           ("--capacity-corridor", a.seats_corridor), ("--capacity-from", a.seats_from),
                                           ("--capacity-to", a.seats_to), ("--mileage-period", a.mileage_period),
-                                          ("--per-day", a.per_day)) if value]
+                                          ("--per-day", a.per_day), ("--output", a.output != "totals_days"),
+                                          ("--possible", a.possible), ("--wash-carry", a.wash_carry),
+                                          ("--unit-period", a.unit_period), ("--between", a.between), ("--at", a.at),
+                                          ("--direction", a.direction), ("--no-seating", a.no_seating),
+                                          ("--no-standing", a.no_standing),
+                                          ("--corridor-direction", a.corridor_direction != "both"),
+                                          ("--no-summary", a.no_summary), ("--changed-tabs-only", a.changed_tabs_only),
+                                          ("--changed-rows-only", a.changed_rows_only),
+                                          ("--flag-miles", a.flag_miles != 10.0)) if value]
         if clash:
             ap.error(f"{', '.join(clash)} cannot be used with --timetable-summary")
         if not a.xml:
@@ -656,14 +667,14 @@ def timetable_cli(argv):
         ap.error("--nr is used with --gtr")
     if a.vs and not (a.prints or a.lists):
         ap.error("--vs is used with --prints or --lists")
-    if a.s4_check:
-        _check_s4_files(ap, a.s4_check, a.s4, a.vpt, a.other_vpt, "--s4")
-        _run_section4(a)
-        return
     if a.tpr_pdf and not a.tpr_check:
         ap.error("--tpr-pdf is used with --tpr-check")
     if a.tpr_check and not a.tpr_pdf:
         ap.error("--tpr-check needs the route TPR PDF(s) after --tpr-pdf")
+    if a.s4_check:
+        _check_s4_files(ap, a.s4_check, a.s4, a.vpt, a.other_vpt, "--s4")
+        _run_section4(a)
+        return
     if a.tpr_check:
         mode, first, second = "tprcheck", [a.tpr_check], a.tpr_pdf
     elif a.s4_compare:

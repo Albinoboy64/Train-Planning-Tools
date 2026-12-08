@@ -838,6 +838,13 @@ def test_seats_on_a_stretch_picked_on_the_network(page, qtbot, world, monkeypatc
     page.window_.opts.output_dir = str(tmp_path)
     path = win.save(".xlsx")
     assert path and os.path.isfile(path)
+    from rstools.mapdata import seats
+
+    def refused(*_a, **_k):
+        raise PermissionError(13, "Access is denied", str(tmp_path / "x.xlsx"))
+    with monkeypatch.context() as m:
+        m.setattr(seats, "write", refused)
+        assert win.save(".xlsx") is None and win.note.text().startswith("A file could not be opened or saved.")
     from PySide6.QtCore import QTime
     win.start.setTime(QTime(23, 58))
     win.end.setTime(QTime(23, 59))
@@ -917,7 +924,8 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         assert page.live_button.isChecked() and page.network_shown()
         assert page.slider.isHidden() and page.play_button.isHidden() and page.day.isHidden()   # (plan only)
         assert page.time_label.text().startswith("Live ")
-        qtbot.waitUntil(lambda: len(page.network.live) == 2, timeout=20000)
+        qtbot.waitUntil(lambda: len(page.network.live) == 2 and any(        # (the timetable is read in a helper
+            s.plan is not None for s in page.network.live), timeout=20000)  # thread: matched once it is in)
         net = page.network
         assert {s.train.headcode for s in net.live} == {"1A23", "2C99"}
         two = next(s for s in net.live if s.train.headcode == "2C99")
@@ -956,7 +964,9 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         opened: list = []
         monkeypatch.setattr(page.window_, "open_outputs", opened.extend)
         qtbot.waitUntil(lambda: bool(__import__("rstools.livefeed.model", fromlist=["kept"]).kept()), timeout=10000)
-        path = page.late_running()                                 # (the real times kept while Live was on)
+        page.late_running()                                        # (the real times kept while Live was on, read
+        qtbot.waitUntil(lambda: bool(opened), timeout=20000)       # and saved in a helper thread)
+        path = opened[0]
         assert path.endswith(".xlsx") and os.path.isfile(path) and opened == [path]
     finally:
         if page.feed is not None:
@@ -1086,6 +1096,65 @@ def test_every_route_from_network_rails_timetable_on_the_network(page, qtbot, wo
     assert len(net.plan_shown) >= 2
     net.show_plan(None)
     assert net.plan_shown == []
+    page.network_button.setChecked(False)
+
+
+def test_live_keys_unit_day_live_off_and_plain_errors_on_the_network(page, qtbot, world, monkeypatch):
+    """Audit fixes: a unit's day follows its trains when the network's trains change (and goes when they do);
+    while Live is on the time keys, Play and Real time leave the clock alone; Live off takes its speed restrictions
+    and panel away; a repeating placing error is logged once; saving errors and a PDF page fault read plainly."""
+    import errno
+
+    from rstools import errorlog
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    routes = list(net.net.routes)
+    keep = routes[-1]
+    net.show_unit("U1", [len(routes) - 1], follow=False)
+    net.set_routes([keep] + routes[:-1], page.colours())         # the same train at another place in the list
+    assert [net.net.routes[i] for i in net.unit_routes] == [keep] and net.unit_shown == "U1"
+    net.set_routes(routes[:-1], page.colours())                   # its train gone: the unit's day goes too
+    assert net.unit_routes == [] and net.unit_shown == ""
+    net.set_time(net.t + 60)                                      # (no IndexError)
+    page._refresh_network()
+
+    class Feed:
+        on = True
+
+        def stop(self) -> None:
+            self.on = False
+    page.feed = Feed()
+    t = page.t
+    page.step(1)
+    page.toggle_play()
+    page.play_real_time()
+    assert page.t == t and not page.playing and not page.play_timer.isActive()
+    net.restrictions = [object()]                                 # (drawn, it would fail: taken off first)
+    net.panel.show_train(("ppm",), "Punctuality today", [], [])
+    net.panel.show()
+    page.show_live(False)
+    assert net.restrictions == [] and net.panel.isHidden() and not page.feed.on
+    page.feed = None
+
+    wrote: list = []
+    monkeypatch.setattr(errorlog, "write", lambda text: wrote.append(text) or "")
+    monkeypatch.setattr(errorlog, "_NOTED", set())
+    for _ in range(3):
+        page._live_spots_in(None, None, RuntimeError("placing failed"))
+    assert len(wrote) == 1
+
+    page._table_a_in(None, "failed")
+    assert page.said[-1].startswith("The page could not be shown:") and "failed" not in page.said[-1]
+
+    from rstools.livefeed import model, report
+    monkeypatch.setattr(model, "kept", lambda: [object()])
+
+    def full(*_a, **_k):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(report, "write", full)
+    page.late_running()
+    qtbot.waitUntil(lambda: page.status.text().startswith("The disk is full"), timeout=10000)
     page.network_button.setChecked(False)
 
 
