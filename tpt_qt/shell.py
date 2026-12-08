@@ -282,9 +282,9 @@ class MainWindow(QMainWindow):
                 menu.addSeparator()
                 continue
             if item.children:
-                self._fill(menu.addMenu(item.label), item.children)
+                self._fill(menu.addMenu(item.label.replace("&", "&&")), item.children)
                 continue
-            action = QAction(item.label, menu)
+            action = QAction(item.label.replace("&", "&&"), menu)    # (a name's & is shown, not a key)
             action.setEnabled(item.enabled)
             if item.tip:
                 action.setToolTip(item.tip)

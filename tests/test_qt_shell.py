@@ -788,3 +788,14 @@ def test_clear_remembered_inputs_reaches_the_track_map_and_tools_not_opened(wind
     assert window.clear_remembered(ask=False)
     assert page.xml.text() == "" and page.place.currentText() == "" and window.opts.network_plans == []
     assert "stats" in window.made and "timing" in window.made
+
+
+def test_an_ampersand_in_a_menu_label_is_shown_and_keypad_enter_runs(window):
+    """H15: a saved setting or output named 'A & B' lost its '&' (Qt reads it as a key). H16: Ctrl+Enter on the
+    number pad did not run the task."""
+    from PySide6.QtGui import QKeySequence
+    from PySide6.QtWidgets import QMenu
+    menu = QMenu(window)
+    window._fill(menu, [menus.Item("Rounds 1 & 2", "saved_load", "x")])
+    assert menu.actions()[0].text() == "Rounds 1 && 2"
+    assert any(sc.key() == QKeySequence("Ctrl+Enter") for sc in window.shortcuts)

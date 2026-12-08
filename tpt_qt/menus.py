@@ -104,6 +104,7 @@ def help_menu() -> List[Item]:
 SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
     ("F5", "run", None, "Run the task shown"),
     ("Ctrl+Return", "run", None, "Run the task shown"),
+    ("Ctrl+Enter", "run", None, "Run the task shown"),       # (Enter on the number pad)
     ("Escape", "stop", None, "Stop the run"),
     ("Ctrl+1", "tool", "stock", "Stock Tools"),
     ("Ctrl+2", "tool", "stats", "Stats Pack"),
