@@ -7,7 +7,7 @@
   the booked and actual minutes from departure to arrival on average, the minutes lost (gained when negative), the
   runs that lost 2 minutes or more and the most lost. Where the plan's running times are too tight.
 - Dwells: each call between them: the booked and actual minutes stood, on average, and how often 2 minutes or more
-  over.
+  over. A train arriving early is counted from its booked arrival (waiting for its booked departure is not over).
 - Delay Reasons: the reason codes Darwin gave for late running or cancellation at those calls, with how often.
 HSP's times are to the minute (Darwin's public times), so a train counts as on time when it arrives in the booked
 minute or earlier."""
@@ -147,12 +147,14 @@ def analyse(svcs: Sequence[Service], runs: Sequence[Run], frm: str, to: str,
                 if booked is not None and actual is not None and dep_b is not None and dep_a is not None:
                     stretch[(a.crs, b.crs)].add(booked - dep_b, actual - dep_a)
             for c in part[1:-1]:
-                pta, ptd, ata, atd = (_mins(x) for x in (c.pta, c.ptd, c.ata, c.atd))
-                if None in (pta, ptd, ata, atd):
+                pta, ptd = _mins(c.pta), _mins(c.ptd)
+                arr_late, dep_late = _late(c.pta, c.ata), _late(c.ptd, c.atd)
+                db = _after(pta, ptd)
+                if pta is None or db is None or arr_late is None or dep_late is None:
                     continue
-                db, da = _after(pta, ptd), _after(ata, atd)
-                if db is not None and da is not None and pta is not None and ata is not None:
-                    dwell[c.crs].add(db - pta, da - ata)
+                booked = db - pta                # stood from the booked arrival, or the real one when it was late:
+                stood = booked + dep_late - max(arr_late, 0)    # waiting after arriving early is not counted
+                dwell[c.crs].add(booked, stood)
         by_train.append([_hh(svc.ptd), names(frm), _hh(svc.pta), names(to), names(svc.origin),
                          names(svc.destination), svc.toc] + tally.row())
     order = {crs: sum(p) / len(p) for crs, p in place.items()}
@@ -195,7 +197,9 @@ def write(path: str, res: Result, query: dict, missing: Sequence[str] = ()) -> s
             Section("Time lost between stations (booked and actual minutes from departure to the next arrival, "
                     "on average)", STRETCH_HEADERS, res.stretches,
                     note="Lost is the actual minutes less the booked, on average; a negative figure is time gained."),
-            Section("Dwells (booked and actual minutes stood at each call, on average)", DWELL_HEADERS, res.dwells),
+            Section("Dwells (booked and actual minutes stood at each call, on average)", DWELL_HEADERS, res.dwells,
+                    note="A train that arrives early is counted from its booked arrival, so waiting for its booked "
+                         "departure is not time over."),
             Section("Delay reasons at these calls (Darwin's late running and cancellation codes)", REASON_HEADERS,
                     res.reasons)]
     notes = [[f"Query: {what}" + (f", operators {', '.join(query['tocs'])}" if query.get("tocs") else "") + "."],

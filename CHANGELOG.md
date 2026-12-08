@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.11** - MAINT diagrams in the Stats Pack
+* **Stats Pack**: checked against a real VehicleLayout29 print. Units in use, unit and vehicle miles and the service miles counts all agree with the print. MAINT diagrams (runs to and from maintenance) still count in the unit miles and times, but they have no vehicles. They no longer get a row in the vehicle tabs or turn the vehicle totals into ???. The run says so once.
+
 **4.35.10** - The local build script runs again
 * **build_windows.bat**: with Unix line endings, Windows' command prompt misread the script's jumps, so it ran its smoke tests out of order and stopped with *file not found*. Batch files are now always checked out with Windows line endings (.gitattributes), and a test checks it. The app itself is unchanged.
 

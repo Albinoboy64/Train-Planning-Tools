@@ -191,3 +191,17 @@ def test_cli_checks_its_flags_first():
                         "two-letter")):
         out = subprocess.run(base + extra, capture_output=True, text=True)
         assert out.returncode != 0 and msg in (out.stdout + out.stderr), extra
+
+
+def test_waiting_after_arriving_early_is_not_dwell_over():
+    """As the 08:06 Brighton to Victoria on 1 December 2026: at Preston Park two minutes early and left on time is
+    no time over; early and then left two minutes late is two over; late in and later out counts the difference."""
+    def run(rid, ata, atd):
+        calls = [hsp.Call("BTN", "", "0806", "", "0806"), hsp.Call("PRP", "0810", "0810", ata, atd),
+                 hsp.Call("VIC", "0911", "", "0915", "")]
+        return hsp.Run(rid, D1, "GX", calls)
+    runs = [run("1", "0808", "0810"), run("2", "0808", "0812"), run("3", "0811", "0814")]
+    res = running.analyse([hsp.Service("BTN", "VIC", "0806", "0911", "GX", ["1", "2", "3"])], runs, "BTN", "VIC")
+    dwell = dict(zip(running.DWELL_HEADERS, res.dwells[0]))
+    assert (dwell["Booked dwell (min)"], dwell["Over (min)"], dwell["Most over (min)"]) == (0.0, round(5 / 3, 1), 3)
+    assert dwell[f"Runs {running.LOST} min or more over"] == 2
