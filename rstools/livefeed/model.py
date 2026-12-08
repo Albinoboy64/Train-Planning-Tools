@@ -9,7 +9,8 @@ Message formats (Network Rail's JSON): TD messages arrive as a list of {"CA_MSG"
 "msg_queue_timestamp"}, "body": {"train_id", "loc_stanox", "actual_timestamp", "planned_timestamp",
 "timetable_variation", "variation_status", "platform", "event_type"}}; besides movements (0003) TRUST sends
 activations (0001), cancellations (0002), reinstatements (0005), changes of origin (0006: the train starts at
-loc_stanox) and changes of location (0008: it calls at loc_stanox instead of original_loc_stanox).
+loc_stanox), changes of identity (0007: a freight or engineering train given a new headcode, revised_train_id)
+and changes of location (0008: it calls at loc_stanox instead of original_loc_stanox).
 
 In British Summer Time seven of TRUST's time fields (SUMMER_FAST) arrive an hour fast (the Open Rail Data wiki's
 Train Movements page); _summer_fix takes the hour off, judging from each movement's actual time against the time
@@ -56,6 +57,8 @@ class LiveTrain:
     ended: float = 0.0              # when it finished (TRUST: terminated, or cancelled where it was); 0 running
     next_tiploc: str = ""           # where TRUST expects it to report next ...
     next_secs: float = 0.0          # ... and its running time there (seconds), from its last departure or pass
+    off_route: bool = False         # TRUST last reported it at a place not in its timetable (diverted)
+    direction: str = ""             # 'up' or 'down' (TRUST's automatic reports, or SMART's for its berth step)
 
 
 @dataclass
@@ -122,6 +125,7 @@ class Reference:
     def __init__(self) -> None:
         self.steps: Dict[Tuple[str, str, str], Tuple[str, str]] = {}     # (area, from, to) -> (STANOX, platform)
         self.lines: Dict[Tuple[str, str, str], str] = {}                 # (area, from, to) -> line it is on there
+        self.ways: Dict[Tuple[str, str, str], str] = {}                  # (area, from, to) -> 'up' or 'down'
         self.berths: Dict[Tuple[str, str], str] = {}                     # (area, berth) -> STANOX
         self.tiplocs: Dict[str, str] = {}                                # STANOX -> TIPLOC
         self.use_places = True                                           # ... else the shipped timing points'
@@ -150,6 +154,9 @@ class Reference:
                 line = str(row.get("TOLINE") or row.get("FROMLINE") or "").strip()
                 if line:
                     ref.lines[(area, a, b)] = line
+                way = {"A": "up", "B": "up", "C": "down", "D": "down"}.get(str(row.get("EVENT", "")).strip().upper())
+                if way:
+                    ref.ways[(area, a, b)] = way
                 if b:
                     ref.berths.setdefault((area, b), stanox)
         for row in _rows(corpus, "TIPLOCDATA"):
@@ -184,6 +191,8 @@ class LiveState:
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
         self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
+        self.original: Dict[str, str] = {}                 # a changed TRUST train ID -> its first (activation) ID
+        self.renamed: Dict[str, str] = {}                  # first TRUST train ID -> its headcode now (0007)
         self.td_latest = 0                                 # the latest TD time heard (for the midnight fault)
         self.summer_fast = True                            # TRUST's times still an hour fast in summer (judged)
         self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
@@ -281,6 +290,7 @@ class LiveState:
             if step:
                 t.platform = step[1] or t.platform
                 t.line = self.ref.lines.get((area, a, b), "") or t.line
+                t.direction = self.ref.ways.get((area, a, b), "") or t.direction
         self.trains[descr] = t
 
     def _summer_fix(self, kind: str, head: dict, body: dict) -> dict:
@@ -307,7 +317,8 @@ class LiveState:
         train ID) is forgotten, keeping only where it is in the train describer."""
         if len(train_id) < 6:
             return None
-        headcode = train_id[2:6].upper()
+        train_id = self.original.get(train_id, train_id)
+        headcode = self.renamed.get(train_id) or train_id[2:6].upper()
         t = self.trains.get(headcode)
         if t is None:
             t = LiveTrain(headcode, when or time.time())
@@ -322,8 +333,13 @@ class LiveState:
         kind = str(head.get("msg_type", ""))
         body = self._summer_fix(kind, head, body)
         train_id = str(body.get("train_id", "")).strip()
+        train_id = self.original.get(train_id, train_id)       # (a changed identity: reported as its first)
         if kind in ("0005", "0006", "0008"):
             self._trust_change(kind, train_id, body)
+            return
+        if kind == "0007":
+            self._new_identity(train_id, str(body.get("revised_train_id", "")).strip(),
+                               _ms(body.get("event_timestamp")))
             return
         if kind in ("0001", "0002"):                             # an activation (its timetable) or a cancellation
             when = _ms(body.get("creation_timestamp") or body.get("canx_timestamp"))
@@ -368,6 +384,11 @@ class LiveState:
             if tip != t.tiploc:
                 t.line = t.platform = ""
             t.tiploc, t.platform = tip, plat or t.platform
+            t.line = str(body.get("line_ind", "")).strip().upper() or t.line
+        t.off_route = str(body.get("offroute_ind", "")).lower() == "true"
+        way = str(body.get("direction_ind", "")).strip().lower()
+        if way in ("up", "down"):
+            t.direction = way
         t.cancelled = False
         if str(body.get("train_terminated", "")).lower() == "true":
             t.ended, t.next_tiploc, t.next_secs = float(actual), "", 0.0
@@ -388,6 +409,29 @@ class LiveState:
                                       if (m.stanox, m.event, m.planned) != same]
         self.movements.append(move)
         self.actuals.setdefault(train_id, []).append(move)
+
+    def _new_identity(self, train_id: str, revised: str, when: Optional[int]) -> None:
+        """A change of identity: the train (still reported by its first train ID too) now runs as the revised ID's
+        headcode, which the train describer then shows; what the describer already has of that headcode is
+        kept."""
+        if len(train_id) < 6 or len(revised) < 6:
+            return
+        first = self.original.get(train_id, train_id)
+        t = self._train_of(first, when)
+        assert t is not None
+        new = revised[2:6].upper()
+        if new == t.headcode:
+            return
+        self.trains.pop(t.headcode, None)
+        seen = self.trains.get(new)
+        if seen is not None and not seen.train_id and seen.stepped > t.stepped:
+            t.area, t.berth, t.came_from, t.stepped = seen.area, seen.berth, seen.came_from, seen.stepped
+            t.step_secs, t.before, t.seen = seen.step_secs, seen.before, max(t.seen, seen.seen)
+        t.headcode = new
+        self.trains[new] = t
+        self.original[revised] = first
+        self.renamed[first] = new
+        self.uids.setdefault(revised, t.uid)
 
     def _trust_change(self, kind: str, train_id: str, body: dict) -> None:
         """A reinstatement (0005: it runs again, from loc_stanox), a change of origin (0006: it starts at

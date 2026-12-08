@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.21.0** - Live trains keep to their line between timing points
+* **Along the booked line**: between timing points a Live train now follows the tracks Network Rail's Train Planning System (TPS, built in) routes it along: the way the signals face, straight on rather than over a crossover, onto its next booked platform or line. So a train on the fast line stays on the fast line all the way, not just at the timing points. Where TPS has no route, or its route cannot be followed on the map, the train keeps to the tracks nearest its timing points as before.
+
 **4.20.0** - Every route's detail on the network
 * **Every station**: the network has every station of Great Britain, with or without an Attune XML; those no train of the plan calls at show once zoomed in, and the first view still fits the plan's own area.
 * **Every route by its busiest hour**: once Live has fetched Network Rail's timetable for the day, each route's stretches are coloured by their trains in the busiest hour, all operators (*Show > Network: every route coloured...*), along the rails when zoomed in.

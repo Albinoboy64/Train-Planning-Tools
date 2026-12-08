@@ -1678,7 +1678,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "somewhere else, sends it to another place or puts it back after cancelling it, the train follows "
             "that, and it is drawn on the platform and line it was last reported on. A train cancelled part way "
             "runs as far as the place it is cancelled from; a train that has finished goes after 2 minutes; a "
-            "train with no timetable runs on to where Network Rail expects it next. Trains are arrows pointing the "
+            "train with no timetable runs on to where Network Rail expects it next. A train reported off its "
+            "timetabled route is shown where it is reported and its card says it is diverted; a freight train "
+            "given a new headcode keeps its timetable. Trains are arrows pointing the "
             "way they go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
             "the operators' colours).",

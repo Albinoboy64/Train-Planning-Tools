@@ -852,3 +852,50 @@ def test_open_ended_speed_restrictions_and_the_feeds_weekly_break():
     sunday = _time.mktime((2026, 12, 13, 2, 5, 0, 0, 0, -1))
     assert "weekly break" in stomp.weekly_break(sunday)
     assert stomp.weekly_break(sunday + 3600) == "" and stomp.weekly_break(sunday - 86400) == ""
+
+
+def test_a_change_of_identity_keeps_the_train_under_its_new_headcode():
+    """TRUST's change of identity (0007): a freight train given a new headcode keeps its timetable, and reports
+    under either train ID find it."""
+    live = model.LiveState(_ref())
+    _trust_to(live, "0001", "876V17MZ07", train_uid="F1", creation_timestamp="1765100000000")
+    _trust_to(live, "0007", "876V17MZ07", revised_train_id="870V17MZ07", event_timestamp="1765100010000")
+    (tr,) = live.now(at=1765100100)
+    assert (tr.headcode, tr.uid, tr.train_id) == ("0V17", "F1", "876V17MZ07")
+    _trust_to(live, "0003", "876V17MZ07", loc_stanox="99001", actual_timestamp="1765100060000",
+              event_type="DEPARTURE", timetable_variation="2", variation_status="LATE")
+    _trust_to(live, "0003", "870V17MZ07", loc_stanox="99002", actual_timestamp="1765100090000",
+              event_type="ARRIVAL", timetable_variation="4", variation_status="LATE")
+    (tr,) = live.now(at=1765100100)
+    assert (tr.headcode, tr.tiploc, tr.late, tr.uid) == ("0V17", "TESTB", 4, "F1")
+    assert [m.tiploc for m in live.reports_of("876V17MZ07")] == ["TESTA", "TESTB"]
+
+
+def test_a_diverted_train_and_the_way_it_runs():
+    """TRUST's off-route reports (not placed by its timetable, and said in its card), its line and direction, and
+    SMART's up or down for a berth step."""
+    import datetime as dt
+
+    from rstools.livefeed import onmap, position, schedule
+    from rstools.network import model as net_model
+    ref = _ref()
+    ref.ways[("ZZ", "0101", "0103")] = "down"
+    live = model.LiveState(ref)
+    live.take("TD_ALL_SIG_AREA", TD)
+    assert {t.headcode: t for t in live.now(at=1765100002)}["1A23"].direction == "down"
+    plan = schedule.day_plans([_schedule("A1", "P")], dt.date(2026, 12, 7))[0]
+    _trust_to(live, "0001", train_uid="A1", creation_timestamp="1765100000000")
+    _trust_to(live, "0003", loc_stanox="99002", actual_timestamp="1765100060000", event_type="DEPARTURE",
+              offroute_ind="true", line_ind="S", direction_ind="UP")
+    tr = {t.headcode: t for t in live.now(at=1765100100)}["1A23"]
+    assert tr.off_route and tr.line == "S" and tr.direction == "up"
+    net = net_model.Network()
+    net.places = {"TESTA": (0.0, 0.0), "TESTJ": (50.0, 0.0), "TESTB": (100.0, 0.0)}
+    pos = position.Positioner(net.places.get, lambda *a: None)
+    (spot,) = onmap.placed(net, [tr], 8 * 3600 + 165, {"A1": plan}, pos)             # (not half way to TESTJ)
+    assert (spot.x, spot.y) == (100.0, 0.0)
+    rows = [t for t, _k in onmap.card(spot, net)]
+    assert "Off its timetabled route (diverted)" in rows and "Running in the up direction" in rows
+    _trust_to(live, "0003", loc_stanox="99001", actual_timestamp="1765100160000", event_type="DEPARTURE",
+              offroute_ind="false")
+    assert not {t.headcode: t for t in live.now(at=1765100200)}["1A23"].off_route

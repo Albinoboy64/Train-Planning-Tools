@@ -191,7 +191,8 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
         if tr.cancelled:
             continue
         plan = as_run(plans.get(tr.uid), tr) if plans and tr.uid else None
-        fix = positioner.fix(plan, t - (tr.late or 0) * 60) if plan is not None and positioner is not None else None
+        fix = positioner.fix(plan, t - (tr.late or 0) * 60) if (plan is not None and positioner is not None
+                                                                 and not tr.off_route) else None
         sig = berth_at(tr.area, tr.berth) if berth_at is not None and tr.area and tr.berth else None
         if fix is None and sig is None and positioner is not None:
             fix = positioner.fix(next_leg(tr, t), t) if tr.next_tiploc and tr.next_secs > 0 else None
@@ -355,6 +356,16 @@ def operator_name(code: str) -> str:
     return OPERATORS.get((code or "").strip().upper(), code or "Operator not known")
 
 
+def _how(tr: LiveTrain) -> List[str]:
+    """What else TRUST says of the way a train is running, in words."""
+    out = []
+    if tr.off_route:
+        out.append("Off its timetabled route (diverted)")
+    if tr.direction:
+        out.append(f"Running in the {tr.direction} direction")
+    return out
+
+
 def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
             clock: Callable[[int], str] = str) -> Tuple[str, List[str], Optional[int]]:
     """The panel's title, its lines in words, and the journey row it is at or last passed (None when not known),
@@ -369,6 +380,7 @@ def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
         title = f"{tr.headcode} (live)"
         lines.append("Network Rail's timetable for this train is not read yet.")
     lines.append(late_text(tr.late))
+    lines += _how(tr)
     if tr.tiploc:
         verb = {"arrival": "Arrived at", "departure": "Left", "pass": "Passed"}.get(tr.event, "Last seen at")
         heard = time.localtime(tr.seen)
@@ -403,6 +415,7 @@ def card(spot: LiveSpot, net, names: Callable[[str], str] = lambda s: s,
     if tr.berth:
         rows.append((f"Berth {tr.area} {tr.berth}", ""))
     rows.append((late_text(tr.late), ""))
+    rows += [(text, "") for text in _how(tr)]
     heard = time.localtime(tr.seen)
     rows.append((f"Last heard of at {heard.tm_hour:02d}:{heard.tm_min:02d}", ""))
     if spot.planned is not None:
