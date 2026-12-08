@@ -848,3 +848,10 @@ def test_a_settings_folder_that_cannot_be_written_is_said_not_called_saved(windo
     assert "could not be forgotten" in live.status.text()
     window.save_settings = False
     win.close()
+
+
+def test_a_file_boxs_browse_button_keeps_names_capitals():
+    from tpt_qt.widgets import first_lower
+    assert first_lower("Attune XML") == "Attune XML"
+    assert first_lower("Original CWN") == "original CWN"
+    assert first_lower("TRENT VL29 prints") == "TRENT VL29 prints"

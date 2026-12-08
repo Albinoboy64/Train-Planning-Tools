@@ -27,7 +27,7 @@ from rstools.live.specs import (DIFF_FILTERS, EMPTY_HINT, FILES, FILTERS, MAX_LI
 from rstools.naming import file_label, plural
 from tpt_qt import workers
 from tpt_qt import theme
-from tpt_qt.widgets import FileBox, Pills, RunBar, TaskBox, card, page_header
+from tpt_qt.widgets import FileBox, Pills, RunBar, TaskBox, card, first_lower, page_header
 from tpt_qt.widgets import note as _small
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
@@ -142,11 +142,11 @@ class LiveTab(QWidget):
         self.clears: Dict[str, QPushButton] = {}
         for r, key in enumerate(ALL_BOXES, start=1):
             label = QLabel("")
-            box = FileBox(key, self._recent(key), lambda parent, k=key: self._choose(parent, k))  # type: ignore[misc]
+            box = FileBox("File", self._recent(key), lambda parent, k=key: self._choose(parent, k))  # type: ignore[misc]
             box.changed.connect(lambda _t: self._files_changed())
             box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
             clear = QPushButton("Clear")
-            clear.setAccessibleName(f"Clear box {key}")
+            clear.setAccessibleName("Clear")
             clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
             grid.addWidget(label, r, 0)
             grid.addWidget(box, r, 1, 1, 2)
@@ -423,6 +423,8 @@ class LiveTab(QWidget):
                 _k, text, _exts, many = spec[key]
                 self.labels[key].setText(text)
                 box.edit.setAccessibleName(text.rstrip(":"))
+                box.browse.setAccessibleName(f"{'Add' if many else 'Browse for'} {first_lower(text.rstrip(':'))}")
+                self.clears[key].setAccessibleName(f"Clear {first_lower(text.rstrip(':'))}")
                 box.multi = many
                 box.browse.setText("Add..." if many else "Browse...")
                 self.clears[key].setVisible(many)

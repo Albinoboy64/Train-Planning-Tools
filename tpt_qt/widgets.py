@@ -36,11 +36,14 @@ def keep(paths: Sequence[str]) -> None:
 FILE_BOX_MIN = 200                  # px: a file box is never squeezed narrower (the path must stay readable)
 
 
+_NAMES = {"Attune", "Network", "Sectional", "Section", "Excel", "Word", "Windows", "OpenStreetMap", "Live"}
+
+
 def first_lower(text: str) -> str:
     """A label inside a sentence: its first word lower case unless it is a name ('Attune XML' stays, 'Original
     CWN' -> 'original CWN')."""
     first, sep, rest = text.partition(" ")
-    if first.isupper() or first[:1].isdigit() or any(ch.isupper() for ch in first[1:]):
+    if first in _NAMES or first.isupper() or first[:1].isdigit() or any(ch.isupper() for ch in first[1:]):
         return text
     return first[:1].lower() + first[1:] + sep + rest
 
