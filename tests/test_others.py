@@ -106,7 +106,7 @@ def test_berthing_chart_shows_other_operators_by_headcode_in_grey(home):
     # a round of changes: the same other operators on both sides, so nothing of theirs is a change
     rnd = engine.add_round(r.chart, [str(home / "p.xml")], [str(home / "p.xml")], "92D050", str(home), "rnd",
                            others=[cif])
-    assert rnd.summary.startswith("0 change")
+    assert rnd.summary.startswith("No changes")
 
 
 def test_an_other_operator_xml_with_next_day_workings_uses_them(home):

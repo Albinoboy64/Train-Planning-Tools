@@ -20,8 +20,34 @@ def today() -> str:
     return _dt.date.today().strftime("%d-%m-%Y")
 
 
-def short_label(path: str) -> str:
-    """'C:/.../DEC26 CWN Proof 2 (1).xlsx' -> 'DEC26 Proof 2'."""
+def cut_words(text: str, room: int) -> str:
+    """`text` cut to `room` characters at a word break where there is one in its second half (never mid-word),
+    without a dangling joining word ('vs', 'and', '-') or a list cut part-way ('platforms 1, 2, 3, 5' is left out
+    whole rather than kept as 'platforms 1, 2', which would name the wrong platforms)."""
+    if len(text) <= room:
+        return text
+    cut = text[:room]
+    if text[room] != " ":
+        space = cut.rfind(" ")
+        if space >= room // 2:
+            cut = cut[:space]
+    words = cut.split()
+    if words and words[-1].endswith(","):            # a list cut part-way: leave the list and its label out
+        while words and words[-1].endswith(","):
+            words.pop()
+        if len(words) > 1:
+            words.pop()
+    while len(words) > 1 and words[-1].casefold() in _JOINERS:
+        words.pop()
+    return " ".join(words).rstrip(" -.,(") or text[:room]
+
+
+_JOINERS = {"vs", "v", "and", "or", "for", "to", "of", "from", "with", "-", "\u2013", "&", "+"}
+
+
+def short_label(path: str, words: bool = True) -> str:
+    """'C:/.../DEC26 CWN Proof 2 (1).xlsx' -> 'DEC26 Proof 2', shortened at a word break (cut_words; `words`
+    False cuts at MAX_LABEL characters as before, for a label written into an output's cells)."""
     stem = os.path.splitext(os.path.basename(path or ""))[0]
     if " vs " in stem:                      # an earlier comparison: keep its newest side
         stem = stem.rsplit(" vs ", 1)[1]
@@ -29,7 +55,9 @@ def short_label(path: str) -> str:
     text = _NOISE.sub(" ", _DATE.sub(" ", text))
     text = " ".join(text.replace(" - ", " ").split()).strip(" -.")
     text = text or " ".join(stem.replace("_", " ").split())
-    return text if len(text) <= MAX_LABEL else text[:MAX_LABEL].rstrip(" -.")
+    if len(text) <= MAX_LABEL:
+        return text
+    return cut_words(text, MAX_LABEL) if words else text[:MAX_LABEL].rstrip(" -.")
 
 
 def vs(a: str, b: str) -> str:
@@ -80,7 +108,7 @@ def pick_vs(*pairs) -> Optional[str]:
 
 
 def clip(name: str) -> str:
-    return name if len(name) <= MAX_NAME else name[:MAX_NAME].rstrip(" -.")
+    return cut_words(name, MAX_NAME)
 
 
 def output_stem(name: str) -> str:
@@ -110,6 +138,20 @@ def file_label(label: str) -> str:
     if first.casefold() in _PLAIN_FIRST:
         first = first.lower()
     return f"{first} {rest}".strip()
+
+
+def first_lower(text: str) -> str:
+    """A label inside a sentence: its first word lower case unless it is a name ('Attune XML' stays, 'CWN' stays,
+    'Original CWN' -> 'original CWN')."""
+    first, sep, rest = text.partition(" ")
+    if (first.isupper() or first[:1].isdecimal() or any(ch.isupper() for ch in first[1:])
+            or first.casefold() in _NAMES):
+        return text
+    return first[:1].lower() + first[1:] + sep + rest
+
+
+_NAMES = {"attune", "network", "excel", "word", "windows", "southern", "thameslink", "gatwick", "great", "sectional",
+          "section", "openstreetmap", "live"}
 
 
 def plural(n: int, word: str, many: str = "") -> str:

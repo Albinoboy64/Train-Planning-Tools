@@ -370,3 +370,87 @@ def test_run_pressed_twice_while_batch_folders_are_paired_pairs_once(tab, tmp_pa
     assert len(started) == 1 and not tab.run_bar.run.isEnabled()
     tab._batch_paired(tab.collect(), ([], [], []), "")          # no pairs: the Run button is back
     assert tab.run_bar.run.isEnabled() and not tab._pairing
+
+
+def test_load_and_run_with_chosen_days_runs_once_the_days_are_read(tab, qtbot, tmp_path, monkeypatch):
+    """K4: the 'Reading which days...' step cleared the wait, so a Load and run with chosen days never ran."""
+    import test_compare as tc
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    tc.make(a, tc.BTN_ORIG, tc.VIC_ORIG)
+    tc.make(b, *tc._upd_rows())
+    tab.set_mode("compare")
+    tab.orig.set_text(a)
+    tab.upd.set_text(b)
+    state = tab.get_state()
+    state["days"] = [0]
+    ran: list = []
+    monkeypatch.setattr(tab, "run", lambda: ran.append(sorted(int(k) for k in tab.days.chosen())))
+    tab.set_state(state)
+    tab.run_when_ready(state)
+    qtbot.waitUntil(lambda: bool(ran), timeout=10000)
+    assert ran == [[0]]
+
+
+def test_a_new_round_reads_the_earlier_rounds_when_the_file_is_typed_or_chosen(tab, qtbot, tmp_path):
+    """K5: the earlier rounds were read only on a drop or a task change, not when the box was typed in or Browse
+    filled it; and the colour and the file name ran together ('(Yellow,SNGX')."""
+    import test_compare as tc
+    from cwn_compare.engine import run as compare_run
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    tc.make(a, tc.BTN_ORIG, tc.VIC_ORIG)
+    tc.make(b, *tc._upd_rows())
+    prev = compare_run(Options(original=a, updated=b, output_dir=str(tmp_path), output_name="round1"))["cwn"]
+    tab.set_mode("cumulative")
+    tab.orig.set_text(prev)
+    qtbot.waitUntil(lambda: tab.prev_info.text().startswith("Previous rounds: Round 1 (Yellow, "), timeout=10000)
+
+
+def test_a_batch_shows_only_what_it_uses_and_a_station_book_says_what_is_wrong_with_its_xml(tab, qtbot, tmp_path):
+    """K13: a batch showed a name box it ignored, Swap, the days row, paired a folder with itself and its Stop said
+    nothing was kept. K14: a CWN in the station book's XML box said nothing; an unreadable XML said so twice."""
+    a = tmp_path / "a"
+    a.mkdir()
+    tab.set_mode("compare")
+    tab.out_name.setText("typed")
+    tab.set_mode("batch")
+    assert not tab.out_name.isEnabled() and tab.out_name.text() == ""
+    assert tab.swap.isHidden() and tab.days_row.isHidden()
+    assert "pairs already compared are kept" in tab.run_bar.stop.toolTip()
+    tab.orig.set_text(str(a))
+    tab.upd.set_text(str(a))
+    qtbot.waitUntil(lambda: tab.prev_info.text().startswith("These are the same folder"), timeout=5000)
+    tab.set_mode("compare")
+    assert tab.out_name.isEnabled() and not tab.days_row.isHidden()
+    assert "Nothing is saved" in tab.run_bar.stop.toolTip()
+    tab.set_mode("station")
+    cwn = tmp_path / "x.xlsx"
+    cwn.write_bytes(b"not a workbook")
+    tab.util.set_text(str(cwn))
+    qtbot.waitUntil(lambda: tab.book_note.text() == stock_state.NOT_BOOK_XML, timeout=5000)
+    bad = tmp_path / "bad.xml"
+    bad.write_text("not xml", encoding="utf-8")
+    tab.util.set_text(str(bad))
+    qtbot.waitUntil(lambda: tab.book_note.text().startswith("The XML could not be read"), timeout=10000)
+    assert tab.book_note.text().count("could not be read") == 1, tab.book_note.text()
+
+
+def test_the_page_puts_each_control_where_it_belongs(tab, qtbot):
+    """K19: no empty row under Swap; the other operators' tick under their box; a station book's stations in the
+    right-hand column. K20: the ACWN choice has a tooltip; Weekend is not offered for a weekday CWN."""
+    tab.set_mode("compare")
+    assert tab.prev_info.isHidden()
+    tab.set_mode("cumulative")
+    assert not tab.prev_info.isHidden()
+    tab.set_mode("station")
+    assert tab.book_card.isVisibleTo(tab) and tab.right_col.isAncestorOf(tab.book_card)
+    assert tab.out_card.title() == "Output"
+    tab.set_mode("add_others")
+    lay = tab.berth_card.layout()
+    at = {lay.indexOf(w): w for w in (tab.berth_pages["add_others"], tab.use_others, tab.berth_intros["add_others"])}
+    assert [at[i] for i in sorted(at)] == [tab.berth_pages["add_others"], tab.use_others,
+                                           tab.berth_intros["add_others"]]
+    tab.set_mode("compare")
+    assert tab.out_types["acwn"].toolTip()
+    tab._show_days({0, 1, 2, 3, 4}, "weekdays")
+    enabled = {b.text(): b.isEnabled() for b in tab.day_picks}
+    assert enabled == {"All": True, "Weekdays": True, "Weekend": False, "None": True}

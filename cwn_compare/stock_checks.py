@@ -28,7 +28,7 @@ def compare_options(o: Options, available_days: Sequence[int] = (), ticked_days:
     if available_days and not set(ticked_days) & set(available_days):
         return "Tick at least one day to check."
     if not any(o.cat(k, "cwn") or o.cat(k, "report") for k, *_ in CATEGORIES):
-        return "Every change type is switched off. Tick some under 3. Changes to include."
+        return "Every change type is switched off. Tick some under Changes to include."
     return ""
 
 
@@ -62,7 +62,8 @@ def berthing(o: Options, files: Sequence[str]) -> str:
     labels = [lab.rstrip(":") for lab, _k in BERTH_MODES[o.mode][1]]
     for path, label in zip(files, labels):
         if not path and not label.endswith("(optional)"):
-            return f"Choose the {label[0].lower() + label[1:]}."
+            from rstools.naming import first_lower
+            return f"Choose the {first_lower(label)}."
         for one in (p.strip() for p in path.split(";") if p.strip()):
             if not os.path.isfile(one):
                 return f"This file could not be found:\n{one}"

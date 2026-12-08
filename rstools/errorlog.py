@@ -88,6 +88,17 @@ def file_problem(exc: BaseException) -> str:
     return ""
 
 
+def not_a_workbook(exc: BaseException) -> bool:
+    """True for the errors a file that is simply not an Excel workbook gives (not a zip, not an Office file): an
+    expected bad input, said in plain words without the library's own ('File is not a zip file') and not logged."""
+    return type(exc).__name__ in ("BadZipFile", "InvalidFileException")
+
+
+def detail(exc: BaseException) -> str:
+    """' (the error's words)' to add to a message, or '' when they would only repeat it in a library's terms."""
+    return "" if not_a_workbook(exc) or not str(exc) else f" ({exc})"
+
+
 def workbook_problem(path: str, exc: BaseException) -> str:
     """A plain message for an Excel input that could not be opened (the details go to the log)."""
     import os

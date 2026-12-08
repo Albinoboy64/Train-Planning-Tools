@@ -42,6 +42,14 @@ def test_names():
     assert naming.timetable_of(["14/12/2026", "13/12/2026", "19/05/2027"]) == "DEC26"
     assert naming.compare_name("19-11-2026 P1 vs P2.xlsx", "P3.xlsx").endswith(" P2 vs P3")
     assert len(naming.clip("x" * 500)) == naming.MAX_NAME
+    # K7/K8: names are cut at a word break, with no dangling 'vs' and no list cut part-way
+    assert naming.short_label("C:/x/SNGX Weekday Carriage Workings Proof Twelve Final.xlsx") == (
+        "SNGX Weekday Carriage Workings")
+    assert naming.cut_words("08-12-2026 SNGX SX Dec 26 Proof 3 vs Proof 5", 35) == "08-12-2026 SNGX SX Dec 26 Proof 3"
+    assert naming.cut_words("Station Working Book - Brighton platforms 1, 2, 3, 5", 49) == (
+        "Station Working Book - Brighton")
+    from rstools.stationbook import _plat_label
+    assert _plat_label({"1", "2", "3", "5", "7A"}) == "platforms 1-3, 5, 7A"
 
 
 def test_batch_pairing_and_run(tmp_path):
@@ -799,3 +807,23 @@ def test_long_recent_file_paths_keep_the_drive_last_folders_and_file_name():
     assert shorten_path(p, lambda t: len(t) <= 30) == r"C:\...\victoria_workings.xlsx"
     assert shorten_path(p, lambda t: len(t) <= 10) == "victoria_workings.xlsx"
     assert shorten_path("/home/a/b/c.xlsx", lambda t: len(t) <= 14) == "/...\\b/c.xlsx".replace("\\", "/")
+
+
+def test_a_file_that_is_not_a_workbook_is_said_plainly_and_not_logged(tmp_path):
+    """K18 / K16: a file in a CWN box that is not a workbook wrote full tracebacks to error.log (an expected bad
+    input) and was described as 'File is not a zip file'."""
+    from cwn_compare.days import read_days_cached
+    from cwn_compare.loader import LoadError, load_any
+    from rstools import errorlog
+    bad = tmp_path / "x.xlsx"
+    bad.write_bytes(b"not a workbook")
+    before = os.path.getsize(errorlog.log_path()) if os.path.exists(errorlog.log_path()) else 0
+    assert read_days_cached([str(bad)], {}) == {str(bad): None}
+    after = os.path.getsize(errorlog.log_path()) if os.path.exists(errorlog.log_path()) else 0
+    assert after == before
+    try:
+        load_any(str(bad))
+    except LoadError as exc:
+        assert "zip" not in str(exc) and "is not an Excel workbook. Open it in Excel" in str(exc), exc
+    else:
+        raise AssertionError("a file that is not a workbook was read")

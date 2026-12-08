@@ -468,7 +468,8 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
     other_label, other_name = ("NR", "Network Rail timetable") if other.identifier else ("GTR", "GTR timetable")
     lg(f"{other_name}: {os.path.basename(tt_path)} - " + ", ".join(
         f"{sec} {len(ts)}" for sec, ts in other.sections.items()) + " trains")
-    ident = f"{short_label(base_paths[0])} vs {other.identifier or short_label(tt_path)}"
+    ident = (f"{short_label(base_paths[0], words=False)} vs "            # (written in the output: kept as it was)
+             f"{other.identifier or short_label(tt_path, words=False)}")
     base = build_base(trains, other, base_paths[0], ident, notes)
     lg("Base: " + (", ".join(f"{sec} {len(ts)}" for sec, ts in base.sections.items()) or "no trains") + " trains")
     if not base.sections:

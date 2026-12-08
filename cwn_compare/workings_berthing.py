@@ -28,7 +28,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from rstools import naming
 from rstools.fsutil import clean_cell, output_folder, unique_stem
 
-from .days import tab_day
+from .days import sheet_day
 from .model import Block, CWNModel, SheetModel, parse_workbook, time_minutes
 from rstools.days import DAY_CODES, DAY_NAMES
 from rstools.naming import agree, plural
@@ -283,10 +283,11 @@ def _stamp(day_from: int, nxt: int, minutes: int) -> int:
 
 
 def day_tabs(model: CWNModel) -> Dict[int, SheetModel]:
-    """{day: tab} of the workings' day tabs, named 'MO' ... 'SuO' with or without a date after the code."""
+    """{day: tab} of the workings' day tabs, named 'MO' ... 'SuO' with or without a date after the code, with a cars
+    column (a CWN's station tab named like a day code, e.g. Southease's SUO, is not one)."""
     tabs: Dict[int, SheetModel] = {}
-    for k, sm in model.sheets.items():
-        d = tab_day(k)
+    for sm in model.sheets.values():
+        d = sheet_day(sm)
         if d is not None:
             tabs.setdefault(d, sm)
     return tabs

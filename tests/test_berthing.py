@@ -365,7 +365,7 @@ def test_original_style_formatting_sections_and_counts(data):
                        for b in again.blocks)
     round_ = engine.add_round(counted.chart, [str(data / "plan.xml")], [str(data / "plan.xml")], "92D050",
                               str(data), "round", counts=True)
-    assert round_.summary.startswith("0 change")
+    assert round_.summary.startswith("No changes")
 
 
 def test_built_in_default_layout(data, monkeypatch):
@@ -560,9 +560,9 @@ def test_rounds_and_comparisons_ignore_the_banners(data):
     assert sheets[0].max_row == sheets[1].max_row                             # nothing grew round to round
     notes = [ws.cell(r, 1).value for ws in sheets[:2] for r in range(1, ws.max_row + 1)]
     assert "Plat 1" in notes and not any(str(n).startswith("Location") and "NO ATTACH" in str(n) for n in notes)
-    assert second.summary.startswith("0 change") and third.summary.startswith("0 change")
+    assert second.summary.startswith("No changes") and third.summary.startswith("No changes")
     cmp = engine.compare_charts(first.chart, second.chart, "FFC000", str(data), "same")
-    assert cmp.summary.startswith("0 difference")
+    assert cmp.summary.startswith("No differences")
 
 
 def test_changes_name_the_siding_location(data):
@@ -685,6 +685,10 @@ def test_locations_can_be_left_out_and_added(data):
     with pytest.raises(BerthingError, match="No locations are left"):
         engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), "none",
                         leave_out=["Brighton", "Hove Yard"])
+    # K16: a TLGN chart from an XML with no TLGN units says so, not that the planner left every location out
+    (data / "sngx.xml").write_text(xml(trains, diagrams))
+    with pytest.raises(BerthingError, match="The XML has no place where TLGN units berth overnight"):
+        engine.generate([str(data / "sngx.xml")], "", str(data), "none", operator="TLGN")
 
 
 def test_tlgn_chart_is_laid_out_from_the_xml_without_depots(data):
@@ -1011,7 +1015,7 @@ def test_front_page_counts_each_location_as_formulas(data):
     plain = engine.generate([str(data / "plan.xml")], str(data / "chart_f.xlsx"), str(data), "plainchart", "Proof 2")
     assert summary.SHEET_NAME not in openpyxl.load_workbook(plain.chart).sheetnames      # an option: off by default
     same = engine.compare_charts(plain.chart, r.chart, "FFFF00", str(data), "back")
-    assert same.summary.startswith("0 differences")                                     # read back the same
+    assert same.summary.startswith("No differences")                                   # read back the same
 
 
 def test_front_page_numbers_follow_the_chart(data, tmp_path):

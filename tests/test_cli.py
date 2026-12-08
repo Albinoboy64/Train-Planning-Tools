@@ -248,8 +248,8 @@ def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
         "path": "x.xlsx", "trains": 4, "merged": 8, "tabs": 1, "warnings": [], "apart": []})
     code, out, err = _run(["reorder", str(tmp_path / "a.xlsx"), "--merge"])
     assert code in (None, 0), err
-    assert out.strip().splitlines()[-1] == ("4 trains on 1 tab had their day variants put in order; 8 variants "
-                                            "were merged into another that differs only in its days.")
+    assert out.strip().splitlines()[-1] == ("4 trains on 1 tab had their day variants put in order or merged; 8 "
+                                            "variants were merged into another that differs only in its days.")
 
 
 @pytest.mark.parametrize("argv, says", [

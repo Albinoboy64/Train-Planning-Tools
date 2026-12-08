@@ -136,6 +136,17 @@ def _learn_stabling(berthing, names: dict, operator: str, fleets, source: str, l
         errorlog.note_once("Learning the stabling locations (berthing chart)", exc)
 
 
+def _shown(layout_path: str) -> str:
+    """A layout as the log names it: the built-in one without the name of the chart it was made from."""
+    return "the built-in layout" if layout_path.startswith("the built-in") else layout_path
+
+
+def sets_used(operator: str) -> bool:
+    """True when the operator's chart starts from a saved location set (not only from the XML)."""
+    from . import sets
+    return sets.has_set(operator)
+
+
 def _legend(stp: bool, operator: str = "SNGX", others: bool = False) -> List[str]:
     lines = writer.LEGEND if operator.upper() == "SNGX" else writer.LEGEND[1:]     # 387/2 and 387/3 colours: SNGX
     return lines + ([writer.STP_LEGEND] if stp else []) + ([writer.OTHERS_LEGEND] if others else [])
@@ -266,7 +277,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     else:
         from . import sets
         layout = sets.base_layout(operator)
-        log(f"Using {layout.path}" if operator == "SNGX" or sets.has_set(operator)
+        log(f"Using {_shown(layout.path)}" if operator == "SNGX" or sets.has_set(operator)
             else f"Making the {operator} sheets from the XML")
     _clear_units(layout)
     progress(0.1, "Reading the timetable...")
@@ -277,7 +288,10 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         layout.cover = auto.operator_cover(layout.cover, operator, table)
     picked = choose_sheets(layout, xmls, berthing, operator, table, leave_out, add)
     if not layout.sheets:
-        raise BerthingError("No locations are left on the chart. Choose at least one location.")
+        raise BerthingError("No locations are left on the chart. Choose at least one location." if leave_out
+                            or operator == "SNGX" or sets_used(operator) else
+                            f"The XML has no place where {operator} units berth overnight, so the chart would be "
+                            f"empty. Check it is {operator}'s XML, or add locations with Locations on this chart...")
     first, span = _ltp(xmls), _span(xmls)
     layout.cover = auto.set_cover(layout.cover, auto.timetable_name(first.start), issue, clear_issue=True)
     extra = _others(others, log)
@@ -426,7 +440,8 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
              ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
     progress(0.92, "Writing the change report...")
     _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
-    return Result(path, report, f"{plural(len(changes), 'change')} highlighted in {shade}.", warnings)
+    return Result(path, report, f"{plural(len(changes), 'change')} highlighted in {shade}." if changes
+                  else "No changes found between the two timetables, so nothing is highlighted.", warnings)
 
 
 def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "", name: str = "",
@@ -458,7 +473,8 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
              ("Highlight colour", shade), ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
     progress(0.92, "Writing the change report...")
     _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
-    return Result(path, report, f"{plural(len(changes), 'difference')} between the charts, highlighted in {shade}.", [])
+    return Result(path, report, f"{plural(len(changes), 'difference')} between the charts, highlighted in {shade}."
+                  if changes else "No differences between the charts, so nothing is highlighted.", [])
 
 
 def _updates_line(text: str, shade: str) -> str:

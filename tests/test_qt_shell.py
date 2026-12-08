@@ -550,6 +550,18 @@ def test_reading_tasks_started_from_settings_and_the_locations_window_show_their
     qtbot.waitUntil(lambda: dlg.find_button.isEnabled())
     assert not dlg.job.isVisible() and dlg.status.text() != "Stopped: no locations were added."
     dlg.close()
+    # K17: closed while Find reads the XML, the job is stopped (not left reading); one location found is singular
+    from rstools.berthing import auto
+    assert auto.found_text([object()]) == "1 berthing location found." and auto.FIND_BUTTON in auto.intro("TLGN")
+    found_go.clear()
+    dlg = LocationsDialog(window, "TLGN", [], find)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg._find()
+    qtbot.waitUntil(lambda: dlg.status.text() == "Reading one.xml")
+    dlg.reject()
+    assert dlg.q.stopping
+    found_go.set()
 
 
 def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_set(window):

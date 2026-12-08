@@ -52,6 +52,15 @@ def test_the_other_tasks_checks(tmp_path):
     assert stock_checks.station_book(book)[1] == [("Beta", "1-2"), ("Alpha", "")]
     assert stock_checks.station_book(Options(mode="station", original="a.vpt"))[0] == "Choose the Attune XML (.xml)."
     assert stock_checks.merge_files(Options(book_merge=' "a.vpt" ; b.xml ;')) == ["a.vpt", "b.xml"]
+    # K11: names keep their capitals inside a sentence ('Choose the cWN' once)
+    assert stock_checks.berthing(Options(mode="add_others"), ["", ""]) == "Choose the CWN or platform workings."
+    assert stock_checks.berthing(Options(mode="berth_make"), ["", "", "", ""]) == "Choose the Attune XML (LTP)."
+    # K12: the cards have no numbers
+    o = Options(mode="compare")
+    from cwn_compare.compare import CATEGORIES
+    for k, *_r in CATEGORIES:
+        o.categories[k] = {"cwn": False, "show_old": False, "report": False}
+    assert stock_checks.compare_options(o) == "Every change type is switched off. Tick some under Changes to include."
 
 
 def test_the_output_folder_is_offered_to_be_made_only_on_this_pc(tmp_path, monkeypatch):
@@ -105,7 +114,7 @@ def test_every_task_has_a_layout_and_a_run_button():
         look = stock_state.layout(mode)
         assert look.run_text and look.cards
     assert stock_state.layout("compare").cards == {"compare", "categories", "compare_options"}
-    assert stock_state.layout("station").out_card == "Stations and output"
+    assert stock_state.layout("station").out_card == "Output"            # (its stations: a card of their own)
     assert stock_state.layout("batch").orig_label == "Original CWN folder:"
     assert stock_state.layout("berth_round").colour and not stock_state.layout("berth_make").colour
     assert stock_state.layout("berth_make").run_text == BERTH_MODES["berth_make"][2]
@@ -147,6 +156,17 @@ def test_drops_on_the_berthing_boxes():
     assert stock_drop.berth_mode_for("compare", [], ["c.xlsx"]) == "berth_compare"
     assert stock_drop.berth_mode_for("work_berth", ["a.xml"], []) == "work_berth"
     assert stock_drop.left_out(1).endswith("was left out.") and stock_drop.left_out(2).endswith("were left out.")
+
+
+def test_a_chart_with_xmls_goes_to_the_berthing_boxes_and_a_pdf_there_is_told_what_to_drop(tmp_path):
+    """K15: a chart and two XMLs dropped while comparing CWNs went into a CWN box; a PDF dropped while on a
+    berthing task was told to drop CWNs."""
+    chart, x1, x2, pdf = (_file(tmp_path, n) for n in ("c.xlsx", "a.xml", "b.xml", "d.pdf"))
+    drop = stock_drop.route([chart, x1, x2], "compare")
+    assert drop.action == "berth" and set(drop.paths) == {chart, x1, x2}
+    assert stock_drop.berth_mode_for("compare", *stock_drop.berth_files(drop.paths)) == "berth_round"
+    assert stock_drop.route([pdf], "berth_compare") == stock_drop.Drop("warn", [], stock_drop.BERTH_NOTHING)
+    assert stock_drop.route([chart], "compare").action == "cwns"              # a CWN alone still goes to its box
 
 
 def test_two_dropped_cwns_go_older_first(tmp_path):
@@ -628,3 +648,26 @@ def test_stats_pack_checks_options_after_the_folder_and_keeps_options_when_clear
         ("days", "off", True, True, False)
     back = choices.normalise({"mode": "create"}, dict(st, last_dir="C:/was", output_dir="C:/out"))
     assert back["last_dir"] == "" and back["output_dir"] == ""                # (not saved: none, as the Tk tab read it)
+
+
+def test_result_bar_words_day_picks_and_the_merge_counts():
+    """K19: the result bar keeps to three paragraphs (the rest under Details). K20: Weekend is not offered for a
+    weekday CWN. K21: with merging the trains counted were put in order or merged; nothing to do says both. K16:
+    '(More in ... Notes sheet.)' only for a chart."""
+    from cwn_compare import stock_jobs
+    from rstools import run_texts
+    text = "\n\n".join(["Saved: x", "a", "b", "c", "d", "(More in the run log and on the chart's Notes sheet.)"])
+    assert stock_state.short_result(text) == ("Saved: x\n\na\n\nb\n\n(2 more notes under Details and on the chart's "
+                                              "Notes sheet.)")
+    assert stock_state.short_result("Saved: x\n\na") == "Saved: x\n\na"
+    picks = dict(run_texts.DAY_PICKS)
+    assert not stock_state.pick_offered({0, 1, 2, 3, 4}, picks["Weekend"])
+    assert stock_state.pick_offered({0, 1}, picks["None"]) and stock_state.pick_offered({5}, picks["Weekend"])
+    assert not stock_state.pick_offered(set(), picks["All"])
+    assert stock_jobs.reorder_text(4, 1, 8, True).startswith("4 trains on 1 tab had their day variants put in order "
+                                                             "or merged; 8 variants were merged")
+    assert stock_jobs.reorder_text(0, 0, 0, True) == ("Every train's day variants are already in order and none can "
+                                                      "be merged, so no copy was saved.")
+    notes = ["n1", "n2", "n3", "n4", "n5"]
+    assert stock_jobs.chart_message("s", "c.xlsx", "", notes).endswith("Notes sheet.)")
+    assert stock_jobs.chart_message("s", "c.xlsx", "", notes, notes_sheet=False).endswith("(More in the run log.)")

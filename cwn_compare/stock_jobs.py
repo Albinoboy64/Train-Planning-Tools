@@ -165,10 +165,15 @@ def batch(pairs: list, o: Options, q) -> None:
 
 # ------------------------------------------------------------------ what the boxes hold (read as they are filled)
 def folder_pairs(a: str, b: str, token: int, q) -> None:
-    """The pairs two folders give (listed under them): 'pairs' (token, found or None)."""
-    from .batch import pair_files
+    """The pairs two folders give (listed under them): 'pairs' (token, found, None, or why they cannot be paired)."""
+    from .batch import BatchError, check_folders, pair_files
+    found: object = None
     try:
-        found = pair_files(a, b) if os.path.isdir(a) and os.path.isdir(b) else None
+        if os.path.isdir(a) and os.path.isdir(b):
+            check_folders(a, b)
+            found = pair_files(a, b)
+    except BatchError as exc:                   # (the same folder twice)
+        found = str(exc)
     except OSError:
         found = None
     q.put(("pairs", token, found))
@@ -197,7 +202,8 @@ def previous_rounds(path: str, token: int, q) -> None:
             rs = meta.get("rounds", [])
             cols = [r["colour"] for r in rs]
             msg = "Previous rounds: " + "; ".join(
-                f"Round {r['round']} ({colour_name(r['colour'])},{r.get('updated', '')})" for r in rs)
+                f"Round {r['round']} (" + ", ".join(x for x in (colour_name(r['colour']), r.get('updated', '')) if x)
+                + ")" for r in rs)
         q.put(("previnfo", token, msg, cols))
     except Exception as exc:
         q.put(("previnfo", token, f"This file could not be read: {exc}", []))
@@ -216,13 +222,19 @@ def chart_layout(op: str, xmls: List[str], layout: str, q) -> None:
         q.put(("berth_layout", op, xmls, layout, None, errorlog.describe(exc)))
 
 
-def book_operators(paths: List[str], token: int, q) -> None:
-    """The operators in other operators' files (for the station book): 'bookops' (token, operators)."""
+def book_operators(paths: List[str], token: int, q, xml: str = "") -> None:
+    """The operators in other operators' files (for the station book), and why any cannot be merged into a book
+    from `xml` (dates that do not overlap): 'bookops' (token, operators, problems)."""
+    from rstools.stationbook import list_operators, merge_problems
     try:
-        from rstools.stationbook import list_operators
-        q.put(("bookops", token, list_operators(paths)))
+        ops = list_operators(paths)
     except Exception:
-        q.put(("bookops", token, []))
+        ops = []
+    try:
+        problems = merge_problems(xml, paths) if xml.lower().endswith(".xml") and os.path.isfile(xml) else []
+    except Exception:
+        problems = []
+    q.put(("bookops", token, ops, problems))
 
 
 def book_xml(path: str, token: int, q) -> None:
@@ -245,18 +257,22 @@ def comparison_message(r: dict, warn: str) -> str:
             + (f"\n\n{warn}" if warn else ""))
 
 
-def chart_message(summary: str, chart: str, report: str, notes: Sequence[str]) -> str:
+def chart_message(summary: str, chart: str, report: str, notes: Sequence[str], notes_sheet: bool = True) -> str:
+    """A berthing task's closing message; `notes_sheet`: the output has a Notes sheet (a chart, not workings)."""
+    more = "\n\n(More in the run log and on the chart's Notes sheet.)" if notes_sheet else "\n\n(More in the run log.)"
     return (f"{summary}\n\nSaved: {chart}" + (f"\nReport: {report}" if report else "")
-            + "".join(f"\n\n{w}" for w in notes[:4])
-            + ("\n\n(More in the run log and on the chart's Notes sheet.)" if len(notes) > 4 else ""))
+            + "".join(f"\n\n{w}" for w in notes[:4]) + (more if len(notes) > 4 else ""))
 
 
-def reorder_text(n: int, tabs: int, merged: int) -> str:
+def reorder_text(n: int, tabs: int, merged: int, merge: bool = False) -> str:
+    """Putting variants in order: what changed. `n` counts the trains whose variants moved or merged (K21: with
+    merging, more trains change than are only put in order, so the words say both)."""
+    if not n:
+        return ("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
+                + ", so no copy was saved.")
     return (f"{plural(n, 'train')} on {plural(tabs, 'tab')} had their day variants put in order"
-            + (f"; {plural(merged, 'variant')} {'was' if merged == 1 else 'were'} merged into "
-               "another that differs only in its days."
-               if merged else ".") if n else
-            "Every train's day variants are already in order, so no copy was saved.")
+            + (f" or merged; {plural(merged, 'variant')} {'was' if merged == 1 else 'were'} merged into "
+               "another that differs only in its days." if merged else "."))
 
 
 def batch_summary(made: list, failed: int, warn: str) -> str:

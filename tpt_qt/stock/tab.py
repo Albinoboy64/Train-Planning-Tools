@@ -21,7 +21,7 @@ from cwn_compare.options import Options
 from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
 from rstools import run_texts
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import card as _card, note as _small
+from tpt_qt.widgets import card as _card, first_lower, note as _small
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
                             folder_ready, keep, open_files, open_folder, open_many, open_when_done_tick, page_header)
 
@@ -32,6 +32,7 @@ OTHER_FILTER = "Attune XML, VPT or CIF (*.xml *.vpt *.cif *.mca *.txt);;All file
 MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.docm);;Attune XML (*.xml);;"
                 "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
                 "All files (*.*)")
+DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 SHORT_DAYS = list(DAY_LABELS)                  # (the same day names on every page: rstools.days)
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
@@ -58,6 +59,8 @@ class StockTab(QWidget):
         self.book_hidden_ops: List[str] = []
         self._book_ops: List[str] = []
         self._book_stations: List[str] = []
+        self._xml_note = ""                    # what the station book's XML holds (or why it cannot be read)
+        self._merge_problems: List[str] = []   # other operators' files that cannot be merged into it
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "days": self._days_read, "previnfo": self._prev_info_read,
@@ -88,6 +91,7 @@ class StockTab(QWidget):
         self._build_berthing(left)
         self._build_output(left)
         left.addStretch(1)
+        self._build_book_card(right)
         self._build_categories(right)
         right.addStretch(1)
         outer.addWidget(self._build_run())
@@ -113,6 +117,8 @@ class StockTab(QWidget):
         self.upd = self._file_box("Updated CWN", "cwn", self._choose_cwn(False))
         self.orig.dropped.connect(lambda p: self.take_files(p, self.orig))
         self.upd.dropped.connect(lambda p: self.take_files(p, self.upd))
+        self.orig.changed.connect(lambda _t: self._later("prev", 400, self._read_prev_info)
+                                  if self.mode() == "cumulative" else None)
         grid.addWidget(self.orig_lbl, 0, 0)
         grid.addWidget(self.orig, 0, 1)
         grid.addWidget(self.upd_lbl, 1, 0)
@@ -142,6 +148,7 @@ class StockTab(QWidget):
         self.berth_rows: Dict[str, List[QWidget]] = {}
         self.berth_boxes: Dict[str, List[FileBox]] = {}
         self.berth_pages: Dict[str, QWidget] = {}
+        self.berth_intros: Dict[str, QLabel] = {}
         for mode, (_t, rows, _r, intro) in BERTH_MODES.items():
             page = QWidget()
             grid = QGridLayout(page)
@@ -149,7 +156,7 @@ class StockTab(QWidget):
             boxes, row_widgets = [], []
             for i, (label, kind) in enumerate(rows):
                 choose = (open_many("Choose other operators' files", OTHER_FILTER) if kind == "other" else
-                          open_files("Choose the " + label.rstrip(":").replace(" (optional)", ""),
+                          open_files("Choose the " + first_lower(label.rstrip(":").replace(" (optional)", "")),
                                      XML_FILTER if kind == "xml" else CHART_FILTER))
                 box = self._file_box(label, f"berth_{kind}", choose, multi=kind == "other")
                 box.dropped.connect(lambda p, b=box: self.take_files(p, b))
@@ -158,14 +165,15 @@ class StockTab(QWidget):
                 grid.addWidget(box, i, 1)
                 boxes.append(box)
                 row_widgets += [lab, box]
-            intro_label = _small(intro)
-            grid.addWidget(intro_label, len(rows), 0, 1, 2)
+            self.berth_intros[mode] = _small(intro)
             self.berth_boxes[mode], self.berth_rows[mode], self.berth_pages[mode] = boxes, row_widgets, page
             lay.addWidget(page)
         self.use_others = QCheckBox("Include other operators' trains")
         self.use_others.setToolTip("Untick to leave the other operators' files out of this run (they stay in the box "
                                    "for next time).")
-        lay.addWidget(self.use_others)
+        lay.addWidget(self.use_others)             # (under the other operators' box, before the task's note)
+        for intro_label in self.berth_intros.values():
+            lay.addWidget(intro_label)
         opts = QGridLayout()
         self.issue_lbl = QLabel("Issue on cover:")
         self.issue = QComboBox()
@@ -242,7 +250,6 @@ class StockTab(QWidget):
         self.merge.toggled.connect(lambda _on: self._boxes_changed())
         ol.addWidget(_small("Only each train's own variants move (or merge); nothing else in the CWN changes."))
         lay.addWidget(self.order_box)
-        self._build_book(lay)
         # comparison options
         self.cmp_options = QWidget()
         cl = QGridLayout(self.cmp_options)
@@ -253,13 +260,15 @@ class StockTab(QWidget):
         self.out_types: Dict[str, QRadioButton] = {}
         for key, text, tip in (("full", "Full CWN with changes highlighted and noted",
                                 "Changes are highlighted, with the previous values struck through and change notes "
-                                "beside them (as set under '3. Changes to include'); cancelled trains are put back, "
+                                "beside them (as set under Changes to include); cancelled trains are put back, "
                                 "struck through."),
                                ("highlight", "Full CWN with new or changed items highlighted only",
                                 "The updated CWN as it is, with anything new or changed highlighted. The original "
                                 "versions are not shown: no previous values, no change notes and no cancelled trains "
                                 "(they are still listed in the change report)."),
-                               ("acwn", "ACWN (amended trains only)", "")):
+                               ("acwn", "ACWN (amended trains only)",
+                                "Only the amended trains: unchanged trains, and tabs with no changes, are left "
+                                "out.")):
             b = QRadioButton(text)
             b.setToolTip(tip)
             b.toggled.connect(lambda _on: self._out_type_changed())
@@ -328,6 +337,12 @@ class StockTab(QWidget):
         dl.addWidget(self.day_note, 2, 0, 1, 2)
         lay.addWidget(self.days_row)
         left.addWidget(self.out_card)
+
+    def _build_book_card(self, right: QVBoxLayout) -> None:
+        """The station book's stations and headings, in the right-hand column (beside its input and output)."""
+        self.book_card = _card("Stations")
+        self._build_book(QVBoxLayout(self.book_card))
+        right.addWidget(self.book_card)
 
     def _build_book(self, lay: QVBoxLayout) -> None:
         self.book_box = QWidget()
@@ -575,6 +590,7 @@ class StockTab(QWidget):
         self.sheets.set_chosen(["SX", "SO", "Su"])
         self._pending_days, self._run_when_days_known = None, False
         self._book_stations = []
+        self._xml_note, self._merge_problems = "", []
         self.book_note.setText("")
         self.tokens["prev"] += 1
         self.prev_info.setText("")
@@ -614,13 +630,18 @@ class StockTab(QWidget):
         self.util_card.setVisible("util" in look.cards)
         self.berth_card.setVisible("berth" in look.cards)
         self.order_box.setVisible("order" in look.cards)
-        self.book_box.setVisible("book" in look.cards)
+        self.book_card.setVisible("book" in look.cards)
         self.cats_card.setVisible("categories" in look.cards)
         self.cmp_options.setVisible("compare_options" in look.cards)
-        self.days_row.setVisible("compare_options" in look.cards)
+        self.days_row.setVisible(look.days)
+        if not look.output_name:
+            self.out_name.setText("")            # (a batch names each pair after its files)
+        self.out_name.setEnabled(look.output_name)
+        self.run_bar.stop.setToolTip(look.stop_tip)
         self.colour_row.setVisible(look.colour)
         for m, page in self.berth_pages.items():
             page.setVisible(m == mode)
+            self.berth_intros[m].setVisible(m == mode)
         self.orig_lbl.setText(look.orig_label)
         self.upd_lbl.setText(look.upd_label)
         self.util_lbl.setText(look.util_label)
@@ -633,6 +654,7 @@ class StockTab(QWidget):
         self.out_card.setTitle(look.out_card)
         self.open_rep.setVisible(look.report_button)
         self.swap.setVisible(look.swap)
+        self.prev_info.setVisible(mode in ("cumulative", "batch"))   # (else an empty row under Swap)
         if not self.running:
             self.status.setText(run_texts.READY)
         self._operator_changed()
@@ -738,7 +760,7 @@ class StockTab(QWidget):
         if not paths:
             self._show_days(set(), "Days can be picked once both CWNs are chosen (all days are checked until then).")
             return
-        self._show_days(set(), "Reading which days the CWNs cover...")
+        self._show_days(set(), "Reading which days the CWNs cover...", reading=True)
         workers.start(lambda: stock_jobs.cwn_days(paths, dict(self.cwn_days), token, self.q))
 
     def _days_read(self, token, found) -> None:
@@ -748,18 +770,20 @@ class StockTab(QWidget):
         self.cwn_days.update(readings)
         self._show_days(days, note)
 
-    def _show_days(self, days: set, note: str) -> None:
+    def _show_days(self, days: set, note: str, reading: bool = False) -> None:
+        """The days to offer. While they are being read (reading) a Load and run waits on; once known, it runs
+        (with no days found too: the run's own checks then say what is wrong)."""
         self.available_days = set(days)
         pending = self._pending_days if days else None
         self.days.set_enabled_keys({str(i) for i in days})
         self.days.set_chosen({str(i) for i in range(7) if ((i in pending) if pending else (i in days or not days))})
-        for b in self.day_picks:
-            b.setEnabled(bool(days))
+        for b, (_text, test) in zip(self.day_picks, run_texts.DAY_PICKS):
+            b.setEnabled(stock_state.pick_offered(days, test))
         self.day_note.setText(note)
-        if not days:
-            self._run_when_days_known = False
+        if reading:
             return
-        self._pending_days = None
+        if days:
+            self._pending_days = None
         if self._run_when_days_known:
             self._run_when_days_known = False
             QTimer.singleShot(100, self.run)
@@ -771,6 +795,8 @@ class StockTab(QWidget):
         return stock_state.chosen_days(self.available_days, {int(k) for k in self.days.chosen()})
 
     def _read_prev_info(self) -> None:
+        if self.mode() != "cumulative":
+            return
         path = self.orig.text().strip().strip('"')
         if not path or not os.path.exists(path):
             self.prev_info.setText("Choose a comparison CWN made earlier by this app.")
@@ -852,21 +878,28 @@ class StockTab(QWidget):
         path = self.util.text().strip().strip('"')
         self.tokens["book"] += 1
         token = self.tokens["book"]
+        self._xml_note = ""
         if self.mode() != "station" or not path.lower().endswith(".xml") or not os.path.isfile(path):
             self._book_stations = []
             self.station.clear()
-            self.book_note.setText("")
+            self._xml_note = (stock_state.NOT_BOOK_XML if self.mode() == "station" and os.path.isfile(path)
+                              else "")
+            self._show_book_note()
             return
         self.book_note.setText("Reading the XML...")
         workers.start(lambda: stock_jobs.book_xml(path, token, self.q))
+
+    def _show_book_note(self) -> None:
+        """What the XML holds, then any other operator's file that cannot be merged into it."""
+        self.book_note.setText(" ".join(t for t in (self._xml_note, *self._merge_problems) if t))
 
     def _book_xml_read(self, token, stations, timetable, days, error, start="") -> None:
         if token != self.tokens["book"]:
             return
         if error:
             self._book_stations = []
-            self.book_note.setText(f"The XML could not be read: {error} Check it is an Attune XML, then choose it "
-                                   "again.")
+            self._xml_note = stock_state.book_xml_problem(error)
+            self._show_book_note()
             return
         self._book_stations = list(stations)
         typed = self.book["station"].text()
@@ -875,7 +908,10 @@ class StockTab(QWidget):
         self.book["station"].setText(typed)
         if timetable and not self.book["timetable"].text().strip():
             self.book["timetable"].setText(timetable)
-        self.book_note.setText(stock_state.book_note(stations, days))
+        self._xml_note = stock_state.book_note(stations, days)
+        self._show_book_note()
+        if self.book_lists["merge"]:
+            self._later("ops", 100, self._read_book_ops)      # (the other operators' dates checked against it)
 
     def _read_book_ops(self) -> None:
         paths = [p for p in (e.strip('"') for e in stock_state.entries(self.book_lists["merge"])) if os.path.isfile(p)]
@@ -885,9 +921,10 @@ class StockTab(QWidget):
             self._book_ops_listed(token, [])
             return
         self.ops_button.setText("Reading the files...")
-        workers.start(lambda: stock_jobs.book_operators(paths, token, self.q))
+        xml = self.util.text().strip().strip('"') if self.mode() == "station" else ""
+        workers.start(lambda: stock_jobs.book_operators(paths, token, self.q, xml))
 
-    def _book_ops_listed(self, token: int, ops) -> None:
+    def _book_ops_listed(self, token: int, ops, problems: Sequence[str] = ()) -> None:
         if token != self.tokens["ops"]:
             return
         self._book_ops = list(ops)
@@ -898,6 +935,8 @@ class StockTab(QWidget):
             act.setChecked(op not in self.book_hidden_ops)
             act.toggled.connect(lambda on, o=op: self._book_op_toggled(o, on))
         self.ops_button.setText(stock_state.ops_text(self._book_ops, self.book_hidden_ops))
+        self._merge_problems = list(problems)
+        self._show_book_note()
 
     def _book_op_toggled(self, op: str, on: bool) -> None:
         if on and op in self.book_hidden_ops:
@@ -931,8 +970,10 @@ class StockTab(QWidget):
         rows = auto.initial_choices(op, sheets, self.berth_leave_out.get(op, []), self.berth_add.get(op, []))
         find = (lambda log: engine.find_places(xmls, op, layout, log=log)) if xmls else None
         dlg = LocationsDialog(self, op, rows, find)
-        if dlg.exec() and dlg.result_ is not None:
-            self.berth_leave_out[op], self.berth_add[op] = dlg.result_
+        chosen = dlg.result_ if dlg.exec() else None
+        dlg.deleteLater()                          # (a window opened each time: none kept once closed)
+        if chosen is not None:
+            self.berth_leave_out[op], self.berth_add[op] = chosen
             self._operator_changed()
 
     # ================================================================================================ drops
@@ -941,7 +982,7 @@ class StockTab(QWidget):
         it, or else replaces the file in the box it belongs in (cwn_compare.stock_drop decides)."""
         from rstools.dropping import Slot, route_drop
         if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.", DROP_NOTE_MS)
             return
         keep(paths)
         section = ("berth" if target is not None and any(target in bs for bs in self.berth_boxes.values()) else None)
@@ -961,7 +1002,7 @@ class StockTab(QWidget):
             _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None))
             self._fill(slots)
             if left:
-                self.window_.statusBar().showMessage(stock_drop.left_out(len(left)))
+                self.window_.statusBar().showMessage(stock_drop.left_out(len(left)), DROP_NOTE_MS)
         elif drop.action == "book_merge":
             self.set_mode("station")
             have = stock_state.entries(self.book_lists["merge"])
@@ -1006,7 +1047,7 @@ class StockTab(QWidget):
             self.orig.set_text(first)
             self.upd.set_text(second)
             if len(files) > 2:
-                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(files) - 2))
+                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(files) - 2), DROP_NOTE_MS)
         else:
             cumulative = self.mode() == "cumulative"
 
@@ -1142,7 +1183,7 @@ class StockTab(QWidget):
         """A run's closing message, said in the result bar above the action bar (a Windows notification says it
         when the window is not in front)."""
         head, _sep, rest = text.partition("\n\n")
-        self.action_bar.result.say(head, rest.strip(), warn)
+        self.action_bar.result.say(head, stock_state.short_result(rest.strip()), warn)
 
     # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:
@@ -1178,21 +1219,23 @@ class StockTab(QWidget):
         self.window_.open_outputs([res.chart])
         warn = excel_warning([res.chart, res.report])
         notes = list(res.warnings) + ([warn] if warn else [])
-        self._box(stock_jobs.chart_message(res.summary, res.chart, res.report, notes), warn=bool(notes))
+        self._box(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
+                                           self.mode() not in ("work_berth", "add_others")), warn=bool(notes))
 
     def _books_done(self, results) -> None:
         from rstools.naming import plural
-        self._finish()
         made = [r for r in results if r[1]]
         failed = [r for r in results if r[4]]
+        self._finish("done" if made else "failed")
         if made:
             self._result({"cwn": made[0][1]})
         for station, _p, warns, summary, err in results:
             self.log_line(f"{station}: {summary or 'not made (' + err + ')'}")
             for w in warns:
                 self.log_line(f"  Warning: {w}")
-        text = f"{plural(len(made), 'station working book')} made."
-        self.window_.notify_done(f"{self._run_task} finished", text)
+        text = (f"{plural(len(made), 'station working book')} made." if made
+                else "No station working book was made.")
+        self.window_.notify_done(f"{self._run_task} {'finished' if made else 'failed'}", text, bool(made))
         self.window_.open_outputs([r[1] for r in made])
         self._box(text + (f"\n\nSaved in: {os.path.dirname(made[0][1])}" if made else "")
                   + "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6]), warn=bool(failed))
@@ -1201,7 +1244,7 @@ class StockTab(QWidget):
         from rstools.fsutil import excel_warning
         self._finish()
         n, tabs, path = res["trains"], res["tabs"], res["path"]
-        text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0))
+        text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0), bool(res.get("merge")))
         self.window_.notify_done(f"{self._run_task} finished", text)
         notes = list(res["warnings"])
         if path:
@@ -1250,7 +1293,7 @@ class StockTab(QWidget):
     def _batch_stopped(self, n: int, total: int) -> None:
         from rstools.naming import plural
         self._finish("stopped")
-        self.status.setText(f"Stopped after {n} of {total}")
+        self.status.setText(f"Stopped after {n} of {total}" if n else run_texts.STOPPED)
         if n:
             self.log_line(f"Stopped: {plural(n, 'pair')} of {total} compared and saved (listed above); the others "
                           "were not compared.")
