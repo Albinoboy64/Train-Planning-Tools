@@ -26,7 +26,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from rstools.days import code_within, only_code as _only_code, split_code
 
 from .days import coverage, code_days
-from .sheetrows import move_ranges
+from .sheetrows import move_ranges, set_link
 from rstools.cells import MARKER
 
 from .model import Block, SheetModel, cell_text
@@ -428,7 +428,7 @@ def _rewrite(ws, sm: SheetModel, new_order: List[Optional[Block]],
             if cell.data_type == "f":               # read as values, so this is text: never a live formula
                 cell.data_type = "s"
             cell._style = style                     # a copy already, used once
-            cell.hyperlink = link
+            set_link(cell, link)
             cell.comment = comment
         if dim is not None:
             d = ws.row_dimensions[target]

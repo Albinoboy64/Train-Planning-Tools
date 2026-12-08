@@ -37,8 +37,12 @@ def _load_native(path: Union[str, BinaryIO], read_only: bool, rich_text: bool, p
     """openpyxl's load_workbook, reporting how many of the tabs have been read so far. `formulas`: each formula
     cell keeps its formula (for a workbook written out again), else it reads as its last calculated value."""
     import openpyxl
+    from .sheetrows import empty_linked_cells
     if progress is None or read_only:
-        return openpyxl.load_workbook(path, data_only=not formulas, read_only=read_only, rich_text=rich_text)
+        wb = openpyxl.load_workbook(path, data_only=not formulas, read_only=read_only, rich_text=rich_text)
+        if not read_only:
+            empty_linked_cells(wb)
+        return wb
     from openpyxl.reader.excel import ExcelReader
 
     class Reader(ExcelReader):
@@ -59,6 +63,7 @@ def _load_native(path: Union[str, BinaryIO], read_only: bool, rich_text: bool, p
     reader = Reader(path, read_only=False, keep_vba=False, data_only=not formulas, keep_links=True,
                     rich_text=rich_text)
     reader.read()
+    empty_linked_cells(reader.wb)
     return reader.wb
 
 

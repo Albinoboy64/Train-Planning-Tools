@@ -334,6 +334,34 @@ def test_hyperlinks_follow_inserted_rows(tmp_path):
     assert out["VIC"]["A3"].hyperlink is None and out["VIC"]["A3"].value == "1W08BT"
 
 
+def test_a_row_cleared_of_its_values_but_not_its_links_is_not_a_train(tmp_path):
+    """User run (L8): a CWN row whose values were deleted but whose links to other tabs were left read as a
+    cancelled train named 'SOU'!N4 in the report, as openpyxl writes a link's address into an empty cell when it
+    reads one; Live View (read-only, no links) saw nothing. The cell stays empty, and keeps its link."""
+    from openpyxl.worksheet.hyperlink import Hyperlink
+    from cwn_compare.loader import load_any
+    d = str(tmp_path)
+    o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
+    for p in (o_p, u_p):
+        make(p, BTN_ORIG, VIC_ORIG)
+    wb = openpyxl.load_workbook(u_p)
+    ws = wb["BTN"]
+    row = ws.max_row + 1
+    for col, place in ((1, "'VIC'!N4"), (5, "'VIC'!A1")):
+        cell = ws.cell(row=row, column=col)
+        cell.font = Font(bold=True)                     # (a styled empty cell, as in a real CWN)
+        cell.hyperlink = Hyperlink(ref=cell.coordinate, location=place)
+        cell.value = None
+    wb.save(u_p)
+    assert openpyxl.load_workbook(u_p)["BTN"].cell(row=row, column=1).value == "'VIC'!N4"   # (openpyxl's reading)
+    got = load_any(u_p)["BTN"].cell(row=row, column=1)
+    assert got.value is None and got.hyperlink.location == "'VIC'!N4"
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="cleared", keep_links=True))
+    assert read_meta_file(res["cwn"])["changes"] == []
+    out = openpyxl.load_workbook(res["cwn"], read_only=True)["BTN"]
+    assert not any("!" in str(v) for r in out.iter_rows(values_only=True) for v in r if v is not None)
+
+
 def _berth_rows(lines):
     """A berth block: inbound 5H61BT berthing two units with next-day working lines."""
     rows = [[None, None, None, "S1", lines[0][0], "(377/4", "", "", lines[0][1] + ")", "22+50",

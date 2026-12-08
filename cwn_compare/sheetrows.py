@@ -8,6 +8,29 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from openpyxl.worksheet.cell_range import MultiCellRange
 
 
+def set_link(cell, link) -> None:
+    """cell.hyperlink = link, leaving an empty cell empty: openpyxl's setter writes the link's address into an empty
+    cell as its text, so a CWN row cleared of its values but not of its links would read as a train named 'SOU'!N4."""
+    empty = cell._value is None
+    cell.hyperlink = link
+    if empty and link is not None:
+        cell._value = None
+        cell.data_type = "n"
+
+
+def empty_linked_cells(wb) -> None:
+    """Cells read with their own sheet link's address as their text made empty again: openpyxl gives an empty cell
+    with a link that text as it reads a workbook (not in read-only mode, which reads no links), and a cell whose text
+    is exactly the place it links to was empty in the file. A link to a web address is left alone (Excel links
+    a typed address to itself)."""
+    for ws in wb.worksheets:
+        for cell in getattr(ws, "_cells", {}).values():
+            link = getattr(cell, "_hyperlink", None)       # (a merged cell has none)
+            if link is not None and not link.target and link.location and cell._value == link.location:
+                cell._value = None
+                cell.data_type = "n"
+
+
 def insert_rows(ws, at: int, n: int) -> None:
     """Insert `n` empty rows above row `at`; merged cells, row formats and hyperlinks below move with their rows."""
     if n <= 0:
@@ -29,7 +52,7 @@ def insert_rows(ws, at: int, n: int) -> None:
         ws.merged_cells.add(m)
     for cell in list(ws._cells.values()):
         if cell.row >= at + n and cell.hyperlink is not None:
-            cell.hyperlink = cell.hyperlink          # the setter points the link at the cell's new address
+            set_link(cell, cell.hyperlink)          # the setter points the link at the cell's new address
     move_ranges(ws, lambda r: r + n if r >= at else r)
 
 
