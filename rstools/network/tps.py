@@ -44,7 +44,7 @@ from collections import defaultdict
 from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from rstools import limits, safexml
-from rstools.network.packing import PACKED, packed, steps, unsteps
+from rstools.network.packing import PACKED, numbers as _numbers, packed, steps, unsteps, whole as _whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TPS_FILE = os.path.join(HERE, "tps.json.gz")
@@ -568,19 +568,6 @@ def _pack_marks(marks: Sequence[Mark]) -> list:
     return [steps(cols[0]), steps(cols[1]), steps(cols[2]), list(cols[3]), list(cols[4])]
 
 
-def _unpack_chain(row):
-    """A stored chain as written before it was packed (anything unexpected is left for _chain to refuse)."""
-    if not (isinstance(row, list) and len(row) >= 6 and all(isinstance(row[i], list) for i in (3, 4, 5))):
-        return row
-    try:
-        marks = row[3]
-        if marks:
-            at, east, north, frac, of = marks
-            marks = [list(m) for m in zip(unsteps(at), unsteps(east), unsteps(north), frac, of)]
-        return row[:3] + [marks, unsteps(row[4]), unsteps(row[5])] + row[6:]
-    except (TypeError, ValueError):
-        return None
-
 
 def _number(v) -> bool:
     return type(v) in (int, float) and math.isfinite(v)
@@ -588,8 +575,7 @@ def _number(v) -> bool:
 
 def _track(row) -> Optional[Track]:
     if not (isinstance(row, list) and len(row) == 7 and isinstance(row[0], str) and isinstance(row[1], str)
-            and all(_number(v) for v in row[2:6]) and isinstance(row[6], list)
-            and all(type(v) is int and v >= 0 for v in row[6])):
+            and _numbers(row[2:6]) and _whole(row[6]) and (not row[6] or min(row[6]) >= 0)):
         return None
     return Track(row[0], row[1], float(row[2]), float(row[3]), float(row[4]), float(row[5]), tuple(row[6]))
 
@@ -618,6 +604,35 @@ def _chain(row) -> Optional[Chain]:
                  tuple(float(v) for v in speeds), tuple(sets), tuple(grades), signalled)
 
 
+def _packed_chain(row) -> Optional[Chain]:
+    """A chain as stored packed (each column of its marks, its points and distances in steps)."""
+    if not (isinstance(row, list) and len(row) in (6, 7, 9, 10) and row[0] in (0, 1, 2) and _number(row[1])
+            and _number(row[2]) and _whole(row[4]) and _whole(row[5]) and len(row[4]) == len(row[5]) >= 2):
+        return None
+    nodes, run = unsteps(row[4]), unsteps(row[5])
+    if min(nodes) < 0:
+        return None
+    marks = row[3]
+    if marks:
+        if not (isinstance(marks, list) and len(marks) == 5 and _whole(marks[0]) and _whole(marks[1])
+                and _whole(marks[2]) and _numbers(marks[3]) and _whole(marks[4])
+                and len({len(c) for c in marks}) == 1):
+            return None
+        at, east, north, frac, of = marks
+        marks = tuple(map(Mark, map(float, unsteps(at)), map(float, unsteps(east)), map(float, unsteps(north)),
+                          map(float, frac), of, strict=True))
+    speeds = row[6] if len(row) >= 7 else []
+    if not (_numbers(speeds) and len(speeds) in (0, len(nodes) - 1)):
+        return None
+    sets, grades = (row[7], row[8]) if len(row) >= 9 else ([], [])
+    signalled = row[9] if len(row) == 10 else 0
+    if not (_whole(sets) and _whole(grades) and len(sets) == len(grades) in (0, len(nodes) - 1)
+            and signalled in (0, 1, 2, 3)):
+        return None
+    return Chain(tuple(nodes), tuple(map(float, run)), row[0], float(row[1]), float(row[2]), tuple(marks),
+                 tuple(map(float, speeds)), tuple(sets), tuple(grades), signalled)
+
+
 def _speed_set(row) -> SpeedSet:
     if not (isinstance(row, list) and len(row) == 2 and type(row[0]) is int and isinstance(row[1], list)
             and all(isinstance(p, list) and len(p) == 2 and isinstance(p[0], str) and type(p[1]) is int
@@ -628,7 +643,7 @@ def _speed_set(row) -> SpeedSet:
 
 def _signal(row) -> Optional[Signal]:
     if not (isinstance(row, list) and len(row) in (6, 8, 9) and isinstance(row[0], str)
-            and all(_number(v) for v in row[1:])):
+            and _numbers(row[1:])):
         return None
     ends = (int(row[6]), int(row[7])) if len(row) >= 8 else (-1, -1)
     return Signal(row[0], float(row[1]), float(row[2]), float(row[3]), float(row[4]), int(row[5]), *ends,
@@ -652,10 +667,8 @@ def load_model(path: str = TPS_FILE) -> Model:
                 got = [t for t in (_track(r) for r in rows) if t is not None] if isinstance(rows, list) else []
                 if got:
                     tracks[str(tip)] = got
-            rows = data.get("chains") or []
-            if packed(data) and isinstance(rows, list):
-                rows = [_unpack_chain(r) for r in rows]
-            chains = [c for c in (_chain(r) for r in rows) if c is not None]
+            read_chain = _packed_chain if packed(data) else _chain
+            chains = [c for c in map(read_chain, data.get("chains") or []) if c is not None]
             signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
             sets = [_speed_set(r) for r in data.get("speedsets") or []]
             out = Model(tracks, chains, signals, sets)

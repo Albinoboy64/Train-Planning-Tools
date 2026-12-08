@@ -15,6 +15,7 @@ import json
 import os
 import struct
 import sys
+from itertools import accumulate
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from rstools import limits
@@ -112,16 +113,7 @@ def _pack(ring: Ring) -> List[int]:
 
 def unpack(flat: Sequence[int]) -> Ring:
     """A stored ring or line in metres (British National Grid)."""
-    out: Ring = []
-    x = y = 0
-    for i in range(0, len(flat) - 1, 2):
-        if i == 0:
-            x, y = flat[0], flat[1]
-        else:
-            x += flat[i]
-            y += flat[i + 1]
-        out.append((x * STEP, y * STEP))
-    return out
+    return [(x * STEP, y * STEP) for x, y in zip(accumulate(flat[0::2]), accumulate(flat[1::2]), strict=False)]
 
 
 def from_gpkg(path: str) -> dict:

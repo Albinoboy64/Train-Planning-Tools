@@ -24,7 +24,7 @@ import zlib
 from typing import Any, Dict, Iterator, List, Sequence, Set, Tuple
 
 from rstools import limits
-from rstools.network.packing import PACKED, packed, steps, unsteps
+from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OSM_FILE = os.path.join(HERE, "osm.json.gz")
@@ -414,7 +414,7 @@ def _row_ok(kind: str, row: object) -> bool:
     if kind in ("signals", "crossings"):
         return len(row) == 3 and num(row[0]) and num(row[1]) and isinstance(row[2], str)
     flat = row[0] if row else None
-    if not (isinstance(flat, list) and len(flat) >= 4 and len(flat) % 2 == 0 and all(num(v) for v in flat)):
+    if not (isinstance(flat, list) and len(flat) >= 4 and len(flat) % 2 == 0 and numbers(flat)):
         return False
     if kind == "electric":
         return len(row) == 3 and isinstance(row[1], str) and type(row[2]) is int
