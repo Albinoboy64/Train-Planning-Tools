@@ -254,6 +254,7 @@ QFrame#resultBar {{ border-radius: 6px; border: 1px solid {edge}; background: {c
 QFrame#resultBar[state="ok"] {{ background: {c["d_added"]}; border-color: {c["ok"]}; }}
 QFrame#resultBar[state="warn"] {{ background: {c["d_changed"]}; border-color: {c["warn"]}; }}
 QFrame#resultBar[state="error"] {{ background: {c["d_removed"]}; border-color: {c["error"]}; }}
+QFrame#resultBar QPushButton[role="quiet"] {{ color: {c["fg"]}; }}
 QFrame#banner {{ background: {c["d_changed"]}; border: 1px solid {c["warn"]}; border-radius: 6px; }}
 """ + (_CONTRAST_EDGES.format(disabled=c["disabled"]) if contrast else "")
 

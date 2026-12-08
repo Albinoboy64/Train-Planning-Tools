@@ -33,6 +33,18 @@ def keep(paths: Sequence[str]) -> None:
         pass
 
 
+FILE_BOX_MIN = 200                  # px: a file box is never squeezed narrower (the path must stay readable)
+
+
+def first_lower(text: str) -> str:
+    """A label inside a sentence: its first word lower case unless it is a name ('Attune XML' stays, 'Original
+    CWN' -> 'original CWN')."""
+    first, sep, rest = text.partition(" ")
+    if first.isupper() or first[:1].isdigit() or any(ch.isupper() for ch in first[1:]):
+        return text
+    return first[:1].lower() + first[1:] + sep + rest
+
+
 class FileBox(QWidget):
     """A file box: a text box that offers the recent files of its kind as one types (by name, or by full path), or
     all of them on a click in the empty box or the Down key; a Browse... button that starts in the folder of the
@@ -51,10 +63,11 @@ class FileBox(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         self.edit = QLineEdit(self)
         self.edit.setAccessibleName(label.rstrip(":"))
-        self.edit.setPlaceholderText("Drop a file here")
+        self.edit.setPlaceholderText("Drop files here" if multi else "Drop a file here")
+        self.edit.setMinimumWidth(FILE_BOX_MIN)         # (a narrow page puts its cards one under the other)
         self.edit.textChanged.connect(self.changed)
         self.browse = QPushButton("Browse...", self)
-        self.browse.setAccessibleName(f"Browse for {label.rstrip(':').lower()}")
+        self.browse.setAccessibleName(f"Browse for {first_lower(label.rstrip(':'))}")
         self.browse.clicked.connect(self._browse)
         lay.addWidget(self.edit, 1)
         lay.addWidget(self.browse)
@@ -416,7 +429,10 @@ class LogView(QPlainTextEdit):
 
 class RunBar(QWidget):
     """The action bar's row: the run button (the page's one primary button), Stop, the progress bar (shown only while
-    a run goes: it follows Stop being usable), then whatever the page adds (its status line, open buttons)."""
+    a run goes: it follows Stop being usable), then whatever the page adds (its status line, open buttons).
+    `started` is sent as a run starts, however it was started (Stop becoming usable)."""
+
+    started = Signal()
 
     def __init__(self, run_text: str, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -441,10 +457,13 @@ class RunBar(QWidget):
         self.row.addWidget(self.run)
         self.row.addWidget(self.stop)
         self.row.addWidget(self.bar)
+        self._fit()
 
     def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
         if obj is self.stop and event.type() == QEvent.Type.EnabledChange:
             self.bar.setVisible(self.stop.isEnabled())
+            if self.stop.isEnabled():
+                self.started.emit()
         return False
 
     def add(self, widget: QWidget, stretch: int = 0) -> None:
@@ -454,6 +473,12 @@ class RunBar(QWidget):
         self.run.setText(text)
         self.run.setAccessibleName(text)
         self.run.setToolTip(f"{text} (F5)")
+        self._fit()
+
+    def _fit(self) -> None:
+        """The run button as wide as its words need (it never shrinks below them for a long status line)."""
+        self.run.setMinimumWidth(self.run.fontMetrics().horizontalAdvance(self.run.text()) + 40)
+        self.run.updateGeometry()
 
 
 class JobControls(QWidget):
@@ -578,6 +603,7 @@ class ActionBar(QFrame):
         lay.addWidget(self.result)
         lay.addWidget(self.details)
         run_bar.run.clicked.connect(self.result.hide)
+        run_bar.started.connect(self.result.hide)          # (F5, Load and run: not only the button)
         status.setProperty("role", "note")
         status.setWordWrap(False)
         run_bar.add(status, 1)
@@ -636,9 +662,17 @@ def card(title: str) -> QGroupBox:
     return box
 
 
+class Note(QLabel):
+    """A note whose name for screen readers is always its text (changed as its text is)."""
+
+    def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
+        super().setText(text)
+        self.setAccessibleName(text or "Note")
+
+
 def note(text: str = "", warn: bool = False) -> QLabel:
     """A short note under a control, in the theme's muted colour (its warning colour with warn)."""
-    label = QLabel(text)
+    label = Note(text)
     label.setWordWrap(True)
     label.setAccessibleName(text or "Note")
     set_warn(label, warn)

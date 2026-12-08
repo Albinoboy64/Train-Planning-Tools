@@ -585,6 +585,7 @@ class StockTab(QWidget):
         self.task_box.show_mode(self._mode)
 
     def _task_picked(self) -> None:
+        self.action_bar.result.hide()             # (the last run's result is another task's)
         mode = self.task_box.mode()
         if mode and mode != self.mode():
             self.set_mode(mode)
@@ -1083,6 +1084,7 @@ class StockTab(QWidget):
         for b in (self.open_cwn, self.open_rep, self.open_dir):
             b.setEnabled(False)
         self.run_bar.run.setEnabled(False)
+        self.task_box.setEnabled(False)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(0)
         self.log.clear()
@@ -1114,6 +1116,7 @@ class StockTab(QWidget):
         self.running = False
         self.window_.setCursor(Qt.CursorShape.ArrowCursor)
         self.run_bar.run.setEnabled(True)
+        self.task_box.setEnabled(True)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)

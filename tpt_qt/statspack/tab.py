@@ -575,6 +575,7 @@ class StatsTab(QWidget):
 
     # ================================================================================================ the task
     def _task_picked(self) -> None:
+        self.action_bar.result.hide()             # (the last run's result is another task's)
         mode = self.task_box.mode()
         if mode and mode != self._mode:
             self._mode = mode
@@ -894,6 +895,7 @@ class StatsTab(QWidget):
         for b in (self.open_out, self.open_dir):
             b.setEnabled(False)
         self.run_bar.run.setEnabled(False)
+        self.task_box.setEnabled(False)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(0)
         self.log.clear()
@@ -942,6 +944,7 @@ class StatsTab(QWidget):
     def _finish(self, how: str) -> None:
         self.running = False
         self.run_bar.run.setEnabled(True)
+        self.task_box.setEnabled(True)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)
