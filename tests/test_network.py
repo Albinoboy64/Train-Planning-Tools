@@ -604,8 +604,8 @@ def test_every_routes_detail_from_network_rails_timetable(tmp_path, monkeypatch)
 
 
 def test_timing_points_placed_wrongly_are_left_out():
-    """A timing point whose neighbours in the timetable are typically far away (BPLAN puts a few in the wrong place)
-    is left out of every route's stretches, and of Live's places."""
+    """A timing point no train could reach from its neighbours in the timetable at a sensible speed (BPLAN puts a
+    few in the wrong place) is left out of every route's stretches, and of Live's places."""
     from rstools.livefeed import position, schedule
     from rstools.mapdata import national
     spots = {"AAA": (0.0, 0.0), "BBB": (2000.0, 0.0), "CCC": (4000.0, 0.0), "WRONG": (300000.0, 500000.0)}
@@ -709,3 +709,20 @@ def test_the_shipped_network_layers_have_a_limit_of_their_own(tmp_path):
     import inspect
     for mod in (bplan, infra, mileage, osm, places, tps, tracks):
         assert "NETWORK_DATA_MAX_BYTES" in inspect.getsource(mod.load if mod is not tps else tps.load_model)
+
+
+def test_timing_points_far_apart_on_a_rural_line_are_not_taken_for_wrong():
+    """Highland and main-line timing points 30 to 45 km apart, timed at 90 to 180 km/h, are placed rightly (4.35.1:
+    judged by distance alone, stations such as Elgin, Alnmouth and Diss were left out, and with them other
+    operators' live trains); one 300 km off, timed 15 minutes away, is not."""
+    from rstools.livefeed import schedule
+    from rstools.mapdata import national
+    spots = {"FORRES": (0.0, 0.0), "ELGIN": (30000.0, 0.0), "KEITH": (60000.0, 0.0), "HUNTLY": (105000.0, 0.0),
+             "FAR": (105000.0, 300000.0)}
+    def plan(uid, stops, mins):
+        return schedule.Plan(uid, "1H01", "SR", "", "", [schedule.Call(t, 8 * 3600 + 60 * m, 8 * 3600 + 60 * m, None)
+                                                          for t, m in zip(stops, mins, strict=True)])
+    plans = [plan("A", ("FORRES", "ELGIN", "KEITH", "HUNTLY"), (0, 12, 32, 47)),
+             plan("B", ("FORRES", "ELGIN", "KEITH", "HUNTLY"), (0, 10, 25, 40)),
+             plan("C", ("KEITH", "FAR", "HUNTLY"), (0, 15, 30))]
+    assert national.doubtful(plans, spots.get) == {"FAR"}

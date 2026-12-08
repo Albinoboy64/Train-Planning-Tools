@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.27.0** - Show followed on the network, more trains with their timetable
+* **Show on every map**: *Show* is now in sections (*Every map*, *Track diagram pages*, *Network*, *Live*), and the choices for every map are followed on the network too: headcodes, operators' colours, trains between stations, tails and the overview.
+* **More trains with their timetable**: a Live train whose start Live did not hear (it set off before Live was turned on) is now matched to Network Rail's timetable by its headcode, the time and where it was reported, so it runs along its route with its calls and lateness rather than sitting at its last report.
+* **Less waiting**: the network opens in about half a second instead of up to three; Network Rail's timetable for the day is read, and the railway's lines prepared, in helper threads; and Live's signals are worked out with the trains, away from the window.
+
 **4.26.0** - Live trains through each berth at line speed
 * **Timed by line speed**: a Live train between two train describer berths now runs at the line speeds Network Rail's Train Planning System (TPS, built in) gives along the way (an electric unit's where TPS has one), slowed as much as it was through the berth before, rather than at one steady speed. So it slows for a junction or a station and picks up again after it, and waits just before the next signal until it steps on, as before.
 

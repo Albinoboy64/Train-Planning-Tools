@@ -83,35 +83,53 @@ class National:
         return rows
 
 
-FAR_NEIGHBOUR = 15000.0             # metres: a timing point whose neighbours in the timetable are typically further
-#                                     than this away is placed wrongly (BPLAN puts a few so; they are left out)
+FASTEST = 250 / 3.6                 # m/s: a timing point no train could reach from its neighbours in the timetable
+#                                     without going faster than this (250 km/h; no train in Great Britain's timetable
+#                                     runs above 225) is placed wrongly (BPLAN puts a few so; they are left out)
+
+
+def _leaves(c) -> Optional[int]:
+    return c.dep if c.dep is not None else c.passes if c.passes is not None else c.arr
+
+
+def _reaches(c) -> Optional[int]:
+    return c.arr if c.arr is not None else c.passes if c.passes is not None else c.dep
 
 
 def doubtful(plans: Sequence[Plan], place: Callable[[str], Optional[Tuple[float, float]]]) -> set:
-    """The timing points placed wrongly: the median distance (by `place`, in metres) to the points before and after
-    them in the trains' journeys is more than FAR_NEIGHBOUR. The worst is taken out first and its neighbours judged
-    again without it (a point beside a wrongly placed one looks far from its neighbours only because of it)."""
+    """The timing points placed wrongly: the trains' runs to and from them, timed by the timetable and measured by
+    `place` (metres), typically (the median over their neighbours) need more than FASTEST even for the slowest
+    train timed between the two. The worst is taken out first and its neighbours judged again without it (a point
+    beside a wrongly placed one looks out of reach only because of it). Points far apart are not wrong in
+    themselves: on rural and main lines timing points are often 20 to 50 km apart."""
     import math
     import statistics
-    near: Dict[str, Dict[str, float]] = {}
+    slowest: Dict[str, Dict[str, float]] = {}          # point -> neighbour -> the longest time timed between them
+    gaps: Dict[Tuple[str, str], float] = {}
     for p in plans:
         for c, d in zip(p.calls, p.calls[1:]):
             a, b = c.tiploc, d.tiploc
-            if a == b or b in near.get(a, {}):
+            t0, t1 = _leaves(c), _reaches(d)
+            if a == b or t0 is None or t1 is None or t1 <= t0:
                 continue
-            pa, pb = place(a), place(b)
-            if pa is None or pb is None:
-                continue
-            g = math.dist(pa, pb)
-            near.setdefault(a, {})[b] = g
-            near.setdefault(b, {})[a] = g
+            key = (a, b) if a < b else (b, a)
+            if key not in gaps:
+                pa, pb = place(a), place(b)
+                if pa is None or pb is None:
+                    continue
+                gaps[key] = math.dist(pa, pb)
+            secs = float(t1 - t0)
+            if secs > slowest.get(a, {}).get(b, 0.0):
+                slowest.setdefault(a, {})[b] = secs
+                slowest.setdefault(b, {})[a] = secs
+    near = {a: {b: gaps[(a, b) if a < b else (b, a)] / secs for b, secs in n.items()} for a, n in slowest.items()}
     median = {t: statistics.median(n.values()) for t, n in near.items() if n}
     bad = set()
     while median:
-        far = [t for t, m in median.items() if m > FAR_NEIGHBOUR]
-        if not far:
+        fast = [t for t, m in median.items() if m > FASTEST]
+        if not fast:
             break
-        worst = max(far, key=lambda t: (sum(1 for g in near[t].values() if g > FAR_NEIGHBOUR), median[t]))
+        worst = max(fast, key=lambda t: (sum(1 for v in near[t].values() if v > FASTEST), median[t]))
         bad.add(worst)
         del median[worst]
         for other in near.pop(worst, {}):
