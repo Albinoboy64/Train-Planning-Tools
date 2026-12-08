@@ -1700,7 +1700,9 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
         a = ends.get((i0, "dep")) or cast_point(xy(i0))
         b = ends.get((i1, "arr")) or cast_point(xy(i1))
         line = _booked(pts, i0, i1)
-        if i1 - i0 > 1 and a != b and not places.graph.joins(a, b, line, forward=True):
+        shunt = pts[i0].name == pts[i1].name and places.graph.joins(a, b, line)   # (within one station: a
+        #                                       shunt into its sidings and back turns back at the points, rightly)
+        if i1 - i0 > 1 and a != b and not shunt and not places.graph.joins(a, b, line, forward=True):
             away = "turns" if places.graph.joins(a, b, line) else "apart"     # (out to Crystal Palace and
             #                                       back to Norwood Jn; to Eastbourne
             near1 = near1 and w.index - i0 > i1 - w.next    # and back to Hampden Park)
