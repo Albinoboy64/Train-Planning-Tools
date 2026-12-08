@@ -193,6 +193,11 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
         plan = as_run(plans.get(tr.uid), tr) if plans and tr.uid else None
         fix = positioner.fix(plan, t - (tr.late or 0) * 60) if plan is not None and positioner is not None else None
         sig = berth_at(tr.area, tr.berth) if berth_at is not None and tr.area and tr.berth else None
+        if fix is None and sig is None and positioner is not None:
+            fix = positioner.fix(next_leg(tr, t), t) if tr.next_tiploc and tr.next_secs > 0 else None
+            if fix is not None:
+                out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan))
+                continue
         if fix is None or (sig is not None and math.dist((fix.x, fix.y), sig[:2]) <= SNAP_REACH):
             rest.append(tr)                 # (in its berth, or, with no timetable, at its place: spots)
             continue
@@ -209,7 +214,8 @@ AS_RUN_KEPT = 20000                 # timetables as run kept made (let go all at
 
 def as_run(plan, tr: LiveTrain):
     """A train's timetable as it is really running: starting where TRUST said it now starts (a change of origin or
-    reinstatement), calling where TRUST moved its calls to (changes of location), and at the place it was last
+    reinstatement), ending where it was cancelled en route, calling where TRUST moved its calls to (changes of
+    location), and at the place it was last
     reported, on the platform and line it was reported on there (TRUST, or SMART's for its berth step) when they
     differ from the timetable's. The timetable itself when nothing differs (None stays None)."""
     calls = getattr(plan, "calls", None)
@@ -220,19 +226,24 @@ def as_run(plan, tr: LiveTrain):
     if tr.origin:
         start = next((i for i, c in enumerate(calls) if swaps.get(c.tiploc, c.tiploc) == tr.origin), 0)
         start = start if start < len(calls) - 1 else 0
+    end = len(calls)
+    if tr.cut_at:
+        tips = [swaps.get(c.tiploc, c.tiploc) for c in calls]
+        end = next((i + 1 for i in range(start, len(calls)) if tips[i] == tr.cut_at), end)
+        end = end if end - start >= 2 else len(calls)
     here, plat, line = tr.tiploc, tr.platform, tr.line
     moved = here and (plat or line) and any(
         swaps.get(c.tiploc, c.tiploc) == here and ((plat and plat != c.platform) or (line and line != c.line))
         for c in calls)
-    if not (start or moved or any(c.tiploc in swaps for c in calls)):
+    if not (start or end < len(calls) or moved or any(c.tiploc in swaps for c in calls)):
         return plan
-    key = (id(plan), start, tr.swaps, here if moved else "", plat if moved else "", line if moved else "")
+    key = (id(plan), start, end, tr.swaps, here if moved else "", plat if moved else "", line if moved else "")
     got = _AS_RUN.get(key)
     if got is not None and got[0] is plan:
         return got[1]
     from dataclasses import replace
     out = []
-    for c in calls[start:]:
+    for c in calls[start:end]:
         tip = swaps.get(c.tiploc, c.tiploc)
         if moved and tip == here:
             out.append(replace(c, tiploc=tip, platform=plat or c.platform, line=line or c.line,
@@ -246,6 +257,18 @@ def as_run(plan, tr: LiveTrain):
         _AS_RUN.clear()
     _AS_RUN[key] = (plan, run)
     return run
+
+
+def next_leg(tr: LiveTrain, t: float):
+    """A train with no timetable as a timetable of one leg, from where TRUST last had it leave or pass to where
+    TRUST expects it next, taking the running time TRUST gives (t: the map's clock, seconds from midnight)."""
+    from rstools.livefeed.schedule import Call, Plan
+    lt = time.localtime(tr.seen)
+    left = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
+    if left > t + 43200:                                    # (it left before midnight)
+        left -= 86400
+    return Plan("", tr.headcode, "", calls=[Call(tr.tiploc, None, left, None),
+                                            Call(tr.next_tiploc, int(left + tr.next_secs), None, None)])
 
 
 MATCH_BEFORE, MATCH_AFTER = 1800, 900  # seconds: a timetable counts from this before its start to this after its end

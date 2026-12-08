@@ -268,9 +268,10 @@ def test_times_are_kept_by_day_and_old_days_removed(tmp_path):
     open(old, "w").close()
     other = os.path.join(folder, "notes.txt")
     open(other, "w").close()
-    model.keep([m], folder, days=90, today=day)
+    later = model.Movement("871A23MZ07", "1A23", "TESTB", "99002", "arrival", day + 600, day + 420, 3, "1")
+    model.keep([m, later], folder, days=90, today=day)
     assert not os.path.exists(old) and os.path.exists(other)
-    assert [k.headcode for k in model.kept(folder)] == ["1A23", "1A23"]
+    assert [k.tiploc for k in model.kept(folder)] == ["TESTA", "TESTB"]     # (the same report twice counts once)
 
 
 # ------------------------------------------------------------------------------------------- the account
@@ -752,3 +753,102 @@ def test_the_line_and_platform_a_train_is_really_on():
         schedule.save_day([plan], dt.date(2026, 12, 7), folder)
         (back,) = schedule.load_day(dt.date(2026, 12, 7), folder)
         assert back.calls[1].path == "SL"
+
+
+def _trust_to(live, kind, train_id="871A23MZ07", **body):
+    live.take("TRAIN_MVT_ALL_TOC", json.dumps([{"header": {"msg_type": kind},
+                                                 "body": {"train_id": train_id, **body}}]).encode())
+
+
+def test_a_train_cancelled_part_way_runs_as_far_as_it_goes():
+    """TRUST's cancellation says how: at its origin (it does not run), en route (it runs as far as the place it is
+    cancelled from) or out of plan (it ends where it is, off its route)."""
+    import datetime as dt
+
+    from rstools.livefeed import onmap, schedule
+    ref = _ref()
+    ref.tiplocs["99003"] = "TESTJ"
+    live = model.LiveState(ref)
+    plan = schedule.day_plans([_schedule("A1", "P")], dt.date(2026, 12, 7))[0]       # TESTA, TESTJ, TESTB
+    _trust_to(live, "0001", train_uid="A1", creation_timestamp="1765100000000")
+    _trust_to(live, "0002", canx_type="EN ROUTE", loc_stanox="99003", canx_timestamp="1765100010000")
+    (tr,) = live.now(at=1765100100)
+    assert not tr.cancelled and tr.cut_at == "TESTJ"
+    assert [c.tiploc for c in onmap.as_run(plan, tr).calls] == ["TESTA", "TESTJ"]
+    _trust_to(live, "0005", loc_stanox="99001", reinstatement_timestamp="1765100020000")   # (put back in full)
+    (tr,) = live.now(at=1765100100)
+    assert tr.cut_at == "" and onmap.as_run(plan, tr) is plan
+    _trust_to(live, "0002", canx_type="AT ORIGIN", loc_stanox="99001", canx_timestamp="1765100030000")
+    assert live.now(at=1765100100)[0].cancelled
+    _trust_to(live, "0002", "871B11MZ07", canx_type="OUT OF PLAN", loc_stanox="99002",
+              canx_timestamp="1765100040000")
+    assert "1B11" in {t.headcode for t in live.now(at=1765100040 + model.ENDED_SHOWN)}
+    assert "1B11" not in {t.headcode for t in live.now(at=1765100041 + model.ENDED_SHOWN)}
+
+
+def test_corrected_reports_count_once_and_finished_trains_go():
+    def movement(when, **more):
+        body = {"loc_stanox": "99001", "actual_timestamp": str(when * 1000), "planned_timestamp": "1765099880000",
+                "timetable_variation": "3", "variation_status": "LATE", "event_type": "DEPARTURE", **more}
+        return body
+    live = model.LiveState(_ref())
+    _trust_to(live, "0003", **movement(1765100060))
+    _trust_to(live, "0003", **movement(1765100030, correction_ind="true"))           # (it left at :30 after all)
+    assert [m.actual for m in live.reports_of("871A23MZ07")] == [1765100030]
+    assert [m.actual for m in live.take_movements()] == [1765100030]
+    _trust_to(live, "0003", **movement(1765100600, loc_stanox="99002", event_type="ARRIVAL",
+                                       planned_timestamp="1765100420000", train_terminated="true"))
+    assert [t.headcode for t in live.now(at=1765100600 + model.ENDED_SHOWN)] == ["1A23"]
+    assert live.now(at=1765100601 + model.ENDED_SHOWN) == []
+    _trust_to(live, "0001", "871A23MZ08", train_uid="A9", creation_timestamp="1765101000000")   # (a new 1A23)
+    (tr,) = live.now(at=1765101000)
+    assert (tr.train_id, tr.uid, tr.ended) == ("871A23MZ08", "A9", 0.0)
+
+
+def test_train_describer_messages_a_day_out_and_the_test_area():
+    """A TD message sent just before midnight can be dated a day out (the wiki's cross-midnight fault); area Z1 is a
+    test train describer and is left out."""
+    live = model.LiveState(_ref())
+    live.take("TD_ALL_SIG_AREA", TD)                                                   # (at 1765100000)
+    late = json.dumps([{"CA_MSG": {"time": str((1765100005 + 86400) * 1000), "area_id": "ZZ", "from": "0103",
+                                   "to": "0105", "descr": "1A23"}},
+                       {"CA_MSG": {"time": "1765100006000", "area_id": "Z1", "from": "0001", "to": "0002",
+                                   "descr": "9Z99"}}])
+    live.take("TD_ALL_SIG_AREA", late.encode())
+    trains = {t.headcode: t for t in live.now(at=1765100010)}
+    assert trains["1A23"].berth == "0105" and trains["1A23"].seen == 1765100005 and "9Z99" not in trains
+    assert ("Z1", "0002") not in live.berths
+
+
+def test_a_train_with_no_timetable_runs_on_to_where_trust_expects_it_next():
+    from rstools.livefeed import onmap, position
+    from rstools.network import model as net_model
+    live = model.LiveState(_ref())
+    _trust_to(live, "0003", loc_stanox="99001", actual_timestamp="1765100060000", event_type="DEPARTURE",
+              next_report_stanox="99002", next_report_run_time="10")
+    (tr,) = live.now(at=1765100100)
+    assert (tr.next_tiploc, tr.next_secs) == ("TESTB", 600.0)
+    net = net_model.Network()
+    net.places = {"TESTA": (0.0, 0.0), "TESTB": (100.0, 0.0)}
+    pos = position.Positioner(net.places.get, lambda *a: None)
+    lt = __import__("time").localtime(1765100060)
+    left = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
+    (spot,) = onmap.placed(net, [tr], left + 300, {}, pos)
+    assert spot.x == pytest.approx(50.0) and spot.plan is None                        # (half way, 5 of 10 minutes)
+    _trust_to(live, "0003", loc_stanox="99002", actual_timestamp="1765100700000", event_type="ARRIVAL",
+              next_report_stanox="99001", next_report_run_time="10")
+    assert live.now(at=1765100700)[0].next_tiploc == ""                               # (standing: not moving on)
+
+
+def test_open_ended_speed_restrictions_and_the_feeds_weekly_break():
+    import time as _time
+
+    from rstools.livefeed import tsr
+    body = json.dumps({"TSRBatchMsgV1": {"TSRBatchMsg": {"routeGroup": "Sussex", "tsr": [
+        {"TSRID": "1", "FromLocation": "Test A", "ToLocation": "Test B", "PassengerSpeed": "20",
+         "ValidFromDate": "1700000000000", "ValidToDate": "64060502400000"}]}}})            # (in the year 3999)
+    (r,) = tsr.parse(body.encode())[1]
+    assert r.valid_to is None and r.in_force() and any("further notice" in t for t, _k in tsr.card(r))
+    sunday = _time.mktime((2026, 12, 13, 2, 5, 0, 0, 0, -1))
+    assert "weekly break" in stomp.weekly_break(sunday)
+    assert stomp.weekly_break(sunday + 3600) == "" and stomp.weekly_break(sunday - 86400) == ""

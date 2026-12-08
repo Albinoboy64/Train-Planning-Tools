@@ -52,6 +52,10 @@ class LiveTrain:
     origin: str = ""                # where it now starts (TRUST change of origin: its timetable's calls before are
     #                                 not run)
     swaps: Tuple[Tuple[str, str], ...] = ()   # (timetabled place, place it calls at instead), TRUST change of location
+    cut_at: str = ""                # where it now ends (TRUST cancelled it en route from there)
+    ended: float = 0.0              # when it finished (TRUST: terminated, or cancelled where it was); 0 running
+    next_tiploc: str = ""           # where TRUST expects it to report next ...
+    next_secs: float = 0.0          # ... and its running time there (seconds), from its last departure or pass
 
 
 @dataclass
@@ -70,6 +74,9 @@ class Movement:
 
 SUMMER_FAST = ("gbtt_timestamp", "planned_timestamp", "actual_timestamp", "canx_timestamp", "dep_timestamp",
                "orig_dep_timestamp", "original_loc_timestamp")
+ENDED_SHOWN = 2 * 60                # seconds a finished train is still shown where it finished
+DAY_OUT = 23 * 3600                 # seconds: a TD message this far from the others' times has the wrong day
+IGNORED_AREAS = {"Z1"}              # train describers that are tests (the Open Rail Data wiki)
 FAST_BY = 30 * 60                   # seconds: a movement's actual time this far past its message's queue time is fast
 MOST_HELD = 2_000_000                # TD messages held for the recording between saves (a minute is ~5,000)
 
@@ -93,6 +100,13 @@ def summer_time(t: float) -> bool:
                   and calendar.weekday(year, month, d) == 6)
         return calendar.timegm((year, month, day, 1, 0, 0))
     return last_sunday(3) <= t < last_sunday(10)
+
+
+def _num(v) -> Optional[int]:
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
 
 
 def _ms(v) -> Optional[int]:
@@ -170,6 +184,7 @@ class LiveState:
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
         self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
+        self.td_latest = 0                                 # the latest TD time heard (for the midnight fault)
         self.summer_fast = True                            # TRUST's times still an hour fast in summer (judged)
         self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
         self.recording: Optional[List[str]] = None         # TD messages to keep (rstools.livefeed.recording), if on
@@ -216,11 +231,25 @@ class LiveState:
                                 self.signalling is not None:
                             self.signalling.take(kind[:2], msg, _ms(msg.get("time")) or int(time.time()))
 
+    def _td_time(self, m: dict) -> int:
+        """A TD message's time, put right when it has the wrong day: Network Rail dates each message with the day
+        it is received, so one sent just before midnight can be a day out (the Open Rail Data wiki's TD page)."""
+        when = _ms(m.get("time")) or int(time.time())
+        if self.td_latest:
+            if when - self.td_latest > DAY_OUT:
+                when -= 86400
+            elif self.td_latest - when > DAY_OUT:
+                when += 86400
+        self.td_latest = max(self.td_latest, when)
+        return when
+
     def _td(self, kind: str, m: dict) -> None:
         area = str(m.get("area_id", "")).strip()
+        if area in IGNORED_AREAS:
+            return
         descr = str(m.get("descr", "")).strip().upper()
         a, b = str(m.get("from", "")).strip(), str(m.get("to", "")).strip()
-        when = _ms(m.get("time")) or int(time.time())
+        when = self._td_time(m)
         if kind == "CB":
             if self.berths.get((area, a)) == descr:
                 del self.berths[(area, a)]
@@ -238,6 +267,8 @@ class LiveState:
         else:
             t.step_secs, t.before = 0.0, ""
         t.stepped = when
+        if t.ended and when > t.ended + ENDED_SHOWN:     # (it has moved on since it finished)
+            t.ended = 0.0
         t.seen, t.area, t.berth, t.event = when, area, b, "berth"
         t.came_from = a if kind == "CA" else ""
         step = self.ref.steps.get((area, a, b)) if kind == "CA" else None
@@ -272,10 +303,17 @@ class LiveState:
         return out
 
     def _train_of(self, train_id: str, when: Optional[float]) -> Optional[LiveTrain]:
+        """The train with this TRUST ID (by its headcode); a train before it with the same headcode (another
+        train ID) is forgotten, keeping only where it is in the train describer."""
         if len(train_id) < 6:
             return None
         headcode = train_id[2:6].upper()
-        t = self.trains.get(headcode) or LiveTrain(headcode, when or time.time())
+        t = self.trains.get(headcode)
+        if t is None:
+            t = LiveTrain(headcode, when or time.time())
+        elif t.train_id and t.train_id != train_id:
+            t = LiveTrain(headcode, t.seen, area=t.area, berth=t.berth, came_from=t.came_from, stepped=t.stepped,
+                          step_secs=t.step_secs, before=t.before, tiploc=t.tiploc, platform=t.platform, line=t.line)
         t.train_id = train_id
         self.trains[headcode] = t
         return t
@@ -287,17 +325,23 @@ class LiveState:
         if kind in ("0005", "0006", "0008"):
             self._trust_change(kind, train_id, body)
             return
-        if kind in ("0001", "0002") and len(train_id) >= 6:      # an activation (its timetable) or a cancellation
-            headcode = train_id[2:6].upper()
-            t = self.trains.get(headcode) or LiveTrain(headcode, _ms(body.get("creation_timestamp") or
-                                                                     body.get("canx_timestamp")) or time.time())
-            t.train_id = train_id
+        if kind in ("0001", "0002"):                             # an activation (its timetable) or a cancellation
+            when = _ms(body.get("creation_timestamp") or body.get("canx_timestamp"))
+            t = self._train_of(train_id, when)
+            if t is None:
+                return
             if kind == "0001":
                 t.uid = str(body.get("train_uid", "")).strip() or t.uid
                 self.uids[train_id] = t.uid
-            else:
+                return
+            how = str(body.get("canx_type", "")).strip().upper()
+            tip = self.ref.tiploc(str(body.get("loc_stanox", "")).strip())
+            if how == "EN ROUTE" and tip:                       # (it runs as far as there)
+                t.cut_at = tip
+            elif how == "OUT OF PLAN":                          # (off its route, where it is: it ends there)
+                t.ended = float(when or time.time())
+            else:                                               # (on call, at its origin, or not said)
                 t.cancelled = True
-            self.trains[headcode] = t
             return
         if kind != "0003":
             return
@@ -316,17 +360,32 @@ class LiveState:
         tip = self.ref.tiploc(stanox)
         event = {"ARRIVAL": "arrival", "DEPARTURE": "departure"}.get(str(body.get("event_type", "")).upper(), "pass")
         plat = str(body.get("platform", "")).strip()
-        t = self.trains.get(headcode) or LiveTrain(headcode, actual)
-        t.seen, t.late, t.train_id, t.event, t.stanox = actual, late, train_id, event, stanox
+        t = self._train_of(train_id, actual)
+        assert t is not None
+        t.seen, t.late, t.event, t.stanox = actual, late, event, stanox
         t.uid = t.uid or self.uids.get(train_id, "")
         if tip:
             if tip != t.tiploc:
                 t.line = t.platform = ""
             t.tiploc, t.platform = tip, plat or t.platform
         t.cancelled = False
-        self.trains[headcode] = t
+        if str(body.get("train_terminated", "")).lower() == "true":
+            t.ended, t.next_tiploc, t.next_secs = float(actual), "", 0.0
+        else:
+            nxt = self.ref.tiploc(str(body.get("next_report_stanox", "")).strip())
+            run = _num(body.get("next_report_run_time"))
+            if event != "arrival" and nxt and run is not None and run > 0:
+                t.next_tiploc, t.next_secs = nxt, run * 60.0
+            else:
+                t.next_tiploc, t.next_secs = "", 0.0
         planned = _ms(body.get("planned_timestamp"))
         move = Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat)
+        if str(body.get("correction_ind", "")).lower() == "true":      # (puts right an earlier report)
+            same = (stanox, event, planned)
+            self.movements = [m for m in self.movements
+                              if not (m.train_id == train_id and (m.stanox, m.event, m.planned) == same)]
+            self.actuals[train_id] = [m for m in self.actuals.get(train_id, [])
+                                      if (m.stanox, m.event, m.planned) != same]
         self.movements.append(move)
         self.actuals.setdefault(train_id, []).append(move)
 
@@ -340,7 +399,7 @@ class LiveState:
         t.uid = t.uid or self.uids.get(train_id, "")
         tip = self.ref.tiploc(str(body.get("loc_stanox", "")).strip())
         if kind == "0005":
-            t.cancelled = False
+            t.cancelled, t.cut_at, t.ended = False, "", 0.0
         if kind in ("0005", "0006") and tip:
             t.origin = tip
             if not t.stanox and not t.area:             # (not reported anywhere yet: it waits at its new origin)
@@ -357,7 +416,9 @@ class LiveState:
             if len(self.actuals) > 2 * len(self.trains) + 100:      # (reports of trains long gone, let go)
                 live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
                 self.actuals = {k: v for k, v in self.actuals.items() if k in live}
-            return [LiveTrain(**vars(t)) for t in self.trains.values() if t.seen >= cut]
+            now = cut + STALE
+            return [LiveTrain(**vars(t)) for t in self.trains.values()
+                    if t.seen >= cut and not (t.ended and now - t.ended > ENDED_SHOWN)]
 
     def reports_of(self, train_id: str) -> List[Movement]:
         """The train's TRUST reports heard today (copies)."""
@@ -435,4 +496,5 @@ def kept(folder: Optional[str] = None) -> List[Movement]:
                     out.append(Movement(**json.loads(line)))
                 except (ValueError, TypeError):
                     continue
-    return out
+    last = {(m.train_id, m.stanox, m.event, m.planned): i for i, m in enumerate(out)}   # (a correction is kept
+    return [m for i, m in enumerate(out) if last[(m.train_id, m.stanox, m.event, m.planned)] == i]  # after the first)

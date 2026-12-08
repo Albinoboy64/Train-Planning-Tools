@@ -1676,7 +1676,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "(VSTP) are added as they are planned. A train that set off before Live was turned on is matched to "
             "its timetable by its headcode, the time and where it was reported. When Network Rail starts a train "
             "somewhere else, sends it to another place or puts it back after cancelling it, the train follows "
-            "that, and it is drawn on the platform and line it was last reported on. Trains are arrows pointing the "
+            "that, and it is drawn on the platform and line it was last reported on. A train cancelled part way "
+            "runs as far as the place it is cancelled from; a train that has finished goes after 2 minutes; a "
+            "train with no timetable runs on to where Network Rail expects it next. Trains are arrows pointing the "
             "way they go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
             "the operators' colours).",
@@ -1703,8 +1705,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "only while it is on, and switching it off goes back to the plan.",
             "• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
             "rails with their speed; hover one for its line, dates and reason (Show > Live: temporary speed "
-            "restrictions). Network Rail publishes them each week, so the last ones are kept on this PC and shown "
-            "at once next time.",
+            "restrictions). Network Rail sends them once a week, on Friday at 06:00, and only to those connected "
+            "then, so the last ones are kept on this PC and shown at once next time. Have Live on at that time "
+            "to get the new week's.",
             "• Punctuality: right-click the network and choose Punctuality today for Network Rail's live figures "
             "in the panel: the share of trains reaching their destination on time today (PPM) for the country and "
             "each operator, with GTR's service groups, the last hour's figure and the trains late or cancelled. "

@@ -58,6 +58,15 @@ def _when(v) -> Optional[float]:
     return n / 1000 if n is not None and n > 10 ** 11 else (float(n) if n is not None else None)
 
 
+OPEN_ENDED = 32503680000.0          # seconds (the year 3000): Network Rail writes an open-ended restriction's end as
+#                                     the year 3999
+
+
+def _until(v) -> Optional[float]:
+    got = _when(v)
+    return None if got is not None and got >= OPEN_ENDED else got
+
+
 def _lists(obj) -> Iterator[list]:
     """Every list of objects with a TSRID, wherever it is in the message."""
     if isinstance(obj, list):
@@ -98,7 +107,7 @@ def parse(body: bytes) -> Tuple[str, List[Restriction]]:
                                    str(r.get("ToLocation", "")).strip(), str(r.get("LineName", "")).strip(),
                                    str(r.get("Direction", "")).strip(), _num(r.get("PassengerSpeed")),
                                    _num(r.get("FreightSpeed")), _when(r.get("ValidFromDate")),
-                                   _when(r.get("ValidToDate")), str(r.get("Reason", "")).strip(),
+                                   _until(r.get("ValidToDate")), str(r.get("Reason", "")).strip(),
                                    str(r.get("Comments", "")).strip()))
     return route, out
 

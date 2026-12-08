@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.30.0** - Live trains to the end of their run, and Network Rail's known faults handled
+* **Cancelled part way**: a train TRUST cancels en route now runs as far as the place it is cancelled from, instead of disappearing from the map. One cancelled off its route ends where it is.
+* **Finished trains go**: a train TRUST reports as terminated leaves the map 2 minutes after it arrives, not 20 minutes later. A new train later in the day with the same headcode starts afresh.
+* **Corrected times**: when TRUST corrects a report, the correction replaces the first report in the train's journey, the kept times and the late-running report, so a time is no longer counted twice.
+* **Between reports**: a train with no timetable now runs on towards the next place TRUST expects it, at the running time TRUST gives, instead of waiting at its last report.
+* **Network Rail's known faults**: a train describer message dated a day out around midnight is put right, and the test train describer (area Z1) is left out. A speed restriction Network Rail dates to the year 3999 now reads *until further notice*. A connection lost during Network Rail's weekly break (early on Sunday, about 02:00 to 02:15) now says so.
+
 **4.29.0** - Live trains where they really run
 * **Changes Network Rail makes on the day**: a Live train now follows TRUST's reinstatements (a cancelled train running again), changes of origin (starting from somewhere other than its timetable says) and changes of location (calling at another place). Its route on the map and its journey in its card follow the change.
 * **Summer time**: in British Summer Time several of TRUST's times arrive an hour fast. Live now takes the hour off, so lateness, the journey's actual times and when a train was last heard of are right from the end of March. It checks each report against the time Network Rail sent it, so nothing changes if Network Rail puts the fault right.
@@ -242,12 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.21.0** - Live trains keep to their line between timing points
 * **Along the booked line**: between timing points a Live train now follows the tracks Network Rail's Train Planning System (TPS, built in) routes it along: the way the signals face, straight on rather than over a crossover, onto its next booked platform or line. So a train on the fast line stays on the fast line all the way, not just at the timing points. Where TPS has no route, or its route cannot be followed on the map, the train keeps to the tracks nearest its timing points as before.
-
-**4.20.0** - Every route's detail on the network
-* **Every station**: the network has every station of Great Britain, with or without an Attune XML; those no train of the plan calls at show once zoomed in, and the first view still fits the plan's own area.
-* **Every route by its busiest hour**: once Live has fetched Network Rail's timetable for the day, each route's stretches are coloured by their trains in the busiest hour, all operators (*Show > Network: every route coloured...*), along the rails when zoomed in.
-* **Any station's trains**: a station's card gives its calls today, and its Details add Network Rail's timetable: calls and passes, operators, first and last call, the busiest hour, platforms and the next departures.
-* **A real train's planned route**: right-click any live train for *Show its planned route*, drawn along the rails from Network Rail's timetable.
 
 ## Command line (optional)
 

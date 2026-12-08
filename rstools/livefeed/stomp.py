@@ -96,6 +96,15 @@ class Reader:
             out.append(Frame(head[0].strip(), headers, body))
 
 
+
+def weekly_break(at: Optional[float] = None) -> str:
+    """Words added to a lost connection's message during Network Rail's weekly break in the train movements feeds
+    (early on Sunday mornings, usually some five minutes between 02:00 and 02:15), else ''."""
+    lt = time.localtime(at if at is not None else time.time())
+    if lt.tm_wday == 6 and (lt.tm_hour == 1 and lt.tm_min >= 55 or lt.tm_hour == 2 and lt.tm_min < 30):
+        return ". Network Rail's feeds have a short weekly break about now (usually between 02:00 and 02:15 on Sunday)"
+    return ""
+
 class Client:
     """One connection to the feed, in a thread of its own. on_message(topic, body) is called (in that thread) for
     each message; on_state(text) as it connects, is refused or drops. stop() closes it. `once`: a test of the
@@ -148,12 +157,12 @@ class Client:
                     self.on_state(f"Account refused: {e}")
                     return                              # (a wrong account is not tried again and again)
                 wait = WAITS[min(tries, len(WAITS) - 1)]
-                self.on_state(f"{plain(str(e))}; trying again in {wait} seconds")
+                self.on_state(f"{plain(str(e))}; trying again in {wait} seconds" + weekly_break())
             except OSError as e:
                 if self._stop.is_set():
                     return
                 self.on_state(f"Could not connect ({e.strerror or e})" if self.once else
-                              f"Connection lost ({e.strerror or e}); trying again")
+                              f"Connection lost ({e.strerror or e}); trying again" + weekly_break())
             finally:
                 self._close()
             if self.once:
