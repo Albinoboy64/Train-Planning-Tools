@@ -19,6 +19,7 @@ from tpt_qt.trackmap.hud import OVERVIEW, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView
 
 PICKED_MORE = 2.0                    # the picked train is this much bigger (pixels of radius; style.train_radius)
+OVERVIEW_STEP = 0.75                  # pixels: the overview picture keeps a line's points this far apart
 TRAIN_PX = 2 * (7.0 + 3)             # the size the pointer finds a train within
 NAMES_ALWAYS = 24                    # the busiest places named at any zoom ...
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
@@ -77,6 +78,7 @@ class NetworkView(QWidget):
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._marks: List[Tuple[Tuple[float, float], bool, bool, bool]] = []   # (place, busy, a station, quiet)
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
+        self._ov_key: tuple = ()                         # ... what it was drawn for (the plan and the colours)
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         self.detail = True                               # the railway's own details when zoomed in (Show)
@@ -84,6 +86,13 @@ class NetworkView(QWidget):
         #                                                  is drawn plainly instead, at any zoom)
         self.tph = False                                 # the lines coloured by trains in their busiest hour
         self.seats = False                               # ... or by seats through the day (rstools.mapdata.seats)
+        self.speed_overlay = ""                          # line speeds or gradients over the lines (a Show tick's key,
+        #                                                  rstools.network.linespeed.CHOICES, or 'gradients')
+        self._speeds: Any = None                         # ... their pieces of track (linespeed.Lookup), once read
+        self._speeds_making = False
+        self._speeds_north = 0.0
+        self._speeds_zoomed = False                      # ... drawn round the view (zoomed in), not all of them
+        self._speeds_coarse: Tuple[Any, list] = (None, [])    # ... every one zoomed out, for the choice made
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
@@ -117,7 +126,8 @@ class NetworkView(QWidget):
         self._bg_making = False                          # a background is being painted (one at a time)
         self._bg_again = False                           # ... and the view has moved since it was asked for
         self._bg_queue = workers.SignalQueue()
-        self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in}, self)
+        self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in,
+                                                                    "speeds": self._speeds_in}, self)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -337,7 +347,10 @@ class NetworkView(QWidget):
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 casing.append((ax, ay, bx, by, width + 2.5, back))
                 lines.append((ax, ay, bx, by, width, colour))
-        self.map.lines.set_lines(faint + casing + lines)
+        over = self._speed_lines() if self.speed_overlay else []
+        if over:                                         # (the plan's lines pale under line speeds or gradients)
+            lines = [(ax, ay, bx, by, w, _mix(col, back, 0.7)) for ax, ay, bx, by, w, col in lines]
+        self.map.lines.set_lines(faint + casing + lines + over)
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
         self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t]) for t in net.places
@@ -346,13 +359,73 @@ class NetworkView(QWidget):
         self._names()
         self._overview()
 
+    def _speed_lines(self) -> list:
+        """Line speeds (for the kind of train chosen) or gradients, each track's own colour, along TPS's tracks:
+        those round the view when zoomed in, every one zoomed out (read in a helper thread the first time)."""
+        from rstools.network import linespeed
+        if self._speeds is None or self._speeds_north != self.net.north:
+            self._read_speeds()
+            return []
+        look = self._speeds
+        grades = self.speed_overlay == "gradients"
+        profile = linespeed.CHOICES.get(self.speed_overlay, ("", ""))[0]
+        colours = [_rgb(x) for x in (linespeed.GRADE_COLOURS if grades else linespeed.SPEED_COLOURS)]
+        unknown = _rgb(self.colours.get("running", "#6E6E80"))
+        sets = linespeed.speed_sets()
+        bands = [linespeed.speed_band(linespeed.speed_for(s, profile)) for s in sets]
+
+        def colour_of(p) -> RGB:
+            if grades:
+                return colours[linespeed.grade_band(p.grade)]
+            band = bands[p.speeds] if 0 <= p.speeds < len(bands) else -1
+            return colours[band] if band >= 0 else unknown
+        zoomed = self._speeds_zoomed = self.map.scale_ >= model.TRACKS_FROM
+        if zoomed:                                       # (round the view: each piece as it is)
+            self._built_box = self._built_box or self._around_view()
+            return [(p.x0, p.y0, p.x1, p.y1, 2.2, colour_of(p)) for p in look.in_box(self._built_box)]
+        key = (self.speed_overlay, unknown, tuple(colours))
+        if self._speeds_coarse[0] != key:                # (zoomed out: every track, joined up, made once a choice)
+            self._speeds_coarse = (key, [(x0, y0, x1, y1, 1.6, c)
+                                         for x0, y0, x1, y1, c in linespeed.coarse(look.pieces, colour_of)])
+        return self._speeds_coarse[1]
+
+    def _read_speeds(self) -> None:
+        """TPS's pieces of track read in a helper thread (for line speeds and gradients, and Live's cards)."""
+        if self._speeds_making or not self.net.north or (self._speeds is not None
+                                                          and self._speeds_north == self.net.north):
+            return
+        self._speeds_making = True
+        north = self.net.north
+
+        def read() -> None:
+            from rstools.network import linespeed
+            self._bg_queue.put(("speeds", north, linespeed.lookup(north)))
+        from tpt_qt import workers
+        workers.start(read)
+
+    def _speeds_in(self, north: float, look) -> None:
+        """Line speeds read (in a helper thread): drawn, if still wanted."""
+        self._speeds_making = False
+        self._speeds, self._speeds_north = look, north
+        if look is not None and self.speed_overlay and north == self.net.north:
+            self._static()
+
+    def speed_at(self, here: Tuple[float, float]):
+        """The piece of TPS track under a point of the map while line speeds or gradients are shown (or None)."""
+        if not self.speed_overlay or self._speeds is None:
+            return None
+        return self._speeds.nearest(here[0], here[1], max(self._reach(6), 0.05))
+
     def _rescaled(self) -> None:
         """After a zoom or a move: the lines' width for the new scale and the names that can be read at it (the
         railway drawn again as the zoom passes model.TRACKS_FROM, or when the view has moved off the tracks drawn
         round it)."""
         mode = self._wanted_tracks()
         box = self._built_box
-        if mode != self._track_mode or (mode == "tracks" and box is not None and not self._inside(box)):
+        zoomed = self.map.scale_ >= model.TRACKS_FROM
+        if (mode != self._track_mode or (mode == "tracks" and box is not None and not self._inside(box))
+                or (self.speed_overlay and (zoomed != self._speeds_zoomed or zoomed and (box is None or
+                                                                                    not self._inside(box))))):
             self._static()
             return
         self.map.lines.set_scale(max(self.map.scale_, 1e-6))
@@ -626,7 +699,13 @@ class NetworkView(QWidget):
         self.map.overlay.set_items(polys, [], dots, words + self._words)
 
     def _overview(self) -> None:
+        """The overview corner's picture of the whole network (drawn again only when the plan or the colours have
+        changed: it takes about a third of a second)."""
         net = self.net
+        key = (id(net), len(net.lines), len(net.places), self.colours.get("background"), self.colours.get("running"))
+        if key == self._ov_key:
+            return
+        self._ov_key = key
         x0, y0, x1, y1 = net.box
         w, h = OVERVIEW
         k = min(w / max(x1 - x0 + 40, 1), h / max(y1 - y0 + 40, 1))
@@ -643,9 +722,13 @@ class NetworkView(QWidget):
         for pts in ways:
             if len(pts) < 2:
                 continue
-            path = QPainterPath(QPointF((pts[0][0] - ox) * k, (pts[0][1] - oy) * k))
-            for x, y in pts[1:]:
-                path.lineTo(QPointF((x - ox) * k, (y - oy) * k))
+            lx, ly = (pts[0][0] - ox) * k, (pts[0][1] - oy) * k
+            path = QPainterPath(QPointF(lx, ly))
+            for n, (x, y) in enumerate(pts[1:], 2):
+                sx, sy = (x - ox) * k, (y - oy) * k
+                if abs(sx - lx) + abs(sy - ly) >= OVERVIEW_STEP or n == len(pts):   # (points a pixel apart)
+                    path.lineTo(QPointF(sx, sy))
+                    lx, ly = sx, sy
             p.drawPath(path)
         p.end()
         self._ov_origin = (ox, oy)
@@ -693,6 +776,8 @@ class NetworkView(QWidget):
     def set_live(self, found: list) -> None:
         """The real trains now (onmap.LiveSpot; [] takes them off)."""
         self.live = list(found)
+        if self.live:
+            self._read_speeds()                          # (the line speed where each is, for its card)
         if self.live_picked is not None:
             self._show_panel()
         self._draw()
@@ -721,6 +806,9 @@ class NetworkView(QWidget):
                 return                                   # (not heard of for a while: the panel keeps what it had)
             from rstools.livefeed.onmap import journey, summary
             title, lines, at = summary(spot, self.place_name, clock)
+            if spot.speed > 0:
+                lines = list(lines) + [model.speed_row(spot.speed, spot.x, spot.y, self.net.north,
+                                                       "Speed over the last berth")[0]]
             rows = []
             if spot.plan:
                 rows = journey(spot.plan, self.reports(spot.train.train_id), self.place_name, clock)
@@ -729,12 +817,12 @@ class NetworkView(QWidget):
                 self._keep_spot_in_view(spot.x, spot.y)
             return
         if self.picked is not None and self.picked < len(self.net.routes):
-            title, lines, rows, at = model.journey_rows(self.net, self.picked, self.t, clock)
+            spot = next((s for s in self.spots if s.index == self.picked), None)
+            title, lines, rows, at = model.journey_rows(self.net, self.picked, self.t, clock,
+                                                        (spot.x, spot.y) if spot is not None else None)
             self.panel.show_train(("plan", self.picked), title, lines, rows, at)
-            if self.panel_follow:
-                spot = next((s for s in self.spots if s.index == self.picked), None)
-                if spot is not None:
-                    self._keep_spot_in_view(spot.x, spot.y)
+            if self.panel_follow and spot is not None:
+                self._keep_spot_in_view(spot.x, spot.y)
 
     def close_panel(self) -> None:
         self.live_picked = None
@@ -883,6 +971,7 @@ class NetworkView(QWidget):
             return
         if what is not None and what[0] == "train":
             spot = next(s for s in self.spots if s.index == what[1])
+            self._read_speeds()                          # (the line speed where it is, for its card next time)
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)
             self.card.show_at(("train", spot.index, int(self.t)), model.card(self.net, spot, self.t, clock), x, y,
                               self.colours)
@@ -902,6 +991,11 @@ class NetworkView(QWidget):
             rows.append(("Right-click to open its track diagram, and more" if self.has_page(name) else
                          "Right-click for more", ""))
             self.card.show_at(("place", tip), rows, x, y, self.colours)
+            return
+        piece = self.speed_at(self.map.to_page(x, y)) if what is None else None
+        if piece is not None:                            # (a track, while line speeds or gradients are shown)
+            from rstools.network.linespeed import card_rows
+            self.card.show_at(("speed", id(piece)), card_rows(piece), x, y, self.colours)
         else:
             self.card.hide_card()
 

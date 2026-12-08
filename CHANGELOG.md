@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.23.0** - Train describer berths at their signals
+* **Berths at their signals**: a Live train in a train describer berth now runs smoothly along the track from the signal it last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273), at the speed it made through the berth before, and waits just before that signal until it steps on. So it shows where it really is rather than where its timetable and lateness put it, or round the station. Learned signals on the network are drawn at the signal too. Where each signal is comes from Network Rail's Train Planning System network model (TPS, built in). A berth with no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the train is drawn by its timetable, or at its station, as before.
+
 **4.22.0** - Live quick and steady, and the map back in shape
 * **No more hang**: with every train in Great Britain on the map, each frame of Live took over half a second, four times a second, so the window stopped answering and Windows closed it. A frame now takes about a twentieth of a second, the trains are moved every 0.4 seconds, the background map and the track index are made in helper threads, and working out ways along the rails takes at most 15 ms in every 100.
 * **Lines across the country gone**: Network Rail's BPLAN puts about one timing point in six in the wrong place (Amington Jn in the Highlands). Those off every track, and those far from their neighbours in the timetable, are now left out, so routes and live trains stay on the railway.

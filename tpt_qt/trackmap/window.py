@@ -2171,8 +2171,12 @@ class MapPage(QWidget):
         if key == "nationallines" and self.network is not None:
             self.network.national_on = self.show_ticks["nationallines"].isChecked()
             self.network._static()
-        if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background", "liveplan", "tails",
-                   "headcodes", "operators", "moving", "overview", "bigtrains"):
+        if key in style.OVERLAYS and self.show_ticks[key].isChecked():
+            for other in style.OVERLAYS:                 # (one overlay at a time)
+                if other != key and self.show_ticks[other].isChecked():
+                    self.show_ticks[other].setChecked(False)
+        if key in style.OVERLAYS + ("netdetail", "tph", "seats", "planlines", "liveoperators", "background",
+                                    "liveplan", "tails", "headcodes", "operators", "moving", "overview", "bigtrains"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
             self._network_signalling()
@@ -2320,10 +2324,15 @@ class MapPage(QWidget):
         if net.live_by_operator != self.show_ticks["liveoperators"].isChecked():
             net.live_by_operator = not net.live_by_operator
             net._draw()
-        if (detail, tph, seats, plan) != (net.detail, net.tph, net.seats, net.plan_lines):
-            net.detail, net.tph, net.seats, net.plan_lines = detail, tph, seats, plan
+        overlay = next((k for k in style.OVERLAYS if self.show_ticks[k].isChecked()), "")
+        if (detail, tph, seats, plan, overlay) != (net.detail, net.tph, net.seats, net.plan_lines, net.speed_overlay):
+            net.detail, net.tph, net.seats, net.plan_lines, net.speed_overlay = detail, tph, seats, plan, overlay
             if net.net.places:
                 net._static()
+        if overlay:
+            from rstools.network.linespeed import legend
+            self.status.setText(legend(overlay))
+            return
         if seats and not tph:
             self.status.setText("Lines coloured by seats through the day: pale blue up to 5,000, blue to 15,000, "
                                 "orange to 30,000, red more than 30,000.")

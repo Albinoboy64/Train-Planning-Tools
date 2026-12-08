@@ -717,6 +717,35 @@ def test_the_show_ticks_for_every_map_reach_the_network(page, qtbot, world):
     page.network_button.setChecked(False)
 
 
+def test_line_speeds_and_gradients_over_the_network_one_at_a_time(page, qtbot, world):
+    """Show's line speeds (for most trains, EMUs or tilting trains) and gradients colour TPS's tracks over the
+    network, one at a time, with a hover card on a track and the colours said in the status line."""
+    from rstools.network import linespeed
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    before = len(net.map.lines._lines)
+    page.show_ticks["speedps"].setChecked(True)
+    assert net.speed_overlay == "speedps" and "line speed" in page.status.text()
+    qtbot.waitUntil(lambda: net._speeds is not None, timeout=30000)     # (read in a helper thread)
+    assert len(net.map.lines._lines) > before                             # (the tracks round the view)
+    page.show_ticks["gradients"].setChecked(True)
+    assert not page.show_ticks["speedps"].isChecked() and net.speed_overlay == "gradients"
+    assert "gradient" in page.status.text()
+    piece = net._speeds.pieces[len(net._speeds.pieces) // 2]
+    k = 20.0
+    m = net.map
+    m.set_view(k, m.width() / 2 - piece.x0 * k, m.height() / 2 - piece.y0 * k)
+    m.settle()
+    net._rescaled()
+    assert net.speed_at((piece.x0, piece.y0)) is not None
+    rows = linespeed.card_rows(net.speed_at((piece.x0, piece.y0)))
+    assert rows[0][0].startswith("Line speed: ") and any(r[0].startswith("Gradient: ") for r in rows)
+    page.show_ticks["gradients"].setChecked(False)
+    assert net.speed_overlay == "" and net.speed_at((piece.x0, piece.y0)) is None
+    page.network_button.setChecked(False)
+
+
 def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     """Zoomed in, the network draws every track, the railway's points, ends and mileposts (and OpenStreetMap's
     details); lines can be coloured by their busiest hour."""

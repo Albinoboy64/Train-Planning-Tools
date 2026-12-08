@@ -5,11 +5,11 @@ its whole planned journey.
 
 The feed's JSON (one object a line, gzipped): {"JsonScheduleV1": {"CIF_train_uid", "CIF_stp_indicator" (P, N, O or
 C), "schedule_start_date", "schedule_end_date", "schedule_days_runs" ("1111100", Monday first), "atoc_code",
-"schedule_segment": {"signalling_id", "CIF_train_category", "CIF_power_type", "schedule_location": [{"location_type"
-(LO, LI, LT), "tiploc_code", "arrival", "departure", "pass", "public_arrival", "public_departure", "platform",
-"line" (the line it leaves by), "path" (the line it arrives by)}]}}}. Short-notice trains (VSTP) arrive on the
-feed's VSTP_ALL topic in the same shape, inside {"VSTPCIFMsgV1": {"schedule": {...}}}, with times to the second
-("080000")."""
+"schedule_segment": {"signalling_id", "CIF_train_category", "CIF_power_type", "CIF_timing_load" (a unit's class,
+or a code for the stock), "CIF_speed" (mph), "schedule_location": [{"location_type" (LO, LI, LT), "tiploc_code",
+"arrival", "departure", "pass", "public_arrival", "public_departure", "platform", "line" (the line it leaves
+by), "path" (the line it arrives by)}]}}}. Short-notice trains (VSTP) arrive on the feed's VSTP_ALL topic in the
+same shape, inside {"VSTPCIFMsgV1": {"schedule": {...}}}, with times to the second ("080000")."""
 from __future__ import annotations
 
 import datetime as dt
@@ -55,6 +55,8 @@ class Plan:
     power: str = ""
     calls: List[Call] = field(default_factory=list)
     short_notice: bool = False          # a VSTP train
+    timing_load: str = ""               # CIF's timing load: a unit's class ('377') or a code for the stock
+    top_speed: int = 0                  # the speed it is timed at, mph (0 not given)
 
     @property
     def start(self) -> int:
@@ -63,6 +65,32 @@ class Plan:
     @property
     def end(self) -> int:
         return self.calls[-1].at if self.calls else 0
+
+
+POWER = {"D": "Diesel locomotive", "DEM": "Diesel-electric unit", "DMU": "Diesel unit", "E": "Electric locomotive",
+         "ED": "Electro-diesel locomotive", "EML": "Electric unit with a locomotive", "EMU": "Electric unit",
+         "HST": "High speed train"}
+DMU_LOADS = {"69": "Class 172", "A": "Class 141 to 144", "E": "Class 158, 168, 170 or 175", "N": "Class 165/0",
+             "S": "Class 150, 153, 155 or 156", "T": "Class 165/1 or 166", "V": "Class 220 or 221", "X": "Class 159"}
+
+
+def stock_text(plan: "Plan") -> str:
+    """What a train is timed for, in words, from its timing load and power type: 'Booked as Class 377, timed at
+    100 mph' ('' when the timetable says neither). A unit's class is the class it is timed for, not a unit
+    number: Network Rail's open feeds do not say which units work a train."""
+    load, power = plan.timing_load, plan.power
+    if len(load) == 3 and load.isascii() and load.isdecimal() and power in ("EMU", "DMU", "DEM", "EML", "HST"):
+        what = f"Class {load}"
+    elif power in ("DMU", "DEM") and load in DMU_LOADS:
+        what = DMU_LOADS[load]
+    elif power in ("D", "E", "ED") and load.isascii() and load.isdecimal() and int(load) > 0:
+        what = f"{POWER[power].lower()}, {int(load):,} tonnes behind it"
+    else:
+        what = POWER.get(power, "").lower()
+    said = f"Booked as {what}" if what else ""
+    if plan.top_speed:
+        said = f"{said}, timed at {plan.top_speed} mph" if said else f"Timed at {plan.top_speed} mph"
+    return said
 
 
 def _secs(text, after: int = -1) -> Optional[int]:
@@ -86,8 +114,11 @@ def _plan_of(s: dict, short: bool = False) -> Optional[Plan]:
         seg = seg[0] if seg else {}
     locs = seg.get("schedule_location") or []
     head = (seg.get("signalling_id") or "").strip()
+    speed = str(seg.get("CIF_speed") or "").strip()
     plan = Plan(str(s.get("CIF_train_uid", "")).strip(), head, str(s.get("atoc_code") or "").strip(),
-                str(seg.get("CIF_train_category") or ""), str(seg.get("CIF_power_type") or ""), [], short)
+                str(seg.get("CIF_train_category") or ""), str(seg.get("CIF_power_type") or ""), [], short,
+                str(seg.get("CIF_timing_load") or "").strip()[:8],
+                int(speed) if speed.isascii() and speed.isdecimal() and int(speed) <= 250 else 0)
     last = -1
     for loc in locs:
         tip = str(loc.get("tiploc_code") or (loc.get("location") or {}).get("tiploc", {}).get("tiploc_id", "")).strip()
@@ -181,7 +212,8 @@ def save_day(plans: List[Plan], day: dt.date, folder: Optional[str] = None) -> s
     os.makedirs(folder, exist_ok=True)
     path = day_path(day, folder)
     rows = [[p.uid, p.headcode, p.operator, p.category, p.power, int(p.short_notice),
-             [[c.tiploc, c.arr, c.dep, c.passes, c.platform, c.line, int(c.public), c.path] for c in p.calls]]
+             [[c.tiploc, c.arr, c.dep, c.passes, c.platform, c.line, int(c.public), c.path] for c in p.calls],
+             p.timing_load, p.top_speed]
             for p in plans]
     with atomic_path(path) as tmp:
         with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
@@ -208,10 +240,11 @@ def load_day(day: dt.date, folder: Optional[str] = None) -> Optional[List[Plan]]
     out = []
     for row in data.get("trains", []) if isinstance(data, dict) else []:
         try:
-            uid, head, op, cat, power, short, calls = row
+            uid, head, op, cat, power, short, calls = row[:7]
+            load, speed = (str(row[7]), int(row[8])) if len(row) >= 9 else ("", 0)
             kept = [Call(c[0], c[1], c[2], c[3], c[4], c[5], bool(c[6]), str(c[7]) if len(c) > 7 else "")
                     for c in calls]
-            out.append(Plan(uid, head, op, cat, power, kept, bool(short)))
+            out.append(Plan(uid, head, op, cat, power, kept, bool(short), load, speed))
         except (TypeError, ValueError, IndexError):
             continue
     return out

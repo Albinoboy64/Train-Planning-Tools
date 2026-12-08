@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.33.0** - Line speeds and gradients on the network, train speeds and booked stock
+* **Line speeds** (*Show > Network*): colours every running line in Great Britain by its line speed, from Network Rail's Train Planning System (TPS, built in). Choose the line speed for most trains, for EMUs, or for tilting trains (EPS). Hover a line for its line speed, any differential speeds and the kinds of train they are for (such as 125 mph for Class 221 and 390 where the line speed is 110 mph), and its gradient. Each track is drawn on its own, so fast and slow lines, and up and down lines, show apart when zoomed in.
+* **Gradients** (*Show > Network*): colours the lines by gradient, from level to steeper than 1 in 70.
+* **Train speeds**: a train's card and side panel now give its speed. For a train of the plan it is its average speed between the two places it is running between; for a Live train it is how fast it went through its last signal berth. Both give the line speed where the train is.
+* **Booked stock**: a Live train's card and panel say what Network Rail's timetable books it as (for example *Class 377, timed at 100 mph*), from the next fetch of the timetable. Network Rail's open feeds give the class a train is timed for, not which units work it.
+* **Quicker**: the network no longer redraws its overview picture each time the map changes (a third of a second each time), so turning Show options on and off and zooming past the point where every track is drawn are much quicker. Live works out each timetable's places once, and finds its trains' ways along the rails faster just after it is turned on.
+
 **4.32.0** - Trains easier to see on the map
 * **Clearer train markers**: trains on the network are now solid markers with a point showing the way they go, in place of thin arrows, with a thin ring round them so they stand out on lines of any colour. They grow as you zoom in and stay small zoomed right out, so they do not pile up.
 * **Larger trains** (*Show > Every map*): makes the markers bigger still, and the trains on the track diagram pages wider.
@@ -245,9 +252,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.24.0** - Live trains on TPS's route the whole way
 * **The whole leg on its own track**: between timing points a Live train now follows the route Network Rail's Train Planning System (TPS, built in) gives it all the way, placed on its own track every 250 m or so, not only at the timing points and the middle of long stretches. Where a point of the route cannot be reached on the map without going the long way round, it is passed by; where the route cannot be followed at all, the train keeps to the tracks nearest its timing points as before.
-
-**4.23.0** - Train describer berths at their signals
-* **Berths at their signals**: a Live train in a train describer berth now runs smoothly along the track from the signal it last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273), at the speed it made through the berth before, and waits just before that signal until it steps on. So it shows where it really is rather than where its timetable and lateness put it, or round the station. Learned signals on the network are drawn at the signal too. Where each signal is comes from Network Rail's Train Planning System network model (TPS, built in). A berth with no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the train is drawn by its timetable, or at its station, as before.
 
 ## Command line (optional)
 

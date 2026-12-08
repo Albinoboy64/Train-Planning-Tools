@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.livefeed.model import LiveTrain, lateness_band
+from rstools.livefeed.schedule import stock_text
 
 Point = Tuple[float, float]
 
@@ -37,6 +38,7 @@ class LiveSpot:
     planned: Optional[int]          # the plan's route (net.routes index) with this headcode, running now
     heading: Optional[float] = None  # radians, the way it is going (from its timetable), None when not known
     plan: Any = None                # its timetable (rstools.livefeed.schedule.Plan), when Network Rail's is read
+    speed: float = 0.0              # mph over the last berth it went through (train describer), 0 not known
 
 
 def colour(late: Optional[int]) -> str:
@@ -115,7 +117,8 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
             moving = _in_step(tr, berth_way, now, berth_time) if n == 0 else None
             if moving is not None:
                 x, y, h = moving
-            out.append(LiveSpot(x, y, tr, planned_index(net, tr.headcode, t), h))
+            out.append(LiveSpot(x, y, tr, planned_index(net, tr.headcode, t), h,
+                                speed=step_speed(tr, berth_way, berth_time, now)))
         elif tr.tiploc:
             at.setdefault(tr.tiploc, []).append(tr)
     for tip, here in at.items():
@@ -131,6 +134,28 @@ def spots(net, trains: Sequence[LiveTrain], t: float,
                 x, y = p[0] + SPREAD * (ring + 1) * math.cos(a), p[1] + SPREAD * (ring + 1) * math.sin(a)
             out.append(LiveSpot(x, y, tr, planned_index(net, tr.headcode, t)))
     return out
+
+
+SPEED_FRESH = 300.0                 # seconds: a berth step's speed is said for this long after it
+FASTEST_MPH = 140.0                 # ... and never one faster than this (a berth matched to the wrong signal)
+
+
+def step_speed(tr: LiveTrain, berth_way: Optional[BerthWay], berth_time: Optional[BerthTime] = None,
+               now: Optional[float] = None) -> float:
+    """How fast a train went through the berth before its last step (mph): the run between the two signals (TPS's
+    distance where it times the step, else the map's) over how long it took; 0 when not known or stale."""
+    from rstools.network.model import UNIT
+    now = time.time() if now is None else now
+    if berth_way is None or not tr.before or tr.step_secs <= 0 or now - tr.stepped > SPEED_FRESH:
+        return 0.0
+    timed = berth_time(tr.area, tr.before, tr.came_from) if berth_time is not None else None
+    if timed and timed[0] and timed[0][-1] > 0:
+        metres = timed[0][-1]
+    else:
+        way = berth_way(tr.area, tr.before, tr.came_from)
+        metres = sum(math.dist(p, q) for p, q in zip(way, way[1:])) * UNIT if way else 0.0
+    mph = metres / tr.step_secs * 3.6 / 1.609344
+    return mph if 0 < mph <= FASTEST_MPH else 0.0
 
 
 def _in_step(tr: LiveTrain, berth_way: Optional[BerthWay], now: float,
@@ -213,6 +238,22 @@ _AS_RUN: Dict[Tuple, Any] = {}
 AS_RUN_KEPT = 20000                 # timetables as run kept made (let go all at once past this)
 
 
+_CALLS_AT: Dict[int, Tuple[Any, Dict[str, List[Tuple[str, str]]]]] = {}
+
+
+def _calls_at(plan) -> Dict[str, List[Tuple[str, str]]]:
+    """A timetable's (platform, line) at each of its places, worked out once."""
+    got = _CALLS_AT.get(id(plan))
+    if got is None or got[0] is not plan:
+        index: Dict[str, List[Tuple[str, str]]] = {}
+        for c in plan.calls:
+            index.setdefault(c.tiploc, []).append((c.platform, c.line))
+        if len(_CALLS_AT) >= AS_RUN_KEPT:
+            _CALLS_AT.clear()
+        got = _CALLS_AT[id(plan)] = (plan, index)
+    return got[1]
+
+
 def as_run(plan, tr: LiveTrain):
     """A train's timetable as it is really running: starting where TRUST said it now starts (a change of origin or
     reinstatement), ending where it was cancelled en route, calling where TRUST moved its calls to (changes of
@@ -220,8 +261,12 @@ def as_run(plan, tr: LiveTrain):
     reported, on the platform and line it was reported on there (TRUST, or SMART's for its berth step) when they
     differ from the timetable's. The timetable itself when nothing differs (None stays None)."""
     calls = getattr(plan, "calls", None)
-    if calls is None:
-        return plan
+    if calls is None or not (tr.origin or tr.cut_at or tr.swaps or (tr.tiploc and (tr.platform or tr.line))):
+        return plan                                     # (nothing to change: most trains, every frame)
+    if not (tr.origin or tr.cut_at or tr.swaps):        # (only its platform or line: the same as booked, mostly)
+        booked = _calls_at(plan).get(tr.tiploc, ())
+        if all((not tr.platform or tr.platform == p) and (not tr.line or tr.line == ln) for p, ln in booked):
+            return plan
     swaps = dict(tr.swaps)
     start = 0
     if tr.origin:
@@ -376,6 +421,9 @@ def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
         title = (f"{tr.headcode} {names(plan.calls[0].tiploc)} {clock(plan.start)} to "
                  f"{names(plan.calls[-1].tiploc)}")
         lines.append(operator_name(plan.operator) + (" (short-notice train)" if plan.short_notice else ""))
+        stock = stock_text(plan)
+        if stock:
+            lines.append(stock + " (Network Rail's timetable)")
     else:
         title = f"{tr.headcode} (live)"
         lines.append("Network Rail's timetable for this train is not read yet.")
@@ -415,6 +463,12 @@ def card(spot: LiveSpot, net, names: Callable[[str], str] = lambda s: s,
     if tr.berth:
         rows.append((f"Berth {tr.area} {tr.berth}", ""))
     rows.append((late_text(tr.late), ""))
+    stock = stock_text(spot.plan) if spot.plan is not None else ""
+    if stock:
+        rows.append((stock, ""))
+    if spot.speed > 0:
+        from rstools.network.model import speed_row
+        rows.append(speed_row(spot.speed, spot.x, spot.y, getattr(net, "north", 0.0), "Speed over the last berth"))
     rows += [(text, "") for text in _how(tr)]
     heard = time.localtime(tr.seen)
     rows.append((f"Last heard of at {heard.tm_hour:02d}:{heard.tm_min:02d}", ""))

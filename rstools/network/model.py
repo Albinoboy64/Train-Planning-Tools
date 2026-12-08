@@ -1000,6 +1000,8 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
         rows.append((f"At {p.name}" + (f", platform {p.plat}" if p.plat else "") + f": leaves {clock(p.time)}", ""))
     elif w.state == "moving" and pts:
         rows.append((f"Between {pts[w.index].name} and {pts[w.next].name}", ""))
+    if w.state == "moving" and pts:
+        rows.append(speed_row(leg_speed(net, pts[w.index], pts[w.next]), spot.x, spot.y, net.north))
     nxt = next((p for p in pts if p.stops and p.first > t), None)
     if nxt is not None:
         rows.append((f"Next stop {nxt.name} at {clock(nxt.first)}", ""))
@@ -1013,14 +1015,39 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     return rows
 
 
-def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str] = str
+def leg_speed(net: Network, a, b) -> int:
+    """A train's average speed (mph) between two points of its route, by the way along the rails drawn and the
+    times planned (0 when not known)."""
+    if a.loc not in net.places or b.loc not in net.places or a.time is None:
+        return 0
+    way = shape_of(net.shapes, a.loc, b.loc) or [net.places[a.loc], net.places[b.loc]]
+    metres = sum(math.dist(p, q) for p, q in zip(way, way[1:])) * UNIT
+    secs = (b.first if b.first is not None else b.time) - a.time
+    return round(metres / secs * 3.6 / 1.609344) if secs and secs > 0 and metres > 0 else 0
+
+
+def speed_row(mph: float, x: float, y: float, north: float, what: str = "Average speed on this stretch"
+              ) -> Tuple[str, str]:
+    """A card's row for a train's speed, with the line speed where it is (rstools.network.linespeed, once read)."""
+    from rstools.network.linespeed import line_speed_at
+    line = line_speed_at(x, y, north, build=False) if north else 0
+    said = f"{what}: {round(mph)} mph" if mph > 0 else f"{what}: not known"
+    return (said + (f" (line speed {line} mph)" if line else ""), "")
+
+
+def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str] = str,
+                 here: Optional[Point] = None
                  ) -> Tuple[str, List[str], List[Tuple[str, str, str, str, str]], Optional[int]]:
-    """A train of the plan for the panel: its title, lines in words, each point's (place, platform, planned, '',
-    '') and the row it is at or last passed at t."""
+    """A train of the plan for the panel: its title, lines in words (its speed between two points when `here`, its
+    place on the map, is given), each point's (place, platform, planned, '', '') and the row it is at or last
+    passed at t."""
     r = net.routes[index]
     pts = r.points
     title = f"{r.headcode} {pts[0].name} to {pts[-1].name}" if pts else r.headcode
     lines = [f"Runs {clock(r.start)} to {clock(r.end)}"]
+    w = r.where(t)
+    if here is not None and w.state == "moving" and pts:
+        lines.append(speed_row(leg_speed(net, pts[w.index], pts[w.next]), here[0], here[1], net.north)[0])
     if r.units:
         fleets = list(r.fleets) + [""] * len(r.units)
         lines.append(" + ".join(f"{f} {u}".strip() for f, u in zip(fleets, r.units)))

@@ -46,7 +46,7 @@ def _xml() -> bytes:
                 f'nodeid="{b}"/></end></directed>{inner}</{tag}>')
     emu = '<velocityprofile profileid="17" vmax="80"/><velocityprofile profileid="16" vmax="145"/>'
     for a, b, metres, kmh, inner in [(91, 92, 10, 1, ""), (92, 3, 1000, 97, emu), (3, 4, 10, 64, ""),
-                                     (4, 93, 1000, 97, ""), (93, 94, 10, 8, ""), (1, 2, 10, 64, ""),
+                                     (4, 93, 1000, '97" gradient="-40.0', ""), (93, 94, 10, 8, ""), (1, 2, 10, 64, ""),
                                      (5, 6, 10, 64, ""), (7, 8, 10, 64, "")]:
         out += [directed("edge", a, b, f'length="{metres}" vmax="{kmh}"', inner),
                 directed("edge", b, a, f'length="{metres}" vmax="{kmh}"')]
@@ -529,3 +529,68 @@ def test_trains_run_through_a_berth_at_line_speed_and_their_own_pace():
                      step_secs=1000)                                    # (very slow: kept to PACE_SLOWEST)
     assert x_at(slow, 1000 + 50 / onmap.PACE_SLOWEST) == pytest.approx(15.0)
     assert x_at(keen, 5000) == pytest.approx(20.0 - onmap.BEHIND_SIGNAL)
+
+
+def test_each_edges_line_speeds_and_gradient_are_kept_and_described():
+    from rstools.network import linespeed
+    model = _model()
+    main = max(model.chains, key=lambda c: c.run[-1])
+    sets = [model.speed_sets[i] for i in main.sets]
+    assert sets == [(0, ()), (97, (("16", 145), ("17", 80))), (64, ()), (97, ()), (0, ())]   # km/h; 1 and 8 not set
+    assert main.grades == (0, 0, 0, -40, 0)                             # tenths of a per mille, falling southbound
+    assert linespeed.grade_text(-40) == "1 in 250" and linespeed.grade_text(0) == "Level"
+    fast = tuple((p, 201 if p in ("19", "20") else 177) for p in sorted(linespeed.PASSENGER))
+    assert linespeed.describe((64, fast)) == [("Line speed", "110 mph"),
+                                              ("Differential speed", "125 mph: EPS (Class 221), EPS (Class 390)")]
+    every = tuple((p, 97) for p in sorted(linespeed.PASSENGER))
+    assert linespeed.describe((64, every)) == [("Line speed", "60 mph")]     # (TPS's general figure: a default)
+    assert linespeed.describe((0, (("18", 137),))) == [("Line speed", "Not given by Network Rail"),
+                                                       ("Differential speed", "85 mph: HST")]
+    assert linespeed.speed_for((64, (("20", 201),)), "20") == 201 and linespeed.speed_for((64, ()), "20") == 64
+    assert linespeed.speed_band(0) == -1 and linespeed.speed_band(48) == 0 and linespeed.speed_band(201) == 6
+    pieces = linespeed.pieces(model, 200000.0)
+    assert len(pieces) == len(main.marks) + 1                           # (out to both ends of the stretch)
+    assert pieces[0].y0 == pytest.approx((200000 - 180085) / 100) and pieces[-1].grade == -40   # (60 m back)
+    look = linespeed.Lookup(pieces)
+    got = look.nearest(5300.0, (200000 - 180500) / 100)                  # 500 m along: platform 2's way in
+    assert got is not None and linespeed.card_rows(got, model.speed_sets)[:2] == [
+        ("Line speed: 60 mph", "title"), ("Differential speed: 90 mph: EMU", "")]
+    assert look.nearest(0.0, 0.0) is None
+    old = [main.way, main.h0, main.h1, [list(m) for m in main.marks], list(main.nodes), list(main.run),
+           list(main.speeds)]
+    assert tps._chain(old) == main._replace(sets=(), grades=())         # (a file from before still reads)
+
+
+def test_a_live_trains_speed_over_its_last_berth_and_a_plan_trains_between_two_points():
+    import dataclasses
+
+    from rstools.livefeed import onmap
+    from rstools.livefeed.model import LiveTrain
+    from rstools.network import model as network
+    signals = {"0001": (0.0, 0.0, 0.0), "0002": (10.0, 0.0, 0.0), "0003": (20.0, 0.0, 0.0)}
+
+    def berth_way(area, a, b):
+        return [signals[a][:2], signals[b][:2]] if a in signals and b in signals else None
+
+    def berth_time(area, a, b):                                         # TPS: 1,341 m between the two signals
+        return ([0.0, 1341.0], [0.0, 60.0]) if (a, b) == ("0001", "0002") else None
+    tr = LiveTrain("1A01", 0.0, area="TB", berth="0003", came_from="0002", stepped=1000, before="0001",
+                   step_secs=60)
+    assert onmap.step_speed(tr, berth_way, berth_time, 1010) == pytest.approx(50.0, abs=0.1)   # 1,341 m in 60 s
+    assert onmap.step_speed(tr, berth_way, None, 1010) == pytest.approx(37.3, abs=0.1)         # (the map's 1 km)
+    assert onmap.step_speed(tr, berth_way, berth_time, 1000 + onmap.SPEED_FRESH + 1) == 0.0    # (stale)
+    assert onmap.step_speed(dataclasses.replace(tr, step_secs=1), berth_way, berth_time, 1010) == 0.0   # (too fast)
+    spot = onmap.LiveSpot(15.0, 0.0, tr, None, speed=50.0)
+    rows = onmap.card(spot, network.Network())
+    assert ("Speed over the last berth: 50 mph", "") in rows
+    net = network.Network()
+    net.places = {"TESTA": (0.0, 0.0), "TESTB": (30.0, 40.0)}           # 5 km apart
+    net.shapes = {("TESTA", "TESTB"): [(0.0, 0.0), (30.0, 40.0)]}
+
+    class P:
+        def __init__(self, loc, time, first=None):
+            self.loc, self.time, self.first = loc, time, first
+    assert network.leg_speed(net, P("TESTA", 0), P("TESTB", 300, 300)) == 37     # 5 km in 5 minutes
+    assert network.leg_speed(net, P("TESTB", 300), P("TESTA", 600)) == 37        # (the shape turned round)
+    assert network.leg_speed(net, P("TESTA", 0), P("NOWHERE", 300)) == 0
+    assert network.speed_row(0, 0, 0, 0)[0] == "Average speed on this stretch: not known"

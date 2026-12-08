@@ -59,8 +59,10 @@ TURN = 150.0                                # metres a turn off at a junction co
 TURN_FROM = 35.0                            # degrees in the plan: a turn this sharp is a turn off
 MILE = 1609.344
 EMU_PROFILE = "16"                          # TPS's speed profile for electric multiple units (veloprofiledesc)
+FASTEST_KMH = 320.0                         # an edge speed above this is a fault (HS1 is 300 km/h)
 SLOWEST_KMH = 10.0                          # an edge speed below this is TPS's 'not set'
 UNKNOWN_KMH = 60.0                          # the speed taken for an edge whose speed is not set
+MOST_GRADE = 400                            # tenths of a per mille (1 in 25): a steeper gradient is a fault
 SIGNAL_STEP = 20.0                          # metres either side of a signal its way is taken over (along its ELR)
 _PLATE = re.compile(r"^([A-Z]{0,4})0*(\d{1,5})([A-Z]{0,2})$")
 _SIGNAL = re.compile(r"^\s*SIG\s*:?\s*([A-Z]{0,4}\s*\d{1,5}[A-Z]{0,2})\s*$", re.I)
@@ -103,6 +105,13 @@ class Chain(NamedTuple):
     h1: float
     marks: Tuple[Mark, ...] = ()
     speeds: Tuple[float, ...] = ()          # each edge's line speed, km/h (0: not known)
+    sets: Tuple[int, ...] = ()              # each edge's line speeds (an index into Model.speed_sets; -1 not known)
+    grades: Tuple[int, ...] = ()            # each edge's gradient, tenths of a per mille along it (0 level)
+
+
+SpeedSet = Tuple[int, Tuple[Tuple[str, int], ...]]
+"""An edge's line speeds: its permissible speed for every train (km/h, 0 not set) and the differential speeds of
+the kinds of train TPS gives another one for (its profile id and km/h)."""
 
 
 class Signal(NamedTuple):
@@ -123,6 +132,7 @@ class Model(NamedTuple):
     tracks: Dict[str, List[Track]]
     chains: List[Chain]
     signals: List[Signal] = []
+    speed_sets: List[SpeedSet] = []
 
 
 # ------------------------------------------------------------------------------------------- reading the extract
@@ -175,6 +185,27 @@ def _speed(el) -> float:
     return v if v >= SLOWEST_KMH else 0.0
 
 
+def _limits(el) -> SpeedSet:
+    """An edge's permissible speed and its differential speeds (those of its velocity profiles that differ)."""
+    def kmh(text) -> int:
+        try:
+            v = float(text or 0)
+        except ValueError:
+            return 0
+        return round(v) if SLOWEST_KMH <= v <= FASTEST_KMH else 0
+    general = kmh(el.get("vmax"))
+    other = {p.get("profileid", ""): kmh(p.get("vmax")) for p in el.iterfind("velocityprofile")}
+    return general, tuple(sorted((k, v) for k, v in other.items() if k and v and v != general))
+
+
+def _grade(el) -> int:
+    try:
+        g = float(el.get("gradient") or 0)
+    except ValueError:
+        return 0
+    return round(g) if math.isfinite(g) and abs(g) <= MOST_GRADE else 0
+
+
 def _ends(el) -> Optional[Tuple[str, str]]:
     a, b = el.find("directed/start/point"), el.find("directed/end/point")
     if a is None or b is None:
@@ -189,6 +220,8 @@ class _Raw(NamedTuple):
     stations: Dict[str, List[Tuple[str, str, List[str]]]]   # TIPLOC -> (platform, line, plan points)
     named: List[Tuple[str, str, str]] = []                  # each signal's name and its edge (from, to)
     speeds: Dict[Tuple[str, str], float] = {}               # (lower id, higher id) -> line speed, km/h (0: not known)
+    limits: Dict[Tuple[str, str], SpeedSet] = {}            # ... -> its permissible and differential speeds
+    grades: Dict[Tuple[str, str], int] = {}                 # ... -> gradient from the lower id to the higher
 
 
 def _read_raw(stream, name: str) -> _Raw:
@@ -198,6 +231,8 @@ def _read_raw(stream, name: str) -> _Raw:
     rop: Dict[str, str] = {}
     edges: Dict[Tuple[str, str], float] = {}
     speeds: Dict[Tuple[str, str], float] = {}
+    limits: Dict[Tuple[str, str], SpeedSet] = {}
+    grades: Dict[Tuple[str, str], int] = {}
     signals: Set[Tuple[str, str]] = set()
     named: List[Tuple[str, str, str]] = []
     raw: Dict[str, List[Tuple[str, str, str, List[str]]]] = {}
@@ -230,6 +265,10 @@ def _read_raw(stream, name: str) -> _Raw:
                     continue
                 edges[key] = min(edges.get(key, length), length)
                 speeds[key] = max(speeds.get(key, 0.0), _speed(el))
+                got = _limits(el)
+                if key not in limits or got > limits[key]:
+                    limits[key] = got
+                    grades[key] = _grade(el) * (1 if key[0] == ends[0] else -1)
         elif tag == "signal":
             ends = _ends(el)
             if ends is not None:
@@ -256,7 +295,7 @@ def _read_raw(stream, name: str) -> _Raw:
         nodes[i] = (x, y, elrs.get(node_elr.get(i, ""), ""), km)
     stations = {tip: [(p, sa.get(s, "") or rop.get(r, ""), pts) for p, s, r, pts in rows] for tip, rows in raw.items()}
     return _Raw(nodes, {k: v for k, v in edges.items() if k[0] in nodes and k[1] in nodes}, signals, stations, named,
-                speeds)
+                speeds, limits, grades)
 
 
 def _heading(a: Sequence, b: Sequence) -> float:
@@ -370,6 +409,7 @@ def build(raw: _Raw, mileages=None) -> Model:
             number.setdefault(n, len(number))
     grid = _PlanGrid(raw)
     chains: List[Chain] = []
+    set_of: Dict[SpeedSet, int] = {s: i for i, s in enumerate(sorted(set(raw.limits.values())))}
     for path, run in found:
         pts = [raw.nodes[n] for n in path]
         fwd = any((a, b) in raw.signals for a, b in zip(path, path[1:]))
@@ -389,7 +429,11 @@ def build(raw: _Raw, mileages=None) -> Model:
                 marks.append(Mark(round(where), round(at[0]), round(at[1]), round(side[0], 3), side[1]))
         chains.append(Chain(tuple(number[n] for n in path), tuple(round(r) for r in run), way,
                             _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), tuple(marks),
-                            tuple(raw.speeds.get((min(a, b), max(a, b)), 0.0) for a, b in zip(path, path[1:]))))
+                            tuple(raw.speeds.get((min(a, b), max(a, b)), 0.0) for a, b in zip(path, path[1:])),
+                            tuple(set_of.get(raw.limits.get((min(a, b), max(a, b)), (0, ())), -1)
+                                  for a, b in zip(path, path[1:])),
+                            tuple(raw.grades.get((min(a, b), max(a, b)), 0) * (1 if a < b else -1)
+                                  for a, b in zip(path, path[1:]))))
     signals: List[Signal] = []
     for name, a, b in raw.named:
         m = _SIGNAL.match(name)
@@ -425,7 +469,7 @@ def build(raw: _Raw, mileages=None) -> Model:
                              tuple(number[i] for i in ids if i in number)))
         if got:
             tracks[tip] = sorted(set(got))
-    return Model(dict(sorted(tracks.items())), chains, sorted(set(signals)))
+    return Model(dict(sorted(tracks.items())), chains, sorted(set(signals)), list(set_of))
 
 
 def read(stream, name: str = "TPS XML", mileages=None) -> Model:
@@ -443,11 +487,12 @@ def from_file(path: str, mileages=None) -> Model:
 def write(model: Model, path: str = TPS_FILE) -> None:
     rows = {tip: [list(t[:6]) + [list(t.nodes)] for t in tracks] for tip, tracks in model.tracks.items()}
     chains = [[c.way, c.h0, c.h1, [list(m) for m in c.marks], list(c.nodes), list(c.run), list(c.speeds)]
-              for c in model.chains]
+              + ([list(c.sets), list(c.grades)] if c.sets else []) for c in model.chains]
     signals = [list(sg) for sg in model.signals]
+    sets = [[g, [list(p) for p in other]] for g, other in model.speed_sets]
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
-        fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals},
-                            separators=(",", ":"), sort_keys=True).encode("utf-8"))
+        fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals,
+                             "speedsets": sets}, separators=(",", ":"), sort_keys=True).encode("utf-8"))
 
 
 def _number(v) -> bool:
@@ -463,7 +508,7 @@ def _track(row) -> Optional[Track]:
 
 
 def _chain(row) -> Optional[Chain]:
-    if not (isinstance(row, list) and len(row) in (6, 7) and row[0] in (0, 1, 2) and _number(row[1])
+    if not (isinstance(row, list) and len(row) in (6, 7, 9) and row[0] in (0, 1, 2) and _number(row[1])
             and _number(row[2])
             and isinstance(row[4], list) and isinstance(row[5], list) and len(row[4]) == len(row[5]) >= 2
             and all(type(v) is int and v >= 0 for v in row[4]) and all(_number(v) for v in row[5])):
@@ -472,12 +517,25 @@ def _chain(row) -> Optional[Chain]:
     if not (isinstance(marks, list) and all(isinstance(m, list) and len(m) == 5 and all(_number(v) for v in m)
                                             for m in marks)):
         return None
-    speeds = row[6] if len(row) == 7 else []
+    speeds = row[6] if len(row) >= 7 else []
     if not (isinstance(speeds, list) and len(speeds) in (0, len(row[4]) - 1) and all(_number(v) for v in speeds)):
+        return None
+    sets, grades = (row[7], row[8]) if len(row) == 9 else ([], [])
+    edges = len(row[4]) - 1
+    if not (isinstance(sets, list) and isinstance(grades, list) and len(sets) == len(grades) in (0, edges)
+            and all(type(v) is int for v in sets + grades)):
         return None
     return Chain(tuple(row[4]), tuple(float(v) for v in row[5]), row[0], float(row[1]), float(row[2]),
                  tuple(Mark(float(m[0]), float(m[1]), float(m[2]), float(m[3]), int(m[4])) for m in marks),
-                 tuple(float(v) for v in speeds))
+                 tuple(float(v) for v in speeds), tuple(sets), tuple(grades))
+
+
+def _speed_set(row) -> SpeedSet:
+    if not (isinstance(row, list) and len(row) == 2 and type(row[0]) is int and isinstance(row[1], list)
+            and all(isinstance(p, list) and len(p) == 2 and isinstance(p[0], str) and type(p[1]) is int
+                    for p in row[1])):
+        return 0, ()
+    return row[0], tuple((p[0], p[1]) for p in row[1])
 
 
 def _signal(row) -> Optional[Signal]:
@@ -507,7 +565,8 @@ def load_model(path: str = TPS_FILE) -> Model:
                     tracks[str(tip)] = got
             chains = [c for c in (_chain(r) for r in data.get("chains") or []) if c is not None]
             signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
-            out = Model(tracks, chains, signals)
+            sets = [_speed_set(r) for r in data.get("speedsets") or []]
+            out = Model(tracks, chains, signals, sets)
     except (OSError, ValueError, EOFError):
         out = Model({}, [])
     _CACHE[path] = out

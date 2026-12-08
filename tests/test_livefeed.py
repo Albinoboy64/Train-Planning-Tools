@@ -356,6 +356,35 @@ def test_the_days_trains_from_network_rails_timetable(tmp_path):
     assert v is not None and v.short_notice and v.headcode == "5V99" and v.end == 9 * 3600 + 1800
 
 
+def test_the_stock_a_train_is_timed_for_from_network_rails_timetable(tmp_path):
+    import datetime as dt
+
+    from rstools.livefeed import schedule
+    day = dt.date(2026, 12, 7)
+    obj = _schedule("A1", "P")
+    obj["JsonScheduleV1"]["schedule_segment"].update(CIF_timing_load="377", CIF_speed="100")
+    (p,) = schedule.day_plans([obj], day)
+    assert (p.timing_load, p.top_speed) == ("377", 100)
+    assert schedule.stock_text(p) == "Booked as Class 377, timed at 100 mph"
+    schedule.save_day([p], day, str(tmp_path))
+    (again,) = schedule.load_day(day, str(tmp_path)) or []
+    assert (again.timing_load, again.top_speed) == ("377", 100)
+    words = [schedule.stock_text(schedule.Plan("X", "1A01", "SN", power=power, timing_load=load, top_speed=speed))
+             for power, load, speed in [("DMU", "S", 75), ("D", "1600", 60), ("EMU", "", 0), ("", "", 90),
+                                        ("", "", 0)]]
+    assert words == ["Booked as Class 150, 153, 155 or 156, timed at 75 mph",
+                     "Booked as diesel locomotive, 1,600 tonnes behind it, timed at 60 mph",
+                     "Booked as electric unit", "Timed at 90 mph", ""]
+    old = tmp_path / "old"                                              # (a day kept by an older version)
+    old.mkdir()
+    import gzip
+    with gzip.open(old / f"timetable-{day.isoformat()}.json.gz", "wt", encoding="utf-8") as fh:
+        json.dump({"day": day.isoformat(), "trains": [["A1", "1A23", "SN", "OO", "EMU", 0,
+                                                       [["TESTA", None, 0, None, "", "", 1]]]]}, fh)
+    (kept,) = schedule.load_day(day, str(old)) or []
+    assert (kept.timing_load, kept.top_speed) == ("", 0)
+
+
 def test_the_timetable_is_fetched_with_the_account_from_a_server_on_this_pc(tmp_path, monkeypatch):
     import base64
     import gzip

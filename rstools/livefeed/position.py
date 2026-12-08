@@ -19,6 +19,7 @@ Spot = Tuple[str, str, str, str, str]           # (TIPLOC, platform, line, the t
 TrackFinder = Callable[[str, str, str, str, str], Optional[Point]]
 LegFinder = Callable[[Spot, Spot, Point, Point], Optional[List[Point]]]
 AFTER_END = 120                     # seconds a train is still shown at its destination after it is due there
+PLACED_KEPT = 30000                 # timetables' placed calls kept worked out (let go all at once past this)
 BEFORE_START = 300                  # ... and at its origin before it is due to leave
 
 
@@ -48,6 +49,7 @@ class Positioner:
         self.wanted_spots: List[Spot] = []
         self._asked: set = set()
         self._points: Dict[str, Optional[Point]] = {}
+        self._placed: Dict[int, Tuple[Plan, list, List[int]]] = {}  # id(plan) -> (plan, its placed calls, their times)
 
     def _at(self, tip: str) -> Optional[Point]:
         if tip not in self._points:
@@ -115,10 +117,16 @@ class Positioner:
     def fix(self, plan: Plan, t: float) -> Optional[Fix]:
         """Where the train is at timetable time t (seconds from midnight), None before it starts or after it ends
         (by more than BEFORE_START / AFTER_END) or when none of its points has a place."""
-        calls = [(i, c) for i, c in enumerate(plan.calls) if self._at(c.tiploc) is not None]
+        got = self._placed.get(id(plan))
+        if got is None or got[0] is not plan:           # (worked out once a timetable: every train, every frame)
+            calls = [(i, c) for i, c in enumerate(plan.calls) if self._at(c.tiploc) is not None]
+            times = [c.arr if c.arr is not None else c.at for _i, c in calls]
+            if len(self._placed) >= PLACED_KEPT:
+                self._placed.clear()
+            got = self._placed[id(plan)] = (plan, calls, times)
+        _plan, calls, times = got
         if not calls or t < calls[0][1].at - BEFORE_START or t > calls[-1][1].at + AFTER_END:
             return None
-        times = [c.arr if c.arr is not None else c.at for _i, c in calls]
         k = bisect.bisect_right(times, t) - 1
         if k < 0:
             p, _exact, _key = self._spot(calls, 0)

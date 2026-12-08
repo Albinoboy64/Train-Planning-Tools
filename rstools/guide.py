@@ -1606,6 +1606,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "out. Show > Network: the plan's lines (wide where busy) can be unticked: every track is then drawn "
             "plainly at any zoom, so the railway's own detail shows. Show can also colour the lines by trains in "
             "their busiest hour.",
+            "• Line speeds and gradients: Show > Network: line speeds colours every running line by its line speed, "
+            "from Network Rail's Train Planning System (TPS, built in): for most trains, for EMUs, or for tilting "
+            "trains (EPS); Show > Network: gradients colours them by gradient instead. One is shown at a time, and "
+            "the status line gives the colours. Hover a line for its line speed, any differential speeds with the "
+            "kinds of train they are for, and its gradient. Each track is drawn on its own, so fast and slow, up "
+            "and down lines show apart when zoomed in.",
+            "• Train speeds: hover or click a train for its speed: a train of the plan's average speed between the "
+            "two places it is running between, a Live train's speed through its last signal berth, each with the "
+            "line speed where it is.",
             "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
             "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
             "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "
@@ -1684,7 +1693,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
             "the operators' colours). They grow as you zoom in; Show > Larger trains makes them bigger still, "
-            "on the track diagram pages too.",
+            "on the track diagram pages too. A train's card and panel say what Network Rail's timetable books it "
+            "as (its class and the speed it is timed at); the open feeds do not say which units work it.",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
             "(fast or slow, up or down), from Network Rail's Train Planning System (TPS, built in). Between timing "
             "points it follows the tracks TPS routes it along, the whole way: the way the signals face, straight on "

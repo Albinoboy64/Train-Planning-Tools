@@ -13,7 +13,9 @@ from tpt_qt import workers
 
 REDRAW_MS = 400                     # the trains moved and drawn again this often while Live is on (a frame of every
 #                                     train in Great Britain takes ~55 ms, so the window always has time to spare)
-WARM_SECS = 0.015                   # ... finding a few more legs' ways along the rails each time
+WARM_SECS = 0.015                   # ... finding a few more legs' ways along the rails each time ...
+WARM_BUSY, BUSY_FROM = 0.1, 20      # ... or more while many are still wanted (just after Live is turned on, so the
+#                                     trains are on their lines within seconds; this runs in the trains' thread)
 KEEP_EVERY = 60.0                   # seconds between adding the real times to the day's file
 
 
@@ -131,7 +133,8 @@ class LiveFeed(QObject):
         Network Rail's timetable is read, else where it was last reported (rstools.livefeed.onmap.placed)."""
         from rstools.livefeed import onmap
         self._position(net)
-        self.positioner.warm(WARM_SECS)
+        backlog = len(self.positioner.wanted) + len(self.positioner.wanted_spots)
+        self.positioner.warm(WARM_BUSY if backlog > BUSY_FROM else WARM_SECS)
         trains = self._matched_up(self.trains(), t)
         berth_at = self.berth_places(net)
         berth_way = self._berths.between if berth_at is not None else None
