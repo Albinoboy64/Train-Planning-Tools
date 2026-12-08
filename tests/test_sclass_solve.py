@@ -159,7 +159,7 @@ def test_the_live_learn_command(tmp_path, monkeypatch):
         code, _out, err = tc._run(argv)
         assert code == 2 and says in err, (argv, err)
     code, out, _err = tc._run(["live-learn", "--hours", "1"])
-    assert code == 1 and "ERROR: Live needs your own Network Rail open data account" in out
+    assert code == 1 and "ERROR: Live trains needs your own Network Rail open data account" in out
     code, out, _err = tc._run(["live-learn", "--work-out", "--recordings", str(rec), "--areas", "zz", "--no-keep",
                                "--out", str(tmp_path), "--name", "learned"])
     assert code is None and "Worked out 10 bits of 11" in out and os.path.isfile(tmp_path / "learned.csv")

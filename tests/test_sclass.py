@@ -228,7 +228,7 @@ def test_a_table_wins_over_what_is_learned_and_its_signal_card_names_the_routes_
     assert sclass.is_off(signals[("ZZ", "101")]) and not sclass.is_off(signals[("ZZ", "103")])
     rows = sclass.signal_card("VS101", signals[("ZZ", "101")])
     assert rows[1][0] == "Off (cleared)" and rows[2][0] == "Route set: 101A (main)"
-    assert rows[3][0] == "Not changed since Live was switched on"
+    assert rows[3][0] == "Not changed since Live trains was switched on"
     assert rows[4][0] == "Meaning from Network Rail's signalling table" and rows[5][0] == "Train describer ZZ, 00 bit 0"
 
 
