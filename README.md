@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.11** - MAINT diagrams in the Stats Pack
+* **Stats Pack**: checked against a real VehicleLayout29 print. Units in use, unit and vehicle miles and the service miles counts all agree with the print. MAINT diagrams (runs to and from maintenance) still count in the unit miles and times, but they have no vehicles. They no longer get a row in the vehicle tabs or turn the vehicle totals into ???. The run says so once.
+
 **4.35.10** - The local build script runs again
 * **build_windows.bat**: with Unix line endings, Windows' command prompt misread the script's jumps, so it ran its smoke tests out of order and stopped with *file not found*. Batch files are now always checked out with Windows line endings (.gitattributes), and a test checks it. The app itself is unchanged.
 
@@ -271,14 +274,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Stats Pack options**: the unit reports' period is *Whole timetable (totals by fleet only)*, matching mileage's *Whole timetable*, and *Each day separately* is now the wording for both the unit and capacity reports.
 * **File boxes and task names**: box labels say *TRENT VL29 prints:*, *Original Attune XMLs:*, *Section 4 PDFs:* and so on in place of *print(s)*, and task names say *XML and TRENT print* in place of *XML + TRENT print*. Messages that name a box still read in the singular.
 * **User guide**: the tools are called tools, not tabs (*Stock Tools*, *Stats Pack*, *Timing Tools*, *Live View*), as in the side navigation.
-
-**4.35.1** - Other operators' live trains back on their routes; a smaller download and clearer words
-* **Live: other operators' trains back**: since 4.22 the map left out any timing point whose neighbours in the timetable were usually more than 15 km away, taking it to be placed wrongly. On rural and main lines timing points really are that far apart, so 55 points were left out (Alnmouth, Chippenham, Diss, Kemble, Elgin, Wick and others), and live trains running to or from them could not be placed. Mostly other operators' trains (GWR, Transport for Wales, Northern, LNER, freight) went missing or cut across the map. A point is now left out only when no train could reach it from its neighbours at a sensible speed: 13 junctions and loops, each truly misplaced in Network Rail's data.
-* **Smaller download**: the network view's platforms, running lines, signals, electrification and track lines are stored more compactly (about 1.8 MB less, read back exactly the same), and two parts of Python the app never uses are left out.
-* **Quicker**: the network data is read about a third faster when the network view or Live first opens.
-* **Clearer words**: Maps > *Read maps again...*, *Late running report* and *Forget the Sectional Appendix...*; the Help items that open a window end in "..."; a refused Network Rail account says to check the email and password; a failed update gives a plain reason; run logs say *Warning:* and *Missing day:* rather than shouting, and *Stopped: nothing was saved.* everywhere; Live View names the comparison CWNs as Stock Tools does and uses a plain check mark. Settings: *Show a notification when a run finishes in the background* and *Show full paths in the file boxes' lists*.
-* **Fixed**: closing the window again ends any helper processes still reading PDFs.
-* **Tidied**: code and settings left over from the old Tk window are removed, and the README and guide no longer describe options that no longer exist.
 
 ## Command line (optional)
 

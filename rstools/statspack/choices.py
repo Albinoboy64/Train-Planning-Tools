@@ -16,7 +16,7 @@ from rstools.fsutil import split_paths
 from rstools.naming import file_label
 
 from .engine import OUTPUTS, UNIT_REPORTS
-from .model import OPERATOR_DEPOTS, OPERATORS, OTHER
+from .model import MAINT, OPERATOR_DEPOTS, OPERATORS, OTHER
 
 # the name each task's output gets when the name box is left blank, before its files are chosen, with [the parts
 # the files fill in]
@@ -347,13 +347,13 @@ def fleet_list(found: Optional[Counter], previous: Dict[str, bool], saved: Dict[
     out: List[Tuple[str, str, List[FleetRow]]] = []
     info: Dict[str, Tuple[str, bool]] = {}
     for op in OPERATORS:
-        fleets = sorted(groups[op], key=lambda f: (f.upper() == "MAINT", f))
+        fleets = sorted(groups[op], key=lambda f: (f.upper() == MAINT, f))
         if op == OTHER and not fleets:
             continue
         rows = []
         for f in fleets:
             present = found is None or f in in_print
-            default = f.upper() != "MAINT" and present
+            default = f.upper() != MAINT and present
             rows.append(FleetRow(f, present, bool(previous.get(f, saved.get(f, default))) and present))
             info[f] = (op, present)
         out.append((op, OP_LABEL[op], rows))

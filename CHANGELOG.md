@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.1** - Other operators' live trains back on their routes; a smaller download and clearer words
+* **Live: other operators' trains back**: since 4.22 the map left out any timing point whose neighbours in the timetable were usually more than 15 km away, taking it to be placed wrongly. On rural and main lines timing points really are that far apart, so 55 points were left out (Alnmouth, Chippenham, Diss, Kemble, Elgin, Wick and others), and live trains running to or from them could not be placed. Mostly other operators' trains (GWR, Transport for Wales, Northern, LNER, freight) went missing or cut across the map. A point is now left out only when no train could reach it from its neighbours at a sensible speed: 13 junctions and loops, each truly misplaced in Network Rail's data.
+* **Smaller download**: the network view's platforms, running lines, signals, electrification and track lines are stored more compactly (about 1.8 MB less, read back exactly the same), and two parts of Python the app never uses are left out.
+* **Quicker**: the network data is read about a third faster when the network view or Live first opens.
+* **Clearer words**: Maps > *Read maps again...*, *Late running report* and *Forget the Sectional Appendix...*; the Help items that open a window end in "..."; a refused Network Rail account says to check the email and password; a failed update gives a plain reason; run logs say *Warning:* and *Missing day:* rather than shouting, and *Stopped: nothing was saved.* everywhere; Live View names the comparison CWNs as Stock Tools does and uses a plain check mark. Settings: *Show a notification when a run finishes in the background* and *Show full paths in the file boxes' lists*.
+* **Fixed**: closing the window again ends any helper processes still reading PDFs.
+* **Tidied**: code and settings left over from the old Tk window are removed, and the README and guide no longer describe options that no longer exist.
+
 **4.35.0** - Live trains told apart by region
 * **Live**: headcodes repeat across Great Britain, and Live used to treat every train with the same headcode as one train, so a 2C12 in Scotland and a 2C12 in the south took each other's places and times. Each train is now kept apart by the region it is in (Network Rail's location areas, from the signalling areas' places in SMART), and Network Rail's train movement reports go to the train they are about by its train ID. A train crossing from one signalling area into the next, or shown by two areas at once at their boundary, stays one train. In a day of recorded feed about 4,200 headcodes turned out to be about 6,100 trains. Trains not heard of for six hours are let go, so Live no longer holds every train of the day in memory.
 

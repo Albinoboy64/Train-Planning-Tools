@@ -520,6 +520,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is listed as a warning in the log.'),
             ("Values the app can't work out (for example a fleet with no capacity data, or an unknown coupled "
              'diagram) are shown as ???, as TRACS-RS does, and carry through to the totals.'),
+            ('MAINT diagrams (runs to and from maintenance) count in the unit miles and times but have no '
+             'vehicles, so they add nothing to the vehicle figures and the vehicle totals still add up.'),
         ]),
         ('Mileage for a period', [
             ("Create mileage for a period (Stats Pack task) adds up the stats pack's mileage tabs over the "

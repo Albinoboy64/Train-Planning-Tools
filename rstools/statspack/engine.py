@@ -16,7 +16,7 @@ from .compare import CompareOptions
 from .attune import AttuneData, AttuneError, parse_attune_xml
 from rstools.days import DAYS, DAY_NAMES
 from .fleet import FleetTable
-from .model import build_day
+from .model import MAINT, build_day
 from .stats import TAB_ORDER, Table, build_tables, day_tab, weekly_tables
 from .trent import FORMAT_HELP, TrentData, TrentFormatError, parse_vehicle_layout
 from .output import save_sink, sink_for
@@ -223,6 +223,7 @@ def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
     per_day, warnings = [], ([fleet.warning] if fleet.warning else [])
     xml_days = plan.attune.days()
     no_cars: set = set()
+    maint = False                       # MAINT diagrams in the pack (said once, below)
     for i, d in enumerate(opts.days):
         progress(0.1 + 0.6 * i / max(len(opts.days), 1), f"Building {DAY_NAMES[d]}...")
         # a day missing from the XML is reported once (day_availability), not train by train
@@ -233,7 +234,11 @@ def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
             continue
         warnings += [f"{DAY_NAMES[d]}: {w}" for w in model.warnings]
         no_cars |= {dg.fleet for dg in model.diagrams if dg.cars is None}
+        maint = maint or any(dg.fleet.upper() == MAINT for dg in model.diagrams)
         per_day.append((d, build_tables(model, info)))
+    if maint:                           # the owner's choice (4.35.11): miles and times only
+        warnings.append("MAINT diagrams (runs to and from maintenance) are counted in the miles and times. They "
+                        "have no vehicles, so they add nothing to the vehicle figures.")
     if no_cars:                         # reported once, not day by day
         fleets = sorted(no_cars)
         warnings.append(f"{'Fleet' if len(fleets) == 1 else 'Fleets'} {', '.join(fleets)} in the TRENT print "

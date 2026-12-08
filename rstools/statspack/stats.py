@@ -233,6 +233,8 @@ def unit_tabs(model: DayModel) -> List[Table]:
         out = {}
         for k, vals in table.items():
             c = cars.get(k)
+            if c == 0:
+                continue                 # (MAINT: no vehicles, so no row of its own in the vehicle tabs)
             out[k] = [None if (v is None or c is None) else v * c for v in vals]
         return out
     vm, vd, vw = per_vehicle(um), per_vehicle(ud), per_vehicle(uw)

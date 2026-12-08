@@ -13,6 +13,8 @@ from rstools.naming import agree, plural
 
 OPERATOR_DEPOTS = {"SNGX": ("BI", "SU", "SL"), "TLGN": ("HE", "TB")}
 OTHER = "Other"
+MAINT = "MAINT"         # TRENT's fleet for runs to and from maintenance: counted in miles and times, with no
+#                         vehicles (no unit type to count), so the vehicle totals still add up
 OPERATORS = ("SNGX", "TLGN", OTHER)
 _DEPOT_OPERATOR = {dep: op for op, deps in OPERATOR_DEPOTS.items() for dep in deps}
 PLAN_PRIORITY = {"STP": 3, "S": 3, "DFT": 2, "DRAFT": 2, "D": 2, "P": 2, "LTP": 1, "L": 1}
@@ -183,6 +185,13 @@ def _pick_diagrams(trent: TrentData, day: int) -> Tuple[List[TrentDiagram], List
     return list(best.values()), notes
 
 
+def _cars_of(fleet_name: str, info) -> Optional[int]:
+    """A diagram's vehicles: the fleet table's; none (0) for MAINT; unknown (None) for a fleet not in the table."""
+    if info is not None:
+        return info.cars
+    return 0 if fleet_name.upper() == MAINT else None
+
+
 MAX_PAUSE = 120       # minutes: longest stop (e.g. stabled) within one move of the same train
 LOC_TOL = 3 * 60      # seconds: TRENT and Attune times at the same location may differ by rounding / public times
 TIME_TOL = 60         # seconds: matching on time alone (depot moves where TRENT and Attune use different TIPLOCs)
@@ -285,7 +294,7 @@ def build_day(trent: TrentData, attune: Optional[AttuneData], fleet: FleetTable,
     names: Dict[str, str] = dict(attune.locations) if attune else {}
     for td in picked:
         info = fleet.get(td.fleet)
-        dg = Diagram(td.depot, td.number, td.fleet, td.plan, info.cars if info else None,
+        dg = Diagram(td.depot, td.number, td.fleet, td.plan, _cars_of(td.fleet, info),
                      info.length if info else None, operator_of(td.depot, info.operator if info else ""))
         all_diags[dg.key] = dg
         _build_moves(dg, td, attune, day, names)
@@ -320,7 +329,7 @@ def _resolve_formations(all_diags: Dict[str, Diagram], trent: TrentData, fleet: 
     for td in trent.diagrams:                         # other days' diagrams, for stock look-ups only
         if td.number not in by_num and td.number not in elsewhere:
             info = fleet.get(td.fleet)
-            elsewhere[td.number] = Diagram(td.depot, td.number, td.fleet, td.plan, info.cars if info else None,
+            elsewhere[td.number] = Diagram(td.depot, td.number, td.fleet, td.plan, _cars_of(td.fleet, info),
                                            info.length if info else None)
     cache: Dict[tuple, str] = {}
     for d in list(all_diags.values()):

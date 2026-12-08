@@ -146,21 +146,41 @@ def test_single_day_pack():
 
 
 def test_fleet_missing_from_the_table_is_reported_once():
-    """A fleet with no car count (e.g. a 'MAINT' diagram) makes the vehicle totals unknown (???, as TRACS-RS);
-    the run says which fleet and why, once for the whole pack rather than day by day."""
+    """A fleet with no car count makes the vehicle totals unknown (???, as TRACS-RS); the run says which fleet
+    and why, once for the whole pack rather than day by day."""
+    with tempfile.TemporaryDirectory() as d:
+        x, p = os.path.join(d, "a.xml"), os.path.join(d, "a.docx")
+        write_xml(x)
+        write_docx(p, [line.replace(":700/0", ":999/9") for line in plan_lines()])
+        plan = load_plan(PlanInputs(x, p))
+        per_day, warnings = build_pack(plan, opts(d, [0, 1]), "test")
+        unit = {r.cells[0]: r.cells for t in per_day[0][1] if t.name == "Vehicle Mileage by Service Code"
+                for r in t.rows}
+        assert unit["999/9"][1:] == [None, None, None] and unit["377/4"][3] == 50 * 4
+        said = [w for w in warnings if "999/9" in w]
+        assert len(said) == 1 and "fleet table" in said[0] and "???" in said[0]
+        plain = build_pack(setup_plan(d, "b"), opts(d, [0, 1]), "test")[1]
+        assert not [w for w in plain if "fleet table" in w or "MAINT" in w]
+
+
+def test_maint_diagrams_count_in_miles_but_have_no_vehicles():
+    """MAINT diagrams (runs to and from maintenance; the owner's choice in 4.35.11) count in the unit miles and
+    times, add nothing to the vehicle figures (no row there, and the totals stay known), and the run says so
+    once."""
     with tempfile.TemporaryDirectory() as d:
         x, p = os.path.join(d, "a.xml"), os.path.join(d, "a.docx")
         write_xml(x)
         write_docx(p, [line.replace(":700/0", ":MAINT") for line in plan_lines()])
         plan = load_plan(PlanInputs(x, p))
         per_day, warnings = build_pack(plan, opts(d, [0, 1]), "test")
-        unit = {r.cells[0]: r.cells for t in per_day[0][1] if t.name == "Vehicle Mileage by Service Code"
-                for r in t.rows}
-        assert unit["MAINT"][1:] == [None, None, None] and unit["377/4"][3] == 50 * 4
+        tabs = {t.name: {r.cells[0]: r.cells for r in t.rows} for t in per_day[0][1]}
+        assert "MAINT" in tabs["Mileage by Unit"] and tabs["Mileage by Unit"]["MAINT"][3]
+        assert "MAINT" not in tabs["Vehicle Mileage by Service Code"]
+        assert "MAINT" not in tabs["Mileage by Vehicle"]
+        assert tabs["Vehicle Mileage by Service Code"]["377/4"][3] == 50 * 4
+        assert all(None not in r[1:] for r in tabs["Vehicle Mileage by Service Code"].values())
         said = [w for w in warnings if "MAINT" in w]
-        assert len(said) == 1 and "fleet table" in said[0] and "???" in said[0]
-        plain = build_pack(setup_plan(d, "b"), opts(d, [0, 1]), "test")[1]
-        assert not [w for w in plain if "fleet table" in w]
+        assert len(said) == 1 and "no vehicles" in said[0] and "???" not in said[0]
 
 
 def test_xml_reader_edge_cases():
