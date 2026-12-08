@@ -73,6 +73,10 @@ class AttuneData:
     warnings: List[str]
     unit_diagrams: List[UnitDiagram] = field(default_factory=list)
 
+    def train_days(self) -> Set[int]:
+        """The days the trains run (whatever the unit diagrams cover)."""
+        return {d for versions in self.trains.values() for t in versions for d in t.days}
+
     def days(self) -> Set[int]:
         if self.diagram_days:
             return set(self.diagram_days)

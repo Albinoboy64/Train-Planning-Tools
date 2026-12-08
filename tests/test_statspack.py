@@ -515,7 +515,7 @@ def test_unit_and_seats_reports_compare_two_timetables(monkeypatch):
         old.trent.diagrams = [x for x in old.trent.diagrams if not (x.depot == "BI" and 0 in x.days)]  # no MO 377/4
         paths, _w, summary = seats_report(new, opts(d, [0]), "Corridor",
                                           "Brighton Main Line (East Croydon - Brighton)", True, old=old)
-        assert summary.endswith("0 -> 1 train, 0 -> 388 total capacity (+388).")
+        assert summary.endswith("0 trains -> 1 train, 0 -> 388 total capacity (+388).")
         wb = openpyxl.load_workbook(paths[0])
         assert wb.sheetnames == ["Comparison Summary", "Capacity Summary", "Capacity by Hour", "Capacity by Train",
                                  "Notes"]
@@ -603,7 +603,7 @@ def test_capacity_report_seating_and_standing_toggles(monkeypatch):
         assert heads(both[0])[-1] == "Total capacity (seats + standing)" and "Standing" in heads(both[0])
         assert "Standing" not in heads(seats[0]) and "Total seats" in heads(seats[0])
         assert "Total seats" not in heads(stand[0]) and "Standing" in heads(stand[0])
-        assert s_seat.startswith("1 train, 243 seats") and s_stand.startswith("1 train, 145 standing room")
+        assert s_seat.startswith("1 train, 243 seats") and s_stand.startswith("1 train, standing room for 145")
         assert s_both.startswith("1 train, 388 total capacity")
         assert os.path.basename(both[0]).startswith("Capacity 1A")
         with pytest.raises(StatsPackError):
@@ -651,6 +651,7 @@ def test_tlgn_print_is_refused():
             raise AssertionError("a VehicleLayout23 / TLGN print is refused")
         except StatsPackError as exc:
             assert "VehicleLayout23" in str(exc) and "VehicleLayout29" in str(exc)
+            assert "SO.docx" in str(exc) and "SU.docx" in str(exc)        # every refused print named, not the first
 
 
 def test_tlgn_headcodes_and_names_match_the_xml():
@@ -1513,3 +1514,49 @@ def test_one_run_for_the_window_and_the_command_line(tmp_path, capsys):
         run_task("create", {"xml_a": plan_x, "trent_a": plan_d},
                  PackOptions(days=[0, 1], operators={"NONE"}, fleets=None, output_dir=d), missing=told.append)
     assert os.listdir(d) == ["a.docx", "a.xml"]                # nothing written
+
+
+def test_a_day_only_one_plan_has_is_said_not_dropped_quietly():
+    """Compare two plans: a day in the original plan's TRENT print and not the updated one's is not compared, and
+    the run says so (a warning for the log, not in the output file)."""
+    from rstools.statspack.engine import run_task
+    with tempfile.TemporaryDirectory() as d:
+        lines = plan_lines()
+        cut = next(i for i, ln in enumerate(lines) if "TO     LTP" in ln)
+        for name, body in (("a", lines), ("b", lines[:cut])):
+            write_xml(os.path.join(d, f"{name}.xml"))
+            write_docx(os.path.join(d, f"{name}.docx"), body)
+        files = {k: os.path.join(d, f) for k, f in (("xml_a", "a.xml"), ("trent_a", "a.docx"), ("xml_b", "b.xml"),
+                                                     ("trent_b", "b.docx"))}
+        told = []
+        _outs, warnings, _summary = run_task("plans", files, opts(d, [0, 1]), missing=told.extend)
+        assert "Tuesday is only in the original plan's TRENT print, so it is not compared." in warnings
+        assert any("Tuesday" in m for m in told)
+
+
+def test_period_and_time_words():
+    from rstools.statspack.period import PeriodError, parse_date, resolve
+    from rstools.statspack.seats import SeatsError, parse_time
+    with pytest.raises(PeriodError, match="Type the first date"):
+        parse_date("", "first date")
+    with pytest.raises(SeatsError, match="Type both times"):
+        parse_time(" ")
+    with tempfile.TemporaryDirectory() as d:
+        plan = setup_plan(d)
+        with pytest.raises(PeriodError, match="is outside the timetable"):      # the same words as for a month
+            resolve(plan.trent, "custom", start="01/01/2030", end="31/01/2030")
+
+
+def test_a_timetable_summary_says_which_days_have_no_trains():
+    """The summary's days are the days the XML's trains run (not its unit diagrams), and a ticked day with no trains
+    is said in the log rather than left as an empty sheet."""
+    from rstools.statspack import choices
+    from rstools.statspack.engine import run_task
+    with tempfile.TemporaryDirectory() as d:
+        x = os.path.join(d, "a.xml")
+        write_xml(x)
+        _outs, warnings, _summary = run_task("summary", {"xml_a": x}, opts(d, [0, 5]))
+        assert warnings == ["Saturday: no passenger trains in the XML for the ticked operators and fleets."]
+        train_days = choices.read_xmls([[x]])[4]
+        assert train_days == {0, 1}
+        assert choices.day_note("summary", [0, 5], {0}, set(), train_days)[0] == "Not in the XML: Sat"

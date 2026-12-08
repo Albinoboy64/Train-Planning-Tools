@@ -56,6 +56,8 @@ def _date(text: str) -> Optional[_dt.date]:
 def parse_date(text: str, what: str = "date") -> _dt.date:
     """A date typed as YYYY-MM-DD or DD/MM/YYYY."""
     t = (text or "").strip()
+    if not t:
+        raise PeriodError(f"Type the {what}, e.g. 01/02/2027.")
     for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d/%m/%y"):
         try:
             return _dt.datetime.strptime(t, fmt).date()
@@ -125,6 +127,8 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
             raise PeriodError("The last date is before the first date.")
         if (e - s).days + 1 > MAX_DAYS:
             raise PeriodError(f"Choose a period of at most {MAX_DAYS} days.")
+        if a is not None and b is not None and (e < a or s > b):     # (the same words as for a month)
+            raise PeriodError(f"{s:%d/%m/%Y} - {e:%d/%m/%Y} is outside the timetable ({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
         return Period(s, e, f"{s:%d/%m/%Y} - {e:%d/%m/%Y}")
     raise PeriodError(f"'{kind}' is not a period: use " + ", ".join(KINDS) + ".")
 
