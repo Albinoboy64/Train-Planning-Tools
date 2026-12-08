@@ -577,8 +577,7 @@ class TimingTab(QWidget):
         self.log_line(f"Saved: {path}", "ok")
         self._finished([path], summary, "Section 4 check finished",
                        f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else "")
-        if hasattr(self.window_, "rules_reminder"):
-            self.window_.rules_reminder(start)
+        self.window_.rules_reminder(start)
 
     def _as_done(self, path: str, summary: str, _issues: int) -> None:
         self._finish("done")

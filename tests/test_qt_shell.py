@@ -867,3 +867,16 @@ def test_a_file_boxs_browse_button_keeps_names_capitals():
     assert first_lower("Attune XML") == "Attune XML"
     assert first_lower("Original CWN") == "original CWN"
     assert first_lower("TRENT VL29 prints") == "TRENT VL29 prints"
+
+
+def test_the_new_timetable_rules_reminder_offers_settings_rules(window, monkeypatch, qtbot):
+    from rstools import rules
+    texts = iter(["This is the first time a DEC27 timetable has been used.", None])
+    monkeypatch.setattr(rules, "new_timetable_reminder", lambda start: next(texts))
+    opened = []
+    monkeypatch.setattr(window, "open_settings", lambda page="General": opened.append(page))
+    box = window.rules_reminder("2027-12-12")
+    assert box is not None and "DEC27" in box.text() and box.isVisible()
+    box.done(QMessageBox.StandardButton.Yes)
+    assert opened == ["Rules"]
+    assert window.rules_reminder("2027-12-20") is None                 # once for each timetable

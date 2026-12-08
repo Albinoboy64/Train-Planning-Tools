@@ -399,6 +399,27 @@ class MainWindow(QMainWindow):
         from tpt_qt.settings_window import PAGES, open_settings
         open_settings(self, page if page in PAGES else "General")
 
+    def rules_reminder(self, start: str) -> Optional[QMessageBox]:
+        """The first time a timetable (from December 2027) is used: a reminder to check the latest Network Rail rules
+        are loaded, offering Settings > Rules. Once for each timetable (rstools.rules remembers it); the window
+        never waits on it."""
+        from rstools import errorlog, rules
+        try:
+            text = rules.new_timetable_reminder(start)
+        except Exception:                                # noqa: BLE001 - only a reminder: logged, never in the way
+            errorlog.write(errorlog.format_exc())
+            return None
+        if not text:
+            return None
+        box = QMessageBox(QMessageBox.Icon.Information, f"{APP_TITLE} - New timetable",
+                          text + "\n\nOpen Settings > Rules now?",
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.finished.connect(lambda answer: self.open_settings("Rules")
+                             if answer == QMessageBox.StandardButton.Yes else None)
+        box.open()
+        return box
+
     def open_guide(self) -> None:
         """The user guide at the section for the tool shown (and its task, where it has tasks)."""
         from rstools import guide

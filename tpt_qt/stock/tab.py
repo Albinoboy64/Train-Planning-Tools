@@ -910,6 +910,8 @@ class StockTab(QWidget):
             self.book["timetable"].setText(timetable)
         self._xml_note = stock_state.book_note(stations, days)
         self._show_book_note()
+        if start:
+            self.window_.rules_reminder(start)             # (a new timetable: are its rules loaded?)
         if self.book_lists["merge"]:
             self._later("ops", 100, self._read_book_ops)      # (the other operators' dates checked against it)
 
