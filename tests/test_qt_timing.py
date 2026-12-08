@@ -239,3 +239,27 @@ def test_the_tpr_check_logs_its_warnings_and_says_what_it_found(tab, qtbot, monk
     shown = tab.action_bar.result.text.text()
     assert "1 headway closer than the rules." in shown and "2 warnings - see the log." in shown
     assert "differences" not in shown
+
+
+def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qtbot, monkeypatch, tmp_path):
+    import test_hsp_running as tr
+    from rstools.livefeed import account, running
+    tab.set_mode(choices.RUNNING)
+    assert tab.rn_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab) and not tab.fmt.isVisibleTo(tab)
+    for key, text in (("rn_from", "btn"), ("rn_to", "VIC"), ("rn_t1", "0700"), ("rn_t2", "0800"),
+                      ("rn_d1", "02/11/2026"), ("rn_d2", "03/11/2026"), ("rn_tocs", "GX")):
+        tab.rn_boxes[key].setText(text)
+    tab.rn_days.setCurrentIndex(tab.rn_days.findData("WEEKDAY"))
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.RUNNING and tab.rn_boxes["rn_d2"].text() == "03/11/2026"
+    tab.out_dir.setText(str(tmp_path))
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
+    tab.run()
+    assert "Settings > Live data" in tab.said[-1] and not tab.running
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
+    real = running.run
+    monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
+    _run(tab, qtbot)
+    assert os.path.basename(tab.outputs[0]).startswith("Running against the plan BTN-VIC")

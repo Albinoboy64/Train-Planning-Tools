@@ -186,6 +186,16 @@ findstr /c:"Saved:" smoke\cli.txt >nul || (
     echo TrainPlanningTools-cli.exe did not print what it saved.
     goto :failed
 )
+REM running (HSP) needs the web and a key, so only its checks are run: the same station twice is refused
+dist\TrainPlanningTools\TrainPlanningTools-cli.exe running --from BTN --to BTN --times 0700-1000 --dates 2026-11-02:2026-11-06 > smoke\cli.txt 2>&1
+if not errorlevel 2 (
+    echo TrainPlanningTools-cli.exe running did not give exit code 2 for the same station twice.
+    goto :failed
+)
+findstr /c:"two different stations" smoke\cli.txt >nul || (
+    echo TrainPlanningTools-cli.exe running did not print the error.
+    goto :failed
+)
 dist\TrainPlanningTools\TrainPlanningTools-cli.exe --version > smoke\cli.txt 2>&1 || goto :failed
 findstr /r /c:"Train Planning Tools [0-9]*\.[0-9]*\.[0-9]*" smoke\cli.txt >nul || (
     echo --version did not print the version.

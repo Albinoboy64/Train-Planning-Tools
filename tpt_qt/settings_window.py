@@ -211,6 +211,12 @@ class LiveDataPage(QWidget):
         self.remove_tables_button.clicked.connect(self.remove_tables)
         tables.addWidget(self.remove_tables_button)
         form.addRow("Signalling tables:", tables)
+        self.hsp_key = QLineEdit()
+        self.hsp_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.hsp_key.setAccessibleName("Rail Data Marketplace key for HSP")
+        self.hsp_key.setPlaceholderText("Saved (type to change it)" if account.hsp_key() else
+                                        "Consumer key from HSP's API access page")
+        form.addRow("HSP key:", self.hsp_key)
         lay.addLayout(form)
         buttons = QHBoxLayout()
         save = QPushButton("Save")
@@ -219,6 +225,7 @@ class LiveDataPage(QWidget):
         self.test_button = QPushButton("Test the connection")
         self.test_button.clicked.connect(self.test)
         forget = QPushButton("Forget the account")
+        forget.setToolTip("Removes the saved Network Rail account and HSP key from this PC")
         forget.clicked.connect(self.forget)
         for b in (save, self.test_button, forget):
             buttons.addWidget(b)
@@ -238,6 +245,11 @@ class LiveDataPage(QWidget):
             "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
             "definitions, as the Open Rail Data wiki lists some areas). Live trains shows those signals from the table "
             "and learns the rest itself."))
+        lay.addWidget(_note(
+            "HSP key: for Timing Tools' Check running against the plan, your own Rail Data Marketplace key for "
+            "Historical Service Performance (HSP): subscribe to HSP at raildata.org.uk and copy the Consumer key from "
+            "its API access page. It is kept protected for your Windows login and is only sent to the Rail Data "
+            "Marketplace."))
         self.status = _note("")
         self.status.setAccessibleName("Live data status")
         lay.addWidget(self.status)
@@ -303,6 +315,9 @@ class LiveDataPage(QWidget):
         try:
             account.save(email, typed if typed else None, self.days.value())
             account.set_files(self.smart.text(), self.corpus.text())
+            key = self.hsp_key.text().strip()
+            if key:
+                account.save_hsp_key(key)
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Saving the Live account", exc)
@@ -312,6 +327,9 @@ class LiveDataPage(QWidget):
         self.password.clear()
         if typed:
             self.password.setPlaceholderText("Saved (type to change it)")
+        if self.hsp_key.text().strip():
+            self.hsp_key.clear()
+            self.hsp_key.setPlaceholderText("Saved (type to change it)")
         self.status.setText("Saved." if email else "Saved. Add your account's email to use Live trains.")
         return True
 
@@ -326,7 +344,10 @@ class LiveDataPage(QWidget):
         self.email.clear()
         self.password.clear()
         self.password.setPlaceholderText("")
-        self.status.setText("The account is forgotten. The days to keep and the reference files stay.")
+        self.hsp_key.clear()
+        self.hsp_key.setPlaceholderText("Consumer key from HSP's API access page")
+        self.status.setText("The account and the HSP key are forgotten. The days to keep and the reference files "
+                            "stay.")
 
     def test(self) -> None:
         """Connect with the account typed (or saved) for a moment, and say what the feed answered."""

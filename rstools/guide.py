@@ -814,8 +814,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'drop them on that card, or anywhere on the tool: the comparison type and the boxes are picked from '
              'the files), then press its run button (or F5). The Section 4 check has its own boxes: the Attune '
              "XML, Network Rail's Section 4 PDFs and, optionally, VPTs (see Check an Attune XML against Section 4 "
-             'possessions); so does the associations check. Under Output, Save as can be Excel (default), PDF or '
-             'Word.'),
+             'possessions); so does the associations check, and Check running against the plan takes two stations, '
+             'times and dates instead of files. Under Output, Save as can be Excel (default), PDF or Word.'),
         ]),
         ('Check the GTR timetable against Network Rail', [
             ('• Inputs: the GTR timetable check workbook (sheets such as OT SNGX TT Checks K - OUT SX) and the'
@@ -1118,6 +1118,34 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Tools in its Task list). Command line:'),
             (' TrainPlanningTools.exe associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 '
              'SNGX XML.xml" --vpt "Dec 26 SNGX VPT.vpt" --out "C:\\Planning" --name "Dec 26 associations" '),
+        ]),
+        ('Check running against the plan', [
+            ('• What it shows: how the trains between two stations really ran on past days against their booked '
+             'times, and where on the way they gained or lost time. That shows where the running times or dwells '
+             "in the plan are too tight (or too slack). The times come from Network Rail's Darwin records through "
+             'Historical Service Performance (HSP) on the Rail Data Marketplace. Task: Timetable checks > Check '
+             'running against the plan.'),
+            ("• Before the first run: sign up (free) at raildata.org.uk, subscribe to Historical Service "
+             "Performance, copy the Consumer key from its API access page and paste it into Settings > Live data > "
+             'HSP key, then Save. The key is kept protected for your Windows login and is sent only to the Rail '
+             'Data Marketplace. Forget the account removes it.'),
+            ('• Inputs: the two stations as three-letter CRS codes (e.g. BTN and VIC), the booked departures from '
+             'the first station to include (e.g. 0700 to 1000), the first and last dates (up to a year, before '
+             'today) and weekdays, Saturdays or Sundays. Operators narrows it to some operators, by their Darwin '
+             'codes (GTR is GX, SN and TL). HSP is asked for about four weeks at a time and then for each day each '
+             'train ran, so a month of a busy hour takes a few minutes; Stop ends it.'),
+            ('• Running by Train: one row per booked train, with the days it ran, how many arrived at the second '
+             'station on time, up to 5 minutes late or more than 5 minutes late, the average and the most minutes '
+             'late, and how many have no arrival recorded (cancelled, or not recorded there).'),
+            ('• Time Lost Between Stations: each stretch between calling stations in line order, with its booked '
+             'and average actual running time, the average minutes lost (negative when trains gain), how many runs '
+             'lost 2 minutes or more and the most lost. Dwells does the same for the time stood at each station, '
+             "and Delay Reasons counts Darwin's late running and cancellation codes recorded at the calls between "
+             'the two stations.'),
+            ('• Notes lists what was asked, any days HSP gave no details for, and where the data comes from. The '
+             'data may be shared, but not resold as it is. Command line:'),
+            (' TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 '
+             '--days weekday --operators GX,SN --out "C:\\Planning"'),
         ]),
     ]),
     ('Saved settings, notifications and help', [
@@ -1886,6 +1914,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "tprs"): "Compare two sets of Timetable Planning Rules",
     ("Timing Tools", "tprcheck"): "Check an Attune XML against the Timetable Planning Rules",
     ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
+    ("Timing Tools", "running"): "Check running against the plan",
 }
 
 

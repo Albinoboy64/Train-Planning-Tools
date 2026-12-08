@@ -41,6 +41,9 @@ DEFAULTS: Dict[str, int] = {
     "LOADINGS_MAX_ROWS": 10_000_000,    # counts in one of GTR's passenger loading files (a period's is ~650,000)
     "CONSISTS_MAX_BYTES": 2 * GB,       # a day of the PTAC archive (a day's file is ~60 MB gzipped)
     "CONSISTS_MAX_MESSAGES": 2_000_000,  # messages in a day of the PTAC archive (a weekday has ~52,000)
+    "HSP_MAX_BYTES": 64 * MB,           # one HSP answer (a month of a busy corridor's trains is ~1 MB)
+    "HSP_MAX_TRAINS": 20_000,           # runs asked for in one HSP report (a month of BTN-VIC peaks is ~1,500)
+    "HSP_MAX_DAYS": 366,                # days in one HSP report
     "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
     "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real zip is ~23 MB)
@@ -128,6 +131,8 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
           "LOADINGS_MAX_ROWS": "Counts in a GTR loading file",
           "CONSISTS_MAX_BYTES": "PTAC archive file", "CONSISTS_MAX_MESSAGES": "Messages in a PTAC archive file",
+          "HSP_MAX_BYTES": "One HSP answer", "HSP_MAX_TRAINS": "Runs in one HSP report",
+          "HSP_MAX_DAYS": "Days in one HSP report",
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
           "BPLAN_MAX_BYTES": "BPLAN file", "TPS_MAX_BYTES": "TPS network model",
           "OSM_MAX_BYTES": "OpenStreetMap file",

@@ -1,0 +1,193 @@
+"""Check running against the plan (rstools.livefeed.hsp and running) with a made-up HSP: no web calls. Two trains
+from Brighton (BTN) to London Victoria (VIC) via Gatwick Airport (GTW) on two days."""
+import datetime as dt
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.error
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools.livefeed import hsp, running  # noqa: E402
+
+D1, D2 = dt.date(2026, 11, 2), dt.date(2026, 11, 3)
+CALLS = {   # rid -> [(crs, pta, ptd, ata, atd, reason)]
+    "202611020001": [("BTN", "", "0706", "", "0706", ""), ("GTW", "0729", "0730", "0731", "0733", ""),
+                     ("VIC", "0811", "", "0818", "", "104")],
+    "202611030001": [("BTN", "", "0706", "", "0707", ""), ("GTW", "0729", "0730", "0730", "0731", ""),
+                     ("VIC", "0811", "", "0811", "", "")],
+    "202611020002": [("BTN", "", "0736", "", "0736", ""), ("GTW", "0759", "0800", "0759", "0800", ""),
+                     ("VIC", "0841", "", "0840", "", "")],
+    "202611030002": [("BTN", "", "0736", "", "", "")],                      # gone missing after Brighton
+}
+METRICS = {"header": {"from_location": "BTN", "to_location": "VIC"}, "Services": [
+    {"serviceAttributesMetrics": {"origin_location": "BTN", "destination_location": "VIC", "gbtt_ptd": "0706",
+                                  "gbtt_pta": "0811", "toc_code": "GX", "matched_services": "2",
+                                  "rids": ["202611020001", "202611030001"]}, "Metrics": []},
+    {"serviceAttributesMetrics": {"origin_location": "BTN", "destination_location": "VIC", "gbtt_ptd": "0736",
+                                  "gbtt_pta": "0841", "toc_code": "GX", "matched_services": "2",
+                                  "rids": ["202611020002", "202611030002", "not a rid"]}, "Metrics": []}]}
+
+
+class Answer(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def fake(asked, fail=()):
+    """An opener standing in for urllib's: answers serviceMetrics and serviceDetails as HSP does."""
+    fails = list(fail)
+
+    def opener(req, timeout=0):
+        asked.append((req.full_url, req.get_header("X-apikey"), json.loads(req.data)))
+        if fails:
+            code = fails.pop(0)
+            raise urllib.error.HTTPError(req.full_url, code, "no", {}, io.BytesIO(b""))
+        body = json.loads(req.data)
+        if req.full_url.endswith("serviceMetrics"):
+            return Answer(json.dumps(METRICS).encode())
+        rid = body["rid"]
+        locs = [dict(zip(("location", "gbtt_pta", "gbtt_ptd", "actual_ta", "actual_td", "late_canc_reason"), c))
+                for c in CALLS[rid]]
+        return Answer(json.dumps({"serviceAttributesDetails": {"date_of_service": f"{rid[:4]}-{rid[4:6]}-{rid[6:8]}",
+                                                               "toc_code": "GX", "rid": rid,
+                                                               "locations": locs}}).encode())
+    return opener
+
+
+def test_services_and_details_are_read_as_hsp_gives_them(monkeypatch):
+    monkeypatch.setattr(hsp, "WAIT", (0.0, 0.0))
+    asked = []
+    svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", ["GX"], fake(asked, [503]))
+    assert [(s.ptd, s.pta, s.toc, s.rids) for s in svcs] == [
+        ("0706", "0811", "GX", ["202611020001", "202611030001"]), ("0736", "0841", "GX", ["202611020002",
+                                                                                           "202611030002"])]
+    assert len(asked) == 2 and asked[1][1] == "k"                     # a 503 is tried again
+    assert asked[1][2] == {"from_loc": "BTN", "to_loc": "VIC", "from_time": "0700", "to_time": "0800",
+                           "from_date": "2026-11-02", "to_date": "2026-11-03", "days": "WEEKDAY",
+                           "toc_filter": ["GX"]}
+    assert asked[1][0] == hsp.BASE + "serviceMetrics" and hsp.BASE.startswith("https://")
+    run = hsp.details("k", "202611020001", fake([]))
+    assert run.date == D1 and [c.crs for c in run.calls] == ["BTN", "GTW", "VIC"] and run.calls[2].reason == "104"
+    with pytest.raises(hsp.HspError, match="refused the key"):
+        hsp.details("k", "202611020001", fake([], [401]))
+    with pytest.raises(hsp.HspError, match="Add your Rail Data Marketplace key"):
+        hsp.details("", "202611020001", fake([]))
+
+
+def test_a_long_period_is_asked_for_a_few_weeks_at_a_time():
+    asked = []
+    hsp.services("k", "BTN", "VIC", "0700", "0800", dt.date(2026, 9, 1), dt.date(2026, 11, 30), "WEEKDAY",
+                 opener=fake(asked))
+    spans = [(a[2]["from_date"], a[2]["to_date"]) for a in asked]
+    assert spans == [("2026-09-01", "2026-09-28"), ("2026-09-29", "2026-10-26"), ("2026-10-27", "2026-11-23"),
+                     ("2026-11-24", "2026-11-30")]
+
+
+def test_the_report_counts_arrivals_time_lost_and_dwells():
+    svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", opener=fake([]))
+    runs, missing = hsp.all_details("k", [r for s in svcs for r in s.rids], opener=fake([]))
+    assert missing == []
+    res = running.analyse(svcs, runs, "BTN", "VIC")
+    first, second = (dict(zip(running.TRAIN_HEADERS, r)) for r in res.by_train)
+    assert (first["Booked departure"], first["Days run"], first["Arrivals recorded"], first["On time"],
+            first["More than 5 min late"], first["Average min late"], first["Most min late"]) == \
+        ("07:06", 2, 2, 1, 1, 3.5, 7)
+    assert (second["Arrivals recorded"], second["On time"], second["No arrival recorded"]) == (1, 1, 1)
+    lost = {(r[1], r[3]): dict(zip(running.STRETCH_HEADERS, r)) for r in res.stretches}
+    assert list(lost) == [("BTN", "GTW"), ("GTW", "VIC")]                # in line order
+    assert lost[("BTN", "GTW")]["Runs"] == 3 and lost[("BTN", "GTW")]["Booked (min)"] == 23.0
+    assert lost[("GTW", "VIC")]["Lost (min)"] == round((4 - 1 - 1) / 3, 1)   # 4 lost, then 1 gained twice
+    assert lost[("GTW", "VIC")]["Runs losing 2 min or more"] == 1 and lost[("GTW", "VIC")]["Most lost (min)"] == 4
+    dwell = dict(zip(running.DWELL_HEADERS, res.dwells[0]))
+    assert (dwell["CRS"], dwell["Runs"], dwell["Booked dwell (min)"], dwell["Over (min)"]) == ("GTW", 3, 1.0, 0.3)
+    assert res.reasons == [["104", 1]] and res.runs == 3
+
+
+def test_times_past_midnight():
+    assert running._late("2358", "0003") == 5 and running._late("0002", "2359") == -3
+    run = hsp.Run("1", D1, "SN", [hsp.Call("AAA", "", "2355", "", "2356"), hsp.Call("BBB", "0010", "", "0014")])
+    svc = hsp.Service("AAA", "BBB", "2355", "0010", "SN", ["1"])
+    res = running.analyse([svc], [run], "AAA", "BBB")
+    assert dict(zip(running.STRETCH_HEADERS, res.stretches[0]))["Lost (min)"] == 3.0
+    assert dict(zip(running.TRAIN_HEADERS, res.by_train[0]))["Most min late"] == 4
+
+
+def test_queries_are_checked_in_plain_words():
+    ok = ("BTN", "VIC", "0700", "1000", D1, D2, "WEEKDAY")
+    assert hsp.check_query(*ok) == ""
+    for change, msg in (((0, "Brighton"), "three-letter code"), ((1, "BTN"), "two different"),
+                        ((3, "0600"), "before the first time"), ((2, "7am"), "HHMM"),
+                        ((5, D1 - dt.timedelta(days=1)), "last date is before"),
+                        ((5, dt.date.today()), "before today"), ((4, D2 - dt.timedelta(days=400)), "at most"),
+                        ((6, "MONDAY"), "weekdays, Saturdays")):
+        q = list(ok)
+        q[change[0]] = change[1]
+        assert msg in hsp.check_query(*q), change
+
+
+def test_run_saves_the_report(monkeypatch):
+    with tempfile.TemporaryDirectory() as d:
+        monkeypatch.setenv("LOCALAPPDATA", d)
+        path, summary = running.run("k", "btn", "vic", "0700", "0800", D1, D2, "WEEKDAY", d, opener=fake([]))
+        assert os.path.basename(path) == "Running against the plan BTN-VIC 02-11-2026 to 03-11-2026.xlsx"
+        assert summary.startswith("2 trains, 3 runs; most time lost")
+        wb = openpyxl.load_workbook(path)
+        assert wb.sheetnames == ["Running by Train", "Time Lost Between Stations", "Dwells", "Delay Reasons", "Notes"]
+        notes = " ".join(str(c.value) for r in wb["Notes"].iter_rows() for c in r if c.value)
+        assert hsp.SOURCE in notes and "not to be resold" in notes
+        with pytest.raises(hsp.HspError, match="three-letter"):
+            running.run("k", "Brighton", "VIC", "0700", "0800", D1, D2, "WEEKDAY", d, opener=fake([]))
+
+
+def test_the_key_is_kept_protected(monkeypatch):
+    from rstools import updater
+    from rstools.livefeed import account
+    monkeypatch.setattr(updater, "protect", lambda s: "dpapi:" + s[::-1])
+    monkeypatch.setattr(updater, "unprotect", lambda s: s[len("dpapi:"):][::-1])
+    with tempfile.TemporaryDirectory() as d:
+        where = os.path.join(d, "livefeed.json")
+        account.save_hsp_key("secret-key", where)
+        with open(where, encoding="utf-8") as f:
+            assert "secret-key" not in f.read()
+        assert account.hsp_key(where) == "secret-key"
+        account.forget(where)
+        assert account.hsp_key(where) == ""
+
+
+def test_timing_tools_rules_for_the_running_check():
+    from rstools.timetable import choices
+    state = {**choices.defaults(), "mode": choices.RUNNING, "rn_from": "btn", "rn_to": "VIC", "rn_t1": "07:00",
+             "rn_t2": "1000", "rn_d1": "02/11/2026", "rn_d2": "2026-11-27", "rn_tocs": "gx, sn"}
+    assert "Settings > Live data" in choices.check_running(state, False)
+    assert choices.check_running(state, True) == ""
+    q = choices.running_inputs(state)
+    assert (q["frm"], q["t1"], q["d1"], q["tocs"]) == ("BTN", "0700", D1, ["GX", "SN"])
+    assert choices.name_hint(choices.RUNNING, "", "", "", "", state) == \
+        "Running against the plan BTN-VIC 02-11-2026 to 27-11-2026"
+    assert choices.layout(choices.RUNNING, "timetables").section == "running"
+    assert choices.from_settings(choices.settings_of(state))["rn_from"] == "btn"
+    assert choices.files_in_state(state) == []
+    assert "HHMM" in choices.check_running({**state, "rn_t1": "seven"}, True)
+    assert "two-letter" in choices.check_running({**state, "rn_tocs": "Southern"}, True)
+
+
+def test_cli_checks_its_flags_first():
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrainPlanningTools.py")
+    base = [sys.executable, script, "running", "--from", "BTN", "--to", "VIC"]
+    for extra, msg in ((["--times", "7-10", "--dates", "2026-11-02:2026-11-27"], "HHMM-HHMM"),
+                       (["--times", "0700-1000", "--dates", "2026-11-02"], "FIRST:LAST"),
+                       (["--times", "0700-1000", "--dates", "2026-11-27:2026-11-02"], "before the first date"),
+                       (["--times", "0700-1000", "--dates", "2026-11-02:2026-11-27", "--operators", "Southern"],
+                        "two-letter")):
+        out = subprocess.run(base + extra, capture_output=True, text=True)
+        assert out.returncode != 0 and msg in (out.stdout + out.stderr), extra
