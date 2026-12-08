@@ -1176,3 +1176,37 @@ def test_a_train_long_gone_from_the_next_region_is_not_taken_for_a_new_one(monke
     live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "2C12", "AA"))
     live.take("TD_ALL_SIG_AREA", _ca(1765103600, "0001", "0002", "2C12", "BB"))
     assert len(live.trains) == 2
+
+
+def _booked(*calls):
+    """A booked journey of 4E11 (as rstools.livefeed.schedule.Plan): (TIPLOC, seconds since 1970) for each call."""
+    from types import SimpleNamespace
+    return SimpleNamespace(headcode="4E11", calls=[SimpleNamespace(tiploc=tip, at=model._of_day(when))
+                                                   for tip, when in calls])
+
+
+def test_a_train_out_of_the_describers_reach_is_joined_by_its_booked_journey(monkeypatch):
+    """A freight train silent for 40 minutes (no train describer on the way) and heard of next far on is the same
+    train where one booked journey of its headcode passes both places at about those times; not where the
+    journey's times are far off, or with no journey."""
+    for journeys, trains in (([_booked(("TESTA", 1765100000), ("TESTF", 1765102400))], 1),
+                             ([_booked(("TESTA", 1765100000 - 7200), ("TESTF", 1765102400 - 7200))], 2), ([], 2)):
+        live = _two_regions(monkeypatch)
+        live.journeys = model.Journeys(journeys)
+        live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "4E11", "AA"))
+        live.take("TD_ALL_SIG_AREA", _ca(1765102400, "0001", "0002", "4E11", "FF"))
+        assert len(live.trains) == trains, journeys
+
+
+def test_a_train_first_heard_where_no_place_is_known_is_joined_once_it_reaches_one(monkeypatch):
+    """Heard of again first in a berth with no place, a train becomes a new one; once it reaches a timing point
+    its booked journey shows it is the earlier train, which takes its place (the earlier key kept)."""
+    live = _two_regions(monkeypatch)
+    live.journeys = model.Journeys([_booked(("TESTA", 1765100000), ("TESTF", 1765102400))])
+    live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "4E11", "AA"))
+    first = _one(live, "4E11").key
+    live.take("TD_ALL_SIG_AREA", _ca(1765102300, "0005", "0006", "4E11", "FF"))   # (no place for these berths)
+    assert len(live.trains) == 2
+    live.take("TD_ALL_SIG_AREA", _ca(1765102400, "0001", "0002", "4E11", "FF"))
+    (t,) = live.now(at=1765102401)
+    assert (t.key, t.tiploc, t.region, t.area, t.berth) == (first, "TESTF", "12", "FF", "0002")

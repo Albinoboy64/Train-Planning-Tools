@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.29.0** - Live trains where they really run
+* **Changes Network Rail makes on the day**: a Live train now follows TRUST's reinstatements (a cancelled train running again), changes of origin (starting from somewhere other than its timetable says) and changes of location (calling at another place). Its route on the map and its journey in its card follow the change.
+* **Summer time**: in British Summer Time several of TRUST's times arrive an hour fast. Live now takes the hour off, so lateness, the journey's actual times and when a train was last heard of are right from the end of March. It checks each report against the time Network Rail sent it, so nothing changes if Network Rail puts the fault right.
+* **The platform and line it is really on**: a train is drawn on the platform and line it was last reported on (TRUST's platform, or the line SMART gives for its berth step) where they differ from its timetable. Arriving, a timetabled train is put on the line it arrives by, not the one it leaves by. The arrival lines come with the next fetch of Network Rail's timetable (once a day).
+* A train's platform from one place is no longer carried on to the next place it is reported at.
+
 **4.28.0** - Signalling tables straight from the Open Rail Data wiki
 * **Wiki pages as signalling tables**: *Settings > Live data > Add tables...* now reads a train describer area's Open Rail Data wiki page saved from the browser (a web page, .html), or its table copied into a text file, as well as the typed lines it read before. The wiki has tables for over 50 areas, among them Three Bridges (TB), Victoria (VC), the Sussex WestCAD (XA, XB), X8 and Chichester (CH): over 4,000 bits for GTR's areas, so their signals and routes show at once without learning. Routes written with their kind before their letter, as XA's page writes them, now read as routes too. The tables stay on this PC; the wiki's pages are under a Creative Commons licence (CC BY-SA).
 

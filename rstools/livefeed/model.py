@@ -62,6 +62,7 @@ class LiveTrain:
     key: str = ""                   # the train's own key while it is heard of ('1A23-7'): headcodes repeat across
     #                                 Great Britain, so a headcode alone is not a train
     region: str = ""                # the region it is in: Network Rail's STANOX area ('87'), '' not known
+    since: float = 0.0              # when first heard of (0: not known)
 
 
 @dataclass
@@ -92,6 +93,8 @@ HANDOVER_AREA_KM = 50.0             # ... (or this near, where only the describe
 HANDOVER_SIDE_KM = 100.0            #      as this, the middles of two large areas side by side, when heard of this
 HANDOVER_SIDE_SECS = 5 * 60         #      recently: a train shown in both at once) ...
 HANDOVER_SECS = 15 * 60             # ... and heard of this recently, is the same train crossing into it
+JOURNEY_SECS = 60 * 60              # or heard of this recently (out of the describers' reach since), where one booked
+JOURNEY_SLACK = 30 * 60             # journey of the headcode passes both places within this of the times heard
 FORGET_AFTER = 6 * 3600             # seconds: a train not heard of for this long is forgotten
 
 
@@ -223,6 +226,39 @@ def _rows(path: Optional[str], key: str) -> List[dict]:
     return [r for r in rows if isinstance(r, dict)]
 
 
+class Journeys:
+    """Network Rail's booked journeys of the day by headcode (rstools.livefeed.schedule.Plan, or anything with a
+    headcode and calls with a tiploc and an `at` in seconds from midnight), to tell whether a train heard of at one
+    place and a train with its headcode heard of later at another are one train on its way."""
+
+    def __init__(self, plans: Iterable[Any] = ()) -> None:
+        self._by_head: Dict[str, List[Any]] = {}
+        for p in plans:
+            self._by_head.setdefault(p.headcode, []).append(p)
+
+    def same(self, headcode: str, tip_a: str, when_a: float, tip_b: str, when_b: float) -> bool:
+        """One booked journey of `headcode` passes `tip_a` about `when_a` and `tip_b` about `when_b` (times on this
+        PC's clock; a journey's times may run past midnight)."""
+        if not tip_a or not tip_b or tip_a == tip_b:
+            return False
+        day_a, day_b = _of_day(when_a), _of_day(when_b)
+        for plan in self._by_head.get(headcode, ()):
+            at = {c.tiploc: c.at for c in plan.calls}
+            if tip_a in at and tip_b in at and _near_in_day(at[tip_a], day_a) and _near_in_day(at[tip_b], day_b):
+                return True
+        return False
+
+
+def _of_day(when: float) -> int:
+    lt = time.localtime(when)
+    return lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
+
+
+def _near_in_day(booked: int, heard: int) -> bool:
+    d = abs(booked - heard) % 86400
+    return min(d, 86400 - d) <= JOURNEY_SLACK
+
+
 class LiveState:
     """Every train heard of, kept up to date as messages arrive (from the feed's thread; read from the window's)."""
 
@@ -242,6 +278,7 @@ class LiveState:
         self.clock = time.time                             # this PC's clock (a test sets its own)
         self.summer_fast = True                            # TRUST's times still an hour fast in summer (judged)
         self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
+        self.journeys = Journeys()                         # the day's booked journeys, given by Live once read
         self.recording: Optional[List[str]] = None         # TD messages to keep (rstools.livefeed.recording), if on
         self._lock = threading.Lock()
 
@@ -341,6 +378,7 @@ class LiveState:
         t.seen, t.area, t.berth, t.event = when, area, b, "berth"
         t.came_from = a if kind == "CA" else ""
         if tip:
+            first = not t.tiploc
             if tip != t.tiploc:
                 t.line = t.platform = ""                # (what it had at the place before)
             t.tiploc = tip
@@ -348,11 +386,29 @@ class LiveState:
                 t.platform = step[1] or t.platform
                 t.line = self.ref.lines.get((area, a, b), "") or t.line
                 t.direction = self.ref.ways.get((area, a, b), "") or t.direction
+            if first and not t.train_id:
+                self._join(t, when)
+
+    def _join(self, t: LiveTrain, when: float) -> None:
+        """A train first placed at a timing point (heard of before only in berths no place is known for): the
+        earlier train with its headcode it is, taking its place, where that one was last heard of before this one
+        and within the hour, and one booked journey of the headcode passes where it was and here."""
+        earlier = [c for c in (self.trains.get(k) for k in self._by_head.get(t.headcode, ())) if c is not None
+                   and c is not t and t.since and c.seen <= t.since and t.since - c.seen <= JOURNEY_SECS
+                   and self.journeys.same(t.headcode, c.tiploc, c.seen, t.tiploc, when)]
+        if not earlier:
+            return
+        c = max(earlier, key=lambda e: e.seen)
+        for name in ("seen", "area", "berth", "event", "came_from", "stepped", "step_secs", "before", "tiploc",
+                     "platform", "line", "direction", "ended"):
+            setattr(c, name, getattr(t, name))
+        c.region = t.region or c.region
+        self._drop(t)
 
     # ------------------------------------------------------------------ which train a message is about
     def _new(self, headcode: str, when: float) -> LiveTrain:
         self._made += 1
-        t = LiveTrain(headcode, when, key=f"{headcode}-{self._made}")
+        t = LiveTrain(headcode, when, key=f"{headcode}-{self._made}", since=when)
         self.trains[t.key] = t
         self._by_head.setdefault(headcode, []).append(t.key)
         return t
@@ -388,8 +444,9 @@ class LiveState:
     def _find(self, headcode: str, region: str, tip: str, area: str, when: float) -> Optional[LiveTrain]:
         """The train showing this headcode that a message from `region` (at timing point `tip`, in describer area
         `area`, each if known) is about: the one in that region; else one crossing into it from the next (last
-        heard of near there, lately); with the region not known, the one heard of last. None: a train not heard
-        of before."""
+        heard of near there, lately; or within the hour, where one booked journey of the headcode passes where it
+        was and `tip`, out of the describers' reach in between); with the region not known, the one heard of last.
+        None: a train not heard of before."""
         found = [self.trains[k] for k in self._by_head.get(headcode, ()) if k in self.trains]
         if not found:
             return None
@@ -416,7 +473,11 @@ class LiveState:
                 ok = d <= HANDOVER_AREA_KM or (d <= HANDOVER_SIDE_KM and when - c.seen <= HANDOVER_SIDE_SECS)
             if ok:
                 near.append((d, c))
-        return min(near, key=lambda dc: dc[0])[1] if near else None
+        if near:
+            return min(near, key=lambda dc: dc[0])[1]
+        booked = [c for c in found if when - c.seen <= JOURNEY_SECS
+                  and self.journeys.same(headcode, c.tiploc, c.seen, tip, when)]
+        return max(booked, key=lambda c: c.seen) if booked else None
 
     def _summer_fix(self, kind: str, head: dict, body: dict) -> dict:
         """The message's body with the hour taken off its SUMMER_FAST times when it was sent in summer time and

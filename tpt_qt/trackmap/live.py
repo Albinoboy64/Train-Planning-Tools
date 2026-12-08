@@ -279,6 +279,7 @@ class LiveFeed(QObject):
             current, carried = {**more, **current}, carried | set(more)
         self.plans, self._waiting = onmap.add_plans(current, carried, self._waiting, plans)
         self._carried = carried
+        self._journeys()
         if bad:
             self.bad = set(bad)                          # (timing points placed wrongly: left out)
         if error:
@@ -312,6 +313,13 @@ class LiveFeed(QObject):
         if live is self.live:
             from rstools.livefeed import onmap
             self.plans, self._waiting = onmap.add_plans(self.plans, self._carried, self._waiting, {plan.uid: plan})
+            self._journeys()
+
+    def _journeys(self) -> None:
+        """The live trains told apart by the day's booked journeys as they now are (the plans change)."""
+        if self.live is not None:
+            from rstools.livefeed import model
+            self.live.journeys = model.Journeys(self.plans.values())
 
     def _new_day(self) -> None:
         """Past midnight while Live is on: the day before's trains still running are kept (carried over, until
@@ -320,6 +328,7 @@ class LiveFeed(QObject):
         day, live = schedule.today(), self.live
         carried = onmap.carried_over(self.plans, onmap.now_on_the_day()[0])
         self.plans, self._carried, self._waiting, self.plans_day = carried, set(carried), {}, day
+        self._journeys()
 
         def read() -> None:
             from rstools.livefeed import account
