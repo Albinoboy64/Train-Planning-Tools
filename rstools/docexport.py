@@ -34,7 +34,7 @@ PDF_CELL_LINES = 40                 # lines of one cell's text in a PDF table (a
 class Section:
     title: str
     headers: List[str]
-    rows: List[List[str]]
+    rows: List[list]                # text, or numbers (shown as text in PDF and Word, kept as numbers in Excel)
     fills: Dict[Tuple[int, int], str] = field(default_factory=dict)   # (row, col or -1) -> 'RRGGBB'
     bold_rows: set = field(default_factory=set)
     note: str = ""

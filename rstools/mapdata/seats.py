@@ -143,10 +143,10 @@ def sections(a_name: str, b_name: str, start: int, end: int, rows: Sequence[Pass
             "way is counted with its whole formation).")
     head = Section(f"Seats between {a_name} and {b_name}, {span}",
                    ["Direction", "Hour", "Trains", "Seats", "Standing", "Seats and standing", "Fleets not known"],
-                   [[h.way, f"{h.hour:02d}:00", str(h.trains), str(h.seats), str(h.standing),
-                     str(h.seats + h.standing), str(h.unknown) if h.unknown else ""] for h in hours], note=note)
+                   [[h.way, f"{h.hour:02d}:00", h.trains, h.seats, h.standing,
+                     h.seats + h.standing, h.unknown if h.unknown else ""] for h in hours], note=note)
     each = Section("Each train", ["Direction", "Train", "Passes", "Arrives", "Seats", "Standing", "Fleets not known"],
-                   [[p.way, p.train, clock(p.at), clock(p.to), str(p.seats), str(p.standing), ", ".join(p.unknown)]
+                   [[p.way, p.train, clock(p.at), clock(p.to), p.seats, p.standing, ", ".join(p.unknown)]
                     for p in rows])
     return [head, each]
 

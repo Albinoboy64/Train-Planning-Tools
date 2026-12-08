@@ -980,12 +980,7 @@ def build_workbook(result: CheckResult, statement: Statement, xml: str):
     return wb
 
 
-def natural_key(text: str):
-    """A sort key putting possession numbers (and the like) in natural order: '2' < '12' < '12A' < '12B' (numbers
-    as numbers, letters in any case; keys of any mix of the two compare)."""
-    parts = re.findall(r"\d+|[a-z]+", (text or "").lower())
-    return [(0, int(x), "") if x.isdecimal() else (1, 0, x) for x in parts]
-
+from rstools.naming import natural_key  # noqa: E402 (one rule, kept with the names)
 
 _num_key = natural_key
 

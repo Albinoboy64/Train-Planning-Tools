@@ -202,3 +202,9 @@ def nonzero(counts, none: str = "") -> str:
     parts = [f"{n:,} {w(n) if callable(w) else w}" for n, w in counts if n]
     return ", ".join(parts) or none
 
+
+def natural_key(text: str):
+    """A sort key putting numbers (possessions, platforms, seats) in natural order: '2' < '12' < '12A' < '12B'
+    (numbers as numbers, letters in any case; keys of any mix of the two compare)."""
+    parts = re.findall(r"\d+|[a-z]+", (text or "").lower())
+    return [(0, int(x), "") if x.isdecimal() else (1, 0, x) for x in parts]

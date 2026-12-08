@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QSortFilterProxyModel, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -473,7 +473,8 @@ class ListPage(QWidget):
         self.model = QStandardItemModel(0, len(self.columns), self)
         self.model.setHorizontalHeaderLabels([c.name for c in self.columns])
         self.model.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
-        self.proxy = QSortFilterProxyModel(self)
+        from tpt_qt.widgets import NaturalSortProxy
+        self.proxy = NaturalSortProxy(self)
         self.proxy.setSourceModel(self.model)
         self.proxy.setFilterKeyColumn(-1)                      # any column
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)

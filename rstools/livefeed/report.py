@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Dict, Iterable, Optional, Set, Tuple
 
 from rstools.livefeed.model import Movement
 
@@ -33,11 +33,12 @@ class Tally:
         self.minutes += max(late, 0)
         self.most = max(self.most, late)
 
-    def row(self) -> List[str]:
+    def row(self) -> list:
+        """The counts and minutes as numbers (so they sort and add up in Excel); the share on time as a percentage."""
         mean = self.minutes / self.reports if self.reports else 0.0
         share = 100.0 * self.on_time / self.reports if self.reports else 0.0
-        return [str(self.reports), str(len(self.trains)), f"{share:.0f}%", str(self.late_5), str(self.late_more),
-                f"{mean:.1f}", str(self.most)]
+        return [self.reports, len(self.trains), f"{share:.0f}%", self.late_5, self.late_more, round(mean, 1),
+                self.most]
 
 
 HEADERS = ["Reports", "Trains", "On time", "Up to 5 min late", "More than 5 min late", "Average min late",
@@ -91,6 +92,6 @@ def write(path: str, movements: Iterable[Movement], names: Callable[[str], str] 
     wb = new_workbook()
     for sec, title in zip(secs, ("By place", "By hour")):
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows],
-                  [24] + [12] * (len(sec.headers) - 1))
+                  [24] + [12] * (len(sec.headers) - 1), formats={sec.headers.index("Average min late") + 1: "0.0"})
     save(wb, path, secs[0].title, secs)
     return path

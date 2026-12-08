@@ -331,8 +331,8 @@ def test_late_running_by_place_and_hour(tmp_path):
           model.Movement("874D89MZ07", "4D89", "", "3", "pass", day, day, 2),          # (no place: left out)
           model.Movement("875E01MZ07", "5E01", "TESTB", "2", "pass", day, None, None)]  # (no lateness)
     places, hours = report.tallies(ms)
-    assert places["TESTA"].row() == ["2", "2", "50%", "0", "1", "4.5", "9"]
-    assert places["TESTB"].row() == ["1", "1", "0%", "1", "0", "3.0", "3"]
+    assert places["TESTA"].row() == [2, 2, "50%", 0, 1, 4.5, 9]
+    assert places["TESTB"].row() == [1, 1, "0%", 1, 0, 3.0, 3]
     assert sum(t.reports for t in hours.values()) == 3
     secs = report.sections(ms, {"TESTA": "Test A"}.get)
     assert secs[0].rows[0][:2] == ["Test A", "TESTA"]

@@ -311,6 +311,21 @@ def test_data_validations_and_conditional_formats_follow_their_rows(tmp_path):
     assert [str(cf.sqref) for cf in out.conditional_formatting] == [f"C{now}"]
 
 
+def test_a_conditional_formats_formula_moves_with_its_rows():
+    """A rule testing its own row ($C3 on A3:D10) still tests its own row once rows are put in above, and after
+    a reorder of the rows it covers."""
+    from openpyxl.formatting.rule import FormulaRule
+    from cwn_compare.sheetrows import insert_rows, move_ranges
+    ws = openpyxl.Workbook().active
+    ws.conditional_formatting.add("A3:D10", FormulaRule(formula=['$C3="CANCELLED"'],
+                                                        fill=PatternFill("solid", fgColor="FF0000")))
+    insert_rows(ws, 2, 2)
+    moved = [(str(cf.sqref), [r.formula for r in cf.rules]) for cf in ws.conditional_formatting]
+    assert moved == [("A5:D12", [['$C5="CANCELLED"']])]
+    move_ranges(ws, {5: 7, 6: 5, 7: 6}.get, reordered=(5, 7))
+    assert [r.formula for cf in ws.conditional_formatting for r in cf.rules] == [['$C5="CANCELLED"']]
+
+
 def test_hyperlinks_follow_inserted_rows(tmp_path):
     d = str(tmp_path)
     o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")

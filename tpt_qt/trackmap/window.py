@@ -19,7 +19,7 @@ from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QImage, QKeySe
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider,
-                               QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolTip,
+                               QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolTip,
                                QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
@@ -28,7 +28,7 @@ from tpt_qt import APP_TITLE, icons, workers
 from tpt_qt.trackmap.renderer import SOFTWARE_FLAG, software_renderer, use_renderer  # noqa: F401 (as before)
 from tpt_qt.trackmap.hud import HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
-from tpt_qt.widgets import JobControls
+from tpt_qt.widgets import JobControls, NaturalItem
 
 TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
@@ -1206,7 +1206,7 @@ class MapPage(QWidget):
             lines = train_text(tr, flags, clock, view.night)
             cells = [where, lines[0] if lines else "", " ".join(lines[1:]), plural(tr.cars, "car")]
             for c, text in enumerate(cells):
-                item = QTableWidgetItem(text)
+                item = NaturalItem(text)
                 item.setData(Qt.ItemDataRole.UserRole, r)
                 self.table.setItem(r, c, item)
         self.table.setSortingEnabled(True)

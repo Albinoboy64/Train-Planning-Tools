@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSortFilterProxyModel, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox, QCompleter,
                                QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
@@ -762,3 +762,20 @@ def folder_ready(parent: QWidget, title: str, folder: str) -> bool:
         QMessageBox.warning(parent, title, problem)
         return False
     return True
+
+
+class NaturalSortProxy(QSortFilterProxyModel):
+    """A table's rows sorted as a planner reads them: numbers as numbers (4, 8, 12, 100; Plat 2 before Plat 10)."""
+
+    def lessThan(self, left, right) -> bool:  # noqa: N802 - Qt's name
+        from rstools.naming import natural_key
+        a, b = str(left.data() or ""), str(right.data() or "")
+        return natural_key(a) < natural_key(b) if natural_key(a) != natural_key(b) else a.lower() < b.lower()
+
+
+class NaturalItem(QTableWidgetItem):
+    """A table cell sorted as NaturalSortProxy sorts (numbers as numbers)."""
+
+    def __lt__(self, other) -> bool:
+        from rstools.naming import natural_key
+        return natural_key(self.text()) < natural_key(other.text())

@@ -461,6 +461,11 @@ def on_map(res: TPRResult, places) -> List[Tuple[str, int, str]]:
 
 
 # ------------------------------------------------------------------------------------------- the report
+def _num(v: float):
+    """Minutes as a number (a whole one as an int, so it reads 4 and not 4.0)."""
+    return int(v) if float(v).is_integer() else v
+
+
 def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
     from rstools.docexport import Section
     from rstools.naming import plural
@@ -470,23 +475,23 @@ def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
     heads = [b for b in res.breaches if b.kind == "Headway"]
     runs = [b for b in res.breaches if b.kind == "Running time"]
     summary = Section("Timetable Planning Rules check", ["Item", "Detail"], [
-        ["Trains checked", str(res.trains)],
-        ["Headways read and placed", str(len(res.rules))],
-        ["Headways closer than the rules", str(len(heads))],
-        ["Legs timed against BPLAN", f"{res.legs_timed:,}"],
-        ["Legs faster than BPLAN's running time (to check)", str(len(runs))],
-        ["Headways whose places were not found", str(len(res.unplaced))],
-        ["Headway rows that could not be read", str(len(res.unread))],
+        ["Trains checked", res.trains],
+        ["Headways read and placed", len(res.rules)],
+        ["Headways closer than the rules", len(heads)],
+        ["Legs timed against BPLAN", res.legs_timed],
+        ["Legs faster than BPLAN's running time (to check)", len(runs)],
+        ["Headways whose places were not found", len(res.unplaced)],
+        ["Headway rows that could not be read", len(res.unread)],
     ], note="Junction margins, dwells and turnrounds are not checked. Running times are BPLAN's as published, "
             "which can be older than the timetable: a leg shown faster than BPLAN is one to check against the "
             f"current sectional running times. {plural(len(heads), 'headway')} closer than the rules.")
     hw = Section("Headways", ["Days", "Section", "Train", "Following", "At", "Needs (min)", "Given (min)", "Rule",
                               "From"],
-                 [[b.days_text(), b.place, b.train, b.other, clock(b.at), mins(b.required), f"{b.given:g}",
+                 [[b.days_text(), b.place, b.train, b.other, clock(b.at), mins(b.required), _num(b.given),
                    b.rule, b.source] for b in heads])
     rt = Section("Running times to check", ["Days", "Between", "Train", "Leaves", "BPLAN (min)", "Given (min)",
                                             "Running time", "From"],
-                 [[b.days_text(), b.place, b.train, clock(b.at), f"{b.required:g}", f"{b.given:g}", b.rule,
+                 [[b.days_text(), b.place, b.train, clock(b.at), _num(b.required), _num(b.given), b.rule,
                    b.source] for b in runs])
     notes = Section("Not checked", ["What", "Detail"], [["Places not found", u] for u in res.unplaced]
                     + [["Not read", u] for u in res.unread])
@@ -501,6 +506,6 @@ def write_report(path: str, res: TPRResult, clock: Callable[[int], str]) -> str:
     wb = new_workbook()
     for sec, title in zip(secs, ("Summary", "Headways", "Running times to check", "Not checked")):
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows],
-                  [16] + [22] * (len(sec.headers) - 1))
+                  [16] + [22] * (len(sec.headers) - 1), formats={2: "#,##0"} if title == "Summary" else None)
     save(wb, path, secs[0].title, secs)
     return path

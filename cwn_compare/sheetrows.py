@@ -99,8 +99,8 @@ def _reordered(sqref, new_row: Callable[[int], Optional[int]], lo: int, hi: int)
 def move_ranges(ws, new_row: Callable[[int], Optional[int]], reordered: Optional[Tuple[int, int]] = None) -> None:
     """Data validations and conditional formats follow their rows (LOW-11). `new_row(old row)`: its new row, or
     None if it is gone. `reordered` (first, last): only those rows move, each to its own place, in any order
-    (reorder.py); otherwise rows keep their order and rows put in between widen a range. (Formulas inside a rule
-    are not rewritten.)"""
+    (reorder.py); otherwise rows keep their order and rows put in between widen a range. A conditional format's
+    formulas move with its range's top row (data validations' formulas, lists elsewhere, are left as they are)."""
     def moved(sqref) -> List[str]:
         return _reordered(sqref, new_row, *reordered) if reordered else _moved(sqref, new_row)
     for dv in list(ws.data_validations.dataValidation):
@@ -116,8 +116,28 @@ def move_ranges(ws, new_row: Callable[[int], Optional[int]], reordered: Optional
     ws.conditional_formatting = ConditionalFormattingList()
     for sqref, rules in old:
         ranges = moved(sqref)
-        for rule in rules if ranges else ():
-            ws.conditional_formatting.add(" ".join(ranges), rule)
+        if not ranges:
+            continue
+        was, now = _top(sqref.ranges), _top(MultiCellRange(" ".join(ranges)).ranges)
+        for rule in rules:
+            ws.conditional_formatting.add(" ".join(ranges), _rule_moved(rule, was, now))
+
+
+def _top(ranges) -> int:
+    return min((r.min_row for r in ranges), default=1)
+
+
+def _rule_moved(rule, was: int, now: int):
+    """A conditional format's rule for its range moved from top row `was` to `now`: its formulas are relative to
+    the range's top-left cell, so they move with it (a rule testing $C3 on rows 3 to 10 tests $C5 on 5 to 12)."""
+    if was == now or not getattr(rule, "formula", None):
+        return rule
+    import copy
+
+    from openpyxl.formula.translate import Translator
+    out = copy.copy(rule)
+    out.formula = [Translator("=" + f, origin=f"A{was}").translate_formula(f"A{now}")[1:] for f in rule.formula]
+    return out
 
 
 def row_map(inserts: Iterable[Tuple[int, int]], last_row: int) -> Dict[int, int]:
