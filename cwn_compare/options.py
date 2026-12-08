@@ -171,6 +171,8 @@ class Options:
                                   if isinstance(k, str) and isinstance(v, list)})
             if o.berth_operator not in ("SNGX", "TLGN"):
                 o.berth_operator = "SNGX"
+            if o.theme not in ("light", "dark", "contrast", "system"):
+                o.theme = defaults.theme
             o.days = sorted({x for x in o.days if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6})
             o.book_days = [x for x in o.book_days if isinstance(x, str)] or list(defaults.book_days)
             o.trackmap_others = [p for p in o.trackmap_others if isinstance(p, str)]

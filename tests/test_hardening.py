@@ -400,3 +400,14 @@ def test_a_settings_file_that_cannot_be_read_is_kept_aside_and_odd_encodings_are
     path.write_bytes(b"")                                     # empty: nothing worth keeping
     Options.load(str(path))
     assert len(list(tmp_path.glob("settings (damaged*).json"))) == 2
+
+
+def test_an_unknown_theme_in_settings_gives_the_default(tmp_path):
+    import json
+
+    from cwn_compare.options import Options
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"theme": "purple"}), encoding="utf-8")
+    assert Options.load(str(path)).theme == "system"
+    path.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
+    assert Options.load(str(path)).theme == "dark"

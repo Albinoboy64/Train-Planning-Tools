@@ -195,6 +195,7 @@ class LiveDataPage(QWidget):
         self.days.setValue(account.keep_days())
         self.days.setSuffix(" days")
         self.days.setAccessibleName("Days of real train times to keep")
+        self.days.setMaximumWidth(120)
         form.addRow("Keep real times for:", self.days)
         tables = QHBoxLayout()
         self.tables = QLabel("")
@@ -365,11 +366,11 @@ class LiveDataPage(QWidget):
         self.status.setText(text)
         self.test_button.setEnabled(True)
 
-    def closeEvent(self, event) -> None:    # noqa: N802
+    def leave(self) -> None:
+        """The Settings window is closing (a page is never closed itself): end a connection test still running."""
         if self._test is not None:
             self._test.stop(wait=2.0)                    # type: ignore[attr-defined]
             self._test = None
-        super().closeEvent(event)
 
 
 class LimitsPage(QWidget):
@@ -1230,6 +1231,13 @@ class SettingsWindow(QDialog):
                     if not self.pages[name].save():              # type: ignore[attr-defined]
                         return
         super().reject()
+
+    def done(self, result: int) -> None:
+        for page in self.pages.values():
+            leave = getattr(page, "leave", None)
+            if callable(leave):
+                leave()
+        super().done(result)
 
 
 def open_settings(window, page: str = "General") -> SettingsWindow:
