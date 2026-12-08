@@ -69,6 +69,12 @@ BOTH_SHARE = 0.3                            # see _signalled
 NEXT_SIGNAL_MOST = 8000.0                   # metres looked along a line for the next signal facing the same way
 MOST_GRADE = 400                            # tenths of a per mille (1 in 25): a steeper gradient is a fault
 SIGNAL_STEP = 20.0                          # metres either side of a signal its way is taken over (along its ELR)
+SIGNAL_LOOK = 6                             # edges looked along either side of a signal for its ELR's mileage
+SIGNAL_REACH = 30.0                         # metres: a signal further than this from every shipped track is left out
+JUMP_ROOM = 1.3                             # a placed point further from the last than this times the distance ...
+JUMP_SLACK = 50.0                           # ... along the track, plus this many metres, is placed wrongly
+JUMP_LOOK = 40                              # (points looked back over for the last one placed rightly)
+NORTH = 1250000.0                           # the grid origin signals are put on the shipped tracks in (tracks.BOX)
 _PLATE = re.compile(r"^([A-Z]{0,4})0*(\d{1,5})([A-Z]{0,2})$")
 _SIGNAL = re.compile(r"^\s*SIG\s*:?\s*([A-Z]{0,4}\s*\d{1,5}[A-Z]{0,2})\s*$", re.I)
 _NOT_SET = {"", "NOT SET", "_", "-", "---"}
@@ -178,7 +184,8 @@ def _code(text: Optional[str]) -> str:
 
 def _speed(el) -> float:
     """An edge's line speed for an electric multiple unit (km/h): its EMU speed where TPS gives one, else its
-    general limit; 0 when neither is set (TPS uses 0 to 8 for that)."""
+    general limit; 0 when neither is set (TPS uses 0 to 8 for that) or the speed is a fault (over FASTEST_KMH: Hove
+    Yard's 999)."""
     for p in el.iterfind("velocityprofile"):
         if p.get("profileid") == EMU_PROFILE:
             try:
@@ -186,12 +193,12 @@ def _speed(el) -> float:
             except ValueError:
                 v = 0.0
             if v >= SLOWEST_KMH:
-                return v
+                return v if v <= FASTEST_KMH else 0.0
     try:
         v = float(el.get("vmax") or 0)
     except ValueError:
         return 0.0
-    return v if v >= SLOWEST_KMH else 0.0
+    return v if SLOWEST_KMH <= v <= FASTEST_KMH else 0.0
 
 
 def _limits(el) -> SpeedSet:
@@ -455,10 +462,75 @@ def _mark_places(length: float) -> List[float]:
     return [MARK_END + k * room / (count - 1) for k in range(count)]
 
 
-def build(raw: _Raw, mileages=None) -> Model:
+def _in_line(marks: Sequence[Mark]) -> List[Mark]:
+    """The most of a stretch's placed points that follow on from one another: none further from the one before
+    than JUMP_ROOM times the distance along the track between them plus JUMP_SLACK (a mileage on the wrong ELR, or
+    a stretch of an ELR placed far off, puts a point kilometres away: one put Folkestone's track in Glasgow), and
+    none at the very place of the one before."""
+    if len(marks) < 2:
+        return list(marks)
+    best = [1] * len(marks)
+    back = [-1] * len(marks)
+    for j in range(1, len(marks)):
+        b = marks[j]
+        for i in range(max(0, j - JUMP_LOOK), j):
+            a = marks[i]
+            if best[i] + 1 > best[j] and (b.east, b.north) != (a.east, a.north) and (
+                    math.hypot(b.east - a.east, b.north - a.north) <= JUMP_ROOM * abs(b.at - a.at) + JUMP_SLACK):
+                best[j], back[j] = best[i] + 1, i
+    k = max(range(len(marks)), key=lambda j: (best[j], -j))
+    out: List[Mark] = []
+    while k >= 0:
+        out.append(marks[k])
+        k = back[k]
+    return out[::-1]
+
+
+def _signal_mileage(raw: _Raw, adj: Dict[str, List[str]], a: str, b: str) -> Optional[Tuple[str, float, float]]:
+    """A signal's ELR, mileage (metres) and which way its mileage runs as trains pass it (1 rising, -1 falling),
+    for the signal on the edge from a to b: half way along the edge where both ends are on one ELR, else at the end
+    on one; the way from the nearest points either side along the line (SIGNAL_LOOK edges each way, keeping
+    straight on at points) that are on that ELR with different mileages. None when no such pair is found."""
+    def onward(u: str, v: str) -> List[str]:
+        out: List[str] = [v]
+        for _step in range(SIGNAL_LOOK):
+            (ux, uy), (vx, vy) = raw.nodes[u][:2], raw.nodes[v][:2]
+            d1 = math.hypot(vx - ux, vy - uy)
+            ahead = []
+            for w in adj.get(v, ()):
+                if w == u or w not in raw.nodes:
+                    continue
+                wx, wy = raw.nodes[w][:2]
+                d2 = math.hypot(wx - vx, wy - vy)
+                cos = ((vx - ux) * (wx - vx) + (vy - uy) * (wy - vy)) / (d1 * d2) if d1 and d2 else 0.0
+                if cos > 0:
+                    ahead.append((-cos, w))
+            if not ahead:
+                break
+            u, v = v, min(ahead)[1]
+            out.append(v)
+        return out
+    (_ax, _ay, ae, ak), (_bx, _by, be, bk) = raw.nodes[a], raw.nodes[b]
+    elr = ae or be
+    if not elr:
+        return None
+    km = (ak + bk) / 2 if ae == be else ak if ae == elr else bk
+    before = [n for n in onward(b, a) if raw.nodes[n][2] == elr]       # (from a, back the way trains come)
+    after = [n for n in onward(a, b) if raw.nodes[n][2] == elr]        # (from b, on the way they go)
+    seq = [raw.nodes[n][3] for n in before[::-1] + after]               # (their mileages, the way trains go)
+    mid = 2 * len(before) - 1                                           # (the signal is between these two)
+    pairs = sorted((abs(p + q - mid), q - p, p, q) for p in range(len(seq)) for q in range(p + 1, len(seq)))
+    for _centre, _width, p, q in pairs:                                 # (the nearest the signal first)
+        if seq[p] != seq[q]:
+            return elr, km, (1.0 if seq[q] > seq[p] else -1.0)
+    return None
+
+
+def build(raw: _Raw, mileages=None, graph: Optional[dict] = None) -> Model:
     """What is shipped from what was read: each timing point's tracks, and the plain stretches between points with
     a point every MARK_STEP or so placed on the map (by `mileages`, rstools.network.mileage.Mileages; the shipped
-    mileages when None)."""
+    mileages when None). Given `graph` (rstools.network.tracks' graph), each numbered signal is put on its own
+    track of it, as far across as TPS has it, and one further than SIGNAL_REACH from every track is left out."""
     if mileages is None:
         from rstools.network import mileage
         mileages = mileage.Mileages(mileage.load())
@@ -485,13 +557,13 @@ def build(raw: _Raw, mileages=None) -> Model:
             t = (where - run[i]) / seg if seg else 0.0
             (ax, ay, ae, ak), (bx, by, be, bk) = pts[i], pts[i + 1]
             elr, km = (ae, ak + (bk - ak) * t) if ae == be else ((ae, ak) if t < 0.5 else (be, bk))
-            at = mileages.place(elr, km / MILE) if elr else None
+            at = mileages.place(elr, km / MILE, 0.0) if elr else None      # (none past the ELR's ends)
             d = math.hypot(bx - ax, by - ay)
             side = grid.across(ax + (bx - ax) * t, ay + (by - ay) * t, (bx - ax) / d, (by - ay) / d) if d else None
             if at is not None and side is not None:
                 marks.append(Mark(round(where), round(at[0]), round(at[1]), round(side[0], 3), side[1]))
         chains.append(Chain(tuple(number[n] for n in path), tuple(round(r) for r in run), way,
-                            _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), tuple(marks),
+                            _heading(pts[0], pts[1]), _heading(pts[-2], pts[-1]), tuple(_in_line(marks)),
                             tuple(raw.speeds.get((min(a, b), max(a, b)), 0.0) for a, b in zip(path, path[1:])),
                             tuple(set_of.get(raw.limits.get((min(a, b), max(a, b)), (0, ())), -1)
                                   for a, b in zip(path, path[1:])),
@@ -500,23 +572,41 @@ def build(raw: _Raw, mileages=None) -> Model:
                             signalled))
     signals: List[Signal] = []
     next_at = _signals_ahead(raw)
+    adj: Dict[str, List[str]] = defaultdict(list)
+    for x, y in raw.edges:
+        adj[x].append(y)
+        adj[y].append(x)
+    rail = None
+    if graph and graph.get("edges"):
+        from rstools.livefeed.position import across_tracks
+        from rstools.network import model as network_model
+        rail = network_model._railway(graph, NORTH)
     for name, a, b in raw.named:
         m = _SIGNAL.match(name)
         if not m or a not in raw.nodes or b not in raw.nodes:
             continue
-        (ax, ay, ae, ak), (bx, by, be, bk) = raw.nodes[a], raw.nodes[b]
-        if not ae or ae != be or ak == bk:
+        on_elr = _signal_mileage(raw, adj, a, b)
+        if on_elr is None:
             continue                            # (which way it faces is taken from its ELR's mileage)
-        km, ahead = (ak + bk) / 2, (1.0 if bk > ak else -1.0)
-        at = mileages.place(ae, km / MILE, 0.0)
-        p, q = (mileages.place(ae, (km - ahead * SIGNAL_STEP) / MILE, 0.0),
-                mileages.place(ae, (km + ahead * SIGNAL_STEP) / MILE, 0.0))
+        elr, km, ahead = on_elr
+        (ax, ay, _ae, _ak), (bx, by, _be, _bk) = raw.nodes[a], raw.nodes[b]
+        at = mileages.place(elr, km / MILE, 0.0)
+        p, q = (mileages.place(elr, (km - ahead * SIGNAL_STEP) / MILE, 0.0),
+                mileages.place(elr, (km + ahead * SIGNAL_STEP) / MILE, 0.0))
         d = math.hypot(bx - ax, by - ay)
         side = grid.across((ax + bx) / 2, (ay + by) / 2, (bx - ax) / d, (by - ay) / d) if d else None
         if at is None or p is None or q is None or p == q or side is None:
             continue
+        heading = math.atan2(q[1] - p[1], q[0] - p[0])
+        if rail is not None:                    # (on its own track: the ELR's line only runs near the railway)
+            unit = network_model.UNIT
+            on = across_tracks(rail, (at[0] / unit, (NORTH - at[1]) / unit), (math.cos(heading), -math.sin(heading)),
+                               side[0], side[1], SIGNAL_REACH / unit)
+            if not on:
+                continue
+            at = (on[0][0] * unit, NORTH - on[0][1] * unit)
         signals.append(Signal(re.sub(r"\s+", "", m.group(1).upper()), round(at[0]), round(at[1]),
-                              round(math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])), 1), round(side[0], 3),
+                              round(math.degrees(heading), 1), round(side[0], 3),
                               side[1], number.get(a, -1), number.get(b, -1), next_at.get((a, b), 0)))
     tracks: Dict[str, List[Track]] = {}
     for tip, rows in raw.stations.items():
@@ -537,16 +627,16 @@ def build(raw: _Raw, mileages=None) -> Model:
     return Model(dict(sorted(tracks.items())), chains, sorted(set(signals)), list(set_of))
 
 
-def read(stream, name: str = "TPS XML", mileages=None) -> Model:
+def read(stream, name: str = "TPS XML", mileages=None, graph: Optional[dict] = None) -> Model:
     """What is shipped, from a TPS XML stream, read through rstools.safexml (no DOCTYPE or ENTITY, at most
     TPS_MAX_BYTES)."""
-    return build(_read_raw(stream, name), mileages)
+    return build(_read_raw(stream, name), mileages, graph)
 
 
-def from_file(path: str, mileages=None) -> Model:
+def from_file(path: str, mileages=None, graph: Optional[dict] = None) -> Model:
     """What is shipped, from a TPS extract (.tar.bz2 or .xml)."""
     with contextlib.ExitStack() as stack:
-        return read(*_open(path, stack), mileages=mileages)
+        return read(*_open(path, stack), mileages=mileages, graph=graph)
 
 
 def write(model: Model, path: str = TPS_FILE) -> None:
@@ -1061,7 +1151,8 @@ def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print(__doc__)
         return 2
-    model = from_file(argv[0])
+    from rstools.network import tracks
+    model = from_file(argv[0], graph=tracks.load())
     write(model)
     marks = sum(len(c.marks) for c in model.chains)
     print(f"{len(model.tracks):,} timing points, {sum(len(v) for v in model.tracks.values()):,} tracks, "

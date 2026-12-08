@@ -1,6 +1,7 @@
 """The railway's own details for the network view when zoomed in: points and diamond crossings (where three or four
-track links meet), buffer stops and track ends (where one ends), and quarter-mile posts with their ELR and mileage,
-from Network Rail's Infrastructure Network Model (VectorNodes and Waymarks), in British National Grid metres.
+track links meet), buffer stops and track ends (where one ends), and quarter-mile posts with their ELR and mileage
+in miles (the posts of a route measured in kilometres, such as High Speed 1's TRL, turned into miles), from Network
+Rail's Infrastructure Network Model (VectorNodes and Waymarks), in British National Grid metres.
 Contains information released under the Open Government Licence v3.0.
 
 The app ships what it needs (infra.json.gz beside this file), made from network-model.gpkg with:
@@ -44,7 +45,7 @@ def from_gpkg(path: str) -> dict:
     """{"points": [[e, n, links], ...] (3: a set of points, 4: a diamond or crossover), "ends": [[e, n], ...],
     "posts": [[e, n, ELR, miles], ...]} inside BOX, rounded to the metre (miles to the yard)."""
     from rstools.network.grid import utm30_to_bng
-    from rstools.network.mileage import miles_of
+    from rstools.network.mileage import post_miles
     from rstools.network.tracks import BOX
 
     def inside(p: Tuple[float, float]) -> bool:
@@ -63,13 +64,13 @@ def from_gpkg(path: str) -> dict:
             if not inside((e, n)):
                 continue
             (ends.append([round(e), round(n)]) if links == 1 else points.append([round(e), round(n), int(links)]))
-        for elr, value, blob in db.execute("SELECT ELR, WAYMARK_VA, geom FROM Waymarks"):
+        for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks"):
             xy = _point(blob)
             if xy is None or not elr or value is None:
                 continue
             e, n = utm30_to_bng(*xy)
-            miles = miles_of(float(value))
-            if inside((e, n)) and miles is not None:
+            miles = post_miles(float(value), system)          # (a route measured in kilometres has km posts)
+            if inside((e, n)) and math.isfinite(miles):
                 posts.append([round(e), round(n), str(elr).strip(), round(miles, 4)])
     finally:
         db.close()

@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import os
 import sys
-from typing import Dict, NamedTuple, Optional, Sequence
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from rstools import limits
 
@@ -50,33 +51,120 @@ def _track_cells(graph) -> set:
     return cells
 
 
-def from_geography(path: str, graph=None) -> Dict[str, Place]:
+STATION_OFF = 500.0                 # metres: a station's BPLAN place this far from NaPTAN's is NaPTAN's instead
+LINK_ROOM = 1.5                     # a link this many times longer in a straight line than BPLAN's distance ...
+LINK_SLACK = 1000.0                 # ... plus this many metres has an end placed wrongly
+
+
+def _placeholder(value: int) -> bool:
+    """A BPLAN easting or northing that only holds a place (one digit over and over: Marks Tey GBRF's 333333,
+    222222)."""
+    text = str(value)
+    return len(text) >= 5 and len(set(text)) == 1
+
+
+def _too_long(a, b, metres: int) -> bool:
+    return math.hypot(a[0] - b[0], a[1] - b[1]) > LINK_ROOM * metres + LINK_SLACK
+
+
+def _misplaced(at: Dict[str, Tuple[float, float]], links: Dict[str, List[Tuple[str, int]]],
+               trusted: Set[str]) -> Set[str]:
+    """The timing points whose place disagrees with most of their links to placed neighbours (each link's
+    straight distance against BPLAN's along the line: BPLAN gives some junctions the place of one of the same name
+    elsewhere, Norwood Jn hundreds of kilometres out). The worst is taken out first, then the rest looked at again,
+    so a point placed rightly beside a misplaced one is kept. Those in `trusted` are never taken out."""
+    gone: Set[str] = set()
+
+    def score(tip: str) -> Tuple[int, int]:
+        ls = [(o, d) for o, d in links.get(tip, ()) if o in at and o not in gone]
+        return sum(1 for o, d in ls if _too_long(at[tip], at[o], d)), len(ls)
+    scores = {t: score(t) for t in at if t not in trusted and t in links}
+    while True:
+        worst = max(((bad, bad / total, t) for t, (bad, total) in scores.items() if bad * 2 > total),
+                    default=None)
+        if worst is None:
+            return gone
+        tip = worst[2]
+        gone.add(tip)
+        del scores[tip]
+        for o, _d in links.get(tip, ()):
+            if o in scores:
+                scores[o] = score(o)
+
+
+def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float, float]]] = None,
+                   tps_at: Optional[Dict[str, Tuple[float, float]]] = None) -> Dict[str, Place]:
     """The timing points of a BPLAN geography file with a place in Great Britain (current records only) near a
-    track of `graph` (the shipped tracks when None; {} keeps every one)."""
+    track of `graph` (the shipped tracks when None; {} keeps every one). A station is put at its NaPTAN place
+    (`known`, TIPLOC -> (east, north): the shipped stations when None) where BPLAN has none or one more than
+    STATION_OFF from it; a timing point whose place disagrees with most of its links (_misplaced) is put at TPS's
+    place for it (`tps_at`: the shipped TPS when None) where that agrees with them, else left out. A placeholder
+    place (_placeholder) is no place."""
     from rstools.network.tracks import BOX
     limits.check_size(path, "BPLAN_MAX_BYTES", "BPLAN file")
     if graph is None:
         from rstools.network import tracks
         graph = tracks.load()
+    if known is None:
+        from rstools.network import stations
+        known = {tip: (st[1], st[2]) for tip, st in stations.load().items()}
     cells = _track_cells(graph) if graph and graph.get("edges") else None
     reach = int(NEAR_TRACK // _CELL)
-    out: Dict[str, Place] = {}
+    rows: Dict[str, Tuple[str, str]] = {}
+    at: Dict[str, Tuple[float, float]] = {}
+    links: Dict[str, List[Tuple[str, int]]] = {}
     with open(path, encoding="latin-1", newline="") as fh:
         for line in fh:
+            if line.startswith("NWK\t"):
+                r = line.rstrip("\r\n").split("\t")
+                if len(r) > 10 and not r[7].strip() and r[10].strip().isdecimal() and int(r[10]):
+                    a, b, metres = r[2].strip(), r[3].strip(), int(r[10])
+                    links.setdefault(a, []).append((b, metres))
+                    links.setdefault(b, []).append((a, metres))
+                continue
             if not line.startswith("LOC\t"):
                 continue
             r = line.rstrip("\r\n").split("\t")
-            if len(r) < 11 or r[5].strip() or not (r[6].isdecimal() and r[7].isdecimal()):
+            if len(r) < 11 or r[5].strip():
+                continue
+            tip = r[2].strip()
+            rows[tip] = (r[3].strip(), r[10].strip())
+            at.pop(tip, None)
+            if not (r[6].isdecimal() and r[7].isdecimal()):
                 continue
             e, n = int(r[6]), int(r[7])
-            if not (e and n and BOX[0] <= e <= BOX[2] and BOX[1] <= n <= BOX[3]):
+            if e and n and BOX[0] <= e <= BOX[2] and BOX[1] <= n <= BOX[3] and not (_placeholder(e) or _placeholder(n)):
+                at[tip] = (e, n)
+    trusted: Set[str] = set()
+    for tip in rows:
+        station = known.get(tip)
+        if station is not None:
+            trusted.add(tip)
+            if tip not in at or math.hypot(at[tip][0] - station[0], at[tip][1] - station[1]) > STATION_OFF:
+                at[tip] = station
+    gone = _misplaced(at, links, trusted)
+    if gone:
+        if tps_at is None:
+            from rstools.network import tps
+            tps_at = tps.grid_places()
+        for tip in gone:
+            del at[tip]
+        for tip in sorted(gone):
+            there = tps_at.get(tip)
+            if there is None:
                 continue
-            if cells is not None:
-                i, j = int(e // _CELL), int(n // _CELL)
-                if not any((i + di, j + dj) in cells for di in range(-reach, reach + 1)
-                           for dj in range(-reach, reach + 1)):
-                    continue
-            out[r[2].strip()] = Place(r[3].strip(), e, n, r[10].strip())
+            ls = [(o, d) for o, d in links.get(tip, ()) if o in at]
+            if ls and sum(1 for o, d in ls if _too_long(there, at[o], d)) * 2 <= len(ls):
+                at[tip] = (round(there[0]), round(there[1]))
+    out: Dict[str, Place] = {}
+    for tip, (east, north) in at.items():
+        if cells is not None:
+            i, j = int(east // _CELL), int(north // _CELL)
+            if not any((i + di, j + dj) in cells for di in range(-reach, reach + 1)
+                       for dj in range(-reach, reach + 1)):
+                continue
+        name, stanox = rows[tip]
+        out[tip] = Place(name, east, north, stanox)
     return dict(sorted(out.items()))
 
 
