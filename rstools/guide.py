@@ -526,20 +526,27 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Mileage for a period', [
             ("Create mileage for a period (Stats Pack task) adds up the stats pack's mileage tabs over the "
              "whole timetable, one month (picked from the months the TRENT print's diagrams run in, or typed, "
-             "e.g. January 2027; a month the timetable starts or ends in is cut to the timetable's dates) or "
-             'any dates (From ... to, DD/MM/YYYY). Each date counts the diagrams that run on it: those for its'
+             "e.g. January 2027; a month the timetable starts or ends in is cut to the timetable's dates), one "
+             'rail period (picked or typed the same way, e.g. 2026-27 P09) or any dates (From ... to, '
+             'DD/MM/YYYY). Rail periods are the railway calendar: 13 a year from 1 April, period 1 ending on '
+             'the first Saturday on or after 26 April, periods 2 to 12 four weeks each (Sunday to Saturday) and '
+             "period 13 ending on 31 March. The app works them out itself; the rule matches OpenTrainTimes' "
+             'Rail Date API. Each date counts the diagrams that run on it: those for its'
              ' day of the week whose dates in the TRENT print cover it, with an STP or draft version only on '
              "the dates it is valid for (attach the week's STP print with the LTP one, separated by ;). The "
              'operators and fleets ticked are used; the day ticks are not. The workbook (or PDF / Word) has:'),
             ('• Mileage by Date: every date with its day, diagrams, STP / draft diagrams, unit miles (empty, '
              'in service, total) and vehicle miles, and a total row. A date with no diagrams (e.g. Christmas '
              'Day, or a day the print has no diagrams for) counts as no miles and is listed in the warnings.'),
+            ('• Mileage by Rail Period (whole timetable only): Mileage by Date added up for each rail period, '
+             "with its first and last dates and days; the first and last periods are cut to the timetable's "
+             'dates.'),
             ('• Mileage by Formation, Mileage by Unit, Mileage by Vehicle, Formation / Unit / Vehicle Mileage '
              "by Service Code: the stats pack's tabs added up over the period, titled with it."),
-            ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx or DEC26 '
-             'Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml PLAN.xml --trent PRINT.docx'
-             ' --mileage-period timetable|month|custom [--month "January 2027"] [--period-from DD/MM/YYYY '
-             '--period-to DD/MM/YYYY].'),
+            ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx, DEC26 Mileage '
+             '2026-27 P10.xlsx or DEC26 Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml '
+             'PLAN.xml --trent PRINT.docx --mileage-period timetable|month|rail_period|custom [--month '
+             '"January 2027"] [--rail-period "2026-27 P10"] [--period-from DD/MM/YYYY --period-to DD/MM/YYYY].'),
         ]),
         ('Comparisons', [
             ('• Compare two plans builds both stats packs with the same days, operators and fleets, then '
@@ -589,6 +596,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'of its first diagram / to the end of its last (Part week), so check those across the week '
              'boundary. The check always looks across the ticked days, even with Each day separately, '
              'and is only as exact as the next-day links (see below).'),
+            ("• Diagrams run (PTAC archive): which unit actually worked each diagram on the days of the PTAC "
+             'archive (choose its day files in the PTAC archive box under the ticks; the capacity report uses the '
+             "same files). Diagrams Run lists every diagram of the plan for each archive day: the units that worked "
+             "it in order (a later one with the train and time it took over), the fleet run, its trains and As "
+             'planned, Unit swapped, Other fleet or Not in the archive. A diagram the archive names for one of the '
+             "plan's depots that the plan does not have that day is listed as Not in the plan. Unit Swaps lists "
+             'every change of unit, and Diagrams Run Summary counts each day. Diagrams are matched by their number '
+             '(e.g. BI117), so choose archive days from the timetable the plan is for; the Notes tab says when '
+             "they are outside the plan's dates. A day with only a few trains in the files chosen (late messages "
+             'about the day before or after) is left out. It is not part of Live View.'),
             ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come "
              'from the TRENT print; the next-day working of each diagram comes from the note at the end of its'
              ' unit diagram in the Attune XML (e.g. BI20 04+29ThO (F)). For exact results the XML must contain'
@@ -720,6 +737,30 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Capacity by Hour (a column per day), Capacity by Train (every train with its times, formation '
              'and seats) and Notes (exactly which trains were counted, and any stations or fleets that could '
              'not be found).'),
+            ("• GTR loadings (optional): GTR's passenger loading files from the Rail Data Marketplace (GTR "
+             'Passenger Loading Data, one workbook a railway period). Each counts how many people were on each '
+             'train as it left each station, by weighing it. With one or more chosen, Capacity by Train adds the '
+             "days counted, the average and busiest load at the train's busiest point, the average as a % of the "
+             'planned capacity (seats and standing), the station where it is usually busiest and the formation '
+             'GTR counted (As planned, or the formation counted most often, e.g. 377/4 (3 of 4 days)). A Busiest '
+             'Trains tab lists every train counted, the fullest first. Trains are matched by headcode, day of the '
+             'week, station and booked time (within 2 minutes), so a train retimed or given a new headcode in the '
+             'new plan has no count. In a time window arriving at a station, the load is the one leaving the stop '
+             "before. GTR caps a count at the full capacity, so 100% means at least full. A period's file is "
+             'about 120 MB and takes about a minute and a quarter to read; it is read again only when it changes. '
+             'The data is licensed for internal use only, so keep it out of anything shared outside GTR.'),
+            ("• PTAC archive (optional): days of the Passenger Train Allocation and Consist archive from the Rail "
+             "Data Marketplace (OpenTrainTimes' product: one file a day, e.g. passenger-consist-20261203.log.gz, "
+             "about 60 MB). It records which units formed each train as it ran, from GTR's "
+             'allocations. With one or more days chosen, Capacity by Train adds the days its formation is known, '
+             'the days it ran short-formed (fewer cars than planned at the places the report counts it), the '
+             'fewest cars it ran with and the formation run (As planned, or the one run most often, e.g. '
+             '377/4+377/4 (3 of 5 days)). A Short-formed Trains tab lists every train that ran short on any day, '
+             'the most days first; with GTR loadings chosen too, Busiest Trains shows both. Trains are matched by '
+             'headcode, day of the week, the stations they start from and end at and the time they leave (within '
+             '2 minutes), so a headcode given to another journey in the other timetable does not match. Choose '
+             'the days to look at (a weekday file for a weekday report); each takes about 2 seconds to read. '
+             'The licence is for use that is not for commercial gain.'),
             ("The corridor list. The XML and TRENT print don't record corridors, so each corridor is a list of"
              ' its stations in route order (which sets the two directions). Check and correct the built-in '
              'list under Settings > Corridors (or Edit corridors... in the capacity report options), as a table '

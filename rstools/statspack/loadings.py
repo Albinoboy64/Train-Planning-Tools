@@ -1,0 +1,373 @@
+"""GTR's passenger loadings, for the capacity report: how many people were on each train as it left each station.
+
+GTR publishes them on the Rail Data Marketplace as *GTR Passenger Loading Data*, one workbook for each railway period
+(e.g. '2026-27 P08 GTR Passenger Loading.xlsx', about 120 MB), a sheet a week. Each row is one train leaving one
+station on one date: its headcode ('Train ID'), the station's CRS code, the booked time, the formation that ran and
+its capacity, and the load, measured by weighing the train. GTR caps a load at the train's full capacity (seats and
+standing), so 100% means at least full. The licence is for internal use only: the app reads the planner's own copy
+and never ships or keeps one.
+
+The capacity report matches each of its trains to the counts by headcode, day of the week, station and booked time
+(within TOLERANCE), so the counts from one timetable can be laid against a plan for the next: a train retimed by
+more than that, or with a new headcode, has no counts. Stations are matched through CRS codes (CRS_FILE: CRS -> the
+TIPLOCs of that station, from Network Rail's CORPUS, rebuilt with `python -m rstools.statspack.loadings
+CORPUS.json`).
+
+Where a train is in portions (joined or to divide), GTR counts each portion on a row of its own, with its own
+formation and its own run of calling points, so the same train, station and time has two rows: they are added
+together. Checked against a real plan (May 27 SNGX, 2026-27 P08): the added portions have the plan's number of units
+at that station in 6,875 of 7,089 such places, the largest portion alone in 164.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import gzip
+import json
+import os
+import sys
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CRS_FILE = os.path.join(HERE, "crs.json.gz")
+ATTRIBUTION = ("Station codes (CRS to TIPLOC): Network Rail CORPUS. Contains information of Network Rail "
+               "Infrastructure Limited, licensed under Network Rail's data feeds licence.")
+SOURCE = "GTR Passenger Loading Data (Rail Data Marketplace)"
+TOLERANCE = 120                 # seconds: a count's booked time may differ this much from the plan's and still match
+DAY_SECONDS = 86400
+
+# the columns read, by their heading in GTR's workbook
+HEADCODE, DATE, CRS, NAME, TIME = ("Train ID", "Date", "Station CRS", "Station name",
+                                   "Station Scheduled Arrival DateTime")
+FORMATION, CARS, LOAD = "Booked train formation", "Number of Cars", "Total load"
+SEATS, STANDING, FIRST = "Standard seating capacity", "Maximum standing capacity", "First class seating capacity"
+NEEDED = (HEADCODE, DATE, CRS, TIME, FORMATION, LOAD)
+
+
+class LoadingsError(Exception):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Count:
+    date: _dt.date              # the train's own date (a train after midnight keeps the day it started)
+    load: int
+    formation: str              # as GTR writes it: '377/4+377/4'
+    capacity: int               # seats and standing room of that formation, as GTR gives it (0 if not given)
+
+
+@dataclass
+class Loadings:
+    """Every count read, by (headcode, day of the week (Monday 0), CRS) -> [(time of day in seconds, count)]."""
+    counts: Dict[Tuple[str, int, str], List[Tuple[int, Count]]] = field(default_factory=dict)
+    names: Dict[str, str] = field(default_factory=dict)          # CRS -> station name, as GTR writes it
+    files: List[str] = field(default_factory=list)
+    first: Optional[_dt.date] = None
+    last: Optional[_dt.date] = None
+    rows: int = 0
+    added: int = 0              # portions added to another of the same train (counted apart at one place and time)
+
+    @property
+    def span(self) -> str:
+        if self.first is None or self.last is None:
+            return ""
+        return f"{self.first:%d/%m/%Y} to {self.last:%d/%m/%Y}"
+
+    def at(self, headcode: str, day: int, crs: str) -> List[Tuple[int, Count]]:
+        return self.counts.get((headcode.upper(), day, crs), [])
+
+
+# --------------------------------------------------------------------------- #
+# station codes
+# --------------------------------------------------------------------------- #
+_CRS: Dict[str, Dict[str, List[str]]] = {}
+
+
+def crs_table(path: str = CRS_FILE) -> Dict[str, List[str]]:
+    """CRS -> the TIPLOCs of that station (most stations have one; a few large ones several)."""
+    if path not in _CRS:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            _CRS[path] = {k: list(v) for k, v in json.load(fh)["crs"].items()}
+    return _CRS[path]
+
+
+_TIP_CRS: Dict[str, Dict[str, str]] = {}
+
+
+def tiploc_crs(path: str = CRS_FILE) -> Dict[str, str]:
+    """TIPLOC -> CRS, for the stations in crs_table (made once)."""
+    if path not in _TIP_CRS:
+        _TIP_CRS[path] = {tip: crs for crs, tips in crs_table(path).items() for tip in tips}
+    return _TIP_CRS[path]
+
+
+def from_corpus(path: str) -> Dict[str, List[str]]:
+    """CRS -> TIPLOCs from Network Rail's CORPUS file (JSON, gzipped or not: {"TIPLOCDATA": [{"TIPLOC", "3ALPHA",
+    ...}]}). Rows without both codes are left out."""
+    from rstools import limits
+    limits.check_size(path, "LIVE_REFERENCE_MAX_BYTES", "CORPUS file")
+    with open(path, "rb") as raw:
+        gz = raw.read(2) == b"\x1f\x8b"
+    with (gzip.open(path, "rt", encoding="utf-8") if gz else open(path, encoding="utf-8")) as fh:
+        data = json.load(fh)
+    out: Dict[str, Set[str]] = defaultdict(set)
+    stanox_crs: Dict[str, str] = {}
+    rows = data.get("TIPLOCDATA", [])
+    for row in rows:
+        crs = str(row.get("3ALPHA") or "").strip().upper()
+        tip = str(row.get("TIPLOC") or "").strip().upper()
+        stanox = str(row.get("STANOX") or "").strip()
+        if len(crs) == 3 and crs.isalpha() and tip and tip.isalnum():
+            out[crs].add(tip)
+            if stanox:
+                stanox_crs.setdefault(stanox, crs)
+    # the other TIPLOCs of the same station (one STANOX), which have no CRS of their own: Victoria's two sides
+    # (VICTRIC, VICTRIE), London Bridge's (LNDNBDC, LNDNBDE), Clapham Junction's; signals and sidings have
+    # STANOXes of their own, so they are not taken
+    for row in rows:
+        crs = str(row.get("3ALPHA") or "").strip()
+        tip = str(row.get("TIPLOC") or "").strip().upper()
+        stanox = str(row.get("STANOX") or "").strip()
+        if not crs and tip and tip.isalnum() and stanox in stanox_crs:
+            out[stanox_crs[stanox]].add(tip)
+    return {crs: sorted(tips) for crs, tips in sorted(out.items())}
+
+
+def write_crs(table: Dict[str, List[str]], path: str = CRS_FILE) -> None:
+    data = {"source": ATTRIBUTION, "crs": table}
+    with gzip.GzipFile(path, "wb", mtime=0) as fh:           # the same bytes from the same table
+        fh.write(json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+
+
+# --------------------------------------------------------------------------- #
+# reading GTR's workbook
+# --------------------------------------------------------------------------- #
+def _units(formation: str) -> Counter:
+    return Counter(u.strip().upper() for u in formation.replace(" ", "").split("+") if u.strip())
+
+
+def _int(value) -> Optional[int]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(round(value))
+    try:
+        return int(round(float(str(value).strip())))
+    except (TypeError, ValueError):
+        return None
+
+
+def _merge(rows: List[Tuple[int, Count]], book: Loadings) -> Tuple[int, Count]:
+    """One train's portions, each counted on a row of its own at the same station and time, added together (see the
+    module notes). The portion with the most units comes first in the formation."""
+    rows = sorted(rows, key=lambda r: (-sum(_units(r[1].formation).values()), r[1].formation, -r[1].load))
+    book.added += len(rows) - 1
+    first = rows[0]
+    return first[0], Count(first[1].date, sum(r[1].load for r in rows),
+                           "+".join(r[1].formation for r in rows), sum(r[1].capacity for r in rows))
+
+
+def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], None] = lambda: None) -> Loadings:
+    """Add one of GTR's workbooks to `book` (a new one if None)."""
+    from rstools import limits
+    from rstools.clock import cell_hhmm, plain_secs
+    from rstools.fsutil import check_office_file
+    book = book if book is not None else Loadings()
+    name = os.path.basename(path)
+    if not path.lower().endswith((".xlsx", ".xlsm")):
+        raise LoadingsError(f"{name} is not an Excel workbook. Choose GTR's passenger loading file (.xlsx).")
+    check_office_file(path)
+    import openpyxl
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except Exception as exc:                 # not a workbook openpyxl can read: say so in the file's words
+        raise LoadingsError(f"{name} could not be read as an Excel workbook ({exc}).") from None
+    most = limits.get("LOADINGS_MAX_ROWS")
+    raw: Dict[tuple, List[Tuple[int, Count]]] = defaultdict(list)
+    found = False
+    try:
+        for ws in wb.worksheets:
+            rows = ws.iter_rows(values_only=True)
+            head = next(rows, None)
+            if not head:
+                continue
+            ix = {str(h).strip(): i for i, h in enumerate(head) if h is not None}
+            if any(k not in ix for k in NEEDED):
+                continue
+            found = True
+            i_code, i_crs, i_date, i_load, i_time, i_form = (ix[k] for k in (HEADCODE, CRS, DATE, LOAD, TIME,
+                                                                               FORMATION))
+            i_caps = [ix[k] for k in (SEATS, STANDING, FIRST) if k in ix]
+            i_name = ix.get(NAME)
+            width = max(ix.values()) + 1
+            for n, r in enumerate(rows):
+                if n % 20000 == 0:
+                    cancel()
+                if len(r) < width:
+                    continue
+                code = str(r[i_code] or "").strip().upper()
+                crs = str(r[i_crs] or "").strip().upper()
+                day = r[i_date]
+                load = _int(r[i_load])
+                when = r[i_time]
+                secs: Optional[int]
+                if isinstance(when, _dt.datetime):       # GTR's own cells: a date and time
+                    secs = when.hour * 3600 + when.minute * 60
+                else:
+                    hhmm = cell_hhmm(when)
+                    secs = plain_secs(hhmm) if hhmm else None
+                if len(code) != 4 or len(crs) != 3 or not isinstance(day, _dt.datetime) or load is None or \
+                        load < 0 or secs is None:
+                    continue
+                book.rows += 1
+                if book.rows > most:
+                    raise LoadingsError(f"{name} has more rows than any real loading file (the limit is {most:,} "
+                                        f"rows), so it was not read. If it is genuine, raise "
+                                        f"'{limits.label('LOADINGS_MAX_ROWS')}' in Settings > File limits.")
+                date = day.date()
+                cap = sum(_int(r[i]) or 0 for i in i_caps)
+                form = str(r[i_form] or "").strip()
+                raw[(code, date, crs, secs)].append((secs, Count(date, load, form, cap)))
+                if crs not in book.names and i_name is not None:
+                    station = str(r[i_name] or "").strip()
+                    if station:
+                        book.names[crs] = station
+                book.first = date if book.first is None else min(book.first, date)
+                book.last = date if book.last is None else max(book.last, date)
+    finally:
+        wb.close()
+    if not found:
+        raise LoadingsError(f"{name} is not GTR's passenger loading file: no sheet has the columns "
+                            f"{', '.join(NEEDED)}. Choose the workbook from the Rail Data Marketplace.")
+    for (code, date, crs, _secs), rows_at in raw.items():
+        book.counts.setdefault((code, date.weekday(), crs), []).append(
+            rows_at[0] if len(rows_at) == 1 else _merge(rows_at, book))
+    book.files.append(path)
+    return book
+
+
+def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f, m: None,
+         cancel: Callable[[], None] = lambda: None) -> Loadings:
+    """Every file's counts together (a file named twice is read once); each file read once while it is unchanged
+    (rstools.filecache)."""
+    from rstools import filecache
+    book = Loadings()
+    paths = list(dict.fromkeys(os.path.abspath(p) for p in paths if p))
+    for i, path in enumerate(paths):
+        progress(i / max(len(paths), 1), f"Reading {os.path.basename(path)}...")
+        if not os.path.isfile(path):
+            raise LoadingsError(f"{os.path.basename(path)} was not found. Choose the loading file again.")
+        one = filecache.remember(read_file, path)
+        _add(book, one)
+    return book
+
+
+def _add(book: Loadings, one: Loadings) -> None:
+    seen = {(k, s, c.date) for k, rows in book.counts.items() for s, c in rows} if book.counts else set()
+    for key, rows in one.counts.items():
+        for secs, count in rows:
+            if (key, secs, count.date) not in seen:          # two files covering the same days: counted once
+                book.counts.setdefault(key, []).append((secs, count))
+    for crs, name in one.names.items():
+        book.names.setdefault(crs, name)
+    book.files += one.files
+    book.rows += one.rows
+    book.added += one.added
+    for d in (one.first, one.last):
+        if d is not None:
+            book.first = d if book.first is None else min(book.first, d)
+            book.last = d if book.last is None else max(book.last, d)
+
+
+# --------------------------------------------------------------------------- #
+# a train's load
+# --------------------------------------------------------------------------- #
+@dataclass
+class Load:
+    days: int                   # dates counted
+    average: float              # the average, over those dates, of the load at the train's busiest point
+    busiest: int                # the highest of those loads
+    station: str                # the station where the train is busiest most often (GTR's name for it)
+    formations: Tuple[Tuple[str, int], ...]    # each formation counted (units in order) and its days, most first
+
+
+def _near(a: int, b: int) -> bool:
+    d = abs(a % DAY_SECONDS - b % DAY_SECONDS)
+    return min(d, DAY_SECONDS - d) <= TOLERANCE
+
+
+def train_load(book: Loadings, headcode: str, day: int, calls: Iterable[Tuple[str, int, Optional[int]]],
+               tip_crs: Dict[str, str]) -> Optional[Load]:
+    """The load of one train on one day of the week from `calls` (TIPLOC, departure, arrival) - the places the
+    report counts it at: on each date, the highest count among them; None when there is no count at any."""
+    per_date: Dict[_dt.date, Tuple[int, str, str]] = {}
+    for tip, dep, arr in calls:
+        crs = tip_crs.get(tip.upper())
+        if not crs:
+            continue
+        for secs, c in book.at(headcode, day, crs):
+            if not (_near(secs, dep) or (arr is not None and _near(secs, arr))):
+                continue
+            best = per_date.get(c.date)
+            if best is None or c.load > best[0]:
+                per_date[c.date] = (c.load, crs, c.formation)
+    if not per_date:
+        return None
+    loads = [v[0] for v in per_date.values()]
+    where = Counter(v[1] for v in per_date.values()).most_common(1)[0][0]
+    forms = Counter(_sorted_units(v[2]) for v in per_date.values())
+    return Load(len(per_date), sum(loads) / len(loads), max(loads), book.names.get(where, where),
+                tuple(sorted(forms.items(), key=lambda f: (-f[1], f[0]))))
+
+
+def _sorted_units(formation: str) -> str:
+    """One way of writing a formation: its units in order, so '377/3+377/4' and '377/4+377/3' are the same."""
+    return "+".join(sorted(_units(formation).elements()))
+
+
+def same_formation(plan: str, counted: str) -> bool:
+    """'377/4 + 377/4' (the plan) and '377/4+377/4' (GTR) are the same; the order of units does not matter."""
+    return _units(plan) == _units(counted)
+
+
+def formation_counted(plan: str, load: Load) -> str:
+    """'As planned' when GTR counted the planned formation on every day; otherwise the formation counted most often,
+    with how many of the days it was counted (e.g. '377/4 (3 of 4 days)'); of formations counted equally often, the
+    planned one."""
+    top = load.formations[0][1]
+    form, n = next((f for f in load.formations if f[1] == top and same_formation(plan, f[0])), load.formations[0])
+    if n == load.days and len(load.formations) == 1:
+        return "As planned" if same_formation(plan, form) else form
+    return f"{'As planned' if same_formation(plan, form) else form} ({n} of {load.days} days)"
+
+
+def notes(book: Loadings, matched: int, unmatched: int) -> List[str]:
+    """The Notes tab's lines about the loadings used."""
+    from rstools.naming import plural
+    files = "; ".join(os.path.basename(f) for f in book.files)
+    out = [f"Loads: {SOURCE}, {files}, counts from {book.span}, by weighing the trains. GTR caps a count at the "
+           "train's full capacity, so 100% means at least full.",
+           f"Loads matched to {plural(matched, 'train')} by headcode, day of the week, station and booked time "
+           f"(within {TOLERANCE // 60} minutes); {plural(unmatched, 'train')} had no count. The average load is the "
+           "load at the train's busiest point, averaged over the days counted; the load % is of the planned "
+           "formation's capacity (seats and standing)."]
+    if book.added:
+        out.append(f"Trains in portions: GTR counts each portion apart, so {plural(book.added, 'count')} of a "
+                   "portion were added to the rest of the train at the same station and time.")
+    return out
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1:
+        print("Usage: python -m rstools.statspack.loadings CORPUS.json[.gz]")
+        return 2
+    table = from_corpus(argv[0])
+    write_crs(table)
+    print(f"{len(table)} CRS codes written to {CRS_FILE}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

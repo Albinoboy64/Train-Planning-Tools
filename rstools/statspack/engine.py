@@ -352,11 +352,15 @@ def compare_packs(old_path: str, new_path: str, output_dir: str = "", output_nam
 # unit reports: washes / CETs, depot returns / swaps, captive units
 # --------------------------------------------------------------------------- #
 UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns / swaps",      # (the window's ticks
-                "captive": "Captive units", "fuel": "Fuel check (171s)"}                    # and the run summary)
+                "captive": "Captive units", "fuel": "Fuel check (171s)",                    # and the run summary)
+                "ran": "Diagrams run (PTAC archive)"}
 
 
 def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], period,
-                      progress: Callable[[float, str], None] = lambda f, m: None) -> Tuple[list, List[str]]:
+                      progress: Callable[[float, str], None] = lambda f, m: None,
+                      consists=None) -> Tuple[list, List[str]]:
+    """The chosen unit reports' tabs and warnings. 'ran' (Diagrams run) needs `consists`, the PTAC archive read
+    (rstools.statspack.consists); without it, it is left out (Live View)."""
     from .model import operator_of
     from .units import (CET_LIMIT, WASH_LIMIT, Depots, Report, _period, attach_possible, captive_reports,
                         checks_report, depot_reports, follow_units, fuel_reports, over_cet_limit, over_wash_limit,
@@ -418,17 +422,43 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
         reports += captive_reports(units, per_day, depots, names, week, days)
     if "fuel" in which:                              # always across days: a 48-hour rule spans days
         reports += fuel_reports(units, diesel, days, possible)
+    ran_notes: List[str] = []
+    if "ran" in which and consists is not None:
+        from .units_ran import diagrams_run
+        reports_ran, ran_notes = diagrams_run(per_day, consists, _plan_dates(plan))
+        reports += reports_ran
     span = ("week" if week else "whole timetable" if period == "timetable"
             else "+".join(DAYS[d] for d in days) if len(days) < 7 else "each day")
     reports.sort(key=lambda r: r.name.lower())              # tabs in A-Z order, the notes last
     reports.append(Report("Notes", f"How this report was made ({span})", ["Note"],
-                          [[w] for w in warnings] + [[
+                          [[w] for w in warnings] + [[n] for n in ran_notes] + [[
                               "Days: " + ", ".join(DAY_NAMES[d] for d in days) + ". Depots: locations named "
                               "T&RSMD, TMD, EMUD, Depot, Shed or Traincare, plus the depot list (Settings > "
                               "Depots). Units stabling at Lovers Walk, Stewarts Lane or Selhurst end their "
                               "cycle there unless the XML or TRENT print names their next working (never "
                               "inferred), as those depots form whatever is needed the next day."]]))
     return reports, warnings
+
+
+def _plan_dates(plan: LoadedPlan):
+    """(first, last) date of the plan's Attune XML, or None when it has none."""
+    import datetime as _dt
+    a = plan.attune
+    try:
+        return (_dt.date.fromisoformat(a.start[:10]), _dt.date.fromisoformat(a.end[:10])) if a and a.start else None
+    except ValueError:
+        return None
+
+
+def _read_consists(paths: Sequence[str], progress, log):
+    from rstools import cancel
+    from .consists import ConsistsError, read as read_consists
+    try:
+        book = read_consists(paths, lambda f, m: progress(0.05 * f, m), cancel.check)
+    except ConsistsError as exc:
+        raise StatsPackError(str(exc))
+    log(f"Formations run: {plural(sum(len(v) for v in book.trains.values()), 'train')} from {book.span}")
+    return book
 
 
 def _plan_label(plan: LoadedPlan) -> str:
@@ -447,19 +477,24 @@ def _save_reports(reports, opts: PackOptions, stem: str) -> str:
 
 def unit_reports(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], week,
                  progress: Callable[[float, str], None] = lambda f, m: None,
-                 old: Optional[LoadedPlan] = None) -> Tuple[List[str], List[str]]:
+                 old: Optional[LoadedPlan] = None, consists: Sequence[str] = (),
+                 log: Callable[[str], None] = lambda m: None) -> Tuple[List[str], List[str]]:
     """Write the chosen unit reports (one file). `week` is the period: 'week' (True) follows each unit through the
     ticked days with the next-day workings; 'days' (False) reports each ticked day separately; 'timetable' gives
     the fleet totals for all the ticked days together. With `old`,
-    the reports of both timetables are compared (old = original, plan = updated)."""
+    the reports of both timetables are compared (old = original, plan = updated). `consists` are days of the PTAC
+    archive, for Diagrams run ('ran')."""
     if not which:
         raise StatsPackError("Tick at least one unit report.")
+    if "ran" in which and not consists:
+        raise StatsPackError("Choose the PTAC archive days for Diagrams run (PTAC archive).")
+    book = _read_consists(consists, progress, log) if consists and "ran" in which else None
     days = sorted(opts.days)
-    reports, warnings = unit_report_list(plan, opts, which, week, progress)
+    reports, warnings = unit_report_list(plan, opts, which, week, progress, book)
     tt = timetable(plan.trent)
     if old is not None:
         progress(0.3, "Original timetable...")
-        old_reports, old_warn = unit_report_list(old, opts, which, week)
+        old_reports, old_warn = unit_report_list(old, opts, which, week, consists=book)
         warnings = [f"Original: {w}" for w in old_warn] + [f"Updated: {w}" for w in warnings]
         reports = compare_reports(old_reports, reports, _plan_label(old), _plan_label(plan))
         default = f"Unit report {timetable(old.trent) or 'original'} vs {tt or 'updated'}"
@@ -512,7 +547,7 @@ def seats_group(kind: str, name: str, corridor_dir: str = "both", journey: Tuple
 
 
 def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, direction: str, progress, log,
-                seating: bool = True, standing: bool = True):
+                seating: bool = True, standing: bool = True, loadings=None, consists=None):
     from .seats import SeatsError, Window, parse_time, run_seats
     fleet = FleetTable.load()
     warnings = [fleet.warning] if fleet.warning else []
@@ -533,7 +568,7 @@ def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, d
             models.append(m)
         progress(0.75, "Counting seats...")
         reports, found, warnings = run_seats(models, fleet, group, win, week, plan.attune.locations, warnings, log,
-                                             seating, standing)
+                                             seating, standing, loadings, consists)
     except SeatsError as exc:
         raise StatsPackError(str(exc))
     return reports, found, warnings, group, win
@@ -545,13 +580,17 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
                  log: Callable[[str], None] = lambda m: None,
                  old: Optional[LoadedPlan] = None, corridor_dir: str = "both",
                  journey: Tuple[str, str] = ("", ""), seating: bool = True,
-                 standing: bool = True) -> Tuple[List[str], List[str], str]:
+                 standing: bool = True, loadings: Sequence[str] = (),
+                 consists: Sequence[str] = ()) -> Tuple[List[str], List[str], str]:
     """Capacity report: seats and / or standing room (`seating`, `standing`) of the trains in a headcode
     group (kind 'Service group', name '1F'), on a
     corridor (in `corridor_dir`: forward / reverse / both) or from one station to another (kind 'Station
     to station', `journey`). `window` is (station, from HH:MM, to HH:MM) or None for the whole day; for
     station to station the window is the departure from the first station. With `old`, the original
-    timetable (old) and the updated one (plan) are compared. Returns ([path], warnings, summary)."""
+    timetable (old) and the updated one (plan) are compared. `loadings` are GTR's passenger loading files
+    (rstools.statspack.loadings): each train's counted load is added, and a Busiest Trains tab. `consists` are days
+    of the PTAC archive (rstools.statspack.consists): the formations each train ran, and a Short-formed Trains tab.
+    Returns ([path], warnings, summary)."""
     group = seats_group(kind, group_name, corridor_dir, journey)
     if window and kind == "Station to station":
         window = (journey[0], window[1], window[2])
@@ -560,8 +599,18 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         raise StatsPackError("Tick seating capacity, standing room or both.")
     from .seats import capacity_words, hour_figure
     what = capacity_words(seating, standing)
+    book = None
+    if loadings:
+        from rstools import cancel
+        from .loadings import LoadingsError, read as read_loadings
+        try:
+            book = read_loadings(loadings, lambda f, m: progress(0.05 * f, m), cancel.check)
+        except LoadingsError as exc:
+            raise StatsPackError(str(exc))
+        log(f"Loads: {plural(book.rows, 'count')} from {book.span}")
+    ran = _read_consists(consists, progress, log) if consists else None
     reports, found, warnings, group, win = seats_list(plan, opts, group, week, window, direction, progress, log,
-                                                       seating, standing)
+                                                       seating, standing, book, ran)
     seats = sum(hour_figure(s.cap, seating, standing) for s in found)
     where = group.label + (f", {win.text}" if win else "")
     span = (f"{win.text.split(' ')[0]}" + {"arriving": " arr", "departing": " dep"}.get(win.direction, "")
@@ -569,7 +618,7 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
     if old is not None:
         log("Original timetable:")
         o_reports, o_found, o_warn, _g, _w = seats_list(old, opts, group, week, window, direction,
-                                                         lambda f, m: None, log, seating, standing)
+                                                         lambda f, m: None, log, seating, standing, book, ran)
         o_seats = sum(hour_figure(s.cap, seating, standing) for s in o_found)
         warnings = [f"Original: {w}" for w in o_warn] + [f"Updated: {w}" for w in warnings]
         reports = compare_reports(o_reports, reports, _plan_label(old), _plan_label(plan))
@@ -585,6 +634,13 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         summary = (f"{plural(len(found), 'train')}, {amount(seats)} - {where}"
                    + (f" (average {amount(seats / len(opts.days))} a day)" if week and len(opts.days) > 1 else "")
                    + ".")
+    if book is not None:
+        counted = sum(1 for s in found if s.load is not None)
+        summary += f" Loads found for {plural(counted, 'train')}."
+    if ran is not None:
+        known = sum(1 for s in found if s.ran is not None)
+        short = sum(1 for s in found if s.ran is not None and s.ran.short)
+        summary += f" Formations run found for {plural(known, 'train')}, {short:,} short-formed on some days."
     progress(0.9, "Saving...")
     return [_save_reports(reports, opts, stem)], warnings, summary
 
@@ -602,13 +658,13 @@ def period_name(trent: TrentData, period) -> str:
 
 
 def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str, month: str = "", start: str = "",
-                   end: str = "", progress: Callable[[float, str], None] = lambda f, m: None
+                   end: str = "", progress: Callable[[float, str], None] = lambda f, m: None, rail: str = ""
                    ) -> Tuple[List[str], List[str], str]:
-    """The stats pack's mileage tabs added up over the whole timetable, one month or a custom period (see
-    rstools.statspack.period). Returns ([path], warnings, summary)."""
+    """The stats pack's mileage tabs added up over the whole timetable, one month, one rail period (`rail`, e.g.
+    '2026-27 P09') or a custom period (see rstools.statspack.period). Returns ([path], warnings, summary)."""
     from . import period as pm
     try:
-        per = pm.resolve(plan.trent, kind, month, start, end)
+        per = pm.resolve(plan.trent, kind, month, start, end, rail)
         info = plan_info(plan, version)
         info["inputs"] += f"\nPeriod: {per.label}"
         totals, by_date, warnings = pm.build(plan.trent, plan.attune, opts.operators, opts.fleets, per, info,
@@ -719,7 +775,7 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
         st = extra["mileage"]
         warnings += plans[0].warnings
         outs, w, summary = period_mileage(plans[0], opts, st["kind"], version, st.get("month", ""),
-                                          st.get("from", ""), st.get("to", ""), progress)
+                                          st.get("from", ""), st.get("to", ""), progress, st.get("rail", ""))
         return outs, warnings + w, "Mileage created for " + summary
     for pre, p in zip(labels, plans):
         flagged += [pre + m for m in day_availability(p, opts.days)]
@@ -744,11 +800,15 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
                                         st["week"], window, st.get("direction", "both"), progress, log, old=old,
                                         corridor_dir=st.get("corridor_dir", "both"),
                                         journey=tuple(st.get("journey", ("", ""))),   # type: ignore[arg-type]
-                                        seating=st.get("seating", True), standing=st.get("standing", True))
+                                        seating=st.get("seating", True), standing=st.get("standing", True),
+                                        loadings=[p for p in st.get("loadings", []) if p],
+                                        consists=[p for p in st.get("consists", []) if p])
         warnings += w
     elif mode == "units":
         which = extra["which"]
-        outs, w = unit_reports(plans[-1], opts, which, extra["unit_period"], progress, old=old)
+        consists = extra.get("consists") or (extra.get("seats") or {}).get("consists") or []
+        outs, w = unit_reports(plans[-1], opts, which, extra["unit_period"], progress, old=old,
+                               consists=[p for p in consists if p], log=log)
         warnings += w
         summary = ("Unit report comparison created: " if old else "Unit report created: ") + "; ".join(
             UNIT_REPORTS[k] for k in which) + "."

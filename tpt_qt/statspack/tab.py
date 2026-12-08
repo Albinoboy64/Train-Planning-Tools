@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
 from rstools import run_texts
 from rstools.cancel import Cancelled
 from rstools.days import DAY_LABELS, DAYS
+from rstools.fsutil import split_paths
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
@@ -183,6 +184,18 @@ class StatsTab(QWidget):
         self.two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
         self.two_plans.toggled.connect(lambda _on: self._mode_changed())
         ul.addWidget(self.two_plans, 6, 0, 1, 3)
+        ran_tick = QCheckBox(choices.UNIT_REPORTS["ran"])
+        ran_tick.setToolTip(choices.RAN_TIP)
+        ran_tick.toggled.connect(lambda on: self.units_consists.setEnabled(on))
+        self.unit_ticks["ran"] = ran_tick
+        ul.addWidget(ran_tick, 7, 0, 1, 3)
+        pick = open_many("Choose the PTAC archive files", FILTERS["consists"])
+        self.units_consists: FileBox = FileBox("PTAC archive:", self._recent("consists"), pick, multi=True)
+        self.units_consists.edit.setPlaceholderText("Days of the PTAC archive, for the diagrams run")
+        self.units_consists.edit.setClearButtonEnabled(True)
+        self.units_consists.dropped.connect(lambda paths: self.units_consists.set_text("; ".join(paths)))
+        self.units_consists.setEnabled(False)
+        ul.addWidget(self.units_consists, 8, 0, 1, 3)
         lay.addWidget(self.units_box)
         # capacity report
         self.seats_box = QWidget()
@@ -206,18 +219,24 @@ class StatsTab(QWidget):
         self.month.setAccessibleName("Month")
         self.month.setToolTip(choices.MONTH_TIP)
         ml.addWidget(self.month, 2, 1, 1, 3)
+        self.rail_period = QComboBox()
+        self.rail_period.setEditable(True)
+        self.rail_period.setAccessibleName("Rail period")
+        self.rail_period.setToolTip(choices.RAIL_TIP)
+        ml.addWidget(self.rail_period, 3, 1, 1, 3)
         self.date_from, self.date_to = QLineEdit(), QLineEdit()
         for box, name in ((self.date_from, "First date"), (self.date_to, "Last date")):
             box.setAccessibleName(name)
             box.setToolTip(choices.DATES_TIP)
             box.setMaximumWidth(120)
-        ml.addWidget(self.date_from, 3, 1)
-        ml.addWidget(QLabel("to"), 3, 2)
-        ml.addWidget(self.date_to, 3, 3)
+        ml.addWidget(self.date_from, 4, 1)
+        ml.addWidget(QLabel("to"), 4, 2)
+        ml.addWidget(self.date_to, 4, 3)
         self.month.editTextChanged.connect(lambda _t: self._period_typed("month"))
+        self.rail_period.editTextChanged.connect(lambda _t: self._period_typed("rail_period"))
         self.date_from.textEdited.connect(lambda _t: self._period_typed("custom"))
         self.date_to.textEdited.connect(lambda _t: self._period_typed("custom"))
-        ml.addWidget(_small(choices.MILEAGE_NOTE), 4, 0, 1, 4)
+        ml.addWidget(_small(choices.MILEAGE_NOTE), 5, 0, 1, 4)
         ml.setColumnStretch(3, 1)
         lay.addWidget(self.mileage_box)
         left.addWidget(self.opt_card)
@@ -332,6 +351,26 @@ class StatsTab(QWidget):
         self.seats_two_plans.toggled.connect(lambda on: self.two_plans.setChecked(on))
         self.two_plans.toggled.connect(lambda on: self.seats_two_plans.setChecked(on))
         grid.addWidget(self.seats_two_plans, 10, 0, 1, 2)
+        self.loadings = FileBox("GTR loadings:", self._recent("loadings"),
+                                open_many("Choose the GTR passenger loading files", FILTERS["loadings"]), multi=True)
+        self.loadings.edit.setPlaceholderText("Optional: GTR passenger loading files, to add counted loads")
+        self.loadings.edit.setClearButtonEnabled(True)
+        self.loadings.dropped.connect(lambda paths: self.loadings.set_text("; ".join(paths)))
+        grid.addWidget(QLabel("GTR loadings:"), 11, 0)
+        grid.addWidget(self.loadings, 11, 1)
+        self.loadings_note = _small(choices.LOADINGS_NOTE)
+        grid.addWidget(self.loadings_note, 12, 1)
+        self.consists = FileBox("PTAC archive:", self._recent("consists"),
+                                open_many("Choose the PTAC archive files", FILTERS["consists"]), multi=True)
+        self.consists.edit.setPlaceholderText("Optional: days of the PTAC archive, to add the formations run")
+        self.consists.edit.setClearButtonEnabled(True)
+        self.consists.dropped.connect(lambda paths: self.consists.set_text("; ".join(paths)))
+        grid.addWidget(QLabel("PTAC archive:"), 13, 0)
+        grid.addWidget(self.consists, 13, 1)
+        self.consists_note = _small(choices.CONSISTS_NOTE)
+        grid.addWidget(self.consists_note, 14, 1)
+        for src, dst in ((self.consists, self.units_consists), (self.units_consists, self.consists)):
+            src.changed.connect(lambda text, dst=dst: dst.edit.text() != text and dst.edit.setText(text))
         grid.setColumnStretch(1, 1)
 
     def _build_output(self, left: QVBoxLayout) -> None:
@@ -494,9 +533,12 @@ class StatsTab(QWidget):
                           "window": self.seat_window.isChecked(), "from": self.seat_from.text(),
                           "to": self.seat_to.text(), "station": self.seat_station.currentText(),
                           "direction": next((k for k, b in self.seat_dirs.items() if b.isChecked()), "arriving"),
-                          "seating": self.seating.isChecked(), "standing": self.standing.isChecked()},
+                          "seating": self.seating.isChecked(), "standing": self.standing.isChecked(),
+                          "loadings": split_paths(self.loadings.text()),
+                          "consists": split_paths(self.consists.text())},
                 "mileage": {"kind": next((k for k, b in self.mileage_kinds.items() if b.isChecked()), "timetable"),
-                            "month": self.month.currentText(), "from": self.date_from.text(),
+                            "month": self.month.currentText(), "rail": self.rail_period.currentText(),
+                            "from": self.date_from.text(),
                             "to": self.date_to.text()}}
 
     def _apply(self, st: Dict[str, Any]) -> None:
@@ -526,7 +568,7 @@ class StatsTab(QWidget):
             except (TypeError, ValueError):
                 self.flag_miles.setValue(10.0)
             for k, tick in self.unit_ticks.items():
-                tick.setChecked(bool(st["unit_reports"].get(k, True)))
+                tick.setChecked(bool(st["unit_reports"].get(k, k != "ran")))
             self.unit_periods[st["unit_period"]].setChecked(True)
             self.possible.setCurrentIndex(max(0, self.possible.findData(st["unit_possible"])))
             self.wash_carry.setChecked(bool(st["wash_carry"]))
@@ -546,8 +588,11 @@ class StatsTab(QWidget):
             self.seat_dirs.get(seats["direction"], self.seat_dirs["arriving"]).setChecked(True)
             self.seating.setChecked(bool(seats["seating"]))
             self.standing.setChecked(bool(seats["standing"]))
+            self.loadings.set_text("; ".join(seats.get("loadings") or []))
+            self.consists.set_text("; ".join(seats.get("consists") or []))
             mileage = st["mileage"]
             self.month.setEditText(mileage["month"])
+            self.rail_period.setEditText(mileage.get("rail", ""))
             self.date_from.setText(mileage["from"])
             self.date_to.setText(mileage["to"])
             self.mileage_kinds[mileage["kind"]].setChecked(True)
@@ -596,9 +641,10 @@ class StatsTab(QWidget):
         self._run_when_read = False
         for f, b in self.fleet_boxes.items():
             b.setChecked(f.upper() != "MAINT" and self.fleet_info.get(f, ("", True))[1])
-        self.month.blockSignals(True)                 # (emptied, not typed in: the period kind is kept)
-        self.month.clear()
-        self.month.blockSignals(False)
+        for box in (self.month, self.rail_period):    # (emptied, not typed in: the period kind is kept)
+            box.blockSignals(True)
+            box.clear()
+            box.blockSignals(False)
         self._said_error = {}
         self._mode_changed()                          # the boxes are empty: the fleets, notes and name hint follow
         if self._mode == "packs":                     # (which reads nothing itself)
@@ -769,12 +815,14 @@ class StatsTab(QWidget):
                 self._run_when_read = False
                 self.status.setText(run_texts.READY)
                 QTimer.singleShot(0, self.run)
-                current = self.month.currentText()
-                self.month.blockSignals(True)
-                self.month.clear()
-                self.month.addItems(choices.months_of(self._prints))
-                self.month.setEditText(current)
-                self.month.blockSignals(False)
+                for box, items in ((self.month, choices.months_of(self._prints)),
+                                   (self.rail_period, choices.rail_periods_of(self._prints))):
+                    current = box.currentText()
+                    box.blockSignals(True)
+                    box.clear()
+                    box.addItems(items)
+                    box.setEditText(current)
+                    box.blockSignals(False)
         self._update_day_note()
         self._update_name_hint()
 

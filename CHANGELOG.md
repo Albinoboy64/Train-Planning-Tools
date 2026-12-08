@@ -131,6 +131,25 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.6** - Other operators from Network Rail's timetable, as an option
+* **Other operators without files**: the Other operators' files menu on the track map has a new choice, *Use Network Rail's timetable when no files are added*. It draws freight and other operators' trains from the day's timetable that Live trains fetches, on the same day of the week only, and only those running through the plan's places. GTR's own trains are left out. It is off until chosen, and the choice is remembered.
+
+**4.35.5** - Other operators' live trains on the track diagrams, and a lighter network view
+* **Other operators on the map**: with Live trains on, freight and other operators' trains now show on the track diagram pages at their own signals. A berth is matched to a signal by its full plate (*T273*), not its number alone, so trains are no longer put on pages of another area. On the network, trains at junctions and yards that have no timing point place are placed from Network Rail's track model, so more of them show.
+* **Memory**: the network view no longer keeps the background map's raw shapes once they are drawn, so the window uses about 150 MB less after the network has been shown.
+
+**4.35.4** - Fixes from using every part of the app as a planner would
+* **Stop and closing**: a run stopped just before saving now says nothing was saved, and long writes stop too. Stop reaches a Stock Tools batch, and pressing Run twice starts one batch. Closing the window mid-run stops the reads in progress, so they don't carry on inside the window.
+* **Settings**: a run in one tool no longer resets another tool's settings. Esc and the close button ask about unsaved changes, and Enter no longer saves without asking. A damaged settings file or list is kept aside, not saved over, and a folder that can't be written says so rather than "saved". *Open when finished*, the theme and the text size show the same everywhere. Settings > File limits lists every limit a message can name (the usual ones first, then *More limits*). The Live account test ends when Settings closes.
+* **Stock Tools**: *Load and run* with chosen days runs. A new round reads its earlier rounds when the file is typed or chosen. A batch shows only the choices it uses. The station book refuses platforms the station doesn't have and names the real ones. Default output names are cut at a word break, with platform runs as ranges. Dropped files go to the right boxes, and the cards have no numbers.
+* **Stats Pack and Timing Tools**: saved choices are kept, and runs wait for the TRENT print. Missing days and every refused print are named. The TPR check's warnings appear in the log and in Live View, and wrong PDFs are said plainly.
+* **Track map**: Live trains puts the planner's day and time back when it goes off. One unreadable other operator's file no longer hides the rest. The page fits a small screen. Full screen and back keep a fitted map fitted. Export and Print leave out the overview corner and hover card, and a PDF or printed page has a title. Results of Add PDFs, *Read maps again* and Trim stay on the status line. A place's *Details...* opens the network for it.
+* **Words and access**: counts use the right plural everywhere ("1 car", "2 platforms or roads"). Menus show a name's "&", and Ctrl+Enter on the number pad runs the task. Screen-reader names keep names' capitals (*Attune XML*), and Live View's boxes are named by their labels. The guide matches the window.
+* **CWN reading**: a row cleared of its values but still holding a link is no longer read as a train. A changed CWN that kept only a link in an empty cell no longer gets the link address written in as text.
+
+**4.35.3** - Live trains kept as one train where the describers can't see them
+* **Live trains out of reach**: a train silent for up to an hour, on a line with no train describer (often a freight train), was shown as a new train when it was heard of again far on, and the old one stayed where it was last seen. Where one of Network Rail's booked journeys for its headcode passes both places at about those times, it is now the same train. A train heard of again first in a berth with no known place is joined once it reaches a timing point. On a recorded day this took the trains split in two from 12 to 3 out of about 1,050 new trains, with none wrongly joined.
+
 **4.35.2** - One name for each thing in the window and the guide
 * **Live trains**: the track map's Live button is now *Live trains*, and the messages, the *Show* menu's section, Settings and the guide all use that name. Settings' page is still *Live data*, and *Live View* is unchanged.
 * **Service group**: the capacity report's first choice is *Service group* again, in the task's name, the choice itself, its messages and the guide, matching the team's own word.

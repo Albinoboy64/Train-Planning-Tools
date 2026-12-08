@@ -16,13 +16,17 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.days import DAY_NAMES
 from .fleet import FleetTable, user_fleet_path
 from .model import DayModel, Part, TrainRun, round_half_up
 from .units import Report
 from rstools.naming import plural
+
+if TYPE_CHECKING:
+    from .consists import Consists, RanAs
+    from .loadings import Load, Loadings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_GROUPS = os.path.join(HERE, "groups_default.csv")
@@ -517,6 +521,9 @@ class TrainSeats:
     cap: Capacity
     at_time: Optional[int]      # time at the chosen station (or departure from origin)
     stops: Optional[bool]
+    counted: List[Call] = field(default_factory=list)    # where the train's load is looked for (loadings)
+    load: Optional["Load"] = None                        # its load from GTR's counts, when given
+    ran: Optional["RanAs"] = None                        # the formations it ran (PTAC archive), when given
 
 
 def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: Optional[Window],
@@ -542,26 +549,32 @@ def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: 
             # the smallest formation between the two stations limits the seats for the journey
             parts = list({id(c.part): c.part for c in cs[i:j]}.values())
             cap, form = min((capacity(p, model, fleet) for p in parts), key=figure)
-            out.append(TrainSeats(model.day, tr, form, cap, dep, True))
+            out.append(TrainSeats(model.day, tr, form, cap, dep, True, cs[i:j]))
             continue
         if window is not None:
-            at, when = None, None
-            for c in cs:
+            at, when, k = None, None, 0
+            for n, c in enumerate(cs):
                 if c.tiploc in window_tips:
                     t = window.time_of(c)
                     if t is not None and window.contains(t):
-                        at, when = c, t
+                        at, when, k = c, t, n
                         break
             if at is None:
                 continue
             cap, form = capacity(at.part, model, fleet)
-            out.append(TrainSeats(model.day, tr, form, cap, when, at.stops))
+            # the load on the train there: counted as it leaves, so arriving (or where it ends) it is the load
+            # leaving the stop before
+            if window.direction == "arriving" or at.last:
+                counted = [next((c for c in reversed(cs[:k]) if c.stops), at)]
+            else:
+                counted = [at]
+            out.append(TrainSeats(model.day, tr, form, cap, when, at.stops, counted))
             continue
         # the whole day: the train's largest formation while it is on the route
         parts = [c.part for c in cs if matcher.on_route(c)] or tr.parts
         unique = list({id(p): p for p in parts}.values())
         cap, form = max((capacity(p, model, fleet) for p in unique), key=figure)
-        out.append(TrainSeats(model.day, tr, form, cap, tr.dep, None))
+        out.append(TrainSeats(model.day, tr, form, cap, tr.dep, None, [c for c in cs if matcher.on_route(c)] or cs))
     out.sort(key=lambda s: (s.day, (s.at_time or 0) % DAY_SECONDS if window else s.train.dep, s.train.headcode))
     return out
 
@@ -571,7 +584,8 @@ def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: 
 # --------------------------------------------------------------------------- #
 def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, window: Optional[Window],
                   week: bool, names: Dict[str, str], stations: Stations, warnings: List[str],
-                  seating: bool = True, standing: bool = True) -> List[Report]:
+                  seating: bool = True, standing: bool = True,
+                  loadings: Optional["Loadings"] = None, consists: Optional["Consists"] = None) -> List[Report]:
     where = f"{group.label}" + (f", {window.text}" if window else ", all day")
     fig_cols = figure_columns(seating, standing)
     pick = lambda vals: [vals[i] for i in fig_cols]
@@ -626,6 +640,10 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
     elif window:
         head += [f"{'Arrives' if window.direction == 'arriving' else 'Time'} at {window.station}", "Calls or passes"]
     head += ["Formation"] + names_shown[1:]
+    if loadings is not None:
+        head += LOAD_HEADINGS
+    if consists is not None:
+        head += RAN_HEADINGS
     trows = []
     for s in found:
         t = s.train
@@ -636,8 +654,15 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         elif window:
             row += [_hhmm(s.at_time), "Calls" if s.stops else "Passes"]
         row += [s.formation] + pick(s.cap.figures())[1:]
+        if loadings is not None:
+            row += load_cells(s)
+        if consists is not None:
+            row += ran_cells(s)
         trows.append(row)
     by_train = Report("Capacity by Train", f"Every train - {where}", head, trows, ["body"] * len(trows))
+    busiest = busiest_trains(found, names, where, consists is not None) if loadings is not None else []
+    if consists is not None:
+        busiest += short_formed(found, names, where)
     # notes: how the group is defined
     g = group
     if g.kind == JOURNEY:
@@ -676,15 +701,96 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         notes.append([f"No seat data for {'fleet' if len(unknown) == 1 else 'fleets'} {', '.join(unknown)} - "
                       f"{'its units count' if len(unknown) == 1 else 'their units count'} as 0 seats. Add "
                       f"{'it' if len(unknown) == 1 else 'them'} to the fleet data."])
+    if loadings is not None:
+        from .loadings import notes as load_notes
+        matched = sum(1 for s in found if s.load is not None)
+        notes += [[n] for n in load_notes(loadings, matched, len(found) - matched)]
+    if consists is not None:
+        from .consists import notes as ran_notes
+        matched = sum(1 for s in found if s.ran is not None)
+        notes += [[n] for n in ran_notes(consists, matched, len(found) - matched)]
     notes += [[w] for w in warnings]
-    return [summary, by_hour, by_train, Report("Notes", "How this report was made", ["Note"], notes,
-                                               ["body"] * len(notes))]
+    return [summary, by_hour, by_train] + busiest + [Report("Notes", "How this report was made", ["Note"], notes,
+                                                            ["body"] * len(notes))]
+
+
+# --------------------------------------------------------------------------- #
+# loads (GTR's counts, rstools.statspack.loadings)
+# --------------------------------------------------------------------------- #
+LOAD_HEADINGS = ["Days counted", "Average load", "Busiest load", "Average load % of capacity", "Busiest station",
+                 "Formation counted"]
+
+
+def load_share(s: TrainSeats) -> Optional[float]:
+    """The average load as a % of the planned formation's capacity (seats and standing), to 1 place."""
+    if s.load is None or not s.cap.total:
+        return None
+    return round_half_up(100 * s.load.average / s.cap.total, 1)
+
+
+def load_cells(s: TrainSeats) -> list:
+    """LOAD_HEADINGS' cells for one train: 0 days counted and blanks when GTR has no count for it."""
+    from .loadings import formation_counted
+    ld = s.load
+    if ld is None:
+        return [0, "", "", "", "", ""]
+    share = load_share(s)
+    return [ld.days, int(round_half_up(ld.average, 0)), ld.busiest, "" if share is None else share, ld.station,
+            formation_counted(s.formation, ld)]
+
+
+def busiest_trains(found: List[TrainSeats], names: Dict[str, str], where: str, ran: bool = False) -> List[Report]:
+    """Every train with counts, by average load, the fullest first."""
+    have = [s for s in found if s.load is not None]
+    have.sort(key=lambda s: (-cast("Load", s.load).average, -cast("Load", s.load).busiest, s.day,
+                             s.train.dep % DAY_SECONDS, s.train.headcode))
+    head = ["Day", "Train", "From", "Departs", "To", "Arrives", "Formation", "Total seats",
+            "Total capacity (seats + standing)"] + LOAD_HEADINGS + (RAN_HEADINGS if ran else [])
+    rows = []
+    for s in have:
+        t = s.train
+        rows.append([DAY_NAMES[s.day], t.headcode, names.get(t.origin, t.origin), _hhmm(t.dep),
+                     names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.seats, s.cap.total] + load_cells(s)
+                    + (ran_cells(s) if ran else []))
+    return [Report("Busiest Trains", f"Every train with GTR's counts, the fullest first - {where}", head, rows,
+                   ["body"] * len(rows))]
+
+
+# --------------------------------------------------------------------------- #
+# formations run (the PTAC archive, rstools.statspack.consists)
+# --------------------------------------------------------------------------- #
+RAN_HEADINGS = ["Days formation known", "Days short-formed", "Fewest cars run", "Formation run"]
+
+
+def ran_cells(s: TrainSeats) -> list:
+    """RAN_HEADINGS' cells for one train: 0 days and blanks when the archive does not have it."""
+    from .consists import formation_ran
+    r = s.ran
+    if r is None:
+        return [0, "", "", ""]
+    return [r.days, r.short, r.fewest, formation_ran(s.formation, r)]
+
+
+def short_formed(found: List[TrainSeats], names: Dict[str, str], where: str) -> List[Report]:
+    """Every train that ran with fewer cars than planned on at least one day, the most days first."""
+    have = [s for s in found if s.ran is not None and s.ran.short]
+    have.sort(key=lambda s: (-cast("RanAs", s.ran).short, cast("RanAs", s.ran).fewest, s.day,
+                             s.train.dep % DAY_SECONDS, s.train.headcode))
+    head = ["Day", "Train", "From", "Departs", "To", "Arrives", "Formation", "Cars planned"] + RAN_HEADINGS
+    rows = []
+    for s in have:
+        t = s.train
+        rows.append([DAY_NAMES[s.day], t.headcode, names.get(t.origin, t.origin), _hhmm(t.dep),
+                     names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.vehicles] + ran_cells(s))
+    return [Report("Short-formed Trains", f"Every train that ran with fewer cars than planned - {where}", head, rows,
+                   ["body"] * len(rows))]
 
 
 def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, window: Optional[Window], week: bool,
               names: Dict[str, str], warnings: List[str],
               log: Callable[[str], None] = lambda m: None, seating: bool = True,
-              standing: bool = True) -> Tuple[List[Report], List[TrainSeats], List[str]]:
+              standing: bool = True, loadings: Optional["Loadings"] = None, consists: Optional["Consists"] = None
+              ) -> Tuple[List[Report], List[TrainSeats], List[str]]:
     stations = Stations(names)
     matcher = Matcher.build(group, stations)
     if group.kind == JOURNEY:
@@ -709,6 +815,24 @@ def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, windo
     if stations.missing:
         gone = sorted(stations.missing)
         warnings = warnings + [f"{'Station' if len(gone) == 1 else 'Stations'} not in the XML: {'; '.join(gone)}"]
+    if loadings is not None:
+        from .loadings import tiploc_crs, train_load
+        tip_crs = tiploc_crs()
+        for s in found:          # counts are taken as a train leaves a stop: not where it only passes, nor ends
+            s.load = train_load(loadings, s.train.headcode[:4], s.day,
+                                [(c.tiploc, c.time, c.arr) for c in s.counted if c.stops and not c.last], tip_crs)
+        matched = sum(1 for s in found if s.load is not None)
+        log(f"Loads found for {plural(matched, 'train')} of {len(found)}")
+    if consists is not None:
+        from .consists import train_ran
+        for s in found:          # the formation where the plan's is taken: the window's station, else its calls
+            times = [s.at_time] if window is not None and group.kind != JOURNEY and s.at_time is not None else \
+                [c.time for c in s.counted]
+            s.ran = train_ran(consists, s.train.headcode[:4], s.day, s.train.dep, times, s.cap.vehicles,
+                              smallest=group.kind == JOURNEY, start_at=s.train.origin, end_at=s.train.dest)
+        matched = sum(1 for s in found if s.ran is not None)
+        log(f"Formations run found for {plural(matched, 'train')} of {len(found)}")
     days = [m.day for m in models]
-    reports = seats_reports(found, days, group, window, week, names, stations, [], seating, standing)
+    reports = seats_reports(found, days, group, window, week, names, stations, [], seating, standing, loadings,
+                            consists)
     return reports, found, warnings

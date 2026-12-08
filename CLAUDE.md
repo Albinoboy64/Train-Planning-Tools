@@ -285,6 +285,10 @@ them in new text; the README's version history has the detail.
   owner's account, downloaded by the owner; Network Rail's data feeds licence, credited in the notices; bz2 is
   unpacked only in this builder):
   `python -m rstools.network.tps TPS_Data.tar.bz2`
+- Rebuild the capacity report's station codes for GTR's loadings (writes `rstools/statspack/crs.json.gz`, CRS ->
+  TIPLOCs, with the TIPLOCs of the same STANOX that have no CRS of their own; from Network Rail's CORPUS, data feeds
+  licence, credited in the notices): `python -m rstools.statspack.loadings CORPUS.json[.gz]`. GTR's loading files
+  themselves are for internal use only: never commit or ship one.
 - Generate app icons:
   `python packaging/make_icon.py`
 

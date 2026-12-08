@@ -349,7 +349,8 @@ def statspack_cli(argv):
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx",
                     help="save outputs as Excel (default), PDF or Word")
     ap.add_argument("--unit-reports", default="",
-                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel")
+                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel,ran "
+                         "(ran: the diagrams run, with --consists)")
     ap.add_argument("--per-day", action="store_true",
                     help="unit and capacity reports: each day on its own (default: whole week); same as "
                          "--unit-period days")
@@ -366,6 +367,12 @@ def statspack_cli(argv):
                     help="capacity report for a service group, e.g. 1F")
     ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
                     help="capacity report for this corridor (name as in the list)")
+    ap.add_argument("--loadings", nargs="+", default=[], metavar="FILE",
+                    help="capacity report: GTR's passenger loading files (from the Rail Data Marketplace) - each "
+                         "train's counted load is added, with a Busiest Trains tab")
+    ap.add_argument("--consists", nargs="+", default=[], metavar="FILE",
+                    help="capacity report: days of the PTAC archive (Passenger Train Allocation and Consist, from the "
+                         "Rail Data Marketplace) - the formations each train ran, with a Short-formed Trains tab")
     ap.add_argument("--no-seating", action="store_true", help="capacity report: leave out seats")
     ap.add_argument("--no-standing", action="store_true", help="capacity report: leave out standing room")
     ap.add_argument("--corridor-direction", choices=["forward", "reverse", "both"], default="both",
@@ -378,11 +385,14 @@ def statspack_cli(argv):
     ap.add_argument("--at", default="", help="capacity report: the station for --between, e.g. 'London Victoria'")
     ap.add_argument("--direction", choices=["arriving", "departing", "both"], default=None,
                     help="capacity report: count trains arriving at / departing from --at (default arriving)")
-    ap.add_argument("--mileage-period", choices=["timetable", "month", "custom"], default="",
+    ap.add_argument("--mileage-period", choices=["timetable", "month", "rail_period", "custom"], default="",
                     help="instead of a stats pack: the mileage tabs added up over the whole timetable, one month "
-                         "(--month) or from --period-from to --period-to; each date counts its own diagrams, STP "
+                         "(--month), one rail period (--rail-period) or from --period-from to --period-to; each "
+                         "date counts its own diagrams, STP "
                          "ones only on the dates they are valid for")
     ap.add_argument("--month", default="", help="with --mileage-period month: e.g. 'January 2027' or 2027-01")
+    ap.add_argument("--rail-period", default="", metavar="PERIOD",
+                    help="with --mileage-period rail_period: e.g. '2026-27 P09'")
     ap.add_argument("--period-from", default="", metavar="DATE",
                     help="with --mileage-period custom: the first date (DD/MM/YYYY or YYYY-MM-DD)")
     ap.add_argument("--period-to", default="", metavar="DATE",
@@ -421,11 +431,19 @@ def statspack_cli(argv):
             ap.error(f"{', '.join(clash)} cannot be used with --mileage-period")
         if (a.mileage_period == "month") != bool(a.month):
             ap.error("--month goes with --mileage-period month (and it needs one)")
+        if (a.mileage_period == "rail_period") != bool(a.rail_period):
+            ap.error("--rail-period goes with --mileage-period rail_period (and it needs one)")
+        if a.rail_period:
+            from rstools.raildate import RailDateError, parse_period
+            try:
+                parse_period(a.rail_period)
+            except RailDateError as exc:
+                ap.error(str(exc))
         if (a.mileage_period == "custom") != bool(a.period_from or a.period_to) or \
                 (a.mileage_period == "custom" and not (a.period_from and a.period_to)):
             ap.error("--period-from and --period-to go with --mileage-period custom (and it needs both)")
-    elif a.month or a.period_from or a.period_to:
-        ap.error("--month, --period-from and --period-to are used with --mileage-period")
+    elif a.month or a.rail_period or a.period_from or a.period_to:
+        ap.error("--month, --rail-period, --period-from and --period-to are used with --mileage-period")
     from rstools.statspack.compare import CompareOptions
     cmp = CompareOptions(summary=not a.no_summary, changed_tabs_only=a.changed_tabs_only,
                          changed_rows_only=a.changed_rows_only, flag_miles=a.flag_miles or None)
@@ -474,7 +492,8 @@ def statspack_cli(argv):
                  else {"xml_a": a.xml or "", "trent_a": a.trent})
         extra: dict = {"two_plans": two}
         if mode == "mileage":
-            extra["mileage"] = {"kind": a.mileage_period, "month": a.month, "from": a.period_from, "to": a.period_to}
+            extra["mileage"] = {"kind": a.mileage_period, "month": a.month, "rail": a.rail_period,
+                                "from": a.period_from, "to": a.period_to}
         elif mode == "seats":
             journey = a.seats_from or a.seats_to
             kind, name = (("Station to station", "") if journey else ("Service group", a.seats_group)
@@ -483,10 +502,12 @@ def statspack_cli(argv):
                               "station": window[0] if window else "", "from": window[1] if window else "",
                               "to": window[2] if window else "", "direction": a.direction or "arriving",
                               "corridor_dir": a.corridor_direction, "journey": (a.seats_from, a.seats_to),
-                              "seating": not a.no_seating, "standing": not a.no_standing}
+                              "seating": not a.no_seating, "standing": not a.no_standing,
+                              "loadings": list(a.loadings), "consists": list(a.consists)}
         elif mode == "units":
             extra["which"] = [w.strip().lower() for w in a.unit_reports.split(",") if w.strip()]  # checked up front
             extra["unit_period"] = a.unit_period or ("days" if a.per_day else "week")
+            extra["consists"] = list(a.consists)
         from rstools.statspack.engine import run_task
         paths, warnings, summary = run_task(mode, files, o, extra, version, log=lambda m, *tag: print(m),
                                             missing=_print_warnings)
@@ -526,6 +547,19 @@ def _statspack_combinations(ap, a, capacity: bool):
         ap.error("--no-seating and --no-standing together leave nothing to count")
     if (a.no_seating or a.no_standing) and not capacity:
         ap.error("--no-seating and --no-standing are used with a capacity report")
+    if a.loadings and not capacity:
+        ap.error("--loadings is used with a capacity report")
+    for f in a.loadings:
+        if not os.path.isfile(f):
+            ap.error(f"--loadings: {f} was not found")
+    ran = "ran" in [w.strip().lower() for w in a.unit_reports.split(",")]
+    if a.consists and not (capacity or ran):
+        ap.error("--consists is used with a capacity report or --unit-reports ran")
+    if ran and not a.consists:
+        ap.error("--unit-reports ran needs --consists (days of the PTAC archive)")
+    for f in a.consists:
+        if not os.path.isfile(f):
+            ap.error(f"--consists: {f} was not found")
     if a.corridor_direction != "both" and not a.seats_corridor:
         ap.error("--corridor-direction is used with --capacity-corridor")
     if a.old_pack or a.new_pack:
