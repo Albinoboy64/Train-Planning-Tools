@@ -91,13 +91,24 @@ def cpu_seconds(pid: int) -> float:
 
 
 def _command(exe: str) -> List[str]:
-    return [exe] if exe else [sys.executable, "-m", "tpt_qt"]
+    if exe:
+        return [exe]
+    # a venv's python.exe only starts the real one as a child process, whose window and CPU time would not be this
+    # process's: the real Python is run with the venv's packages instead
+    return [getattr(sys, "_base_executable", "") or sys.executable, "-m", "tpt_qt"]
+
+
+def _env(exe: str) -> Dict[str, str]:
+    env = dict(os.environ)
+    if not exe and sys.prefix != sys.base_prefix:
+        env["PYTHONPATH"] = os.pathsep.join([ROOT, os.path.join(sys.prefix, "Lib", "site-packages")])
+    return env
 
 
 def _open(which: str, exe: str, timeout: float = 60.0):
     """(process, seconds until its window was visible)."""
     t0 = time.perf_counter()
-    proc = subprocess.Popen(_command(exe), cwd=ROOT)
+    proc = subprocess.Popen(_command(exe), cwd=ROOT, env=_env(exe))
     while time.perf_counter() - t0 < timeout:
         if _visible_window(proc.pid, TITLE):
             return proc, time.perf_counter() - t0

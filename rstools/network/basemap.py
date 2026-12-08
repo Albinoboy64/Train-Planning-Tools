@@ -160,10 +160,11 @@ def write(data: dict, path: str = BASEMAP_FILE) -> None:
                             sort_keys=True).encode("utf-8"))
 
 
-def load(path: str = BASEMAP_FILE) -> dict:
+def load(path: str = BASEMAP_FILE, keep: bool = True) -> dict:
     """The shipped background ({} when it is missing or not readable): each layer's shapes as rings in metres, and
-    the names as (e, n, kind, name), kind 0 a capital to 4 a village."""
-    if path in _CACHE:
+    the names as (e, n, kind, name), kind 0 a capital to 4 a village. keep=False reads it afresh and does not keep
+    it: the window turns it into painter paths once and needs it no longer (kept, it holds some 150 MB)."""
+    if keep and path in _CACHE:
         return _CACHE[path]
     out: dict = {}
     try:
@@ -180,7 +181,8 @@ def load(path: str = BASEMAP_FILE) -> dict:
                                 if isinstance(n, list) and len(n) == 4 and isinstance(n[3], str)]
     except (OSError, ValueError, EOFError, TypeError):
         out = {}
-    _CACHE[path] = out
+    if keep:
+        _CACHE[path] = out
     return out
 
 

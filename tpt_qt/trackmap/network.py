@@ -302,7 +302,7 @@ class NetworkView(QWidget):
             shapes = bg
             if shapes is None:
                 from tpt_qt.trackmap.basemap import Background
-                shapes = Background(basemap.load(), north)
+                shapes = Background(basemap.load(keep=False), north)
             self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
         from tpt_qt import workers
         workers.start(paint)

@@ -559,6 +559,7 @@ def test_the_background_map_made_from_os_open_zoomstack(tmp_path):
     out = str(tmp_path / "basemap.json.gz")
     basemap.write(data, out)
     got = basemap.load(out)
+    assert basemap.load(out, keep=False) == got and basemap.load(out, keep=False) is not got   # (read afresh)
     assert got["land"][0][0][:4] == big[:4] and len(got["motorways"][0][0]) == 2   # (simplified: a straight road)
     assert got["names"] == [(505000, 105000, 1, "Testchester")]
     assert basemap.unpack(basemap._pack([(1234, 5678), (1234, 5678), (1300, 5700)])) == [(1230, 5680), (1300, 5700)]
