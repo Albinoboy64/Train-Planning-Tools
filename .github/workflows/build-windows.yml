@@ -447,6 +447,10 @@ jobs:
           $out = & $cli berthing --blank --out smoke --name berth_blank_cli 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -or !(Test-Path smoke\berth_blank_cli.xlsx)) { throw "TrainPlanningTools-cli.exe did not make a blank chart: $out" }
           if ($out -notmatch 'Saved:') { throw "TrainPlanningTools-cli.exe did not print what it saved: $out" }
+          # running (HSP) needs the web and a key, so only its checks are run: the same station twice is refused
+          $out = & $cli running --from BTN --to BTN --times 0700-1000 --dates 2026-11-02:2026-11-06 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 2) { throw "TrainPlanningTools-cli.exe running gave exit code $LASTEXITCODE for the same station twice, not 2" }
+          if ($out -notmatch 'two different stations') { throw "TrainPlanningTools-cli.exe running did not print the error: $out" }
           $out = & $cli --version 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Train Planning Tools \d+\.\d+\.\d+') { throw "--version gave: $out" }
           $out = & $cli 2>&1 | Out-String

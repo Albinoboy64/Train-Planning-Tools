@@ -50,7 +50,14 @@ MULTI = {"print_tt": (True, False), "prints": (True, True), "s4docs": (True, Tru
 SEP = " ; "
 S4 = "section4"                 # the Section 4 possession check
 ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
-SPECIAL = (S4, ASSOC)           # tasks with their own boxes (not the two-file comparison)
+RUNNING = "running"             # running against the plan, from HSP (rstools.livefeed.running)
+SPECIAL = (S4, ASSOC, RUNNING)  # tasks with their own boxes (not the two-file comparison)
+RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
+RUN_DAYS = (("WEEKDAY", "Weekdays (Monday to Friday)"), ("SATURDAY", "Saturdays"), ("SUNDAY", "Sundays"))
+RUN_NOTE = ("Past running from HSP (Historical Service Performance), with your Rail Data Marketplace key in "
+            "Settings > Live data. Saved as Excel: each train's arrivals, the time lost between stations, dwells and "
+            "delay reasons.")
+RUN_TIP = "Three-letter station codes (CRS), e.g. BTN for Brighton and VIC for London Victoria."
 S4_BOXES = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDFs:", "Add..."),
             ("vpt", "GTR VPT (optional):", "Browse..."), ("others", "Other operators (optional):", "Add..."))
 S4_CLEARABLE = ("pdf", "others", "vpt")
@@ -60,7 +67,8 @@ ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
                ("vpt", "Attune VPT:", (".vpt",), [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
-                          ("list_tt", MODE_TEXT["list_tt"][0])]),
+                          ("list_tt", MODE_TEXT["list_tt"][0]),
+                          (RUNNING, "Check running against the plan (past trains, from HSP)")]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
     ("Section 4 and Timetable Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
                                       ("tprcheck", MODE_TEXT["tprcheck"][0]),
@@ -111,10 +119,11 @@ class Look:
 def layout(mode: str, last_cmp: str) -> Look:
     cmp = mode if mode in MODE_TEXT else last_cmp
     multi = MULTI.get(cmp, (False, False))
-    section = "s4" if mode == S4 else "assoc" if mode == ASSOC else "compare"
-    run_text = "Check Section 4" if mode == S4 else "Check associations" if mode == ASSOC else MODE_TEXT[cmp][1]
+    section = {S4: "s4", ASSOC: "assoc", RUNNING: "running"}.get(mode, "compare")
+    run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running"}.get(
+        mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
-                cmp not in ("print_tt", "list_tt", "tprcheck"), mode != ASSOC, run_text)
+                cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING), run_text)
 
 
 def fits(cmp: str, side: int, text: str) -> bool:
@@ -135,8 +144,15 @@ def rule_set_text(pdf_text: str) -> str:
     return "No Section 4 rule set has been added: choose the PDFs, or add them once as a rule set in Settings > Rules."
 
 
-def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str) -> str:
+def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Optional[Dict[str, Any]] = None) -> str:
     """The name the output gets if the name box is left blank."""
+    if mode == RUNNING:
+        try:
+            q = running_inputs(running or {})
+        except ValueError:
+            return "Running against the plan [from]-[to] [first date] to [last date]"
+        from rstools.livefeed import running as rn
+        return rn.default_stem(q["frm"] or "[from]", q["to"] or "[to]", q["d1"], q["d2"])
     if mode == S4:
         xml = s4_xml.strip()
         return f"Section 4 check - {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
@@ -329,7 +345,8 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
 def defaults() -> Dict[str, Any]:
     return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
             "as_base": "", "as_xml": "", "as_vpt": "", "fmt": "xlsx", "output_dir": "", "output_name": "",
-            "last_dir": "", "passenger_only": False, "highlight_pdfs": False}
+            "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
+            "rn_days": "WEEKDAY"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt")
@@ -350,7 +367,16 @@ def from_settings(s: Any) -> Dict[str, Any]:
     for key in ("passenger_only", "highlight_pdfs"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
+    _running_from(s, out)
     return out
+
+
+def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
+    for key in RUN_KEYS:
+        if isinstance(s.get(key), str):
+            out[key] = s[key]
+    if s.get("rn_days") in dict(RUN_DAYS):
+        out["rn_days"] = s["rn_days"]
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -366,6 +392,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
         out["fmt"] = s["fmt"]
     out["passenger_only"] = s.get("passenger_only") is True
     out["highlight_pdfs"] = s.get("highlight_pdfs") is True
+    _running_from(s, out)
     return out
 
 
@@ -373,14 +400,16 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
     """What timetable.json keeps."""
     return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
-            "highlight_pdfs": state["highlight_pdfs"]}
+            "highlight_pdfs": state["highlight_pdfs"], **{k: state[k].strip() for k in RUN_KEYS},
+            "rn_days": state["rn_days"]}
 
 
 def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
     """A saved setting (Saved settings > Save)."""
     return {"mode": state["mode"], **{k: state[k] for k in FILE_KEYS}, "fmt": state["fmt"],
             "output_dir": state["output_dir"], "output_name": state["output_name"],
-            "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"]}
+            "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
+            **{k: state[k] for k in RUN_KEYS}, "rn_days": state["rn_days"]}
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:
@@ -389,6 +418,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
                 + split_paths(s.get("s4_vpt", "")) + split_paths(s.get("s4_others", "")))
     if s.get("mode") == ASSOC:
         return [p for key, *_r in ASSOC_BOXES for p in split_paths(s.get(f"as_{key}", ""))]
+    if s.get("mode") == RUNNING:
+        return []
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
@@ -415,6 +446,43 @@ def check_compare(mode: str, a: str, b: str) -> str:
     if len(unique(sides["a"] + sides["b"])) < len(unique(sides["a"])) + len(unique(sides["b"])):
         return "The same file is chosen in both boxes. Choose two different files."
     return ""
+
+
+def running_inputs(state: Dict[str, Any]) -> Dict[str, Any]:
+    """The running check's query from its boxes: frm, to, t1, t2 (HHMM), d1, d2 (dates), days, tocs. ValueError in
+    plain words when a date or time cannot be read (check_running says what else is wrong)."""
+    import re
+    from rstools.statspack.period import PeriodError, parse_date
+    get = {k: str(state.get(k, "") or "").strip() for k in RUN_KEYS}
+    times = []
+    for key, what in (("rn_t1", "first"), ("rn_t2", "last")):
+        t = get[key].replace(":", "").replace(".", "")
+        if not re.fullmatch(r"\d{4}", t):
+            raise ValueError(f"Type the {what} departure time as HHMM, e.g. 0700.")
+        times.append(t)
+    try:
+        d1, d2 = parse_date(get["rn_d1"], "first date"), parse_date(get["rn_d2"], "last date")
+    except PeriodError as exc:
+        raise ValueError(str(exc)) from None
+    tocs = [t.strip().upper() for t in re.split(r"[,; ]+", get["rn_tocs"]) if t.strip()]
+    return {"frm": get["rn_from"].upper(), "to": get["rn_to"].upper(), "t1": times[0], "t2": times[1], "d1": d1,
+            "d2": d2, "days": state.get("rn_days") or "WEEKDAY", "tocs": tocs}
+
+
+def check_running(state: Dict[str, Any], has_key: bool) -> str:
+    """What stops the running check ('' when it can run)."""
+    import re
+    from rstools.livefeed.hsp import check_query
+    if not has_key:
+        return ("Add your Rail Data Marketplace key for HSP in Settings > Live data. Subscribe to Historical Service "
+                "Performance (HSP) at raildata.org.uk first, then copy the Consumer key from its API access page.")
+    try:
+        q = running_inputs(state)
+    except ValueError as exc:
+        return str(exc)
+    if any(not re.fullmatch(r"[A-Z0-9]{2}", t) for t in q["tocs"]):
+        return "Type the operators as Darwin's two-letter codes, e.g. GX, SN (or leave the box blank for all)."
+    return check_query(q["frm"], q["to"], q["t1"], q["t2"], q["d1"], q["d2"], q["days"])
 
 
 def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str]) -> str:

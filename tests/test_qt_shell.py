@@ -880,3 +880,19 @@ def test_the_new_timetable_rules_reminder_offers_settings_rules(window, monkeypa
     box.done(QMessageBox.StandardButton.Yes)
     assert opened == ["Rules"]
     assert window.rules_reminder("2027-12-20") is None                 # once for each timetable
+
+
+def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbot):
+    from rstools.livefeed import account
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Live data")
+    qtbot.waitExposed(win)
+    page = win.pages["Live data"]
+    assert page.hsp_key.echoMode() == page.hsp_key.EchoMode.Password and account.hsp_key() == ""
+    page.hsp_key.setText("  made-up-key ")
+    assert page.save() and account.hsp_key() == "made-up-key"
+    assert page.hsp_key.text() == "" and page.hsp_key.placeholderText() == "Saved (type to change it)"
+    assert page.save() and account.hsp_key() == "made-up-key"          # an empty box keeps the saved key
+    page.forget()
+    assert account.hsp_key() == "" and "HSP key are forgotten" in page.status.text()
+    win.close()

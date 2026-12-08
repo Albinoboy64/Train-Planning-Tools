@@ -124,6 +124,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["other-trains", "--file", "f.xlsx", "--others", "o.cif"],
     ["associations", "--base", "t.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"],
     ["live-learn", "--work-out"],
+    ["running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000", "--dates", "2026-11-02:2026-11-06"],
 ])
 def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
     from rstools.fsutil import NETWORK_REFUSED
@@ -135,7 +136,7 @@ def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
     assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "statspack", "timetable", "section4",
                                               "berthing", "workings-berthing", "other-trains", "associations",
-                                              "live-learn"}
+                                              "live-learn", "running"}
 
 
 # --------------------------------------------------------------------------- #

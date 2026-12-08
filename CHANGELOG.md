@@ -131,6 +131,17 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.9** - Outputs that print and read better, a quicker network view, and the rules reminder back
+* **Printing**: every Excel output now has the sheet's name and *Page N of M* at the foot of each page, and so do the PDF and Word reports. A sheet too wide for A4 prints on A3, fitted to the page width down to about 60%; a wider one prints at 60% over several pages across, its key columns repeated on each. Before, some Stats Pack tabs printed at Excel's 10% minimum.
+* **Report headings**: the Excel versions of the seats, late running and Timetable Planning Rules check reports now start with a title and a note on what they cover, as their PDF and Word versions do.
+* **Numbers kept as numbers**: berthing chart capacities and the Stats Pack's depot move times are stored as numbers and times, so they sort and add up in Excel. The Stats Pack's Service Miles tabs have a filter, with the side totals moved above it so filtering never hides them; the Stats Pack comparison reads both the old and the new layout.
+* **CWN Change Report PDF and Word**: the first summary row is no longer shown as a table heading, and notes are no longer shown as empty tables.
+* **New timetable reminder**: the first time a timetable from December 2027 on is used, the app again offers to check that the latest Network Rail rules are loaded (Settings > Rules), once for each timetable.
+* **Stats Pack comparison**: a changed depot move time now says *Changed*, not a number of seconds.
+* **Track map**: the kept track maps are read in the background when the Track map page is first opened, so the first place looked for shows as quickly as the next.
+* **Network view**: a full day's network (2,000 trains and more) is made in a helper thread, so the window no longer freezes for up to a second when the day or the plans change. *Show it on the network*, *Details...*, Live View's marks and the rules check wait for it. When no track map has been shown for two minutes, the network's larger data (about 400 MB) is let go and read again when next needed. The route mileages file is 200 KB smaller.
+* **Words in outputs**: *(s)* plurals now follow the count (*Line used*, *Lines used*, *the chosen day*). The timetable comparison is named *Consolidated Timetable Comparison*. The late running report's days read 01/12/2026. Every empty table says *None identified* (a Stats Pack tab keeps *None*, as its comparison reads the tabs back), and the CWN report says *Created* for when it was made.
+
 **4.35.8** - Fixes from a full check of speed, safety, outputs and words
 * **Stability**: an error on a helper thread is now written to the error log, where before it vanished, and the background map, line overlays and signal plates no longer stay stuck when one fails. The late running report reads the kept days one at a time, so weeks of Live times no longer fill the memory. Reading the app's own data files no longer sets aside their whole size limit in memory first.
 * **Live trains**: the feed's heart-beat is now sent on a busy feed too, so Network Rail no longer drops the connection again and again. Switching Live off while it connects no longer sends the login. An old session's timetable or SMART and CORPUS download stops, and no longer switches off a newer one. Settings > Live data says the feed connects without encryption.

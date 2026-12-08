@@ -41,6 +41,8 @@ Command-line use:
     TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
+    TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
+                           [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools.exe live-learn --hours HOURS [--no-record]       (learn Live's signalling data)
     TrainPlanningTools.exe live-learn --work-out [--areas TB,XA] [--no-keep]
     TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe)
@@ -1056,6 +1058,58 @@ def live_learn_cli(argv):
     print("Saved:", res.report)
 
 
+def running_cli(argv):
+    ap = _parser(prog="TrainPlanningTools running",
+                 description="Check running against the plan: how trains between two stations kept their booked "
+                             "times on past days, and where they lost time, from HSP (Historical Service "
+                             "Performance) with the key saved in Settings > Live data. Saved as Excel")
+    ap.add_argument("--from", dest="frm", required=True, metavar="CRS", help="the first station's code, e.g. BTN")
+    ap.add_argument("--to", required=True, metavar="CRS", help="the second station's code, e.g. VIC")
+    ap.add_argument("--times", required=True, metavar="HHMM-HHMM",
+                    help="booked departures from the first station between these times, e.g. 0700-1000")
+    ap.add_argument("--dates", required=True, metavar="FIRST:LAST",
+                    help="the days to look at, e.g. 2026-11-02:2026-11-27 (or 02/11/2026:27/11/2026)")
+    ap.add_argument("--days", choices=["weekday", "saturday", "sunday"], default="weekday",
+                    help="weekdays (Monday to Friday), Saturdays or Sundays (default weekday)")
+    ap.add_argument("--operators", default="", help="only these operators' trains, e.g. GX,SN (Darwin's codes)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    import re
+    from rstools.livefeed import hsp
+    from rstools.statspack.period import PeriodError, parse_date
+    times = re.fullmatch(r"\s*(\d{4})\s*-\s*(\d{4})\s*", a.times)
+    if not times:
+        ap.error("--times: give two times as HHMM-HHMM, e.g. 0700-1000")
+    parts = a.dates.split(":")
+    if len(parts) != 2:
+        ap.error("--dates: give the first and last dates as FIRST:LAST, e.g. 2026-11-02:2026-11-27")
+    try:
+        first, last = parse_date(parts[0], "first date"), parse_date(parts[1], "last date")
+    except PeriodError as exc:
+        ap.error(f"--dates: {exc}")
+    days = a.days.upper()
+    tocs = [t.strip().upper() for t in a.operators.split(",") if t.strip()]
+    if any(not re.fullmatch(r"[A-Z0-9]{2}", t) for t in tocs):
+        ap.error("--operators: give Darwin's two-letter operator codes, e.g. GX,SN")
+    problem = hsp.check_query(a.frm.strip().upper(), a.to.strip().upper(), times.group(1), times.group(2), first,
+                              last, days)
+    if problem:
+        ap.error(problem)
+    from rstools.livefeed import account, running
+    key = account.hsp_key()
+    if not key:
+        _fail(hsp.HspError("Add your Rail Data Marketplace key for HSP in Settings > Live data (in the window), "
+                           "then run this again."))
+    try:
+        path, summary = running.run(key, a.frm, a.to, times.group(1), times.group(2), first, last, days, a.out,
+                                    a.name, tocs, log=print)
+    except hsp.HspError as exc:
+        _fail(exc)
+    print(summary)
+    print("Saved:", path)
+
+
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
     Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
@@ -1090,7 +1144,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-            "other-trains", "associations", "live-learn", "selftest")
+            "other-trains", "associations", "running", "live-learn", "selftest")
 
 
 def main(argv):
@@ -1112,7 +1166,8 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
-               "associations": associations_cli, "live-learn": live_learn_cli, "selftest": selftest_cli}
+               "associations": associations_cli, "running": running_cli, "live-learn": live_learn_cli,
+               "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")

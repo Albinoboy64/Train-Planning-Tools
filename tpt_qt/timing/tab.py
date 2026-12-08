@@ -49,7 +49,8 @@ class TimingTab(QWidget):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "done": self._done,
-            "s4done": self._s4_done, "asdone": self._as_done, "stopped": self._stopped, "error": self._failed}, self)
+            "s4done": self._s4_done, "asdone": self._as_done, "rndone": self._rn_done, "stopped": self._stopped,
+            "error": self._failed}, self)
         self._build()
         self._apply(self._load_settings())
         self._quiet = False
@@ -69,6 +70,7 @@ class TimingTab(QWidget):
         self._build_compare(left)
         self._build_section4(left)
         self._build_associations(left)
+        self._build_running(left)
         left.addStretch(1)
         self._build_output(right)
         right.addStretch(1)
@@ -146,6 +148,51 @@ class TimingTab(QWidget):
         grid.addWidget(_small(choices.ASSOC_NOTE), len(choices.ASSOC_BOXES), 0, 1, 2)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.as_card)
+
+    def _build_running(self, left: QVBoxLayout) -> None:
+        """Check running against the plan: two stations, the booked departure times, the dates and the day type."""
+        from PySide6.QtWidgets import QComboBox
+        self.rn_card = _card("Input")
+        grid = QGridLayout(self.rn_card)
+        self.rn_boxes: Dict[str, QLineEdit] = {}
+
+        def box(key: str, name: str, hint: str, width: int = 0) -> QLineEdit:
+            b = QLineEdit()
+            b.setAccessibleName(name)
+            b.setPlaceholderText(hint)
+            if width:
+                b.setMaximumWidth(width)
+            b.textChanged.connect(lambda _t: self._update_name_hint())
+            self.rn_boxes[key] = b
+            return b
+        rows = (("From station:", ("rn_from", "From station", "e.g. BTN", 90), None),
+                ("To station:", ("rn_to", "To station", "e.g. VIC", 90), None),
+                ("Booked departures from:", ("rn_t1", "First departure time", "e.g. 0700", 90),
+                 ("rn_t2", "Last departure time", "e.g. 1000", 90)),
+                ("Dates from:", ("rn_d1", "First date", "DD/MM/YYYY", 120), ("rn_d2", "Last date", "DD/MM/YYYY", 120)))
+        for r, (label, first, second) in enumerate(rows):
+            grid.addWidget(QLabel(label), r, 0)
+            grid.addWidget(box(*first), r, 1)
+            if second:
+                grid.addWidget(QLabel("to"), r, 2)
+                grid.addWidget(box(*second), r, 3)
+        for key in ("rn_from", "rn_to"):
+            self.rn_boxes[key].setToolTip(choices.RUN_TIP)
+            self.rn_boxes[key].setMaxLength(3)
+        self.rn_days = QComboBox()
+        self.rn_days.setAccessibleName("Days")
+        for key, text in choices.RUN_DAYS:
+            self.rn_days.addItem(text, key)
+        grid.addWidget(QLabel("Days:"), len(rows), 0)
+        grid.addWidget(self.rn_days, len(rows), 1, 1, 3)
+        grid.addWidget(QLabel("Operators (optional):"), len(rows) + 1, 0)
+        tocs = box("rn_tocs", "Operators", "All, or e.g. GX, SN")
+        tocs.setToolTip("Darwin's two-letter operator codes: GTR's trains are GX (Gatwick Express and Brighton fast "
+                        "trains), SN (Southern) and TL (Thameslink), for example.")
+        grid.addWidget(tocs, len(rows) + 1, 1, 1, 3)
+        grid.addWidget(_small(choices.RUN_NOTE), len(rows) + 2, 0, 1, 5)
+        grid.setColumnStretch(4, 1)
+        left.addWidget(self.rn_card)
 
     def _build_output(self, left: QVBoxLayout) -> None:
         self.out_card = _card("Output")
@@ -258,7 +305,9 @@ class TimingTab(QWidget):
                 **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
-                "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked()}
+                "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
+                **{k: b.text() for k, b in self.rn_boxes.items()},
+                "rn_days": self.rn_days.currentData() or "WEEKDAY"}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -278,6 +327,9 @@ class TimingTab(QWidget):
             self._last_dir = st["last_dir"]
             self.pax.setChecked(bool(st["passenger_only"]))
             self.hl.setChecked(bool(st["highlight_pdfs"]))
+            for k, line in self.rn_boxes.items():
+                line.setText(st.get(k, ""))
+            self.rn_days.setCurrentIndex(max(0, self.rn_days.findData(st.get("rn_days", "WEEKDAY"))))
         finally:
             self._quiet = quiet
 
@@ -326,6 +378,7 @@ class TimingTab(QWidget):
         self.cmp_card.setVisible(look.section == "compare")
         self.s4_card.setVisible(look.section == "s4")
         self.as_card.setVisible(look.section == "assoc")
+        self.rn_card.setVisible(look.section == "running")
         self.fmt_label.setVisible(look.formats)
         self.fmt.setVisible(look.formats)
         if self._mode not in choices.SPECIAL:
@@ -358,7 +411,8 @@ class TimingTab(QWidget):
         if self._quiet:
             return
         st = self._state()
-        self.out_name.setPlaceholderText(choices.name_hint(self._mode, st["a"], st["b"], st["s4_xml"], st["as_xml"]))
+        self.out_name.setPlaceholderText(choices.name_hint(self._mode, st["a"], st["b"], st["s4_xml"], st["as_xml"],
+                                                           st))
 
     def _swap(self) -> None:
         a, b = self.cmp_boxes["a"].text(), self.cmp_boxes["b"].text()
@@ -441,6 +495,10 @@ class TimingTab(QWidget):
         elif mode == choices.ASSOC:
             files = choices.associations_inputs(state)
             problem = choices.check_associations(files)
+        elif mode == choices.RUNNING:
+            from rstools.livefeed import account
+            key = account.hsp_key()
+            problem = choices.check_running(state, bool(key))
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -467,6 +525,22 @@ class TimingTab(QWidget):
                     q.put(("s4done", path, lines, summary, nwarn, start))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc, readers=False)))
+        elif mode == choices.RUNNING:
+            query = choices.running_inputs(state)
+
+            def work() -> None:
+                from rstools.livefeed.hsp import HspError
+                from rstools.livefeed.running import run as run_running
+                try:
+                    path, summary = run_running(key, query["frm"], query["to"], query["t1"], query["t2"],
+                                                query["d1"], query["d2"], query["days"], out_dir, name,
+                                                query["tocs"], progress=lambda f, m: q.put(("prog", f, m)),
+                                                log=lambda m: q.put(("log", m, None)), stop=lambda: q.stopping)
+                    q.put(("rndone", path, summary))
+                except HspError as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ASSOC:
             for key, p in files.items():
                 self.window_.add_recent(f"as_{key}", p)
@@ -583,6 +657,12 @@ class TimingTab(QWidget):
         self._finish("done")
         self.log_line(summary, "ok")              # (the check's own log already said where it saved)
         self._finished([path], summary, "Associations check finished")
+
+    def _rn_done(self, path: str, summary: str) -> None:
+        self._finish("done")
+        self.log_line(summary, "ok")
+        self.log_line("Saved: " + path)
+        self._finished([path], summary, "Running check finished")
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")

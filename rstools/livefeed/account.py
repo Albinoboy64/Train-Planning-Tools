@@ -83,9 +83,31 @@ def set_files(smart: str, corpus: str, where: Optional[str] = None) -> None:
     _write(where or path(), data)
 
 
-def forget(where: Optional[str] = None) -> None:
-    """Remove the saved account (the days to keep stay); OSError when the settings folder cannot be written."""
+def save_hsp_key(key: str, where: Optional[str] = None) -> None:
+    """Keep the planner's Rail Data Marketplace key for HSP (protected by Windows; '' removes it). OSError when it
+    cannot be kept."""
     data = _read(where)
-    data.pop("email", None)
-    data.pop("password", None)
+    key = (key or "").strip()
+    if key:
+        data["hsp_key"] = _protect(key)
+    else:
+        data.pop("hsp_key", None)
+    _write(where or path(), data)
+
+
+def hsp_key(where: Optional[str] = None) -> str:
+    """The HSP key as saved; '' when none is (or it cannot be read on this PC)."""
+    secret = str(_read(where).get("hsp_key", ""))
+    if not secret.startswith("dpapi:"):
+        return ""
+    from rstools import updater
+    return updater.unprotect(secret)
+
+
+def forget(where: Optional[str] = None) -> None:
+    """Remove the saved account and HSP key (the days to keep stay); OSError when the settings folder cannot be
+    written."""
+    data = _read(where)
+    for key in ("email", "password", "hsp_key"):
+        data.pop(key, None)
     _write(where or path(), data)

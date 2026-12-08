@@ -214,9 +214,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.35.18** - 377/1s shown as the 377/4s they are diagrammed as
+**4.35.19** - 377/1s shown as the 377/4s they are diagrammed as
 * **Fleet data**: GTR doesn't diagram its 377/1s as a fleet of their own, so the 377/1 row added in 4.35.16 is taken out again, and a fleet list still holding it as the app shipped it loses it. A row you edited is kept.
 * **Capacity report**: a 377/1 in GTR's loading counts or in the PTAC archive is read as a 377/4, so it shows as the planned fleet, not as another one. A 377/1 has a 377/4's seats and standing room, so no figure changes.
+
+**4.35.18** - Running against the plan, from HSP
+* **Check running against the plan**: a new Timing Tools task (under *Timetable checks*; `running` on the command line). For two stations, a span of booked departure times and up to a year of past days, it shows how the trains really ran against their booked times. *Running by Train* gives each train's arrivals on time, up to 5 minutes late and more than 5 minutes late, its average and most minutes late, and the runs with no arrival recorded. *Time Lost Between Stations* gives each stretch between calling stations, in line order, with its booked and average actual running time and the minutes gained or lost, so running times that are too tight in the plan stand out. *Dwells* does the same for the time stood at stations, and *Delay Reasons* counts Darwin's delay codes.
+* The times come from Historical Service Performance (HSP) on the Rail Data Marketplace, with your own free key: subscribe to HSP at raildata.org.uk and paste its Consumer key into the new *HSP key* box in Settings > Live data. The key is kept protected for your Windows login, and *Forget the account* removes it too. The data may be shared, but not resold as it is; the report's Notes say where it came from.
 
 **4.35.17** - 377/1 units available
 * **Fleet data**: 377/1 now has 64 units available, so the Stats Pack's Fleet tab counts its units in use against them. A fleet list that left the figure blank takes it; one where a planner entered a figure keeps theirs.
@@ -244,17 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.10** - The local build script runs again
 * **build_windows.bat**: with Unix line endings, Windows' command prompt misread the script's jumps, so it ran its smoke tests out of order and stopped with *file not found*. Batch files are now always checked out with Windows line endings (.gitattributes), and a test checks it. The app itself is unchanged.
-
-**4.35.9** - Outputs that print and read better, a quicker network view, and the rules reminder back
-* **Printing**: every Excel output now has the sheet's name and *Page N of M* at the foot of each page, and so do the PDF and Word reports. A sheet too wide for A4 prints on A3, fitted to the page width down to about 60%; a wider one prints at 60% over several pages across, its key columns repeated on each. Before, some Stats Pack tabs printed at Excel's 10% minimum.
-* **Report headings**: the Excel versions of the seats, late running and Timetable Planning Rules check reports now start with a title and a note on what they cover, as their PDF and Word versions do.
-* **Numbers kept as numbers**: berthing chart capacities and the Stats Pack's depot move times are stored as numbers and times, so they sort and add up in Excel. The Stats Pack's Service Miles tabs have a filter, with the side totals moved above it so filtering never hides them; the Stats Pack comparison reads both the old and the new layout.
-* **CWN Change Report PDF and Word**: the first summary row is no longer shown as a table heading, and notes are no longer shown as empty tables.
-* **New timetable reminder**: the first time a timetable from December 2027 on is used, the app again offers to check that the latest Network Rail rules are loaded (Settings > Rules), once for each timetable.
-* **Stats Pack comparison**: a changed depot move time now says *Changed*, not a number of seconds.
-* **Track map**: the kept track maps are read in the background when the Track map page is first opened, so the first place looked for shows as quickly as the next.
-* **Network view**: a full day's network (2,000 trains and more) is made in a helper thread, so the window no longer freezes for up to a second when the day or the plans change. *Show it on the network*, *Details...*, Live View's marks and the rules check wait for it. When no track map has been shown for two minutes, the network's larger data (about 400 MB) is let go and read again when next needed. The route mileages file is 200 KB smaller.
-* **Words in outputs**: *(s)* plurals now follow the count (*Line used*, *Lines used*, *the chosen day*). The timetable comparison is named *Consolidated Timetable Comparison*. The late running report's days read 01/12/2026. Every empty table says *None identified* (a Stats Pack tab keeps *None*, as its comparison reads the tabs back), and the CWN report says *Created* for when it was made.
 
 ## Command line (optional)
 
@@ -322,6 +315,8 @@ TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xm
 TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
 TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
+TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
+               [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Live data)
 TrainPlanningTools.exe live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
 TrainPlanningTools.exe live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]   (work every bit out from the recordings; a CSV report)
 TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
