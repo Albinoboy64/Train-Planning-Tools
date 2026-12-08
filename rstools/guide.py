@@ -8,18 +8,15 @@ from typing import List, Optional, Tuple
 GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Stock Tools', [
         ('Stock Tools', [
-            'Step - What to do',
             ('Task - Choose the task from the Task list at the top. The list has a heading for each group - '
              'CWNs and platform workings, Berthing charts, Station books - and the tasks in the order the work'
              ' goes. Only what the chosen task needs is shown below.'),
-            ('Input - Compare two CWNs or platform workings, Add a new round to an earlier comparison or '
-             'Compare two folders of CWNs or workings (batch), then the Original CWN and the Updated CWN (in '
-             'the same section), either with Browse... or by dragging and dropping the files onto this section. '
-             'If you drop both files at once, the older file becomes the original. Use Swap the two files if '
-             'they end up the wrong way round. In "add a new round" mode, the first file is a comparison CWN '
-             "that this app made earlier. The same Input section holds the one-file tools: Put each train's day "
-             'variants in order (one CWN) (see below) and the station working book (see below), with their own '
-             'box and drop area.'),
+            ('Input - Choose the files the task needs, with Browse... or by dropping them on the section. To '
+             'compare, choose the Original CWN and the Updated CWN: if you drop both at once, the older file '
+             'becomes the original, and Swap the two files puts them the other way round. To add a new round, '
+             'the first file is a comparison CWN this app made earlier. To compare two folders of CWNs or '
+             "workings (batch), choose the two folders. The tasks that take one file (putting each train's day "
+             'variants in order, the station working book) have their own box, described below.'),
             ('Output - Full CWN with changes highlighted and noted (previous values struck through, change '
              'notes and cancelled trains put back, as set under Changes to include), Full CWN with new or '
              'changed items highlighted only (the updated CWN as it is, with anything new or changed '
@@ -34,7 +31,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " type's name to tick or clear its whole row, or a heading to tick or clear its whole column. With"
              ' the keyboard, Tab to the table, move with the arrow keys and press Space to tick.'),
             ('Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or '
-             'Open folder'),
+             'Open folder.'),
             ('Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always '
              '.xlsx.'),
         ]),
@@ -56,7 +53,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'edits are not reported.'),
         ]),
         ('Change types', [
-            'Change type - Detected when - Shown in the CWN as',
+            'Each change type below says when it is found, then how the CWN shows it.',
             ('Cancelled train - The headcode no longer appears anywhere in the updated CWN - The train is '
              're-inserted struck through and highlighted. You can switch this off to remove it entirely.'),
             'New train - The headcode was not in the original CWN - The whole train entry is highlighted',
@@ -489,7 +486,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Attune files it. Unit reports can be made from the TRENT print alone (leave the XML blank).'),
         ]),
         ('Using Stats Pack', [
-            'Step - What to do',
             ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and '
              'TRENT print each) or Compare two stats pack files; Reports: Create unit reports, Create a capacity '
              'report; Timetable summaries: Create a timetable summary, Compare two timetable summaries. Only what '
@@ -951,8 +947,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'older than the timetable.'),
             ('• Junction margins, dwells and turnrounds are not checked yet. Headways whose places are not in the '
              'XML, and table rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word. '
-             'Live View can show it train by train, and Maps > Check the trains against the TPRs... marks the '
-             'places on the network. Command line: timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...].'),
+             'Live View can show it train by train, and Maps > Check the trains against the Timetable Planning '
+             'Rules... marks the places on the network. Command line: timetable --tpr-check PLAN.xml '
+             '--tpr-pdf TPR.pdf [...].'),
         ]),
         ('Check an Attune XML against Section 4 possessions', [
             ("• Inputs: the Attune XML of the timetable, and Network Rail's Engineering Access Statement "
@@ -1249,7 +1246,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Changed rows only (above the results, in Live View and in the window; remembered): the details '
              'show only the rows that differ.'),
             ('• Right-click a train in the list (or press the menu key / Shift+F10) for (1A23 standing for its '
-             "headcode): Show 1A23's planned route, Show 1A23 on the track map (the track map view opens at the "
+             "headcode): Show 1A23's planned route, Show 1A23 on the track map (the track map opens at the "
              'place the train is, with its units picked), Follow 1A23 on the track map (the map then moves with '
              "the train from place to place), Compare 1A23's two versions on the track map (see below), Mark as "
              "confirmed or Take off the confirmed mark, Copy the train's name, Copy the differences, and Next "
@@ -1283,7 +1280,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is estimated evenly between the times either side and shown with ~; a location the XML does not '
              "name is named from the app's list of TIPLOCs. The line under the strip says what was filled in. "
              "The heading names the train's operator in its colour (see below)."),
-            ("• Compare a train's two versions on the track map (right-click it): the track map view shows the"
+            ("• Compare a train's two versions on the track map (right-click it): the track map shows the"
              ' updated version drawn as usual and the original as a pale ghost on the same map (dashed edge, '
              "grey dashed label Original), with the updated train's label headed Updated (Updated & Original "
              '(same place) where both stand on the same road). The map follows the train from place to place '
@@ -1866,6 +1863,15 @@ def lead_in(paragraph: str) -> Tuple[str, str]:
 
 
 BULLET = "• "
+
+
+def dash_lead(paragraph: str) -> Tuple[str, str]:
+    """('Task', ' - the rest') for a paragraph of the guide's tables (a short name, then ' - '), shown with the name in
+    bold; ('', paragraph) for any other."""
+    head, sep, _rest = paragraph.partition(" - ")
+    if not sep or paragraph.startswith(BULLET) or len(head) > 30 or ". " in head or not head[:1].isupper():
+        return "", paragraph
+    return head, paragraph[len(head):]
 
 
 def sections(chapter: str) -> List[Tuple[str, List[str]]]:

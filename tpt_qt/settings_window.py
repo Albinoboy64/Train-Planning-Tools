@@ -70,7 +70,7 @@ class GeneralPage(QWidget):
             form.addRow("Theme:" if setting == "theme" else "Text size:", row)
         lay.addLayout(form)
         self.ticks: Dict[str, QCheckBox] = {}
-        for key, text in (("open_when_done", "Open the output when a run finishes"),
+        for key, text in (("open_when_done", "Open outputs when finished"),
                           ("notify_done", "Show a notification when a run finishes in the background"),
                           ("recent_full_path", "Show full paths in the file boxes' lists"),
                           ("keep_imported", "Keep a copy of each file brought in (Imported files), so remembered "

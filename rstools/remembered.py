@@ -24,8 +24,8 @@ OPTION_FIELDS: List[str] = [
 CLEARED = ("the files chosen and the recent-file lists, the Recent outputs menu, the output folders and names, "
            "station and platform names, "
            "the berthing chart's issue, timetable and left-out or added locations, Stats Pack's service groups, "
-           "corridors, stations, times, fleets and mileage dates, and the track map view's XML, place, running-line "
-           "VPT, other operators' files and the network's more plans")
+           "corridors, stations, times, fleets and mileage dates, and the track map's XML, place, running-line "
+           "VPT, other operators' files and the extra plans shown on the network")
 KEPT = ("colours, theme, text size, output options, operator choices, tick-box options, the Saved settings "
         "menu's settings and everything in Settings (fleet data, depots, corridors, berthing locations, notes, rules)")
 

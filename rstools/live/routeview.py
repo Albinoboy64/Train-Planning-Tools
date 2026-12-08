@@ -25,13 +25,13 @@ LIVE_MS = 1000                       # Real time: the time moved on once a secon
 LOOKUP_MS = 250                      # a train's route is read once the selection has rested this long
 STRIP_HEIGHT = 58                    # the strip's height at 100% scaling and normal text size
 PICK = "Pick a train in the list to see its planned route."
-NO_XML = "No Attune XML to read the route from: use Plan XML... (or open one in the track map view)."
+NO_XML = "No Attune XML to read the route from: use Plan XML... (or open one in the track map)."
 LIVE_TIP = ("Run the train through its journey at real speed (a second each second) from the time shown. Move the "
             "slider, click the strip or pick a timing point to choose the time; it carries on from there.")
-FOLLOW_TIP = ("Open the track map view at the place the train is, and move the map with it from place to place as "
+FOLLOW_TIP = ("Open the track map at the place the train is, and move the map with it from place to place as "
               "the time moves (Play, or Real time there).")
 XML_TIP = ("The Attune XML the route is read from: the comparison's own XML when the task has one, else the one "
-           "chosen here, else the track map view's.")
+           "chosen here, else the track map's.")
 
 
 def hhmm(t: Optional[int]) -> str:

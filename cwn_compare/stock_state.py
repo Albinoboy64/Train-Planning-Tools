@@ -236,6 +236,8 @@ def default_output_name(f: Fields) -> str:
         return reorder_stem(_clean(f.util), f.variant_order == "time", bool(f.merge_variants))
     if mode == "batch":
         return "[today's date] [original] vs [updated], for each pair"
+    if not _clean(f.original) and not _clean(f.updated):
+        return "[today's date] [original] vs [updated]"     # (no files yet: the parts, not the date alone)
     from .options import default_name
     return default_name(_clean(f.original), _clean(f.updated))
 

@@ -513,6 +513,8 @@ def page_html(chapter: str, section: Optional[str], paras: List[str]) -> str:
     out = [f"<h2>{escape(section or chapter)}</h2>"]
     for p in paras:
         lead, rest = guide.lead_in(p)
+        if not lead:
+            lead, rest = guide.dash_lead(p)
         text = (f"<b>{escape(lead)}</b>{escape(rest)}" if lead else escape(p))
         out.append(f"<p>{text}</p>")
     return "".join(out)

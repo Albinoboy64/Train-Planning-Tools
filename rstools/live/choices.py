@@ -278,7 +278,7 @@ SAME_ROWS = "(every row is the same on both sides)"
 
 
 def confirm_text(confirmed: bool) -> str:
-    return "Take off the mark (Space)" if confirmed else "Confirm (Space)"
+    return "Take off the confirmed mark (Space)" if confirmed else "Confirm (Space)"
 
 
 def count_text(shown: int, total: int, listed: int, most: int) -> str:

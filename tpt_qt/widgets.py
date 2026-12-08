@@ -684,8 +684,8 @@ def set_warn(label: QLabel, warn: bool) -> None:
 
 
 def open_when_done_tick(window) -> QCheckBox:
-    """'Open when finished' for a page's action bar, kept in the settings (open_when_done)."""
-    tick = QCheckBox("Open when finished")
+    """'Open outputs when finished' for a page's action bar, the same setting as Settings' tick (open_when_done)."""
+    tick = QCheckBox("Open outputs when finished")
     tick.setToolTip("Open the output as soon as a run finishes")
     tick.setChecked(bool(window.opts.open_when_done))
     tick.toggled.connect(lambda on: window.set_option("open_when_done", bool(on)))

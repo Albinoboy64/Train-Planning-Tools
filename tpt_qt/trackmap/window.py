@@ -173,7 +173,7 @@ class MapPage(QWidget):
         rows.setSpacing(theme.GAP)
         self.xml = QLineEdit()
         self.xml.setAccessibleName("Attune XML")
-        self.xml.setPlaceholderText("Drop the Attune XML here, or Browse...")
+        self.xml.setPlaceholderText("Drop a file here")
         self.xml.textChanged.connect(self._xml_changed)
         browse = QPushButton("Browse...")
         browse.setAccessibleName("Browse for the Attune XML")
@@ -244,7 +244,7 @@ class MapPage(QWidget):
             self.new_window.clicked.connect(self.move_to_main)
         else:
             self.new_window = QPushButton("New window")
-            self.new_window.setToolTip("Another map in a window of its own, at this place")
+            self.new_window.setToolTip("Open another map in a window of its own, at this place.")
             self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
                                                                 self.place.currentText()))
         # Find: a train or a place, and the map glides there
@@ -1171,12 +1171,17 @@ class MapPage(QWidget):
             return
         self._shown_rows = key
         warn = "#FF7B72" if self._dark else style.OVER
+        from PySide6.QtGui import QPalette
+        pal = self.palette()                         # (the picked train as the theme marks a choice, high contrast too)
+        self._picked_colours = (pal.color(QPalette.ColorRole.Highlight).name(),
+                                pal.color(QPalette.ColorRole.HighlightedText).name())
         out = []
         for text, tag in rows:
             body = escape(text).replace("\n", "<br>")
             if tag.startswith("train"):
                 i = int(tag[5:])
-                style_ = ' style="background-color:#CCE4F7;color:#000"' if i == self.picked else ""
+                style_ = (f' style="background-color:{self._picked_colours[0]};color:{self._picked_colours[1]}"'
+                          if i == self.picked else "")
                 out.append(f'<a href="pick:{i}"{style_}>{body}</a>')
             elif tag[:6] in ("follow",) or tag[:4] in ("hand", "goto"):
                 out.append(f'<a href="{tag}">{body}</a>')
@@ -3058,7 +3063,7 @@ class MapPage(QWidget):
         add.triggered.connect(self._add_pdfs)
         add.setEnabled(not _UPKEEP["busy"])       # (not while the kept maps are read again or trimmed)
         m.addAction("Coverage report").triggered.connect(self._coverage)
-        tpr = m.addAction("Check the trains against the TPRs...")
+        tpr = m.addAction("Check the trains against the Timetable Planning Rules...")
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
                        "than BPLAN's running times")
         tpr.triggered.connect(self._ask_tpr)
@@ -3122,7 +3127,7 @@ class MapPage(QWidget):
         self.network.breaches = on_map(value, self.network.net.places)
         self.network._draw()
         heads = sum(1 for b in value.breaches if b.kind == "Headway")
-        self.status.setText(f"TPRs: {plural(heads, 'headway')} closer than the rules and "
+        self.status.setText(f"Timetable Planning Rules: {plural(heads, 'headway')} closer than the rules and "
                             f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
                             f"{plural(len(self.network.breaches), 'place')} (red). Timing Tools' task saves them "
                             "all as a report.")

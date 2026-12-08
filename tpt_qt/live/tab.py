@@ -1000,7 +1000,9 @@ class LiveTab(QWidget):
                 write(path, res, items, filt, find, confirmed)
                 q.put(("exported", path, ""))
             except Exception as exc:              # noqa: BLE001 - shown
-                q.put(("exported", path, errorlog.file_problem(exc) or f"The export failed: {exc}"))
+                errorlog.note_once("Live View export", exc)
+                q.put(("exported", path, errorlog.file_problem(exc) or "The export could not be saved. Check the "
+                                         "folder can be written to, then try again."))
         workers.start(work)
 
     def _exported(self, path: str, error: str) -> None:

@@ -916,16 +916,18 @@ def test_section4_possessions_shown_on_the_network(page, qtbot, world):
 
 
 def test_tpr_breaches_marked_on_the_network(page, qtbot, world):
-    """Maps > Check the trains against the TPRs... runs the check in a helper thread and marks the places."""
+    """Maps > Check the trains against the Timetable Planning Rules... runs the check in a helper thread and marks
+    the places."""
     import test_timetable as tt
     _shown(page, qtbot, world)
     tt.write_rule_docs(str(world))
     page._fill_maps_menu()
     texts = [a.text() for a in page.maps_menu.actions()]
-    assert "Check the trains against the TPRs..." in texts
+    assert "Check the trains against the Timetable Planning Rules..." in texts
     page.check_tpr(page.xml.text(), [str(world / "tpr_new.pdf")])
-    qtbot.waitUntil(lambda: page.status.text().startswith(("TPRs:", "The TPR check failed")), timeout=60000)
-    assert page.status.text().startswith("TPRs:") and page.network_shown()
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Timetable Planning Rules:", "The TPR check failed")),
+                    timeout=60000)
+    assert page.status.text().startswith("Timetable Planning Rules:") and page.network_shown()
     page.network_button.setChecked(False)
 
 

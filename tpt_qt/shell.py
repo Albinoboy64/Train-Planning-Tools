@@ -444,7 +444,7 @@ class MainWindow(QMainWindow):
     def open_outputs(self, paths: Sequence[str], force: bool = False, saved: Optional[Sequence[str]] = None,
                      remember: bool = True) -> None:
         """Outputs a run saved: listed in Recent outputs and the jump list (saved, when the paths opened are not the
-        files themselves), and opened when 'Open the output when a run finishes' is on (or force)."""
+        files themselves), and opened when 'Open outputs when finished' is on (or force)."""
         from rstools import recent_outputs
 
         from tpt_qt.winhost import open_path
