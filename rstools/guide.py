@@ -226,7 +226,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Calibri 13, the blue heading row repeated on each page, row heights fitted to the text, the page'
              ' header and page/pages footer:'),
             'Column - What it shows',
-            ('Train ID / Origin Time / Station of Origin / Arrival Time - The train(s) the units arrive on (in'
+            ('Train ID / Origin Time / Station of Origin / Arrival Time - The train or trains the units arrive on (in'
              ' their order in the departing train, front first), Berth when a unit starts the day in the '
              'platform, and RP / FP when the departing train is the rear / front portion of a train that '
              'divides here. For a train calling here, its own origin and arrival.'),
@@ -478,7 +478,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'LTP one.'),
             ('TRENT diagram print - The TRENT VehicleLayout29 unit diagram print, saved as Word (.docx): '
              'TIPLOCs, full headcodes (e.g. 1F93BT), LTP/STP, platforms and the miles of each service. It '
-             'covers SNGX and TLGN diagrams. Several VL29 prints can go in one box (Browse lets you pick '
+             'covers SNGX and TLGN diagrams. Several VL29 prints can go in one box (Browse... lets you pick '
              "several; dropping several onto the box adds them all), e.g. the LTP print with a week's STP "
              'print; a diagram in two prints is read once. Other TRENT layouts (VehicleLayout23 - also the '
              'TLGN unit diagram print - 11 and 05) are refused with a message saying to use VehicleLayout29.'),
@@ -490,11 +490,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Using Stats Pack', [
             'Step - What to do',
-            ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (an '
-             'original and an updated XML and TRENT print), or Compare two stats pack files; Reports: Create '
-             'unit reports, Create a capacity report; Timetable summaries: Create a timetable summary, Compare '
-             'two timetable summaries. Only what the task needs is shown below.'),
-            ('Input - Choose the files with Browse, or drag and drop them onto the boxes or anywhere on the'
+            ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and '
+             'TRENT print each) or Compare two stats pack files; Reports: Create unit reports, Create a capacity '
+             'report; Timetable summaries: Create a timetable summary, Compare two timetable summaries. Only what '
+             'the task needs is shown below.'),
+            ('Input - Choose the files with Browse..., or drag and drop them onto the boxes or anywhere on the'
              ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs '
              'switches to Compare two plans (from a timetable summary task, to Compare two timetable '
              'summaries), with the older file as the original; several TRENT prints dropped together go into '
@@ -563,7 +563,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'totals) - the last two make large comparisons much smaller and quicker to review.'),
         ]),
         ('Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)', [
-            ('Choose Unit reports under Task, tick the reports you want, the days, operators and fleets, then '
+            ('Choose Create unit reports under Task, tick the reports you want, the days, operators and fleets, then '
              'Create unit reports (Unit report for DEC26). Choose the period: Whole week (each unit is '
              'followed from day to day), Each day separately (each diagram, and the totals by fleet for '
              'every day with a total for each day and for all the days) or Whole timetable (only the totals '
@@ -615,7 +615,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'automatically, with the file and date it was found in, and the run log says so; change or remove'
              ' rows as you like. (A depot list from an earlier version has its not a depot rows moved here the'
              ' first time it is used.)'),
-            'Next-day numbers, berths and limits (3.35.0)',
+            'Next-day numbers, berths and limits',
             ("• Where the XML and TRENT print give no next-day number, a unit is linked to the next day's "
              'diagram only if it is the only one it could form (same fleet, starting where it stabled, best '
              'match first: same place, same depot, same station area); it is marked inferred with the reason '
@@ -632,7 +632,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'does that activity (FUEL: diesel units only), at least as long as the shortest stop where it is '
              'done there (20 / 30 / 30 minutes for a WASH / CET / FUEL where that is not known), at which the '
              'unit does not do it. Each unit also has a Could be added at note. Choose Every unit, Only units '
-             'overdue for it or Off under the unit report options (--possible every|over|off). Check that the '
+             'overdue for it or Off in Show where a wash, CET or fuel could be added, in the Options card '
+             '(--possible every|over|off). Check that the '
              'activity can really be done there before adding it.'),
             ('• Washes: carry over the week (whole-week reports, off unless ticked; --wash-carry): the week is'
              " taken as repeating, so the days without a wash after a unit's last wash of the week run on into"
@@ -701,11 +702,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'later at the second. Seats are the smallest formation between the two, since that limits the '
              'journey.'),
             'Then:',
-            ('• Whole week gives one row per ticked day, the week total and the average per day; Each ticked '
-             'day on its own leaves out the week figures. Untick days under Days, operators and fleets to report '
+            ('• Whole week (days, total, average) gives one row per ticked day, the week total and the average '
+             'per day; Each day separately leaves out the week figures. Untick days under Days, operators and fleets '
+             'to report '
              'only some days.'),
-            ('• Only trains between two times (24-hour) arriving at, departing or arriving or departing a '
-             'station, e.g. 07:00 and 10:00, arriving at London Victoria for the morning peak. For station to '
+            ('• Only trains between: two times (24-hour), then arriving, departing or arriving or departing, '
+             'and a station, e.g. 07:00 and 10:00, arriving, London Victoria for the morning peak. For station to '
              'station, the times are the departure from the first station. Without it, the whole day is '
              'counted.'),
             ('• Show: Seating capacity / Standing room: tick either or both. Seating capacity is First Class, '
@@ -721,10 +723,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'not be found).'),
             ("The corridor list. The XML and TRENT print don't record corridors, so each corridor is a list of"
              ' its stations in route order (which sets the two directions). Check and correct the built-in '
-             'list under Settings > Corridors (or Edit corridors... under the seats options), as a table in '
-             'the app; the drop-downs on the page follow your changes once you save them and go back to Stats '
-             'Pack. If you never edited the list from 3.6 - 3.9, it is replaced by the new one (with the TLGN routes) '
-             'automatically (the old copy is kept as groups.csv.old). Each row has:'),
+             'list under Settings > Corridors (or Edit corridors... in the capacity report options), as a table '
+             'in the app; the drop-downs on the page follow your changes once you save them and go back to Stats '
+             'Pack. A copy of an older built-in list that you never edited is replaced by the new one (with the '
+             'TLGN routes) automatically (the old copy is kept as groups.csv.old). Each row has:'),
             'Column - Meaning',
             ('Type - Corridor (a Service group row with a name such as Gatwick Express adds your own service '
              'group to the Service group drop-down)'),
@@ -768,11 +770,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timing Tools', [
         ('Timing Tools', [
             ('Choose the Task at the top (the list is grouped: Timetable checks, Train prints and lists, '
-             'Section 4 and Timetable Planning Rules). Under 1. Input choose its files (or drag and drop them on that '
-             'section, or anywhere on the tool: the comparison type and the boxes are picked from the files), '
-             'then press its run button (or F5). The Section 4 check has its own boxes: the Attune XML, Network '
-             "Rail's Section 4 PDFs and, optionally, VPTs (see Section 4 check). Output can be Excel "
-             '(default), PDF or Word.'),
+             'Section 4 and Timetable Planning Rules, Associations). Under Input choose its files (or drag and '
+             'drop them on that card, or anywhere on the tool: the comparison type and the boxes are picked from '
+             'the files), then press its run button (or F5). The Section 4 check has its own boxes: the Attune '
+             "XML, Network Rail's Section 4 PDFs and, optionally, VPTs (see Check an Attune XML against Section 4 "
+             'possessions); so does the associations check. Under Output, Save as can be Excel (default), PDF or '
+             'Word.'),
         ]),
         ('Check the GTR timetable against Network Rail', [
             ('• Inputs: the GTR timetable check workbook (sheets such as OT SNGX TT Checks K - OUT SX) and the'
@@ -819,7 +822,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Empty-stock and other non-passenger trains (headcode class 0, 3-8, or an Attune category '
              'starting with E) are left out. Location codes (TIPLOCs) are turned into station names from a '
              'built-in list plus every code seen in train prints read on your PC.'),
-            ('• Each train goes into the section(s) its days run in (SX / SO / SuO), in the direction (OUT / '
+            ('• Each train goes into the section or sections its days run in (SX / SO / SuO), in the direction (OUT / '
              'RTN) where the timetable has it (or whose table lists its stations in calling order). If the '
              'timetable clearly shows a train in another section - for example an after-midnight train on the '
              "next day's sheet, with the same headcode and times - it is compared there rather than reported "
@@ -954,14 +957,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Check an Attune XML against Section 4 possessions', [
             ("• Inputs: the Attune XML of the timetable, and Network Rail's Engineering Access Statement "
              'Section 4 (Standard Possession Opportunities) PDFs for the routes it runs on (e.g. 2027 EAS V4 '
-             'S4 - KS, - EC, - EMR). Add several PDFs to the box, or drop them with the XML on the Input '
-             'section. Or leave the PDF box blank to check the rule set in use: the app has the 2027 EAS v4 '
-             'Section 4 rules for Kent & Sussex, Anglia, East Coast, East Midlands and Wessex built in '
-             '(13/12/2026 to 11/12/2027), so nothing needs adding. When Network Rail publishes newer Section 4'
-             ' PDFs, add them once as a rule set in Settings > Rules; that set is then used instead (the '
-             "built-in set can be chosen again there). While the PDFs are read, each file is named beside a "
-             'moving bar; Stop ends it after that file and adds nothing. The latest rules are on Network '
-             "Rail's operational rules page."),
+             'S4 - KS, - EC, - EMR). Add several with Add... beside Section 4 PDFs, or drop them with the XML on '
+             'the Input card. Or leave the Section 4 PDFs box blank to check the rule set in use (the note under '
+             'the boxes names it): the app has the 2027 EAS v4 Section 4 rules for Kent & Sussex, Anglia, East '
+             'Coast, East Midlands and Wessex built in (13/12/2026 to 11/12/2027), so nothing needs adding. When '
+             'Network Rail publishes newer Section 4 PDFs, add them once as a rule set in Settings > Rules (Add '
+             'Section 4 rule set...); that set is then used instead (pick the built-in set there and press Use '
+             'this set to go back to it). While the PDFs are read, each file is named beside a moving bar; Stop '
+             "ends it after that file and adds nothing. The latest rules are on Network Rail's operational rules "
+             'page, linked from the same Settings page.'),
             ("• The PDFs' tables are read from their drawn cells: each section (e.g. Shepherds Lane Jn and "
              "Herne Hill 110.3), each night (WEEK END, SUN/MON, MID WEEK), each period's windows (e.g. 0140 "
              'T-F to 0350 T-F is 01:40-03:50 on Tuesday to Friday mornings) and what is blocked.'),
@@ -1000,7 +1004,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'preferred, and an Attune Single Train Report (F3) print (PDF or Word) also works - its Line '
              'column gives the running lines and each train keeps the operator the print names. Command line: '
              '--vpt OURS.vpt, --other-vpt A.vpt [B.pdf ...] (or --other). Drop .vpt files on the Section 4 '
-             "check: the first goes to GTR VPT, the rest to the other operators' box."),
+             "check: the first goes to GTR VPT (optional), the rest to Other operators (optional)."),
             ('• Command line: the section4 subcommand runs the same check (with no --pdf, the Section 4 rule '
              'set in use):'),
             (' TrainPlanningTools.exe section4 --xml "DEC26 LTP.xml" --pdf "2027 EAS V4 S4 - KS.pdf" "2027 EAS'
@@ -1069,22 +1073,24 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the original tracker) can be the base instead, to compare with an older timetable. Trains '
              'starting in the small hours are filed as the tracker does (Tuesday to Saturday mornings under SX, '
              'the night before).'),
-            ('• Live View has the same check (Timing Tools > Check associations and RSIDs against the '
-             'tracker). Command line:'),
+            ('• Live View has the same check (Check associations and RSIDs against the tracker, under Timing '
+             'Tools in its Task list). Command line:'),
             (' TrainPlanningTools.exe associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 '
              'SNGX XML.xml" --vpt "Dec 26 SNGX VPT.vpt" --out "C:\\Planning" --name "Dec 26 associations" '),
         ]),
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [
-            ("• Saved settings menu (Alt+A): Save ... settings as... stores the current tool's files and options "
-             'under a name, e.g. DEC26 Brighton CWN or AM peak seats. Each tool keeps its own list, with as '
-             'many saved settings as you like. The settings saved for the tool you are on are listed straight '
-             'under its name (click one to load it). Every tool also has a sub-menu listing its saved settings, where'
-             ' each one can be loaded, loaded and run, replaced with the current settings, renamed or deleted '
-             '(the files themselves are never touched). If a file has been moved or deleted, the settings are '
-             'loaded but not run, and the missing files are listed. Settings saved by earlier versions are '
-             'kept.'),
+            ("• Saved settings menu (Alt+A): Save Stock Tools settings as... (and the same for each tool) stores "
+             "the current tool's files and options under a name, e.g. DEC26 Brighton CWN or AM peak seats. Each "
+             'tool keeps its own list, with as many saved settings as you like. The settings saved for the tool '
+             'you are on are listed straight under it, and every other tool has a sub-menu of its own. Each saved '
+             'setting has Load, Load and run, Replace with the current settings, Rename... and Delete (the files '
+             'themselves are never touched); the settings of a tool whose page has not been opened yet can be '
+             'renamed or deleted, not loaded. If a file has been moved or deleted, the settings are loaded but '
+             'not run, and the missing files are listed. The track map has no saved settings of its own (the menu '
+             'says This tool has no saved settings there and lists every other tool\'s); it remembers its files '
+             'and choices by itself. Settings saved by earlier versions are kept.'),
             ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next '
              'step. Nothing is saved from a stopped run.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
@@ -1216,7 +1222,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Confirm each train as you check it: click the ✓ column (or press Space, or Confirm). Show: '
              'Not yet confirmed / Confirmed lists what is left, and the count under the list shows your '
              'progress. Ticks are saved automatically for each pair of files and come back when the same files'
-             ' are compared again; Save progress... / Load progress... keep them in a file of your own (e.g. '
+             ' are compared again; Progress > Save progress... / Load progress... keep them in a file of your own '
+             '(e.g. '
              'to carry on tomorrow or hand over), with the files and options. If a refresh changes a train '
              'after it was confirmed, its tick comes off and it is listed under Changed since confirmed '
              '(marked !).'),
@@ -1240,11 +1247,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'main screen.'),
             ('• Changed rows only (above the results, in Live View and in the window; remembered): the details '
              'show only the rows that differ.'),
-            ('• Right-click a train in the list (or press the menu key / Shift+F10) for: its planned route, '
-             'Show on the track map (the track map view opens at the place the train is, with its units '
-             'picked), Follow on the track map (the map then moves with the train from place to place), '
-             'Compare its two versions on the track map (see below), mark it confirmed or take the mark off, '
-             'copy its name or its differences, and the next or previous difference. Where the task\'s results say '
+            ('• Right-click a train in the list (or press the menu key / Shift+F10) for (1A23 standing for its '
+             "headcode): Show 1A23's planned route, Show 1A23 on the track map (the track map view opens at the "
+             'place the train is, with its units picked), Follow 1A23 on the track map (the map then moves with '
+             "the train from place to place), Compare 1A23's two versions on the track map (see below), Mark as "
+             "confirmed or Take off the confirmed mark, Copy the train's name, Copy the differences, and Next "
+             'difference or Previous difference. Where the task\'s results say '
              'where they are (CWN location tabs, Section 4 clashes, associations, TPR breaches), Show where the '
              'differences are on the network marks each place in its colour (red an issue, purple removed, amber '
              'changed, green added) with how many are there; hover a mark for them.'),
@@ -1295,17 +1303,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('The Live View uses exactly the same reading and matching as the other tools, so it always agrees '
              'with their reports. Every comparison task of the other tools has a Live View task, except Compare'
              ' two folders of CWNs (batch): compare a pair of its CWNs here. For CWNs it has the same day '
-             'tickboxes (and the same Ignore spacing choice) as Stock Tools. It never changes the '
+             "tickboxes as Stock Tools, and follows Stock Tools' Ignore differences only in spacing or "
+             'punctuation tick. It never changes the '
              'files it compares: what it saves is your ticks (kept automatically in the settings folder), progress'
              ' files you save with Save progress..., and the lists you Export....'),
         ]),
     ]),
     ('Track map', [
         ('Track map', [
-            ('Track map (in the navigation, or Ctrl+5) shows the units at a station or siding on a track '
-             'diagram, through the day or berthed overnight. Live View opens it at a train with Show on '
-             'the track map (right-click a train).'),
-            ("• Drop the files on the window (or use Add PDFs... and Browse...): the route's track diagram "
+            ('Track map (in the navigation, or Ctrl+5 or Ctrl+M) shows the units at a station or siding on a '
+             'track diagram, through the day or berthed overnight. Live View opens it at a train: right-click '
+             'the train and choose Show ... on the track map.'),
+            ("• Drop the files on the window (or use Maps > Add PDFs... for the PDFs and Browse... for the "
+             "Attune XML): the route's track diagram "
              "PDFs once for each book, the route's Timetable Planning Rules (TPR) PDFs once for platform and "
              'siding lengths, and the Attune XML. The app tells a TPR from a track diagram by itself. Books '
              'read: the colour-coded books such as Sussex and Kent, the Wessex book (its lines drawn as thin '
@@ -1317,11 +1327,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' is kept in the settings folder: the track layout of each map (a few hundred KB) and the platform '
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
-            ('• Type or pick the station or siding: the box lists the places units stand at in the XML, '
-             'A to Z, and suggests names as you type (any part of the name: victoria finds London '
+            ('• Type or pick the station or siding in the Place box: it lists the places units stand at in the '
+             'XML, A to Z, and suggests names as you type (any part of the name: victoria finds London '
              'Victoria). The page showing most of its platforms and roads '
-             'is found in every book added and drawn straight away, zoomed to the place (Fit to place or Home '
-             '/ Whole page; scroll or + and - to zoom, drag to move). The Page box lists the other pages that '
+             'is found in every book added and drawn straight away, zoomed to the place (Home, or the fit button '
+             "in the map's corner, zooms to it again; turn the mouse wheel or press + and - to zoom, drag to "
+             'move). The Page box lists the other pages that '
              'show it, best first, as Sussex 39 - HORSHAM: 10 of 12 here (the book is named too when more than'
              ' one is kept). A page drawn twice - in two books (Kent 57 is Sussex 30), twice in one book, or '
              'again with its track circuits numbered (the East Midlands and LNE books) - is listed once: the '
@@ -1350,9 +1361,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "the train it came in on and its next day's working - the headcode, the time it leaves and the "
              "diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the "
              'next day is not in the XML, from the note itself).'),
-            ('• Show what is written beside each train: Headcodes, Diagrams, Unit types, Times, or Train '
-             'length only (one bar and 8 cars (2x387/2) instead of each unit). All map text brings back the '
-             "drawing's own text. Trains between stations (on by default) draws every train running over the "
+            ('• The Show menu, under the map: Headcodes, Diagrams, Unit types and Times choose what is written '
+             'beside each train, and Cars, not units draws one bar and 8 cars (2x387/2) instead of each unit. All '
+             "map text brings back the drawing's own text. Trains between stations (on by default) draws every "
+             'train running over the '
              'page on its way along the line between stations - on the drawn tracks, over the points and '
              'crossovers, placed by the times between its timing points. A train whose next stop (or timing '
              'point) is on another page is drawn running off the page along its line to the edge it leaves by - '
@@ -1365,9 +1377,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'another is held back behind it, and one standing at another station on the page is drawn there. '
              'Hover over a moving train for where it is going and its next stop; right-click it to follow it. '
              'Zoomed in, Signals, points and crossings marks each one the page names on its track (hover over one '
-             'for its number and line); The page as drawn lays the PDF page itself under the map. Right-click a '
-             "place's name for the page as drawn, the place on the network, live trains there on Realtime Trains, "
-             'OpenTrainTimes or Traksy, or to copy its name or TIPLOC. '
+             'for its number and line); The page as drawn, under the map lays the PDF page itself under the map. '
+             "Right-click a place's name for Show the page as drawn..., Show it on the network, Details..., Live "
+             'trains here (on Realtime Trains, OpenTrainTimes or Traksy), Copy its name and Copy its TIPLOC. '
              'A train runs over the drawn track as '
              'a train can: through a junction or crossover the way it leads, never turning back through a set '
              'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '
@@ -1387,31 +1399,31 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Battersea Pier Jn and Battersea Park leaves by the Central side\'s lines. '
              'The Attune XML gives no running lines, so its trains take the shortest way a'
              ' train can run between their timing points - unless there is a VPT of the same timetable (a GTR '
-             'VPT). It is optional: the VPT box under the Attune XML takes it (Browse..., type its path, or drop '
-             'it on the window), and '
+             'VPT). It is optional: the VPT box beside the Attune XML takes it (type its path, or drop it on the '
+             'window), and '
              "a VPT kept in the same folder as the XML is used by itself (the one with the XML's name, else the "
              'only one there, else the newest) unless you chose one by hand; clear the box to stop using it. '
              "Each XML train then takes the same VPT train's timing points (its passing points, platforms and "
              'line codes; a platform the XML gives is kept), so it keeps to its booked line, and a timing point '
-             'with no platform (a junction named beside several lines) is put on the line it is booked on. The '
-             'note beside the box says how many trains it matched (by headcode, first timing point and start '
-             'within 5 minutes). A followed train is drawn '
+             'with no platform (a junction named beside several lines) is put on the line it is booked on. Trains '
+             'are matched by headcode, first timing point and start within 5 minutes. A followed train is drawn '
              'in the '
              'picked colour, and the map stays on the page while '
              'the train is on it, moving along with it, and goes on to the next page only when the train '
              'leaves the page. Off, the map moves from one place the train stops at to the next. Operator '
              "colours draws each unit in its GTR operator's colour - Southern green, Gatwick Express red, "
-             'Thameslink pink, Great Northern dark blue (a key is shown beside the choices) - with its '
+             'Thameslink pink, Great Northern dark blue (a key is shown beside the Show button) - with its '
              'headcode in that colour; a unit longer than its platform or road then has a red edge. The '
              'operator is worked out from the unit type (700 Thameslink, 717 Great Northern, 387/2 Gatwick '
              "Express, 377 and 171 Southern), else the diagram's depot (Brighton, Selhurst, Stewarts Lane: "
              'Southern; Three Bridges: Thameslink; Hornsey: Great Northern; a Southern class 9 train is '
              'Gatwick Express), else the operator code in Settings > Fleet data; other units keep the usual '
              'blue. The choices are remembered.'),
-            ("The Other operators' files menu draws other operators' trains on the map as well: "
-             'Add files... takes their Attune XML, VPT, Network Rail CIF or Attune Single Train Report (F3) '
-             'print, read the way the station book and berthing chart read them, and Remove takes one off '
-             '(the files are remembered). Their trains are drawn while they run over the page and while they '
+            ("The Other operators' files menu (beside the VPT box) draws other operators' trains on the map as "
+             'well: Add files... takes their Attune XML, VPT, Network Rail CIF or Attune Single Train Report (F3) '
+             'print, read the way the station book and berthing chart read them, Remove ... takes one off and '
+             'Remove all takes them all off (the files are remembered). Their trains are drawn while they run over the '
+             'page and while they '
              'stand at a stop, labelled with the operator code and headcode (SE 2T80 to London Victoria). Their'
              " files carry no unit diagrams the map can use, so they are not drawn standing at a place between"
              ' trains, nor listed beside the map. With Operator colours ticked each operator has a colour of '
@@ -1429,9 +1441,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' edge of a strip-diagram page is not taken for buffers. Trains go in the order units stand (the '
              "first to arrive nearest the stop, a train's units front first), following the track round its "
              "curves. With the TPR added, a train takes its true share of the platform (its units' lengths "
-             "from Settings > Fleet against the platform's usable length in metres, or a siding's berthing "
+             "from Settings > Fleet data against the platform's usable length in metres, or a siding's berthing "
              'capacity in cars), and a train longer than the platform or siding is shown in red, says '
-             '(too long) in its label, and has a note. Esc closes the map. '
+             '(too long) in its label, and has a note. '
              'Without it, a train is drawn at a fixed length per car but never past the end of the platform as'
              ' drawn. A siding whose length is known (the TPR; else the built-in berthing chart\'s capacity, '
              'tied to the XML by the berth list; else its name on the map: \'NO.2 SIDING 8 CARS\', '
@@ -1440,13 +1452,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'names without its road (Cambridge Carriage Sidings) has its trains spread over the roads of that '
              'siding. With Trains between stations ticked, a train runs in to just where its units then stand '
              '(at a terminus, the buffer stops) and leaves from there, so it never jumps as it stops or starts.'),
-            ('A map kept by an older version of the app may miss track on some pages: the window says which, '
-             'and is read again by itself where its PDF is still in the same place, else drop the PDF again. '
+            ('A map kept by an older version of the app may miss track on some pages: the app offers to read it '
+             'again from its PDF where that is still in the same place; else the line under the files names it, '
+             'so you can drop the PDF again. '
              'Maps > Read maps again... reads every kept map again from its PDF whenever you want (after an update, '
              'or if a map looks wrong), with a progress bar, and reads the XMLs afresh too; a map whose PDF '
              'has moved is kept as it is and named, so you can drop it again. Stop (beside the bar, also for Trim '
              'maps) finishes the maps being read and keeps the rest as they were.'),
-            ("Maps > Trim maps > Trim to the pages this XML's trains use keeps only the pages that draw or name a "
+            ("Maps > Trim maps > Trim to the pages this XML's trains use... keeps only the pages that draw or name a "
              "place the XML's trains (and the VPT's, when one is chosen) call at on any day, the pages each "
              'place they stand at is found on, pages with a track picked by hand, and the next page each way '
              '(trains run off the edge there); of a page two books draw the same (Kent 56-77 are Sussex 96-106), '
@@ -1458,7 +1471,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "signalling panel's name repeated round the page). Signal and points numbers, trap points, buffer"
              ' stops and level crossings are shown only beside a platform or road a train is standing on, so '
              'you can see what protects it. Mileages and yardages, phone numbers, page references, grid '
-             "references and the publisher's notes are left out (All map text shows them). Zoomed well out, "
+             "references and the publisher's notes are left out (Show > All map text shows them). Zoomed well out, "
              "the smaller names (platforms, lines, notes) are left out until you zoom in, so the stations' "
              'names stay readable. Where the book writes two names over each other, only the larger is '
              "written (a line's or platform's name always is). The Page box names each book shortly ('Kent'). "
@@ -1500,9 +1513,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("The map's own text is drawn at its size on the page as zoomed, so names do not run into each "
              "other; a strip book's track circuit names (AAAB, ABWR) are left out. Train labels keep clear of "
              "the map's names where they can."),
-            ("Follow a train: type a headcode in Follow a train (or pick one of the day's trains from its "
-             'list), right-click a train on the map, or click Follow ... through its journey under a picked '
-             'train. The map shows the place the train is at; between stations the train is drawn moving along'
+            ("Follow a train: type a headcode in the Follow a train box under the map (or pick one of the "
+             "day's trains from its list) and press Follow, right-click a train on the map and choose Follow ... "
+             'through its journey, or click Follow ... through its journey under a picked train. The map shows the '
+             'place the train is at; between stations the train is drawn moving along'
              ' the line on the page (with Trains between stations under Show), and the map moves on to the '
              'next place it stops at once the train leaves the page, as the time moves - by the slider, '
              'Next or Play - with the train picked and the line beside Stop following saying where it is '
@@ -1545,7 +1559,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
              'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
              'then click the track (Esc cancels). It is kept for that page of that map, in the settings folder; '
-             'right-click a train on it to Forget the track picked.'),
+             'right-click a train on it and choose Forget the track picked for ... to undo it.'),
             ('• Faults in the drawings themselves: the app ships a list of corrections to the books (a line '
              'drawn short, a join only a break line shows). Your own go in map_fixes.csv in the settings folder, '
              'with the columns Book (a word in the PDF\'s name), Page (its title, e.g. Kent 57), Fix (running or '
@@ -1572,7 +1586,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "page is never taken for the page of a place, and another station's page is named for a siding "
              "only by a label with its whole name (never by Down or Siding alone, nor another place's "
              'Distribution Centre). A place no page names at all is found on the page that writes the label '
-             'its Map names row gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and No. 2) - of '
+             'its row in Settings > Track map names gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and '
+             'No. 2) - of '
              'several such pages, the one also naming the place (Coldham Lane Down Goods Loop).'),
         ]),
         ('Moving around, exporting and more maps', [
@@ -1584,42 +1599,49 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "track diagram page. It covers the whole railway of Great Britain, and opens before an Attune XML is "
             "chosen (the railway alone, or the real trains with Live trains on): zoomed out a line for each route, "
             "zoomed in every track. Under it, a background map (Ordnance Survey's: coast, towns, lakes, rivers, "
-            "motorways, main roads and place names) in the theme's colours; Show > Network: background map takes it "
-            "away, and it is off in high contrast. Signals, crossings, platforms, bridges and tunnels show across "
+            "motorways, main roads and place names) in the theme's colours; untick Show > Background map (coast, "
+            "towns, rivers, roads, place names) to "
+            "take it away, and it is off in high contrast. Signals, crossings, platforms, bridges and tunnels show "
+            "across "
             "Great Britain when zoomed in. Stations are at their real locations (the Department for Transport's NaPTAN "
             "data) and the lines follow the real railway (Network Rail's own track data), each drawn as wide as "
             "it is busy; a junction sits where the trains' ways part, other points between their neighbours. "
             "Each train is a dot in its operator's colour (Southern, Gatwick Express, Thameslink, Great Northern, "
             "and other operators' trains in their own colours when Show > Other operators is ticked) with a short "
-            "tail showing which way it is going. An XML of the whole of GTR shows it all; where SNGX and TLGN are "
+            "tail showing which way it is going (Show > Trains' tails (where each has just been)). An XML of the whole "
+            "of GTR shows it all; where SNGX and TLGN are "
             "separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown once). "
             "Play, the time bar, Previous and Next (a minute at a time) and Find work on it; hover a train for "
             "where it runs, where it is and its next stop, and click it to pick it. Zoom in as far as you like (the "
             "wheel, or double-click): the network stays, down to each track and platform. To open a place's track "
             "diagram, right-click it; zoom well out of that page to come back to the network. "
-            "Right-click a train to show its whole route, follow it on the track diagrams or copy its train ID, "
-            "or a place to open its track diagram, see its Details... (the routes it is on with its mileage in "
+            "Right-click a train for Show its route, Follow ... through its journey (on the track diagrams), Show "
+            "diagram ...'s day or Copy its train ID; a place for Open its track diagram, Details... (the routes it is "
+            "on with its mileage in "
             "miles and chains, the day's trains through it, its platforms and service groups, and the distance to "
-            "each next place along the rails) or zoom in; anywhere, to show the whole network, export it "
-            "(Export...) or go back to the track diagram. Network again, or choosing a place, goes back to the "
+            "each next place along the rails), Zoom in here, the seats (see below), Live trains here, Copy its "
+            "name or Copy its TIPLOC; anywhere, for Show the whole network, Export... or Back to the track diagram. "
+            "Network again, or choosing a place, goes back to the "
             "track diagram. Zoomed in, every track is drawn faint under the lines the trains use; closer in, the "
             "points, buffer stops, quarter-mile posts, signals, level crossings, platforms, tunnels and bridges "
-            "(Show > Network: every track, points and mileposts). Where Network Rail's own track data leaves a "
+            "(Show > Every track, points and mileposts when zoomed in). Where Network Rail's own track data leaves a "
             "track out (some depots and sidings), OpenStreetMap's is drawn; tram and Underground stops are left "
-            "out. Show > Network: the plan's lines (wide where busy) can be unticked: every track is then drawn "
-            "plainly at any zoom, so the railway's own detail shows. Show can also colour the lines by trains in "
-            "their busiest hour.",
-            "• Line speeds and gradients: Show > Network: line speeds colours every running line by its line speed, "
-            "from Network Rail's Train Planning System (TPS, built in): for most trains, for EMUs, or for tilting "
-            "trains (EPS); Show > Network: gradients colours them by gradient instead. One is shown at a time, and "
+            "out. Show > The plan's lines (wide where busy) can be unticked: every track is then drawn "
+            "plainly at any zoom, so the railway's own detail shows. Show > Colour the lines by trains in their "
+            "busiest hour colours them by the plan's trains.",
+            "• Line speeds and gradients: Show > Line speeds colours every running line by its line speed, from "
+            "Network Rail's Train Planning System (TPS, built in), for most trains (Line speeds for EMUs and "
+            "Line speeds for tilting trains (EPS) for those); Show > Gradients colours them by gradient instead. One "
+            "is shown at a time, and "
             "the status line gives the colours. Hover a line for its line speed, any differential speeds with the "
             "kinds of train they are for, and its gradient. Each track is drawn on its own, so fast and slow, up "
             "and down lines show apart when zoomed in.",
-            "• Other overlays (Show > Network, one at a time like line speeds): electrified lines, by overhead line, "
-            "third rail or fourth rail with the voltage where OpenStreetMap gives it; lines signalled both ways "
-            "(orange) or one way (blue), from the numbered signals in TPS; signals coloured by the distance to the "
-            "next signal ahead (hover one for its number and the distance; zoom in to see each signal); and tight "
-            "curves, by radius. Curves are worked out from the shape of the tracks, so treat a radius as a guide, "
+            "• Other overlays (in Show, one at a time like line speeds): Electrified lines (overhead line or third "
+            "rail), by overhead line, third rail or fourth rail with the voltage where OpenStreetMap gives it; "
+            "Lines signalled both ways, both ways (orange) or one way (blue), from the numbered signals in TPS; "
+            "Signals by the distance to the next one (hover one for its number and the distance; zoom in to see "
+            "each signal); and Tight curves, by radius. Curves are worked out from the shape of the tracks, so treat a "
+            "radius as a guide, "
             "not a survey figure.",
             "• Train speeds: hover or click a train for its speed: a train of the plan's average speed between the "
             "two places it is running between, a real train's speed through its last signal berth, each with the "
@@ -1627,17 +1649,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
             "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
             "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "
-            "can colour the lines by seats through the day, and draw the Section 4 possessions of the rule set in "
-            "use (Settings > Rules): amber while one is in force at the time shown, red while a train runs through "
+            "> Colour the lines by seats through the day colours the network by them, and Show > Section 4 "
+            "possessions draws the possessions of the rule set in use (Settings > Rules): amber while one is in force "
+            "at the time shown, red while a train runs through "
             "it.",
             "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
             "once zoomed in). Once Live trains has fetched Network Rail's timetable for the day (it is kept on this "
             "PC), every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "
-            "Network: every route coloured...), straight between timing points zoomed out and along the rails "
+            "Every route coloured by trains in its busiest hour (Network Rail's timetable)), straight between timing "
+            "points zoomed out and along the rails "
             "zoomed in; any station's card says how many trains call there today, and its Details add Network "
             "Rail's timetable: calls and passes, operators, first and last, the busiest hour, platforms and the next "
             "departures. Right-click a real train for Show its planned route, along the rails.",
-            "• Stabling and diagrams on the network: Show > Network: units stabled overnight counts, at each place, "
+            "• Stabling and diagrams on the network: Show > Units stabled overnight counts, at each place, "
             "the unit diagrams whose last train of the day ends there (hover a count for the diagrams). Right-click "
             "a train for Show diagram ...'s day: every train that diagram works is drawn, the one it is on is "
             "picked as the time moves, and the map keeps it in view, so Play shows its whole day.",
@@ -1688,7 +1712,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "Rail's SMART and CORPUS files (where each signal berth and each place is) with your account each week; "
             "choose files there only to use your own copies.",
             "• The Live trains button shows every train Network Rail reports across Great Britain, with or without an "
-            "Attune XML (with one, the plan's trains are drawn faint under the real ones). Once a day Live trains "
+            "Attune XML (with one, tick Show > The plan's trains too, faint under the real ones to see the plan's "
+            "trains as well). Once a day Live trains "
             "fetches Network Rail's whole timetable (the SCHEDULE feed, with your account), so each train moves "
             "smoothly along the rails between reports, where its timetable and lateness put it now; short-notice "
             "trains (VSTP) are added as they are planned. Headcodes repeat across the country, so two trains with the "
@@ -1704,8 +1729,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "timetabled route is shown where it is reported and its card says it is diverted; a freight train "
             "given a new headcode keeps its timetable. Trains are markers with a point showing the way they "
             "go: green on time, "
-            "amber up to 5 minutes late, red later, blue early (Show > Live trains: colour the trains by operator, for "
-            "the operators' colours). They grow as you zoom in; Show > Larger trains makes them bigger still, "
+            "amber up to 5 minutes late, red later, blue early (Show > Colour the trains by operator (not lateness), "
+            "for the operators' colours). They grow as you zoom in; Show > Larger trains makes them bigger still, "
             "on the track diagram pages too. A train's card and panel say what Network Rail's timetable books it "
             "as (its class and the speed it is timed at); the open feeds do not say which units work it.",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
@@ -1730,11 +1755,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "On a track diagram page a real train is shown at the signal its berth is named after. Live trains "
             "connects only while it is on, and switching it off goes back to the plan.",
             "• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
-            "rails with their speed; hover one for its line, dates and reason (Show > Live trains: temporary speed "
+            "rails with their speed; hover one for its line, dates and reason (Show > Temporary speed "
             "restrictions). Network Rail sends them once a week, on Friday at 06:00, and only to those connected "
             "then, so the last ones are kept on this PC and shown at once next time. Have Live trains on at that time "
             "to get the new week's.",
-            "• Punctuality: right-click the network and choose Punctuality today for Network Rail's live figures "
+            "• Punctuality: with Live trains on, right-click the network and choose Punctuality today for Network "
+            "Rail's live figures "
             "in the panel: the share of trains reaching their destination on time today (PPM) for the country and "
             "each operator, with GTR's service groups, the last hour's figure and the trains late or cancelled. "
             "It refreshes each minute while shown.",
@@ -1745,9 +1771,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "leaves, its track circuit. Once a meaning fits most of a bit's changes it is shown: on a track diagram "
             "page a learned signal is a red (on) or green (off) dot at the signal, and an occupied track circuit is "
             "a red stretch of track by the signal its berth is named after. Hover over a signal for its state, when "
-            "it last changed and how sure the meaning is. On the network they show when zoomed in (Show > Live trains: "
-            "signals on the network, on at first; Show > Live trains: occupied track circuits on the network, off at "
-            "first). What is learned is kept in the Live data folder and grows each time Live trains is on, so a busy "
+            "it last changed and how sure the meaning is. On the network they show when zoomed in. Show > Signals "
+            "on the network (red or green, where learned), on at first, and Show > Occupied track circuits in red "
+            "(track diagrams and network, where learned), off at first, show or hide each, on the track diagrams "
+            "and the network alike. What is learned is kept in the Live data folder and grows each time Live "
+            "trains is on, so a busy "
             "area shows after an hour or two and a quiet one may take days. A meaning that stops fitting (after "
             "resignalling, say) is learned again. A route set from a signal shows as that signal.",
             "• Signalling tables: for some areas Network Rail's own definitions of each bit are known (the Open Rail "
