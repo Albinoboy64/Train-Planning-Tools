@@ -14,7 +14,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' goes. Only what the chosen task needs is shown below.'),
             ('Input - Compare two CWNs or platform workings, Add a new round to an earlier comparison or '
              'Compare two folders of CWNs or workings (batch), then the Original CWN and the Updated CWN (in '
-             'the same section), either with Browse or by dragging and dropping the files onto this section. '
+             'the same section), either with Browse... or by dragging and dropping the files onto this section. '
              'If you drop both files at once, the older file becomes the original. Use Swap the two files if '
              'they end up the wrong way round. In "add a new round" mode, the first file is a comparison CWN '
              "that this app made earlier. The same Input section holds the one-file tools: Put each train's day "
@@ -278,7 +278,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'overnight in the XML, except depots (as the depot list and depot names say), with a berth for '
              'each platform or siding road the XML uses there, only TLGN units on it (the TLGN types in the '
              'fleet data), and a TLGN cover listing its own unit types.'),
-            ('• Other operators (optional): their Attune XML, VPT or Network Rail CIF files (use Browse to add'
+            ('• Other operators (optional): their Attune XML, VPT or Network Rail CIF files (use Browse... to add'
              ' several). Their units are put on the chart in grey wherever they berth at a location the chart '
              "has. An Attune XML with unit diagrams and next-day workings is followed like the chart's own XML"
              ' (with its unit types). Any other file is matched by place: a train ending at a location forms '
@@ -426,7 +426,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '...] [--out FOLDER] [--name NAME].'),
             ("• Add other operators' trains to a CWN or platform workings saves a copy (... (other operators "
              "added).xlsx) with other operators' trains added from their Attune XML, VPT or Network Rail CIF "
-             "files (Other operators: use Browse to add several, or drop them on the box). The existing"
+             "files (Other operators: use Browse... to add several, or drop them on the box). The existing"
              ' rows keep their text and formatting; the new rows go in among them in time order, in grey '
              'italics:'),
             ("• Which station: each tab's station comes from its name or the title above its headings "
