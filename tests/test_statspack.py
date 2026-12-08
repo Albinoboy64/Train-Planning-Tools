@@ -498,7 +498,7 @@ def test_seats_report(monkeypatch):
         both = Group("Service group", "Victoria - Brighton", ["London Victoria", "Brighton"])
         dep = Window("London Victoria", 6 * 3600, 7 * 3600 + 1800, "departing")
         _r, found, _w = run_seats([model], fleet, both, dep, False, names, [])
-        assert [s.train.headcode for s in found] == ["1B03SX"] and found[0].cap.seats == 52 + 427
+        assert [s.train.headcode for s in found] == ["1B03SX"] and found[0].cap.seats == 26 + 403
         # East Croydon is passed by 1A02
         pas = Window("East Croydon", 6 * 3600, 7 * 3600, "both")
         reports, found, _w = run_seats([model], fleet, bml, pas, False, names, [])
@@ -588,7 +588,7 @@ def test_seats_headcode_groups_directions_and_station_to_station(monkeypatch):
         assert summary.startswith("1 train, 388 total capacity - Haywards Heath to London Victoria, 05:00-06:00 "
                                   "departing")
         paths, _w, summary = seats_report(plan, opts(d, [0]), "Service group", "1B   anything", True)
-        assert summary.startswith("1 train, 1,202 total capacity - Service group: 1B")
+        assert summary.startswith("1 train, 1,004 total capacity - Service group: 1B")
 
 
 def test_fuel_check_48_hours():
@@ -701,6 +701,29 @@ def test_attune_day_masks():
     assert days_of_mask("NNNNNNNYN") == {5}
     assert days_of_mask("NYNNNNNNN") == {6}                  # Sunday is the 2nd character
     assert days_of_mask("NNNYYYYYN") == {1, 2, 3, 4, 5}      # Tue-Sat (after-midnight trains of Mon-Fri)
+
+
+def test_dec26_seats_become_gtr_s_booked_capacities_unless_the_user_changed_them():
+    """4.35.12: the built-in seats are GTR's booked capacities (the P08 loading counts). A user's copy still
+    holding the DEC26 figures takes them, all four of a class together; a class with any figure of the user's
+    keeps every one; 377/1, new, is added."""
+    import csv
+    from rstools.statspack import fleet as F
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "fleet.csv")
+        _h, rows = F._read_csv(F.DEFAULT_CSV)
+        rows = [r for r in rows if r["Class Name"] != "377/1"]
+        for r in rows:
+            if r["Class Name"] in ("387/2", "700/0", "377/6"):
+                r.update(zip(F._SEAT_COLS, F._OLD_SEATS[r["Class Name"]]))
+            if r["Class Name"] == "377/6":
+                r["Standing Capacity"] = "170"                  # the user's own figure
+        F._write(path, rows)
+        F._upgrade(path)
+        got = {r["Class Name"]: r for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
+        seats = {c: [got[c][k] for k in F._SEAT_COLS] for c in ("387/2", "700/0", "377/6", "377/1")}
+        assert seats == {"387/2": ["22", "203", "141", "344"], "700/0": ["26", "403", "575", "978"],
+                         "377/6": ["36", "262", "170", "429"], "377/1": ["20", "223", "145", "368"]}
 
 
 def test_379_seats_replace_old_placeholders_only(monkeypatch):

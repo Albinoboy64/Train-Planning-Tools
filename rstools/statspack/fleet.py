@@ -147,11 +147,19 @@ def ensure_user_copy() -> str:
     return path
 
 
-# figures earlier versions shipped as placeholders (all zero): replaced by the real ones when a user's copy
-# still holds exactly these, never when the user entered their own
+# seats earlier versions shipped (first, standard, standing, total): a class's four are replaced by the built-in
+# ones together, only while a user's copy still holds exactly these, never when the user entered their own.
+# 379/0 was all zero placeholders; the rest are the DEC26 Stats Pack's, replaced in 4.35.12 by GTR's own booked
+# capacities (the 2026-27 P08 passenger loading counts, the owner's choice)
 _SEAT_COLS = ("First Class Seated Capacity", "Standard Class Seated Capacity", "Standing Capacity",
               "Total Capacity (excl. First Class)")
-_OLD_PLACEHOLDERS = {"379/0": ("0", "0", "0", "0")}
+_DEC26_377_2 = ("24", "223", "145", "368")
+_DEC26_377_6 = ("36", "262", "167", "429")
+_DEC26_387 = ("22", "203", "148", "351")
+_OLD_SEATS = {"379/0": ("0", "0", "0", "0"), "377/2": _DEC26_377_2, "4 377DQ": _DEC26_377_2,
+              "377/6": _DEC26_377_6, "377/7": _DEC26_377_6, "5 377Q": _DEC26_377_6,
+              "387/1": _DEC26_387, "387/2": _DEC26_387, "387/3": _DEC26_387, "4 387Q": _DEC26_387,
+              "700/0": ("52", "427", "723", "1150"), "700/1": ("52", "666", "1103", "1769")}
 # single values earlier versions shipped wrongly: replaced only while the user's copy still holds them
 _OLD_VALUES = {("171/8", "Unit Length (metres)"): "94.48",
                ("3 377Q", "Power Type"): "D", ("4 377Q", "Power Type"): "D", ("5 377Q", "Power Type"): "D",
@@ -213,7 +221,7 @@ def _upgrade(path: str):
             user.append(dict(d))
             changed = True
             continue
-        old = _OLD_PLACEHOLDERS.get(d["Class Name"])
+        old = _OLD_SEATS.get(d["Class Name"])
         if old and tuple(str(u.get(c, "")).strip() for c in _SEAT_COLS) == old:
             for c in _SEAT_COLS:
                 u[c] = d[c]

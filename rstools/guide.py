@@ -711,7 +711,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Show: Seating capacity / Standing room: tick either or both. Seating capacity is First Class, '
              'Standard Class and total seats; standing room is the standing capacity; with both ticked, total '
              'capacity (seats + standing) is shown too, and the per-hour tab adds up whichever is chosen. All '
-             'from the fleet data (Settings > Fleet data), added up over every unit in the formation.'),
+             'from the fleet data (Settings > Fleet data), added up over every unit in the formation. The '
+             "built-in seats and standing room are GTR's own booked capacities."),
             ('• In a time window the formation at that station is used; otherwise the formation with the most '
              'seats while the train is on the route (station to station: the smallest between the stations). '
              'Empty stock moves are never counted.'),
