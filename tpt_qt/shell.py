@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
@@ -73,6 +73,8 @@ class Banner(QFrame):
 
 
 class MainWindow(QMainWindow):
+    option_changed = Signal(str)        # a setting changed (its key): every control showing it follows
+
     def __init__(self, opts: Optional[Options] = None, save_settings: bool = True) -> None:
         super().__init__()
         from tpt_qt.winhost import Host
@@ -350,6 +352,7 @@ class MainWindow(QMainWindow):
             from rstools import imported
             imported.ENABLED = bool(value)
         self.save_app_settings()
+        self.option_changed.emit(key)
 
     def add_recent(self, kind: str, *paths: str) -> None:
         """Files a run used, first in their kind's recent files (eight kept)."""
@@ -368,9 +371,10 @@ class MainWindow(QMainWindow):
         self.opts.theme = mode if mode in MODES else "system"
         app = QGuiApplication.instance()
         theme.set_scheme(self.opts.theme)
-        theme.set_accent(app, self.opts.theme)          # type: ignore[arg-type]
-        self._recolour()
+        if app is not None:
+            self._recolour()                             # (sets the accent itself: once, not twice)
         self.save_app_settings()
+        self.option_changed.emit("theme")
 
     def _recolour(self, _scheme=None) -> None:
         theme.set_accent(QGuiApplication.instance(), self.opts.theme)       # type: ignore[arg-type]
@@ -388,6 +392,7 @@ class MainWindow(QMainWindow):
             if hasattr(page, "refont"):
                 page.refont()
         self.save_app_settings()
+        self.option_changed.emit("text_size")
 
     def open_settings(self, page: str = "General") -> None:
         from tpt_qt.settings_window import PAGES, open_settings

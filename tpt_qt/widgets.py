@@ -692,6 +692,12 @@ def open_when_done_tick(window) -> QCheckBox:
     tick.setToolTip("Open the output as soon as a run finishes")
     tick.setChecked(bool(window.opts.open_when_done))
     tick.toggled.connect(lambda on: window.set_option("open_when_done", bool(on)))
+    changed = getattr(window, "option_changed", None)
+    if changed is not None:                          # (every tool's tick, and Settings', show the one setting)
+        def follow(key: str) -> None:
+            if key == "open_when_done" and alive(tick):
+                tick.setChecked(bool(window.opts.open_when_done))
+        changed.connect(follow)
     return tick
 
 

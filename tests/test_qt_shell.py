@@ -810,3 +810,20 @@ def test_f1_finds_its_section_with_a_search_left_in_the_guide(window, qtbot):
     assert win.search.text() == "" and current is not None and current.data(0, Qt.ItemDataRole.UserRole)[0] == \
         "Timing Tools"
     win.close()
+
+
+def test_open_when_finished_and_the_theme_show_the_same_everywhere(window, qtbot):
+    """H10: each tool's 'Open when finished' and Settings' tick were separate copies, and Settings' theme and text
+    size choices stayed as they were after the Settings menu changed them."""
+    from tpt_qt.settings_window import open_settings
+    stock, stats = window.page("stock"), window.page("stats")
+    win = open_settings(window, "General")
+    general = win.pages["General"]
+    stock.open_when_done.setChecked(not stock.open_when_done.isChecked())
+    now = stock.open_when_done.isChecked()
+    assert stats.open_when_done.isChecked() == now and general.ticks["open_when_done"].isChecked() == now
+    window.do("theme", "dark")
+    assert next(b for b in general.theme_group.buttons() if b.isChecked()).property("key") == "dark"
+    window.do("text_size", "large")
+    assert next(b for b in general.size_group.buttons() if b.isChecked()).property("key") == "large"
+    win.close()

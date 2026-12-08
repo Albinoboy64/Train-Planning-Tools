@@ -61,7 +61,9 @@ class GeneralPage(QWidget):
             for key, label in items:
                 b = QRadioButton(label)
                 b.setChecked(key == current)
-                b.toggled.connect(lambda on, k=key, s=setting: on and window.do(s, k))
+                b.toggled.connect(lambda on, k=key, s=setting: on and getattr(window.opts, s) != k
+                                  and window.do(s, k))
+                b.setProperty("key", key)
                 group.addButton(b)
                 row.addWidget(b)
             row.addStretch(1)
@@ -78,6 +80,9 @@ class GeneralPage(QWidget):
             tick.toggled.connect(lambda on, k=key: window.set_option(k, bool(on)))
             self.ticks[key] = tick
             lay.addWidget(tick)
+        changed = getattr(window, "option_changed", None)
+        if changed is not None:                          # (the Settings menu, or a tool's tick, changed one)
+            changed.connect(self._follow)
         clear = QPushButton("Clear remembered inputs...")
         clear.clicked.connect(lambda: window.do("clear_remembered"))
         lay.addSpacing(10)
@@ -86,6 +91,18 @@ class GeneralPage(QWidget):
                             "Colours, options and saved settings are kept."))
         lay.addWidget(_note("To open the app from the Start menu or the desktop, " + START_PIN + "."))
         lay.addStretch(1)
+
+
+    def _follow(self, key: str) -> None:
+        from tpt_qt.widgets import alive
+        if not alive(self):
+            return
+        if key in self.ticks:
+            self.ticks[key].setChecked(bool(getattr(self.window_.opts, key)))
+        group = {"theme": self.theme_group, "text_size": self.size_group}.get(key)
+        for b in (group.buttons() if group is not None else []):
+            if b.property("key") == getattr(self.window_.opts, key):
+                b.setChecked(True)
 
 
 class UpdatesPage(QWidget):
