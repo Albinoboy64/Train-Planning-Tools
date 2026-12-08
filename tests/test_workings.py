@@ -261,6 +261,12 @@ def test_output_names_never_overwrite_and_bad_input_is_explained(tmp_path):
     openpyxl.Workbook().save(str(other))
     with pytest.raises(wb.WorkingsError, match="No platform workings day tabs"):
         wb.add_berthing(str(other), (), str(tmp_path))
+    # K6: a CWN whose station tab is named like a day code (Southease, SUO) is not taken for workings
+    import test_compare as tc
+    cwn = str(tmp_path / "cwn.xlsx")
+    tc.make(cwn, tc.BTN_ORIG, tc.VIC_ORIG, order=("Cover", "BTN", "SUO"))
+    with pytest.raises(wb.WorkingsError, match="No platform workings day tabs"):
+        wb.add_berthing(cwn, (), str(tmp_path))
 
 
 def test_command_line(tmp_path, capsys):
