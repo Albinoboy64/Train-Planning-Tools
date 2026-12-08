@@ -253,13 +253,15 @@ def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _d
     if problem:
         raise hsp.HspError(problem)
     progress(0.02, "Asking HSP for the trains...")
-    svcs = hsp.services(key, frm, to, from_time, to_time, from_date, to_date, days, tocs, opener, stop)
+    svcs = hsp.services(key, frm, to, from_time, to_time, from_date, to_date, days, tocs, opener, stop,
+                        lambda n, of: progress(0.02 + 0.18 * n / of, f"Asking HSP for the trains (part {n + 1:,} "
+                                               f"of {of:,})..." if n < of else "Asking HSP for the trains..."))
     rids = [r for s in svcs for r in s.rids]
     if not rids:
         raise hsp.HspError(f"HSP has no trains from {frm} to {to} at those times and dates. Check the stations "
                            "(three-letter codes), times and dates.")
     log(f"HSP: {plural(len(svcs), 'train')}, {plural(len(rids), 'run')}.")
-    runs, missing = hsp.all_details(key, rids, lambda n, of: progress(0.05 + 0.85 * n / of,
+    runs, missing = hsp.all_details(key, rids, lambda n, of: progress(0.2 + 0.7 * n / of,
                                                                       f"Reading run {n:,} of {of:,}..."),
                                     opener, stop)
     names = station_names()

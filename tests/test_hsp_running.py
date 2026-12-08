@@ -67,12 +67,12 @@ def fake(asked, fail=()):
 def test_services_and_details_are_read_as_hsp_gives_them(monkeypatch):
     monkeypatch.setattr(hsp, "WAIT", (0.0, 0.0))
     asked = []
-    svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", ["GX"], fake(asked, [503]))
+    svcs = hsp.services("k", "BTN", "VIC", "0700", "0759", D1, D2, "WEEKDAY", ["GX"], fake(asked, [503]))
     assert [(s.ptd, s.pta, s.toc, s.rids) for s in svcs] == [
         ("0706", "0811", "GX", ["202611020001", "202611030001"]), ("0736", "0841", "GX", ["202611020002",
                                                                                            "202611030002"])]
     assert len(asked) == 2 and asked[1][1] == "k"                     # a 503 is tried again
-    assert asked[1][2] == {"from_loc": "BTN", "to_loc": "VIC", "from_time": "0700", "to_time": "0800",
+    assert asked[1][2] == {"from_loc": "BTN", "to_loc": "VIC", "from_time": "0700", "to_time": "0759",
                            "from_date": "2026-11-02", "to_date": "2026-11-03", "days": "WEEKDAY",
                            "toc_filter": ["GX"]}
     assert asked[1][0] == hsp.BASE + "serviceMetrics" and hsp.BASE.startswith("https://")
@@ -84,13 +84,55 @@ def test_services_and_details_are_read_as_hsp_gives_them(monkeypatch):
         hsp.details("", "202611020001", fake([]))
 
 
-def test_a_long_period_is_asked_for_a_few_weeks_at_a_time():
+def test_a_long_period_is_asked_a_week_and_an_hour_at_a_time():
     asked = []
-    hsp.services("k", "BTN", "VIC", "0700", "0800", dt.date(2026, 9, 1), dt.date(2026, 11, 30), "WEEKDAY",
+    hsp.services("k", "BTN", "VIC", "0700", "0759", dt.date(2026, 9, 1), dt.date(2026, 9, 30), "WEEKDAY",
                  opener=fake(asked))
-    spans = [(a[2]["from_date"], a[2]["to_date"]) for a in asked]
-    assert spans == [("2026-09-01", "2026-09-28"), ("2026-09-29", "2026-10-26"), ("2026-10-27", "2026-11-23"),
-                     ("2026-11-24", "2026-11-30")]
+    spans = [(a[2]["from_date"], a[2]["to_date"], a[2]["from_time"], a[2]["to_time"]) for a in asked]
+    assert spans == [("2026-09-01", "2026-09-07", "0700", "0759"), ("2026-09-08", "2026-09-14", "0700", "0759"),
+                     ("2026-09-15", "2026-09-21", "0700", "0759"), ("2026-09-22", "2026-09-28", "0700", "0759"),
+                     ("2026-09-29", "2026-09-30", "0700", "0759")]
+    asked = []
+    hsp.services("k", "BTN", "VIC", "0001", "2359", D1, D2, "WEEKDAY", opener=fake(asked))
+    times = [(a[2]["from_time"], a[2]["to_time"]) for a in asked]
+    assert times[:2] == [("0001", "0100"), ("0101", "0200")] and times[-1] == ("2301", "2359") and len(times) == 24
+
+
+def slow(asked, too_big):
+    """HSP's gateway giving up (504) on any serviceMetrics piece `too_big` says is too big."""
+    inner = fake(asked)
+
+    def opener(req, timeout=0):
+        body = json.loads(req.data)
+        if req.full_url.endswith("serviceMetrics") and too_big(body):
+            asked.append((req.full_url, "", body))
+            raise urllib.error.HTTPError(req.full_url, 504, "Gateway Timeout", {}, io.BytesIO(b""))
+        return inner(req, timeout)
+    return opener
+
+
+def _span(body):
+    m = lambda t: int(t[:2]) * 60 + int(t[2:])                                    # noqa: E731
+    days = (dt.date.fromisoformat(body["to_date"]) - dt.date.fromisoformat(body["from_date"])).days + 1
+    return days, m(body["to_time"]) - m(body["from_time"]) + 1
+
+
+def test_a_piece_hsp_times_out_on_is_split_and_the_smaller_size_kept():
+    asked, seen = [], []
+    svcs = hsp.services("k", "BTN", "VIC", "0600", "0959", D1, D2, "WEEKDAY",
+                        opener=slow(asked, lambda b: _span(b)[1] > 30), progress=lambda n, of: seen.append((n, of)))
+    assert [s.rids for s in svcs] == [["202611020001", "202611030001"], ["202611020002", "202611030002"]]
+    ok = [(a[2]["from_time"], a[2]["to_time"]) for a in asked if _span(a[2])[1] <= 30]
+    assert ok == [("0600", "0629"), ("0630", "0659"), ("0700", "0729"), ("0730", "0759"), ("0800", "0829"),
+                  ("0830", "0859"), ("0900", "0929"), ("0930", "0959")]           # every minute asked, once
+    assert len(asked) == 8 + 1 and seen[0] == (0, 4) and seen[-1] == (8, 8)       # 0600-0659 timed out
+    asked = []                                        # one day at a time when even a short time is too much
+    hsp.services("k", "BTN", "VIC", "0700", "0714", D1, D2, "WEEKDAY", opener=slow(asked, lambda b: _span(b)[0] > 1))
+    assert [(a[2]["from_date"], a[2]["to_date"]) for a in asked] == [("2026-11-02", "2026-11-03"),
+                                                                     ("2026-11-02", "2026-11-02"),
+                                                                     ("2026-11-03", "2026-11-03")]
+    with pytest.raises(hsp.HspError, match="took too long"):
+        hsp.services("k", "BTN", "VIC", "0700", "0714", D1, D1, "WEEKDAY", opener=slow([], lambda b: True))
 
 
 def test_the_report_counts_arrivals_time_lost_and_dwells():

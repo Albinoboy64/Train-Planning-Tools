@@ -214,6 +214,10 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.23** - Running checks no longer stopped by HSP's 504
+* **Check running against the plan**: a big question, such as a whole day of a busy line, stopped with *HSP did not answer (error 504)*. HSP gives up on any question that takes it more than about 55 seconds, and the app asked about four weeks of the chosen times in one go, then asked the same again twice. It now asks for a week and an hour of departures at a time, splits any piece that still takes too long and keeps the smaller size for the rest, and waits out the minute or so that HSP stays busy afterwards. East Croydon to Victoria for a whole day, weekdays 1 to 7 December 2026, now reads all 195 trains (887 runs) in about 13 minutes before the runs' details are read. The progress line shows which part it is on.
+* HSP's busy answers (503) are now waited out for longer when reading each run's details too, so a run is less likely to be listed as one HSP gave no details for.
+
 **4.35.22** - Delay reasons in words
 * **Check running against the plan**: the *Delay Reasons* tab now gives each Darwin reason code its reason in words beside it (832 is *A fault with the signalling system*, 841 *A speed restriction*), in a new *Reason* column between the code and the count. A code not in the list is left with its number alone.
 * The app has its own copy of Darwin's 502 late running reasons, taken from the Open Rail Data wiki's list of National Rail's Darwin reference data. The late running and cancellation lists use the same codes for the same causes, so one name serves both. The list is shared under the wiki's CC BY-SA 4.0 licence, credited in the third-party notices.
@@ -246,10 +250,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.14** - Which unit worked each diagram, from the PTAC archive
 * **Diagrams run**: a new unit report, *Diagrams run (PTAC archive)* (`--unit-reports ran --consists FILE...` on the command line), reads days of the PTAC archive and shows which unit actually worked each unit diagram of the plan. *Diagrams Run* lists the units in the order they worked it, the fleet run and the result: As planned, Unit swapped, Other fleet, Not in the archive, or Not in the plan for a diagram of the plan's depots that the plan does not have that day. *Unit Swaps* lists each change of unit with its train and time, and *Diagrams Run Summary* counts each day. Diagrams are matched by their number (e.g. BI117), so the archive's days should be from the plan's timetable; the Notes tab says when they are not. Checked on 3 December 2026 against the May 27 Thursday diagrams: 241 of 268 diagrams found, 62 with a unit swap.
-
-**4.35.13** - The formations trains actually ran, in the capacity report
-* **PTAC archive**: the capacity report can now read days of the Passenger Train Allocation and Consist archive from the Rail Data Marketplace (*PTAC archive* in its options, or `--consists` on the command line). It records which units formed each GTR train as it ran. Capacity by Train then shows, for each train, the days its formation is known, the days it ran short-formed (fewer cars than planned), the fewest cars it ran with and the formation run. A new *Short-formed Trains* tab lists every train that ran short on any day, the most days first. Trains are matched by headcode, day of the week, the stations they start from and end at and the time they leave (within 2 minutes), so a headcode reused for another journey in a later timetable is not matched by mistake. A day's file takes about 2 seconds to read. Checked against May 27 SNGX: 304 of the Brighton Main Line's 377 trains matched a weekday of the archive.
-* **GTR loadings**: matching stations to their codes is quicker when many trains are looked up.
 
 ## Command line (optional)
 

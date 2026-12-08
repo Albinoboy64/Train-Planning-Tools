@@ -1132,8 +1132,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Inputs: the two stations as three-letter CRS codes (e.g. BTN and VIC), the booked departures from '
              'the first station to include (e.g. 0700 to 1000), the first and last dates (up to a year, before '
              'today) and weekdays, Saturdays or Sundays. Operators narrows it to some operators, by their Darwin '
-             'codes (GTR is GX, SN and TL). HSP is asked for about four weeks at a time and then for each day each '
-             'train ran, so a month of a busy hour takes a few minutes; Stop ends it.'),
+             'codes (GTR is GX, SN and TL). HSP gives up on a question that takes it more than about a minute, so '
+             'it is asked for a week and an hour of departures at a time (less where that is still too much), '
+             'then for each day each train ran. A busy hour for a month takes a few minutes; a whole day of a '
+             'busy line for a week takes a quarter of an hour or more. Stop ends it.'),
             ('• Running by Train: one row per booked train, with the days it ran, how many arrived at the second '
              'station on time, up to 5 minutes late or more than 5 minutes late, the average and the most minutes '
              'late, and how many have no arrival recorded (cancelled, or not recorded there).'),
