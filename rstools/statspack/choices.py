@@ -86,8 +86,8 @@ MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT pr
                 "diagrams only on the dates they are valid for; the days ticked below are not used. The workbook has "
                 "Mileage by Date and each mileage tab added up.")
 GROUP_NOTE = "Built-in GTR groups. Choose the Attune XML for this timetable's own list, or type any group."
-DOC_HINT = ("A full stats pack runs to hundreds of pages as a document - for a long document choose 'totals only', "
-            "fewer days, or 'Changed rows only' for comparisons.")
+DOC_HINT = ("A full stats pack runs to hundreds of pages as a document - for a long document choose "
+            "'Entire timetable (totals by fleet only)', fewer days, or 'Changed rows only' for comparisons.")
 DROP_WARNING = "Drop an Attune XML (.xml), a TRENT unit diagram print (.docx) or stats packs (.xlsx)."
 JOURNEY_NOTE = "(departing the first station)"
 

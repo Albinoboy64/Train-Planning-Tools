@@ -90,10 +90,10 @@ def outputs_menu(recent: Sequence[str], exists: Callable[[str], bool] = os.path.
 
 def help_menu() -> List[Item]:
     from rstools.branding import APP_NAME
-    return [Item("User guide", "guide", key="F1"), Item("Shortcuts and drag and drop", "shortcuts"),
+    return [Item("User guide...", "guide", key="F1"), Item("Shortcuts and drag and drop...", "shortcuts"),
             Item("Project page on GitHub", "project_page"), sep(),
             Item("Check for updates...", "updates"), Item("Error log...", "error_log"), sep(),
-            Item("Third-party software and licences", "licences"), Item(f"About {APP_NAME}", "about")]
+            Item("Third-party software and licences...", "licences"), Item(f"About {APP_NAME}", "about")]
 
 
 # the window's shortcuts that are not on a menu: (keys, action, data, what it does, for the Shortcuts window)

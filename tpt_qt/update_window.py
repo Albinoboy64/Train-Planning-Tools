@@ -93,8 +93,7 @@ class UpdateWindow(QDialog):
             self.head.setText(f"Version {rel.version} is available")
             how = ("It is downloaded and checked, then the app closes, updates and opens again."
                    if updater.can_replace_in_place() else
-                   "It is downloaded to your Downloads folder (this copy's folder cannot be updated in place, or "
-                   "the app is running from source).")
+                   "It is saved to your Downloads folder, because this copy cannot be updated where it is.")
             self.sub.setText(f"You have version {__version__}. {how}")
             self.install_button.setEnabled(True)
         else:
@@ -242,5 +241,7 @@ def finish_update(path: Optional[str]) -> None:
         QMessageBox.critical(None, APP_TITLE, str(exc))
     except (updater.UpdateError, OSError) as exc:
         errorlog.write(f"Update not installed: {exc}")
-        QMessageBox.critical(None, APP_TITLE, f"The update could not be installed:\n\n{exc}\n\nOpen {APP_TITLE} "
+        why = str(exc) if isinstance(exc, updater.UpdateError) else (errorlog.file_problem(exc)
+                                                                     or "A file of the app could not be moved.")
+        QMessageBox.critical(None, APP_TITLE, f"The update could not be installed:\n\n{why}\n\nOpen {APP_TITLE} "
                                               "again to carry on with the current version.")

@@ -1082,10 +1082,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(the files themselves are never touched). If a file has been moved or deleted, the settings are '
              'loaded but not run, and the missing files are listed. Settings saved by earlier versions are '
              'kept.'),
-            ('• Notification when a run finishes: if the app is in the background when a run ends (e.g. you '
-             'are working in Excel), its taskbar button flashes and a small notice appears in the bottom-right'
-             ' corner of the screen. Click the notice to bring the app to the front. Switch this off in '
-             'Settings > General.'),
             ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next '
              'step. Nothing is saved from a stopped run.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
@@ -1166,7 +1162,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Clear remembered inputs... clears it too).'),
             ('• When a run finishes while you are in another window, Windows shows a notification (it goes in the '
              'notification centre and follows Do not disturb); click it to come back to the app. Settings > '
-             'General > Notify me when a run finishes in the background turns it off.'),
+             'General > Show a notification when a run finishes in the background turns it off.'),
             ('• Dragging files: while files are dragged over a file box (or its label or Browse button), the box '
              'shows the accent line it has when typed in, so you can see where they will go.'),
         ]),
@@ -1177,7 +1173,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'files, GTR vs Network Rail timetables, train prints or an Attune list against a timetable, two '
              'sets of train prints or Attune lists, two sets of Section 4 documents or TPRs, the Section 4 '
              'check (watching the XML as you correct it), two berthing charts, a berthing chart filled from '
-             'two timetables (as Add changes to a chart highlights them), the unit reports of two plans, the '
+             'two timetables (as Add changes to chart highlights them), the unit reports of two plans, the '
              'capacity report of two plans (for the group, corridor or stations and time window chosen on the '
              "Stats Pack tab; the stats pack, unit report and capacity tasks use that tab's days, operators, "
              'fleets, unit reports and mileage flag too) and a new round on an earlier comparison CWN (only '
@@ -1189,7 +1185,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Click a train to see it side by side with its match on the right, with differences coloured '
              '(yellow changed, green added, red removed / missing, orange issue, grey not compared), marked '
              'in the first column as well (~ changed, + added, - removed / missing, ? issue) and '
-             'described underneath. Next > / < Previous (F3 / Shift+F3) step through the trains with '
+             'described underneath. Previous / Next (Shift+F3 / F3) step through the trains with '
              'differences.'),
             ('• Click a row on the right to highlight it right across, original and updated side by side, with'
              ' its full values (including any too long for the column) shown in the box underneath.'),
@@ -1209,7 +1205,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'points. Check header differences and Check timing differences (timetables and train prints, both'
              ' on) can be unticked to ignore one kind: those differences are shown in grey and do not make a '
              'train count as changed.'),
-            ('• Confirm each train as you check it: click the ✔ column (or press Space, or ✔ Confirm). Show: '
+            ('• Confirm each train as you check it: click the ✓ column (or press Space, or Confirm). Show: '
              'Not yet confirmed / Confirmed lists what is left, and the count under the list shows your '
              'progress. Ticks are saved automatically for each pair of files and come back when the same files'
              ' are compared again; Save progress... / Load progress... keep them in a file of your own (e.g. '
@@ -1444,7 +1440,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(at a terminus, the buffer stops) and leaves from there, so it never jumps as it stops or starts.'),
             ('A map kept by an older version of the app may miss track on some pages: the window says which, '
              'and is read again by itself where its PDF is still in the same place, else drop the PDF again. '
-             'Maps > Regenerate maps... reads every kept map again from its PDF whenever you want (after an update, '
+             'Maps > Read maps again... reads every kept map again from its PDF whenever you want (after an update, '
              'or if a map looks wrong), with a progress bar, and reads the XMLs afresh too; a map whose PDF '
              'has moved is kept as it is and named, so you can drop it again. Stop (beside the bar, also for Trim '
              'maps) finishes the maps being read and keeps the rest as they were.'),
@@ -1652,7 +1648,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "pictures, so they are read with Windows' own text recognition and a figure can be misread: Show "
             "Table A page... shows the page it came from, to check against. What is read stays in the app's "
             "settings folder on this PC and is never shared; add a book again when a new edition comes out, and "
-            "Maps > Forget the Sectional Appendix read... removes it.",
+            "Maps > Forget the Sectional Appendix... removes it.",
             "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
             "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
             "through its journey; a name on the page is glided to; another place is shown.",
@@ -1770,7 +1766,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "recordings. It saves a CSV report of every answer, and where signalling tables are added it says how "
             "many agree with them: a check of how far to trust the answers in other areas.",
             "• Real times kept: while Live is on, the train movements are kept on this PC, one file a day, for the "
-            "days set in Settings > Live data (90 by default). Maps > Late running from the live times kept saves "
+            "days set in Settings > Live data (90 by default). Maps > Late running report saves "
             "an Excel report of each place's late running and of each hour's, as evidence for a timetable change.",
         ]),
     ]),

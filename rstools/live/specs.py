@@ -36,7 +36,7 @@ STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries")   # 
 #                                                                                   tab's choices
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?
     "cwn": [("a", "Original CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
-    "cwn_round": [("a", "Previous comparison CWN:", _CWN, False), ("b", "Newest updated CWN:", _CWN, False)],
+    "cwn_round": [("a", "Earlier comparison CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "berth_round": [("a", "Berthing chart:", _XL, False), ("xa", "Original Attune XML(s):", (".xml",), True),
                     ("xb", "Updated Attune XML(s):", (".xml",), True),
                     ("tb", "Other operators (optional):", (".xml", ".vpt", ".cif", ".mca", ".txt"), True)],
@@ -84,7 +84,7 @@ FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # 
            "Changed since confirmed": "reopened", "Confirmed": "confirmed", "Not yet confirmed": "unconfirmed",
            "Updated by the last refresh": "fresh"}
 DIFF_FILTERS = ("Differences only", "All", "Added", "Changed", "Issues", "Removed / missing")   # Next: differences
-TICK = "\u2714"
+TICK = "\u2713"
 MAX_LIST = 20000                    # rows put in the list (search or filter to narrow a bigger result)
 LIST_BATCH = 500                    # rows put in the list between events
 SEP = " ; "

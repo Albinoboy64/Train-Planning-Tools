@@ -637,7 +637,7 @@ def load(where: Optional[str] = None, strict: bool = False) -> List[Dict[str, An
         if strict:
             raise AppendixError("The Sectional Appendix books read before could not be opened (the file is damaged "
                                 "or too large), so nothing was added and they were kept as they are. Use Forget "
-                                "the Sectional Appendix read..., then add the books again.") from None
+                                "the Sectional Appendix..., then add the books again.") from None
         return []
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("books"), list):
         return []

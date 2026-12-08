@@ -1187,9 +1187,9 @@ class StockTab(QWidget):
         if made:
             self._result({"cwn": made[0][1]})
         for station, _p, warns, summary, err in results:
-            self.log_line(f"{station}: {summary or 'ERROR ' + err}")
+            self.log_line(f"{station}: {summary or 'not made (' + err + ')'}")
             for w in warns:
-                self.log_line(f"  WARNING: {w}")
+                self.log_line(f"  Warning: {w}")
         text = f"{plural(len(made), 'station working book')} made."
         self.window_.notify_done(f"{self._run_task} finished", text)
         self.window_.open_outputs([r[1] for r in made])
@@ -1238,7 +1238,7 @@ class StockTab(QWidget):
         if res:
             self.log_line(f"{os.path.basename(b)}: {plural(res['changes'], 'change')} -> {res['cwn']}")
         else:
-            self.log_line(f"ERROR {os.path.basename(b)}: {err}")
+            self.log_line(f"{os.path.basename(b)}: not compared ({err})")
 
     def _batch_stopped(self, n: int, total: int) -> None:
         from rstools.naming import plural
@@ -1266,7 +1266,7 @@ class StockTab(QWidget):
 
     def _stopped(self) -> None:
         self._finish("stopped")
-        self.log_line("Stopped - nothing was saved.")
+        self.log_line("Stopped: nothing was saved.")
 
     def _failed(self, text: str) -> None:
         self._finish("failed")

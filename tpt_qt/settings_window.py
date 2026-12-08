@@ -69,8 +69,8 @@ class GeneralPage(QWidget):
         lay.addLayout(form)
         self.ticks: Dict[str, QCheckBox] = {}
         for key, text in (("open_when_done", "Open the output when a run finishes"),
-                          ("notify_done", "Notify me when a run finishes in the background"),
-                          ("recent_full_path", "Show full paths in recent files"),
+                          ("notify_done", "Show a notification when a run finishes in the background"),
+                          ("recent_full_path", "Show full paths in the file boxes' lists"),
                           ("keep_imported", "Keep a copy of each file brought in (Imported files), so remembered "
                                             "files still open after the original is moved")):
             tick = QCheckBox(text)
@@ -182,8 +182,8 @@ class LiveDataPage(QWidget):
         tables.addWidget(self.tables, 1)
         add_tables = QPushButton("Add tables...")
         add_tables.setToolTip("Network Rail's signalling (S-class) tables for train describer areas: an area's "
-                              "Open Rail Data wiki page saved from the browser, or text with one line a bit "
-                              "(XA0D:3 R505A(M))")
+                              "Open Rail Data wiki page saved from the browser, or text with one line for each bit, "
+                              "e.g. XA0D:3 R505A(M).")
         add_tables.clicked.connect(self.add_tables)
         tables.addWidget(add_tables)
         self.remove_tables_button = QPushButton("Remove all tables")
@@ -333,8 +333,8 @@ class LiveDataPage(QWidget):
         client.stop(wait=2.0)                            # type: ignore[attr-defined]
         if not text:
             text = "Network Rail did not answer. Check the internet connection and try again."
-        elif text.startswith("Account refused: "):
-            text = "Refused: " + text[len("Account refused: "):]
+        elif text.startswith("Account refused"):
+            text = "Network Rail refused the account. Check the email and password above."
         elif text == "Connected":
             text = "Connected: the account works."
         self.status.setText(text)
@@ -716,8 +716,9 @@ class BerthingPage(QWidget):
                 return
             if answer == QMessageBox.StandardButton.Yes:
                 if not sets.save_rows(other, self.rows(), "edited in Settings"):
-                    QMessageBox.critical(self, TITLE, f"The {other} locations could not be saved (is the settings "
-                                                      "folder read-only?). Your changes are still on screen.")
+                    QMessageBox.critical(self, TITLE, f"The {other} locations could not be saved: the settings "
+                                                      "folder cannot be written. Your changes are still on screen. "
+                                                      + FOLDER_NEXT)
                     _choose(self.op, other)
                     return
                 self._tell_stock()

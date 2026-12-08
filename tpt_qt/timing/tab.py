@@ -577,7 +577,7 @@ class TimingTab(QWidget):
 
     def _stopped(self) -> None:
         self._finish("stopped")
-        self.log_line("Stopped - nothing was saved.", "warn")
+        self.log_line("Stopped: nothing was saved.", "warn")
 
     def _failed(self, text: str) -> None:
         self._finish("failed")

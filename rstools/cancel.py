@@ -17,7 +17,7 @@ class Cancelled(SystemExit):
     through and the thread ends quietly."""
 
     def __init__(self):
-        super().__init__("Stopped - nothing was saved.")
+        super().__init__("Stopped: nothing was saved.")
 
 
 class StopQueue(queue.Queue):

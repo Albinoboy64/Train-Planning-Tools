@@ -8,7 +8,7 @@ DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend",
 
 
 READY = "Ready - press F5 to run"
-STOPPED = "Stopped - nothing was saved"
+STOPPED = "Stopped: nothing was saved"
 FAILED = "Failed - see the message"
 
 

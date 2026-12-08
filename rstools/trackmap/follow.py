@@ -176,9 +176,9 @@ def compare_rows(cmp, t: int, only: bool, ghost_missing: bool) -> List[Tuple[str
     if cmp is None:
         return []
     rows: List[Tuple[str, str]] = [(f"Comparing {cmp.headcode}\n", "head"),
-                                   (f"{cmp.names[1]}: drawn as usual.  {cmp.names[0]}: pale ghost.\n", "note")]
+                                   (f"{cmp.names[1]}: drawn as usual. {cmp.names[0]}: pale ghost.\n", "note")]
     if only:
-        rows[1] = (f"{cmp.names[1]}: drawn in colour.  {cmp.names[0]}: pale ghost.\n", "note")
+        rows[1] = (f"{cmp.names[1]}: drawn in colour. {cmp.names[0]}: pale ghost.\n", "note")
     for name, words in cmp.describe(t):
         rows.append((f"{name}: {words}\n", "ghostline" if name == cmp.names[0] else ""))
     if only:

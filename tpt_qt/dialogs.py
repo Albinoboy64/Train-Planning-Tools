@@ -24,8 +24,7 @@ def project_url() -> str:
 MENU_KEYS = ("Alt+S, Alt+A, Alt+R, Alt+H", "The Settings, Saved settings, Recent outputs and Help menus")
 DROP_TEXT = ("Drop files anywhere on a tool and each goes to the box it belongs in (the older of two CWNs becomes "
              "the original); drop one on a box to replace what it holds. An Attune XML dropped on Stock Tools makes a "
-             "station working book; a VPT adds another operator's trains. Dragging files over the window leaves the "
-             "keyboard focus where it was.")
+             "station working book; a VPT adds another operator's trains.")
 
 
 def _one(parent: QWidget, attr: str) -> Optional[QDialog]:
@@ -197,7 +196,7 @@ def about(parent: QWidget) -> QDialog:
     top.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
     top.addLayout(name, 1)
     lay.addLayout(top)
-    text = QLabel("Stock Tools, Stats Pack, Timing Tools, Live View and the track map for GTR Train Planning. "
+    text = QLabel("Stock Tools, Stats Pack, Timing Tools, Live View and Track map, for GTR Train Planning. "
                   "It runs from its own folder with no installation, and keeps its settings beside it.")
     text.setWordWrap(True)
     text.setMaximumWidth(460)

@@ -242,7 +242,7 @@ class MapPage(QWidget):
         self.find_box = QLineEdit()
         self.find_box.setAccessibleName("Find a train or place")
         self.find_box.setPlaceholderText("Find a train or place")
-        self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map glides there (Ctrl+F)")
+        self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map moves there (Ctrl+F)")
         self.find_box.setClearButtonEnabled(True)
         self.find_box.setMinimumWidth(120)
         self._find_words = QStringListModel(self)
@@ -1557,9 +1557,14 @@ class MapPage(QWidget):
                 self.plans_button.setVisible(True)
 
     def _live_state(self, text: str) -> None:
-        self.status.setText(f"Live: {text}")
         if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
-            self.live_button.setChecked(False)      # again)
+            from rstools import errorlog            # again; Network Rail's own words go to the error log)
+            errorlog.write(f"Live: {text}")
+            self.status.setText("Live is off: Network Rail refused the account. Check the email and password in "
+                                "Settings > Live data.")
+            self.live_button.setChecked(False)
+            return
+        self.status.setText(f"Live: {text}")
 
     def _live_moved(self) -> None:
         """The map's clock to now, then the live trains drawn where they are now (moved along their timetabled way
@@ -2571,7 +2576,7 @@ class MapPage(QWidget):
         from rstools.trackmap.route import headcode_in
         code = headcode_in(text)
         if not code:
-            self.follow_label.setText("Type a headcode (such as 1A23), or pick a train from the list.")
+            self.follow_label.setText("Type a headcode (e.g. 1A23), or pick a train from the list.")
             return
         self.follow_train(code)
 
@@ -2943,7 +2948,7 @@ class MapPage(QWidget):
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
                        "than BPLAN's running times")
         tpr.triggered.connect(self._ask_tpr)
-        late = m.addAction("Late running from the live times kept")
+        late = m.addAction("Late running report")
         late.setToolTip("An Excel report of each place's late running, from the real times kept while Live was on")
         late.triggered.connect(lambda _c=False: self.late_running())
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
@@ -2952,10 +2957,10 @@ class MapPage(QWidget):
         appendix.triggered.connect(self._add_appendix)
         appendix.setEnabled(not busy)
         from rstools.network.appendix import path as appendix_path
-        forget = m.addAction("Forget the Sectional Appendix read...")
+        forget = m.addAction("Forget the Sectional Appendix...")
         forget.triggered.connect(self._forget_appendix)
         forget.setEnabled(not busy and os.path.isfile(appendix_path()))
-        regen = m.addAction("Regenerate maps...")
+        regen = m.addAction("Read maps again...")
         regen.triggered.connect(self._ask_regenerate)
         regen.setEnabled(not busy)
         trim = m.addMenu("Trim maps")
@@ -3033,7 +3038,7 @@ class MapPage(QWidget):
                 return
             self._appendix_cache = None
             self._fill_maps_menu()
-            self.status.setText("The Sectional Appendix read was forgotten.")
+            self.status.setText("The line speeds and signalling read from the Sectional Appendix are forgotten.")
 
     def _add_pdfs(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose track diagram or Timetable Planning Rules PDFs", "",

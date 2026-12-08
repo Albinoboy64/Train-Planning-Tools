@@ -348,7 +348,7 @@ def test_audit_one_track_map_upkeep_job_at_a_time(page):
         page._maps_work("regenerated", "Reading...", lambda p: started.append(1))
         assert "still running" in page.status.text() and not started
         page._fill_maps_menu()
-        regen = next(a for a in page.maps_menu.actions() if a.text() == "Regenerate maps...")
+        regen = next(a for a in page.maps_menu.actions() if a.text() == "Read maps again...")
         assert not regen.isEnabled()
     finally:
         W._UPKEEP["busy"] = False
@@ -614,7 +614,7 @@ def test_sectional_appendix_details_and_its_table_a_page(page, qtbot, world, mon
     page._fill_maps_menu()
     texts = {a.text(): a for a in page.maps_menu.actions()}
     assert texts["Add Sectional Appendix PDFs..."].isEnabled()
-    assert not texts["Forget the Sectional Appendix read..."].isEnabled()       # nothing read yet
+    assert not texts["Forget the Sectional Appendix..."].isEnabled()       # nothing read yet
     details = page.place_details("BRGHTN")
     assert not details.page_button.isVisible()
     details.close()
@@ -625,7 +625,7 @@ def test_sectional_appendix_details_and_its_table_a_page(page, qtbot, world, mon
     page.add_appendix([pdf])
     qtbot.waitUntil(lambda: page.status.text().startswith("Read: Test.pdf"), timeout=10000)
     page._fill_maps_menu()
-    assert {a.text(): a for a in page.maps_menu.actions()}["Forget the Sectional Appendix read..."].isEnabled()
+    assert {a.text(): a for a in page.maps_menu.actions()}["Forget the Sectional Appendix..."].isEnabled()
     details = page.place_details("BRGHTN")
     rows = dict(details.rows)
     assert rows["Table A"].startswith("BRIGHTON: SO999 Test Line") and "Signal box" in rows

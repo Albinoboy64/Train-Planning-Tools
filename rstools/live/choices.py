@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from rstools.naming import file_label, plural
 
 from .model import CHANGED, DIFF_STATES, SAME, marked
-from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, PASSENGER_MODES, STATS_MODES, TICK, UNPAIRED_MODES,
+from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, PASSENGER_MODES, STATS_MODES, UNPAIRED_MODES,
                     _join, _split)
 
 
@@ -255,7 +255,7 @@ SAME_ROWS = "(every row is the same on both sides)"
 
 
 def confirm_text(confirmed: bool) -> str:
-    return "Unconfirm (Space)" if confirmed else f"{TICK} Confirm (Space)"
+    return "Take off the mark (Space)" if confirmed else "Confirm (Space)"
 
 
 def count_text(shown: int, total: int, listed: int, most: int) -> str:

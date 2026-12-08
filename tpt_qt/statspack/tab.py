@@ -952,7 +952,7 @@ class StatsTab(QWidget):
 
     def _missing(self, flagged: List[str]) -> None:
         for m in flagged:
-            self.log_line("MISSING DAY: " + m, "warn")
+            self.log_line("Missing day: " + m, "warn")
         if self.window_.isActiveWindow():
             QMessageBox.warning(self, TITLE, choices.missing_days_text(flagged))
 
@@ -976,7 +976,7 @@ class StatsTab(QWidget):
 
     def _stopped(self) -> None:
         self._finish("stopped")
-        self.log_line("Stopped - nothing was saved.", "warn")
+        self.log_line("Stopped: nothing was saved.", "warn")
 
     def _failed(self, text: str) -> None:
         self._finish("failed")
