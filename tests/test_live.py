@@ -662,3 +662,15 @@ def test_detail_columns_sized_for_most_values_not_the_longest():
     assert typical_texts("Item", []) == ["Item"]
     mixed = ["WWWW", "iiii", "ab"] * 4
     assert set(typical_texts("Item", mixed)[1:]) == {"WWWW", "iiii", "ab"}      # several kept: widths differ
+
+
+def test_live_tpr_check_shows_the_checks_notes(monkeypatch):
+    """The TPR check's notes (headways not checked, PDFs read) are Live View's notes too, as Timing Tools logs them;
+    the report's 'Not checked' sheet is not named, as Live View has none."""
+    from rstools.live import adapters
+    from rstools.timetable import engine, tprcheck
+    res = tprcheck.TPRResult([], [], ["A-B"], [], 3, 0, ["Read 1 PDF."])
+    monkeypatch.setattr(engine, "compare_files", lambda *a, **k: res)
+    got = adapters.tpr_check("p.xml", ["t.pdf"], lambda _m: None)
+    assert got.warnings[0] == "Read 1 PDF." and "not checked." in got.warnings[1]
+    assert not any("Not checked" in w for w in got.warnings)

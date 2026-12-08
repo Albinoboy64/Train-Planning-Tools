@@ -102,7 +102,10 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
                               where=tuple(dict.fromkeys(b.tips[0] for b in bs))))
     title = (f"Timetable Planning Rules: {plural(res.trains, 'train')} checked, "
              f"{plural(len(res.breaches), 'breach', 'breaches')}")
-    return LiveResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items)
+    from rstools.timetable.tprcheck import notes
+    said = [n.replace(" (see 'Not checked').", ".") for n in notes(res)]     # (the report's sheet: not listed here)
+    return LiveResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items,
+                      said)
 
 
 def _same(a: str, b: str) -> bool:
