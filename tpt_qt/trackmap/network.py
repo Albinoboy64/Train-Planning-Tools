@@ -62,6 +62,7 @@ def _to_segment(p, a, b) -> float:
     return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
 
 
+SAME_SIGNAL = 0.3                # an OpenStreetMap signal this near (30 m) one of TPS's drawn is the same signal
 MADE_HERE = 300                 # a day of this many trains or fewer is made at once; more in a helper thread
 
 
@@ -90,6 +91,7 @@ class NetworkView(QWidget):
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
+        self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
         self._metrics: Dict[int, QFontMetricsF] = {}     # the names' font metrics, by size
         self._bg_index: Any = None                       # the background's names by kind and grid cell (_bg_names)
@@ -146,7 +148,8 @@ class NetworkView(QWidget):
         self._bg_queue = workers.SignalQueue()
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in,
                                                                     "speeds": self._speeds_in,
-                                                                    "network": self._network_in}, self)
+                                                                    "network": self._network_in,
+                                                                    "booked": self._booked_in}, self)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -269,6 +272,16 @@ class NetworkView(QWidget):
         for then in waiting:
             then()
 
+    def _booked_in(self, net: model.Network, timelines: Optional[list]) -> None:
+        """The trains' timelines on their booked tracks (model.booked_timelines), used if that network is still the
+        one shown."""
+        if net is not self.net or not timelines or len(timelines) != len(net.routes):
+            return
+        net.timelines = timelines
+        net.booked = True
+        if net.routes:
+            self.set_time(self.t)
+
     def _show_network(self, net: model.Network, later: bool) -> None:
         was_empty = not self.net.places
         old = self.net.routes
@@ -282,6 +295,11 @@ class NetworkView(QWidget):
 
         def index_tracks() -> None:                      # (every track's index made now, in a helper thread, not on
             model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))   # the first zoom in)
+            got = None
+            try:                                         # then each train on its own booked tracks (some seconds):
+                got = model.booked_timelines(net_now)    # shown as soon as they are ready
+            finally:
+                self._bg_queue.put(("booked", net_now, got))
         from tpt_qt import workers
         workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
@@ -603,7 +621,10 @@ class NetworkView(QWidget):
         px = 11
         metrics = QFontMetricsF(_font(px))
         busiest = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}    # (no plan: none is busiest)
-        order = sorted(net.places, key=lambda t: (not net.stations.get(t), -net.stops[t], t))
+        key = (id(net), len(net.places), id(net.stops), sum(net.stops.values()))
+        if self._name_order[0] != key:                   # (sorted once for each network and plan, not every frame)
+            self._name_order = (key, sorted(net.places, key=lambda t: (not net.stations.get(t), -net.stops[t], t)))
+        order = self._name_order[1]
         w, h = self.map.width(), self.map.height()
         cell = 64.0
         grid: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}    # names written, by screen cell
@@ -767,7 +788,10 @@ class NetworkView(QWidget):
                 for pts, _name in getattr(got, kind):
                     polys.append(([to(p) for p in pts], width, colour))
             signal = _rgb(style.SIGNAL_MARK)
+            tps_signals = self._layers.get(("signals", self.net.north)) if self.speed_overlay == "spacing" else None
             for p, ref in got.signals:
+                if tps_signals is not None and tps_signals.nearest(p[0], p[1], SAME_SIGNAL) is not None:
+                    continue                             # (TPS's own square is drawn there: not a second dot)
                 x, y = to(p)
                 dots.append((x, y, 2.6, signal, back))
                 if ref:
@@ -1051,7 +1075,8 @@ class NetworkView(QWidget):
     def _moved(self) -> None:
         self.corner.update()
         self.card.hide_card()
-        self._names()
+        if not self.map.moving:          # (while it is dragged or eased the GPU carries the names and trains with
+            self._names()                # it: they are placed afresh once it stops)
 
     def _settled(self) -> None:
         """After a zoom or a move: the lines and names for it, and the background map (zooming never opens a track

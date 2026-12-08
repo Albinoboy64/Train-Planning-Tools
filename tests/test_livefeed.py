@@ -472,12 +472,12 @@ def test_trains_move_along_their_timetabled_way():
     assert pos.fix(plan, h - position.BEFORE_START - 1) is None
     first = pos.fix(plan, h - 60)
     assert first is not None and first.standing and (first.x, first.y) == (0.0, 0.0)
-    mid = pos.fix(plan, h + 165)                                       # half way from A to J (330 s)
-    assert mid is not None and not mid.standing and mid.x == pytest.approx(25.0) and mid.y == 0.0
+    mid = pos.fix(plan, h + 165)                                       # half way from A to J in time (330 s):
+    assert mid is not None and not mid.standing and 20.0 < mid.x < 25.0 and mid.y == 0.0   # still picking up speed
     assert pos.wanted and not asked                                    # (straight until its way is found)
     assert pos.warm(1.0) >= 1 and asked
     bent = pos.fix(plan, h + 165)
-    assert bent is not None and bent.y == pytest.approx(10.0)          # along the rails now
+    assert bent is not None and 5.0 < bent.y < 10.0                    # along the rails now (short of the bend)
     end = pos.fix(plan, h + 12 * 60 + 30)
     assert end is not None and end.standing and end.x == 100.0
     assert pos.fix(plan, h + 12 * 60 + position.AFTER_END + 1) is None
@@ -501,7 +501,7 @@ def test_live_trains_placed_by_their_timetable_with_their_journey():
     assert tr.uid == "A1" and tr.late == 3
     pos = position.Positioner(net.places.get, lambda a, b: None)
     got = onmap.placed(net, [tr], 8 * 3600 + 165 + 180, {"A1": plan}, pos)   # 3 late: half way to the junction
-    assert len(got) == 1 and got[0].x == pytest.approx(25.0) and got[0].heading == pytest.approx(0.0)
+    assert len(got) == 1 and 20.0 < got[0].x < 25.0 and got[0].heading == pytest.approx(0.0)   # (from a stop)
     assert got[0].plan is plan
     hhmm = lambda s: f"{s // 3600:02d}{s % 3600 // 60:02d}"            # noqa: E731
     rows = onmap.journey(plan, live.reports_of("871A23MZ07"), net.names.get, hhmm)
@@ -890,7 +890,7 @@ def test_a_train_with_no_timetable_runs_on_to_where_trust_expects_it_next():
     lt = __import__("time").localtime(1765100060)
     left = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
     (spot,) = onmap.placed(net, [tr], left + 300, {}, pos)
-    assert spot.x == pytest.approx(50.0) and spot.plan is None                        # (half way, 5 of 10 minutes)
+    assert spot.x == pytest.approx(50.0, abs=1.0) and spot.plan is None               # (half way, 5 of 10 minutes)
     _trust_to(live, "0003", loc_stanox="99002", actual_timestamp="1765100700000", event_type="ARRIVAL",
               next_report_stanox="99001", next_report_run_time="10")
     assert live.now(at=1765100700)[0].next_tiploc == ""                               # (standing: not moving on)

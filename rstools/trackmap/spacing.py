@@ -71,19 +71,36 @@ def _length(body: Sequence[Point]) -> float:
     return sum(math.dist(a, b) for a, b in zip(body, body[1:]))
 
 
-def separate(runs: Sequence, clear: float = CLEAR) -> list:
+def separate(runs: Sequence, clear: float = CLEAR, standing: Sequence[Sequence[Point]] = ()) -> list:
     """`runs` (running.Running, or tuples whose first item is one) with each moving train that would be drawn on
-    another's body held back behind it (a new Running; the others as they were)."""
+    another's body held back behind it (a new Running; the others as they were). Every train is looked at against
+    every other, whichever comes first in the list (a follower listed before its leader is still held back), and
+    against `standing`: the bodies of units standing on the page, which never move. The first in the list (the train
+    followed) keeps its place."""
     out = list(runs)
-    placed: List[Sequence[Point]] = []
-    for i, item in enumerate(out):
-        run = item[0] if isinstance(item, tuple) else item
-        if run is None:
-            continue
-        if run.moving and placed and any(_near(run.front, b) < clear for b in placed):
-            moved = _behind(run, placed, clear)
-            if moved is not None:
-                run = moved
-                out[i] = (run,) + tuple(item[1:]) if isinstance(item, tuple) else run
-        placed.append(run.body if len(run.body) >= 2 else [run.front])
+    fixed = [list(b) for b in standing if b]
+
+    def run_of(item):
+        return item[0] if isinstance(item, tuple) else item
+
+    def body_of(run) -> List[Point]:
+        return list(run.body) if len(run.body) >= 2 else [run.front]
+    bodies: List[Optional[List[Point]]] = [body_of(run_of(x)) if run_of(x) is not None else None for x in out]
+    for _pass in range(3):                     # (one held back can clear the way for another: looked at again)
+        changed = False
+        for i, item in enumerate(out):
+            run = run_of(item)
+            if run is None or not run.moving or i == 0:
+                continue
+            others = fixed + [b for j, b in enumerate(bodies) if j != i and b is not None]
+            if not any(_near(run.front, b) < clear for b in others):
+                continue
+            moved = _behind(run, others, clear)
+            if moved is None:
+                continue
+            out[i] = (moved,) + tuple(item[1:]) if isinstance(item, tuple) else moved
+            bodies[i] = body_of(moved)
+            changed = True
+        if not changed:
+            break
     return out

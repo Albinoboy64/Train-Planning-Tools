@@ -460,6 +460,20 @@ def trains_on(path: str, day: int) -> List[Route]:
     return sorted(out, key=lambda r: (r.start, r.headcode))
 
 
+def still_running(path: str, day: int) -> List[Route]:
+    """The trains of the day before `day` still running after midnight, as copies on `day`'s clock (their times
+    before midnight negative): the network shows them on their way in the small hours."""
+    from dataclasses import replace
+    out = []
+    for r in trains_on(path, (day - 1) % 7):
+        if r.end <= DAY:
+            continue
+        pts = [replace(p, arr=None if p.arr is None else p.arr - DAY, dep=None if p.dep is None else p.dep - DAY)
+               for p in r.points]
+        out.append(replace(r, points=pts, days={day}))
+    return out
+
+
 def running_now(routes: Sequence[Route], day: int, t: int) -> Tuple[Optional[Route], int, int]:
     """The version running at t on `day` (one that started the day before and runs past midnight counts too):
     (it, the day it started, t on its own clock - past 24:00 for the day before's); else the next one to start that

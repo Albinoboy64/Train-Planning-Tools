@@ -470,6 +470,7 @@ class MapView(QQuickItem):
         self.lines.set_view(self.scale_, dx, dy)
         self.labels.set_matrix(m)
         self.markers.set_view(self.scale_, dx, dy)
+        self.overlay.follow(self.scale_, dx, dy)
         self.viewChanged.emit()
 
     def settle(self) -> None:
@@ -630,6 +631,8 @@ class MapView(QQuickItem):
         press, moved, self._press = self._press, self._moved, None
         if press is not None and moved and event.button() == Qt.MouseButton.LeftButton:
             self.flick(*self._release_speed())
+            if not self.animating():              # (let go without a flick: it has stopped where it is)
+                self.settle()
         elif press is not None and not moved:
             p = event.position()
             self.clicked.emit(p.x(), p.y(), event.button())
@@ -734,6 +737,19 @@ NOSE, NOSE_SIDE = 1.8, 0.9          # a pointer's nose: its tip this many radii 
 #                                     (radians) either side of the way it points
 
 
+def _circle(sides: int) -> List[float]:
+    """A circle of radius 1 about (0, 0) as triangles from its centre (x, y pairs; made once for each count of
+    sides): a dot is this scaled and moved, with no sine or cosine worked out for it."""
+    out: List[float] = []
+    for i in range(sides):
+        a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
+        out.extend((0.0, 0.0, math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)))
+    return out
+
+
+_CIRCLES: Dict[int, List[float]] = {}
+
+
 def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[Tuple[int, RGB], array.array]:
     """The dots' edges (key (0, colour)), then their rings (key (1, colour)), then their fills (key (2, colour)),
     as with the boxes: every edge is drawn before any ring and every ring before any fill, so a dot's fill is never
@@ -748,10 +764,10 @@ def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[Tuple[int, RGB], a
             if colour is None:
                 continue
             buf = layers[layer].setdefault((layer, colour), array.array("f"))
-            for i in range(sides):
-                a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
-                buf.extend((x, y, x + radius * math.cos(a0), y + radius * math.sin(a0),
-                            x + radius * math.cos(a1), y + radius * math.sin(a1)))
+            ring_of = _CIRCLES.get(sides)
+            if ring_of is None:
+                ring_of = _CIRCLES[sides] = _circle(sides)
+            buf.extend([v * radius + (x if i % 2 == 0 else y) for i, v in enumerate(ring_of)])
             if heading is not None:                     # a pointer: a nose ahead of the round body
                 tip = (x + math.cos(heading) * radius * NOSE, y + math.sin(heading) * radius * NOSE)
                 left = (x + math.cos(heading + NOSE_SIDE) * radius, y + math.sin(heading + NOSE_SIDE) * radius)
@@ -785,14 +801,41 @@ class OverlayLayer(QQuickItem):
         self._shown: List[List[QSGNode]] = [[], [], [], []]
         self.family = ""
         self.nodes_made = 0                                      # (for the tests: nodes made since the start)
+        self.drawn_at: Optional[Tuple[float, float, float]] = None   # the view (scale, dx, dy) the items were made for
+        self.matrix = QMatrix4x4()                               # from that view to the view now (follow())
 
     def set_items(self, polys: Sequence[Poly], boxes: Sequence[Box], dots: Sequence[Dot],
-                  words: Sequence[Words]) -> None:
+                  words: Sequence[Words], view: Optional[Tuple[float, float, float]] = None) -> None:
+        """The items, in screen pixels of `view` (the map's view now when not given)."""
+        if view is None:
+            parent = self.parentItem()
+            view = (parent.scale_, parent.dx, parent.dy) if isinstance(parent, MapView) else None
+        self.drawn_at = view
+        moved = not self.matrix.isIdentity()
+        self.matrix = QMatrix4x4()
         items = (list(polys), list(boxes), list(dots), list(words))
         if items == self._items:
+            if moved:
+                self.update()
             return
         self._items = items
         self._changed = True
+        self.update()
+
+    def follow(self, scale: float, dx: float, dy: float) -> None:
+        """The view has moved since the items were made: they are carried with it by the GPU (a transform), not made
+        again, until the map stops and they are drawn afresh. A screen point p of the old view is at
+        (s / s0) (p - d0) + d now."""
+        if self.drawn_at is None:
+            return
+        s0, dx0, dy0 = self.drawn_at
+        if s0 <= 0:
+            return
+        k = scale / s0
+        m = QMatrix4x4()
+        m.translate(dx - k * dx0, dy - k * dy0)
+        m.scale(k, k)
+        self.matrix = m
         self.update()
 
     def _mesh(self, group: int, key, points: array.array, colour: RGB) -> QSGGeometryNode:
@@ -838,8 +881,8 @@ class OverlayLayer(QQuickItem):
             parent.appendChildNode(n)
 
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
-        if old is None or not self._groups:     # first frame, or Qt dropped the nodes: start again
-            root = old if old is not None else QSGNode()
+        if not isinstance(old, QSGTransformNode) or not self._groups:   # first frame, or Qt dropped the nodes
+            root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
             root.removeAllChildNodes()
             self._keep = []
             self._groups = [QSGNode(), QSGNode(), QSGNode(), QSGNode()]
@@ -850,6 +893,7 @@ class OverlayLayer(QQuickItem):
             self._changed = True
         else:
             root = old
+        root.setMatrix(self.matrix)
         if not self._changed:
             return root
         self._changed = False

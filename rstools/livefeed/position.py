@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.livefeed.schedule import Plan
-from rstools.network import paths, tps
+from rstools.network import motion, paths, tps
+from rstools.network.model import UNIT as _UNIT
 
 Point = Tuple[float, float]
 Spot = Tuple[str, str, str, str, str]           # (TIPLOC, platform, line, the timing point before, the one after)
@@ -143,7 +144,9 @@ class Positioner:
         there, on_track_too, kb = self._spot(calls, k + 1, arriving=True)
         both = None if on_track is None or on_track_too is None else on_track and on_track_too
         way = self._leg(here, there, both, ka, kb)
-        x, y, h = _along(way, f)
+        metres = sum(math.dist(p, q) for p, q in zip(way, way[1:])) * _UNIT
+        f = motion.gone(f, span, c.passes is None, d.passes is None, metres)    # (it picks up speed from a stop
+        x, y, h = _along(way, f)                                                #  and slows into one)
         return Fix(x, y, h, False, i)
 
     def _heading(self, calls, k: int) -> float:

@@ -54,9 +54,8 @@ class Railway:
     def locate(self, p: Point, reach: float = REACH) -> Optional[Tuple[int, float, Point, float]]:
         """The nearest point on a line to p, within reach: (edge, distance along it, the point, distance from p)."""
         best: Optional[Tuple[int, float, Point, float]] = None
-        cx, cy = int(p[0] // CELL), int(p[1] // CELL)
-        for gx in (cx - 1, cx, cx + 1):
-            for gy in (cy - 1, cy, cy + 1):
+        for gx in range(int((p[0] - reach) // CELL), int((p[0] + reach) // CELL) + 1):    # (only the cells
+            for gy in range(int((p[1] - reach) // CELL), int((p[1] + reach) // CELL) + 1):  # within reach)
                 for k, s in self.grid.get((gx, gy), ()):
                     (ax, ay), (bx, by) = self.edges[k][s], self.edges[k][s + 1]
                     dx, dy = bx - ax, by - ay
@@ -79,9 +78,8 @@ class Railway:
         if len(self._near) > 50000:
             self._near.clear()
         best: Dict[int, Tuple[int, float, Point, float]] = {}
-        cx, cy = int(p[0] // CELL), int(p[1] // CELL)
-        for gx in (cx - 1, cx, cx + 1):
-            for gy in (cy - 1, cy, cy + 1):
+        for gx in range(int((p[0] - reach) // CELL), int((p[0] + reach) // CELL) + 1):
+            for gy in range(int((p[1] - reach) // CELL), int((p[1] + reach) // CELL) + 1):
                 for k, s in self.grid.get((gx, gy), ()):
                     (ax, ay), (bx, by) = self.edges[k][s], self.edges[k][s + 1]
                     dx, dy = bx - ax, by - ay

@@ -57,7 +57,7 @@ def lead(cmp, follow, xml: str, t: int):
 
 def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
          locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str, others=(),
-         op_colours: Optional[Dict[str, str]] = None) -> List[tuple]:
+         op_colours: Optional[Dict[str, str]] = None, standing: Sequence = ()) -> List[tuple]:
     """The trains drawn on their way (or, with no XML, wherever they are): [(Running, style, label lines,
     colour, route)]; style 'ghost' for the original version compared, else 'run'; 'other' for the rest of the day's
     trains (`others`: those running over this page at the time shown) moving between stations or standing at a stop
@@ -106,7 +106,8 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
             col = colour(route_operator(r.fleets, r.units, r.headcode), unit) if ops else unit
             out.append((run, "other", [r.headcode, f"to {run.to}" if run.moving else f"at {run.frm}"], col, r))
     from .spacing import separate
-    return separate(out)                         # (none drawn on top of another: held back behind it)
+    return separate(out, standing=standing)      # (none drawn on top of another, or of units standing on the
+    #                                              page (`standing`, their bodies): held back behind it)
 
 
 def run_card(route, run, t: int, clock: Callable[[int], str], fleet=None) -> List[Tuple[str, str]]:

@@ -188,14 +188,14 @@ def _in_step(tr: LiveTrain, berth_way: Optional[BerthWay], now: float,
     if timed and timed[0][-1] > 0 and timed[1][-1] > 0:
         pace = PACE
         if tr.before and tr.step_secs > 0 and berth_time is not None:
-            was, was_way = berth_time(tr.area, tr.before, tr.came_from), berth_way(tr.area, tr.before, tr.came_from)
-            if was and was_way and was[0][-1] > 0:
-                was_long = sum(math.dist(p, q) for p, q in zip(was_way, was_way[1:]))
-                pace = was[1][-1] * was_long * UNIT / was[0][-1] / tr.step_secs   # (line-speed time / its time)
+            was = berth_time(tr.area, tr.before, tr.came_from)
+            if was and was[1][-1] > 0:
+                pace = was[1][-1] / tr.step_secs            # (the last berth's time at line speed / its time)
         pace = min(max(pace, PACE_SLOWEST), 1.0)
         dist, secs = timed
-        scale = total * UNIT / dist[-1]                     # (TPS's speeds, the map's distance: see BerthPlaces)
-        at = max(now - tr.stepped, 0.0) * pace / scale      # (how long it has run, counted at line speed on TPS)
+        at = max(now - tr.stepped, 0.0) * pace              # (how long it has run, counted at line speed on TPS;
+        #                                                     the way is shared out by TPS's distance, so the
+        #                                                     map's own length of it does not change the pace)
         k = bisect.bisect_right(secs, at)
         d = dist[-1] if k >= len(secs) else dist[k - 1] + (dist[k] - dist[k - 1]) * (at - secs[k - 1]) / (
             secs[k] - secs[k - 1])

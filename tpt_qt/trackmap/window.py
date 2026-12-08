@@ -120,6 +120,8 @@ class MapPage(QWidget):
         self.play_timer = QTimer(self)
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.play_timer.timeout.connect(self._frame)
+        self._drawn_at, self._draw_cost = 0.0, 0.0        # when a frame was last drawn, how long one takes
+        self._static_at: Tuple[int, float] = (0, 0.0)     # the page and zoom the track was last built for
         self.settle_timer = QTimer(self)
         self.settle_timer.setSingleShot(True)
         self.settle_timer.timeout.connect(self._settled)
@@ -449,6 +451,8 @@ class MapPage(QWidget):
         self.minimap.hint.connect(self._corner_hint)
         self.card = HoverCard(self.quick.contentItem())
         self.map.left.connect(self.card.hide_card)
+        from tpt_qt.trackmap.hud import MapHint
+        self.empty_hint = MapHint(self.quick.contentItem())   # (what to do next, while no place is shown)
         split.addWidget(holder)
         side = QTabWidget()
         self.side = side
@@ -585,12 +589,15 @@ class MapPage(QWidget):
     def _hint(self) -> None:
         from rstools.trackmap.pdfmap import stored_maps
         if not stored_maps():
-            self.status.setText("Drop track diagram PDFs on this window (or Maps > Add PDFs...) to keep their track "
-                                "maps, then choose the Attune XML and a place.")
+            title, text = ("No track maps yet", "Drop track diagram PDFs on this window (or Maps > Add PDFs...) to "
+                           "keep their track maps, then choose the Attune XML and a place.")
         elif not os.path.isfile(self.xml.text().strip()):
-            self.status.setText("Choose the Attune XML (Browse..., or drop it here), then a place.")
+            title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a place."
         else:
-            self.status.setText("Type or pick a place.")
+            title, text = "Choose a place", "Type or pick a place, or open the network to see every train."
+        self.status.setText(text)
+        if self.view is None:
+            self.empty_hint.show_hint(title, text, self.colours())
 
     def _xml_changed(self) -> None:
         if not self._vpt_by_hand:
@@ -638,7 +645,7 @@ class MapPage(QWidget):
         if day != self._plans_day:                     # another day: the plans' trains of that day, read again
             self._plan_routes, self._plans_day = [], -1
         if self.network_shown():
-            if self.window_.opts.network_plans:
+            if self.window_.opts.network_plans or os.path.isfile(self.xml.text().strip()):
                 self._read_plans()
             self._refresh_network()
         xml = self.xml.text().strip()
@@ -779,6 +786,7 @@ class MapPage(QWidget):
         if index >= 0:
             self.page_box.setCurrentIndex(index)
         self.view, self.ghost = view, ghost
+        self.empty_hint.setVisible(False)
         self.picked = self._pick_key = None
         self._run_places = None
         self._page_routes = None
@@ -827,6 +835,7 @@ class MapPage(QWidget):
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
         self.minimap.place()
+        self.empty_hint.place()
         if self.view is not None and (self.map.scale_ == 1.0 or self.map.at_fit()):
             self.fit()                                 # (full screen and back keep a fitted map fitted)
 
@@ -863,12 +872,14 @@ class MapPage(QWidget):
 
     # ================================================================================================ drawing
     def _view_moved(self) -> None:
-        self._draw_units()
+        if not self.map.moving:          # (while it is dragged or eased the GPU carries the trains with it: they
+            self._draw_units()           # are placed afresh once it stops)
         self.minimap.update()
         self.card.hide_card()
         self.settle_timer.start(SETTLE_MS)
 
     def _settled(self) -> None:
+        self.settle_timer.stop()                 # (settled once: not again when the timer would have fired)
         if self._from_network and self.view is not None and not self.network_shown():
             from rstools.network.model import RETURN_BELOW
             page = self.view.page
@@ -876,7 +887,10 @@ class MapPage(QWidget):
             if self.map.scale_ < RETURN_BELOW * whole:
                 self._back_to_network()
                 return
-        self._rebuild_static()
+        if self._static_at == (id(self.view), self.map.scale_):
+            self.map.lines.set_scale(self.map.scale_)   # (only moved: the track stays as built, measured again
+        else:                                            # from the view's centre when it has gone far)
+            self._rebuild_static()
         self._draw_units()
 
     def _rebuild_static(self) -> None:
@@ -897,8 +911,7 @@ class MapPage(QWidget):
             for pts in parts:
                 for a, b in zip(pts, pts[1:]):
                     lines.append((a[0], a[1], b[0], b[1], width, colour))
-        self.map.lines.set_lines(lines)
-        self.map.lines.set_scale(k)
+        self.map.lines.set_lines(lines, k)
         every = self.show_ticks["alltext"].isChecked()
         if not self._names or getattr(self, "_names_every", None) != every:
             names = [((lb.x, lb.y), lb.text if every else map_text(lb.text), lb.size)
@@ -912,9 +925,10 @@ class MapPage(QWidget):
         labels = []
         for (x, y), words, size in shown:
             px = style.map_font_px(size, k)
-            labels.append((x - QFontMetricsF(_font(px)).horizontalAdvance(words) / 2 / k, y - px * 0.6 / k, words,
+            labels.append((x - _advance(px, words) / 2 / k, y - px * 0.6 / k, words,
                            px * 0.75 / k, text))
         self.map.labels.set_labels(labels)
+        self._static_at = (id(self.view), self.map.scale_)
 
     def _show_flags(self) -> Dict[str, bool]:
         return {k: t.isChecked() for k, t in self.show_ticks.items()}
@@ -1010,8 +1024,8 @@ class MapPage(QWidget):
                 own = self._unit_colours(u.stand)[j % 2] if ops else (style.OVER if u.beyond else style.UNIT[j % 2])
                 bar(u.path or [u.a, u.b], style.PICKED if i == self.picked else own, i, ops and u.beyond)
         font_px = 11
-        metrics = QFontMetricsF(_font(font_px))
-        bold_metrics = QFontMetricsF(_font(font_px, True))
+        metrics = _metrics(font_px)
+        bold_metrics = _metrics(font_px, True)
         line_h = metrics.lineSpacing()
         tagged = set()
         for tr in sc.trains:                         # a counted road's number (not on the map) at its stop end
@@ -1041,7 +1055,7 @@ class MapPage(QWidget):
                 dots.append((x, y, 3.5, mark[s.kind], (255, 255, 255)))
                 tx, ty = self._xy(s.at)
                 words.append((tx, ty, s.text, px, ink, s.kind == "signal"))
-                half = QFontMetricsF(_font(px)).horizontalAdvance(s.text) / 2 + 1
+                half = _advance(px, s.text) / 2 + 1
                 bars.append((tx - half, ty - px / 2, tx + half, ty + px / 2))
         if self._track_labels and sc.units:          # signal and points numbers only on the trains' way
             paths = [u.path or [u.a, u.b] for u in sc.units]
@@ -1049,7 +1063,7 @@ class MapPage(QWidget):
                 (x, y), text = self._xy(self._track_labels[i][0]), self._track_labels[i][1]
                 px = style.map_font_px(self._track_labels[i][2], k)
                 words.append((x, y, text, px, rgb(colours["track_text"]), False))
-                half = QFontMetricsF(_font(px)).horizontalAdvance(text) / 2 + 1
+                half = _advance(px, text) / 2 + 1
                 bars.append((x - half, y - px / 2, x + half, y + px / 2))
         cw, ch = self.map.width(), self.map.height()
         names = []
@@ -1058,7 +1072,7 @@ class MapPage(QWidget):
             x, y = self._xy(where)
             if -50 <= x <= cw + 50 and -20 <= y <= ch + 20:
                 px = style.map_font_px(size, k)
-                half = QFontMetricsF(_font(px)).horizontalAdvance(text) / 2
+                half = _advance(px, text) / 2
                 names.append((x - half, y - px / 2, x + half, y + px / 2))
         texts = [train_text(tr, show, clock, view.night) for tr in sc.trains]
         n = len(texts)
@@ -1118,7 +1132,7 @@ class MapPage(QWidget):
             r = 10
             if where in written:
                 px = style.map_font_px(written[where][1], k)
-                x -= QFontMetricsF(_font(px)).horizontalAdvance(written[where][0]) / 2 + r + 3
+                x -= _advance(px, written[where][0]) / 2 + r + 3
             dots.append((x, y, r, rgb(style.DEPOT), None))
             words.append((x, y, str(count), font_px, (255, 255, 255), True))
             if where not in written:
@@ -1149,10 +1163,14 @@ class MapPage(QWidget):
                     self._live_marks.append((x, y, m))
         if self.feed is not None and self.feed.on:      # Live: real trains at their berths' signals
             from rstools.livefeed.onmap import colour as late_colour
+            at_sign: Dict[int, int] = {}                 # trains already shown at a signal (a queue in one berth)
             for sign, tr in self.live_on_page():
-                x, y = self._xy(sign.at)
+                x, y = self._xy(sign.on)                 # (on the track at its signal, not where the number is)
                 if not (-20 <= x <= cw + 20 and -20 <= y <= ch + 20):
                     continue
+                n = at_sign.get(id(sign), 0)
+                at_sign[id(sign)] = n + 1
+                y -= n * (line_h + 8)                    # (each one more stacked over the last, never on it)
                 w = bold_metrics.horizontalAdvance(tr.headcode) + 8
                 edge = rgb(late_colour(tr.late))
                 boxes.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4, label_fill, edge, 2))
@@ -1467,23 +1485,29 @@ class MapPage(QWidget):
         self._read_plans()
 
     def _read_plans(self) -> None:
-        """The more plans' trains on the day shown, read off the window's thread."""
+        """The more plans' trains on the day shown, and the day before's trains of every plan (the XML's too) still
+        running after midnight, read off the window's thread."""
         self._plans_req += 1
         req, paths, day = self._plans_req, [p for p in self.window_.opts.network_plans if os.path.isfile(p)], \
             self.day.currentIndex()
         self._plans_day = day
-        if not paths:
+        main = self.xml.text().strip()
+        main = main if main and os.path.isfile(main) else ""
+        if not paths and not main:
             self._plan_routes = []
             self._refresh_network()
             return
-        self.status.setText("Reading the plans for the network...")
+        if paths:
+            self.status.setText("Reading the plans for the network...")
 
         def work() -> None:
-            from rstools.trackmap.route import trains_on
+            from rstools.trackmap.route import still_running, trains_on
             got, problems = [], []
-            for p in paths:
+            for p in ([main] if main else []) + paths:
                 try:
-                    got += trains_on(p, day)
+                    if p != main:
+                        got += trains_on(p, day)
+                    got += still_running(p, day)    # (on their way in the small hours)
                 except Exception as exc:          # noqa: BLE001 - shown in the status line, and in the error log
                     from rstools import errorlog
                     problems.append(f"{os.path.basename(p)}: {errorlog.describe(exc).splitlines()[0]}")
@@ -1522,7 +1546,8 @@ class MapPage(QWidget):
             self._network_status()
             self.time_label.setText(clock_day(self.t))
             self.network.container.setFocus()
-            if self.window_.opts.network_plans and self._plans_day != self.day.currentIndex():
+            if self._plans_day != self.day.currentIndex() and (
+                    self.window_.opts.network_plans or os.path.isfile(self.xml.text().strip())):
                 self._read_plans()
         else:
             if self.network is None or self.network.isHidden():
@@ -2602,6 +2627,8 @@ class MapPage(QWidget):
             self.play_timer.stop()
             return
         now = time.monotonic()
+        if now - self._drawn_at < self._draw_cost:      # a busy map: frames are left out so drawing takes at
+            return                                       # most half the time (the clock still keeps time)
         if self._real_time():
             gone, self._live_last, part = playclock.real_time(self._live_last, now)
         else:
@@ -2635,11 +2662,14 @@ class MapPage(QWidget):
             self.slider.setValue(self.t)
         finally:
             self._quiet = False
+        began = time.monotonic()
         if self.network_shown():
             self._network_time()
-            return
-        self._draw_units()
-        self._follow_check()
+        else:
+            self._draw_units()
+            self._follow_check()
+        self._drawn_at = done = time.monotonic()
+        self._draw_cost = 0.8 * self._draw_cost + 0.2 * min(done - began, 0.25)
 
     def _network_time(self) -> None:
         from rstools.trackmap.engine import clock_day
@@ -2940,7 +2970,8 @@ class MapPage(QWidget):
         return runs(self.compare, self.following, self._route_only(), ghosts_drawn, moving,
                     self.show_ticks["operators"].isChecked(), self._locate,
                     lambda train: index_of(self.scene, train) is not None, style.UNIT[0], style.PICKED,
-                    others=others, op_colours=self._other_colours)
+                    others=others, op_colours=self._other_colours,
+                    standing=[tr.path or [tr.a, tr.b] for tr in self.scene.trains] if self.scene else ())
 
     def _keep_in_sight(self, runs: List[tuple]) -> bool:
         lead = next((x[0] for x in runs if x[1] == "run"), next((x[0] for x in runs if x[1] == "ghost"), None))
@@ -3702,6 +3733,29 @@ def _font(px: int, bold: bool = False) -> QFont:
     font.setPixelSize(max(px, 1))
     font.setBold(bold)
     return font
+
+
+_METRICS: Dict[Tuple[int, bool], QFontMetricsF] = {}
+_WIDTHS: Dict[Tuple[str, int], float] = {}
+WIDTHS_KEPT = 20000                     # words measured, kept for the next frames (forgotten all at once past this)
+
+
+def _metrics(px: int, bold: bool = False) -> QFontMetricsF:
+    """The map's font metrics at a pixel size (made once for each size)."""
+    got = _METRICS.get((px, bold))
+    if got is None:
+        got = _METRICS[(px, bold)] = QFontMetricsF(_font(px, bold))
+    return got
+
+
+def _advance(px: int, text: str) -> float:
+    """How wide text is in the map's font at px (measured once, then remembered)."""
+    got = _WIDTHS.get((text, px))
+    if got is None:
+        if len(_WIDTHS) >= WIDTHS_KEPT:
+            _WIDTHS.clear()
+        got = _WIDTHS[(text, px)] = _metrics(px).horizontalAdvance(text)
+    return got
 
 
 def _legible(size: float, k: float) -> bool:

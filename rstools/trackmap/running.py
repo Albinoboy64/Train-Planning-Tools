@@ -12,6 +12,7 @@ import threading
 from dataclasses import dataclass
 from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from rstools.network import motion
 from .pdfmap import STABLING_TAIL, MapPage, mileage_axes, norm_place, place_variants
 from .scene import (AREA, _PLAT, Line, Road, RouteLine, _along, _length, _pointer, anchor_of, label_line, named_at,
                     own_platforms, route_of)
@@ -1680,8 +1681,8 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
     def xy(i: int) -> Optional[Point]:
         return spots[i]
     if w.state == "at":
-        here = xy(w.index)
-        if here is None:
+        here = ends.get((w.index, "arr")) or ends.get((w.index, "dep")) or xy(w.index)   # (where it ran in to:
+        if here is None:                                                                  # no jump as it stops)
             return None
         prev = next((j for j in range(w.index - 1, max(-1, w.index - 6), -1) if xy(j) is not None), None)
         if prev is not None:
@@ -1704,6 +1705,9 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
             #                                       back to Norwood Jn; to Eastbourne
             near1 = near1 and w.index - i0 > i1 - w.next    # and back to Hampden Park)
             near0 = near0 and not near1
+        elif i1 - i0 == 1 and a != b and not places.graph.joins(a, b, line):
+            return None                             # (next timing points the drawn tracks do not join: never drawn
+            #                                         straight across the page)
     edge = None
     if away or not between:                         # leaving the page, coming on to it, or passing over it
         edge = places.edge_run(route, i0 if near0 else None, i1 if near1 and not near0 else None, w)
@@ -1725,6 +1729,13 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
             way = way[:-1] + places.graph.path(way[-1], ends[(i1, "arr")])
         a = way[0]
     frac = 0.0 if t1 <= t0 else max(0.0, min(1.0, (t - t0) / (t1 - t0)))
+    if edge is None:                                # it picks up speed leaving a stop and slows into one
+        from_stop = i0 is not None and getattr(pts[i0], "stops", False)
+        to_stop = i1 is not None and getattr(pts[i1], "stops", False)
+    else:                                           # (onto or off the page: only the end drawn here may be a stop)
+        from_stop = bool(near0 and i0 is not None and getattr(pts[i0], "stops", False))
+        to_stop = bool(near1 and not near0 and i1 is not None and getattr(pts[i1], "stops", False))
+    frac = motion.gone(frac, t1 - t0, from_stop, to_stop)
     pieces = _pieces(way, places.graph)
     upto = frac * sum(_length(p) for p in pieces)
     path = pieces[-1]

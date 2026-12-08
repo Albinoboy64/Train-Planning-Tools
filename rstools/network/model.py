@@ -19,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from . import motion
 from . import paths as railway_paths
 from . import stations as station_list
 from . import tracks as track_list
@@ -122,6 +123,8 @@ class Network:
     extra: set = field(default_factory=set)                       # stations added that no train of the plan uses
     shapes: Dict[Tuple[str, str], List[Point]] = field(default_factory=dict)  # each line's way, from its first
     #                                                                           point to its second, along the rails
+    shipped: bool = False                                         # made on the shipped railway (booked_timelines)
+    booked: bool = False                                          # its trains on their booked tracks (booked_timelines)
 
     @property
     def box(self) -> Tuple[float, float, float, float]:
@@ -176,6 +179,7 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
           tracks: Optional[dict] = None) -> Network:
     """The network of these trains (see the module's note). With the shipped stations (stations None) the shipped
     railway lines are used too (tracks.py), unless `tracks` gives others ({} for none)."""
+    shipped = tracks is None and stations is None       # (the shipped railway: TPS's booked tracks fit it)
     with _RAILWAY_LOCK:               # (one copy of each, should warm() be reading them now)
         if tracks is None:
             tracks = track_list.load() if stations is None else {}
@@ -339,7 +343,154 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
                 net.shapes[key] = run if run is not None else [net.places[key[0]], net.places[key[1]]]
     legs: Dict[Tuple[str, str], Tuple[List[Point], List[float]]] = {}
     net.timelines = [_timeline(r, net.places, net.shapes, legs) for r in routes]
+    net.shipped = shipped and rail is not None
     return net
+
+
+def booked_timelines(net: Network) -> Optional[List[Tuple[List[float], List[Point]]]]:
+    """The network's trains on their own tracks (_booked_timelines): worked out after the network is made (several
+    seconds for a day of GTR's, in a helper thread), its timelines then replaced. None when the network was not made
+    on the shipped railway, has no trains, or TPS is not shipped."""
+    if not net.shipped or not net.routes or not net.north:
+        return None
+    with _RAILWAY_LOCK:
+        graph = track_list.load()
+        if not graph or not graph.get("edges"):
+            return None
+        rail = _railway(graph, net.north)
+    return _booked_timelines(net.routes, net, rail)
+
+
+KEEP_LEFT_REACH = 0.3               # tracks looked across for the one a train keeps to (30 m either side)
+
+
+def _left_track(rail: railway_paths.Railway, p: Point, frm: Point, to: Point, stopping: bool) -> Optional[Point]:
+    """Where a train is at p when its booked track is not known: on a track of its own side of the railway (trains in
+    Britain keep to the left), the outermost when it stops (the slow line and its platforms), else the one nearest
+    the middle of its side (the fast line). None when p is not by a track."""
+    from rstools.livefeed.position import _railway_at
+    near = rail.locate(p, ON_RAILS)
+    if near is None:
+        return None
+    k, s_, q, _d = near
+    go = (to[0] - frm[0], to[1] - frm[1])
+    if go == (0.0, 0.0):
+        return q
+    hx, hy = rail.heading(k, s_)
+    if hx * go[0] + hy * go[1] < 0:
+        hx, hy = -hx, -hy
+    lines = _railway_at(rail.across(q, (hx, hy), KEEP_LEFT_REACH), q)
+    if len(lines) < 2:
+        return q
+    side = lines[:(len(lines) + 1) // 2]           # left to right, the way it runs: its own side first
+    return side[0] if stopping else side[-1]
+
+
+def _leg_marks(run: Sequence[Point], secs: float, from_stop: bool, to_stop: bool) -> List[Tuple[float, Point]]:
+    """The points a train passes between a leg's ends, each with the share of the leg's time when it is there: the
+    bends of the rails, and points where it picks up speed and slows down (rstools.network.motion)."""
+    dists = [0.0]
+    for q0, q1 in zip(run, run[1:]):
+        dists.append(dists[-1] + math.dist(q0, q1))
+    total = dists[-1]
+    if total <= 0:
+        return []
+    metres = total * UNIT
+    marks = [(motion.when(d / total, secs, from_stop, to_stop, metres), q) for d, q in zip(dists[1:-1], run[1:-1])]
+    for f, share in motion.samples(secs, from_stop, to_stop, metres):
+        want = share * total
+        i = min(max(bisect.bisect_right(dists, want) - 1, 0), len(run) - 2)
+        seg = dists[i + 1] - dists[i]
+        t = (want - dists[i]) / seg if seg > 0 else 0.0
+        (ax, ay), (bx, by) = run[i], run[i + 1]
+        marks.append((f, (ax + (bx - ax) * t, ay + (by - ay) * t)))
+    marks.sort(key=lambda m: m[0])
+    return marks
+
+
+def _booked_timelines(routes: Sequence, net: Network, rail: railway_paths.Railway
+                      ) -> Optional[List[Tuple[List[float], List[Point]]]]:
+    """Every route's timeline on its own tracks: at each placed point on its booked platform or line (TPS, through
+    rstools.livefeed.position.Placer), else on the track of its own side of the railway (_left_track), and between
+    them along TPS's route for its booked lines, else along the rails keeping to those tracks. Trains the opposite
+    way, or on the fast and slow lines, so run on their own lines, never through each other. Each leg's time is
+    shared out as a train runs it (rstools.network.motion: picking up speed from a stop, slowing into one). None
+    when TPS is not shipped."""
+    from rstools.livefeed.position import placer_for
+    placer = placer_for(net)
+    if placer is None or not placer._load():
+        return None
+    spots: Dict[tuple, Optional[Point]] = {}
+    legs: Dict[tuple, Optional[List[Point]]] = {}
+    sides: Dict[tuple, Optional[Point]] = {}
+    timed: Dict[tuple, List[Tuple[float, Point]]] = {}      # a leg's points at their shares of its time
+
+    def side(p: Point, frm: Point, to: Point, stopping: bool) -> Optional[Point]:
+        key = (p, frm, to, stopping)
+        if key not in sides:
+            sides[key] = _left_track(rail, p, frm, to, stopping)
+        return sides[key]
+
+    def spot(key: tuple) -> Optional[Point]:
+        if key not in spots:
+            spots[key] = placer.track(*key)
+        return spots[key]
+
+    def leg(ka: tuple, kb: tuple, pa: Point, pb: Point) -> Optional[List[Point]]:
+        key = (ka, kb, pa, pb)
+        if key not in legs:
+            got = placer.leg(ka, kb, pa, pb)
+            if got is None:
+                got = rail.way(pa, pb, exact=True)
+            if got is not None and railway_paths.length(got) > math.dist(pa, pb) * railway_paths.DETOUR + 5.0:
+                got = None                                   # (a long way round: not the train's)
+            legs[key] = got
+        return legs[key]
+
+    out: List[Tuple[List[float], List[Point]]] = []
+    for r in routes:
+        placed = [p for p in r.points if p.loc in net.places]
+        times: List[float] = []
+        where: List[Point] = []
+        cur: Optional[Point] = None
+        cur_key: tuple = ()
+        for k, p in enumerate(placed):
+            pos = net.places[p.loc]
+            before = placed[k - 1].loc if k else ""
+            after = placed[k + 1].loc if k + 1 < len(placed) else ""
+            frm = net.places[before] if before else pos
+            to = net.places[after] if after else pos
+            arr_key = (p.loc, p.plat, p.path or p.line, before, after)
+            dep_key = (p.loc, p.plat, p.line, before, after)
+            if cur is None:                                 # where it starts: its side, the way it leaves
+                cur = spot(dep_key) or side(pos, pos, to, True) or pos
+            elif p.loc != placed[k - 1].loc:
+                there = spot(arr_key) or side(pos, frm, pos, p.stops) or pos
+                t0, t1 = times[-1], max(float(p.first), times[-1])
+                run = leg(cur_key, arr_key, cur, there) if cur != there else None
+                if run is None and cur != there:
+                    shape = shape_of(net.shapes, before, p.loc)
+                    run = [cur] + shape[1:-1] + [there] if shape else [cur, there]
+                if run is not None and len(run) > 1 and t1 > t0:
+                    secs = t1 - t0
+                    from_stop = bool(placed[k - 1].stops) or k - 1 == 0
+                    to_stop = bool(p.stops)
+                    mkey = (cur, there, len(run), secs, from_stop, to_stop)
+                    marks = timed.get(mkey)
+                    if marks is None:
+                        marks = timed[mkey] = _leg_marks(run, secs, from_stop, to_stop)
+                    for f, q in marks:
+                        times.append(t0 + secs * f)
+                        where.append(q)
+                cur = there
+            for t in ((p.first, p.time) if p.time != p.first else (p.time,)):
+                if times and t < times[-1]:
+                    t = times[-1]
+                times.append(float(t))
+                where.append(cur)
+            cur_key = dep_key if spots.get(dep_key) is not None else arr_key
+        out.append((times, where))
+    return out
 
 
 Reach = Tuple[Point, float, Point, float]     # a placed point before, how far from it, one after, how far from it
@@ -942,21 +1093,29 @@ def trains_at(net: Network, t: float, day: Optional[int] = None) -> List[Spot]:
     it is by the plan: between two placed points in proportion to the time, or standing at one."""
     out: List[Spot] = []
     for i, (r, (times, where)) in enumerate(zip(net.routes, net.timelines)):
-        if len(times) < 1 or t < times[0] or t > times[-1] or (day is not None and not r.runs(day)):
+        if len(times) < 1:
             continue
-        k = bisect.bisect_right(times, t)
-        if k >= len(times):
-            x, y = where[-1]
-            prev = where[-2] if len(where) > 1 else where[-1]
-            out.append(Spot(i, x, y, math.atan2(y - prev[1], x - prev[0]), True))
-            continue
-        (ax, ay), (bx, by) = where[k - 1], where[k]
-        ta, tb = times[k - 1], times[k]
-        frac = (t - ta) / (tb - ta) if tb > ta else 0.0
-        standing = (ax, ay) == (bx, by)
-        heading = math.atan2(by - ay, bx - ax) if not standing else _heading_from(where, k)
-        out.append(Spot(i, ax + (bx - ax) * frac, ay + (by - ay) * frac, heading, standing))
+        # (one that started the day before and runs on past midnight is on its way too: its times run past 24:00)
+        if day is not None and times[-1] > DAY and r.runs((day - 1) % 7) and times[0] <= t + DAY <= times[-1]:
+            out.extend(_spot_at(i, times, where, t + DAY))
+        elif times[0] <= t <= times[-1] and (day is None or r.runs(day)):
+            out.extend(_spot_at(i, times, where, t))
     return out
+
+
+def _spot_at(i: int, times: Sequence[float], where: Sequence[Point], t: float) -> List[Spot]:
+    """The route's train at t on its timeline (trains_at's own rule), as a list of one."""
+    k = bisect.bisect_right(times, t)
+    if k >= len(times):
+        x, y = where[-1]
+        prev = where[-2] if len(where) > 1 else where[-1]
+        return [Spot(i, x, y, math.atan2(y - prev[1], x - prev[0]), True)]
+    (ax, ay), (bx, by) = where[k - 1], where[k]
+    ta, tb = times[k - 1], times[k]
+    frac = (t - ta) / (tb - ta) if tb > ta else 0.0
+    standing = (ax, ay) == (bx, by)
+    heading = math.atan2(by - ay, bx - ax) if not standing else _heading_from(where, k)
+    return [Spot(i, ax + (bx - ax) * frac, ay + (by - ay) * frac, heading, standing)]
 
 
 def _heading_from(where: Sequence[Point], k: int) -> float:
@@ -1003,7 +1162,8 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     elif w.state == "moving" and pts:
         rows.append((f"Between {pts[w.index].name} and {pts[w.next].name}", ""))
     if w.state == "moving" and pts:
-        rows.append(speed_row(leg_speed(net, pts[w.index], pts[w.next]), spot.x, spot.y, net.north))
+        rows.append(speed_row(leg_speed(net, *_placed_around(net, pts, w.index, w.next)), spot.x, spot.y,
+                               net.north))
     nxt = next((p for p in pts if p.stops and p.first > t), None)
     if nxt is not None:
         rows.append((f"Next stop {nxt.name} at {clock(nxt.first)}", ""))
@@ -1015,6 +1175,16 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     if getattr(r, "operator", ""):
         rows.append((f"Operator {r.operator}", ""))
     return rows
+
+
+def _placed_around(net: Network, pts: Sequence, i: int, j: int) -> Tuple:
+    """The nearest points of a route at or before i and at or after j that are placed on the network at different
+    places (a timing point with no place, or a siding at its station's place, gives no speed of its own)."""
+    a = next((pts[k] for k in range(i, -1, -1) if pts[k].loc in net.places), pts[i])
+    here = net.places.get(a.loc)
+    b = next((pts[k] for k in range(j, len(pts)) if pts[k].loc in net.places and net.places[pts[k].loc] != here),
+             pts[j])
+    return a, b
 
 
 def leg_speed(net: Network, a, b) -> int:
@@ -1049,7 +1219,8 @@ def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str]
     lines = [f"Runs {clock(r.start)} to {clock(r.end)}"]
     w = r.where(t)
     if here is not None and w.state == "moving" and pts:
-        lines.append(speed_row(leg_speed(net, pts[w.index], pts[w.next]), here[0], here[1], net.north)[0])
+        lines.append(speed_row(leg_speed(net, *_placed_around(net, pts, w.index, w.next)), here[0], here[1],
+                               net.north)[0])
     if r.units:
         from rstools.trackmap.route import formation_text
         lines.append(formation_text(r))

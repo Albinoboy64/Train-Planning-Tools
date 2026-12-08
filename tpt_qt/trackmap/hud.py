@@ -291,3 +291,55 @@ class HoverCard(QQuickPaintedItem):
 
 
 __all__ = ["HoverCard", "MapCorner", "overview_image"]
+
+
+class MapHint(QQuickPaintedItem):
+    """What to do next, in the middle of an empty map (no place shown yet): a heading and a line or two, in the map's
+    quiet text colour. Hidden once a page is shown; it takes no clicks, so files can still be dropped on the map."""
+
+    WIDTH = 460                              # the text's widest line, in pixels
+
+    def __init__(self, parent: QQuickItem) -> None:
+        super().__init__(parent)
+        self.title, self.text = "", ""
+        self.ink, self.quiet = QColor("#404040"), QColor("#7A7A7A")
+        self.setAntialiasing(True)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setVisible(False)
+
+    def show_hint(self, title: str, text: str, colours: Dict[str, str]) -> None:
+        self.title, self.text = title, text
+        self.ink = QColor(colours.get("label_text", "#404040"))
+        back = QColor(colours.get("background", "#FFFFFF"))
+        self.quiet = QColor(round(self.ink.red() * 0.62 + back.red() * 0.38),     # (between the two: quieter than
+                            round(self.ink.green() * 0.62 + back.green() * 0.38),  # the heading, still easy to
+                            round(self.ink.blue() * 0.62 + back.blue() * 0.38))    # read, in every theme)
+        self.setVisible(bool(title or text))
+        self.place()
+        self.update()
+
+    def place(self) -> None:
+        parent = self.parentItem()
+        if parent is not None:
+            self.setX(0)
+            self.setY(0)
+            self.setWidth(parent.width())
+            self.setHeight(parent.height())
+
+    def paint(self, p: QPainter) -> None:     # noqa: D401 (Qt's name)
+        w, h = self.width(), self.height()
+        width = min(self.WIDTH, max(w - 2 * MARGIN, 1.0))
+        title_font, text_font = _font(18, True), _font(13)
+        flags = int(Qt.AlignmentFlag.AlignHCenter) | int(Qt.TextFlag.TextWordWrap)
+        p.setFont(title_font)
+        title_box = p.boundingRect(QRectF(0, 0, width, 1000), flags, self.title)
+        p.setFont(text_font)
+        text_box = p.boundingRect(QRectF(0, 0, width, 1000), flags, self.text)
+        top = (h - title_box.height() - 10 - text_box.height()) / 2
+        left = (w - width) / 2
+        p.setFont(title_font)
+        p.setPen(self.ink)
+        p.drawText(QRectF(left, top, width, title_box.height()), flags, self.title)
+        p.setFont(text_font)
+        p.setPen(self.quiet)
+        p.drawText(QRectF(left, top + title_box.height() + 10, width, text_box.height()), flags, self.text)
