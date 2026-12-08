@@ -203,6 +203,7 @@ class MapPage(QWidget):
         self.place.setEditable(True)
         self.place.setAccessibleName("Place")
         self.place.setMinimumWidth(140)
+        _narrow(self.place, 16)
         self.place.activated.connect(lambda _i: self._manual_show())
         self.place.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         place_finder = self.place.completer()
@@ -216,6 +217,8 @@ class MapPage(QWidget):
         self.page_box = QComboBox()
         self.page_box.setAccessibleName("Page")
         self.page_box.setMinimumWidth(100)
+        _narrow(self.page_box, 26)
+        self.page_box.currentTextChanged.connect(self.page_box.setToolTip)    # (the whole name, when cut short)
         self.page_box.activated.connect(lambda _i: self._page_picked())
         self.day = QComboBox()
         self.day.setAccessibleName("Day")
@@ -349,6 +352,7 @@ class MapPage(QWidget):
         self.follow_box.setEditable(True)
         self.follow_box.setAccessibleName("Train to follow")
         self.follow_box.setMinimumWidth(220)
+        _narrow(self.follow_box, 22)
         self.follow_button = QPushButton("Follow")
         self.follow_button.clicked.connect(self._follow_picked)
         self.stop_button = QPushButton("Stop following")
@@ -357,6 +361,8 @@ class MapPage(QWidget):
         self.follow_label = QLabel("")
         self.follow_label.setAccessibleName("Train followed")
         self.follow_label.setProperty("role", "note")
+        self.follow_label.setWordWrap(True)              # (a long journey wraps: it widened the window to 2,145 px)
+        self.follow_label.setMinimumWidth(80)
         # what is shown: a menu of ticks (each an action that keeps its tick)
         flags = style.show_flags(self.window_.opts.trackmap_show)
         self.show_button = QPushButton("Show")
@@ -388,6 +394,7 @@ class MapPage(QWidget):
         self.show_button.setMenu(self.show_menu)
         self.legend = QLabel("")
         self.legend.setAccessibleName("Operator colours")
+        self.legend.setWordWrap(True)
         # the map, the minimap and the side panel
         split = QSplitter(Qt.Orientation.Horizontal)
         holder = QWidget()
@@ -3591,3 +3598,10 @@ def open_view(window, xml: str = "") -> MapPage:
 
 
 __all__ = ["MapPage", "MapWindow", "OverlayLayer", "open_view", "open_window"]
+
+
+def _narrow(box: QComboBox, chars: int) -> None:
+    """A combo box as wide as `chars` characters, not its longest item (2,400 trains' labels, or a long page name,
+    kept the window wider than many screens)."""
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(chars)

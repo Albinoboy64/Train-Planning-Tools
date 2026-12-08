@@ -1193,3 +1193,15 @@ def test_overnight_greys_play_and_a_place_not_found_leaves_nothing_of_the_last(p
     assert page.play_button.isEnabled()
     page._view_in((page._req, None, None, None), "Nowhere Town is not in the XML.")
     assert page.page_box.count() == 0 and page.side_head.text() == "" and page.minimap.image is None
+
+
+def test_the_map_page_fits_a_small_screen_with_a_train_followed(page, qtbot, world):
+    """M4: the page could not go narrower than about 1,430 px once an XML was read, and grew to 2,145 px while a
+    train was followed (its long journey line, and the follow box as wide as its longest train)."""
+    _shown(page, qtbot, world)
+    base = page.minimumSizeHint().width()
+    assert base < 1300                                 # (fits a 1,366 px screen, and 1080p at 150%)
+    page.follow_label.setText("Following 1A23 Brighton to London Victoria: " + "between two places " * 20)
+    page.follow_box.addItem("9Z99 " + "a very long train label " * 10)
+    page.page_box.addItem("Sussex 25 - BRIGHTON: a very long page name " * 4)
+    assert page.minimumSizeHint().width() <= base
