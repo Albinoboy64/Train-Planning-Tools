@@ -490,17 +490,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Using Stats Pack', [
             'Step - What to do',
-            ('Task - Stats packs: Create a stats pack, Compare two plans (an original and an updated XML and '
-             'TRENT print), or Compare two stats pack files; Reports: Unit reports, Capacity report. Only what'
-             ' the task needs is shown below.'),
-            ('1. Input - Choose the files with Browse, or drag and drop them onto the boxes or anywhere on the'
-             ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs or two'
-             ' TRENT prints switches to Compare two plans, with the older file as the original; dropping two '
-             'stats packs switches to Compare two stats pack files.'),
-            ('2. Options - For unit and capacity reports: which reports, the period, and comparing two '
+            ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (an '
+             'original and an updated XML and TRENT print), or Compare two stats pack files; Reports: Create '
+             'unit reports, Create a capacity report; Timetable summaries: Create a timetable summary, Compare '
+             'two timetable summaries. Only what the task needs is shown below.'),
+            ('Input - Choose the files with Browse, or drag and drop them onto the boxes or anywhere on the'
+             ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs '
+             'switches to Compare two plans (from a timetable summary task, to Compare two timetable '
+             'summaries), with the older file as the original; several TRENT prints dropped together go into '
+             'one box and are read as one; dropping two stats packs switches to Compare two stats pack files.'),
+            ('Options - For mileage, unit and capacity reports: the period, which reports, and comparing two '
              'timetables'),
-            '3. Output - Where to save, the name and the format',
-            ('4. Days, operators and fleets - Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the '
+            'Output - Where to save, the name and the format',
+            ('Days, operators and fleets - Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the '
              'operators and the fleets. Days missing from the chosen TRENT print or XML are listed straight '
              'away. SNGX is diagrams from depots BI, SU and SL; TLGN is depots HE and TB (any other depot '
              'counts under the operator of its stock in the fleet data, or Other). Each operator has a row of '
@@ -513,7 +515,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(MO Fleet, MO Service Miles...), one workbook with the totals only, or a separate workbook for '
              'each day. A single ticked day always gives a single-day pack laid out like the TRACS-RS one. '
              'Leave the name blank for Stats pack for DEC26 (comparisons: DEC26 vs MAY27).'),
-            ('5. Run - Press Create stats pack (or Compare plans / Compare stats packs), then Open output or '
+            ('Run - Press Create stats pack (or Compare plans / Compare stats packs), then Open output or '
              'Open folder. Your choices (mode, days, operators, fleets, output type and folder) are remembered'
              ' for next time.'),
             ("If a ticked day isn't in the TRENT print or the XML, you're told which ones before the pack is "
@@ -555,7 +557,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             '• the number of differences on each tab;',
             ('• every difference with the old value, the new value and the change (e.g. +12.40 miles or '
              '+0:35:00).'),
-            ('Comparison options (under 3. Output): Flag mileage increases over 10 miles (on by default; '
+            ('Comparison options (in the Output card): Flag mileage increases over 10 miles (on by default; '
              'change the number as needed), Summary of key figures (on by default), Changed tabs only (leave '
              'out tabs with no differences) and Changed rows only (on each tab, only rows that changed, plus '
              'totals) - the last two make large comparisons much smaller and quicker to review.'),
@@ -629,8 +631,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Possible Washes, CETs, Fuel (whole-week reports): a stop at a location where the TRENT print '
              'does that activity (FUEL: diesel units only), at least as long as the shortest stop where it is '
              'done there (20 / 30 / 30 minutes for a WASH / CET / FUEL where that is not known), at which the '
-             'unit does not do it. Each unit also has a Could be added at note. Choose Every unit, Units over '
-             'a limit only or Off under the unit report options (--possible every|over|off). Check that the '
+             'unit does not do it. Each unit also has a Could be added at note. Choose Every unit, Only units '
+             'overdue for it or Off under the unit report options (--possible every|over|off). Check that the '
              'activity can really be done there before adding it.'),
             ('• Washes: carry over the week (whole-week reports, off unless ticked; --wash-carry): the week is'
              " taken as repeating, so the days without a wash after a unit's last wash of the week run on into"
@@ -639,7 +641,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Output formats', [
             ('Every Stats Pack output (stats packs, comparisons and unit reports) can be saved as Excel (the '
-             'default), PDF or Word: choose under Save as in 3. Output. PDF and Word use A4 landscape pages '
+             'default), PDF or Word: choose under Save as in the Output card. PDF and Word use A4 landscape pages '
              'with the heading row repeated on each page and the same highlighting; very wide tabs are split '
              'into parts. A whole stats pack is long as a document (hundreds of pages per day) - choose totals'
              ' only, fewer days or Changed rows only for something shorter. The Stock Tools change report can '
@@ -700,7 +702,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'journey.'),
             'Then:',
             ('• Whole week gives one row per ticked day, the week total and the average per day; Each ticked '
-             'day on its own leaves out the week figures. Untick days in 4. to report only some days.'),
+             'day on its own leaves out the week figures. Untick days under Days, operators and fleets to report '
+             'only some days.'),
             ('• Only trains between two times (24-hour) arriving at, departing or arriving or departing a '
              'station, e.g. 07:00 and 10:00, arriving at London Victoria for the morning peak. For station to '
              'station, the times are the departure from the first station. Without it, the whole day is '
@@ -719,8 +722,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("The corridor list. The XML and TRENT print don't record corridors, so each corridor is a list of"
              ' its stations in route order (which sets the two directions). Check and correct the built-in '
              'list under Settings > Corridors (or Edit corridors... under the seats options), as a table in '
-             'the app, and the drop-downs update once you save it and come back to the app. If you never '
-             'edited the list from 3.6 - 3.9, it is replaced by the new one (with the TLGN routes) '
+             'the app; the drop-downs on the page follow your changes once you save them and go back to Stats '
+             'Pack. If you never edited the list from 3.6 - 3.9, it is replaced by the new one (with the TLGN routes) '
              'automatically (the old copy is kept as groups.csv.old). Each row has:'),
             'Column - Meaning',
             ('Type - Corridor (a Service group row with a name such as Gatwick Express adds your own service '
@@ -754,7 +757,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('The standard hour is the average hour from 10:00 to 16:00, and a peak extra is a train in the morning '
              '(07:00 to 10:00) or evening (16:00 to 19:00) peak beyond that rate; each train counts in the hour it '
              'is half way through its journey. Only passenger trains count (empty stock is left out), and the '
-             'operators and fleets ticked in 4. choose whose units count.'),
+             'operators and fleets ticked under Days, operators and fleets choose whose units count.'),
             ('Choose Compare two timetable summaries: what changed in the passenger timetable to compare two Attune '
              'XMLs: the output lists each service group and route that is new, no longer runs, or whose trains, '
              'trains per hour, peak extras, diagrams, stock, journey time, first or last train or usual calls '
@@ -1791,6 +1794,8 @@ TASK_SECTIONS = {
     ("Stats Pack", "packs"): "Comparisons",
     ("Stats Pack", "units"): "Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)",
     ("Stats Pack", "seats"): "Capacity report",
+    ("Stats Pack", "summary"): "Timetable summary",
+    ("Stats Pack", "summaries"): "Timetable summary",
     ("Timing Tools", "timetables"): "Check the GTR timetable against Network Rail",
     ("Timing Tools", "print_tt"): "Check a timetable against train prints or an Attune train list",
     ("Timing Tools", "list_tt"): "Check a timetable against train prints or an Attune train list",

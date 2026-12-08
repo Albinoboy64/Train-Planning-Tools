@@ -58,8 +58,7 @@ UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"),
 UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workings)"),
                 ("days", "Each day separately"),
                 ("timetable", "Whole timetable (totals by fleet only)"))
-UNIT_REPORT_CHOICES = (("washes", "Washes"), ("cets", "CETs"), ("fuel", "Fuel check (171s)"),
-                       ("depots", "Depot returns / swaps"), ("captive", "Captive units"))
+UNIT_REPORT_CHOICES = tuple((k, UNIT_REPORTS[k]) for k in ("washes", "cets", "fuel", "depots", "captive"))
 COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),
                    ("changed_rows_only", "Changed rows only"))
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
@@ -104,6 +103,12 @@ def files_for(mode: str, two_plans: bool) -> List[Tuple[str, str]]:
 
 def kind_of(key: str) -> str:
     return key.split("_")[0]
+
+
+def box_label(key: str) -> str:
+    """A file box's label in the first task that shows it ('Original stats pack:'), for its name before any task
+    shows it (each task then names it as it labels it)."""
+    return next(label for boxes in FILES.values() for k, label in boxes if k == key)
 
 
 # ------------------------------------------------------------------------------------------------------ the cards
@@ -173,9 +178,12 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
     return name or NAME_EXAMPLES.get(mode, NAME_EXAMPLES["create"])
 
 
-def day_note(mode: str, ticked: Sequence[int], print_days, xml_days) -> Tuple[str, bool]:
-    """(the note under the day pills, whether it is only information rather than a warning)."""
+def day_note(mode: str, ticked: Sequence[int], print_days, xml_days, train_days=None) -> Tuple[str, bool]:
+    """(the note under the day pills, whether it is only information rather than a warning). A timetable summary
+    reads the XML's trains, not its unit diagrams: its days are the days trains run (`train_days`)."""
     days = [] if mode in ("packs", "mileage") else list(ticked)
+    if mode in ("summary", "summaries"):
+        print_days, xml_days = None, train_days
     info = mode == "mileage"
     parts = ["Days are not chosen for mileage: every date in the period is counted."] if info else []
     for label, have in (("TRENT print", print_days), ("XML", xml_days)):
@@ -218,7 +226,8 @@ class DropPlan:
 def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str, str],
               key: Optional[str] = None) -> DropPlan:
     """Where dropped files go: on a box of their kind, there (TRENT prints: all of them); anywhere else, the task
-    they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans) and its empty boxes."""
+    they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans, or Compare two timetable
+    summaries from a timetable summary task) and its empty boxes."""
     by_kind = {k: [p for p in paths if p.lower().endswith(ext)] for k, ext in EXT.items()}
     if not any(by_kind.values()):
         return DropPlan(warning=DROP_WARNING, mode=mode)
@@ -228,7 +237,7 @@ def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str,
     if by_kind["pack"] and not by_kind["xml"] and not by_kind["trent"]:
         mode = "packs"
     elif len(by_kind["xml"]) > 1:
-        mode = "plans"
+        mode = "summaries" if mode in ("summary", "summaries") and not by_kind["trent"] else "plans"
     elif mode == "packs":
         mode = "create"                                # plan files dropped while comparing packs
     from rstools.dropping import Slot, route_drop
@@ -275,21 +284,23 @@ def read_trents(paths: Sequence[Sequence[str]]) -> Tuple[Counter, Any, list]:
     return fleets, days, prints
 
 
-def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list]:
-    """The XML of each box: (the days all of them run, headcode groups [(code, description)], stations, start
-    dates)."""
+def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list, Any]:
+    """The XML of each box: (the days all of them have unit diagrams for, headcode groups [(code, description)],
+    stations, start dates, the days all of them run trains on)."""
     from .attune import parse_attune_xml
     from .engine import cached
     from .seats import headcode_groups, network_stations
     days, groups, stations, starts = None, {}, set(), []      # type: ignore[var-annotated]
+    train_days = None
     for p in (box[0] for box in paths):
         data = cached(parse_attune_xml, p)
         starts.append(data.start)
         days = data.days() if days is None else days & data.days()
+        train_days = data.train_days() if train_days is None else train_days & data.train_days()
         for code, desc in headcode_groups(data):
             groups.setdefault(code, desc)
         stations |= set(network_stations(data))
-    return days, sorted(groups.items()), sorted(stations, key=str.casefold), starts
+    return days, sorted(groups.items()), sorted(stations, key=str.casefold), starts, train_days
 
 
 def months_of(prints: Sequence[Any]) -> List[str]:

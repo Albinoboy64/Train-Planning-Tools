@@ -66,7 +66,8 @@ def _show(tab, qtbot, mode, files, **more):
     tab._apply(st)
     tab._mode_changed()
     if mode not in ("packs", "summary", "summaries"):       # (the summaries read no TRENT print)
-        qtbot.waitUntil(lambda: tab.print_days is not None and bool(tab._prints), timeout=30000)
+        qtbot.waitUntil(lambda: not tab._reading and tab.print_days is not None and bool(tab._prints),
+                        timeout=30000)
 
 
 def test_every_task_shows_its_own_boxes_cards_and_run_button(tab):
@@ -224,3 +225,102 @@ def test_a_run_can_be_stopped(tab, qtbot, tmp_path):
     qtbot.waitUntil(lambda: not tab.running, timeout=60000)
     from rstools import run_texts
     assert tab.status.text() == run_texts.STOPPED or tab.outputs             # (it may finish first)
+
+
+def test_the_saved_capacity_kind_comes_back(tab):
+    """A corridor direction shown from the settings must not tick Corridor over the kind saved."""
+    for kind in ("Service group", "Station to station", "Corridor"):
+        tab.set_state(choices.normalise({"mode": "seats", "seats": {"kind": kind, "corridor_dir": "forward"}},
+                                        tab._state()))
+        assert tab.seat_kinds[kind].isChecked() and tab._state()["seats"]["kind"] == kind, kind
+    tab._apply(choices.defaults())                    # a fresh window: the default kind
+    assert tab._state()["seats"]["kind"] == "Service group"
+
+
+def test_the_fleet_note_follows_a_print_read_again(tab, qtbot, tmp_path):
+    f = _plans(str(tmp_path))
+    _show(tab, qtbot, "create", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]})
+    tab._read_inputs()                                 # the same print again (a task change, Load...)
+    qtbot.waitUntil(lambda: not tab._reading, timeout=30000)
+    assert "Reading" not in tab.fleet_note.text()
+
+
+def test_run_waits_for_the_print_to_be_read(tab, qtbot, tmp_path, monkeypatch):
+    """Load and run (or F5) straight after the files are shown runs with the fleets ticked, not every fleet."""
+    f = _plans(str(tmp_path / "in"))
+    out = str(tmp_path / "out")
+    os.makedirs(out)
+    seen = []
+    real = choices.run_args
+    monkeypatch.setattr(choices, "run_args", lambda state, fleets: seen.append(fleets) or real(state, fleets))
+    tab.set_state({"mode": "create", "files": {"xml_a": f["xml_a"], "trent_a": f["trent_a"]}, "output_dir": out})
+    tab.run()                                          # the print is still being read
+    assert not tab.running and tab._run_when_read
+    qtbot.waitUntil(lambda: bool(seen) and not tab.running, timeout=60000)
+    assert seen[0] is not None and tab.outputs, tab.log.toPlainText()
+
+
+def test_clearing_remembered_inputs_empties_the_page(tab, qtbot, tmp_path):
+    f = _plans(str(tmp_path))
+    _show(tab, qtbot, "create", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]})
+    assert tab._prints and tab.out_name.placeholderText() != choices.NAME_EXAMPLES["create"]
+    tab.clear_inputs()
+    assert not tab._prints and tab.print_days is None and tab.fleet_note.text() == ""
+    assert tab.out_name.placeholderText() == choices.NAME_EXAMPLES["create"]
+    assert all(b.isEnabled() for b in tab.fleet_boxes.values())
+
+
+def test_a_print_of_another_layout_is_shown_by_the_fleets_once(tab, qtbot, tmp_path):
+    import test_statspack as ts
+    a, b = ts.write_tlgn(str(tmp_path))
+    _show(tab, qtbot, "packs", {})
+    tab.set_mode("create")
+    tab.boxes["trent_a"].set_text(f"{a} ; {b}")
+    qtbot.waitUntil(lambda: "VehicleLayout23" in tab.fleet_note.text(), timeout=30000)
+    assert "SO.docx" in tab.fleet_note.text() and "SU.docx" in tab.fleet_note.text()
+    assert tab.fleet_note.property("role") == "warn" and not tab.fleet_holder.isEnabled()
+    for mode in ("units", "create"):                   # a task change reads it again: logged once
+        tab.set_mode(mode)
+        qtbot.waitUntil(lambda: not tab._reading, timeout=30000)
+    assert tab.log.toPlainText().count("TRENT print: ") == 1
+
+
+def test_two_xmls_dropped_on_a_summary_compare_summaries(tab, tmp_path):
+    f = _plans(str(tmp_path))
+    tab.set_mode("summary")
+    tab.take_files([f["xml_a"], f["xml_b"]], None)
+    assert tab.mode() == "summaries" and tab.boxes["xml_b"].text() == f["xml_b"]
+
+
+def test_screen_reader_names_and_wash_options(tab):
+    tab.set_mode("packs")
+    assert tab.boxes["pack_a"].browse.accessibleName() == "Browse for original stats pack"
+    tab.set_mode("plans")
+    assert tab.boxes["trent_a"].browse.accessibleName() == "Browse for original TRENT VL29 prints"
+    names = [b.accessibleName() for b in tab.sel_card.findChildren(type(tab.run_bar.run))]
+    assert "None" not in names and "Untick every fleet" in names and "Untick every day" in names
+    tab.set_mode("units")
+    tab.unit_periods["days"].setChecked(True)
+    assert not tab.wash_carry.isEnabled() and not tab.possible.isEnabled()
+    tab.unit_periods["week"].setChecked(True)
+    assert tab.wash_carry.isEnabled() and tab.possible.isEnabled()
+
+
+def test_the_capacity_task_keeps_two_columns_at_1400_by_900(tab, qtbot, tmp_path):
+    f = _plans(str(tmp_path))
+    _show(tab, qtbot, "seats", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]})
+    tab.seat_groups["Service group"].addItem("1F   " + "Eastbourne - London Victoria; " * 8 + "(73 trains)")
+    tab.window_.resize(1400, 900)
+    qtbot.waitUntil(lambda: tab.page_scroll.side_by_side(), timeout=5000)
+
+
+def test_back_from_settings_the_corridors_are_listed_again(tab, monkeypatch):
+    import dataclasses
+    tab.set_mode("seats")
+    groups = choices.corridor_list()
+    mine = dataclasses.replace(groups[0], name="My own corridor")
+    monkeypatch.setattr(choices, "corridor_list", lambda: groups + [mine])
+    box = tab.seat_groups["Corridor"]
+    assert box.findText("My own corridor") < 0
+    tab.refresh_lists()                                # (the window active again, or the page shown)
+    assert box.findText("My own corridor") >= 0
