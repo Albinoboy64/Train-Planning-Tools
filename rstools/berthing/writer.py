@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime
 import functools
 import re
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from .chart import fix_text
 from .layout import (COUNTS_END, COUNTS_HEAD, DAY_COLUMNS, DEPOT_DAYS, SECTION_HEAD, SECTION_LINE, Block, CoverRow,
@@ -411,7 +411,7 @@ def _siding(ws, r: int, label: str, capacity: str, side_note: str):
     a.font = _font(10, True)
     a.fill = _fill(SIDING_FILL)
     a.alignment = Alignment(vertical="center")
-    shown = fix_text(capacity or side_note) or None
+    shown: Union[str, int, None] = fix_text(capacity or side_note) or None
     if capacity and str(capacity).strip().isdecimal():
         shown = int(str(capacity).strip())          # (a capacity as the number it is; "12 (8 car)" stays text)
     b = ws.cell(r, 2, shown)
