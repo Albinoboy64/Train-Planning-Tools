@@ -228,7 +228,8 @@ class LiveDataPage(QWidget):
             "Live trains shows real trains now on the track map's network and track diagrams. It needs your own free "
             f"account on Network Rail's open data platform ({account.SIGN_UP}), with the TD, train movements, VSTP "
             "and SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is "
-            "only sent to Network Rail."))
+            "only sent to Network Rail. Network Rail's live feeds connect without encryption, so give this account a "
+            "password you use nowhere else."))
         lay.addWidget(_note(
             "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): "
             "Live trains fetches them with your account each week, so choose files here only to use your own copies. "

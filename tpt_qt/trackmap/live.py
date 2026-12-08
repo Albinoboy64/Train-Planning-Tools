@@ -86,14 +86,16 @@ class LiveFeed(QObject):
         live = self.live
         workers.start(lambda: self.q.put(("learned", sclass.load(), sclass.load_tables(), live)))
 
+        halt = threading.Event()                         # (each session its own: an old download never carries on)
+
         def read_ref() -> None:
             got = {"SMART": smart, "CORPUS": corpus}
             for kind, chosen in got.items():          # (not chosen in Settings: fetched with the account, weekly)
-                if not chosen:
+                if not chosen and not halt.is_set():
                     try:
                         from rstools.livefeed import download
-                        self.q.put(("state", f"Fetching Network Rail's {kind} file..."))
-                        got[kind] = download.reference(email, password, kind)
+                        self.q.put(("state", f"Fetching Network Rail's {kind} file...", live))
+                        got[kind] = download.reference(email, password, kind, stop=halt.is_set)
                     except OSError as exc:
                         from rstools import errorlog
                         errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
@@ -103,11 +105,11 @@ class LiveFeed(QObject):
                 from rstools import errorlog
                 self.q.put(("ref", None, live, errorlog.describe(exc)))
         workers.start(read_ref)
-        self._halt.clear()
+        self._halt = halt
         from rstools.livefeed import schedule
         self.plans, self._carried, self._waiting = {}, set(), {}
         self.plans_day = day = schedule.today()
-        workers.start(lambda: self._timetable(email, password, live, day))
+        workers.start(lambda: self._timetable(email, password, live, day, halt))
         import os
 
         from rstools.livefeed import download
@@ -117,7 +119,7 @@ class LiveFeed(QObject):
         self.client = stomp.Client(email, password, stomp.topics_for(True, True, ["VSTP_ALL", "TSR_ALL_ROUTE",
                                                                                  "RTPPM_ALL"]),
                                    lambda topic, body: self._message(topic, body, live),
-                                   lambda text: self.q.put(("state", text)))
+                                   lambda text: self.q.put(("state", text, live)))
         self.client.start()
         self.state = "Connecting..."
         self.stateChanged.emit(self.state)
@@ -202,8 +204,10 @@ class LiveFeed(QObject):
             q = self.q
 
             def work() -> None:
-                position.berth_signals(ref)
-                q.put(("plates", None, ""))
+                try:
+                    position.berth_signals(ref)
+                finally:
+                    q.put(("plates", None, ""))
             workers.start(work)
         return made
 
@@ -259,7 +263,7 @@ class LiveFeed(QObject):
         if plan is not None:
             self.q.put(("vstp", plan, live))
 
-    def _timetable(self, email: str, password: str, live, day=None) -> None:
+    def _timetable(self, email: str, password: str, live, day=None, halt: Optional[threading.Event] = None) -> None:
         """The day's timetable (in a helper thread): as kept, else fetched from Network Rail with the account and
         the day's trains picked out and kept; with the day before's as kept, if it is, for its trains still running
         after midnight."""
@@ -267,18 +271,19 @@ class LiveFeed(QObject):
 
         from rstools.livefeed import schedule
         day = day or schedule.today()
+        halt = halt or self._halt
         try:
             plans = schedule.load_day(day)
             if plans is None:
-                self.q.put(("state", "Fetching Network Rail's timetable for today (once a day)..."))
+                self.q.put(("state", "Fetching Network Rail's timetable for today (once a day)...", live))
 
                 def said(n: int) -> None:
                     if n % (50 << 20) < (1 << 20):           # (every 50 MB or so)
-                        self.q.put(("state", f"Fetching Network Rail's timetable: {n >> 20} MB..."))
-                path = schedule.fetch(email, password, progress=said, stop=self._halt.is_set)
-                self.q.put(("state", "Reading today's trains from the timetable..."))
-                plans = schedule.day_plans(schedule.lines_of(path), day, self._halt.is_set)
-                if self._halt.is_set():
+                        self.q.put(("state", f"Fetching Network Rail's timetable: {n >> 20} MB...", live))
+                path = schedule.fetch(email, password, progress=said, stop=halt.is_set)
+                self.q.put(("state", "Reading today's trains from the timetable...", live))
+                plans = schedule.day_plans(schedule.lines_of(path), day, halt.is_set)
+                if halt.is_set():
                     return
                 schedule.save_day(plans, day)
             from rstools.mapdata.national import doubtful, gb_place
@@ -350,17 +355,21 @@ class LiveFeed(QObject):
         self.plans, self._carried, self._waiting, self.plans_day = carried, set(carried), {}, day
         self._journeys()
 
+        halt = self._halt
+
         def read() -> None:
             from rstools.livefeed import account
             email, password = account.load()
-            self._timetable(email, password, live, day)
+            self._timetable(email, password, live, day, halt)
         workers.start(read)
 
     def heard(self) -> int:
         return self.live.messages if self.live is not None else 0
 
     # ------------------------------------------------------------------------------------------- from the queue
-    def _state_in(self, text: str) -> None:
+    def _state_in(self, text: str, live=None) -> None:
+        if live is not None and live is not self.live:
+            return                                       # (from a session switched off since)
         self.state = text
         self.stateChanged.emit(text)
 

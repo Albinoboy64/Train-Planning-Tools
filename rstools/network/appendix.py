@@ -626,8 +626,9 @@ def load(where: Optional[str] = None, strict: bool = False) -> List[Dict[str, An
     most = limits.get("APPENDIX_MAX_BYTES")
     try:
         limits.check_size(where, "APPENDIX_MAX_BYTES", "file of Sectional Appendix places")
+        from rstools.fsutil import read_most
         with gzip.open(where, "rb") as fh:
-            raw = fh.read(most + 1)                     # never more than the limit, however far it unpacks
+            raw = read_most(fh, most)                   # never more than the limit, however far it unpacks
         if len(raw) > most:
             raise ValueError("too large")
         data = json.loads(raw.decode("utf-8"))

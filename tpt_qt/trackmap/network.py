@@ -299,11 +299,16 @@ class NetworkView(QWidget):
         self._bg_making = True
 
         def paint() -> None:                             # (in a helper thread: the window never waits for it)
-            shapes = bg
-            if shapes is None:
-                from tpt_qt.trackmap.basemap import Background
-                shapes = Background(basemap.load(keep=False), north)
-            self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
+            try:
+                shapes = bg
+                if shapes is None:
+                    from tpt_qt.trackmap.basemap import Background
+                    shapes = Background(basemap.load(keep=False), north)
+                self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
+            except Exception as exc:                     # noqa: BLE001 - logged; the next view is painted again
+                from rstools import errorlog
+                errorlog.note_once("The background map could not be painted", exc)
+                self._bg_queue.put(("background", asked, None, box, None))
         from tpt_qt import workers
         workers.start(paint)
 
@@ -317,7 +322,7 @@ class NetworkView(QWidget):
             self._bg_again = False
             self._paint_background()
             return
-        if asked == self._bg_asked and self.background_on:
+        if image is not None and asked == self._bg_asked and self.background_on:
             self.map.backdrop.set_image(image, rect_of(box))
 
     def _colour_trains(self) -> None:
@@ -440,7 +445,13 @@ class NetworkView(QWidget):
 
         def read() -> None:
             from rstools.network import overlays
-            self._bg_queue.put(("speeds", north, overlays.layer(source, north), source))
+            try:
+                look = overlays.layer(source, north)
+            except Exception as exc:                     # noqa: BLE001 - logged; shown as nothing to draw
+                from rstools import errorlog
+                errorlog.note_once("A map overlay could not be read", exc)
+                look = None
+            self._bg_queue.put(("speeds", north, look, source))
         from tpt_qt import workers
         workers.start(read)
 

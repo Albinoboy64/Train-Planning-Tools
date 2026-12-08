@@ -2051,7 +2051,7 @@ class MapPage(QWidget):
 
     def late_running(self) -> None:
         """The late running report from the real times kept (rstools.livefeed.report), read and saved as Excel in
-        the output folder in a helper thread (every kept day is read), then opened."""
+        the output folder in a helper thread (the kept days are read one at a time), then opened."""
         names = dict(self.network.net.names) if self.network is not None else {}
         out = self.window_.opts.output_dir or ""
         self.status.setText("Making the late running report...")
@@ -2060,7 +2060,7 @@ class MapPage(QWidget):
             from rstools.fsutil import output_folder, unique_stem
             from rstools.livefeed import model, report
             try:
-                kept = model.kept()
+                kept = [m for day in model.kept_by_day() for m in day[:1]]     # (any kept at all?)
                 if not kept:
                     self.q.put(("late", "", "No live times are kept yet: switch Live trains on, and the real times are "
                                             "kept as trains run."))
@@ -2068,13 +2068,16 @@ class MapPage(QWidget):
                 folder = output_folder(out)
                 os.makedirs(folder, exist_ok=True)
                 path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
-                report.write(path, kept, lambda tip: names.get(tip, tip))
+                report.write(path, (m for day in model.kept_by_day() for m in day), lambda tip: names.get(tip, tip))
                 self.q.put(("late", path, ""))
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Late running report", exc)
                 self.q.put(("late", "", errorlog.file_problem(exc) or "The late running report could not be saved. "
                                         "Check the output folder in Settings can be written to, then try again."))
+            except Exception as exc:                # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("late", "", errorlog.describe(exc)))
         workers.start(work)
 
     def _late_in(self, path: str, message: str) -> None:
@@ -3538,16 +3541,27 @@ class MapPage(QWidget):
         path, _chosen = QFileDialog.getSaveFileName(self, "Export the map", start, "PNG picture (*.png);;PDF (*.pdf)")
         if not path:
             return None
-        return self.save_picture(path)
+        from rstools.fsutil import NETWORK_REFUSED, is_network_path
+        if is_network_path(path):
+            QMessageBox.warning(self, TITLE, NETWORK_REFUSED)
+            return None
+        try:
+            return self.save_picture(path)
+        except OSError as exc:
+            from rstools import errorlog
+            errorlog.note_once("Map export", exc)
+            QMessageBox.warning(self, TITLE, errorlog.file_problem(exc) or "The map could not be saved there. Check "
+                                "the folder can be written to, then try again.")
+            return None
 
     def save_picture(self, path: str) -> Optional[str]:
-        from rstools.fsutil import atomic_path, unique_stem
+        from rstools.fsutil import atomic_new_path, unique_stem
         folder, name = os.path.split(path)
         stem, ext = os.path.splitext(name)
         ext = ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
         final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
         image = self.picture()
-        with atomic_path(final) as tmp:
+        with atomic_new_path(final) as tmp:
             if ext == ".pdf":
                 from PySide6.QtGui import QPageSize, QPdfWriter
                 writer = QPdfWriter(tmp)
@@ -3570,6 +3584,8 @@ class MapPage(QWidget):
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        from PySide6.QtGui import QPageLayout
+        printer.setPageOrientation(QPageLayout.Orientation.Landscape)      # (as the PDF is)
         if QPrintDialog(printer, self).exec():
             image = self.picture()
             painter = QPainter(printer)

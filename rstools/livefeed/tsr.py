@@ -141,8 +141,8 @@ class Restrictions:
 
     def load(self, path: str) -> None:
         try:
-            with open(path, encoding="utf-8") as fh:
-                data = json.load(fh)
+            from rstools.fsutil import read_json
+            data = read_json(path, "SETTINGS_MAX_BYTES", "speed restrictions file")
         except (OSError, ValueError):
             return
         got: Dict[str, List[Restriction]] = {}

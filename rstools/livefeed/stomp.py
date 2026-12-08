@@ -133,6 +133,7 @@ class Client:
         self.received = 0
         self.connected = False
         self.tries = 0                                   # failed connections in a row (the wait grows with them)
+        self._beat_at = 0.0                              # when a heart-beat was last sent
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="tpt-livefeed", daemon=True)
@@ -196,6 +197,9 @@ class Client:
 
     def _session(self) -> None:
         sock = self._sock = self._open()
+        if self._stop.is_set():                         # (switched off while connecting: the login is never sent)
+            raise OSError("stopped")
+        self._beat_at = time.monotonic()
         sock.settimeout(HEARTBEAT / 1000 / 2)           # (woken to send a heart-beat while the feed is quiet)
         sock.sendall(encode(Frame("CONNECT", {"accept-version": "1.2", "host": self.host, "login": self.login,
                                               "passcode": self.passcode, "client-id": self.client_id,
@@ -228,6 +232,13 @@ class Client:
             elif frame.command == "ERROR":
                 raise StompError(frame.headers.get("message") or "the feed ended the connection")
 
+    def _beat(self, sock: socket.socket) -> None:
+        """A heart-beat, as agreed when connecting, at least every HEARTBEAT / 2 ms whether or not the feed is busy."""
+        now = time.monotonic()
+        if now - self._beat_at >= HEARTBEAT / 1000 / 2:
+            sock.sendall(b"\n")
+            self._beat_at = now
+
     def _next(self, sock: socket.socket, reader: Reader, pending: Optional[List[Frame]] = None) -> Frame:
         heard = time.monotonic()
         while True:
@@ -236,11 +247,12 @@ class Client:
             except socket.timeout:
                 if self._stop.is_set():
                     raise OSError("stopped") from None
-                sock.sendall(b"\n")                     # (a heart-beat, as agreed when connecting)
+                self._beat(sock)
                 if time.monotonic() - heard > HEARTBEAT / 1000 * 3:
                     raise OSError("the feed went quiet") from None
                 continue
             heard = time.monotonic()
+            self._beat(sock)                            # (a busy feed never times out: the beat is still sent)
             if not data:
                 raise OSError("the feed closed the connection")
             got = reader.feed(data)

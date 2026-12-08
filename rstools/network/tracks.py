@@ -251,8 +251,9 @@ def load(path: str = TRACKS_FILE) -> Graph:
     out = empty
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
+            unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             nodes, edges = (data.get("nodes"), data.get("edges")) if isinstance(data, dict) else (None, None)

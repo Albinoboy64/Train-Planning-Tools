@@ -1203,7 +1203,7 @@ def test_live_keys_unit_day_live_off_and_plain_errors_on_the_network(page, qtbot
     assert page.said[-1].startswith("The page could not be shown:") and "failed" not in page.said[-1]
 
     from rstools.livefeed import model, report
-    monkeypatch.setattr(model, "kept", lambda: [object()])
+    monkeypatch.setattr(model, "kept_by_day", lambda: iter([[object()]]))
 
     def full(*_a, **_k):
         raise OSError(errno.ENOSPC, "No space left on device")

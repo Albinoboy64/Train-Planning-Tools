@@ -2405,8 +2405,9 @@ def _read_capped(path: str) -> dict:
     """The kept map's JSON, refusing one that unpacks to more than TRACKMAP_MAX_BYTES."""
     from rstools import limits
     limit = limits.get("TRACKMAP_MAX_BYTES")
+    from rstools.fsutil import read_most
     with gzip.open(path, "rb") as fh:
-        raw = fh.read(limit + 1)
+        raw = read_most(fh, limit)
     if len(raw) > limit:
         raise limits.TooLargeError(f"'{os.path.basename(path)}' unpacks to more than "
                                    f"{limits.size_text(limit)}, larger than any real track map, so it was not "

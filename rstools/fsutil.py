@@ -354,6 +354,18 @@ def write_json(path: str, data) -> bool:
         return False
 
 
+def read_most(fh, most: int) -> bytes:
+    """Up to most + 1 bytes of an open (often gzip) file, read a megabyte at a time: fh.read(most + 1) would set
+    aside the whole limit in memory first, however small the file. More than `most` back means the file is over."""
+    out = bytearray()
+    while len(out) <= most:
+        chunk = fh.read(min(1 << 20, most + 1 - len(out)))
+        if not chunk:
+            break
+        out += chunk
+    return bytes(out)
+
+
 def read_json(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "settings file"):
     """A small JSON file the app keeps in its data folder, refused (OSError) when over the size limit `limit` so a
     damaged or planted file cannot hang the app; ValueError when it is not JSON."""

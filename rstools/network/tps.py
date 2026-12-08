@@ -666,8 +666,9 @@ def load_model(path: str = TPS_FILE) -> Model:
     out = Model({}, [])
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
+            unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             del unpacked                                # (its text is not needed once read: a lower peak)

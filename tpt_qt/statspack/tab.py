@@ -4,7 +4,6 @@ and every run is engine.run_task, as in the command line, so the files it makes 
 in statspack.json in the settings folder."""
 from __future__ import annotations
 
-import json
 import os
 import time
 from collections import Counter
@@ -563,8 +562,8 @@ class StatsTab(QWidget):
         """statspack.json (the defaults when there is none or it cannot be read)."""
         for path in (choices.settings_path(),):
             try:
-                with open(path, encoding="utf-8") as fh:
-                    return choices.normalise(json.load(fh))
+                from rstools.fsutil import read_json
+                return choices.normalise(read_json(path, "SETTINGS_MAX_BYTES"))
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
         return choices.defaults()

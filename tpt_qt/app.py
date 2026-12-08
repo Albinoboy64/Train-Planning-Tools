@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from typing import List, Optional, Sequence
 
 # a windowed (no console) build has no stdout/stderr: print() would fail
@@ -79,6 +80,15 @@ def _excepthook(kind, value, tb) -> None:
         QMessageBox.critical(QApplication.activeWindow(), APP_TITLE, message)     # over the window in use
     except Exception:            # noqa: BLE001 - no window to show it in: the log has it
         print(message, file=sys.stderr)
+
+
+def _thread_excepthook(args: "threading.ExceptHookArgs") -> None:
+    """An error nothing caught on a helper thread: written to error.log (stderr is nowhere in the built app)."""
+    if args.exc_value is None or isinstance(args.exc_value, SystemExit):
+        return
+    from rstools import errorlog
+    where = args.thread.name if args.thread is not None else "a helper thread"
+    errorlog.write(f"{where}: " + "".join(errorlog._format(args.exc_value)))
 
 
 def render_check(timeout_ms: int = 10000) -> str:
@@ -164,6 +174,7 @@ def main(argv: Sequence[str] = ()) -> int:
     from tpt_qt import theme
     app = make_app([a for a in args])
     sys.excepthook = _excepthook
+    threading.excepthook = _thread_excepthook
     from tpt_qt.trackmap.window import use_renderer
     use_renderer()
     window = MainWindow()

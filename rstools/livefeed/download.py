@@ -63,7 +63,7 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
 
 
 def reference(email: str, password: str, kind: str, folder: Optional[str] = None,
-              now: Optional[float] = None) -> str:
+              now: Optional[float] = None, stop: Callable[[], bool] = lambda: False) -> str:
     """Network Rail's SMART or CORPUS file, fetched with the account when there is none from the last week; the
     path."""
     folder = folder or store_dir()
@@ -71,4 +71,4 @@ def reference(email: str, password: str, kind: str, folder: Optional[str] = None
     if os.path.isfile(path) and (now if now is not None else time.time()) - os.path.getmtime(path) < REFERENCE_KEPT:
         return path
     return fetch(email, password, REFERENCE_URL.format(kind=kind), f"{kind.lower()}.json.gz", folder,
-                 "LIVE_REFERENCE_MAX_BYTES")
+                 "LIVE_REFERENCE_MAX_BYTES", stop=stop)

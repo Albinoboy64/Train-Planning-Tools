@@ -6,7 +6,6 @@ associations.engine.run), so the files it makes are the same.
 Its choices are kept in timetable.json in the settings folder."""
 from __future__ import annotations
 
-import json
 import os
 import time
 from functools import partial
@@ -286,8 +285,8 @@ class TimingTab(QWidget):
         """timetable.json (the defaults when there is none or it cannot be read)."""
         for path in (choices.settings_path(),):
             try:
-                with open(path, encoding="utf-8") as fh:
-                    return choices.from_settings(json.load(fh))
+                from rstools.fsutil import read_json
+                return choices.from_settings(read_json(path, "SETTINGS_MAX_BYTES"))
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
         return choices.defaults()

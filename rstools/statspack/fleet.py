@@ -7,7 +7,6 @@ classes / columns from later versions without touching the user's own values.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 from dataclasses import dataclass
@@ -178,8 +177,8 @@ def _withdrawn_path(path: str) -> str:
 
 def _done_withdrawn(path: str) -> List[str]:
     try:
-        with open(_withdrawn_path(path), encoding="utf-8") as fh:
-            data = json.load(fh)
+        from rstools.fsutil import read_json
+        data = read_json(_withdrawn_path(path))
     except (OSError, ValueError):
         return []
     return [str(x) for x in data] if isinstance(data, list) else []

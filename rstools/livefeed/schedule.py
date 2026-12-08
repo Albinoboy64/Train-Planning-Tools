@@ -220,8 +220,14 @@ def load_day(day: dt.date, folder: Optional[str] = None) -> Optional[List[Plan]]
     if not os.path.isfile(path):
         return None
     try:
+        from rstools import limits
+        from rstools.fsutil import read_most
+        most = limits.get("LIVE_SCHEDULE_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
-            data = json.loads(fh.read().decode("utf-8"))
+            raw = read_most(fh, most)                   # (never more than the limit, however far it unpacks)
+        if len(raw) > most:
+            return None
+        data = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError, EOFError):
         return None
     out = []

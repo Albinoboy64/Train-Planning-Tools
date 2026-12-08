@@ -71,8 +71,9 @@ def load(path: str = STATIONS_FILE) -> Dict[str, Station]:
     out: Dict[str, Station] = {}
     try:
         most = limits.get("STATIONS_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
+            unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             raw = data.get("stations") if isinstance(data, dict) else None

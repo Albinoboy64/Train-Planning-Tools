@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from rstools.livefeed.model import Movement
 
@@ -44,24 +44,33 @@ HEADERS = ["Reports", "Trains", "On time", "Up to 5 min late", "More than 5 min 
            "Most min late"]
 
 
-def tallies(movements: Sequence[Movement], wanted: Optional[Callable[[Movement], bool]] = None):
+def tallies(movements: Iterable[Movement], wanted: Optional[Callable[[Movement], bool]] = None):
     """(by place: TIPLOC -> Tally, by hour: 0-23 -> Tally) of the reports with a lateness (and `wanted`)."""
+    places, hours, _days = _tally(movements, wanted)
+    return places, hours
+
+
+def _tally(movements: Iterable[Movement], wanted: Optional[Callable[[Movement], bool]]
+           ) -> Tuple[Dict[str, Tally], Dict[int, Tally], Set[str]]:
+    """The tallies and the days reported on, in one pass (the reports may come a day at a time, never all held)."""
     places: Dict[str, Tally] = {}
     hours: Dict[int, Tally] = {}
+    days: Set[str] = set()
     for m in movements:
+        days.add(time.strftime("%Y-%m-%d", time.localtime(m.actual)))
         if m.late is None or not m.tiploc or (wanted is not None and not wanted(m)):
             continue
         places.setdefault(m.tiploc, Tally()).add(m)
         hours.setdefault(time.localtime(m.actual).tm_hour, Tally()).add(m)
-    return places, hours
+    return places, hours, days
 
 
-def sections(movements: Sequence[Movement], names: Callable[[str], str] = lambda t: t,
+def sections(movements: Iterable[Movement], names: Callable[[str], str] = lambda t: t,
              wanted: Optional[Callable[[Movement], bool]] = None) -> list:
     """The report as sections (rstools.docexport.Section): places, latest first by average lateness; hours."""
     from rstools.docexport import Section
-    places, hours = tallies(movements, wanted)
-    days = sorted({time.strftime("%Y-%m-%d", time.localtime(m.actual)) for m in movements})
+    places, hours, seen = _tally(movements, wanted)
+    days = sorted(seen)
     span = f"{days[0]} to {days[-1]}" if len(days) > 1 else (days[0] if days else "no days kept")
     note = ("From Network Rail's train movements (TRUST), kept on this PC while Live was on. On time includes early "
             "running; lateness is as TRUST reports it at each place.")
@@ -73,7 +82,7 @@ def sections(movements: Sequence[Movement], names: Callable[[str], str] = lambda
     return [by_place, by_hour]
 
 
-def write(path: str, movements: Sequence[Movement], names: Callable[[str], str] = lambda t: t,
+def write(path: str, movements: Iterable[Movement], names: Callable[[str], str] = lambda t: t,
           wanted: Optional[Callable[[Movement], bool]] = None) -> str:
     """The report as Excel, PDF or Word (by the path's ending), written safely; the path."""
     from rstools.fsutil import clean_cell

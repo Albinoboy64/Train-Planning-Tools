@@ -104,7 +104,7 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
 
 def _report(found: Dict, table: Dict, out: str, name: str) -> str:
     from rstools import csvfile
-    from rstools.fsutil import atomic_path, output_folder, unique_stem
+    from rstools.fsutil import atomic_new_path, output_folder, unique_stem
     folder = output_folder(out)
     stem = unique_stem(folder, name or f"Signalling worked out {time.strftime('%Y-%m-%d')}", tails=(".csv",))
     rows = []
@@ -117,6 +117,6 @@ def _report(found: Dict, table: Dict, out: str, name: str) -> str:
                      else ""})
     path = os.path.join(folder, stem + ".csv")
     data = csvfile.text(REPORT_COLUMNS, rows)
-    with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
+    with atomic_new_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
         fh.write(data)
     return path

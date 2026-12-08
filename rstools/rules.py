@@ -318,8 +318,9 @@ def load_set(name: str = ""):
         from rstools import limits
         limit = limits.get("RULESET_MAX_BYTES")
         try:
+            from rstools.fsutil import read_most
             with gzip.open(os.path.join(_dir(), info["file"]), "rb") as fh:
-                raw = fh.read(limit + 1)                 # never more than the limit unpacked (a 'gzip bomb')
+                raw = read_most(fh, limit)               # never more than the limit unpacked (a 'gzip bomb')
             if len(raw) > limit:
                 return None
             data = json.loads(raw.decode("utf-8"))

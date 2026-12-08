@@ -655,10 +655,10 @@ def add_table(path: str, folder: Optional[str] = None) -> Tuple[List[str], int]:
     areas = sorted({k[0] for k in got})
     folder = folder or tables_dir()
     os.makedirs(folder, exist_ok=True)
-    from rstools.fsutil import atomic_path, unique_stem
+    from rstools.fsutil import atomic_new_path, unique_stem
     stem = unique_stem(folder, "-".join(areas)[:60], tails=(".txt",))
     lines = [f"{a}{addr:02X}:{bit} {m.name}" for (a, addr, bit), m in sorted(got.items())]
-    with atomic_path(os.path.join(folder, stem + ".txt")) as tmp, open(tmp, "x", encoding="utf-8") as fh:
+    with atomic_new_path(os.path.join(folder, stem + ".txt")) as tmp, open(tmp, "x", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     return areas, len(got)
 

@@ -169,8 +169,9 @@ def load(path: str = BASEMAP_FILE, keep: bool = True) -> dict:
     out: dict = {}
     try:
         most = limits.get("BASEMAP_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)
+            unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             if isinstance(data, dict) and data.get("step") == STEP:

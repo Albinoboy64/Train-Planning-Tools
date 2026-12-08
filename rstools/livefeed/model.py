@@ -23,7 +23,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from rstools import limits
 from rstools.livefeed.recording import line_of
@@ -88,6 +88,7 @@ IGNORED_AREAS = {"Z1"}              # train describers that are tests (the Open 
 FAST_BY = 30 * 60                   # seconds: a movement's actual time this far past its message's queue time is fast
 MOST_HELD = 2_000_000                # TD messages held for the recording between saves (a minute is ~5,000)
 XY = Tuple[float, float]             # a place: metres east and north (British National Grid)
+ID_KEPT = 100_000                   # TRUST train IDs held (activations, changed IDs) before those of days gone go
 HANDOVER_KM = 25.0                  # a train with the same headcode last this near, in the next region ...
 HANDOVER_AREA_KM = 50.0             # ... (or this near, where only the describer area it is in is known; or as far
 HANDOVER_SIDE_KM = 100.0            #      as this, the middles of two large areas side by side, when heard of this
@@ -657,7 +658,12 @@ class LiveState:
             if len(self.actuals) > 2 * len(self.trains) + 100:      # (reports of trains long gone, let go)
                 live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
                 self.actuals = {k: v for k, v in self.actuals.items() if k in live}
-            gone = [t for t in self.trains.values() if t.seen < cut + STALE - FORGET_AFTER]
+            if len(self.uids) + len(self.original) > ID_KEPT:               # (activations of days gone, let go)
+                days = {time.strftime("%d", time.localtime(cut + STALE - d * 86400)) for d in (0, 1)}
+                for held in (self.uids, self.original, self.renamed):
+                    for k in [k for k in held if k[8:10] not in days]:
+                        del held[k]
+            gone =[t for t in self.trains.values() if t.seen < cut + STALE - FORGET_AFTER]
             for t in gone:                                          # (trains long gone, forgotten)
                 self._drop(t)
                 self._by_id.pop(t.train_id, None)
@@ -752,24 +758,42 @@ def kept(folder: Optional[str] = None, *, wanted: Optional[Callable[[Movement], 
     held: `wanted(m)` False leaves a report out, as does an actual time before `since` (seconds since 1970; whole
     days before it are not opened). A correction replaces the report it puts right, and decides whether it is
     wanted. `stop()` True ends the reading early (what was read so far is returned)."""
+    out: Dict[Tuple[str, str, str, Optional[int]], Movement] = {}    # (in the order each was last reported)
+    for path in _kept_files(folder, since):
+        if stop():
+            break
+        _read_kept(path, out, since, wanted)
+    return list(out.values())
+
+
+def kept_by_day(folder: Optional[str] = None, *, stop: Callable[[], bool] = lambda: False) -> Iterator[List[Movement]]:
+    """The TRUST reports kept, a day file at a time (oldest first), so a report over many weeks never holds them all:
+    a correction replaces the report it puts right within its day."""
+    for path in _kept_files(folder, None):
+        if stop():
+            return
+        out: Dict[Tuple[str, str, str, Optional[int]], Movement] = {}
+        _read_kept(path, out, None, None)
+        yield list(out.values())
+
+
+def _kept_files(folder: Optional[str], since: Optional[float]) -> List[str]:
     folder = folder or store_dir()
     if not os.path.isdir(folder):
         return []
     first_day = time.strftime("%Y-%m-%d", time.gmtime(since - 86400)) if since is not None else ""
-    out: Dict[Tuple[str, str, str, Optional[int]], Movement] = {}    # (in the order each was last reported)
-    for name in sorted(os.listdir(folder)):
-        if not (name.startswith("trust-") and name.endswith(".jsonl")) or name[6:16] < first_day:
-            continue
-        if stop():
-            break
-        with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                try:
-                    m = Movement(**json.loads(line))
-                    key = (m.train_id, m.stanox, m.event, m.planned)
-                    out.pop(key, None)              # (a correction is kept after the first)
-                    if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
-                        out[key] = m
-                except (ValueError, TypeError):
-                    continue
-    return list(out.values())
+    return [os.path.join(folder, name) for name in sorted(os.listdir(folder))
+            if name.startswith("trust-") and name.endswith(".jsonl") and name[6:16] >= first_day]
+
+
+def _read_kept(path: str, out: dict, since: Optional[float], wanted: Optional[Callable[[Movement], bool]]) -> None:
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                m = Movement(**json.loads(line))
+                key = (m.train_id, m.stanox, m.event, m.planned)
+                out.pop(key, None)              # (a correction is kept after the first)
+                if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
+                    out[key] = m
+            except (ValueError, TypeError):
+                continue

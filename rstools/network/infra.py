@@ -88,8 +88,9 @@ def load(path: str = INFRA_FILE) -> dict:
     out: dict = {"points": [], "ends": [], "posts": []}
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)
+            unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             if isinstance(data, dict) and all(isinstance(data.get(k), list) for k in out):

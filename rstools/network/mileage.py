@@ -89,8 +89,9 @@ def load(path: str = MILEAGE_FILE) -> List[Line]:
     out: List[Line] = []
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)
+            unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             for item in (data.get("lines") if isinstance(data, dict) else None) or []:

@@ -277,6 +277,33 @@ def test_times_are_kept_by_day_and_old_days_removed(tmp_path):
     model.keep([m, later], folder, days=90, today=day)
     assert not os.path.exists(old) and os.path.exists(other)
     assert [k.tiploc for k in model.kept(folder)] == ["TESTA", "TESTB"]     # (the same report twice counts once)
+    days = list(model.kept_by_day(folder))                                  # (a day at a time, for the report)
+    assert [[k.tiploc for k in d] for d in days] == [["TESTA", "TESTB"]]
+
+
+def test_a_bounded_read_never_returns_more_than_the_limit_and_one(tmp_path):
+    import io
+
+    from rstools.fsutil import read_most
+    assert read_most(io.BytesIO(b"x" * 10), 100) == b"x" * 10
+    assert read_most(io.BytesIO(b"x" * 3_000_000), 2_500_000) == b"x" * 2_500_001     # (over: one byte past)
+
+
+def test_heart_beats_are_sent_while_the_feed_is_busy(monkeypatch):
+    sent = []
+
+    class Sock:
+        def sendall(self, data):
+            sent.append(data)
+    client = stomp.Client("me", "pw", [], lambda t, b: None)
+    clock = [1000.0]
+    monkeypatch.setattr(stomp.time, "monotonic", lambda: clock[0])
+    client._beat_at = clock[0]
+    client._beat(Sock())
+    assert sent == []                                                       # (just sent: not yet)
+    clock[0] += stomp.HEARTBEAT / 1000 / 2
+    client._beat(Sock())
+    assert sent == [b"\n"]
 
 
 # ------------------------------------------------------------------------------------------- the account
@@ -579,7 +606,7 @@ def test_reference_files_fetched_with_the_account_only_when_old(tmp_path, monkey
 
     from rstools.livefeed import download
     asked = []
-    monkeypatch.setattr(download, "fetch", lambda e, p, url, name, folder, limit: asked.append(url) or
+    monkeypatch.setattr(download, "fetch", lambda e, p, url, name, folder, limit, stop=None: asked.append(url) or
                         os.path.join(folder, name))
     folder = str(tmp_path)
     assert download.reference("me@example.com", "pw", "SMART", folder).endswith("smart.json.gz")

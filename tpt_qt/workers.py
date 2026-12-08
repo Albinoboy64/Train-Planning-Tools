@@ -70,6 +70,9 @@ def start(fn: Callable[[], None], name: str = "tpt-qt-worker") -> threading.Thre
             fn()
         except Cancelled:
             pass
+        except Exception as exc:        # noqa: BLE001 - nothing else would see it: written to error.log
+            from rstools import errorlog
+            errorlog.write(f"{name}: " + "".join(errorlog._format(exc)))
     t = threading.Thread(target=run, name=name, daemon=True)
     _threads[:] = [x for x in _threads if x.is_alive()]
     _threads.append(t)

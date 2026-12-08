@@ -94,8 +94,9 @@ def load(path: str = PLACES_FILE) -> Dict[str, Place]:
     out: Dict[str, Place] = {}
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
+        from rstools.fsutil import read_most
         with gzip.open(path, "rb") as fh:
-            unpacked = fh.read(most + 1)
+            unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             for tip, row in ((data.get("places") if isinstance(data, dict) else None) or {}).items():
