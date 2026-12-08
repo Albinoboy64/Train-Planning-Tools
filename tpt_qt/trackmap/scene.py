@@ -411,6 +411,7 @@ class MapView(QQuickItem):
         self._fly.valueChanged.connect(self._fly_step)
         self._fly.finished.connect(self.settle)
         self.page = QRectF()
+        self._fitted: Optional[tuple] = None             # (scale, dx, dy) the last fit left
         # files dropped on the map (it is a window of its own inside the page, so the page's drops never see them)
         self.setFlag(QQuickItem.Flag.ItemAcceptsDrops, True)
 
@@ -457,7 +458,12 @@ class MapView(QQuickItem):
         s = min(self.width() / area.width(), self.height() / area.height())
         self.set_view(s, (self.width() - area.width() * s) / 2 - area.left() * s,
                       (self.height() - area.height() * s) / 2 - area.top() * s)
+        self._fitted = (self.scale_, self.dx, self.dy)
         self.settle()
+
+    def at_fit(self) -> bool:
+        """Whether the view is still as the last fit left it (not zoomed or moved since): a resize fits again."""
+        return self._fitted == (self.scale_, self.dx, self.dy)
 
     def zoom_at(self, factor: float, x: float, y: float) -> None:
         """Zoom by factor keeping the page point under (x, y) where it is."""

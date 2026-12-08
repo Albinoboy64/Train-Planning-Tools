@@ -806,8 +806,8 @@ class MapPage(QWidget):
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
         self.minimap.place()
-        if self.view is not None and self.map.scale_ == 1.0:
-            self.fit()
+        if self.view is not None and (self.map.scale_ == 1.0 or self.map.at_fit()):
+            self.fit()                                 # (full screen and back keep a fitted map fitted)
 
     def _zoom_key(self, factor: float) -> None:
         if self.network_shown():

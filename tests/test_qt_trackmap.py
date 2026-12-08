@@ -412,9 +412,14 @@ def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_contro
     page.side_button.setChecked(True)
     assert page.side.isVisible() and page.window_.opts.trackmap_side is True
     host = page.window()
+    page.fit()
+    m = page.map
+    before = (m.scale_, m.dx, m.dy)
     page.toggle_full_screen()
     qtbot.waitUntil(lambda: host.isFullScreen(), timeout=5000)
     assert not page.controls.isVisible() and not page.side.isVisible() and not host.rail.isVisible()
+    qtbot.waitUntil(lambda: (m.scale_, m.dx, m.dy) != before, timeout=5000)     # a fitted map is fitted again
+    assert m.at_fit()
     assert not host.menuBar().isVisible() and page.slider.isVisible()          # the time bar stays
     page._escape()                                                              # Esc: back as it was
     qtbot.waitUntil(lambda: not host.isFullScreen(), timeout=5000)
