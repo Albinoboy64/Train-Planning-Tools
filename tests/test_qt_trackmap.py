@@ -653,7 +653,7 @@ def test_sectional_appendix_details_and_its_table_a_page(page, qtbot, world, mon
 def test_right_click_a_place_on_the_track_map_and_the_page_as_drawn(page, qtbot, world, monkeypatch):
     """A place named on the page has its own menu (the page as drawn, the network, live trains on the web, its name
     and TIPLOC); the page as drawn opens in colour in its own window; signals are drawn when zoomed in."""
-    from rstools.trackmap.placemenu import place_at
+    from rstools.trackmap.placemenu import place_at, tiploc_of
     _shown(page, qtbot, world)
     labels = page.view.page.labels
     places = page._places()
@@ -663,6 +663,8 @@ def test_right_click_a_place_on_the_track_map_and_the_page_as_drawn(page, qtbot,
     menu = page.place_menu_for(name)
     texts = [a.text() for a in menu.actions()]
     assert texts[0].startswith(name) and "Show the page as drawn..." in texts and "Copy its name" in texts
+    details = next(a for a in menu.actions() if a.text() == "Details...")
+    assert details.isEnabled() == bool(page._routes and tiploc_of(page._routes, name))   # (network not opened yet)
     live = next(a.menu() for a in menu.actions() if a.text() == "Live trains here")
     assert [a.text() for a in live.actions()] == ["On Realtime Trains", "On OpenTrainTimes", "On Traksy"]
     opened = []

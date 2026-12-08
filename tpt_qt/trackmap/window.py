@@ -2016,8 +2016,8 @@ class MapPage(QWidget):
         on_net.setEnabled(bool(self._routes) and bool(tip))
         on_net.triggered.connect(lambda _c=False: self._place_on_network(tip))
         details = menu.addAction("Details...")
-        details.setEnabled(net is not None and tip in net.places)
-        details.triggered.connect(lambda _c=False: self.place_details(tip))
+        details.setEnabled(net is not None and tip in net.places or bool(self._routes) and bool(tip))
+        details.triggered.connect(lambda _c=False: self._details_from_page(tip))
         live = menu.addMenu("Live trains here")
         for site, url in live_links(tip):
             live.addAction(f"On {site}").triggered.connect(lambda _c=False, u=url: self._open_web(u))
@@ -2082,6 +2082,14 @@ class MapPage(QWidget):
     def _stretch_saved(self, path: str) -> None:
         self.status.setText(f"Saved to {path}")
         self.window_.open_outputs([path])
+
+    def _details_from_page(self, tip: str) -> None:
+        """Details of a place on the page: the network holds them, so it is opened at the place first if it has
+        not been opened yet."""
+        if self.network is None or tip not in self.network.net.places:
+            self._place_on_network(tip)
+        if self.network is not None and tip in self.network.net.places:
+            self.place_details(tip)
 
     def _place_on_network(self, tip: str) -> None:
         self.show_network(True)
@@ -3002,7 +3010,9 @@ class MapPage(QWidget):
         from rstools.trackmap.trim import trimmed_maps
         m = self.maps_menu
         m.clear()
-        m.addAction("Add PDFs...").triggered.connect(self._add_pdfs)
+        add = m.addAction("Add PDFs...")
+        add.triggered.connect(self._add_pdfs)
+        add.setEnabled(not _UPKEEP["busy"])       # (not while the kept maps are read again or trimmed)
         m.addAction("Coverage report").triggered.connect(self._coverage)
         tpr = m.addAction("Check the trains against the TPRs...")
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
