@@ -14,6 +14,7 @@ from . import check, tracker
 from .find import AssociationsError, find
 
 Log = Callable[[str], None]
+Progress = Callable[[float, str], None]
 
 
 @dataclass
@@ -33,19 +34,22 @@ def default_stem(xml: str) -> str:
     return f"{stem} - Associations and RSIDs"
 
 
-def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None):
+def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None, progress: Progress = lambda _f, _m: None):
     """Everything the run finds, without writing: (tracker, entries, changes, matched, rsid issues, dwells, found)."""
     from rstools.timetable import vpt as vpt_mod
     from rstools.timetable.prints import PrintError
     for p in (base, xml, vpt):
         if not p or not os.path.isfile(p):
             raise AssociationsError(f"This file could not be found:\n{p}")
+    progress(0.05, "Reading the base tracker...")
     try:
         trk = tracker.read(base)
     except tracker.TrackerError as exc:
         raise AssociationsError(str(exc))
-    log(f"Read the base tracker {os.path.basename(base)}: {sum(b.live for b in trk.assocs)} associations")
+    log(f"Read the base tracker {os.path.basename(base)}: {plural(sum(b.live for b in trk.assocs), 'association')}")
+    progress(0.25, "Reading the Attune XML...")
     got = find(xml, log)
+    progress(0.5, "Reading the VPT...")
     try:
         hdrs = vpt_mod.headers(vpt)
         vdates = vpt_mod.dates(vpt)
@@ -54,7 +58,8 @@ def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None):
     if got.dates[0] and vdates[0] and not (got.dates[0] <= vdates[1] and vdates[0] <= got.dates[1]):
         raise AssociationsError(f"The XML ({got.dates[0]} to {got.dates[1]}) and the VPT ({vdates[0]} to "
                                 f"{vdates[1]}) are from different timetables. Export both from the same plan.")
-    log(f"Read {len(hdrs)} trains from {os.path.basename(vpt)}")
+    log(f"Read {plural(len(hdrs), 'train')} from {os.path.basename(vpt)}")
+    progress(0.65, "Checking the associations...")
     ents = check.entries(got.assocs, hdrs)
     changes, matched = check.compare(ents, trk)
     rsid = check.rsid_issues(ents, hdrs, matched, trk.station_digits)
@@ -62,18 +67,20 @@ def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None):
     return trk, ents, changes, matched, rsid, dwells, got
 
 
-def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None) -> Result:
+def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None,
+        progress: Progress = lambda _f, _m: None) -> Result:
     """Check a timetable's associations, RSIDs and split dwells against the base tracker and save the next
     tracker (the base's layout, with what changed and every issue flagged, and the lists at the front)."""
     from rstools import naming
     from rstools.fsutil import output_folder, save_output, unique_stem
-    trk, ents, changes, matched, rsid, dwells, got = analyse(base, xml, vpt, log)
+    trk, ents, changes, matched, rsid, dwells, got = analyse(base, xml, vpt, log, progress)
     timetable = f"{got.dates[0]} to {got.dates[1]}" if got.dates[0] else os.path.basename(xml)
     rows = _rows(trk, ents, changes, matched, rsid, dwells, timetable)
     tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, trk)
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml)))
     out = os.path.join(folder, stem + ".xlsx")
+    progress(0.85, "Saving the tracker...")
     save_output(lambda: tracker.write(base, rows, tabs, out), out, AssociationsError)
     counts = {k: sum(c.kind == k for c in changes) for k in ("New", "Removed", "Changed", "Renumbered", "Back",
                                                               "Timing")}
@@ -84,8 +91,8 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
                             (len(dwells), lambda n: "short dwell" + "s" * (n != 1)),
                             (len(got.cross_check), lambda n: "cross-check note" + "s" * (n != 1)),
                             (len(trk.issues), lambda n: "tracker issue" + "s" * (n != 1))])
-    summary = (f"{len({(e.a.kind, e.a.tiploc, e.a.through, e.a.portion) for e in ents})} associations in the "
-               f"timetable: {found}" + (f"; {notes}" if notes else "") + ".")      # zeros left out (C15)
+    summary = (f"{plural(len({(e.a.kind, e.a.tiploc, e.a.through, e.a.portion) for e in ents}), 'association')} in "
+               f"the timetable: {found}" + (f"; {notes}" if notes else "") + ".")      # zeros left out (C15)
     if trk.has_checks:
         fresh = sum(bool(o.new_items()) for o in rows if not o.archived)
         listed = sum(1 for _t, h, body in tabs if h and h[-1] == tracker.NEW_HEAD for line in body if line[-1])
