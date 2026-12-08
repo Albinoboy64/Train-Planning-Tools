@@ -180,7 +180,12 @@ class LiveDataPage(QWidget):
         form.addRow("Email:", self.email)
         form.addRow("Password:", self.password)
         self.smart, self.corpus = QLineEdit(smart), QLineEdit(corpus)
-        for box, name in ((self.smart, "SMART file"), (self.corpus, "CORPUS file")):
+        self.service_codes = QLineEdit(account.service_codes_file())
+        self.service_codes.setPlaceholderText("Built-in list")
+        self.service_codes.setToolTip("Network Rail's train service codes (TSCyyyymmdd.xml.gz from CORPUS Train "
+                                      "Service Codes): choose a newer copy than the app's own.")
+        for box, name in ((self.smart, "SMART file"), (self.corpus, "CORPUS file"),
+                          (self.service_codes, "Service codes file")):
             box.setAccessibleName(name)
             row = QHBoxLayout()
             row.addWidget(box, 1)
@@ -240,6 +245,8 @@ class LiveDataPage(QWidget):
         lay.addWidget(_note(
             "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): "
             "Live trains fetches them with your account each week, so choose files here only to use your own copies. "
+            "Trains are named by their service from Network Rail's train service codes: the app has a list of its "
+            "own, and a newer copy (from CORPUS Train Service Codes on the Rail Data Marketplace) can be chosen. "
             "Real train times are kept on this PC only, one file a day, for the days set here."))
         lay.addWidget(_note(
             "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
@@ -315,6 +322,7 @@ class LiveDataPage(QWidget):
         try:
             account.save(email, typed if typed else None, self.days.value())
             account.set_files(self.smart.text(), self.corpus.text())
+            account.set_service_codes_file(self.service_codes.text())
             key = self.hsp_key.text().strip()
             if key:
                 account.save_hsp_key(key)
@@ -330,7 +338,17 @@ class LiveDataPage(QWidget):
         if self.hsp_key.text().strip():
             self.hsp_key.clear()
             self.hsp_key.setPlaceholderText("Saved (type to change it)")
-        self.status.setText("Saved." if email else "Saved. Add your account's email to use Live trains.")
+        from rstools.livefeed import servicecodes
+        servicecodes.forget()
+        said = "Saved." if email else "Saved. Add your account's email to use Live trains."
+        chosen = self.service_codes.text().strip()
+        if chosen:
+            try:
+                from rstools.naming import plural
+                said += f" The service codes file has {plural(len(servicecodes.read(chosen)), 'code')}."
+            except OSError as exc:
+                said += f" {exc} The built-in list is used until it can be."
+        self.status.setText(said)
         return True
 
     def forget(self) -> None:

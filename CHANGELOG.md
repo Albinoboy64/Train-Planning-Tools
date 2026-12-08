@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.10** - The local build script runs again
+* **build_windows.bat**: with Unix line endings, Windows' command prompt misread the script's jumps, so it ran its smoke tests out of order and stopped with *file not found*. Batch files are now always checked out with Windows line endings (.gitattributes), and a test checks it. The app itself is unchanged.
+
 **4.35.9** - Outputs that print and read better, a quicker network view, and the rules reminder back
 * **Printing**: every Excel output now has the sheet's name and *Page N of M* at the foot of each page, and so do the PDF and Word reports. A sheet too wide for A4 prints on A3, fitted to the page width down to about 60%; a wider one prints at 60% over several pages across, its key columns repeated on each. Before, some Stats Pack tabs printed at Excel's 10% minimum.
 * **Report headings**: the Excel versions of the seats, late running and Timetable Planning Rules check reports now start with a title and a note on what they cover, as their PDF and Word versions do.

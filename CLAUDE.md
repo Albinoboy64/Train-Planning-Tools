@@ -289,6 +289,9 @@ them in new text; the README's version history has the detail.
   TIPLOCs, with the TIPLOCs of the same STANOX that have no CRS of their own; from Network Rail's CORPUS, data feeds
   licence, credited in the notices): `python -m rstools.statspack.loadings CORPUS.json[.gz]`. GTR's loading files
   themselves are for internal use only: never commit or ship one.
+- Rebuild the built-in train service codes (writes `rstools/livefeed/service_codes.json.gz`, from Network Rail's
+  CORPUS Train Service Codes on the Rail Data Marketplace):
+  `python -m rstools.livefeed.servicecodes TSCyyyymmdd.xml.gz`
 - Generate app icons:
   `python packaging/make_icon.py`
 

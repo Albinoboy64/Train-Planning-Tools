@@ -3,13 +3,13 @@ own account once a day, the day's trains picked out (a short-term plan or cancel
 as CIF says) and kept small in the settings folder, so each train Network Rail reports can be shown on its way with
 its whole planned journey.
 
-The feed's JSON (one object a line, gzipped): {"JsonScheduleV1": {"CIF_train_uid", "CIF_stp_indicator" (P, N, O or
-C), "schedule_start_date", "schedule_end_date", "schedule_days_runs" ("1111100", Monday first), "atoc_code",
-"schedule_segment": {"signalling_id", "CIF_train_category", "CIF_power_type", "CIF_timing_load" (a unit's class,
-or a code for the stock), "CIF_speed" (mph), "schedule_location": [{"location_type" (LO, LI, LT), "tiploc_code",
-"arrival", "departure", "pass", "public_arrival", "public_departure", "platform", "line" (the line it leaves
-by), "path" (the line it arrives by)}]}}}. Short-notice trains (VSTP) arrive on the feed's VSTP_ALL topic in the
-same shape, inside {"VSTPCIFMsgV1": {"schedule": {...}}}, with times to the second ("080000")."""
+The feed's JSON (one object a line, gzipped): {"JsonScheduleV1": {"CIF_train_uid", "CIF_stp_indicator" (P, N, O or C),
+"schedule_start_date", "schedule_end_date", "schedule_days_runs" ("1111100", Monday first), "atoc_code",
+"schedule_segment": {"signalling_id", "CIF_train_service_code", "CIF_train_category", "CIF_power_type",
+"CIF_timing_load" (a unit's class, or a code for the stock), "CIF_speed" (mph), "schedule_location": [{"location_type"
+(LO, LI, LT), "tiploc_code", "arrival", "departure", "pass", "public_arrival", "public_departure", "platform", "line"
+(the line it leaves by), "path" (the line it arrives by)}]}}}. Short-notice trains (VSTP) arrive on the feed's VSTP_ALL
+topic in the same shape, inside {"VSTPCIFMsgV1": {"schedule": {...}}}, with times to the second ("080000")."""
 from __future__ import annotations
 
 import datetime as dt
@@ -57,6 +57,7 @@ class Plan:
     short_notice: bool = False          # a VSTP train
     timing_load: str = ""               # CIF's timing load: a unit's class ('377') or a code for the stock
     top_speed: int = 0                  # the speed it is timed at, mph (0 not given)
+    service: str = ""                   # its 8-digit train service code (rstools.livefeed.servicecodes names it)
 
     @property
     def start(self) -> int:
@@ -93,6 +94,11 @@ def stock_text(plan: "Plan") -> str:
     return said
 
 
+def _service(text) -> str:
+    t = str(text or "").strip()
+    return t if len(t) == 8 and t.isascii() and t.isdecimal() else ""
+
+
 def _plan_of(s: dict, short: bool = False) -> Optional[Plan]:
     seg = s.get("schedule_segment") or {}
     if isinstance(seg, list):
@@ -103,7 +109,8 @@ def _plan_of(s: dict, short: bool = False) -> Optional[Plan]:
     plan = Plan(str(s.get("CIF_train_uid", "")).strip(), head, str(s.get("atoc_code") or "").strip(),
                 str(seg.get("CIF_train_category") or ""), str(seg.get("CIF_power_type") or ""), [], short,
                 str(seg.get("CIF_timing_load") or "").strip()[:8],
-                int(speed) if speed.isascii() and speed.isdecimal() and int(speed) <= 250 else 0)
+                int(speed) if speed.isascii() and speed.isdecimal() and int(speed) <= 250 else 0,
+                _service(seg.get("CIF_train_service_code")))
     kept, times = [], []
     for loc in locs:
         tip = str(loc.get("tiploc_code") or (loc.get("location") or {}).get("tiploc", {}).get("tiploc_id", "")).strip()
@@ -199,7 +206,7 @@ def save_day(plans: List[Plan], day: dt.date, folder: Optional[str] = None) -> s
     path = day_path(day, folder)
     rows = [[p.uid, p.headcode, p.operator, p.category, p.power, int(p.short_notice),
              [[c.tiploc, c.arr, c.dep, c.passes, c.platform, c.line, int(c.public), c.path] for c in p.calls],
-             p.timing_load, p.top_speed]
+             p.timing_load, p.top_speed, p.service]
             for p in plans]
     with atomic_path(path) as tmp:
         with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
@@ -235,9 +242,10 @@ def load_day(day: dt.date, folder: Optional[str] = None) -> Optional[List[Plan]]
         try:
             uid, head, op, cat, power, short, calls = row[:7]
             load, speed = (str(row[7]), int(row[8])) if len(row) >= 9 else ("", 0)
+            service = _service(row[9]) if len(row) >= 10 else ""      # (kept since 4.35.20)
             kept = [Call(c[0], c[1], c[2], c[3], c[4], c[5], bool(c[6]), str(c[7]) if len(c) > 7 else "")
                     for c in calls]
-            out.append(Plan(uid, head, op, cat, power, kept, bool(short), load, speed))
+            out.append(Plan(uid, head, op, cat, power, kept, bool(short), load, speed, service))
         except (TypeError, ValueError, IndexError):
             continue
     return out

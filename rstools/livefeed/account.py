@@ -83,6 +83,17 @@ def set_files(smart: str, corpus: str, where: Optional[str] = None) -> None:
     _write(where or path(), data)
 
 
+def service_codes_file(where: Optional[str] = None) -> str:
+    """Network Rail's train service codes file chosen in Settings > Live data ('' for the built-in list)."""
+    return str(_read(where).get("service_codes", ""))
+
+
+def set_service_codes_file(chosen: str, where: Optional[str] = None) -> None:
+    data = _read(where)
+    data["service_codes"] = (chosen or "").strip()
+    _write(where or path(), data)
+
+
 def save_hsp_key(key: str, where: Optional[str] = None) -> None:
     """Keep the planner's Rail Data Marketplace key for HSP (protected by Windows; '' removes it). OSError when it
     cannot be kept."""

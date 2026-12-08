@@ -128,6 +128,8 @@ def _read_records(path: str, head: str, lines):
             days = {i for i, ch in enumerate(line[21:28]) if ch == "1"}
             cur = Train(line[32:36].strip(), days, "S" if stp in "NO" else "L",
                         valid_from=_date(line[9:15]), valid_until=_date(line[15:21]))
+            tsc = line[41:49].strip()                  # (the train service code, after the headcode)
+            cur.service = tsc if len(tsc) == 8 and tsc.isascii() and tsc.isdecimal() else ""
             cur_key, cur_rank = line[3:9] + "|" + line[21:28], _span(line[9:15], line[15:21])
         elif rec == "BX" and cur is not None:
             op = line[11:13].strip()

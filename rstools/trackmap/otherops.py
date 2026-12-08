@@ -100,7 +100,8 @@ def national_routes(plans: Sequence, day: int, near: Collection[str], names: Cal
             pts[0].arr = None
         if pts[-1].arr is not None:
             pts[-1].dep = None
-        out.append(Route(clean_cell(plan.headcode), "", NATIONAL_PLAN, {day}, pts, operator=op))
+        out.append(Route(clean_cell(plan.headcode), "", NATIONAL_PLAN, {day}, pts, operator=op,
+                         service=clean_cell(getattr(plan, "service", "") or "")))
     return sorted(out, key=lambda r: (r.start, r.operator, r.headcode))
 
 def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tuple[List[Route], int]], str]:

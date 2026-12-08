@@ -68,6 +68,7 @@ class Route:
     operator: str = ""                  # another operator's train (its code), from its own file; '' for GTR's own
     unit_fleets: List[str] = field(default_factory=list)     # each unit's fleet, as `units` ('' where not known)
     lined: bool = False                 # its points given BPLAN's likely lines (rstools.trackmap.running.with_lines)
+    service: str = ""                   # another operator's train: Network Rail's train service code, where known
 
     @property
     def headcode(self) -> str:
@@ -797,7 +798,8 @@ def from_plan_train(t, names: Dict[str, str], operator: str = "") -> Route:
         if p.arr is not None and p.dep is not None and p.dep < p.arr:
             p.dep = p.arr
         floor = p.dep if p.dep is not None else p.arr
-    return Route(clean_cell(t.id), "", t.plan, set(t.days), pts, operator=clean_cell(operator))
+    return Route(clean_cell(t.id), "", t.plan, set(t.days), pts, operator=clean_cell(operator),
+                 service=clean_cell(getattr(t, "service", "") or ""))
 
 
 VPT_MATCH = 300                     # seconds: a VPT train starting this near an XML train's start (same headcode,

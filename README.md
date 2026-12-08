@@ -214,6 +214,10 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.20** - Trains named by their service
+* **Train service codes**: Live trains' details and the hover card of another operator's train on the track map (from a CIF or Network Rail's timetable) now show the train's service code and what Network Rail calls the service, e.g. *Service 24747000: LONDON - BRIGHTON (SOUTHERN)*. Freight trains, which Network Rail's timetable gives only as operator ZZ, show their company and flow, e.g. *DBC UK: TUNSTEAD - WASHWOOD HEATH*. Checked against Network Rail's timetable for 9 December 2026: all 37,021 trains have a code, and the list names every one.
+* The app has its own copy of Network Rail's list (CORPUS Train Service Codes on the Rail Data Marketplace, 4 December 2026, 2,185 codes). To use a newer one, choose its file (TSCyyyymmdd.xml.gz) as the new *Service codes file* in Settings > Live data.
+
 **4.35.19** - 377/1s shown as the 377/4s they are diagrammed as
 * **Fleet data**: GTR doesn't diagram its 377/1s as a fleet of their own, so the 377/1 row added in 4.35.16 is taken out again, and a fleet list still holding it as the app shipped it loses it. A row you edited is kept.
 * **Capacity report**: a 377/1 in GTR's loading counts or in the PTAC archive is read as a 377/4, so it shows as the planned fleet, not as another one. A 377/1 has a 377/4's seats and standing room, so no figure changes.
@@ -245,9 +249,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.11** - MAINT diagrams in the Stats Pack
 * **Stats Pack**: checked against a real VehicleLayout29 print. Units in use, unit and vehicle miles and the service miles counts all agree with the print. MAINT diagrams (runs to and from maintenance) still count in the unit miles and times, but they have no vehicles. They no longer get a row in the vehicle tabs or turn the vehicle totals into ???. The run says so once.
-
-**4.35.10** - The local build script runs again
-* **build_windows.bat**: with Unix line endings, Windows' command prompt misread the script's jumps, so it ran its smoke tests out of order and stopped with *file not found*. Batch files are now always checked out with Windows line endings (.gitattributes), and a test checks it. The app itself is unchanged.
 
 ## Command line (optional)
 

@@ -49,6 +49,7 @@ dist/
 !rstools/network/mileage.json.gz
 !rstools/network/bplan.json.gz
 !rstools/statspack/crs.json.gz
+!rstools/livefeed/service_codes.json.gz
 !rstools/network/infra.json.gz
 !rstools/network/osm.json.gz
 !rstools/network/places.json.gz

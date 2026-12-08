@@ -114,8 +114,11 @@ def run_card(route, run, t: int, clock: Callable[[int], str], fleet=None) -> Lis
     goes, where it is now, its next stop and when, and its units and fleets where the XML gives them."""
     pts = route.points
     title = (f"{route.operator} " if route.operator else "") + route.headcode + (f" to {pts[-1].name}" if pts else "")
-    rows: List[Tuple[str, str]] = [(title, "title"), ((f"On its way to {run.to}" if run.moving else f"At {run.frm}"),
-                                                      "")]
+    rows: List[Tuple[str, str]] = [(title, "title")]
+    if getattr(route, "service", ""):                  # (another operator's train from CIF or Network Rail's timetable)
+        from rstools.livefeed.servicecodes import service_text
+        rows.append((service_text(route.service), ""))
+    rows.append(((f"On its way to {run.to}" if run.moving else f"At {run.frm}"), ""))
     nxt = next((p for p in pts if p.stops and p.first > t), None)
     if nxt is not None:
         rows.append((f"Next stop {nxt.name} at {clock(nxt.first)}" + (f", platform {nxt.plat}" if nxt.plat else ""),

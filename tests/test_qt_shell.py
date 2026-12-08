@@ -896,3 +896,24 @@ def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbo
     page.forget()
     assert account.hsp_key() == "" and "HSP key are forgotten" in page.status.text()
     win.close()
+
+
+def test_a_newer_service_codes_list_is_chosen_in_live_data(window, qtbot, tmp_path):
+    import test_servicecodes as ts
+    from rstools.livefeed import account, servicecodes
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Live data")
+    qtbot.waitExposed(win)
+    page = win.pages["Live data"]
+    assert page.service_codes.text() == "" and page.service_codes.placeholderText() == "Built-in list"
+    newer = ts.tsc_file(tmp_path / "TSC20261211.xml.gz", [ts.item("24747000", 29, "LONDON - BRIGHTON (NEW)", "SN")])
+    page.service_codes.setText(newer)
+    assert page.save() and page.status.text().endswith("The service codes file has 1 code.")
+    assert account.service_codes_file() == newer
+    assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (NEW)"
+    page.service_codes.setText(str(tmp_path / "gone.xml.gz"))
+    assert page.save() and "could not be found" in page.status.text() and "built-in list" in page.status.text()
+    assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (SOUTHERN)"
+    page.service_codes.setText("")
+    page.save()
+    win.close()

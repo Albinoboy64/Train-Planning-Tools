@@ -78,6 +78,7 @@ class Train:
     rar: str = ""               # how the XML marks it 'runs as required' ('' if it does not)
     operator: str = ""          # another operator's train merged in from its own XML ('' for the book's own)
     lines: Dict[int, str] = field(default_factory=dict)     # VPT only: call index -> line of the leg ending there
+    service: str = ""           # CIF only: Network Rail's 8-digit train service code
 
     @property
     def passenger(self) -> bool:

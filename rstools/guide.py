@@ -1786,6 +1786,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "Windows login and only ever sent to Network Rail), then Test the connection. Live trains fetches Network "
             "Rail's SMART and CORPUS files (where each signal berth and each place is) with your account each week; "
             "choose files there only to use your own copies.",
+            "• Each train is named by its service: Live trains' details and the hover card of another operator's "
+            "train (from a CIF or Network Rail's timetable) show its train service code and what Network Rail calls "
+            "it, e.g. Service 24747000: LONDON - BRIGHTON (SOUTHERN), or DBC UK: TUNSTEAD - WASHWOOD HEATH for a "
+            "freight train that is only ZZ otherwise. The app has its own copy of Network Rail's list (CORPUS Train "
+            "Service Codes); to use a newer one, download TSCyyyymmdd.xml.gz from the Rail Data Marketplace and "
+            "choose it as the Service codes file in Settings > Live data.",
             "• The Live trains button shows every train Network Rail reports across Great Britain, with or without an "
             "Attune XML (with one, tick Show > The plan's trains too, faint under the real ones to see the plan's "
             "trains as well). Once a day Live trains "

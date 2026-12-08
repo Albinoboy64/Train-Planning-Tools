@@ -454,6 +454,15 @@ def operator_name(code: str) -> str:
     return OPERATORS.get((code or "").strip().upper(), code or "Operator not known")
 
 
+def _service_text(plan) -> str:
+    """'Service 24747000: LONDON - BRIGHTON (SOUTHERN)' from Network Rail's train service codes ('' with no code)."""
+    code = getattr(plan, "service", "")
+    if not code:
+        return ""
+    from rstools.livefeed.servicecodes import service_text
+    return service_text(code)
+
+
 def _how(tr: LiveTrain) -> List[str]:
     """What else TRUST says of the way a train is running, in words."""
     out = []
@@ -474,6 +483,9 @@ def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
         title = (f"{tr.headcode} {names(plan.calls[0].tiploc)} {clock(plan.start)} to "
                  f"{names(plan.calls[-1].tiploc)}")
         lines.append(operator_name(plan.operator) + (" (short-notice train)" if plan.short_notice else ""))
+        service = _service_text(plan)
+        if service:
+            lines.append(service)
         stock = stock_text(plan)
         if stock:
             lines.append(stock + " (Network Rail's timetable)")
@@ -516,6 +528,9 @@ def card(spot: LiveSpot, net, names: Callable[[str], str] = lambda s: s,
     if tr.berth:
         rows.append((f"Berth {tr.area} {tr.berth}", ""))
     rows.append((late_text(tr.late), ""))
+    service = _service_text(spot.plan) if spot.plan is not None else ""
+    if service:
+        rows.append((service, ""))
     stock = stock_text(spot.plan) if spot.plan is not None else ""
     if stock:
         rows.append((stock, ""))

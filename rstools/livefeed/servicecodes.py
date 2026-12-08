@@ -1,0 +1,158 @@
+"""Network Rail's train service codes (CORPUS Train Service Codes, Rail Data Marketplace P-2f008356): what each
+8-digit service code in Network Rail's timetable (CIF and the SCHEDULE feed) stands for, with its operator, so a
+train is named by its service ('LONDON - BRIGHTON (SOUTHERN)', 'DBC UK: TUNSTEAD - WASHWOOD HEATH') and not only by
+its headcode or operator code ('ZZ' for every freight company).
+
+Network Rail's file (TSCyyyymmdd.xml.gz, weekly) lists each code once a year it was used (<TSCDataItem> with
+TrainServiceCode, Year, TSCDescription, Sector, SubSector, SectorCode and TOCCode); the latest year's entry is the
+one kept. The app ships a copy (service_codes.json.gz, made with `python -m rstools.livefeed.servicecodes FILE`); a
+newer one chosen in Settings > Live data is used in its place. The licence lets the list be shared."""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import re
+from dataclasses import dataclass
+from typing import Dict, Optional
+
+from rstools import limits
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BUILT_IN = os.path.join(HERE, "service_codes.json.gz")
+SOURCE = "Network Rail CORPUS Train Service Codes (Rail Data Marketplace)"
+NS = "{http://tempuri.org/XMLSchema.xsd}"
+
+
+@dataclass(frozen=True)
+class Service:
+    code: str                           # '24747000'
+    description: str                    # 'LONDON - BRIGHTON (SOUTHERN)', as Network Rail writes it
+    operator: str = ""                  # the operator's two-letter code ('SN'; 'ZZ' for freight and others)
+
+
+def _code(text) -> str:
+    t = str(text or "").strip()
+    return t if re.fullmatch(r"\d{8}", t) else ""
+
+
+def read(path: str) -> Dict[str, Service]:
+    """Network Rail's file (gzipped or not): each code's latest year. OSError (with the file's name) when it cannot
+    be read or is not that list."""
+    import xml.etree.ElementTree as ET
+    from rstools import safexml
+    name = os.path.basename(path)
+    if not os.path.isfile(path):
+        raise OSError(f"{name} could not be found.")
+    limits.check_size(path, "SERVICE_CODES_MAX_BYTES", "train service codes list")
+    found: Dict[str, tuple] = {}
+    try:
+        with open(path, "rb") as raw:
+            zipped = raw.read(2) == b"\x1f\x8b"
+        with (gzip.open(path, "rb") if zipped else open(path, "rb")) as fh:
+            for _ev, el in safexml.iterparse(fh, name, "SERVICE_CODES_MAX_BYTES"):
+                if el.tag != NS + "TSCDataItem":
+                    continue
+                code = _code(el.findtext(NS + "TrainServiceCode"))
+                try:
+                    year = int(el.findtext(NS + "Year") or 0)
+                except ValueError:
+                    year = 0
+                if code and (code not in found or year >= found[code][0]):
+                    found[code] = (year, (el.findtext(NS + "TSCDescription") or "").strip(),
+                                   (el.findtext(NS + "TOCCode") or "").strip())
+                el.clear()
+    except (ET.ParseError, EOFError, gzip.BadGzipFile, safexml.UnsafeXMLError) as exc:
+        raise OSError(f"{name} could not be read as Network Rail's train service codes list ({exc}).") from None
+    if not found:
+        raise OSError(f"{name} has no train service codes: choose Network Rail's TSC file "
+                      "(CORPUS Train Service Codes, TSCyyyymmdd.xml.gz).")
+    return {k: Service(k, d, op) for k, (_y, d, op) in found.items()}
+
+
+def save(codes: Dict[str, Service], out: str = BUILT_IN) -> str:
+    """The list as the app ships it: {code: [description, operator]}, gzipped, in code order (written safely)."""
+    from rstools.fsutil import atomic_path
+    data = {k: [codes[k].description, codes[k].operator] for k in sorted(codes)}
+    with atomic_path(out) as tmp:
+        with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
+            fh.write(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    return out
+
+
+def _load_built_in(path: str = BUILT_IN) -> Dict[str, Service]:
+    from rstools.fsutil import read_most
+    try:
+        with gzip.open(path, "rb") as fh:
+            data = json.loads(read_most(fh, limits.get("SERVICE_CODES_MAX_BYTES")).decode("utf-8"))
+    except (OSError, ValueError, EOFError):
+        return {}
+    out: Dict[str, Service] = {}
+    for k, v in (data.items() if isinstance(data, dict) else ()):
+        if _code(k) and isinstance(v, list) and len(v) >= 2:
+            out[k] = Service(k, str(v[0]), str(v[1]))
+    return out
+
+
+_cache: Dict[str, Dict[str, Service]] = {}
+_chosen: Optional[str] = None          # the file chosen in Settings, read once (forget() reads it again)
+
+
+def codes(chosen: Optional[str] = None) -> Dict[str, Service]:
+    """The list in use: the file chosen in Settings > Live data when it can be read, else the built-in copy (each
+    read once)."""
+    global _chosen
+    if chosen is None:
+        if _chosen is None:
+            from rstools.livefeed import account
+            _chosen = account.service_codes_file()
+        chosen = _chosen
+    key = chosen or ""
+    if key not in _cache:
+        got: Dict[str, Service] = {}
+        if chosen and os.path.isfile(chosen):
+            try:
+                got = read(chosen)
+            except OSError:
+                got = {}
+        _cache[key] = got or _load_built_in()
+    return _cache[key]
+
+
+def forget() -> None:
+    """Read the list again next time (after the file chosen changes)."""
+    global _chosen
+    _cache.clear()
+    _chosen = None
+
+
+def lookup(code: str, chosen: Optional[str] = None) -> Optional[Service]:
+    c = _code(code)
+    return codes(chosen).get(c) if c else None
+
+
+def service_text(code: str, chosen: Optional[str] = None) -> str:
+    """'Service 24747000: LONDON - BRIGHTON (SOUTHERN)' for a train's details ('Service 24747000' when the list does
+    not have it; '' with no code)."""
+    c = _code(code)
+    if not c:
+        return ""
+    s = lookup(c, chosen)
+    from rstools.fsutil import clean_cell
+    return f"Service {c}: {clean_cell(s.description)}" if s and s.description else f"Service {c}"
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m rstools.livefeed.servicecodes",
+                                 description="Make the built-in train service codes list from Network Rail's file")
+    ap.add_argument("file", help="TSCyyyymmdd.xml.gz from CORPUS Train Service Codes (Rail Data Marketplace)")
+    ap.add_argument("--out", default=BUILT_IN)
+    a = ap.parse_args(argv)
+    got = read(a.file)
+    print(f"{len(got):,} service codes written to {save(got, a.out)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
