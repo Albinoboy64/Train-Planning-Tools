@@ -8,7 +8,8 @@ The app ships what it needs (infra.json.gz beside this file), made from network-
 
     python -m rstools.network.infra network-model.gpkg
 
-Only details inside tracks.BOX are kept."""
+Only details inside tracks.BOX are kept, and only the mileposts near a shipped track (so rebuild tracks.json.gz
+first)."""
 from __future__ import annotations
 
 import gzip
@@ -25,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 INFRA_FILE = os.path.join(HERE, "infra.json.gz")
 ATTRIBUTION = ("Points, buffer stops and mileposts: Network Rail Infrastructure Network Model. Contains information "
                "released under the Open Government Licence v3.0.")
+POST_NEAR = 40.0                    # metres: a milepost further than about this from every shipped track is left out
 _CACHE: Dict[str, dict] = {}
 
 
@@ -41,9 +43,10 @@ def _point(blob: bytes) -> Optional[Tuple[float, float]]:
     return struct.unpack_from(order + "dd", blob, at + 5)
 
 
-def from_gpkg(path: str) -> dict:
+def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
     """{"points": [[e, n, links], ...] (3: a set of points, 4: a diamond or crossover), "ends": [[e, n], ...],
-    "posts": [[e, n, ELR, miles], ...]} inside BOX, rounded to the metre (miles to the yard)."""
+    "posts": [[e, n, ELR, miles], ...]} inside BOX, rounded to the metre (miles to the yard). Given the tracks'
+    graph, a milepost more than about POST_NEAR metres from every track (a closed line's) is left out."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.mileage import post_miles
     from rstools.network.tracks import BOX
@@ -74,6 +77,10 @@ def from_gpkg(path: str) -> dict:
                 posts.append([round(e), round(n), str(elr).strip(), round(miles, 4)])
     finally:
         db.close()
+    if graph is not None:
+        from rstools.network.osm import near_tracks
+        near = near_tracks(graph, POST_NEAR)
+        posts = [p for p in posts if near(p[0], p[1])]
     return {"points": sorted(points), "ends": sorted(ends), "posts": sorted(posts)}
 
 
@@ -122,7 +129,8 @@ def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print(__doc__)
         return 2
-    data = from_gpkg(argv[0])
+    from rstools.network import tracks
+    data = from_gpkg(argv[0], tracks.load())               # (so rebuild tracks.json.gz first)
     write(data)
     print(f"{len(data['points']):,} points and crossings, {len(data['ends']):,} track ends and "
           f"{len(data['posts']):,} mileposts written to {INFRA_FILE} ({os.path.getsize(INFRA_FILE) // 1024} KB)")

@@ -22,16 +22,17 @@ from collections import defaultdict
 from typing import Dict, Iterator, List, Sequence, Tuple
 
 from rstools import limits
-from rstools.network.packing import PACKED, packed, steps, unsteps
+from rstools.network.packing import PACKED, packed, steps, unsteps, whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TRACKS_FILE = os.path.join(HERE, "tracks.json.gz")
 ATTRIBUTION = ("Railway lines: Network Rail Infrastructure Network Model. Contains information released under the "
                "Open Government Licence v3.0.")
 BOX = (0, 0, 700000, 1250000)              # British National Grid (E0, N0, E1, N1): the whole of Great Britain
-SIMPLIFY = 8.0                              # metres a shipped line may be from Network Rail's
+SIMPLIFY = 1.0                              # metres a shipped line may be from Network Rail's (tracks run 4.5 m apart)
 JOIN = 150.0                                # metres: a route's end this near another route's line meets it there
 LINK_JOIN = 5.0                             # ... and a track link's end this near another link (they meet exactly)
+SAME_TRACK = 2.0                            # metres: links between the same points never further apart are one track
 
 Point = Tuple[float, float]
 Graph = Dict[str, list]                     # {"nodes": [[e, n], ...], "edges": [[a, b, [e, n, e, n, ...]], ...]}
@@ -118,6 +119,11 @@ def from_gpkg(path: str) -> Graph:
     (NetworkLinks), each track of each route between the points where tracks meet, so every curve and chord is
     there and joined as the tracks are (the one line per route of ReferenceLines leaves out the short curves, such
     as the east side of the triangle at Ford)."""
+    return pieces_of(read_links(path))
+
+
+def read_links(path: str) -> List[List[Point]]:
+    """Every track link of network-model.gpkg inside BOX, in British National Grid metres."""
     from rstools.network.grid import utm30_to_bng
     import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -131,8 +137,15 @@ def from_gpkg(path: str) -> Graph:
             bng = [utm30_to_bng(e, n) for e, n in raw]
             lines += _clip(bng, BOX)
     db.close()
-    # joined at full detail first (a track meeting another partway along is joined at the very point), then cut at
-    # every junction and each piece simplified, so simplifying never moves a line off a junction
+    return lines
+
+
+def pieces_of(lines: List[List[Point]], tol: float = SIMPLIFY) -> Graph:
+    """Track links as the graph: joined at full detail first (a track meeting another partway along is joined at
+    the very point), then cut at every junction and each piece simplified to within `tol` metres, so simplifying
+    never moves a line off a junction. A piece between the same two points as one already kept, and nowhere more
+    than SAME_TRACK metres from it, is left out: the release has overlapping links of the same track under
+    different asset numbers (the two tracks of a loop, 3.4 m or more apart, are both kept)."""
     joined = _joined(lines, LINK_JOIN)
     key = lambda p: (round(p[0]), round(p[1]))                  # noqa: E731
     uses: Dict[Tuple[int, int], int] = defaultdict(int)
@@ -140,15 +153,35 @@ def from_gpkg(path: str) -> Graph:
         for k, p in enumerate(line):
             uses[key(p)] += 2 if k in (0, len(line) - 1) else 1
     pieces: List[List[Point]] = []
+    kept: Dict[tuple, List[List[Point]]] = defaultdict(list)        # (end, end) -> the pieces kept between them
     for line in joined:
         start = 0
         for k in range(1, len(line)):
             if k == len(line) - 1 or uses[key(line[k])] > 2:
-                simple = _simplify(line[start:k + 1], SIMPLIFY)
+                run, start = line[start:k + 1], k
+                ends = tuple(sorted((key(run[0]), key(run[-1]))))
+                if any(_apart(run, other) <= SAME_TRACK and _apart(other, run) <= SAME_TRACK
+                       for other in kept[ends]):
+                    continue
+                kept[ends].append(run)
+                simple = _simplify(run, tol)
                 if len(simple) > 1:
                     pieces.append(simple)
-                start = k
     return _graph(pieces)
+
+
+def _apart(line: Sequence[Point], other: Sequence[Point]) -> float:
+    """The furthest a point of a line is from another line (metres)."""
+    worst = 0.0
+    for x, y in line:
+        best = math.inf
+        for (ax, ay), (bx, by) in zip(other, other[1:]):
+            dx, dy = bx - ax, by - ay
+            d2 = dx * dx + dy * dy
+            t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / d2))
+            best = min(best, math.hypot(x - ax - dx * t, y - ay - dy * t))
+        worst = max(worst, best)
+    return worst
 
 
 def _joined(lines: List[List[Point]], join: float = JOIN) -> List[List[Point]]:
@@ -237,8 +270,13 @@ def _graph(lines: List[List[Point]]) -> Graph:
 
 
 def write(graph: Graph, path: str = TRACKS_FILE) -> None:
-    data = {"source": ATTRIBUTION, "packed": PACKED, "nodes": graph["nodes"],
-            "edges": [[a, b, steps(mid, 2)] for a, b, mid in graph["edges"]]}
+    """The graph stored small ("compact": 1): the nodes as steps from the one before, each edge's two node numbers
+    as steps from the number before (in "ends"), and its points as steps from its first node (in "mids")."""
+    nodes, edges = graph["nodes"], graph["edges"]
+    data = {"source": ATTRIBUTION, "packed": PACKED, "compact": 1,
+            "nodes": steps([c for p in nodes for c in p], 2),
+            "ends": steps([n for a, b, _mid in edges for n in (a, b)]),
+            "mids": [steps([*nodes[a], *mid], 2)[2:] for a, _b, mid in edges]}
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same release)
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
@@ -257,7 +295,9 @@ def load(path: str = TRACKS_FILE) -> Graph:
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             nodes, edges = (data.get("nodes"), data.get("edges")) if isinstance(data, dict) else (None, None)
-            if packed(data) and isinstance(edges, list):
+            if packed(data) and data.get("compact") == 1:
+                nodes, edges = _uncompact(data)
+            elif packed(data) and isinstance(edges, list):
                 try:
                     edges = [[e[0], e[1], unsteps(e[2], 2)] for e in edges]
                 except (TypeError, IndexError, KeyError):
@@ -268,6 +308,27 @@ def load(path: str = TRACKS_FILE) -> Graph:
         out = empty
     _CACHE[path] = out
     return out
+
+
+def _uncompact(data: dict) -> Tuple[object, object]:
+    """The nodes and edges `write` stored compactly (None, None when they do not fit together)."""
+    flat, ends, mids = data.get("nodes"), data.get("ends"), data.get("mids")
+    if not (whole(flat) and whole(ends) and isinstance(mids, list) and isinstance(flat, list)
+            and isinstance(ends, list) and len(flat) % 2 == 0 and len(ends) == 2 * len(mids)):
+        return None, None
+    xy = unsteps(flat, 2)
+    nodes = [xy[i:i + 2] for i in range(0, len(xy), 2)]
+    ab = unsteps(ends)
+    edges = []
+    try:
+        for k, mid in enumerate(mids):
+            a, b = ab[2 * k], ab[2 * k + 1]
+            if not (whole(mid) and 0 <= a < len(nodes)):
+                return None, None
+            edges.append([a, b, unsteps([*nodes[a], *mid], 2)[2:] if mid else []])
+    except (TypeError, IndexError):
+        return None, None
+    return nodes, edges
 
 
 def _valid(nodes: list, edges: list) -> bool:

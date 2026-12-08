@@ -28,6 +28,7 @@ MILE_STEP = 10000                           # stored mileages: ten-thousandths o
 YARDS = 1760                                # yards in a mile
 CHAIN = 22                                  # yards in a chain
 REACH = 150.0                               # metres: a place further than this from an ELR's line is not on it
+SIMPLIFY = 8.0                              # metres a shipped reference line may be from Network Rail's
 POST_REACH = 50.0                           # metres: a milepost further than this from its ELR's line is not used
 KM = 1.609344                               # kilometres in a mile
 Line = Tuple[str, List[Tuple[float, float, float]]]       # (ELR, [(easting, northing, miles), ...])
@@ -133,7 +134,7 @@ def from_gpkg(path: str) -> List[Line]:
     """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.infra import _point
-    from rstools.network.tracks import BOX, SIMPLIFY, _clip, _simplify, _wkb_lines
+    from rstools.network.tracks import BOX, _clip, _simplify, _wkb_lines
     import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     newest: Dict[str, Tuple[float, float, float, bytes]] = {}
