@@ -136,6 +136,40 @@ def from_corpus(path: str) -> Dict[str, List[str]]:
     return {crs: sorted(tips) for crs, tips in sorted(out.items())}
 
 
+FAR = 2000                      # metres: a TIPLOC further from its CRS's station is another place (a depot)
+Where = Dict[str, Tuple[float, float]]
+
+
+def near_station(table: Dict[str, List[str]], places: Optional[Where] = None,
+                 stations: Optional[Where] = None) -> Tuple[Dict[str, List[str]], List[str]]:
+    """The table without the TIPLOCs more than FAR from their CRS's station: (the table, 'CRS TIPLOC' of each left
+    out). A STANOX can cover a depot miles off (Inverness's, Southampton's station forecourt), whose counts are not
+    the station's. The station is the CRS's TIPLOCs NaPTAN lists (`stations`); BPLAN places every timing point
+    (`places`), but only to the nearest 100 m and sometimes some way off (Wandsworth Town by 900 m), so a TIPLOC is
+    left out only when it is far both from where NaPTAN puts the station and from where BPLAN does. A CRS with no
+    station listed, or a TIPLOC with no place, is kept as it is: nothing says it is far."""
+    if places is None:
+        from rstools.network import places as P
+        places = {tip: (p.east, p.north) for tip, p in P.load().items()}
+    if stations is None:
+        from rstools.network import stations as S
+        stations = {tip: (s[1], s[2]) for tip, s in S.load().items()}
+    out: Dict[str, List[str]] = {}
+    gone: List[str] = []
+    for crs, tips in table.items():
+        main = [t for t in tips if t in stations]
+        mains = [stations[t] for t in main] + [places[t] for t in main if t in places]
+        kept = []
+        for tip in tips:
+            at = places.get(tip) or stations.get(tip)
+            if mains and at and min(((at[0] - m[0]) ** 2 + (at[1] - m[1]) ** 2) ** 0.5 for m in mains) > FAR:
+                gone.append(f"{crs} {tip}")
+            else:
+                kept.append(tip)
+        out[crs] = kept
+    return out, gone
+
+
 def write_crs(table: Dict[str, List[str]], path: str = CRS_FILE) -> None:
     data = {"source": ATTRIBUTION, "crs": table}
     with gzip.GzipFile(path, "wb", mtime=0) as fh:           # the same bytes from the same table
@@ -365,7 +399,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if len(argv) != 1:
         print("Usage: python -m rstools.statspack.loadings CORPUS.json[.gz]")
         return 2
-    table = from_corpus(argv[0])
+    table, gone = near_station(from_corpus(argv[0]))
+    for item in gone:
+        print(f"Left out, more than {FAR} m from the station: {item}")
     write_crs(table)
     print(f"{len(table)} CRS codes written to {CRS_FILE}")
     return 0

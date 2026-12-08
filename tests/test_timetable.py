@@ -744,10 +744,10 @@ def test_section4_built_in_rule_set(monkeypatch, tmp_path):
     sets = rules.list_sets()
     assert [(s["name"], s["active"], s["built_in"]) for s in sets] == [(rules.BUILT_IN_S4, True, True)]
     b = sets[0]
-    assert (b["possessions"], b["sections"], b["from"], b["to"]) == (5848, 702, "2026-12-13", "2027-12-11")
+    assert (b["possessions"], b["sections"], b["from"], b["to"]) == (5818, 706, "2026-12-13", "2027-12-11")
     assert len(b["files"]) == 5 and all(f.startswith("2027 EAS V4 S4") for f in b["files"])
     st = rules.load_set()
-    assert len(st.possessions) == 5848
+    assert len(st.possessions) == 5818
     routes = {p.route for p in st.possessions}
     assert "SO110 VICTORIA EASTERN TO RAMSGATE" in routes and "EA1110 THORPE-LE-SOKEN TO WALTON-ON-NAZE" in routes
     assert not [r for r in routes if re.search("[a-z]", r)]          # no notes or remarks caught in a title
@@ -760,7 +760,7 @@ def test_section4_built_in_rule_set(monkeypatch, tmp_path):
     rules.add_section4_set("EAS 2028 v1", ["/x/KS.pdf"])
     assert rules.active_set_info()["name"] == "EAS 2028 v1" and len(rules.load_set().possessions) == 1
     rules.use_set(rules.BUILT_IN_S4)
-    assert rules.active_set_info()["built_in"] and len(rules.load_set().possessions) == 5848
+    assert rules.active_set_info()["built_in"] and len(rules.load_set().possessions) == 5818
     rules.remove_set(rules.BUILT_IN_S4)
     assert rules.BUILT_IN_S4 in [s["name"] for s in rules.list_sets()]
     rules.use_set("EAS 2028 v1")
@@ -794,11 +794,13 @@ def test_section4_route_titles():
 
 # --------------------------------------------------------------------------- synthetic rule documents
 def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", route="XX100 TEST ROUTE",
-                 notes=(), construction=(), version="4.0", date="10th July 2026"):
+                 notes=(), construction=(), version="4.0", date="10th July 2026", underline=False):
     """A Section 4 PDF laid out like Network Rail's: pages turned through 90 degrees (the text runs up the page),
     a running header and footer, then per route a page of timetable construction notes and a page with the
     possession table (rows: section text, night, cell text, remarks) followed by NOTES.
-    construction: (stretch of line, note text); notes: NOTES text."""
+    construction: (stretch of line, note text); notes: NOTES text. A cell's text can take two lines ('
+');
+    `underline` draws a red line between them inside the cell, as Network Rail marks changed text."""
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(path, pagesize=(1100, 600))           # displayed size; the content is 600 wide, 1100 high
 
@@ -836,7 +838,14 @@ def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", 
         text(edges[1] - 6, a_ + 3, t)
     for x1, (sec, night, cell, rem) in zip(edges[2:], rows):
         for a_, t in zip(cols, [sec, night, cell, rem]):
-            text(x1 - 6, a_ + 3, t)
+            first, _, second = t.rpartition("\n")
+            if first:
+                text(x1 - 18, a_ + 3, first + " ")
+            text(x1 - 6, a_ + 3, second)
+        if underline:
+            c.setFillColorRGB(1, 0, 0)
+            c.rect(x1 - 15.2, cols[2] + 20, 0.4, cols[3] - cols[2] - 40, stroke=0, fill=1)
+            c.setFillColorRGB(0, 0, 0)
     x = edges[-1] + 28
     for note in notes:
         text(x, 60, "NOTES: " + note, 8)
@@ -1499,6 +1508,40 @@ def test_section4_window_over_48_hours_is_read(tmp_path):
     assert w.end - w.start == 52 * 60 and w.start == 5 * 1440 + 60 and w.end == WEEK + 300 and skipped == []
     assert parse_windows("0500 Fri to 0100 Wed", skipped) == [] and skipped == ["0500 Fri to 0100 Wed"]
     assert [(x.start, x.end) for x in parse_windows("2350 Sat to 0750 Sun")] == [(5 * 1440 + 1430, 6 * 1440 + 470)]
+
+
+def test_section4_overnight_windows_on_one_day_name_end_the_next_day():
+    """'2300 Mon to 0500 Mon' ends at 0500 Tuesday (6 hours, not 6 days and 6 hours); 'M-F to T-F' is each night,
+    the Friday one ending on Saturday; the whole week only when the text says the following week."""
+    from rstools.timetable.section4 import WEEK, parse_windows
+    (w,) = parse_windows("2300 Mon to 0500 Mon")
+    assert (w.start, w.end, w.text) == (23 * 60, 1440 + 300, "2300 Mon to 0500 Tue")
+    nights = parse_windows("2300 M-F to 0500 T-F")
+    assert [x.end - x.start for x in nights] == [360] * 5
+    assert [x.text for x in nights][-1] == "2300 Fri to 0500 Sat"
+    (sun,) = parse_windows("2300 Sun to 0500 Sun")
+    assert (sun.start, sun.end) == (6 * 1440 + 1380, WEEK + 300)
+    (week,) = parse_windows("0100 Sat to 0100 Sat the following week")
+    assert week.end - week.start == WEEK
+
+
+def test_section4_reader_keeps_red_underlined_cells_whole_and_skips_notes(tmp_path):
+    """A red line under changed text inside a cell is not a row line (it cut the window from what it blocks); a
+    notes box between tables is not a section; a section number written with its route ('EA1390.1') is read; and
+    control characters are left out of the text."""
+    from rstools.timetable import section4 as S4
+    path = str(tmp_path / "s4.pdf")
+    write_s4_pdf(path, [("Alpha and Beta Jn EA1390.1", "SUN/MON", "0120 Mon to 0400 Mon\nDown and Up Slow BLOCKED",
+                         ""), ("NOTES Weekend isolations", "of Chingford d in Pl", "0155 Sun to 0450 Sun", "")],
+                 underline=True)
+    st = S4.read_statement([path])
+    assert [(p.number, p.night, [w.text for w in p.windows], p.blocked) for p in st.possessions] == [
+        ("1390.1", "SUN/MON", ["0120 Mon to 0400 Mon"], "Down and Up Slow BLOCKED")]
+
+    class Page:
+        def get_text_bounded(self, **_box):
+            return "NOTES Weekend OHL isolations \x011 Trains"
+    assert S4._text_in(Page(), 0, 0, 1, 1) == "NOTES Weekend OHL isolations 1 Trains"
 
 
 def test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns():

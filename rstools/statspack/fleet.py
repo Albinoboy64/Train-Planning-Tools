@@ -163,7 +163,7 @@ _OLD_SEATS = {"379/0": ("0", "0", "0", "0"), "377/2": _DEC26_377_2, "4 377DQ": _
 # single values earlier versions shipped wrongly: replaced only while the user's copy still holds them
 _OLD_VALUES = {("171/8", "Unit Length (metres)"): "94.48",
                ("3 377Q", "Power Type"): "D", ("4 377Q", "Power Type"): "D", ("5 377Q", "Power Type"): "D",
-               ("4 377DQ", "Power Type"): "D"}
+               ("4 377DQ", "Power Type"): "D", ("2 171Q", "Power Type"): "D"}     # (171Q: DMU like the 171s)
 # classes earlier versions shipped but are no longer wanted: dropped while the user's row is still exactly
 # as one version shipped it, kept if the user edited it. 377/1 (4.35.16-17): GTR diagrams them as 377/4s
 _RETIRED: Dict[str, List[Dict[str, str]]] = {

@@ -119,6 +119,19 @@ def test_crs_table_from_corpus_shares_a_stanox():
     assert table["VIC"] == ["VICTRIC", "VICTRIE"] and table["GTW"] == ["GTWK"] and "JUNCTN" not in str(table)
 
 
+def test_crs_table_leaves_out_tiplocs_far_from_the_station():
+    """A TIPLOC more than 2 km from its CRS's station (by NaPTAN and by BPLAN alike) is another place, a depot or a
+    forecourt; one BPLAN puts far but NaPTAN near is kept, as is one with no place or a CRS NaPTAN does not list."""
+    table = {"AAA": ["ADEPOT", "AJN", "ANONE", "ASTN"], "BBB": ["BDEPOT", "BYARD"]}
+    stations = {"ASTN": (1000.0, 1000.0)}
+    places = {"ASTN": (1900.0, 1000.0), "ADEPOT": (5000.0, 1000.0), "AJN": (-500.0, 1000.0),
+              "BDEPOT": (90000.0, 0.0), "BYARD": (0.0, 0.0)}
+    kept, gone = L.near_station(table, places, stations)
+    assert kept == {"AAA": ["AJN", "ANONE", "ASTN"], "BBB": ["BDEPOT", "BYARD"]} and gone == ["AAA ADEPOT"]
+    shipped = L.crs_table()
+    assert "SOTONSF" not in shipped["SOU"] and "SOTON" in shipped["SOU"]
+
+
 def test_capacity_report_adds_loads_and_a_busiest_trains_tab(monkeypatch):
     from rstools.statspack.engine import seats_report
     with tempfile.TemporaryDirectory() as d:
