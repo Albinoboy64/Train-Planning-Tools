@@ -724,6 +724,14 @@ def test_dec26_seats_become_gtr_s_booked_capacities_unless_the_user_changed_them
         seats = {c: [got[c][k] for k in F._SEAT_COLS] for c in ("387/2", "700/0", "377/6", "377/1")}
         assert seats == {"387/2": ["22", "203", "141", "344"], "700/0": ["26", "403", "575", "978"],
                          "377/6": ["36", "262", "170", "429"], "377/1": ["20", "223", "145", "368"]}
+        assert got["377/1"]["Units Available"] == "64"
+        # a copy made by 4.35.16, with 377/1's units left blank, has them filled in
+        _h, rows = F._read_csv(F.DEFAULT_CSV)
+        next(r for r in rows if r["Class Name"] == "377/1")["Units Available"] = ""
+        F._write(path, rows)
+        F._upgrade(path)
+        got = {r["Class Name"]: r for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
+        assert got["377/1"]["Units Available"] == "64"
 
 
 def test_379_seats_replace_old_placeholders_only(monkeypatch):

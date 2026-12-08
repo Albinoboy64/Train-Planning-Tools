@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.17** - 377/1 units available
+* **Fleet data**: 377/1 now has 64 units available, so the Stats Pack's Fleet tab counts its units in use against them. A fleet list that left the figure blank takes it; one where a planner entered a figure keeps theirs.
+
 **4.35.16** - Seats and standing room from GTR's booked capacities
 * **Fleet data**: the built-in seats and standing room now follow GTR's booked capacities, as used in the 2026-27 P08 passenger loading counts. 377/1 is added. 377/2 has 20 First Class seats. 377/6 and 377/7 have 24 First Class seats, 276 Standard Class seats and room for 176 standing. The 387s have room for 141 standing. 700/0 has 26 and 403 seats with room for 575 standing, and 700/1 has 26 and 642 seats with room for 902. 377/3, 377/4, 379/0 and 717/0 already agreed. A fleet list you have edited keeps your own figures: a class takes the new ones only if all four of its seat and standing figures are still the old built-in ones. Seat and capacity outputs change to match.
 
@@ -258,14 +261,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Tables**: the settings lists and the track map's train list sort numbers as numbers (4, 8, 12, 100; Plat 2 before Plat 10).
 * **Words**: *Open outputs when finished* is one name on every page and in Settings. Stock Tools' name hint shows its parts before files are chosen. The guide has clearer table lines and a rewritten Input step. The window says *the track map* everywhere and *Timetable Planning Rules* in full in the map's menu. *Drop a file here* is on every page, and the picked train uses the theme's own highlight, high contrast included.
 * **Tidy-up**: a settings list saved from Excel in Windows' own encoding keeps its extra columns. A rule set's file never gets a name Windows reserves (CON, NUL...). Unused code is gone. pypdf 7.3.1 (a security fix) and pyinstaller-hooks-contrib 2026.11.
-
-**4.35.7** - Fewer trains drawn over each other, a leak fixed, and fixes from the run-through
-* **Depot moves on the track maps**: where a page names a station but does not draw its depot (Selhurst on Sussex 44), each shunt between the depot's roads was drawn on the station's one spot, every train on top of every other. Those moves are now left off that page (the depot's own page still shows them), and a train is shown as it comes out to the station. Trains drawn over each other in the real books' check fell from 2,019 to 308, with nothing else moved.
-* **Memory**: the picture under the network (the background map) and the text the map writes were never freed when replaced, so each repaint of the background kept another picture in memory. They are freed now. Live's Network Rail track model takes about 16 MB less.
-* **Changing the day on the track map**: no longer refills the list of trains to follow and the list of places when they have not changed (2,400 trains, a stall at each change).
-* **Screen readers**: Browse buttons are named for their box after a task changes (*Browse for updated CWN folder*, not *Browse for original CWN*), in Stock Tools and Timing Tools.
-* **Station working book**: a platform list with something that is not a platform in it (*plat 4*, *2+*) is refused with a message, in place of being taken as a platform no train uses. Two messages no longer say *file(s)* and *station(s)*.
-* **Stop**: its tooltip and the user guide now say that files a run had already finished are kept; only the one it was making is not saved.
 
 ## Command line (optional)
 

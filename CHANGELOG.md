@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.7** - Fewer trains drawn over each other, a leak fixed, and fixes from the run-through
+* **Depot moves on the track maps**: where a page names a station but does not draw its depot (Selhurst on Sussex 44), each shunt between the depot's roads was drawn on the station's one spot, every train on top of every other. Those moves are now left off that page (the depot's own page still shows them), and a train is shown as it comes out to the station. Trains drawn over each other in the real books' check fell from 2,019 to 308, with nothing else moved.
+* **Memory**: the picture under the network (the background map) and the text the map writes were never freed when replaced, so each repaint of the background kept another picture in memory. They are freed now. Live's Network Rail track model takes about 16 MB less.
+* **Changing the day on the track map**: no longer refills the list of trains to follow and the list of places when they have not changed (2,400 trains, a stall at each change).
+* **Screen readers**: Browse buttons are named for their box after a task changes (*Browse for updated CWN folder*, not *Browse for original CWN*), in Stock Tools and Timing Tools.
+* **Station working book**: a platform list with something that is not a platform in it (*plat 4*, *2+*) is refused with a message, in place of being taken as a platform no train uses. Two messages no longer say *file(s)* and *station(s)*.
+* **Stop**: its tooltip and the user guide now say that files a run had already finished are kept; only the one it was making is not saved.
+
 **4.35.6** - Other operators from Network Rail's timetable, as an option
 * **Other operators without files**: the Other operators' files menu on the track map has a new choice, *Use Network Rail's timetable when no files are added*. It draws freight and other operators' trains from the day's timetable that Live trains fetches, on the same day of the week only, and only those running through the plan's places. GTR's own trains are left out. It is off until chosen, and the choice is remembered.
 

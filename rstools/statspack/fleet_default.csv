@@ -3,7 +3,7 @@ Class Name,Operator,Power Type,Vehicles per Unit,First Class Seated Capacity,Sta
 171/8,SNGX,DMU,3,18,193,99,292,11,1,70.86,Southern
 2 171Q,,D,2,12,107,93,200,0,0,,Southern
 3 377Q,,EMU,3,12,160,123,283,0,0,,Southern
-377/1,SNGX,EMU,4,20,223,145,368,,0,80.77,Southern
+377/1,SNGX,EMU,4,20,223,145,368,64,0,80.77,Southern
 377/2,SNGX,EMU,4,20,223,145,368,0,0,,Southern
 377/3,SNGX,EMU,3,12,160,123,283,25,0,60.78,Southern
 377/4,SNGX,EMU,4,20,223,145,368,128,0,80.77,Southern
