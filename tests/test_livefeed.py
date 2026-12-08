@@ -177,12 +177,6 @@ def test_a_dropped_connection_is_made_again(monkeypatch):
         feed.close()
 
 
-def test_addresses_typed_in_settings():
-    assert stomp.parse_address("") == (stomp.HOST, stomp.PORT)
-    assert stomp.parse_address("example.org") == ("example.org", stomp.PORT)
-    assert stomp.parse_address("example.org:61619") == ("example.org", 61619)
-
-
 # ------------------------------------------------------------------------------------------- the messages
 def _ref():
     ref = model.Reference()

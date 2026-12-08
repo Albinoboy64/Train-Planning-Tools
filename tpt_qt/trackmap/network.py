@@ -587,8 +587,8 @@ class NetworkView(QWidget):
         self._draw()
 
     def _bg_names(self, bg: Any, box: Tuple[float, float, float, float], k: float) -> list:
-        """The background's place names in the box shown at this zoom, the largest places first (as
-        Background.names_in), found from a grid of them made once, so a pan or zoom looks at the few cells in view
+        """The background's place names in the box shown at this zoom, the largest places first, found from a grid
+        of them made once, so a pan or zoom looks at the few cells in view
         and only the kinds shown, not every name of Great Britain."""
         from tpt_qt.trackmap.basemap import NAME_FROM
         idx = self._bg_index

@@ -281,9 +281,9 @@ def confirm_text(confirmed: bool) -> str:
     return "Take off the confirmed mark (Space)" if confirmed else "Confirm (Space)"
 
 
-def count_text(shown: int, total: int, listed: int, most: int) -> str:
+def count_text(shown: int, total: int, listed: int) -> str:
     """How many items the list shows: those the filter and search let through, of every item; when more pass than
-    the list holds, only the first `most` are listed."""
+    the list holds, only the first `listed` are listed."""
     if shown > listed:
         return (f"First {listed:,} listed of {shown:,} found" + (f" ({total:,} in all)" if shown != total else "")
                 + " - search to narrow")

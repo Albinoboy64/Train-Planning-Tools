@@ -554,10 +554,10 @@ def test_live_view_settings_days_options_and_texts():
     assert choices.shown_rows(item, True) == [] and choices.details_rows(item) == [row]
     assert choices.details_heading([row], False, 3, "Header")[0:3] == ["Header", "", "1 item   (click to show)"]
     assert choices.row_notes(["Time", "Place"], ["05:00", ""], ["n"]) == ["Selected row - Time: 05:00", "", "n"]
-    assert choices.count_text(30000, 30000, 20000, 20000) == "First 20,000 listed of 30,000 found - search to narrow"
-    assert choices.count_text(25000, 30000, 20000, 20000) == \
+    assert choices.count_text(30000, 30000, 20000) == "First 20,000 listed of 30,000 found - search to narrow"
+    assert choices.count_text(25000, 30000, 20000) == \
         "First 20,000 listed of 25,000 found (30,000 in all) - search to narrow"                  # (L12)
-    assert choices.count_text(12, 30, 12, 20000) == "12 shown of 30"
+    assert choices.count_text(12, 30, 12) == "12 shown of 30"
 
 
 # ---------------------------------------------------------------------------------------- Live View route (3.42.159)

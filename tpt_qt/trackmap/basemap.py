@@ -103,11 +103,6 @@ class Background:
         p.end()
         return image
 
-    def names_in(self, box: Tuple[float, float, float, float], scale: float) -> List[Tuple[float, float, int, str]]:
-        """The place names in the box that are shown at this zoom, the largest places first."""
-        x0, y0, x1, y1 = box
-        return [n for n in self.names if x0 <= n[0] <= x1 and y0 <= n[1] <= y1 and scale >= NAME_FROM[n[2]]]
-
 
 def _area(ring: List[Tuple[float, float]]) -> float:
     """Twice a ring's area, positive one way round and negative the other."""

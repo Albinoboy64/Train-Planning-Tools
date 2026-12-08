@@ -210,7 +210,7 @@ def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Poi
     return out, lost
 
 
-def card(r: Restriction, at: Optional[float] = None) -> List[Tuple[str, str]]:
+def card(r: Restriction) -> List[Tuple[str, str]]:
     """A restriction's hover card: (text, kind) rows."""
     rows: List[Tuple[str, str]] = [(f"Speed restriction {r.speed_text}", "title")]
     rows.append((f"{r.start} to {r.end}" if r.end and r.end != r.start else r.start, ""))

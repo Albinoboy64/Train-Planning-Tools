@@ -267,10 +267,12 @@ def add_section4_set(name: str, pdfs: Sequence[str], log=lambda m: None) -> dict
         fname = replaced["file"]                   # the same set again: its own file is written anew
     else:                                          # another set's name can make the same file name ('A/B', 'A-B')
         others = {str(s.get("file", "")).casefold() for s in idx.get("section4", [])}
-        fname, n = _safe(name) + ".json.gz", 1
+        from rstools.fsutil import safe_stem
+        stem = safe_stem(_safe(name))              # (never a name Windows keeps for a device: CON, NUL, COM1...)
+        fname, n = stem + ".json.gz", 1
         while fname.casefold() in others:
             n += 1
-            fname = f"{_safe(name)} ({n}).json.gz"
+            fname = f"{stem} ({n}).json.gz"
     _write_gz(os.path.join(_dir(), fname), data)
     info = dict(summary, name=name, file=fname, files=data["files"], added=datetime.now().isoformat(timespec="seconds"))
     idx["section4"] = [s for s in idx.get("section4", []) if s.get("name") != name] + [info]

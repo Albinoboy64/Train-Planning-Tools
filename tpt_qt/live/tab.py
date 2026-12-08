@@ -746,7 +746,7 @@ class LiveTab(QWidget):
             total += 1
             if len(rows) < MAX_LIST:
                 rows.append(it)
-        self.count_label.setText(choices.count_text(total, len(self.items), len(rows), MAX_LIST))
+        self.count_label.setText(choices.count_text(total, len(self.items), len(rows)))
         self.progress_label.setText(listing.progress_text(self.items, self.confirmed, self.reopened))
         from tpt_qt.live.trains import Row
         self.trains.set_rows([Row(it.key, listing.tick(it.key, self.confirmed, self.reopened), it.group, it.label,

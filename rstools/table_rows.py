@@ -6,7 +6,6 @@ The rows are plain text. Before saving, a column that holds numbers is checked, 
 control characters a file cannot hold; a value is never turned into a formula (the CSVs are read as text)."""
 from __future__ import annotations
 
-import csv
 import os
 from dataclasses import dataclass
 from typing import Dict, List, Sequence
@@ -48,20 +47,13 @@ def to_csv(columns: Sequence[Column], rows: Rows) -> str:
     return csvfile.text(names, kept)
 
 
-def read_csv(path: str) -> Rows:
-    """A settings CSV as rows ([] for a file that cannot be read; a stray comma does not stop it, see csvfile)."""
+def header(path: str) -> List[str]:
+    """A settings CSV's headings, read as its rows are (rstools.csvfile: size-limited, and in Windows' own encoding
+    when Excel saved it so), so the user's own columns are kept when the list is saved again."""
     from rstools import csvfile
     try:
-        return csvfile.read(path, what=os.path.basename(path))[1]
+        return [h.strip() for h in csvfile.raw(path, what=os.path.basename(path))[0]]
     except OSError:
-        return []
-
-
-def header(path: str) -> List[str]:
-    try:
-        with open(path, newline="", encoding="utf-8-sig") as fh:
-            return [h.strip() for h in next(csv.reader(fh), [])]
-    except (OSError, UnicodeDecodeError):
         return []
 
 

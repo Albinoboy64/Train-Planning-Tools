@@ -11,7 +11,7 @@ import ssl
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence
 
 from rstools import limits
 
@@ -274,11 +274,3 @@ def plain(reason: str) -> str:
 def topics_for(td: bool, trust: bool, extra: Sequence[str] = ()) -> List[str]:
     """The topics Live subscribes to: the train describer's (all areas) and train movements' (all operators)."""
     return (["TD_ALL_SIG_AREA"] if td else []) + (["TRAIN_MVT_ALL_TOC"] if trust else []) + list(extra)
-
-
-def parse_address(text: str) -> Tuple[str, int]:
-    """'host:port' (or just a host) as typed in Settings."""
-    host, _, port = (text or "").strip().rpartition(":")
-    if not host:
-        return (text or HOST).strip() or HOST, PORT
-    return host, int(port) if port.isascii() and port.isdecimal() else PORT
