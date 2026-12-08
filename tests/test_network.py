@@ -310,6 +310,25 @@ def test_mileages_in_network_rails_terms_and_a_places_details(tmp_path):
     assert junction["Kind"].startswith("Junction") and "Route and mileage" not in junction
 
 
+def test_mileages_between_a_routes_ends_are_taken_from_its_posts():
+    """The mileage along a route's line is taken from its mileposts, not spread evenly between its ends; a post
+    out of step with the rest is left out; posts on a route measured in kilometres are read as kilometres."""
+    from rstools.network import mileage
+    assert mileage.post_miles(10.0, "K") == pytest.approx(10 / 1.609344)            # (High Speed 1's TRL)
+    assert mileage.post_miles(21.0683, "M") == pytest.approx(21 + 683 / 1760)
+    run = [0.0, 1000.0, 1500.0, 2000.0, 3000.0]
+    even = mileage.mileage_along(run, 0.0, 3.0, [])
+    assert even == pytest.approx([0.0, 1.0, 1.5, 2.0, 3.0])
+    posts = [(1000.0, 0.5), (2000.0, 2.5), (1500.0, 9.0)]                          # (the last out of step)
+    assert mileage.mileage_along(run, 0.0, 3.0, posts) == pytest.approx([0.0, 0.5, 1.5, 2.5, 3.0])
+    falling = mileage.mileage_along(run, 3.0, 0.0, [(1000.0, 2.5)])
+    assert falling == pytest.approx([3.0, 2.5, 2.5 - 0.5 * 2.5 / 2, 2.5 - 2.5 / 2, 0.0])
+    wrong_end = mileage.mileage_along([0.0, 1609.344, 3218.688], 0.0, 50.0, [(1609.344, 1.0)])
+    assert wrong_end == pytest.approx([0.0, 1.0, 50.0])                            # (an end is kept where in step)
+    stray = mileage.mileage_along([0.0, 1609.344, 3218.688], 9.0, 2.5, [(1609.344, 8.0), (3218.688, 7.0)])
+    assert stray == pytest.approx([9.0, 8.0, 7.0])                                 # (the far end out of step)
+
+
 def test_every_track_and_the_railways_details_when_zoomed_in(tmp_path):
     """Every track of the shipped graph near the network, in its units; the points, track ends, mileposts and
     OpenStreetMap's signals, crossings and platforms in view, by zoom (none below POINTS_FROM, mileposts and

@@ -645,3 +645,63 @@ def test_a_timing_point_is_placed_from_its_tracks_on_the_map():
     model = tps.Model({"NEWJN": [track], "NOWHERE": [tps.Track("X", "X", 1.0, 0.0, 0.0, 0.0, nodes=(9,))]}, [chain])
     got = tps.grid_places(model)
     assert got["NEWJN"] == (1050.0, 2000.0) and "NOWHERE" not in got
+
+
+def test_a_line_speed_over_the_fastest_is_not_known():
+    """TPS gives a few edges speeds no train runs (Hove Yard 999 km/h): those are 0 (not known), as for _limits."""
+    edge = ET.fromstring('<edge vmax="999"><velocityprofile profileid="16" vmax="2524"/></edge>')
+    assert tps._speed(edge) == 0.0 and tps._limits(edge) == (0, ())
+    assert tps._speed(ET.fromstring('<edge vmax="999"/>')) == 0.0
+    assert tps._speed(ET.fromstring('<edge vmax="300"/>')) == 300.0
+
+
+def test_a_stretchs_points_placed_far_off_or_twice_are_left_out():
+    """A point placed further from the one before than 1.3 times the distance along plus 50 m (a mileage on the
+    wrong ELR: Folkestone's track in Glasgow) is left out, the first included; so is one at the place before."""
+    def marks(*places):
+        return [tps.Mark(k * 250, east, north, 0.5, 1) for k, (east, north) in enumerate(places)]
+    good = marks((0, 0), (250, 0), (500, 0), (750, 0))
+    assert tps._in_line(good) == good
+    far = marks((0, 0), (250, 0), (640000, 900000), (750, 0), (1000, 0))
+    assert [m.east for m in tps._in_line(far)] == [0, 250, 750, 1000]
+    first = marks((640000, 900000), (250, 0), (500, 0))
+    assert [m.east for m in tps._in_line(first)] == [250, 500]
+    twice = marks((0, 0), (250, 0), (250, 0), (750, 0))
+    assert [m.at for m in tps._in_line(twice)] == [0, 250, 750]
+
+
+def test_a_mileage_past_its_elrs_end_is_not_placed_at_the_end():
+    """A stretch's mileage beyond the shipped line of its ELR is not placed (it was put at the line's end, every
+    such point at one place)."""
+    from rstools.network import mileage
+    short = mileage.Mileages([("TST1", [(530000.0, 180000.0, 0.0), (530000.0, 181000.0, 1000 / tps.MILE)])])
+    main = max(tps.read(io.BytesIO(_xml()), mileages=short).chains, key=lambda c: c.run[-1])
+    whole = max(_model().chains, key=lambda c: c.run[-1])
+    norths = [m.north for m in main.marks]
+    assert norths and max(norths) <= 181000 and len(set(norths)) == len(norths) < len(whole.marks)
+
+
+def test_signals_are_put_on_their_own_track_and_left_out_far_from_every_track():
+    """Given the shipped tracks, a signal is moved from its ELR's line onto its track (as far across as TPS has
+    it); one more than 30 m from every track is left out."""
+    near = {"nodes": [[530010, 179000], [530010, 182000]], "edges": [[0, 1, []]]}
+    signals = {sg.name: sg for sg in tps.read(io.BytesIO(_xml()), mileages=_Miles(), graph=near).signals}
+    assert sorted(signals) == ["T1", "T2"] and signals["T2"].heading == 90.0
+    assert (signals["T2"].east, signals["T2"].north) == (530010, 181050)
+    far = {"nodes": [[530100, 179000], [530100, 182000]], "edges": [[0, 1, []]]}
+    assert tps.read(io.BytesIO(_xml()), mileages=_Miles(), graph=far).signals == []
+
+
+def test_a_signal_where_its_elr_changes_or_its_edge_has_one_mileage_is_kept():
+    """A signal on an edge between two ELRs, or whose two ends have the same mileage, takes its way from the
+    points on either side along the line."""
+    nodes = {"1": (0.0, 0.0, "AAA1", 100.0), "2": (0.0, 10.0, "AAA1", 110.0), "3": (0.0, 20.0, "BBB1", 5.0),
+             "4": (0.0, 30.0, "BBB1", 15.0), "5": (0.0, 40.0, "BBB1", 15.0), "6": (0.0, 50.0, "BBB1", 25.0)}
+    adj = {"1": ["2"], "2": ["1", "3"], "3": ["2", "4"], "4": ["3", "5"], "5": ["4", "6"], "6": ["5"]}
+    raw = tps._Raw(nodes, {}, set(), {})
+    assert tps._signal_mileage(raw, adj, "2", "3") == ("AAA1", 110.0, 1.0)      # (from 1 to 2: rising)
+    assert tps._signal_mileage(raw, adj, "3", "2") == ("BBB1", 5.0, -1.0)       # (from 4 to 3: falling)
+    assert tps._signal_mileage(raw, adj, "4", "5") == ("BBB1", 15.0, 1.0)       # (one mileage: 3 to 6 rise)
+    assert tps._signal_mileage(raw, adj, "5", "4") == ("BBB1", 15.0, -1.0)
+    lone = tps._Raw({"1": (0.0, 0.0, "AAA1", 1.0), "2": (0.0, 10.0, "AAA1", 1.0)}, {}, set(), {})
+    assert tps._signal_mileage(lone, {"1": ["2"], "2": ["1"]}, "1", "2") is None

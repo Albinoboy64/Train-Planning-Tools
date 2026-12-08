@@ -1,14 +1,17 @@
 """Where a place is in Network Rail's own terms: the route (Engineer's Line Reference, ELR) it is on and its mileage
 along it, in miles and chains. Made from Network Rail's reference line of each ELR across Great Britain (one line per
-route, with the mileage at its two ends, in Network Rail's miles.yards: 21.0683 is 21 miles 683 yards), the mileage
-between taken in proportion to the distance along the line, which is good to a few chains. Contains information
-from Network Rail's Infrastructure Network Model, released under the Open Government Licence v3.0.
+route, with the mileage at its two ends, in Network Rail's miles.yards: 21.0683 is 21 miles 683 yards, on every
+route, those measured in kilometres such as High Speed 1's TRL included), the mileage between taken from the
+mileposts along it (Waymarks: miles.yards, or kilometres on a route measured so) in proportion to the line's own
+distance between them, which is good to a few chains. Contains information from Network Rail's Infrastructure
+Network Model, released under the Open Government Licence v3.0.
 
 The app ships the lines it needs (mileage.json.gz beside this file), made from Network Rail's GIS release with:
 
     python -m rstools.network.mileage network-model.gpkg"""
 from __future__ import annotations
 
+import bisect
 import gzip
 import json
 import math
@@ -25,6 +28,8 @@ MILE_STEP = 10000                           # stored mileages: ten-thousandths o
 YARDS = 1760                                # yards in a mile
 CHAIN = 22                                  # yards in a chain
 REACH = 150.0                               # metres: a place further than this from an ELR's line is not on it
+POST_REACH = 50.0                           # metres: a milepost further than this from its ELR's line is not used
+KM = 1.609344                               # kilometres in a mile
 Line = Tuple[str, List[Tuple[float, float, float]]]       # (ELR, [(easting, northing, miles), ...])
 _CACHE: Dict[str, List[Line]] = {}
 
@@ -45,20 +50,112 @@ def miles_chains(miles: float) -> str:
     return f"{chains // 80}m {chains % 80:02d}ch"
 
 
+def post_miles(value: float, system: Optional[str]) -> float:
+    """A milepost's value (Waymarks' WAYMARK_VA) as miles: miles.yards, or kilometres where its system is K."""
+    if (system or "").strip().upper() == "K":
+        return value / KM
+    got = miles_of(value)
+    assert got is not None
+    return got
+
+
+def _along(pts: Sequence[Tuple[float, float]], run: Sequence[float], p: Tuple[float, float]) -> Tuple[float, float]:
+    """How far along a line (metres from its first point) the point on it nearest p is, and how far p is from it
+    (only segments within POST_REACH are looked at: inf when none is)."""
+    best = (0.0, math.inf)
+    for i in range(len(pts) - 1):
+        (ax, ay), (bx, by) = pts[i], pts[i + 1]
+        if (min(ax, bx) - POST_REACH > p[0] or max(ax, bx) + POST_REACH < p[0]
+                or min(ay, by) - POST_REACH > p[1] or max(ay, by) + POST_REACH < p[1]):
+            continue
+        dx, dy = bx - ax, by - ay
+        d2 = dx * dx + dy * dy
+        t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / d2))
+        d = math.hypot(p[0] - ax - dx * t, p[1] - ay - dy * t)
+        if d < best[1]:
+            best = (run[i] + math.sqrt(d2) * t, d)
+    return best
+
+
+def _in_step(points: Sequence[Tuple[float, float]], sign: float) -> List[Tuple[float, float]]:
+    """The most of the (metres along, miles) points, in order along the line, whose miles rise (sign 1) or fall
+    (sign -1) all the way: a post out of step with the rest (misplaced, or put on the wrong route) is left out."""
+    pts = sorted(points)
+    tails: List[float] = []                 # (the longest increasing run, by patience sorting)
+    ends: List[int] = []
+    back: List[int] = []
+    for k, (_d, m) in enumerate(pts):
+        i = bisect.bisect_left(tails, m * sign)
+        back.append(ends[i - 1] if i else -1)
+        if i == len(tails):
+            tails.append(m * sign)
+            ends.append(k)
+        else:
+            tails[i], ends[i] = m * sign, k
+    out: List[Tuple[float, float]] = []
+    k = ends[-1] if ends else -1
+    while k >= 0:
+        out.append(pts[k])
+        k = back[k]
+    out.reverse()
+    return [p for i, p in enumerate(out) if i == 0 or p[0] > out[i - 1][0]]    # (two at one place: the first)
+
+
+def mileage_along(run: Sequence[float], start: float, end: float,
+                  posts: Sequence[Tuple[float, float]]) -> List[float]:
+    """The mileage at each distance in run (metres along a line from its first point; the last is its length),
+    from the mileage at its two ends and its posts ((metres along, miles), each on the line): between two posts in
+    proportion to the distance, so a line drawn a little longer or shorter than it is measured, or with a change of
+    mileage on it, is right at every post. Posts (or an end) out of step with the rest are left out; with none the
+    mileage is spread evenly from one end to the other."""
+    total = run[-1] if run else 0.0
+    rising = sorted(posts)
+    sign = (1.0 if end > start else -1.0 if end < start
+            else 1.0 if len(rising) < 2 or rising[-1][1] >= rising[0][1] else -1.0)
+    anchors = _in_step([(0.0, start), (total, end)] + [p for p in posts if 0.0 <= p[0] <= total], sign)
+    if len(anchors) < 2:
+        anchors = [(0.0, start), (total, end)]
+    out: List[float] = []
+    k = 0
+    for d in run:
+        while k < len(anchors) - 2 and d > anchors[k + 1][0]:
+            k += 1
+        (d0, m0), (d1, m1) = anchors[k], anchors[k + 1]
+        if d < d0 or d > d1 or d1 == d0:            # (past the outer posts, where an end was out of step)
+            near = (d0, m0) if d < d0 else (d1, m1)
+            out.append(near[1] + sign * (d - near[0]) / (KM * 1000))
+        else:
+            out.append(m0 + (m1 - m0) * (d - d0) / (d1 - d0))
+    return out
+
+
 def from_gpkg(path: str) -> List[Line]:
     """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
     from rstools.network.grid import utm30_to_bng
+    from rstools.network.infra import _point
     from rstools.network.tracks import BOX, SIMPLIFY, _clip, _simplify, _wkb_lines
     import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     newest: Dict[str, Tuple[float, float, float, bytes]] = {}
-    for elr, version, a, b, blob in db.execute("SELECT ELR, VERSION_NU, L_M_FROM, L_M_TO, geom FROM ReferenceLines "
-                                               "ORDER BY fid"):
-        if blob is None or a is None or b is None or not elr:
-            continue
-        if elr not in newest or (version or 0) > newest[elr][0]:
-            newest[elr] = (version or 0, a, b, blob)
-    db.close()
+    posts: Dict[str, List[Tuple[float, float, float]]] = {}
+    try:
+        for elr, version, a, b, blob in db.execute("SELECT ELR, VERSION_NU, L_M_FROM, L_M_TO, geom "
+                                                   "FROM ReferenceLines ORDER BY fid"):
+            if blob is None or a is None or b is None or not elr:
+                continue
+            if elr not in newest or (version or 0) > newest[elr][0]:
+                newest[elr] = (version or 0, a, b, blob)
+        for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks "
+                                                   "ORDER BY fid"):
+            xy = _point(blob) if blob is not None else None
+            if xy is None or not elr or value is None:
+                continue
+            miles = post_miles(float(value), system)
+            if math.isfinite(miles):
+                e, n = utm30_to_bng(*xy)
+                posts.setdefault(str(elr).strip(), []).append((e, n, miles))
+    finally:
+        db.close()
     out: List[Line] = []
     for elr, (_v, a, b, blob) in sorted(newest.items()):
         start, end = miles_of(a), miles_of(b)
@@ -68,8 +165,12 @@ def from_gpkg(path: str) -> List[Line]:
             run = [0.0]
             for p, q in zip(full, full[1:]):
                 run.append(run[-1] + math.dist(p, q))
-            total = run[-1] or 1.0
-            at = {p: start + (end - start) * d / total for p, d in zip(full, run)}
+            on: List[Tuple[float, float]] = []
+            for e, n, m in posts.get(elr, ()):
+                d, off = _along(full, run, (e, n))
+                if off <= POST_REACH:
+                    on.append((d, m))
+            at = dict(zip(full, mileage_along(run, start, end, on)))
             for piece in _clip(full, BOX):
                 simple = _simplify(piece, SIMPLIFY)
                 if len(simple) > 1:

@@ -273,19 +273,7 @@ class Placer:
         the way across them first, then the others from the nearest to it (the map may have more or fewer tracks
         there than TPS)."""
         assert self.rail is not None
-        near = self.rail.locate(p, reach)
-        if near is None:
-            return []
-        k, s, q, _d = near
-        go = (to[0] - frm[0], to[1] - frm[1])
-        if go == (0.0, 0.0):
-            return []
-        hx, hy = self.rail.heading(k, s)
-        if hx * go[0] + hy * go[1] < 0:
-            hx, hy = -hx, -hy
-        lines = _railway_at(self.rail.across(q, (hx, hy), ACROSS_EDGE + ACROSS_EACH * count), q)
-        want = frac * (len(lines) - 1)
-        return sorted(lines, key=lambda pt: abs(lines.index(pt) - want) + lines.index(pt) * 1e-6)
+        return across_tracks(self.rail, p, (to[0] - frm[0], to[1] - frm[1]), frac, count, reach)
 
     def leg(self, a: Spot, b: Spot, pa: Point, pb: Point) -> Optional[List[Point]]:
         """The run from pa (on the booked track a was found by) to pb (b's) along TPS's route between them: past
@@ -483,6 +471,23 @@ def on_booked_lines(net) -> Tuple[Optional[TrackFinder], Optional[LegFinder]]:
     shipped)."""
     placer = placer_for(net)
     return (placer.track, placer.leg) if placer is not None else (None, None)
+
+
+def across_tracks(rail, p: Point, go: Point, frac: float, count: int, reach: float) -> List[Point]:
+    """The tracks of `rail` (rstools.network.paths.Railway) by p (the nearest within reach) that are of one
+    railway, looking the way `go`: the one `frac` of the way across them from the left first, then the others from
+    the nearest to it (the map may have more or fewer tracks there than TPS's `count`). [] when no track is within
+    reach. Used by Live and by TPS's builder to put a signal on its own track."""
+    near = rail.locate(p, reach)
+    if near is None or go == (0.0, 0.0):
+        return []
+    k, s, q, _d = near
+    hx, hy = rail.heading(k, s)
+    if hx * go[0] + hy * go[1] < 0:
+        hx, hy = -hx, -hy
+    lines = _railway_at(rail.across(q, (hx, hy), ACROSS_EDGE + ACROSS_EACH * count), q)
+    want = frac * (len(lines) - 1)
+    return sorted(lines, key=lambda pt: abs(lines.index(pt) - want) + lines.index(pt) * 1e-6)
 
 
 def _railway_at(lines: List[Point], q: Point) -> List[Point]:

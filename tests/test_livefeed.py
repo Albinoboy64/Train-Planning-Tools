@@ -531,6 +531,33 @@ def test_every_timing_point_of_great_britain_from_bplan(tmp_path):
     assert len(places.load()) > 5000                                   # (the shipped list: all of GB)
 
 
+def test_bplan_places_far_from_their_links_or_naptan_are_put_right_or_left_out(tmp_path):
+    """BPLAN gives some junctions the place of one of the same name elsewhere (Norwood Jn hundreds of kilometres
+    out), a few stations a place far from the station, and one a placeholder (333333, 222222): a station is put at
+    its NaPTAN place, a point whose links are mostly far longer than BPLAN's distances at TPS's place for it, or
+    left out, and a placeholder is no place."""
+    from rstools.network import places
+
+    def loc(tip, e, n):
+        return f"LOC\tA\t{tip}\t{tip.title()}\t01-01-1995 00:00:00\t\t{e}\t{n}\tT\t1\t\tN\t "
+
+    def nwk(a, b, metres):
+        return f"NWK\tA\t{a}\t{b}\tFL\t\t01-01-1995 00:00:00\t\tU\tU\t{metres:05d}\tN\tN\tN\t4\tN\t \t0\t"
+    geo = tmp_path / "Geography_test.txt"
+    geo.write_text("\n".join([
+        loc("AAA", 530000, 180000), loc("BBB", 532000, 180000), loc("JNC", 431000, 280000),
+        loc("JN2", 600000, 300000), loc("MRKSTGB", 333333, 222222), loc("STN", 400000, 400000), loc("STN2", 0, 0),
+        nwk("AAA", "JNC", 1000), nwk("JNC", "BBB", 1000), nwk("AAA", "BBB", 2000), nwk("AAA", "JN2", 500),
+        nwk("JN2", "BBB", 500)]), encoding="latin-1")
+    known = {"STN": (450000.0, 300000.0), "STN2": (451000.0, 301000.0)}
+    got = places.from_geography(str(geo), {}, known, {"JNC": (531000.4, 180020.0), "JN2": (700000.0, 100000.0)})
+    assert sorted(got) == ["AAA", "BBB", "JNC", "STN", "STN2"]
+    assert (got["JNC"].east, got["JNC"].north) == (531000, 180020)           # (TPS's place agrees with its links)
+    assert all((got[t].east, got[t].north) == known[t] for t in ("STN", "STN2"))   # (NaPTAN's: far off, or none)
+    assert (got["AAA"].east, got["AAA"].north) == (530000, 180000)           # (beside a misplaced one: kept)
+    assert places._placeholder(333333) and places._placeholder(22222) and not places._placeholder(530000)
+
+
 # ------------------------------------------------------------------------------------------- restrictions, PPM
 TSR = json.dumps({"TSRBatchMsgV1": {"TSRBatchMsg": {"routeGroup": "Sussex", "publishDate": "1765100000000", "tsr": [
     {"TSRID": "1", "RouteGroupName": "Sussex", "TSRReference": "SX/1", "FromLocation": "Test A",
