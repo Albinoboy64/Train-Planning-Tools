@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.32.0** - Trains easier to see on the map
+* **Clearer train markers**: trains on the network are now solid markers with a point showing the way they go, in place of thin arrows, with a thin ring round them so they stand out on lines of any colour. They grow as you zoom in and stay small zoomed right out, so they do not pile up.
+* **Larger trains** (*Show > Every map*): makes the markers bigger still, and the trains on the track diagram pages wider.
+
 **4.31.0** - Diverted trains and new headcodes in Live
 * **Diverted trains**: when TRUST reports a train at a place not in its timetable, Live shows it where it was reported instead of where its timetable would put it, and its card says it is diverted.
 * **New headcodes**: a freight or engineering train that TRUST gives a new headcode part way (a change of identity) keeps its timetable, lateness and journey under the new headcode.

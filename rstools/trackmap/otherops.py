@@ -5,9 +5,9 @@ so the window shows them only while they run over the page and while they stand 
 from __future__ import annotations
 
 import os
-from typing import List, Optional, Sequence, Tuple
+from typing import Callable, Collection, List, Optional, Sequence, Tuple
 
-from .route import Route, from_plan_train
+from .route import Point, Route, from_plan_train, is_junction
 
 
 def routes_on(paths: Sequence[str], day: int) -> List[Route]:
@@ -37,6 +37,71 @@ def routes_each(paths: Sequence[str], day: int) -> Tuple[List[Route], List[str]]
             problems.append(str(exc))
     return sorted(out, key=lambda r: (r.start, r.operator, r.headcode)), problems
 
+
+OWN_OPERATORS = frozenset({"SN", "TL", "GX", "GN"})   # GTR's own ATOC codes: its trains come from the planner's files
+NATIONAL_PLAN = "Network Rail's timetable"
+
+
+def national_plans(day: int, folder: Optional[str] = None, now: Optional[float] = None) -> Tuple[Optional[list], str]:
+    """Network Rail's timetable as Live keeps it (today's and the day before's, rstools.livefeed.schedule) for the
+    map's day (0 = Monday): (its trains, '') - or (None, why not, in words for the status line). It is a real day's
+    timetable, so it is used only for a map day of the same weekday."""
+    import datetime as dt
+    from rstools.livefeed import schedule
+    names = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+    today = schedule.today(now)
+    kept = [d for d in (today, today - dt.timedelta(days=1)) if os.path.isfile(schedule.day_path(d, folder))]
+    if not kept:
+        return None, ("Network Rail's timetable has not been fetched today. Turn on Live trains once to fetch it "
+                      "(it needs a Network Rail data feeds account in Settings > Live data).")
+    same = [d for d in kept if d.weekday() == day]
+    if not same:
+        return None, (f"Network Rail's timetable is kept for {names[kept[0].weekday()]} only. Choose that day "
+                      "to see other operators' trains from it.")
+    plans = schedule.load_day(same[0], folder)
+    if not plans:
+        return None, "Network Rail's timetable could not be read. Turn on Live trains to fetch it again."
+    return plans, ""
+
+
+def national_routes(plans: Sequence, day: int, near: Collection[str], names: Callable[[str], str] = lambda t: "",
+                    own: Collection[str] = OWN_OPERATORS) -> List[Route]:
+    """Other operators' trains from Network Rail's timetable (rstools.livefeed.schedule.Plan) as the track map's
+    routes, as routes_on gives them from files: only those calling at or passing one of the `near` TIPLOCs (the
+    planner's own trains' places), and none of the `own` operators (the planner's files have those). A pass is
+    a point it does not stop at, with the same arrival and departure."""
+    from rstools.fsutil import clean_cell
+    out: List[Route] = []
+    for plan in plans:
+        op = clean_cell(plan.operator or "")
+        if not op or op in own or not any(c.tiploc in near for c in plan.calls):
+            continue
+        pts: List[Point] = []
+        last = len(plan.calls) - 1
+        floor: Optional[int] = None
+        for i, c in enumerate(plan.calls):
+            arr, dep = (c.passes, c.passes) if c.passes is not None else (c.arr, c.dep)
+            if arr is None and dep is None:
+                continue
+            if floor is not None:                       # never backwards (a time out of order)
+                arr = None if arr is None else max(arr, floor)
+                dep = None if dep is None else max(dep, floor)
+            if arr is not None and dep is not None and dep < arr:
+                dep = arr
+            floor = dep if dep is not None else arr
+            tip = clean_cell(c.tiploc)
+            name = clean_cell(names(c.tiploc) or "") or tip
+            stops = c.passes is None or i in (0, last)
+            pts.append(Point(tip, name, arr, dep, clean_cell(c.platform or ""), stops, bool(c.public),
+                             clean_cell(c.line or ""), clean_cell(c.path or ""), is_junction(name)))
+        if len(pts) < 2:
+            continue
+        if pts[0].dep is not None:                      # it leaves its first point and arrives at its last
+            pts[0].arr = None
+        if pts[-1].arr is not None:
+            pts[-1].dep = None
+        out.append(Route(clean_cell(plan.headcode), "", NATIONAL_PLAN, {day}, pts, operator=op))
+    return sorted(out, key=lambda r: (r.start, r.operator, r.headcode))
 
 def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tuple[List[Route], int]], str]:
     """The XML's trains with the running lines of the VPT chosen (route.with_running_lines): ((trains, how many

@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.6** - Other operators from Network Rail's timetable, as an option
+* **Other operators without files**: the Other operators' files menu on the track map has a new choice, *Use Network Rail's timetable when no files are added*. It draws freight and other operators' trains from the day's timetable that Live trains fetches, on the same day of the week only, and only those running through the plan's places. GTR's own trains are left out. It is off until chosen, and the choice is remembered.
+
 **4.35.5** - Other operators' live trains on the track diagrams, and a lighter network view
 * **Other operators on the map**: with Live trains on, freight and other operators' trains now show on the track diagram pages at their own signals. A berth is matched to a signal by its full plate (*T273*), not its number alone, so trains are no longer put on pages of another area. On the network, trains at junctions and yards that have no timing point place are placed from Network Rail's track model, so more of them show.
 * **Memory**: the network view no longer keeps the background map's raw shapes once they are drawn, so the window uses about 150 MB less after the network has been shown.
@@ -268,10 +271,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Train speeds**: a train's card and side panel now give its speed. For a train of the plan it is its average speed between the two places it is running between; for a Live train it is how fast it went through its last signal berth. Both give the line speed where the train is.
 * **Booked stock**: a Live train's card and panel say what Network Rail's timetable books it as (for example *Class 377, timed at 100 mph*), from the next fetch of the timetable. Network Rail's open feeds give the class a train is timed for, not which units work it.
 * **Quicker**: the network no longer redraws its overview picture each time the map changes (a third of a second each time), so turning Show options on and off and zooming past the point where every track is drawn are much quicker. Live works out each timetable's places once, and finds its trains' ways along the rails faster just after it is turned on.
-
-**4.32.0** - Trains easier to see on the map
-* **Clearer train markers**: trains on the network are now solid markers with a point showing the way they go, in place of thin arrows, with a thin ring round them so they stand out on lines of any colour. They grow as you zoom in and stay small zoomed right out, so they do not pile up.
-* **Larger trains** (*Show > Every map*): makes the markers bigger still, and the trains on the track diagram pages wider.
 
 ## Command line (optional)
 

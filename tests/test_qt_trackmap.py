@@ -1226,3 +1226,30 @@ def test_a_maps_jobs_result_stays_in_front_when_its_page_is_shown_again(page, qt
     page._added_in((["Book X"], [], []), "")
     qtbot.waitUntil(lambda: page.status.text().startswith("Added: Book X. ") and len(page.status.text()) > 20,
                     timeout=30000)
+
+
+def test_other_operators_from_network_rails_timetable_are_an_option(page, qtbot, world):
+    """With no other operators' files, the Other operators' files menu can take them from the timetable Live keeps
+    (on the same weekday only); the choice is remembered."""
+    from rstools.livefeed import schedule
+    _shown(page, qtbot, world)
+    today = schedule.today()
+    assert page.day.currentIndex() == today.weekday()             # (the map opens on today)
+    here = page._routes[0].points[0].loc
+    schedule.save_day([schedule.Plan("Y1", "6M23", "DB", calls=[
+        schedule.Call(here, None, 3 * 3600, None), schedule.Call("ZZZZZZ", 3 * 3600 + 600, None, None)])], today)
+    page._fill_others_menu()
+    tick = next(a for a in page.others_menu.actions() if a.text().startswith("Use Network Rail's timetable"))
+    assert tick.isCheckable() and not tick.isChecked() and not page._other_routes
+    tick.setChecked(True)
+    qtbot.waitUntil(lambda: bool(page._other_routes), timeout=30000)
+    assert [(r.headcode, r.operator) for r in page._other_routes] == [("6M23", "DB")]
+    assert page.window_.opts.trackmap_others_national and "Network Rail's timetable: 1 train" in page.status.text()
+    page.day.setCurrentIndex((today.weekday() + 1) % 7)       # another weekday: said, and nothing drawn
+    page._day_picked()
+    qtbot.waitUntil(lambda: not page._other_routes and "kept for" in page.status.text(), timeout=30000)
+    page._fill_others_menu()
+    tick = next(a for a in page.others_menu.actions() if a.text().startswith("Use Network Rail's timetable"))
+    assert tick.isChecked()
+    tick.setChecked(False)
+    assert not page.window_.opts.trackmap_others_national

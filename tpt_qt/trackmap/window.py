@@ -1561,6 +1561,7 @@ class MapPage(QWidget):
             self.feed.stateChanged.connect(self._live_state)
             self.feed.restrictionsChanged.connect(self._live_restrictions)
             self.feed.timetableRead.connect(self._load_national)
+            self.feed.timetableRead.connect(self._national_others)
             self.feed.punctualityChanged.connect(self._live_punctuality)
         why = self.feed.start()
         if why:
@@ -2953,6 +2954,13 @@ class MapPage(QWidget):
                 self.others_menu.addAction(f"Remove {os.path.basename(p)}").triggered.connect(
                     lambda _c=False, q=p: self._set_others([x for x in self._others if x != q]))
             self.others_menu.addAction("Remove all").triggered.connect(lambda: self._set_others([]))
+        self.others_menu.addSeparator()
+        nat = self.others_menu.addAction("Use Network Rail's timetable when no files are added")
+        nat.setCheckable(True)
+        nat.setChecked(self.window_.opts.trackmap_others_national)
+        nat.setToolTip("Shows freight and other operators' trains from today's timetable, which Live trains fetches. "
+                       "It is a real day's timetable, so it shows only on the same day of the week.")
+        nat.toggled.connect(self._set_others_national)
 
     def _add_others(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose other operators' files", "",
@@ -2973,9 +2981,33 @@ class MapPage(QWidget):
         self._others_note()
         self._read_others()
 
+    def _national_others(self) -> None:
+        """Live has fetched today's timetable: other operators read from it, when that is chosen and no files are."""
+        if self.window_.opts.trackmap_others_national and not self._others:
+            self._read_others()
+
+    def _set_others_national(self, on: bool) -> None:
+        self.window_.opts.trackmap_others_national = bool(on)
+        self._read_others()
+
     def _read_others(self) -> None:
         self._others_req += 1
         req, paths, day = self._others_req, list(self._others), self.day.currentIndex()
+        if not paths and self.window_.opts.trackmap_others_national and self._routes:
+            names = {p.loc: p.name for r in self._routes for p in r.points}
+
+            def national() -> None:
+                from rstools.trackmap.otherops import national_plans, national_routes
+                try:
+                    plans, why = national_plans(day)
+                    routes = national_routes(plans, day, set(names), lambda t: names.get(t, "")) if plans else []
+                    self.q.put(("others", (req, routes, why), ""))
+                except Exception as exc:      # noqa: BLE001 - said on the status line, and in the error log
+                    from rstools import errorlog
+                    why = (errorlog.describe(exc).splitlines() or [""])[0]
+                    self.q.put(("others", (req, [], "Network Rail's timetable could not be read. " + why), ""))
+            workers.start(national)
+            return
         if not paths:
             self._others_in((req, []), "")
             return
@@ -2991,16 +3023,21 @@ class MapPage(QWidget):
         workers.start(work)
 
     def _others_in(self, value, error: str) -> None:
-        req, routes = value
+        req, routes, note = value if len(value) == 3 else (*value, "")
         if req != self._others_req:
             return
         from rstools.trackmap.operators import other_colours
-        from rstools.trackmap.otherops import operators_in
+        from rstools.trackmap.otherops import NATIONAL_PLAN, operators_in
         self._other_routes = routes
         self._other_colours = other_colours(operators_in(routes))
         self._page_routes = None
         self._legend()
         self._refresh_network()
+        if note:                                             # (Network Rail's timetable not kept for this day)
+            self.status.setText(note)
+        elif routes and routes[0].plan == NATIONAL_PLAN and not self._others:
+            from rstools.naming import plural
+            self.status.setText(f"Other operators from Network Rail's timetable: {plural(len(routes), 'train')}")
         if error:
             self.status.setText("Other operators' files: " + (error.splitlines() or ["Failed"])[0])
             if error not in self._others_warned:             # (asked once: not again at each day or XML read)

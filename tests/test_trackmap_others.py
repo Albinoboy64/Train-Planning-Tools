@@ -150,3 +150,32 @@ def test_one_file_that_cannot_be_read_leaves_the_others_drawn_and_is_named_once(
     routes, problems = routes_each([str(bad), _cif(str(home / "sw.cif")), str(home / "gone.cif")], 0)
     assert [r.headcode for r in routes] == ["1X51", "1X50"]
     assert len(problems) == 2 and problems[0].count("May PIF.txt") == 1 and "gone.cif" in problems[1]
+
+
+def test_other_operators_come_from_network_rails_timetable_for_the_same_weekday(tmp_path):
+    """The option for Plan mode with no other operators' files: the timetable Live keeps, other operators only, near
+    the planner's own trains, and only for a map day of the kept day's weekday."""
+    import datetime as dt
+    import time
+
+    from rstools.livefeed.schedule import Call, Plan, save_day
+    from rstools.trackmap.otherops import NATIONAL_PLAN, national_plans, national_routes
+    tuesday = dt.date(2026, 12, 8)
+    now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+    folder = str(tmp_path)
+    assert national_plans(1, folder, now)[0] is None and "Live trains" in national_plans(1, folder, now)[1]
+    freight = Plan("Y1", "6M23", "DB", calls=[Call("HOVE", None, 36000, None, "", "SL"),
+                                              Call("PRSTP", None, None, 36300, "", "FL"),
+                                              Call("BRGHTN", 36600, None, None, "8", "", True, "SL")])
+    own = Plan("Y2", "1X50", "SN", calls=[Call("HOVE", None, 36000, None), Call("BRGHTN", 36600, None, None)])
+    far = Plan("Y3", "1A01", "GW", calls=[Call("PADTON", None, 36000, None), Call("RDNGSTN", 37000, None, None)])
+    save_day([freight, own, far], tuesday, folder)
+    plans, why = national_plans(1, folder, now)
+    assert why == "" and len(plans) == 3
+    assert national_plans(5, folder, now)[0] is None and "Tuesday" in national_plans(5, folder, now)[1]
+    routes = national_routes(plans, 1, {"HOVE", "BRGHTN"}, {"HOVE": "Hove"}.get)
+    assert [(r.headcode, r.operator, r.plan, r.days) for r in routes] == [("6M23", "DB", NATIONAL_PLAN, {1})]
+    a, b, c = routes[0].points
+    assert (a.name, a.arr, a.dep, a.stops, a.line) == ("Hove", None, 36000, True, "SL")
+    assert (b.loc, b.arr, b.dep, b.stops) == ("PRSTP", 36300, 36300, False)         # a pass
+    assert (c.arr, c.dep, c.plat, c.stops, c.path) == (36600, None, "8", True, "SL")

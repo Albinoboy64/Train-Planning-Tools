@@ -1429,6 +1429,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' trains, nor listed beside the map. With Operator colours ticked each operator has a colour of '
              'its own, the same every time, added to the key; otherwise they are grey. Show > Other operators '
              'hides or shows them (Trains between stations does not hide them).'),
+            ("With no files added, Use Network Rail's timetable when no files are added (in the same menu) takes "
+             "other operators' trains from the day's timetable that Live trains fetches (so Live has to have been "
+             "turned on once that day, with a Network Rail data feeds account). It is a real day's timetable, not "
+             "the plan's, so its trains are drawn only on the same day of the week, and only those that run "
+             "through the places of the plan; GTR's own trains are left out. The choice is remembered."),
             ('Each train has one label, beside it and clear of the other trains and labels (with a line back '
              'to the train when it had to move further away): its headcodes once for the whole formation '
              '(1W86BS > 1W51BS), then its units with their type written once (387/2 BI57+BI58). Click a train '
