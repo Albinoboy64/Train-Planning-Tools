@@ -1366,6 +1366,29 @@ def test_377q_rows_are_electric_units():
         assert (got["3 377Q"], got["4 377Q"], got["5 377Q"]) == ("EMU", "EMU", "AC")
 
 
+def test_171q_row_is_a_diesel_unit_like_the_171s():
+    """The 171Q row was shipped as 'D' where every other diesel row says 'DMU': corrected in a user's copy still
+    holding the old value, never over the user's own; either way the fleet counts as diesel."""
+    import csv
+    import tempfile
+    from rstools.statspack import fleet as F
+    from rstools.statspack.engine import DIESEL_POWER
+    _h, rows = F._read_csv(F.DEFAULT_CSV)
+    assert {r["Power Type"] for r in rows if r["Class Name"].startswith(("171", "2 171"))} == {"DMU"}
+    assert {"D", "DMU"} <= DIESEL_POWER
+    for own in ("D", "Diesel"):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fleet.csv")
+            for r in rows:
+                if r["Class Name"] == "2 171Q":
+                    r["Power Type"] = own
+            F._write(path, rows)
+            F._upgrade(path)
+            with open(path, encoding="utf-8-sig") as fh:
+                got = {r["Class Name"]: r["Power Type"] for r in csv.DictReader(fh)}
+            assert got["2 171Q"] == ("DMU" if own == "D" else own)
+
+
 # --------------------------------------------------------------------------- #
 # audit Batch 2: Stats Pack correctness
 # --------------------------------------------------------------------------- #

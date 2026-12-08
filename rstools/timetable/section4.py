@@ -36,7 +36,7 @@ DAY_CODES = {"m": 0, "mo": 0, "mon": 0, "t": 1, "tu": 1, "tue": 1, "tues": 1, "w
 WEEK = 7 * 1440
 _WINDOW = re.compile(r"(\d{2})[.:]?(\d{2})\s*([A-Za-z]{1,5}(?:\s*[-/]\s*[A-Za-z]{1,5})?)\s+to\s+"
                      r"(\d{2})[.:]?(\d{2})\s*([A-Za-z]{1,5}(?:\s*[-/]\s*[A-Za-z]{1,5})?)\b")
-_SECTION_NO = re.compile(r"\b(\d{2,4}\.\d{1,3}[a-z]?)\b")
+_SECTION_NO = re.compile(r"\b(?:[A-Z]{2})?(\d{2,4}\.\d{1,3}[a-z]?)\b")     # '110.3', or with its route: 'EA1390.1'
 _LINE_WORDS = re.compile(r"\b(fast|slow|main|relief|local|suburban|electric|loop|platforms?|reversible|goods|chatham|"
                          r"thameslink|quarry|hendon|bay|siding|no\.?\s*\d|[a-f]\s*&\s*[a-f]|[a-f] lines?)\b", re.I)
 _ROUTE = re.compile(r"^\s*([A-Z]{2}\d{3,4}[A-Z]?(?:\s*/\s*[A-Z]{2}\d{3,4}[A-Z]?)*)\s+(.+?)\s*$")
@@ -129,12 +129,15 @@ def _days(code: str) -> List[int]:
 
 
 MAX_WINDOW = 4 * 1440                  # a possession window longer than this is not read as one (minutes)
+_NEXT_WEEK = re.compile(r"[\s(]*(?:of\s+)?(?:the\s+)?(?:following|next)\s+week\b", re.I)
 
 
 def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None) -> List[Window]:
     """Every '0140 T-F to 0350 T-F' in a cell as windows (one per day: Tue, Wed, Thu, Fri). A window that runs
     into the next week and would be longer than MAX_WINDOW is left out and its text added to `skipped`; one
-    within the week that is longer than MAX_WINDOW is kept, and its text added to `long` to be checked."""
+    within the week that is longer than MAX_WINDOW is kept, and its text added to `long` to be checked. A window
+    ending at or before its start on the same day ('2300 Mon to 0500 Mon') runs overnight into the next day, unless
+    the text goes on to say the following week; 'M-F to T-F' (day lists of different lengths) is each night."""
     out = []
     for m in _WINDOW.finditer(text):
         h1, m1, d1, h2, m2, d2 = m.groups()
@@ -144,14 +147,18 @@ def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional
             continue
         if len(a) == len(b):                                  # 'T-F to T-F', 'Sun to Sun', 'T to W'
             pairs = list(zip(a, b))
-        else:
-            pairs = [(x, x) for x in a]
+        else:                                   # 'M-F to T-F': each night, ending the same day or the next
+            pairs = [(x, x if t2 > t1 else (x + 1) % 7) for x in a]
+        next_week = bool(_NEXT_WEEK.match(text, m.end()))
         for x, y in pairs:
             start = x * 1440 + t1
             end = y * 1440 + t2
-            if end <= start:                    # it ends on a day of the next week: '0100 Sat to 0500 Mon'
+            if end <= start and y == x and not next_week:
+                y = (x + 1) % 7                 # '2300 Mon to 0500 Mon': overnight, into the next day
+                end = start - t1 + 1440 + t2
+            elif end <= start:                  # it ends on a day of the next week: '0100 Sat to 0500 Mon'
                 end += WEEK
-                if y != x and end - start > MAX_WINDOW:     # (same day both ends: the whole week, as before)
+                if y != x and end - start > MAX_WINDOW:     # (the same day a week on, said so: the whole week)
                     if skipped is not None:
                         skipped.append(f"{h1}{m1} {DAY_SHORT[x]} to {h2}{m2} {DAY_SHORT[y]}")
                     continue
@@ -161,7 +168,43 @@ def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional
     return out
 
 
-_text_in = text_in              # the shared grid reader (pdfgrid), under the names used here
+def _text_in(tp, x0: float, y0: float, x1: float, y1: float) -> str:
+    """The shared grid reader's text in a box (pdfgrid.text_in), without the control characters some PDFs hold
+    (a list marker comes out as '\\x01'), which no output file can carry."""
+    from rstools.fsutil import clean_cell
+    return " ".join(clean_cell(text_in(tp, x0, y0, x1, y1)).split())
+
+
+def _coloured_rows(page) -> Set[Tuple[float, float, float]]:
+    """The thin lines the table's rows are made of (pdfgrid.segments' second list: the page is turned through 90
+    degrees) that are filled in a colour, not black or grey."""
+    import ctypes
+    import pypdfium2.raw as R
+    out = set()
+    for obj in page.get_objects():
+        if obj.type != R.FPDF_PAGEOBJ_PATH:
+            continue
+        left, bottom, right, top = obj.get_bounds()
+        if not (right - left < 3 and top - bottom > 3):
+            continue
+        rgba = [ctypes.c_uint() for _ in range(4)]
+        R.FPDFPageObj_GetFillColor(obj.raw, *rgba)
+        r, g, b = (c.value for c in rgba[:3])
+        if max(r, g, b) - min(r, g, b) > 40:
+            out.add(((left + right) / 2, bottom, top))
+    return out
+
+
+def _grid_rows(rows: Sequence[Tuple[float, float, float]], cols: Sequence[Tuple[float, float, float]],
+               coloured: Set[Tuple[float, float, float]], tol: float = 3.0) -> List[Tuple[float, float, float]]:
+    """The drawn row lines that are the table's own. The PDFs underline changed text in red: such a line starts
+    and ends inside its cell, and would otherwise cut the cell in two, its window in one half and what it blocks
+    in the other. So a coloured line counts only where it ends on a column line at both ends."""
+    def meets(x: float, at: float) -> bool:
+        return any(abs(y - at) <= tol and lo - tol <= x <= hi + tol for y, lo, hi in cols)
+    return [(x, b, t) for x, b, t in rows if (x, b, t) not in coloured or (meets(x, b) and meets(x, t))]
+
+
 _segments = segments
 _cluster = cluster
 
@@ -304,7 +347,8 @@ def _read_pdf(path: str, st: Statement):
             except Exception:
                 pass
             # body rows: bands between row edges that cross the period columns
-            body = sorted({round(x, 1) for x, b, t in rows if b <= (p_lo + p_hi) / 2 <= t and x > hx1 - 1})
+            rows = _grid_rows(rows, cols, _coloured_rows(page))
+            body =sorted({round(x, 1) for x, b, t in rows if b <= (p_lo + p_hi) / 2 <= t and x > hx1 - 1})
             body = _cluster(body)
             sec_edges = _cluster([x for x, b, t in rows if b <= (sec_lo + sec_hi) / 2 <= t and x > hx1 - 1])
             rem_edges = _cluster([x for x, b, t in rows if b <= (rem_lo + rem_hi) / 2 <= t and x > hx1 - 1])
@@ -318,7 +362,9 @@ def _read_pdf(path: str, st: Statement):
                 s_cell = next(((a, b) for a, b in zip(sec_edges, sec_edges[1:]) if a <= xm <= b), None)
                 if s_cell:
                     stext = _text_in(tp, s_cell[0], sec_lo, s_cell[1], sec_hi)
-                    if stext:
+                    if re.match(r"(?:NOTES?|SECTION)\b", stext):
+                        section, number, ends = "", "", ()     # a notes box or the next table's header: no rows
+                    elif stext:
                         section, number, ends = _section(stext)
                 r_cell = next(((a, b) for a, b in zip(rem_edges, rem_edges[1:]) if a <= xm <= b), None)
                 remarks = _text_in(tp, r_cell[0], rem_lo, r_cell[1], rem_hi) if r_cell else ""
@@ -480,8 +526,9 @@ def _segments_of(text: str, skipped: Optional[List[str]] = None,
     out: List[Tuple[List[Window], str]] = []
     pending: List[Window] = []
     for i, m in enumerate(found):
-        pending += parse_windows(m.group(0), skipped, long)
-        after = text[m.end():found[i + 1].start() if i + 1 < len(found) else len(text)]
+        upto = found[i + 1].start() if i + 1 < len(found) else len(text)
+        pending += parse_windows(text[m.start():upto], skipped, long)      # (with what follows: '... next week')
+        after = text[m.end():upto]
         after = " ".join(re.sub(r"^\s*(or|and|/)\s+|\s+(or|and)\s*$", " ", after, flags=re.I).split())
         if after.strip(" ,;/") or i + 1 == len(found):      # its own blocked text: one possession
             if pending:
