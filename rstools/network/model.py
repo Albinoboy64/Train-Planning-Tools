@@ -659,11 +659,7 @@ def _track_index(net: Network, graph, osm_data):
     kept = _TRACK_INDEX.get(key)
     if kept is not None and kept[0] is graph and kept[1] is osm_data:    # (ids are used again once freed)
         return kept[2], kept[3]
-    nodes = graph.get("nodes", [])
-    lines: List[List[Point]] = []
-    for a, b, mid in graph.get("edges", []):
-        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
-        lines.append([(e / UNIT, (net.north - n) / UNIT) for e, n in pts])
+    lines: List[List[Point]] = list(_railway(graph, net.north).edges)   # (the railway's own lines, not a copy)
     for flat, _name in (osm_data or {}).get("rails", []):
         lines.append([(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)])
     cells: Dict[Tuple[int, int], List[int]] = {}
