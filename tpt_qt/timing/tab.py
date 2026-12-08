@@ -379,7 +379,7 @@ class TimingTab(QWidget):
         if route == "assoc":
             self._place_associations(found)
         elif route == "s4":
-            self._place_section4(found)
+            self._place_section4(found, key[3:] if key and key.startswith("s4_") else "")
         elif route == "pdfs":
             q = self.q
             workers.start(lambda: q.put(("dropped", found, key, choices.all_section4(found))))
@@ -392,8 +392,8 @@ class TimingTab(QWidget):
         else:
             self._place_files(paths, key if key in ("a", "b") else None)
 
-    def _place_section4(self, paths: Sequence[str]) -> None:
-        placed = choices.place_section4(paths, {k: b.text() for k, b in self.s4_boxes.items()})
+    def _place_section4(self, paths: Sequence[str], key: str = "") -> None:
+        placed = choices.place_section4(paths, {k: b.text() for k, b in self.s4_boxes.items()}, key)
         if placed.warning:
             QMessageBox.warning(self, TITLE, placed.warning)
             return

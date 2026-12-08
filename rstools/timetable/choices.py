@@ -165,6 +165,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
     """Which placing dropped files need: 'assoc', 's4', 'pdfs' (all PDFs: read them to tell Section 4 PDFs from
     train prints, off the window's thread) or 'files'."""
     xmls = [p for p in paths if p.lower().endswith(".xml")]
+    if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
+        return "files"                                 # (its own boxes: the XML and the route TPRs)
     if mode == ASSOC or (xmls and any(p.lower().endswith(ASSOC_BOXES[0][2]) for p in paths)):
         return "assoc"
     if on_s4 or xmls or (mode == S4 and any(p.lower().endswith(".vpt") for p in paths)):
@@ -183,8 +185,9 @@ def all_section4(paths: Sequence[str]) -> bool:
         return False
 
 
-def place_section4(paths: Sequence[str], boxes: Dict[str, str]) -> Placed:
-    """The Attune XML, Section 4 PDFs and VPTs into the Section 4 check's boxes (`boxes`: their text, by key)."""
+def place_section4(paths: Sequence[str], boxes: Dict[str, str], key: str = "") -> Placed:
+    """The Attune XML, Section 4 PDFs and VPTs into the Section 4 check's boxes (`boxes`: their text, by key;
+    `key`: the box they were dropped on, if one: VPTs dropped on Other operators all go there)."""
     xmls = [p for p in paths if p.lower().endswith(".xml")]
     pdfs = [p for p in paths if p.lower().endswith(".pdf")]
     vpts = [p for p in paths if p.lower().endswith(".vpt")]
@@ -192,7 +195,7 @@ def place_section4(paths: Sequence[str], boxes: Dict[str, str]) -> Placed:
         return Placed(warning=S4_DROP)
     out: Dict[str, str] = {}
     if vpts:                       # the first goes in "GTR VPT" when it is empty, the rest are other operators'
-        if not boxes.get("vpt", "").strip():
+        if key != "others" and (key == "vpt" or not boxes.get("vpt", "").strip()):
             out["vpt"] = vpts.pop(0)
         if vpts:
             out["others"] = join(boxes.get("others", ""), vpts)
@@ -212,13 +215,16 @@ def place_associations(paths: Sequence[str]) -> Placed:
     return Placed(mode=ASSOC, files=out) if out else Placed(warning=ASSOC_DROP)
 
 
-def _older_newer(paths: Sequence[str], boxes: Dict[str, str]) -> Dict[str, str]:
+def _older_newer(paths: Sequence[str], boxes: Dict[str, str], key: Optional[str] = None) -> Dict[str, str]:
     """Files of two versions: the older half are the originals, the newer half the updated ones; one file goes in
-    the empty box (the updated one when both are empty or both filled)."""
+    the box it was dropped on (`key`), else in the empty box (the original one when both are empty, the updated
+    one when both are filled)."""
     found = sorted(paths, key=os.path.getmtime)
     if len(found) >= 2:
         half = len(found) // 2
         return {"a": SEP.join(found[:half]), "b": SEP.join(found[half:])}
+    if key in ("a", "b"):
+        return {key: found[0]}
     empty = [k for k in ("a", "b") if not boxes.get(k, "").strip()]
     return {(empty or ["b"])[0]: found[0]}
 
@@ -236,6 +242,13 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
     """Dropped timetables, train lists, prints or VPTs into the comparison's boxes, switching the comparison when the
     files say so (timetables are told apart by reading them: rstools.timetable.sniff)."""
     from .sniff import sniff_timetable
+    if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths):
+        xmls = [p for p in paths if p.lower().endswith(".xml")]
+        pdfs = [p for p in paths if p.lower().endswith(".pdf")]
+        out = {"b": join(boxes.get("b", ""), pdfs)} if pdfs else {}
+        if xmls:
+            out["a"] = xmls[0]
+        return Placed(mode="tprcheck", files=out, status=ONE_FILE if len(xmls) > 1 else "")
     prints = [p for p in paths if p.lower().endswith(PR)]
     vpts = [p for p in paths if p.lower().endswith(".vpt")]
     sheets = [p for p in paths if p.lower().endswith(LI)]
@@ -243,7 +256,7 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
         return Placed(warning=FILES_DROP)
     cur = mode if mode in MODE_TEXT else ""
     if vpts:                                            # VPT exports are compared as train prints
-        return Placed(mode="prints", files=_older_newer(vpts + prints, kept(boxes, "prints")))
+        return Placed(mode="prints", files=_older_newer(vpts + prints, kept(boxes, "prints"), key))
     if key and cur:                                     # dropped on a box that takes these files: they go there
         side = 0 if key == "a" else 1
         good = [p for p in paths if p.lower().endswith(EXTS[cur][side])]
@@ -252,7 +265,7 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
             return Placed(mode=cur, files={key: join(boxes.get(key, ""), good) if many else good[0]},
                           status=ONE_FILE if not many and len(good) > 1 else "")
     if cur in ("s4docs", "tprs") and all(p.lower().endswith(".pdf") for p in paths):
-        return Placed(mode=cur, files=_older_newer(paths, boxes))
+        return Placed(mode=cur, files=_older_newer(paths, boxes, key))
     kinds = {p: sniff_timetable(p) for p in sheets}
     tts = sorted((p for p in sheets if kinds[p]), key=lambda p: kinds[p] != "gtr")      # GTR first
     lists = [p for p in sheets if not kinds[p]]
@@ -262,7 +275,7 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
             out["b"] = tts[0]
         return Placed(mode="print_tt", files=out)
     if prints:
-        return Placed(mode="prints", files=_older_newer(prints, kept(boxes, "prints")))
+        return Placed(mode="prints", files=_older_newer(prints, kept(boxes, "prints"), key))
     if tts and lists:
         return Placed(mode="list_tt", files={"a": lists[0], "b": tts[0]})
     if tts:

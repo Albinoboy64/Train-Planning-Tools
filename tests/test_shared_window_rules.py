@@ -393,6 +393,15 @@ def test_timing_tools_drops_go_where_they_belong(tmp_path):
     one = choices.place_files(["a.xlsx", "b.xlsx"], "timetables", {"a": "", "b": ""}, key="a")
     assert one.files == {"a": "a.xlsx"} and one.status == choices.ONE_FILE
     assert choices.place_files(["x.txt"], "timetables", {}).warning == choices.FILES_DROP
+    # the TPR check keeps its own drops: the XML in its first box, route TPRs added to the second
+    assert choices.drop_route(["a.xml"], "tprcheck") == choices.drop_route(["sx.pdf"], "tprcheck") == "files"
+    tpr = choices.place_files(["p.xml", "sx.pdf", "kt.pdf"], "tprcheck", {"a": "", "b": "wx.pdf"})
+    assert tpr.mode == "tprcheck" and tpr.files == {"a": "p.xml", "b": "wx.pdf ; sx.pdf ; kt.pdf"}
+    # one file dropped on a box goes in that box, whatever is in the other
+    assert choices.place_files([str(old)], "prints", {"a": "", "b": ""}, key="b").files == {"b": str(old)}
+    assert choices.place_files([str(old)], "prints", {"a": "x.vpt", "b": "y.vpt"}, key="a").files == {"a": str(old)}
+    on_others = choices.place_section4(["o.vpt"], {"vpt": "", "others": ""}, key="others")
+    assert on_others.files == {"others": "o.vpt"}
 
 
 def test_timing_tools_settings_checks_and_summaries(tmp_path):
