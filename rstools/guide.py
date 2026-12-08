@@ -731,6 +731,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "before. GTR caps a count at the full capacity, so 100% means at least full. A period's file is "
              'about 120 MB and takes about a minute and a quarter to read; it is read again only when it changes. '
              'The data is licensed for internal use only, so keep it out of anything shared outside GTR.'),
+            ("• PTAC archive (optional): days of the Passenger Train Allocation and Consist archive from the Rail "
+             "Data Marketplace (OpenTrainTimes' product: one file a day, e.g. passenger-consist-20261203.log.gz, "
+             "about 60 MB). It records which units formed each train as it ran, from GTR's "
+             'allocations. With one or more days chosen, Capacity by Train adds the days its formation is known, '
+             'the days it ran short-formed (fewer cars than planned at the places the report counts it), the '
+             'fewest cars it ran with and the formation run (As planned, or the one run most often, e.g. '
+             '377/4+377/4 (3 of 5 days)). A Short-formed Trains tab lists every train that ran short on any day, '
+             'the most days first; with GTR loadings chosen too, Busiest Trains shows both. Trains are matched by '
+             'headcode, day of the week, the stations they start from and end at and the time they leave (within '
+             '2 minutes), so a headcode given to another journey in the other timetable does not match. Choose '
+             'the days to look at (a weekday file for a weekday report); each takes about 2 seconds to read. '
+             'The licence is for use that is not for commercial gain.'),
             ("The corridor list. The XML and TRENT print don't record corridors, so each corridor is a list of"
              ' its stations in route order (which sets the two directions). Check and correct the built-in '
              'list under Settings > Corridors (or Edit corridors... in the capacity report options), as a table '

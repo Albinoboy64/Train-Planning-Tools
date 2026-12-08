@@ -39,6 +39,8 @@ DEFAULTS: Dict[str, int] = {
     "RULESET_MAX_BYTES": 256 * MB,      # a saved Section 4 rule set, unpacked (a whole book's rules are ~5 MB)
     "CIF_MAX_BYTES": 2 * GB,            # a Network Rail CIF / MCA file (a full weekly extract is ~600 MB)
     "LOADINGS_MAX_ROWS": 10_000_000,    # counts in one of GTR's passenger loading files (a period's is ~650,000)
+    "CONSISTS_MAX_BYTES": 2 * GB,       # a day of the PTAC archive (a day's file is ~60 MB gzipped)
+    "CONSISTS_MAX_MESSAGES": 2_000_000,  # messages in a day of the PTAC archive (a weekday has ~52,000)
     "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
     "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real zip is ~23 MB)
@@ -125,6 +127,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
           "LOADINGS_MAX_ROWS": "Counts in a GTR loading file",
+          "CONSISTS_MAX_BYTES": "PTAC archive file", "CONSISTS_MAX_MESSAGES": "Messages in a PTAC archive file",
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
           "BPLAN_MAX_BYTES": "BPLAN file", "TPS_MAX_BYTES": "TPS network model",
           "OSM_MAX_BYTES": "OpenStreetMap file",

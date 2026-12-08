@@ -342,6 +342,15 @@ class StatsTab(QWidget):
         grid.addWidget(self.loadings, 11, 1)
         self.loadings_note = _small(choices.LOADINGS_NOTE)
         grid.addWidget(self.loadings_note, 12, 1)
+        self.consists = FileBox("PTAC archive:", self._recent("consists"),
+                                open_many("Choose the PTAC archive files", FILTERS["consists"]), multi=True)
+        self.consists.edit.setPlaceholderText("Optional: days of the PTAC archive, to add the formations run")
+        self.consists.edit.setClearButtonEnabled(True)
+        self.consists.dropped.connect(lambda paths: self.consists.set_text("; ".join(paths)))
+        grid.addWidget(QLabel("PTAC archive:"), 13, 0)
+        grid.addWidget(self.consists, 13, 1)
+        self.consists_note = _small(choices.CONSISTS_NOTE)
+        grid.addWidget(self.consists_note, 14, 1)
         grid.setColumnStretch(1, 1)
 
     def _build_output(self, left: QVBoxLayout) -> None:
@@ -505,7 +514,8 @@ class StatsTab(QWidget):
                           "to": self.seat_to.text(), "station": self.seat_station.currentText(),
                           "direction": next((k for k, b in self.seat_dirs.items() if b.isChecked()), "arriving"),
                           "seating": self.seating.isChecked(), "standing": self.standing.isChecked(),
-                          "loadings": split_paths(self.loadings.text())},
+                          "loadings": split_paths(self.loadings.text()),
+                          "consists": split_paths(self.consists.text())},
                 "mileage": {"kind": next((k for k, b in self.mileage_kinds.items() if b.isChecked()), "timetable"),
                             "month": self.month.currentText(), "from": self.date_from.text(),
                             "to": self.date_to.text()}}
@@ -558,6 +568,7 @@ class StatsTab(QWidget):
             self.seating.setChecked(bool(seats["seating"]))
             self.standing.setChecked(bool(seats["standing"]))
             self.loadings.set_text("; ".join(seats.get("loadings") or []))
+            self.consists.set_text("; ".join(seats.get("consists") or []))
             mileage = st["mileage"]
             self.month.setEditText(mileage["month"])
             self.date_from.setText(mileage["from"])

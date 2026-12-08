@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.3** - Live trains kept as one train where the describers can't see them
+* **Live trains out of reach**: a train silent for up to an hour, on a line with no train describer (often a freight train), was shown as a new train when it was heard of again far on, and the old one stayed where it was last seen. Where one of Network Rail's booked journeys for its headcode passes both places at about those times, it is now the same train. A train heard of again first in a berth with no known place is joined once it reaches a timing point. On a recorded day this took the trains split in two from 12 to 3 out of about 1,050 new trains, with none wrongly joined.
+
 **4.35.2** - One name for each thing in the window and the guide
 * **Live trains**: the track map's Live button is now *Live trains*, and the messages, the *Show* menu's section, Settings and the guide all use that name. Settings' page is still *Live data*, and *Live View* is unchanged.
 * **Service group**: the capacity report's first choice is *Service group* again, in the task's name, the choice itself, its messages and the guide, matching the team's own word.

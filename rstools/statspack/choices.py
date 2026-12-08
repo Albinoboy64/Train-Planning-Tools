@@ -28,7 +28,8 @@ EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a
 FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
              "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
-             "loadings": [("GTR passenger loading data (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")]}
+             "loadings": [("GTR passenger loading data (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
+             "consists": [("PTAC archive (a day's messages)", "*.log.gz *.log *.gz"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "plans": ("Compare two plans (XML and TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
@@ -419,12 +420,15 @@ def corridor_directions(corridors: Sequence[Any], name: str) -> Optional[Dict[st
 # ------------------------------------------------------------------------------------------------------ settings
 LOADINGS_NOTE = ("Adds the loads GTR counted (average and busiest) to Capacity by Train, and a Busiest Trains tab. "
                  "A period's file takes about a minute and a quarter to read.")
+CONSISTS_NOTE = ("Adds the formations each train ran (days short-formed, fewest cars) to Capacity by Train, and a "
+                 "Short-formed Trains tab. Choose a day's file of the PTAC archive for each day to look at.")
 
 
 def default_seats() -> Dict[str, Any]:
     return {"kind": "Service group", "groups": {"Service group": "", "Corridor": ""}, "corridor_dir": "both",
             "journey": ["", ""], "week": True, "window": False, "from": DEFAULT_FROM, "to": DEFAULT_TO,
-            "station": DEFAULT_STATION, "direction": "arriving", "seating": True, "standing": True, "loadings": []}
+            "station": DEFAULT_STATION, "direction": "arriving", "seating": True, "standing": True, "loadings": [],
+            "consists": []}
 
 
 def defaults() -> Dict[str, Any]:
@@ -493,9 +497,10 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                 st[key] = seats[key]
         if seats.get("direction") in DIRECTIONS:
             st["direction"] = seats["direction"]
-        given = seats.get("loadings")
-        if isinstance(given, list):
-            st["loadings"] = [p for p in given if isinstance(p, str) and p.strip()]
+        for key in ("loadings", "consists"):
+            given = seats.get(key)
+            if isinstance(given, list):
+                st[key] = [p for p in given if isinstance(p, str) and p.strip()]
     mileage = s.get("mileage")
     if isinstance(mileage, dict):
         for key in ("month", "from", "to"):
@@ -522,8 +527,8 @@ def settings_of(state: Dict[str, Any], fleets_shown: Dict[str, bool]) -> Dict[st
             "fleets": dict(fleets_shown), "compare": dict(state["compare"]), "flag_miles": state_flag(state),
             "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
             "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"],
-            "seats": {**seat_state(state), "loadings": []}, "two_plans": state["two_plans"], "fmt": state["fmt"],
-            "mileage": mileage_state(state)}
+            "seats": {**seat_state(state), "loadings": [], "consists": []}, "two_plans": state["two_plans"],
+            "fmt": state["fmt"], "mileage": mileage_state(state)}
 
 
 def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -547,7 +552,8 @@ def seat_state(state: Dict[str, Any]) -> Dict[str, Any]:
     st["journey"] = [x.strip() for x in st["journey"]]
     st["corridor_dir"] = st.get("corridor_dir") or "both"
     st["direction"] = st["direction"] if st.get("direction") in DIRECTIONS else "both"
-    st["loadings"] = [p.strip().strip('"') for p in st.get("loadings") or [] if p.strip().strip('"')]
+    for key in ("loadings", "consists"):
+        st[key] = [p.strip().strip('"') for p in st.get(key) or [] if p.strip().strip('"')]
     return st
 
 
@@ -569,7 +575,7 @@ def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     out["output_dir"] = out["output_name"] = out["last_dir"] = ""
     seats = dict(out["seats"])
     seats.update(groups={"Service group": "", "Corridor": ""}, journey=["", ""], station=DEFAULT_STATION, loadings=[],
-                 **{"from": DEFAULT_FROM, "to": DEFAULT_TO})
+                 consists=[], **{"from": DEFAULT_FROM, "to": DEFAULT_TO})
     out["seats"] = seats
     out["mileage"] = {"kind": out["mileage"]["kind"], "month": "", "from": "", "to": ""}
     out["fleets"] = {}
@@ -654,6 +660,9 @@ def _check_options(state: Dict[str, Any]) -> str:
         for path in seat["loadings"]:
             if not os.path.isfile(path):
                 return f"This GTR loading file could not be found:\n{path}"
+        for path in seat["consists"]:
+            if not os.path.isfile(path):
+                return f"This PTAC archive file could not be found:\n{path}"
     return ""
 
 
@@ -682,7 +691,7 @@ def recent_files(state: Dict[str, Any]) -> List[Tuple[str, str]]:
         for p in (split_paths(text) if kind_of(key) == "trent" else [text] if text else []):
             out.append((kind_of(key), p))
     if state["mode"] == "seats":
-        out += [("loadings", p) for p in seat_state(state)["loadings"]]
+        out += [(key, p) for key in ("loadings", "consists") for p in seat_state(state)[key]]
     return out
 
 

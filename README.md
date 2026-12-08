@@ -214,6 +214,10 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.13** - The formations trains actually ran, in the capacity report
+* **PTAC archive**: the capacity report can now read days of the Passenger Train Allocation and Consist archive from the Rail Data Marketplace (*PTAC archive* in its options, or `--consists` on the command line). It records which units formed each GTR train as it ran. Capacity by Train then shows, for each train, the days its formation is known, the days it ran short-formed (fewer cars than planned), the fewest cars it ran with and the formation run. A new *Short-formed Trains* tab lists every train that ran short on any day, the most days first. Trains are matched by headcode, day of the week, the stations they start from and end at and the time they leave (within 2 minutes), so a headcode reused for another journey in a later timetable is not matched by mistake. A day's file takes about 2 seconds to read. Checked against May 27 SNGX: 304 of the Brighton Main Line's 377 trains matched a weekday of the archive.
+* **GTR loadings**: matching stations to their codes is quicker when many trains are looked up.
+
 **4.35.12** - GTR's counted passenger loads in the capacity report
 * **GTR loadings**: the capacity report can now read GTR's passenger loading files from the Rail Data Marketplace (*GTR loadings* in its options, or `--loadings` on the command line). Capacity by Train then shows, for each train, the days counted, its average and busiest load at its busiest point, the average as a % of the planned capacity, the station where it is usually busiest and the formation GTR counted. A new *Busiest Trains* tab lists every counted train, the fullest first. Trains are matched by headcode, day of the week, station and booked time (within 2 minutes); a train counted in two portions has both added together. Checked against May 27 SNGX and period 8: 314 of the Brighton Main Line's 377 Wednesday trains matched. A period's file takes about a minute and a quarter to read. The data is for internal use only and is never shipped with the app.
 
@@ -268,9 +272,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Words and access**: counts use the right plural everywhere ("1 car", "2 platforms or roads"). Menus show a name's "&", and Ctrl+Enter on the number pad runs the task. Screen-reader names keep names' capitals (*Attune XML*), and Live View's boxes are named by their labels. The guide matches the window.
 * **CWN reading**: a row cleared of its values but still holding a link is no longer read as a train. A changed CWN that kept only a link in an empty cell no longer gets the link address written in as text.
 
-**4.35.3** - Live trains kept as one train where the describers can't see them
-* **Live trains out of reach**: a train silent for up to an hour, on a line with no train describer (often a freight train), was shown as a new train when it was heard of again far on, and the old one stayed where it was last seen. Where one of Network Rail's booked journeys for its headcode passes both places at about those times, it is now the same train. A train heard of again first in a berth with no known place is joined once it reaches a timing point. On a recorded day this took the trains split in two from 12 to 3 out of about 1,050 new trains, with none wrongly joined.
-
 ## Command line (optional)
 
 ```
@@ -290,6 +291,7 @@ TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --capacity-gro
                [--capacity-from STATION --capacity-to STATION] [--no-seating] [--no-standing]
                [--between 07:00-10:00 --at "London Victoria" --direction arriving] [--per-day]
                [--loadings "2026-27 P08 GTR Passenger Loading.xlsx" ...]   (adds GTR's counted loads, internal use only)
+               [--consists passenger-consist-20261203.log.gz ...]   (adds the formations run, from the PTAC archive)
                (capacity reports; the older --seats-group / --seats-corridor / --seats-from / --seats-to still work)
 TrainPlanningTools.exe statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
                [--no-summary] [--changed-tabs-only] [--changed-rows-only] [--flag-miles 10] [--format xlsx|pdf|docx]

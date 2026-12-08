@@ -92,9 +92,14 @@ def crs_table(path: str = CRS_FILE) -> Dict[str, List[str]]:
     return _CRS[path]
 
 
+_TIP_CRS: Dict[str, Dict[str, str]] = {}
+
+
 def tiploc_crs(path: str = CRS_FILE) -> Dict[str, str]:
-    """TIPLOC -> CRS, for the stations in crs_table."""
-    return {tip: crs for crs, tips in crs_table(path).items() for tip in tips}
+    """TIPLOC -> CRS, for the stations in crs_table (made once)."""
+    if path not in _TIP_CRS:
+        _TIP_CRS[path] = {tip: crs for crs, tips in crs_table(path).items() for tip in tips}
+    return _TIP_CRS[path]
 
 
 def from_corpus(path: str) -> Dict[str, List[str]]:

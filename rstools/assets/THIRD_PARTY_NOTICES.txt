@@ -77,3 +77,7 @@ Station codes (the capacity report's match of GTR's loadings to the plan's stati
   (rstools/statspack/crs.json.gz), from Network Rail's CORPUS reference file. Contains information of Network Rail
   Infrastructure Limited, licensed under Network Rail's data feeds licence. GTR's passenger loading data is the
   planner's own copy and is never shipped.
+Formations run (the capacity report, only with the planner's own copy): the Passenger Train Allocation and Consist
+  archive by OpenTrainTimes Ltd, from Network Rail's Passenger Train Allocation and Consist feed, on the Rail Data
+  Marketplace, used under its licence for purposes that are not for commercial gain. Nothing from it ships with the
+  app.

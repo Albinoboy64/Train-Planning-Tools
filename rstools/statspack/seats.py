@@ -25,6 +25,7 @@ from .units import Report
 from rstools.naming import plural
 
 if TYPE_CHECKING:
+    from .consists import Consists, RanAs
     from .loadings import Load, Loadings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -522,6 +523,7 @@ class TrainSeats:
     stops: Optional[bool]
     counted: List[Call] = field(default_factory=list)    # where the train's load is looked for (loadings)
     load: Optional["Load"] = None                        # its load from GTR's counts, when given
+    ran: Optional["RanAs"] = None                        # the formations it ran (PTAC archive), when given
 
 
 def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: Optional[Window],
@@ -583,7 +585,7 @@ def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: 
 def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, window: Optional[Window],
                   week: bool, names: Dict[str, str], stations: Stations, warnings: List[str],
                   seating: bool = True, standing: bool = True,
-                  loadings: Optional["Loadings"] = None) -> List[Report]:
+                  loadings: Optional["Loadings"] = None, consists: Optional["Consists"] = None) -> List[Report]:
     where = f"{group.label}" + (f", {window.text}" if window else ", all day")
     fig_cols = figure_columns(seating, standing)
     pick = lambda vals: [vals[i] for i in fig_cols]
@@ -640,6 +642,8 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
     head += ["Formation"] + names_shown[1:]
     if loadings is not None:
         head += LOAD_HEADINGS
+    if consists is not None:
+        head += RAN_HEADINGS
     trows = []
     for s in found:
         t = s.train
@@ -652,9 +656,13 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         row += [s.formation] + pick(s.cap.figures())[1:]
         if loadings is not None:
             row += load_cells(s)
+        if consists is not None:
+            row += ran_cells(s)
         trows.append(row)
     by_train = Report("Capacity by Train", f"Every train - {where}", head, trows, ["body"] * len(trows))
-    busiest = busiest_trains(found, names, where) if loadings is not None else []
+    busiest = busiest_trains(found, names, where, consists is not None) if loadings is not None else []
+    if consists is not None:
+        busiest += short_formed(found, names, where)
     # notes: how the group is defined
     g = group
     if g.kind == JOURNEY:
@@ -697,6 +705,10 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         from .loadings import notes as load_notes
         matched = sum(1 for s in found if s.load is not None)
         notes += [[n] for n in load_notes(loadings, matched, len(found) - matched)]
+    if consists is not None:
+        from .consists import notes as ran_notes
+        matched = sum(1 for s in found if s.ran is not None)
+        notes += [[n] for n in ran_notes(consists, matched, len(found) - matched)]
     notes += [[w] for w in warnings]
     return [summary, by_hour, by_train] + busiest + [Report("Notes", "How this report was made", ["Note"], notes,
                                                             ["body"] * len(notes))]
@@ -727,26 +739,57 @@ def load_cells(s: TrainSeats) -> list:
             formation_counted(s.formation, ld)]
 
 
-def busiest_trains(found: List[TrainSeats], names: Dict[str, str], where: str) -> List[Report]:
+def busiest_trains(found: List[TrainSeats], names: Dict[str, str], where: str, ran: bool = False) -> List[Report]:
     """Every train with counts, by average load, the fullest first."""
     have = [s for s in found if s.load is not None]
     have.sort(key=lambda s: (-cast("Load", s.load).average, -cast("Load", s.load).busiest, s.day,
                              s.train.dep % DAY_SECONDS, s.train.headcode))
     head = ["Day", "Train", "From", "Departs", "To", "Arrives", "Formation", "Total seats",
-            "Total capacity (seats + standing)"] + LOAD_HEADINGS
+            "Total capacity (seats + standing)"] + LOAD_HEADINGS + (RAN_HEADINGS if ran else [])
     rows = []
     for s in have:
         t = s.train
         rows.append([DAY_NAMES[s.day], t.headcode, names.get(t.origin, t.origin), _hhmm(t.dep),
-                     names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.seats, s.cap.total] + load_cells(s))
+                     names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.seats, s.cap.total] + load_cells(s)
+                    + (ran_cells(s) if ran else []))
     return [Report("Busiest Trains", f"Every train with GTR's counts, the fullest first - {where}", head, rows,
+                   ["body"] * len(rows))]
+
+
+# --------------------------------------------------------------------------- #
+# formations run (the PTAC archive, rstools.statspack.consists)
+# --------------------------------------------------------------------------- #
+RAN_HEADINGS = ["Days formation known", "Days short-formed", "Fewest cars run", "Formation run"]
+
+
+def ran_cells(s: TrainSeats) -> list:
+    """RAN_HEADINGS' cells for one train: 0 days and blanks when the archive does not have it."""
+    from .consists import formation_ran
+    r = s.ran
+    if r is None:
+        return [0, "", "", ""]
+    return [r.days, r.short, r.fewest, formation_ran(s.formation, r)]
+
+
+def short_formed(found: List[TrainSeats], names: Dict[str, str], where: str) -> List[Report]:
+    """Every train that ran with fewer cars than planned on at least one day, the most days first."""
+    have = [s for s in found if s.ran is not None and s.ran.short]
+    have.sort(key=lambda s: (-cast("RanAs", s.ran).short, cast("RanAs", s.ran).fewest, s.day,
+                             s.train.dep % DAY_SECONDS, s.train.headcode))
+    head = ["Day", "Train", "From", "Departs", "To", "Arrives", "Formation", "Cars planned"] + RAN_HEADINGS
+    rows = []
+    for s in have:
+        t = s.train
+        rows.append([DAY_NAMES[s.day], t.headcode, names.get(t.origin, t.origin), _hhmm(t.dep),
+                     names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.vehicles] + ran_cells(s))
+    return [Report("Short-formed Trains", f"Every train that ran with fewer cars than planned - {where}", head, rows,
                    ["body"] * len(rows))]
 
 
 def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, window: Optional[Window], week: bool,
               names: Dict[str, str], warnings: List[str],
               log: Callable[[str], None] = lambda m: None, seating: bool = True,
-              standing: bool = True, loadings: Optional["Loadings"] = None
+              standing: bool = True, loadings: Optional["Loadings"] = None, consists: Optional["Consists"] = None
               ) -> Tuple[List[Report], List[TrainSeats], List[str]]:
     stations = Stations(names)
     matcher = Matcher.build(group, stations)
@@ -780,6 +823,16 @@ def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, windo
                                 [(c.tiploc, c.time, c.arr) for c in s.counted if c.stops and not c.last], tip_crs)
         matched = sum(1 for s in found if s.load is not None)
         log(f"Loads found for {plural(matched, 'train')} of {len(found)}")
+    if consists is not None:
+        from .consists import train_ran
+        for s in found:          # the formation where the plan's is taken: the window's station, else its calls
+            times = [s.at_time] if window is not None and group.kind != JOURNEY and s.at_time is not None else \
+                [c.time for c in s.counted]
+            s.ran = train_ran(consists, s.train.headcode[:4], s.day, s.train.dep, times, s.cap.vehicles,
+                              smallest=group.kind == JOURNEY, start_at=s.train.origin, end_at=s.train.dest)
+        matched = sum(1 for s in found if s.ran is not None)
+        log(f"Formations run found for {plural(matched, 'train')} of {len(found)}")
     days = [m.day for m in models]
-    reports = seats_reports(found, days, group, window, week, names, stations, [], seating, standing, loadings)
+    reports = seats_reports(found, days, group, window, week, names, stations, [], seating, standing, loadings,
+                            consists)
     return reports, found, warnings
