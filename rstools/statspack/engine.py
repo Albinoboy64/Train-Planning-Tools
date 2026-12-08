@@ -512,7 +512,7 @@ def seats_group(kind: str, name: str, corridor_dir: str = "both", journey: Tuple
 
 
 def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, direction: str, progress, log,
-                seating: bool = True, standing: bool = True):
+                seating: bool = True, standing: bool = True, loadings=None):
     from .seats import SeatsError, Window, parse_time, run_seats
     fleet = FleetTable.load()
     warnings = [fleet.warning] if fleet.warning else []
@@ -533,7 +533,7 @@ def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, d
             models.append(m)
         progress(0.75, "Counting seats...")
         reports, found, warnings = run_seats(models, fleet, group, win, week, plan.attune.locations, warnings, log,
-                                             seating, standing)
+                                             seating, standing, loadings)
     except SeatsError as exc:
         raise StatsPackError(str(exc))
     return reports, found, warnings, group, win
@@ -545,13 +545,15 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
                  log: Callable[[str], None] = lambda m: None,
                  old: Optional[LoadedPlan] = None, corridor_dir: str = "both",
                  journey: Tuple[str, str] = ("", ""), seating: bool = True,
-                 standing: bool = True) -> Tuple[List[str], List[str], str]:
+                 standing: bool = True, loadings: Sequence[str] = ()) -> Tuple[List[str], List[str], str]:
     """Capacity report: seats and / or standing room (`seating`, `standing`) of the trains in a headcode
     group (kind 'Service group', name '1F'), on a
     corridor (in `corridor_dir`: forward / reverse / both) or from one station to another (kind 'Station
     to station', `journey`). `window` is (station, from HH:MM, to HH:MM) or None for the whole day; for
     station to station the window is the departure from the first station. With `old`, the original
-    timetable (old) and the updated one (plan) are compared. Returns ([path], warnings, summary)."""
+    timetable (old) and the updated one (plan) are compared. `loadings` are GTR's passenger loading files
+    (rstools.statspack.loadings): each train's counted load is added, and a Busiest Trains tab. Returns ([path],
+    warnings, summary)."""
     group = seats_group(kind, group_name, corridor_dir, journey)
     if window and kind == "Station to station":
         window = (journey[0], window[1], window[2])
@@ -560,8 +562,17 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         raise StatsPackError("Tick seating capacity, standing room or both.")
     from .seats import capacity_words, hour_figure
     what = capacity_words(seating, standing)
+    book = None
+    if loadings:
+        from rstools import cancel
+        from .loadings import LoadingsError, read as read_loadings
+        try:
+            book = read_loadings(loadings, lambda f, m: progress(0.05 * f, m), cancel.check)
+        except LoadingsError as exc:
+            raise StatsPackError(str(exc))
+        log(f"Loads: {plural(book.rows, 'count')} from {book.span}")
     reports, found, warnings, group, win = seats_list(plan, opts, group, week, window, direction, progress, log,
-                                                       seating, standing)
+                                                       seating, standing, book)
     seats = sum(hour_figure(s.cap, seating, standing) for s in found)
     where = group.label + (f", {win.text}" if win else "")
     span = (f"{win.text.split(' ')[0]}" + {"arriving": " arr", "departing": " dep"}.get(win.direction, "")
@@ -569,7 +580,7 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
     if old is not None:
         log("Original timetable:")
         o_reports, o_found, o_warn, _g, _w = seats_list(old, opts, group, week, window, direction,
-                                                         lambda f, m: None, log, seating, standing)
+                                                         lambda f, m: None, log, seating, standing, book)
         o_seats = sum(hour_figure(s.cap, seating, standing) for s in o_found)
         warnings = [f"Original: {w}" for w in o_warn] + [f"Updated: {w}" for w in warnings]
         reports = compare_reports(o_reports, reports, _plan_label(old), _plan_label(plan))
@@ -585,6 +596,9 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         summary = (f"{plural(len(found), 'train')}, {amount(seats)} - {where}"
                    + (f" (average {amount(seats / len(opts.days))} a day)" if week and len(opts.days) > 1 else "")
                    + ".")
+    if book is not None:
+        counted = sum(1 for s in found if s.load is not None)
+        summary += f" Loads found for {plural(counted, 'train')}."
     progress(0.9, "Saving...")
     return [_save_reports(reports, opts, stem)], warnings, summary
 
@@ -744,7 +758,8 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
                                         st["week"], window, st.get("direction", "both"), progress, log, old=old,
                                         corridor_dir=st.get("corridor_dir", "both"),
                                         journey=tuple(st.get("journey", ("", ""))),   # type: ignore[arg-type]
-                                        seating=st.get("seating", True), standing=st.get("standing", True))
+                                        seating=st.get("seating", True), standing=st.get("standing", True),
+                                        loadings=[p for p in st.get("loadings", []) if p])
         warnings += w
     elif mode == "units":
         which = extra["which"]

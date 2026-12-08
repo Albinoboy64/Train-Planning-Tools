@@ -73,3 +73,7 @@ Platforms, running lines and signals (where Live places each train on the railwa
 Live trains (Live, only with the planner's own account): Network Rail's open data feeds (train describer and train
   movements) and reference files (SMART, CORPUS). Contains information of Network Rail Infrastructure Limited,
   licensed under Network Rail's data feeds licence. Nothing from them ships with the app.
+Station codes (the capacity report's match of GTR's loadings to the plan's stations): CRS codes and their TIPLOCs
+  (rstools/statspack/crs.json.gz), from Network Rail's CORPUS reference file. Contains information of Network Rail
+  Infrastructure Limited, licensed under Network Rail's data feeds licence. GTR's passenger loading data is the
+  planner's own copy and is never shipped.

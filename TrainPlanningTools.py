@@ -366,6 +366,9 @@ def statspack_cli(argv):
                     help="capacity report for a service group, e.g. 1F")
     ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
                     help="capacity report for this corridor (name as in the list)")
+    ap.add_argument("--loadings", nargs="+", default=[], metavar="FILE",
+                    help="capacity report: GTR's passenger loading files (from the Rail Data Marketplace) - each "
+                         "train's counted load is added, with a Busiest Trains tab")
     ap.add_argument("--no-seating", action="store_true", help="capacity report: leave out seats")
     ap.add_argument("--no-standing", action="store_true", help="capacity report: leave out standing room")
     ap.add_argument("--corridor-direction", choices=["forward", "reverse", "both"], default="both",
@@ -483,7 +486,8 @@ def statspack_cli(argv):
                               "station": window[0] if window else "", "from": window[1] if window else "",
                               "to": window[2] if window else "", "direction": a.direction or "arriving",
                               "corridor_dir": a.corridor_direction, "journey": (a.seats_from, a.seats_to),
-                              "seating": not a.no_seating, "standing": not a.no_standing}
+                              "seating": not a.no_seating, "standing": not a.no_standing,
+                              "loadings": list(a.loadings)}
         elif mode == "units":
             extra["which"] = [w.strip().lower() for w in a.unit_reports.split(",") if w.strip()]  # checked up front
             extra["unit_period"] = a.unit_period or ("days" if a.per_day else "week")
@@ -526,6 +530,11 @@ def _statspack_combinations(ap, a, capacity: bool):
         ap.error("--no-seating and --no-standing together leave nothing to count")
     if (a.no_seating or a.no_standing) and not capacity:
         ap.error("--no-seating and --no-standing are used with a capacity report")
+    if a.loadings and not capacity:
+        ap.error("--loadings is used with a capacity report")
+    for f in a.loadings:
+        if not os.path.isfile(f):
+            ap.error(f"--loadings: {f} was not found")
     if a.corridor_direction != "both" and not a.seats_corridor:
         ap.error("--corridor-direction is used with --capacity-corridor")
     if a.old_pack or a.new_pack:

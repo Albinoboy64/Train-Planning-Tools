@@ -719,6 +719,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Capacity by Hour (a column per day), Capacity by Train (every train with its times, formation '
              'and seats) and Notes (exactly which trains were counted, and any stations or fleets that could '
              'not be found).'),
+            ("• GTR loadings (optional): GTR's passenger loading files from the Rail Data Marketplace (GTR "
+             'Passenger Loading Data, one workbook a railway period). Each counts how many people were on each '
+             'train as it left each station, by weighing it. With one or more chosen, Capacity by Train adds the '
+             'days counted, the average and busiest load at the train's busiest point, the average as a % of the '
+             'planned capacity (seats and standing), the station where it is usually busiest and the formation '
+             'GTR counted (As planned, or the formation counted most often, e.g. 377/4 (3 of 4 days)). A Busiest '
+             'Trains tab lists every train counted, the fullest first. Trains are matched by headcode, day of the '
+             'week, station and booked time (within 2 minutes), so a train retimed or given a new headcode in the '
+             'new plan has no count. In a time window arriving at a station, the load is the one leaving the stop '
+             'before. GTR caps a count at the full capacity, so 100% means at least full. A period's file is '
+             'about 120 MB and takes about a minute and a quarter to read; it is read again only when it changes. '
+             'The data is licensed for internal use only, so keep it out of anything shared outside GTR.'),
             ("The corridor list. The XML and TRENT print don't record corridors, so each corridor is a list of"
              ' its stations in route order (which sets the two directions). Check and correct the built-in '
              'list under Settings > Corridors (or Edit corridors... in the capacity report options), as a table '

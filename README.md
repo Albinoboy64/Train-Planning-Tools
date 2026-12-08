@@ -293,6 +293,7 @@ TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --capacity-gro
                [--capacity-corridor NAME --corridor-direction forward|reverse|both]
                [--capacity-from STATION --capacity-to STATION] [--no-seating] [--no-standing]
                [--between 07:00-10:00 --at "London Victoria" --direction arriving] [--per-day]
+               [--loadings "2026-27 P08 GTR Passenger Loading.xlsx" ...]   (adds GTR's counted loads, internal use only)
                (capacity reports; the older --seats-group / --seats-corridor / --seats-from / --seats-to still work)
 TrainPlanningTools.exe statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
                [--no-summary] [--changed-tabs-only] [--changed-rows-only] [--flag-miles 10] [--format xlsx|pdf|docx]

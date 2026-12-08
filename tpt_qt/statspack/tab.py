@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
 from rstools import run_texts
 from rstools.cancel import Cancelled
 from rstools.days import DAY_LABELS, DAYS
+from rstools.fsutil import split_paths
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
@@ -332,6 +333,15 @@ class StatsTab(QWidget):
         self.seats_two_plans.toggled.connect(lambda on: self.two_plans.setChecked(on))
         self.two_plans.toggled.connect(lambda on: self.seats_two_plans.setChecked(on))
         grid.addWidget(self.seats_two_plans, 10, 0, 1, 2)
+        self.loadings = FileBox("GTR loadings:", self._recent("loadings"),
+                                open_many("Choose the GTR passenger loading files", FILTERS["loadings"]), multi=True)
+        self.loadings.edit.setPlaceholderText("Optional: GTR passenger loading files, to add counted loads")
+        self.loadings.edit.setClearButtonEnabled(True)
+        self.loadings.dropped.connect(lambda paths: self.loadings.set_text("; ".join(paths)))
+        grid.addWidget(QLabel("GTR loadings:"), 11, 0)
+        grid.addWidget(self.loadings, 11, 1)
+        self.loadings_note = _small(choices.LOADINGS_NOTE)
+        grid.addWidget(self.loadings_note, 12, 1)
         grid.setColumnStretch(1, 1)
 
     def _build_output(self, left: QVBoxLayout) -> None:
@@ -494,7 +504,8 @@ class StatsTab(QWidget):
                           "window": self.seat_window.isChecked(), "from": self.seat_from.text(),
                           "to": self.seat_to.text(), "station": self.seat_station.currentText(),
                           "direction": next((k for k, b in self.seat_dirs.items() if b.isChecked()), "arriving"),
-                          "seating": self.seating.isChecked(), "standing": self.standing.isChecked()},
+                          "seating": self.seating.isChecked(), "standing": self.standing.isChecked(),
+                          "loadings": split_paths(self.loadings.text())},
                 "mileage": {"kind": next((k for k, b in self.mileage_kinds.items() if b.isChecked()), "timetable"),
                             "month": self.month.currentText(), "from": self.date_from.text(),
                             "to": self.date_to.text()}}
@@ -546,6 +557,7 @@ class StatsTab(QWidget):
             self.seat_dirs.get(seats["direction"], self.seat_dirs["arriving"]).setChecked(True)
             self.seating.setChecked(bool(seats["seating"]))
             self.standing.setChecked(bool(seats["standing"]))
+            self.loadings.set_text("; ".join(seats.get("loadings") or []))
             mileage = st["mileage"]
             self.month.setEditText(mileage["month"])
             self.date_from.setText(mileage["from"])
