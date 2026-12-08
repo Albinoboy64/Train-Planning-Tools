@@ -260,7 +260,7 @@ them in new text; the README's version history has the detail.
   `python -m rstools.network.mileage network-model.gpkg`
 - Rebuild the network view's points, buffer stops and mileposts (writes `rstools/network/infra.json.gz` from the
   same `network-model.gpkg`'s VectorNodes and Waymarks; OGL v3): `python -m rstools.network.infra network-model.gpkg`
-- Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.gz`: signals, level crossings,
+- Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.gz`: signals, level crossings, electrified lines,
   platforms, tunnels and bridges, and the tracks Network Rail's model leaves out (`rails`, kept only more than
   `osm.GAP` metres from every track of `tracks.json.gz`, so rebuild it after that file), from Geofabrik's Great
   Britain extract (about 2.2 GB, some 17 minutes), read by the module's own PBF reader; ODbL,

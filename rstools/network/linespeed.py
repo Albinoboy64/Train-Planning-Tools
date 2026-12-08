@@ -43,6 +43,9 @@ class Piece(NamedTuple):
     y1: float
     speeds: int
     grade: int
+    value: int = 0                  # another overlay's figure (rstools.network.overlays: how it is signalled ...)
+    more: int = 0                   # ... and a second (an electrified line's voltage)
+    name: str = ""                  # ... and a name (a signal's plate)
 
 
 def mph(kmh: float) -> int:
@@ -166,7 +169,7 @@ def pieces(model, north: float) -> List[Piece]:
             mid = (s + t) / 2
             i = _edge_at(run, mid)
             out.append(Piece(p[0], p[1], q[0], q[1], c.sets[i] if i < len(c.sets) else -1,
-                             c.grades[i] if i < len(c.grades) else 0))
+                             c.grades[i] if i < len(c.grades) else 0, c.signalled))
     return out
 
 

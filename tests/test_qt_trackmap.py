@@ -746,6 +746,36 @@ def test_line_speeds_and_gradients_over_the_network_one_at_a_time(page, qtbot, w
     page.network_button.setChecked(False)
 
 
+def test_the_other_overlays_over_the_network(page, qtbot, world):
+    """Show's electrified lines, signalling, signal spacing and curves each draw over the network, one at a time,
+    with their own card and words in the status line."""
+    from rstools.network import overlays
+    from rstools.trackmap import style
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    words = {"electric": "Electrified", "signalling": "signals", "spacing": "Signals", "curves": "Curves"}
+    for kind, said in words.items():
+        page.show_ticks[kind].setChecked(True)
+        assert net.speed_overlay == kind and said in page.status.text(), kind
+        assert [k for k in style.OVERLAYS if page.show_ticks[k].isChecked()] == [kind]
+        source = overlays.SOURCE[kind]
+        def read(source=source):
+            return net._speeds if source == "tps" else net._layers.get((source, net.net.north))
+        qtbot.waitUntil(lambda: read() is not None, timeout=60000)
+        look = read()
+        piece = look.pieces[len(look.pieces) // 2]
+        m = net.map
+        m.set_view(20.0, m.width() / 2 - piece.x0 * 20.0, m.height() / 2 - piece.y0 * 20.0)
+        m.settle()
+        net._rescaled()
+        found = net.speed_at((piece.x0, piece.y0))
+        assert found is not None and overlays.card(kind, found)[0][0], kind
+    page.show_ticks["curves"].setChecked(False)
+    assert net.speed_overlay == ""
+    page.network_button.setChecked(False)
+
+
 def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     """Zoomed in, the network draws every track, the railway's points, ends and mileposts (and OpenStreetMap's
     details); lines can be coloured by their busiest hour."""

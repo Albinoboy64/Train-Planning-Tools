@@ -558,7 +558,7 @@ def test_each_edges_line_speeds_and_gradient_are_kept_and_described():
     assert look.nearest(0.0, 0.0) is None
     old = [main.way, main.h0, main.h1, [list(m) for m in main.marks], list(main.nodes), list(main.run),
            list(main.speeds)]
-    assert tps._chain(old) == main._replace(sets=(), grades=())         # (a file from before still reads)
+    assert tps._chain(old) == main._replace(sets=(), grades=(), signalled=0)   # (a file from before)
 
 
 def test_a_live_trains_speed_over_its_last_berth_and_a_plan_trains_between_two_points():

@@ -1,5 +1,6 @@
 """The railway details OpenStreetMap has for the network view when zoomed in: signals with their numbers, level
-crossings, platforms, tunnels and bridges, and the tracks Network Rail's own model leaves out (rails: a track
+crossings, platforms, tunnels and bridges, how each line is electrified (overhead or third rail, and its voltage),
+and the tracks Network Rail's own model leaves out (rails: a track
 OpenStreetMap maps more than GAP metres from every shipped track, such as those through Clapham Junction's Brighton
 line platforms), in British National Grid metres. Data (c) OpenStreetMap contributors,
 available under the Open Database Licence (ODbL); the layer made from it is too.
@@ -25,9 +26,12 @@ from rstools import limits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OSM_FILE = os.path.join(HERE, "osm.json.gz")
-ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges and tracks: (c) OpenStreetMap contributors, "
-               "under the Open Database Licence (openstreetmap.org/copyright).")
-KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "rails")
+ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges, tracks and electrification: (c) OpenStreetMap "
+               "contributors, under the Open Database Licence (openstreetmap.org/copyright).")
+KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "rails", "electric")
+ELECTRIC = {"contact_line": "o", "rail": "r", "4th_rail": "4", "yes": "?"}   # how a line is electrified: overhead,
+#                                     third rail, fourth rail, or not said (OpenStreetMap's electrified=)
+ELECTRIC_STEP = 5.0                 # metres: an electrified line's points kept to within this of its way
 GAP = 12.0                          # metres: an OpenStreetMap track further than this from every shipped track is one
 #                                     Network Rail's model leaves out ...
 GAP_LEAST = 40.0                    # ... when at least this long
@@ -190,6 +194,8 @@ def _way_kinds(t: Dict[str, str]) -> List[str]:
         return [] if other and t.get("train") != "yes" else ["platforms"]   # (a tram or Underground stop's)
     heritage = t.get("usage") in ("tourism", "heritage") or t.get("railway:preserved") == "yes"
     out = ["rails"] if rail == "rail" and not heritage else []         # (a heritage line is not Network Rail's)
+    if rail == "rail" and not heritage and t.get("electrified") in ELECTRIC:
+        out.append("electric")
     if rail in ("rail", "light_rail") and t.get("tunnel") in ("yes", "building_passage"):
         out.append("tunnels")
     elif rail in ("rail", "light_rail") and t.get("bridge") not in (None, "no"):
@@ -300,6 +306,15 @@ def from_pbf(paths: Sequence[str]) -> dict:
         for kind, t, refs in wanted:
             pts = [where[r] for r in refs if r in where]
             if len(pts) < 2 or not any(inside(p) for p in pts):
+                continue
+            if kind == "electric":                          # (how, and its voltage: [[e, n, ...], 'o', 25000])
+                from rstools.network.tracks import _simplify
+                volts = (t.get("voltage") or "").split(";")[0].strip()
+                simple = _simplify([(float(p[0]), float(p[1])) for p in pts], ELECTRIC_STEP)
+                out[kind][(kind, tuple(refs))] = [[round(c) for p in simple for c in p],
+                                                  ELECTRIC[t.get("electrified", "yes")],
+                                                  int(volts) if volts.isascii() and volts.isdecimal()
+                                                  and int(volts) <= 50000 else 0]
                 continue
             label = t.get("ref", "") if kind == "platforms" else t.get("name", "") or t.get("tunnel:name", "")
             out[kind][(kind, tuple(refs))] = [[c for p in pts for c in p], label]

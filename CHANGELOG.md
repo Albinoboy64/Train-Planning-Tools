@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.24.0** - Live trains on TPS's route the whole way
+* **The whole leg on its own track**: between timing points a Live train now follows the route Network Rail's Train Planning System (TPS, built in) gives it all the way, placed on its own track every 250 m or so, not only at the timing points and the middle of long stretches. Where a point of the route cannot be reached on the map without going the long way round, it is passed by; where the route cannot be followed at all, the train keeps to the tracks nearest its timing points as before.
+
 **4.23.0** - Train describer berths at their signals
 * **Berths at their signals**: a Live train in a train describer berth now runs smoothly along the track from the signal it last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273), at the speed it made through the berth before, and waits just before that signal until it steps on. So it shows where it really is rather than where its timetable and lateness put it, or round the station. Learned signals on the network are drawn at the signal too. Where each signal is comes from Network Rail's Train Planning System network model (TPS, built in). A berth with no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the train is drawn by its timetable, or at its station, as before.
 

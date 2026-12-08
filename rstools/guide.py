@@ -1612,6 +1612,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "the status line gives the colours. Hover a line for its line speed, any differential speeds with the "
             "kinds of train they are for, and its gradient. Each track is drawn on its own, so fast and slow, up "
             "and down lines show apart when zoomed in.",
+            "• Other overlays (Show > Network, one at a time like line speeds): electrified lines, by overhead line, "
+            "third rail or fourth rail with the voltage where OpenStreetMap gives it; lines signalled both ways "
+            "(orange) or one way (blue), from the numbered signals in TPS; signals coloured by the distance to the "
+            "next signal ahead (hover one for its number and the distance; zoom in to see each signal); and tight "
+            "curves, by radius. Curves are worked out from the shape of the tracks, so treat a radius as a guide, "
+            "not a survey figure.",
             "• Train speeds: hover or click a train for its speed: a train of the plan's average speed between the "
             "two places it is running between, a Live train's speed through its last signal berth, each with the "
             "line speed where it is.",

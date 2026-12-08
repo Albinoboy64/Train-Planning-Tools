@@ -43,6 +43,10 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("speedmu", "Network: line speeds for EMUs", False),
         ("speedeps", "Network: line speeds for tilting trains (EPS)", False),
         ("gradients", "Network: gradients", False),
+        ("electric", "Network: electrified lines (overhead line or third rail)", False),
+        ("signalling", "Network: lines signalled both ways", False),
+        ("spacing", "Network: signals by the distance to the next one", False),
+        ("curves", "Network: tight curves", False),
         ("stabling", "Network: units stabled overnight", False),
         ("liveoperators", "Live: colour the trains by operator (not lateness)", False),
         ("livesignals", "Live: signals on the network (red or green, where learned)", True),
@@ -56,11 +60,13 @@ SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "leng
                                 "tails", "bigtrains", "overview")),
                  ("Track diagram pages", ("alltext", "signs", "original")),
                  ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "speedps",
-                              "speedmu", "speedeps", "gradients", "possessions", "stabling")),
+                              "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing", "curves",
+                              "possessions", "stabling")),
                  ("Live", ("liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
 
 
-OVERLAYS = ("speedps", "speedmu", "speedeps", "gradients")    # one at a time: ticking one clears the others
+OVERLAYS = ("speedps", "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing",
+            "curves")                                    # one at a time: ticking one clears the others
 
 
 def show_label(label: str) -> str:

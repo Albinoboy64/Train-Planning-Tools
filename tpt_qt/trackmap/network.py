@@ -6,7 +6,7 @@ or zoomed right into, and makes the menu a right-click asks for."""
 from __future__ import annotations
 
 import math
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QSurfaceFormat
@@ -86,10 +86,11 @@ class NetworkView(QWidget):
         #                                                  is drawn plainly instead, at any zoom)
         self.tph = False                                 # the lines coloured by trains in their busiest hour
         self.seats = False                               # ... or by seats through the day (rstools.mapdata.seats)
-        self.speed_overlay = ""                          # line speeds or gradients over the lines (a Show tick's key,
-        #                                                  rstools.network.linespeed.CHOICES, or 'gradients')
+        self.speed_overlay = ""                          # an overlay over the lines (rstools.network.overlays.KINDS:
+        #                                                  line speeds, gradients, electrification...), '' for none
         self._speeds: Any = None                         # ... their pieces of track (linespeed.Lookup), once read
-        self._speeds_making = False
+        self._layers: Dict[Tuple[str, float], Any] = {}  # ... the other overlays' pieces (overlays.layer), once read
+        self._layers_making: set = set()                 # ... sources being read
         self._speeds_north = 0.0
         self._speeds_zoomed = False                      # ... drawn round the view (zoomed in), not all of them
         self._speeds_coarse: Tuple[Any, list] = (None, [])    # ... every one zoomed out, for the choice made
@@ -359,62 +360,98 @@ class NetworkView(QWidget):
         self._names()
         self._overview()
 
+    def _layer(self, source: str):
+        """An overlay source's pieces (rstools.network.overlays.layer) if read for this network, else None (and
+        read in a helper thread, drawn when they come)."""
+        north = self.net.north
+        if source == "tps":
+            if self._speeds is not None and self._speeds_north == north:
+                return self._speeds
+        elif (source, north) in self._layers:
+            return self._layers[(source, north)]
+        self._read_layer(source)
+        return None
+
     def _speed_lines(self) -> list:
-        """Line speeds (for the kind of train chosen) or gradients, each track's own colour, along TPS's tracks:
-        those round the view when zoomed in, every one zoomed out (read in a helper thread the first time)."""
-        from rstools.network import linespeed
-        if self._speeds is None or self._speeds_north != self.net.north:
-            self._read_speeds()
+        """The overlay chosen (line speeds, gradients, electrification, signalling, signal spacing or curves),
+        each piece in its own colour: those round the view when zoomed in, every one zoomed out (joined into
+        longer strokes, made once a choice)."""
+        from rstools.network import linespeed, overlays
+        kind = self.speed_overlay
+        look = self._layer(overlays.SOURCE.get(kind, "tps"))
+        if look is None:
             return []
-        look = self._speeds
-        grades = self.speed_overlay == "gradients"
-        profile = linespeed.CHOICES.get(self.speed_overlay, ("", ""))[0]
-        colours = [_rgb(x) for x in (linespeed.GRADE_COLOURS if grades else linespeed.SPEED_COLOURS)]
         unknown = _rgb(self.colours.get("running", "#6E6E80"))
-        sets = linespeed.speed_sets()
-        bands = [linespeed.speed_band(linespeed.speed_for(s, profile)) for s in sets]
+        pick = overlays.colour_of(kind)
+        made: Dict[str, RGB] = {}
 
         def colour_of(p) -> RGB:
-            if grades:
-                return colours[linespeed.grade_band(p.grade)]
-            band = bands[p.speeds] if 0 <= p.speeds < len(bands) else -1
-            return colours[band] if band >= 0 else unknown
+            hexed = pick(p)
+            if hexed is None:
+                return unknown
+            got = made.get(hexed)
+            if got is None:
+                got = made[hexed] = _rgb(hexed)
+            return got
+        dots = kind == "spacing"
         zoomed = self._speeds_zoomed = self.map.scale_ >= model.TRACKS_FROM
         if zoomed:                                       # (round the view: each piece as it is)
             self._built_box = self._built_box or self._around_view()
-            return [(p.x0, p.y0, p.x1, p.y1, 2.2, colour_of(p)) for p in look.in_box(self._built_box)]
-        key = (self.speed_overlay, unknown, tuple(colours))
-        if self._speeds_coarse[0] != key:                # (zoomed out: every track, joined up, made once a choice)
-            self._speeds_coarse = (key, [(x0, y0, x1, y1, 1.6, c)
-                                         for x0, y0, x1, y1, c in linespeed.coarse(look.pieces, colour_of)])
+            width = overlays.SIGNAL_DOT if dots else 2.2
+            return [(p.x0, p.y0, p.x1, p.y1, width, colour_of(p)) for p in look.in_box(self._built_box)]
+        key = (kind, unknown)
+        if self._speeds_coarse[0] != key:                # (zoomed out: every piece, joined up, made once a choice)
+            if dots:
+                strokes = [(p.x0, p.y0, p.x1, p.y1, 3.0, colour_of(p)) for p in look.pieces if p.value]
+            else:
+                strokes = [(x0, y0, x1, y1, 1.6, cast(RGB, c))
+                           for x0, y0, x1, y1, c in linespeed.coarse(look.pieces, colour_of)]
+            self._speeds_coarse = (key, strokes)
         return self._speeds_coarse[1]
 
     def _read_speeds(self) -> None:
         """TPS's pieces of track read in a helper thread (for line speeds and gradients, and Live's cards)."""
-        if self._speeds_making or not self.net.north or (self._speeds is not None
-                                                          and self._speeds_north == self.net.north):
-            return
-        self._speeds_making = True
+        self._read_layer("tps")
+
+    def _read_layer(self, source: str) -> None:
         north = self.net.north
+        if source in self._layers_making or not north:
+            return
+        if source == "tps" and self._speeds is not None and self._speeds_north == north:
+            return
+        if source != "tps" and (source, north) in self._layers:
+            return
+        self._layers_making.add(source)
 
         def read() -> None:
-            from rstools.network import linespeed
-            self._bg_queue.put(("speeds", north, linespeed.lookup(north)))
+            from rstools.network import overlays
+            self._bg_queue.put(("speeds", north, overlays.layer(source, north), source))
         from tpt_qt import workers
         workers.start(read)
 
-    def _speeds_in(self, north: float, look) -> None:
-        """Line speeds read (in a helper thread): drawn, if still wanted."""
-        self._speeds_making = False
-        self._speeds, self._speeds_north = look, north
-        if look is not None and self.speed_overlay and north == self.net.north:
+    def _speeds_in(self, north: float, look, source: str = "tps") -> None:
+        """An overlay's pieces read (in a helper thread): drawn, if still wanted."""
+        from rstools.network import overlays
+        self._layers_making.discard(source)
+        if source == "tps":
+            self._speeds, self._speeds_north = look, north
+        else:
+            self._layers[(source, north)] = look
+        if (look is not None and self.speed_overlay and overlays.SOURCE.get(self.speed_overlay) == source
+                and north == self.net.north):
+            self._speeds_coarse = (None, [])
             self._static()
 
     def speed_at(self, here: Tuple[float, float]):
-        """The piece of TPS track under a point of the map while line speeds or gradients are shown (or None)."""
-        if not self.speed_overlay or self._speeds is None:
+        """The overlay's piece under a point of the map while one is shown (or None)."""
+        from rstools.network import overlays
+        if not self.speed_overlay:
             return None
-        return self._speeds.nearest(here[0], here[1], max(self._reach(6), 0.05))
+        source = overlays.SOURCE.get(self.speed_overlay, "tps")
+        look = self._speeds if source == "tps" else self._layers.get((source, self.net.north))
+        if look is None:
+            return None
+        return look.nearest(here[0], here[1], max(self._reach(6), 0.05))
 
     def _rescaled(self) -> None:
         """After a zoom or a move: the lines' width for the new scale and the names that can be read at it (the
@@ -993,9 +1030,9 @@ class NetworkView(QWidget):
             self.card.show_at(("place", tip), rows, x, y, self.colours)
             return
         piece = self.speed_at(self.map.to_page(x, y)) if what is None else None
-        if piece is not None:                            # (a track, while line speeds or gradients are shown)
-            from rstools.network.linespeed import card_rows
-            self.card.show_at(("speed", id(piece)), card_rows(piece), x, y, self.colours)
+        if piece is not None:                            # (a track or signal, while an overlay is shown)
+            from rstools.network.overlays import card as overlay_card
+            self.card.show_at(("speed", id(piece)), overlay_card(self.speed_overlay, piece), x, y, self.colours)
         else:
             self.card.hide_card()
 

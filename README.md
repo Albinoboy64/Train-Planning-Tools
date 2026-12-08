@@ -206,6 +206,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.34.0** - Electrification, signalling and curves on the network
+* **Electrified lines** (*Show > Network*): colours the lines electrified by overhead line, third rail or fourth rail, from OpenStreetMap. Hover a line for how it is electrified and its voltage where given.
+* **Signalling** (*Show > Network*): colours the lines signalled both ways and those signalled one way, from the numbered signals in Network Rail's Train Planning System (TPS, built in).
+* **Signal spacing** (*Show > Network*): colours each signal by the distance to the next signal ahead on its line. Hover a signal for its number and the distance; zoom in to see every signal.
+* **Curves** (*Show > Network*): colours the lines by how tight their curves are, from up to 300 m radius to gentle. Radii are worked out from the shape of the tracks, so they are a guide, not survey figures.
+* **Quicker, and a truer background map**: the background map now paints only what is in view, so moving and zooming the network no longer stalls for up to a third of a second each time it settles (now a hundredth of a second or so). Built-up areas, lakes and rivers that overlap one another in Ordnance Survey's data are now all drawn; before, they cancelled out and left gaps, so most of London showed as open country.
+
 **4.33.0** - Line speeds and gradients on the network, train speeds and booked stock
 * **Line speeds** (*Show > Network*): colours every running line in Great Britain by its line speed, from Network Rail's Train Planning System (TPS, built in). Choose the line speed for most trains, for EMUs, or for tilting trains (EPS). Hover a line for its line speed, any differential speeds and the kinds of train they are for (such as 125 mph for Class 221 and 390 where the line speed is 110 mph), and its gradient. Each track is drawn on its own, so fast and slow lines, and up and down lines, show apart when zoomed in.
 * **Gradients** (*Show > Network*): colours the lines by gradient, from level to steeper than 1 in 70.
@@ -249,9 +256,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.25.0** - Live without the lag
 * **Smoother Live**: the live trains are now placed in a helper thread, so the window only draws them; their updates wait while you drag or zoom the map and catch up as soon as it stops; and the network is drawn once a tick instead of twice.
 * **Fixed**: after quick zooms, two background maps could be painted at once from the same shapes, which could corrupt memory and end the app; they are now painted one at a time, the latest view next.
-
-**4.24.0** - Live trains on TPS's route the whole way
-* **The whole leg on its own track**: between timing points a Live train now follows the route Network Rail's Train Planning System (TPS, built in) gives it all the way, placed on its own track every 250 m or so, not only at the timing points and the middle of long stretches. Where a point of the route cannot be reached on the map without going the long way round, it is passed by; where the route cannot be followed at all, the train keeps to the tracks nearest its timing points as before.
 
 ## Command line (optional)
 

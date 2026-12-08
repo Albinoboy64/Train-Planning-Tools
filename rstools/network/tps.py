@@ -62,6 +62,8 @@ EMU_PROFILE = "16"                          # TPS's speed profile for electric m
 FASTEST_KMH = 320.0                         # an edge speed above this is a fault (HS1 is 300 km/h)
 SLOWEST_KMH = 10.0                          # an edge speed below this is TPS's 'not set'
 UNKNOWN_KMH = 60.0                          # the speed taken for an edge whose speed is not set
+BOTH_SHARE = 0.3                            # see _signalled
+NEXT_SIGNAL_MOST = 8000.0                   # metres looked along a line for the next signal facing the same way
 MOST_GRADE = 400                            # tenths of a per mille (1 in 25): a steeper gradient is a fault
 SIGNAL_STEP = 20.0                          # metres either side of a signal its way is taken over (along its ELR)
 _PLATE = re.compile(r"^([A-Z]{0,4})0*(\d{1,5})([A-Z]{0,2})$")
@@ -107,6 +109,8 @@ class Chain(NamedTuple):
     speeds: Tuple[float, ...] = ()          # each edge's line speed, km/h (0: not known)
     sets: Tuple[int, ...] = ()              # each edge's line speeds (an index into Model.speed_sets; -1 not known)
     grades: Tuple[int, ...] = ()            # each edge's gradient, tenths of a per mille along it (0 level)
+    signalled: int = 0                      # its numbered signals face: 0 neither way (or none), 1 first to last,
+    #                                         2 last to first, 3 both ways (a line signalled for either way)
 
 
 SpeedSet = Tuple[int, Tuple[Tuple[str, int], ...]]
@@ -126,6 +130,8 @@ class Signal(NamedTuple):
     of: int
     a: int = -1                             # its edge (the points trains pass it from and to, shipped numbering)
     b: int = -1
+    ahead: int = 0                          # metres along the line to the next signal facing the same way (0 none
+    #                                         found within NEXT_SIGNAL_MOST)
 
 
 class Model(NamedTuple):
@@ -330,6 +336,57 @@ def _chains(raw: _Raw) -> List[Tuple[List[str], List[float]]]:
     return out
 
 
+def _signalled(fwd: int, back: int) -> int:
+    """Which way a stretch is signalled (Chain.signalled) from its numbered signals each way: both ways only where
+    the fewer are at least BOTH_SHARE of the more (a lone signal the other way, as where lines meet, does not make
+    a line signalled both ways)."""
+    if fwd and back and min(fwd, back) >= BOTH_SHARE * max(fwd, back):
+        return 3
+    return 1 if fwd > back else 2 if back > fwd else (3 if fwd else 0)
+
+
+def _signals_ahead(raw: _Raw) -> Dict[Tuple[str, str], int]:
+    """For each signal's edge (from, to), the metres to the next signal facing the same way, along the line a
+    train can take (never turning back: each step keeps within 90 degrees of the last in the plan), the nearest of
+    the ways on at points; none past NEXT_SIGNAL_MOST."""
+    import heapq
+    adj: Dict[str, List[str]] = defaultdict(list)
+    for a, b in raw.edges:
+        adj[a].append(b)
+        adj[b].append(a)
+    facing = {(a, b) for name, a, b in raw.named if _SIGNAL.match(name)}     # (numbered signals only)
+
+    def length(a: str, b: str) -> float:
+        return raw.edges.get((min(a, b), max(a, b)), 0.0)
+
+    def onward(u: str, v: str, w: str) -> bool:
+        (ux, uy, _e, _k), (vx, vy, _f, _l), (wx, wy, _g, _m) = raw.nodes[u], raw.nodes[v], raw.nodes[w]
+        return (vx - ux) * (wx - vx) + (vy - uy) * (wy - vy) > 0
+    out: Dict[Tuple[str, str], int] = {}
+    for a, b in sorted(facing):
+        if a not in raw.nodes or b not in raw.nodes:
+            continue
+        heap = [(length(a, b) / 2, a, b)]               # (metres from the signal to v, having come from u, v)
+        seen: Set[Tuple[str, str]] = set()
+        best = math.inf
+        while heap:
+            d, u, v = heapq.heappop(heap)
+            if (u, v) in seen or d >= min(best, NEXT_SIGNAL_MOST):
+                continue
+            seen.add((u, v))
+            for w in adj[v]:
+                if w == u or w not in raw.nodes or not onward(u, v, w):
+                    continue
+                step = length(v, w)
+                if (v, w) in facing:                    # (a signal is taken to be half way along its edge)
+                    best = min(best, d + step / 2)
+                else:
+                    heapq.heappush(heap, (d + step, v, w))
+        if best <= NEXT_SIGNAL_MOST:
+            out[(a, b)] = round(best)
+    return out
+
+
 class _PlanGrid:
     """The plan's track segments, filed in a grid, for looking across the railway in the plan."""
     CELL = 50.0
@@ -409,12 +466,15 @@ def build(raw: _Raw, mileages=None) -> Model:
             number.setdefault(n, len(number))
     grid = _PlanGrid(raw)
     chains: List[Chain] = []
+    numbered = {(a, b) for name, a, b in raw.named if _SIGNAL.match(name)}
     set_of: Dict[SpeedSet, int] = {s: i for i, s in enumerate(sorted(set(raw.limits.values())))}
     for path, run in found:
         pts = [raw.nodes[n] for n in path]
         fwd = any((a, b) in raw.signals for a, b in zip(path, path[1:]))
         back = any((b, a) in raw.signals for a, b in zip(path, path[1:]))
         way = 1 if fwd and not back else 2 if back and not fwd else 0
+        signalled = _signalled(sum(1 for a, b in zip(path, path[1:]) if (a, b) in numbered),
+                               sum(1 for a, b in zip(path, path[1:]) if (b, a) in numbered))
         marks: List[Mark] = []
         for where in _mark_places(run[-1]):
             i = max(k for k in range(len(run) - 1) if run[k] <= where)
@@ -433,8 +493,10 @@ def build(raw: _Raw, mileages=None) -> Model:
                             tuple(set_of.get(raw.limits.get((min(a, b), max(a, b)), (0, ())), -1)
                                   for a, b in zip(path, path[1:])),
                             tuple(raw.grades.get((min(a, b), max(a, b)), 0) * (1 if a < b else -1)
-                                  for a, b in zip(path, path[1:]))))
+                                  for a, b in zip(path, path[1:])),
+                            signalled))
     signals: List[Signal] = []
+    next_at = _signals_ahead(raw)
     for name, a, b in raw.named:
         m = _SIGNAL.match(name)
         if not m or a not in raw.nodes or b not in raw.nodes:
@@ -452,7 +514,7 @@ def build(raw: _Raw, mileages=None) -> Model:
             continue
         signals.append(Signal(re.sub(r"\s+", "", m.group(1).upper()), round(at[0]), round(at[1]),
                               round(math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])), 1), round(side[0], 3),
-                              side[1], number.get(a, -1), number.get(b, -1)))
+                              side[1], number.get(a, -1), number.get(b, -1), next_at.get((a, b), 0)))
     tracks: Dict[str, List[Track]] = {}
     for tip, rows in raw.stations.items():
         got: List[Track] = []
@@ -487,7 +549,7 @@ def from_file(path: str, mileages=None) -> Model:
 def write(model: Model, path: str = TPS_FILE) -> None:
     rows = {tip: [list(t[:6]) + [list(t.nodes)] for t in tracks] for tip, tracks in model.tracks.items()}
     chains = [[c.way, c.h0, c.h1, [list(m) for m in c.marks], list(c.nodes), list(c.run), list(c.speeds)]
-              + ([list(c.sets), list(c.grades)] if c.sets else []) for c in model.chains]
+              + ([list(c.sets), list(c.grades), c.signalled] if c.sets else []) for c in model.chains]
     signals = [list(sg) for sg in model.signals]
     sets = [[g, [list(p) for p in other]] for g, other in model.speed_sets]
     with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
@@ -508,7 +570,7 @@ def _track(row) -> Optional[Track]:
 
 
 def _chain(row) -> Optional[Chain]:
-    if not (isinstance(row, list) and len(row) in (6, 7, 9) and row[0] in (0, 1, 2) and _number(row[1])
+    if not (isinstance(row, list) and len(row) in (6, 7, 9, 10) and row[0] in (0, 1, 2) and _number(row[1])
             and _number(row[2])
             and isinstance(row[4], list) and isinstance(row[5], list) and len(row[4]) == len(row[5]) >= 2
             and all(type(v) is int and v >= 0 for v in row[4]) and all(_number(v) for v in row[5])):
@@ -520,14 +582,15 @@ def _chain(row) -> Optional[Chain]:
     speeds = row[6] if len(row) >= 7 else []
     if not (isinstance(speeds, list) and len(speeds) in (0, len(row[4]) - 1) and all(_number(v) for v in speeds)):
         return None
-    sets, grades = (row[7], row[8]) if len(row) == 9 else ([], [])
+    sets, grades = (row[7], row[8]) if len(row) >= 9 else ([], [])
+    signalled = row[9] if len(row) == 10 else 0
     edges = len(row[4]) - 1
     if not (isinstance(sets, list) and isinstance(grades, list) and len(sets) == len(grades) in (0, edges)
-            and all(type(v) is int for v in sets + grades)):
+            and all(type(v) is int for v in sets + grades) and signalled in (0, 1, 2, 3)):
         return None
     return Chain(tuple(row[4]), tuple(float(v) for v in row[5]), row[0], float(row[1]), float(row[2]),
                  tuple(Mark(float(m[0]), float(m[1]), float(m[2]), float(m[3]), int(m[4])) for m in marks),
-                 tuple(float(v) for v in speeds), tuple(sets), tuple(grades))
+                 tuple(float(v) for v in speeds), tuple(sets), tuple(grades), signalled)
 
 
 def _speed_set(row) -> SpeedSet:
@@ -539,11 +602,12 @@ def _speed_set(row) -> SpeedSet:
 
 
 def _signal(row) -> Optional[Signal]:
-    if not (isinstance(row, list) and len(row) in (6, 8) and isinstance(row[0], str)
+    if not (isinstance(row, list) and len(row) in (6, 8, 9) and isinstance(row[0], str)
             and all(_number(v) for v in row[1:])):
         return None
-    ends = (int(row[6]), int(row[7])) if len(row) == 8 else (-1, -1)
-    return Signal(row[0], float(row[1]), float(row[2]), float(row[3]), float(row[4]), int(row[5]), *ends)
+    ends = (int(row[6]), int(row[7])) if len(row) >= 8 else (-1, -1)
+    return Signal(row[0], float(row[1]), float(row[2]), float(row[3]), float(row[4]), int(row[5]), *ends,
+                  int(row[8]) if len(row) == 9 else 0)
 
 
 def load_model(path: str = TPS_FILE) -> Model:

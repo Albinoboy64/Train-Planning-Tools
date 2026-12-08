@@ -2330,7 +2330,7 @@ class MapPage(QWidget):
             if net.net.places:
                 net._static()
         if overlay:
-            from rstools.network.linespeed import legend
+            from rstools.network.overlays import legend
             self.status.setText(legend(overlay))
             return
         if seats and not tph:
