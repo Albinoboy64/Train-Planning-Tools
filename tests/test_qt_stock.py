@@ -421,7 +421,7 @@ def test_a_batch_shows_only_what_it_uses_and_a_station_book_says_what_is_wrong_w
     qtbot.waitUntil(lambda: tab.prev_info.text().startswith("These are the same folder"), timeout=5000)
     tab.set_mode("compare")
     assert tab.out_name.isEnabled() and not tab.days_row.isHidden()
-    assert "Nothing is saved" in tab.run_bar.stop.toolTip()
+    assert "the one being made is not saved" in tab.run_bar.stop.toolTip()
     tab.set_mode("station")
     cwn = tmp_path / "x.xlsx"
     cwn.write_bytes(b"not a workbook")

@@ -24,6 +24,7 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAni
 from PySide6.QtGui import QColor, QFont, QImage, QMatrix4x4, QTextLayout
 from PySide6.QtQuick import (QQuickItem, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGNode, QSGTextNode,
                              QSGTexture, QSGTransformNode)
+import shiboken6
 
 RGB = Tuple[int, int, int]
 # (x1, y1, x2, y2, width, colour): a stroke in page units; width in page units, or in pixels for a layer that keeps
@@ -63,6 +64,14 @@ class _Keep:
     """Python references to what a node uses: PySide frees an object once Python holds no reference, even while
     the scene graph still draws with it (a freed attribute set ended the process in the first spike)."""
     attrs = QSGGeometry.defaultAttributes_Point2D()
+
+
+def _free(node: Any) -> None:
+    """A node Qt's window made (an image or text node), taken off the scene graph: deleted now. Python never deletes
+    one (it is not Python's), so each one replaced was left in memory, a picture's texture with it. (A node made
+    here in Python is Python's: PySide is told when Qt deletes it with its parent.)"""
+    if node is not None and shiboken6.isValid(node) and not shiboken6.ownedByPython(node):
+        shiboken6.delete(node)
 
 
 MESH_MOST = 65532                   # corners in one mesh (two triangles a stroke: 10,922 strokes): Qt Quick numbers a
@@ -119,7 +128,10 @@ class ImageLayer(QQuickItem):
 
     def _release(self) -> None:
         """The scene graph is ending (the window closes or loses its graphics): the textures go now, while the
-        graphics they belong to are still there, and are made again if it starts again."""
+        graphics they belong to are still there, and are made again if it starts again (the one on the graph goes
+        with it: Qt deletes it)."""
+        for gone in getattr(self, "_gone", ()):          # (Qt may ask before the layer is made, or after it
+            _free(gone)                                   # has gone from Python)
         self._keep, self._gone = [], []
         self._dirty = True
 
@@ -142,13 +154,20 @@ class ImageLayer(QQuickItem):
                     layer._release()
             win.sceneGraphInvalidated.connect(ending, Qt.ConnectionType.DirectConnection)
             self._watched, self._ending = win, ending
+        if old is None:                                  # (Qt deleted the one on the graph, with its texture)
+            for gone in self._gone:
+                _free(gone)
+            self._keep, self._gone = [], []
         if self._dirty and win is not None:
             root.removeAllChildNodes()
-            self._gone, self._keep = self._keep, []
+            for gone in self._gone:                      # (off the graph since the last change: deleted now)
+                _free(gone)
+            self._gone, self._keep = [n for n in self._keep if isinstance(n, QSGNode)], []
             if self.image is not None and not self.image.isNull():
                 texture = win.createTextureFromImage(self.image)
                 node = win.createImageNode()
                 node.setTexture(texture)
+                node.setOwnsTexture(True)                # (the texture goes with the node)
                 node.setFiltering(QSGTexture.Filtering.Linear)
                 node.setRect(self.rect)
                 root.appendChildNode(node)
@@ -266,8 +285,13 @@ class TextLayer(QQuickItem):
         window = self.window()
         if old is None:
             self._dirty = True
+        if old is None:                                  # (Qt deleted the last text nodes)
+            self._layouts = []
         if self._dirty and window is not None:
             root.removeAllChildNodes()
+            for gone in self._layouts:
+                if isinstance(gone, QSGNode):
+                    _free(gone)
             self._layouts = []
             by_colour: Dict[RGB, list] = {}
             for label in self._labels:
@@ -867,6 +891,7 @@ class OverlayLayer(QQuickItem):
                 dropped = self._texts.pop(key)
                 self._groups[3].removeChildNode(dropped)
                 self._shown[3] = [n for n in self._shown[3] if n is not dropped]
+                _free(dropped)
         self._order(self._groups[3], wanted_text, self._shown[3])
         self._shown[3] = wanted_text
         return root

@@ -229,6 +229,40 @@ def test_train_overlay_nodes_are_kept_from_frame_to_frame(page, qtbot, world):
     assert page.map.overlay.nodes_made - made <= 4                  # a new colour or text size now and then only
 
 
+def test_a_picture_under_the_map_replaced_is_freed_with_its_texture(page, qtbot, world):
+    """The node and texture Qt's window makes for the picture under the map (the network's background, the original
+    drawing) are not Python's, so Python never frees them: each one replaced was left in memory, a whole picture at
+    every repaint of the background. Once off the scene graph they are deleted; hiding and showing the map (Qt
+    drops its nodes) leaves nothing freed twice."""
+    import shiboken6
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QColor, QImage
+    _shown(page, qtbot, world)
+    layer = page.map.backdrop
+
+    def picture(colour: str) -> None:
+        image = QImage(64, 64, QImage.Format.Format_RGB32)
+        image.fill(QColor(colour))
+        layer.set_image(image, QRectF(0, 0, 200, 200))
+        page.quick.update()
+        qtbot.waitUntil(lambda: not layer._dirty, timeout=5000)
+
+    picture("red")
+    first = [n for n in layer._keep if n.__class__.__name__.endswith("Node")]
+    assert first and shiboken6.isValid(first[0])
+    picture("green")
+    picture("blue")                                                 # (one change later, off the graph: freed)
+    assert not shiboken6.isValid(first[0])
+    for _ in range(2):
+        page.quick.hide()
+        qtbot.wait(50)
+        page.quick.show()
+        picture("yellow")
+    layer.set_image(None, QRectF())
+    page.quick.update()
+    qtbot.wait(50)
+
+
 def test_a_map_in_its_own_window_moves_back_to_the_main_window(page, qtbot, world):
     from tpt_qt.trackmap import window as W
     win = W.open_window(page.window_, str(world / "plan.xml"), "Brighton")

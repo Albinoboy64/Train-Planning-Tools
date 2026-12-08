@@ -636,16 +636,14 @@ class MapPage(QWidget):
                 self._stabling(say=False)
             if self.show_ticks["possessions"].isChecked():
                 self._possessions()
-        self.follow_box.clear()
-        self.follow_box.addItems([r.label() for r in self._routes])
-        self.follow_box.setCurrentText("")
+        _fill(self.follow_box, [r.label() for r in self._routes])   # (the same trains every day of a plan:
+        self.follow_box.setCurrentText("")                          # not filled again on a day change)
         waiting, self._marks_waiting = self._marks_waiting, None
         if waiting:                                    # (Live View's marks, asked for before the XML was read: once
             QTimer.singleShot(0, self, lambda: self.show_marks(waiting))      # the page is shown, so they are said)
         self._read_others()
         typed = self.place.currentText()
-        self.place.clear()
-        self.place.addItems(sorted((p for p, _n in places), key=lambda p: (p.casefold(), p)))
+        _fill(self.place, sorted((p for p, _n in places), key=lambda p: (p.casefold(), p)))
         self.place.setCurrentText(typed)
         if then_show and typed.strip():
             self.show_place(self._restore.get("page") if self._restore else None)
@@ -3688,6 +3686,14 @@ def open_view(window, xml: str = "") -> MapPage:
 
 
 __all__ = ["MapPage", "MapWindow", "OverlayLayer", "open_view", "open_window"]
+
+
+def _fill(box: QComboBox, items: List[str]) -> None:
+    """A combo box's list made `items`, left as it is when it already holds them (a day change refilled 2,400
+    trains' labels and stalled the window). The text typed in it is the caller's to set."""
+    if [box.itemText(i) for i in range(box.count())] != items:
+        box.clear()
+        box.addItems(items)
 
 
 def _narrow(box: QComboBox, chars: int) -> None:

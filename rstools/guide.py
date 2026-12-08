@@ -1092,7 +1092,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'says This tool has no saved settings there and lists every other tool\'s); it remembers its files '
              'and choices by itself. Settings saved by earlier versions are kept.'),
             ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next '
-             'step. Nothing is saved from a stopped run.'),
+             'step. Files it had already finished are kept (the result says which); the one it was making is not '
+             'saved.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
             ('• Imported files: every file dropped on the app or chosen with a Browse button is also copied, in '
              "the background, into Imported files in the settings folder (Settings > Open settings folder). "

@@ -605,6 +605,14 @@ def _chain(row) -> Optional[Chain]:
                  tuple(float(v) for v in speeds), tuple(sets), tuple(grades), signalled)
 
 
+_FLOATS: Dict[float, float] = {}     # while a model is read: one object for each number met again and again (line
+_INTS: Dict[int, int] = {}           # speeds, speed sets, gradients, places across): about 15 MB less
+
+
+def _same(values, memo: dict) -> tuple:
+    return tuple(memo.setdefault(v, v) for v in values)
+
+
 def _packed_chain(row) -> Optional[Chain]:
     """A chain as stored packed (each column of its marks, its points and distances in steps)."""
     if not (isinstance(row, list) and len(row) in (6, 7, 9, 10) and row[0] in (0, 1, 2) and _number(row[1])
@@ -621,7 +629,7 @@ def _packed_chain(row) -> Optional[Chain]:
             return None
         at, east, north, frac, of = marks
         marks = tuple(map(Mark, map(float, unsteps(at)), map(float, unsteps(east)), map(float, unsteps(north)),
-                          map(float, frac), of, strict=True))
+                          _same(map(float, frac), _FLOATS), _same(of, _INTS), strict=True))
     speeds = row[6] if len(row) >= 7 else []
     if not (_numbers(speeds) and len(speeds) in (0, len(nodes) - 1)):
         return None
@@ -631,7 +639,7 @@ def _packed_chain(row) -> Optional[Chain]:
             and signalled in (0, 1, 2, 3)):
         return None
     return Chain(tuple(nodes), tuple(map(float, run)), row[0], float(row[1]), float(row[2]), tuple(marks),
-                 tuple(map(float, speeds)), tuple(sets), tuple(grades), signalled)
+                 _same(map(float, speeds), _FLOATS), _same(sets, _INTS), _same(grades, _INTS), signalled)
 
 
 def _speed_set(row) -> SpeedSet:
@@ -662,6 +670,7 @@ def load_model(path: str = TPS_FILE) -> Model:
             unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
+            del unpacked                                # (its text is not needed once read: a lower peak)
             data = data if isinstance(data, dict) else {}
             tracks: Dict[str, List[Track]] = {}
             for tip, rows in (data.get("places") or {}).items():
@@ -675,6 +684,9 @@ def load_model(path: str = TPS_FILE) -> Model:
             out = Model(tracks, chains, signals, sets)
     except (OSError, ValueError, EOFError):
         out = Model({}, [])
+    finally:
+        _FLOATS.clear()
+        _INTS.clear()
     _CACHE[path] = out
     return out
 
@@ -824,15 +836,17 @@ class Router:
             self.adj[c.nodes[-1]].append((k, False))
         wanted = {n for rows in model.tracks.values() for t in rows for n in t.nodes}
         wanted |= {n for sg in model.signals for n in (sg.a, sg.b) if n >= 0}
-        self.where: Dict[int, List[Tuple[int, int]]] = defaultdict(list)   # a track's point -> (chain, index)
-        for k, c in enumerate(self.chains):
+        self._span = max((len(c.nodes) for c in self.chains), default=1)
+        self.where: Dict[int, List[int]] = defaultdict(list)   # a track's point -> chain * _span + its index there
+        for k, c in enumerate(self.chains):                    # (one number, not a pair: about 12 MB less)
             for i, n in enumerate(c.nodes):
                 if n in wanted:
-                    self.where[n].append((k, i))
+                    self.where[n].append(k * self._span + i)
 
     def _edge(self, a: int, b: int) -> Optional[Tuple[int, int, bool]]:
         """The chain holding the track from point a to point b next to it: (chain, a's index, forward)."""
-        for k, i in self.where.get(a, ()):
+        for at in self.where.get(a, ()):
+            k, i = divmod(at, self._span)
             nodes = self.chains[k].nodes
             if i + 1 < len(nodes) and nodes[i + 1] == b:
                 return k, i, True

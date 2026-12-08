@@ -73,7 +73,7 @@ DEFAULT_STATION, DEFAULT_FROM, DEFAULT_TO = "London Victoria", "07:00", "10:00"
 
 FLEET_TIP = "The fleets in the TRENT print chosen; those not in it are greyed out."
 ONE_DAY_TIP = "With one day ticked, a single-day stats pack is made."
-STOP_TIP = "Stop the run (Esc). Nothing is saved from a stopped run."
+STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being made is not saved."
 WASH_CARRY_TIP = ("Take the week as repeating, so the days without a wash at its end run on into the next week. "
                   "Whole-week reports only.")
 POSSIBLE_TIP = ("Adds a note to each unit, and a tab, of stops long enough for a wash, CET or fuel where the TRENT "

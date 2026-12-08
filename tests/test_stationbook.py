@@ -3,6 +3,8 @@ from pathlib import Path
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools import stationbook as SB  # noqa: E402
@@ -118,6 +120,10 @@ def test_day_phrases_and_platforms():
     assert SB.days_phrase([0, 2, 4]) == "Monday, Wednesday and Friday only"
     assert SB.parse_platforms("10-15") == {str(n) for n in range(10, 16)}
     assert SB.parse_platforms("1, 2,4a") == {"1", "2", "4A"} and SB.parse_platforms("") is None
+    assert SB.parse_platforms("1;;2") == {"1", "2"}
+    for bad in ("plat-4", "1, 2+", "PLATFORM"):
+        with pytest.raises(SB.StationBookError, match="is not a platform"):
+            SB.parse_platforms(bad)
 
 
 def test_several_station_books_in_one_run(tmp_path, monkeypatch):

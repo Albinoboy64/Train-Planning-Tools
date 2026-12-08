@@ -214,6 +214,14 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.7** - Fewer trains drawn over each other, a leak fixed, and fixes from the run-through
+* **Depot moves on the track maps**: where a page names a station but does not draw its depot (Selhurst on Sussex 44), each shunt between the depot's roads was drawn on the station's one spot, every train on top of every other. Those moves are now left off that page (the depot's own page still shows them), and a train is shown as it comes out to the station. Trains drawn over each other in the real books' check fell from 2,019 to 308, with nothing else moved.
+* **Memory**: the picture under the network (the background map) and the text the map writes were never freed when replaced, so each repaint of the background kept another picture in memory. They are freed now. Live's Network Rail track model takes about 16 MB less.
+* **Changing the day on the track map**: no longer refills the list of trains to follow and the list of places when they have not changed (2,400 trains, a stall at each change).
+* **Screen readers**: Browse buttons are named for their box after a task changes (*Browse for updated CWN folder*, not *Browse for original CWN*), in Stock Tools and Timing Tools.
+* **Station working book**: a platform list with something that is not a platform in it (*plat 4*, *2+*) is refused with a message, in place of being taken as a platform no train uses. Two messages no longer say *file(s)* and *station(s)*.
+* **Stop**: its tooltip and the user guide now say that files a run had already finished are kept; only the one it was making is not saved.
+
 **4.35.6** - Other operators from Network Rail's timetable, as an option
 * **Other operators without files**: the Other operators' files menu on the track map has a new choice, *Use Network Rail's timetable when no files are added*. It draws freight and other operators' trains from the day's timetable that Live trains fetches, on the same day of the week only, and only those running through the plan's places. GTR's own trains are left out. It is off until chosen, and the choice is remembered.
 
@@ -264,13 +272,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Signal spacing** (*Show > Network*): colours each signal by the distance to the next signal ahead on its line. Hover a signal for its number and the distance; zoom in to see every signal.
 * **Curves** (*Show > Network*): colours the lines by how tight their curves are, from up to 300 m radius to gentle. Radii are worked out from the shape of the tracks, so they are a guide, not survey figures.
 * **Quicker, and a truer background map**: the background map now paints only what is in view, so moving and zooming the network no longer stalls for up to a third of a second each time it settles (now a hundredth of a second or so). Built-up areas, lakes and rivers that overlap one another in Ordnance Survey's data are now all drawn; before, they cancelled out and left gaps, so most of London showed as open country.
-
-**4.33.0** - Line speeds and gradients on the network, train speeds and booked stock
-* **Line speeds** (*Show > Network*): colours every running line in Great Britain by its line speed, from Network Rail's Train Planning System (TPS, built in). Choose the line speed for most trains, for EMUs, or for tilting trains (EPS). Hover a line for its line speed, any differential speeds and the kinds of train they are for (such as 125 mph for Class 221 and 390 where the line speed is 110 mph), and its gradient. Each track is drawn on its own, so fast and slow lines, and up and down lines, show apart when zoomed in.
-* **Gradients** (*Show > Network*): colours the lines by gradient, from level to steeper than 1 in 70.
-* **Train speeds**: a train's card and side panel now give its speed. For a train of the plan it is its average speed between the two places it is running between; for a Live train it is how fast it went through its last signal berth. Both give the line speed where the train is.
-* **Booked stock**: a Live train's card and panel say what Network Rail's timetable books it as (for example *Class 377, timed at 100 mph*), from the next fetch of the timetable. Network Rail's open feeds give the class a train is timed for, not which units work it.
-* **Quicker**: the network no longer redraws its overview picture each time the map changes (a third of a second each time), so turning Show options on and off and zooming past the point where every track is drawn are much quicker. Live works out each timetable's places once, and finds its trains' ways along the rails faster just after it is turned on.
 
 ## Command line (optional)
 

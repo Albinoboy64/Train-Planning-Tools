@@ -105,6 +105,9 @@ def mode_of(o: Options) -> str:
     return o.mode if o.mode in MODES else "compare"
 
 
+STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being made is not saved."
+
+
 @dataclass(frozen=True)
 class Layout:
     """What the tab shows for a task."""
@@ -121,7 +124,7 @@ class Layout:
     drop_hint: str              # what the two comparison boxes take when dropped on
     days: bool = True           # 'Days to check' is shown (not for a batch: every day is checked)
     output_name: bool = True    # the output name can be typed (a batch names each pair after its files)
-    stop_tip: str = "Stop the run (Esc). Nothing is saved from a stopped run."
+    stop_tip: str = STOP_TIP
 
 
 def layout(mode: str) -> Layout:
@@ -153,7 +156,7 @@ def layout(mode: str) -> Layout:
                   "Drop a folder here" if batch else "Drop a file here",
                   days=not single and not batch, output_name=not batch,
                   stop_tip=("Stop the run (Esc). The pairs already compared are kept; the others are not compared."
-                            if batch else "Stop the run (Esc). Nothing is saved from a stopped run."))
+                            if batch else STOP_TIP))
 
 
 def clears(old: str, new: str) -> Sequence[str]:

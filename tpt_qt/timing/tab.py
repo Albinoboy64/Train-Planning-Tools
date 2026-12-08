@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QLabel, QLin
 
 from rstools import run_texts
 from rstools.fsutil import split_paths
-from rstools.naming import file_label, plural
+from rstools.naming import file_label, first_lower, plural
 from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
@@ -121,7 +121,7 @@ class TimingTab(QWidget):
             grid.addWidget(box, r, 1)
             if key in choices.S4_CLEARABLE:
                 clear = QPushButton("Clear")
-                clear.setAccessibleName(f"Clear {text.rstrip(':').lower()}")
+                clear.setAccessibleName(f"Clear {first_lower(text.rstrip(':'))}")
                 clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
                 grid.addWidget(clear, r, 2)
             self.s4_boxes[key] = box
@@ -334,7 +334,7 @@ class TimingTab(QWidget):
         for side, key in enumerate(("a", "b")):
             box = self.cmp_boxes[key]
             self.cmp_labels[key].setText(look.labels[side])
-            box.edit.setAccessibleName(look.labels[side].rstrip(":"))
+            box.set_label(look.labels[side])
             many = look.multi[side]
             box.multi = many
             box.browse.setText("Add..." if many else "Browse...")

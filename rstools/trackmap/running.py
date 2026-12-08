@@ -1509,6 +1509,17 @@ class Places:
                 for i, pick in zip(chain, self._chain(pts, opts, chain)):
                     out[i] = opts[i][pick]
             start = end
+        inner = [o is not None and (p.loc, p.plat) not in self.roads and self._by_parent(p.loc, p.name)
+                 for p, o in zip(pts, out)]
+        was = list(out)                              # a depot this page does not draw is shown at its station (by
+        for i, yes in enumerate(inner):              # parent): its points all on that one spot are left out but
+            near = [j for j in (_drawn_next(was, i, -1), _drawn_next(was, i, 1)) if j is not None]   # those next
+            spot = was[i]                                                                          # to the drawn
+            if yes and spot is not None and near and all(inner[j] and math.dist(spot, was[j] or spot) < 1.0
+                                                         for j in near):
+                out[i] = None                        # railway, so moves inside it are not drawn on top of each
+        #                                              other there, every shunt over every other (Selhurst depot on
+        #                                              Sussex 44: 1,854 frames of overlapping trains, 157 now)
         if len(self._routes) >= ROUTES_KEPT:
             self._routes.clear()
         self._routes[id(route)] = (route, out)
@@ -1546,6 +1557,16 @@ class Places:
             best = nxt
         return max(best, key=lambda t: (t[0], t[1]))[2]
 
+
+
+def _drawn_next(spots: Sequence[Optional[Point]], i: int, step: int) -> Optional[int]:
+    """The nearest point drawn on the page before (step -1) or after (step 1) point i, within 12 points."""
+    for j in range(i + step, i + step * 13, step):
+        if not 0 <= j < len(spots):
+            return None
+        if spots[j] is not None:
+            return j
+    return None
 
 
 def _big_names(labels: Sequence, named) -> List:

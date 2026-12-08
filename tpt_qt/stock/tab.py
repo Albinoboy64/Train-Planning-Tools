@@ -645,9 +645,9 @@ class StockTab(QWidget):
         self.orig_lbl.setText(look.orig_label)
         self.upd_lbl.setText(look.upd_label)
         self.util_lbl.setText(look.util_label)
-        self.orig.edit.setAccessibleName(look.orig_label.rstrip(":"))
-        self.upd.edit.setAccessibleName(look.upd_label.rstrip(":"))
-        self.util.edit.setAccessibleName(look.util_label.rstrip(":"))
+        self.orig.set_label(look.orig_label)
+        self.upd.set_label(look.upd_label)
+        self.util.set_label(look.util_label)
         for box in (self.orig, self.upd):
             box.edit.setPlaceholderText(look.drop_hint)
         self.run_bar.set_run_text(look.run_text)

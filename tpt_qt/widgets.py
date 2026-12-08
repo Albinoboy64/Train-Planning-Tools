@@ -54,12 +54,11 @@ class FileBox(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.edit = QLineEdit(self)
-        self.edit.setAccessibleName(label.rstrip(":"))
         self.edit.setPlaceholderText("Drop files here" if multi else "Drop a file here")
         self.edit.setMinimumWidth(FILE_BOX_MIN)         # (a narrow page puts its cards one under the other)
         self.edit.textChanged.connect(self.changed)
         self.browse = QPushButton("Browse...", self)
-        self.browse.setAccessibleName(f"Browse for {first_lower(label.rstrip(':'))}")
+        self.set_label(label)
         self.browse.clicked.connect(self._browse)
         lay.addWidget(self.edit, 1)
         lay.addWidget(self.browse)
@@ -71,6 +70,12 @@ class FileBox(QWidget):
         self.edit.installEventFilter(self)
         self.edit.editingFinished.connect(self._unquote)
         self.setAcceptDrops(True)
+
+    def set_label(self, label: str) -> None:
+        """The box's name for a screen reader, and its Browse button's (Browse for original CWN): changed with the
+        label shown beside it when a task changes."""
+        self.edit.setAccessibleName(label.rstrip(":"))
+        self.browse.setAccessibleName(f"Browse for {first_lower(label.rstrip(':'))}")
 
     def eventFilter(self, obj, event) -> bool:    # noqa: N802
         if obj is self.edit:
@@ -443,7 +448,7 @@ class RunBar(QWidget):
         self.bar.setFixedWidth(180)
         self.bar.hide()
         self.stop = QPushButton("Stop", self)
-        self.stop.setToolTip("Stop the run (Esc). Nothing is saved from a stopped run.")
+        self.stop.setToolTip("Stop the run (Esc). Files already finished are kept; the one being made is not saved.")
         self.stop.setEnabled(False)
         self.stop.installEventFilter(self)
         self.row.addWidget(self.run)

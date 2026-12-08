@@ -680,6 +680,21 @@ def test_a_depot_shown_only_by_its_station_may_be_at_any_of_its_platforms():
     assert [round(p[1]) for p in places.route_points(SimpleNamespace(points=pts))] == [240, 240]
 
 
+def test_moves_inside_a_depot_shown_only_by_its_station_are_not_drawn_on_its_one_spot():
+    """Sussex 44 names Selhurst but does not draw its depot: every depot timing point is put on the station's spot,
+    and each shunt from one depot road to another was drawn there, one over the other (1,854 frames of trains on top
+    of each other). Only the depot's point next to the railway drawn is kept: the train comes out to the station."""
+    from rstools.trackmap.running import Places, TrackGraph, places_of
+    down = Track("running", [(0.0, 200.0), (800.0, 200.0)])
+    page = MapPage(50, 842, 595, "Sussex 44", [down], [Label("SELHURST", 400, 160, 9)])
+    pts = [_point("SLHRSTD", "Selhurst T&R.S.M.D"), _point("SLHDTRB", "Selhurst Depot Tennison Ro"),
+           _point("SLHDYRD", "Selhurst Depot Yard Roads", "YD1"), _point("SLHDSRX", "Selhurst Depot Selhurst Ex"),
+           _point("SELHRST", "Selhurst", "1", "SL")]
+    places = Places(page, TrackGraph(page), {}, {**places_of(pts), **{p.loc: "Selhurst" for p in pts}})
+    got = places.route_points(SimpleNamespace(points=pts))
+    assert got[:3] == [None, None, None] and got[3] is not None and got[4] == got[3]
+
+
 def test_a_depots_name_with_dotted_initials_is_found_written_without_them():
     from rstools.trackmap.pdfmap import place_variants
     assert "selhurst t and rsmd" in place_variants("Selhurst T&R.S.M.D")

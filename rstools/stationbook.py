@@ -662,6 +662,7 @@ def page_header(text: str) -> str:
 
 
 PLATFORM_SPAN_MAX = 200     # '1-999999999' would build a billion platform names
+PLATFORM_MAX = 3            # a platform's name is at most three letters or numbers (CIF's platform field)
 
 
 def parse_platforms(text: str) -> Optional[Set[str]]:
@@ -677,8 +678,11 @@ def parse_platforms(text: str) -> Optional[Set[str]]:
                 raise StationBookError(f"The platform range {part} is too wide: give at most {PLATFORM_SPAN_MAX} "
                                        "platforms in one range.")
             out |= {str(n) for n in range(a, b + 1)}
-        else:
+        elif re.fullmatch(r"[A-Za-z0-9]{1,%d}" % PLATFORM_MAX, part):
             out.add(part.upper())
+        else:
+            raise StationBookError(f"'{part}' is not a platform: give platform numbers or names of up to "
+                                   f"{PLATFORM_MAX} letters or numbers, such as 1, 4A or 10-15.")
     return out or None
 
 
@@ -704,7 +708,8 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         raise StationBookError("Choose the station.")
     missing = [p for p in merge_xml if not os.path.isfile(p)]
     if missing:
-        raise StationBookError("These other operators' file(s) could not be found:\n" + "\n".join(missing))
+        raise StationBookError(("This other operator's file could not be found:\n" if len(missing) == 1 else
+                                "These other operators' files could not be found:\n") + "\n".join(missing))
     group = book_operator_of(book_operator) if book_operator.strip() else ""
     if book_operator.strip() and not group:
         raise StationBookError(f"'{book_operator}' is not an operator choice: use TLGN, SNGX or GTR.")
@@ -961,7 +966,7 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
         raise StationBookError("Choose the Attune XML.")
     entries = list(dict.fromkeys((s.strip(), p.strip()) for s, p in entries if s.strip()))   # each book once
     if not entries:
-        raise StationBookError("Choose the station(s).")
+        raise StationBookError("Choose the stations.")
     kw = dict(out_dir=out_dir, operator=operator, timetable=timetable, services=services, day_types=tuple(day_types),
               merge_xml=tuple(merge_xml), book_operator=book_operator,
               other_operators=None if other_operators is None else tuple(other_operators))

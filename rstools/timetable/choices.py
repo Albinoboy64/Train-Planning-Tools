@@ -75,7 +75,7 @@ HL_TEXT = "Also save the PDFs with the changes highlighted"
 HL_TIP = ("Saves a copy of the updated PDFs (changes yellow, additions green) and of the original PDFs (removals red) "
           "beside the report. Each highlight has a note saying what changed.")
 ASSOC_NOTE = "Saved as an updated tracker: the base for the next timetable."
-STOP_TIP = "Stop the run (Esc). Nothing is saved from a stopped run."
+STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being made is not saved."
 S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDFs and any VPTs."
 ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the VPT (.vpt)."
 FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
