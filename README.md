@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.14** - Which unit worked each diagram, from the PTAC archive
+* **Diagrams run**: a new unit report, *Diagrams run (PTAC archive)* (`--unit-reports ran --consists FILE...` on the command line), reads days of the PTAC archive and shows which unit actually worked each unit diagram of the plan. *Diagrams Run* lists the units in the order they worked it, the fleet run and the result: As planned, Unit swapped, Other fleet, Not in the archive, or Not in the plan for a diagram of the plan's depots that the plan does not have that day. *Unit Swaps* lists each change of unit with its train and time, and *Diagrams Run Summary* counts each day. Diagrams are matched by their number (e.g. BI117), so the archive's days should be from the plan's timetable; the Notes tab says when they are not. Checked on 3 December 2026 against the May 27 Thursday diagrams: 241 of 268 diagrams found, 62 with a unit swap.
+
 **4.35.13** - The formations trains actually ran, in the capacity report
 * **PTAC archive**: the capacity report can now read days of the Passenger Train Allocation and Consist archive from the Rail Data Marketplace (*PTAC archive* in its options, or `--consists` on the command line). It records which units formed each GTR train as it ran. Capacity by Train then shows, for each train, the days its formation is known, the days it ran short-formed (fewer cars than planned), the fewest cars it ran with and the formation run. A new *Short-formed Trains* tab lists every train that ran short on any day, the most days first. Trains are matched by headcode, day of the week, the stations they start from and end at and the time they leave (within 2 minutes), so a headcode reused for another journey in a later timetable is not matched by mistake. A day's file takes about 2 seconds to read. Checked against May 27 SNGX: 304 of the Brighton Main Line's 377 trains matched a weekday of the archive.
 * **GTR loadings**: matching stations to their codes is quicker when many trains are looked up.
@@ -263,15 +266,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Other operators on the map**: with Live trains on, freight and other operators' trains now show on the track diagram pages at their own signals. A berth is matched to a signal by its full plate (*T273*), not its number alone, so trains are no longer put on pages of another area. On the network, trains at junctions and yards that have no timing point place are placed from Network Rail's track model, so more of them show.
 * **Memory**: the network view no longer keeps the background map's raw shapes once they are drawn, so the window uses about 150 MB less after the network has been shown.
 
-**4.35.4** - Fixes from using every part of the app as a planner would
-* **Stop and closing**: a run stopped just before saving now says nothing was saved, and long writes stop too. Stop reaches a Stock Tools batch, and pressing Run twice starts one batch. Closing the window mid-run stops the reads in progress, so they don't carry on inside the window.
-* **Settings**: a run in one tool no longer resets another tool's settings. Esc and the close button ask about unsaved changes, and Enter no longer saves without asking. A damaged settings file or list is kept aside, not saved over, and a folder that can't be written says so rather than "saved". *Open when finished*, the theme and the text size show the same everywhere. Settings > File limits lists every limit a message can name (the usual ones first, then *More limits*). The Live account test ends when Settings closes.
-* **Stock Tools**: *Load and run* with chosen days runs. A new round reads its earlier rounds when the file is typed or chosen. A batch shows only the choices it uses. The station book refuses platforms the station doesn't have and names the real ones. Default output names are cut at a word break, with platform runs as ranges. Dropped files go to the right boxes, and the cards have no numbers.
-* **Stats Pack and Timing Tools**: saved choices are kept, and runs wait for the TRENT print. Missing days and every refused print are named. The TPR check's warnings appear in the log and in Live View, and wrong PDFs are said plainly.
-* **Track map**: Live trains puts the planner's day and time back when it goes off. One unreadable other operator's file no longer hides the rest. The page fits a small screen. Full screen and back keep a fitted map fitted. Export and Print leave out the overview corner and hover card, and a PDF or printed page has a title. Results of Add PDFs, *Read maps again* and Trim stay on the status line. A place's *Details...* opens the network for it.
-* **Words and access**: counts use the right plural everywhere ("1 car", "2 platforms or roads"). Menus show a name's "&", and Ctrl+Enter on the number pad runs the task. Screen-reader names keep names' capitals (*Attune XML*), and Live View's boxes are named by their labels. The guide matches the window.
-* **CWN reading**: a row cleared of its values but still holding a link is no longer read as a train. A changed CWN that kept only a link in an empty cell no longer gets the link address written in as text.
-
 ## Command line (optional)
 
 ```
@@ -298,6 +292,8 @@ TrainPlanningTools.exe statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
 TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel [--possible every|over|off] [--wash-carry]
 TrainPlanningTools.exe statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx" --unit-reports washes,depots,captive   (no XML needed)
                [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
+TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports ran --consists passenger-consist-20261203.log.gz ...
+               (which unit worked each diagram, from the PTAC archive)
 TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
                [--month 2027-01] [--period-from 14/12/2026 --period-to 20/12/2026]   (mileage over a period)
 TrainPlanningTools.exe statspack --xml PLAN.xml --timetable-summary [--days MO,WO,SO,SU]   (no TRENT print needed)

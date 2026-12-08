@@ -184,6 +184,18 @@ class StatsTab(QWidget):
         self.two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
         self.two_plans.toggled.connect(lambda _on: self._mode_changed())
         ul.addWidget(self.two_plans, 6, 0, 1, 3)
+        ran_tick = QCheckBox(choices.UNIT_REPORTS["ran"])
+        ran_tick.setToolTip(choices.RAN_TIP)
+        ran_tick.toggled.connect(lambda on: self.units_consists.setEnabled(on))
+        self.unit_ticks["ran"] = ran_tick
+        ul.addWidget(ran_tick, 7, 0, 1, 3)
+        pick = open_many("Choose the PTAC archive files", FILTERS["consists"])
+        self.units_consists: FileBox = FileBox("PTAC archive:", self._recent("consists"), pick, multi=True)
+        self.units_consists.edit.setPlaceholderText("Days of the PTAC archive, for the diagrams run")
+        self.units_consists.edit.setClearButtonEnabled(True)
+        self.units_consists.dropped.connect(lambda paths: self.units_consists.set_text("; ".join(paths)))
+        self.units_consists.setEnabled(False)
+        ul.addWidget(self.units_consists, 8, 0, 1, 3)
         lay.addWidget(self.units_box)
         # capacity report
         self.seats_box = QWidget()
@@ -351,6 +363,8 @@ class StatsTab(QWidget):
         grid.addWidget(self.consists, 13, 1)
         self.consists_note = _small(choices.CONSISTS_NOTE)
         grid.addWidget(self.consists_note, 14, 1)
+        for src, dst in ((self.consists, self.units_consists), (self.units_consists, self.consists)):
+            src.changed.connect(lambda text, dst=dst: dst.edit.text() != text and dst.edit.setText(text))
         grid.setColumnStretch(1, 1)
 
     def _build_output(self, left: QVBoxLayout) -> None:
@@ -547,7 +561,7 @@ class StatsTab(QWidget):
             except (TypeError, ValueError):
                 self.flag_miles.setValue(10.0)
             for k, tick in self.unit_ticks.items():
-                tick.setChecked(bool(st["unit_reports"].get(k, True)))
+                tick.setChecked(bool(st["unit_reports"].get(k, k != "ran")))
             self.unit_periods[st["unit_period"]].setChecked(True)
             self.possible.setCurrentIndex(max(0, self.possible.findData(st["unit_possible"])))
             self.wash_carry.setChecked(bool(st["wash_carry"]))

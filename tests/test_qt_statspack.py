@@ -324,3 +324,16 @@ def test_back_from_settings_the_corridors_are_listed_again(tab, monkeypatch):
     assert box.findText("My own corridor") < 0
     tab.refresh_lists()                                # (the window active again, or the page shown)
     assert box.findText("My own corridor") >= 0
+
+
+def test_diagrams_run_tick_and_its_archive_box(tab):
+    ran, box = tab.unit_ticks["ran"], tab.units_consists
+    assert not ran.isChecked() and not box.isEnabled()
+    ran.setChecked(True)
+    assert box.isEnabled()
+    box.set_text(r"C:\a\passenger-consist-20261203.log.gz")
+    assert tab.consists.text() == box.text()             # one list of archive days, shown in both boxes
+    tab.consists.set_text("")
+    assert box.text() == ""
+    ran.setChecked(False)
+    assert not box.isEnabled()

@@ -349,7 +349,8 @@ def statspack_cli(argv):
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx",
                     help="save outputs as Excel (default), PDF or Word")
     ap.add_argument("--unit-reports", default="",
-                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel")
+                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel,ran "
+                         "(ran: the diagrams run, with --consists)")
     ap.add_argument("--per-day", action="store_true",
                     help="unit and capacity reports: each day on its own (default: whole week); same as "
                          "--unit-period days")
@@ -494,6 +495,7 @@ def statspack_cli(argv):
         elif mode == "units":
             extra["which"] = [w.strip().lower() for w in a.unit_reports.split(",") if w.strip()]  # checked up front
             extra["unit_period"] = a.unit_period or ("days" if a.per_day else "week")
+            extra["consists"] = list(a.consists)
         from rstools.statspack.engine import run_task
         paths, warnings, summary = run_task(mode, files, o, extra, version, log=lambda m, *tag: print(m),
                                             missing=_print_warnings)
@@ -538,8 +540,11 @@ def _statspack_combinations(ap, a, capacity: bool):
     for f in a.loadings:
         if not os.path.isfile(f):
             ap.error(f"--loadings: {f} was not found")
-    if a.consists and not capacity:
-        ap.error("--consists is used with a capacity report")
+    ran = "ran" in [w.strip().lower() for w in a.unit_reports.split(",")]
+    if a.consists and not (capacity or ran):
+        ap.error("--consists is used with a capacity report or --unit-reports ran")
+    if ran and not a.consists:
+        ap.error("--unit-reports ran needs --consists (days of the PTAC archive)")
     for f in a.consists:
         if not os.path.isfile(f):
             ap.error(f"--consists: {f} was not found")

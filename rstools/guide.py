@@ -589,6 +589,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'of its first diagram / to the end of its last (Part week), so check those across the week '
              'boundary. The check always looks across the ticked days, even with Each day separately, '
              'and is only as exact as the next-day links (see below).'),
+            ("• Diagrams run (PTAC archive): which unit actually worked each diagram on the days of the PTAC "
+             'archive (choose its day files in the PTAC archive box under the ticks; the capacity report uses the '
+             "same files). Diagrams Run lists every diagram of the plan for each archive day: the units that worked "
+             "it in order (a later one with the train and time it took over), the fleet run, its trains and As "
+             'planned, Unit swapped, Other fleet or Not in the archive. A diagram the archive names for one of the '
+             "plan's depots that the plan does not have that day is listed as Not in the plan. Unit Swaps lists "
+             'every change of unit, and Diagrams Run Summary counts each day. Diagrams are matched by their number '
+             '(e.g. BI117), so choose archive days from the timetable the plan is for; the Notes tab says when '
+             "they are outside the plan's dates. A day with only a few trains in the files chosen (late messages "
+             'about the day before or after) is left out. It is not part of Live View.'),
             ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come "
              'from the TRENT print; the next-day working of each diagram comes from the note at the end of its'
              ' unit diagram in the Attune XML (e.g. BI20 04+29ThO (F)). For exact results the XML must contain'

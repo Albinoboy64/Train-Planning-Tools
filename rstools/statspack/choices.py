@@ -420,6 +420,8 @@ def corridor_directions(corridors: Sequence[Any], name: str) -> Optional[Dict[st
 # ------------------------------------------------------------------------------------------------------ settings
 LOADINGS_NOTE = ("Adds the loads GTR counted (average and busiest) to Capacity by Train, and a Busiest Trains tab. "
                  "A period's file takes about a minute and a quarter to read.")
+RAN_TIP = ("Which unit worked each diagram on the days of the PTAC archive, and where units were swapped. The "
+           "archive's days should be from this timetable.")
 CONSISTS_NOTE = ("Adds the formations each train ran (days short-formed, fewest cars) to Capacity by Train, and a "
                  "Short-formed Trains tab. Choose a day's file of the PTAC archive for each day to look at.")
 
@@ -437,7 +439,7 @@ def defaults() -> Dict[str, Any]:
             "output_dir": "", "output_name": "", "last_dir": "", "days": list(range(len(DAYS))),
             "operators": {op: True for op in OPERATORS}, "fleets": {},
             "compare": {k: k == "summary" for k, _t in COMPARE_CHOICES}, "flag_on": True, "flag_miles": 10.0,
-            "unit_reports": {k: True for k in UNIT_REPORTS}, "unit_period": "week", "unit_possible": "every",
+            "unit_reports": {k: k != "ran" for k in UNIT_REPORTS}, "unit_period": "week", "unit_possible": "every",
             "wash_carry": False, "seats": default_seats(), "two_plans": False,
             "mileage": {"kind": "timetable", "month": "", "from": "", "to": ""}}
 
@@ -637,6 +639,13 @@ def _check_options(state: Dict[str, Any]) -> str:
                     "increases over'.")
     if mode == "units" and not any(state["unit_reports"].values()):
         return "Tick at least one unit report."
+    if mode == "units" and state["unit_reports"].get("ran"):
+        days = seat_state(state)["consists"]
+        if not days:
+            return "Choose the PTAC archive days for Diagrams run, or untick it."
+        for path in days:
+            if not os.path.isfile(path):
+                return f"This PTAC archive file could not be found:\n{path}"
     if mode == "seats":
         seat = seat_state(state)
         if not seat["seating"] and not seat["standing"]:
@@ -692,6 +701,8 @@ def recent_files(state: Dict[str, Any]) -> List[Tuple[str, str]]:
             out.append((kind_of(key), p))
     if state["mode"] == "seats":
         out += [(key, p) for key in ("loadings", "consists") for p in seat_state(state)[key]]
+    elif state["mode"] == "units" and state["unit_reports"].get("ran"):
+        out += [("consists", p) for p in seat_state(state)["consists"]]
     return out
 
 
@@ -700,6 +711,7 @@ def pack_state(state: Dict[str, Any], fleets: Optional[set]) -> Dict[str, Any]:
     reports would (rstools.live.adapters._pack_options)."""
     return {"days": list(state["days"]), "operators": sorted(op for op, on in state["operators"].items() if on),
             "fleets": sorted(fleets) if fleets is not None else None,
-            "which": [k for k, on in state["unit_reports"].items() if on], "possible": state["unit_possible"],
+            "which": [k for k, on in state["unit_reports"].items() if on and k != "ran"],
+            "possible": state["unit_possible"],
             "flag_miles": state_flag(state)}
 
