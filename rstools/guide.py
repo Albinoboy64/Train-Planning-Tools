@@ -1230,14 +1230,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "back (or closing the window) puts the results back in the tab. The window's size and place are "
              'remembered; if that place is no longer on a screen (a monitor was unplugged), it opens on the '
              'main screen.'),
-            '• Display options (above the results, in the tab and in the window; remembered):',
-            ('• Layout: Side by side (the list beside the details) or Stacked (the list above the details, for'
-             ' tall or narrow windows).'),
-            '• Changed rows only: the details show only the rows that differ.',
-            ('• Text A- / A+: the list and details are made smaller or bigger, whatever the rest of the window'
-             ' is set to. In a window on a display with other scaling the text follows that display.'),
-            ('• Hide train list: the details only, full width; < Previous / Next > in the toolbar move through'
-             ' the trains.'),
+            ('• Changed rows only (above the results, in the tab and in the window; remembered): the details '
+             'show only the rows that differ.'),
             ('• Right-click a train in the list (or press the menu key / Shift+F10) for: its planned route, '
              'Show on the track map (the track map view opens at the place the train is, with its units '
              'picked), Follow on the track map (the map then moves with the train from place to place), '

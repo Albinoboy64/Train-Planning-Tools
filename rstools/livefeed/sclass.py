@@ -104,11 +104,6 @@ def _unguess(key: str) -> Optional[Tuple[str, str, int]]:
     return ("signal" if key[0] == "S" else "track"), key[2:], int(key[1])
 
 
-def bit_name(key: BitKey) -> str:
-    """A bit as kept and shown: 'AD 0A bit 3'."""
-    return f"{key[0]} {key[1]:02X} bit {key[2]}"
-
-
 class Learner:
     """Each bit's changes counted against the meanings they fit."""
 

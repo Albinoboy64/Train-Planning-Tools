@@ -81,14 +81,6 @@ def short_book(book: str) -> str:
     return short or book
 
 
-def fit_size(want, area) -> str:
-    """'WxH+X+Y': `want` (width, height) cut to the work area (left, top, right, bottom) less a margin for the
-    window's frame, centred on it."""
-    left, top, right, bottom = area
-    w, h = min(want[0], right - left - 40), min(want[1], bottom - top - 80)
-    return f"{w}x{h}+{left + max(0, (right - left - w) // 2)}+{top + max(0, (bottom - top - h) // 3)}"
-
-
 def fix_notes(most: int = 3) -> List[str]:
     """The line shown under the map list when rows of the user's map_fixes.csv were skipped (IMP-39)."""
     from .fixes import problems, user_path

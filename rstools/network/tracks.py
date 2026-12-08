@@ -8,8 +8,8 @@ The app ships the graph it needs (tracks.json.gz beside this file), made from Ne
 
     python -m rstools.network.tracks network-model.gpkg
 
-Every track link is kept (its status is not to be trusted in the release: _running), joined where they meet (within
-LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line."""
+Every track link is kept (the release's link status does not match its rows, so it is not used), joined where
+they meet (within LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line."""
 from __future__ import annotations
 
 import gzip
@@ -19,7 +19,7 @@ import os
 import struct
 import sys
 from collections import defaultdict
-from typing import Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Dict, Iterator, List, Sequence, Tuple
 
 from rstools import limits
 from rstools.network.packing import PACKED, packed, steps, unsteps
@@ -111,15 +111,6 @@ def _clip(line: List[Point], box) -> List[List[Point]]:
     if cur:
         runs.append(cur)
     return [r for r in runs if len(r) > 1]
-
-
-def _running(status: Optional[str]) -> bool:
-    """A track trains run on: in use, private (a depot's) or missing from Network Rail's own mapping system (GEOGIS)
-    but there; never one marked unused or disconnected. Not used by from_gpkg: in the release the attributes of
-    NetworkLinks are shuffled against their lines (a link 8.5 km long has a 110-yard mileage), so a link's status
-    says nothing about it, and filtering by it dropped about one track in twenty at random."""
-    s = (status or "").upper()
-    return bool(s) and "UNUSED" not in s and "DISCONNECTED" not in s
 
 
 def from_gpkg(path: str) -> Graph:

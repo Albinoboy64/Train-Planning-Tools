@@ -10,7 +10,6 @@ from typing import Callable, List, Optional, Sequence, Tuple
 from rstools.palette import MODES, TEXT_SIZES
 
 TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Live View")      # Saved settings' tabs
-TOOL_KEYS = ("stock", "stats", "timing", "live", "trackmap")
 
 
 @dataclass

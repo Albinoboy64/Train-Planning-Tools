@@ -37,8 +37,6 @@ ABOUT = ("Compare CWNs and platform workings, put day variants in order, and mak
          "berthing charts.")
 
 
-
-
 class StockTab(QWidget):
     def __init__(self, window) -> None:
         super().__init__()
@@ -597,9 +595,6 @@ class StockTab(QWidget):
             self._show_mode(mode)
             self._mode_changed()
 
-    def _pick_section(self, section: str) -> None:
-        if section != stock_state.section_of(self.mode()):
-            self.set_mode(self._last.get(section, self._last["compare"]))
 
     def _mode_changed(self) -> None:
         mode = self.mode()

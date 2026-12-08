@@ -5,18 +5,18 @@ so the window shows them only while they run over the page and while they stand 
 from __future__ import annotations
 
 import os
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from .route import Route, from_plan_train
 
 
-def routes_on(paths: Sequence[str], day: int, log: Callable[[str], None] = lambda _m: None) -> List[Route]:
+def routes_on(paths: Sequence[str], day: int) -> List[Route]:
     """Every train of the other operators' files running on `day` (0 = Monday; the STP over the LTP version, as
     rstools.others.runs_on), in time order. A train the main XML also has keeps its own ID: the two are drawn
     apart by their operator. Raises rstools.others.OthersError for a file that cannot be read."""
     from rstools import others
     out: List[Route] = []
-    for plan in others.load(paths, log):
+    for plan in others.load(paths, lambda _m: None):
         for t in others.runs_on(plan, day):
             r = from_plan_train(t, plan.locations, others.operator(plan, t))
             if len(r.points) >= 2:

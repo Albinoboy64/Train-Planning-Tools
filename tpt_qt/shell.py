@@ -672,6 +672,8 @@ class MainWindow(QMainWindow):
                 page.stop_run()
             if hasattr(page, "close_page"):
                 page.close_page()
+        from rstools import pools
+        pools.stop_all()                             # (helper processes still reading end with the window)
         self.opts.window_state = self.place()
         self.opts.last_tab = 9 if self.current_tool() == "trackmap" else 0
         self.save_app_settings()

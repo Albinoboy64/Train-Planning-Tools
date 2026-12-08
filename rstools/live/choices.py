@@ -124,10 +124,6 @@ def borrowed(mode: str, boxes: Dict[str, str], elsewhere: Dict[str, str]) -> Dic
     return out
 
 
-# ------------------------------------------------------------------------------------------------------ settings
-OPTION_KEYS = ("auto", "ignore_source_only", "check", "passenger_only", "check_header", "check_timing")
-
-
 def saved_state(mode: str, boxes: Dict[str, str], opts: Dict[str, bool]) -> Dict[str, Any]:
     return {"mode": mode, "files": {k: boxes.get(k, "") for k in boxes_of(mode)}, "auto": opts["auto"],
             "ignore_source_only": opts["ignore_source_only"], "check": opts["check"],

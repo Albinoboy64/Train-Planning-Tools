@@ -12,7 +12,6 @@ from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME
 TITLE = f"{APP_NAME} - Live View"
 READY = "Ready - press F5 to run"                       # as on the other tabs (widgets.READY)
 EMPTY_HINT = "Choose the files above and press F5."     # the empty panes (C18)
-EMPTY_HINT_OUT = "Choose the files in the main window and press F5."   # ...in the popped-out window
 
 
 def run_label(task: str) -> str:
@@ -71,7 +70,6 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
               ("tb", "Updated TRENT VL29 print(s):", (".docx",), True)],
 }
-PREFERRED = {("s4check", "tb")}           # boxes taking several kinds, the first preferred (marked in the dialog)
 DROP_EXTS = {("s4check", "tb"): (".vpt",)}   # ...where a dropped PDF belongs in another box (the Section 4 PDFs)
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb")}
@@ -86,21 +84,8 @@ FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # 
 DIFF_FILTERS = ("Differences only", "All", "Added", "Changed", "Issues", "Removed / missing")   # Next: differences
 TICK = "\u2713"
 MAX_LIST = 20000                    # rows put in the list (search or filter to narrow a bigger result)
-LIST_BATCH = 500                    # rows put in the list between events
 SEP = " ; "
 POLL_MS = 1500
-
-
-LAYOUTS = {"side": "Side by side", "stacked": "Stacked"}
-ZOOM_MIN, ZOOM_MAX = -2, 5                       # steps of text size in the list and details
-
-
-def _pick(value, allowed, default):
-    return value if value in allowed else default
-
-
-def _orient(layout: str) -> str:
-    return "vertical" if layout == "stacked" else "horizontal"
 
 
 def _join(existing: str, new) -> str:

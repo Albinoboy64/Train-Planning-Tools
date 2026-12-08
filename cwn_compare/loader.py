@@ -19,11 +19,6 @@ if TYPE_CHECKING:                      # openpyxl itself is imported only when a
 NATIVE_EXT = {".xlsx", ".xlsm", ".xltx", ".xltm"}
 SUPPORTED_EXT = NATIVE_EXT | {".xls", ".xlsb"}
 
-FILE_TYPES = [
-    ("Excel CWN files", "*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm"),
-    ("All files", "*.*"),
-]
-
 
 class LoadError(Exception):
     pass

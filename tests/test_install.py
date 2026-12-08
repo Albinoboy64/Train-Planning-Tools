@@ -176,11 +176,11 @@ def test_files_the_app_no_longer_ships_beside_it_are_removed_once_the_console_ex
 
 def test_only_the_packaged_folder_app_counts_as_the_folder_app(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "frozen", False, raising=False)
-    assert not install.is_folder_app() and install.app_root() is None
+    assert not install.is_folder_app()
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / install.EXE))
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / install.APP_DIR), raising=False)
-    assert install.is_folder_app() and install.app_root() == str(tmp_path)
+    assert install.is_folder_app()
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "Temp" / "_MEI12345"), raising=False)   # a one-file exe
     assert not install.is_folder_app()
 

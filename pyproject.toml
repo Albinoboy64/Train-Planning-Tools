@@ -12,8 +12,6 @@ ignore = [
     "B905",   # zip() without strict=: several zips pair lists of deliberately different lengths
     "E731",   # short lambdas assigned to names are used as small local helpers
     "E741",   # 'l' / 'O' as short local names in tight loops
-    "B009",   # getattr/setattr with a fixed name: used for attributes the app adds to Tk widgets, so the
-    "B010",   #   type checker does not flag them
 ]
 
 [tool.ruff.lint.per-file-ignores]

@@ -2,7 +2,7 @@
 
 ## Supported build environment
 
-The supported release build uses Python 3.14.10 (with Tcl/Tk 9) as configured in `.github/workflows/build-windows.yml` and the exact package versions in `packaging/build-requirements.txt`. Those pins are the tested release-build environment; `requirements.txt` contains minimum versions for running from source.
+The supported release build uses Python 3.14.10 as configured in `.github/workflows/build-windows.yml` and the exact package versions in `packaging/build-requirements.txt`. Those pins are the tested release-build environment; `requirements.txt` contains minimum versions for running from source.
 
 ## Run the app from source
 

@@ -296,9 +296,9 @@ def defaults() -> Dict[str, Any]:
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt")
 
 
-def from_settings(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """timetable.json read back: what is missing or not valid keeps the value in `base` (else the default)."""
-    out = dict(defaults() if base is None else base)
+def from_settings(s: Any) -> Dict[str, Any]:
+    """timetable.json read back: what is missing or not valid keeps the default."""
+    out = defaults()
     if not isinstance(s, dict):
         return out
     if s.get("mode") in MODES_ALL:

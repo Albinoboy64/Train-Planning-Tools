@@ -87,11 +87,7 @@ class Options:
     live_window_on_top: bool = False     # Live View's own window: kept above other windows
     live_window_state: str = ""      # ... its size and place as Qt saves them (live_window: read once, if this is not)
     live_widths: Dict[str, List[int]] = field(default_factory=dict)  # Live View: detail column widths set by hand
-    settings_window: str = ""        # the Settings window's last size and place, 'WxH+X+Y'
-    live_layout: str = "side"        # Live View results: side (list beside details) | stacked
     live_changed_only: bool = False  # Live View details: only the rows that differ
-    live_zoom: int = 0               # Live View list and details: steps of text size (-2 .. 5)
-    live_list_hidden: bool = False   # Live View: the train list hidden (details only)
     live_mode: str = ""              # Live View: the task last used ('' = the first)
     live_folder: str = ""            # Live View: the folder files were last chosen from
     live_route: bool = False         # Live View: the selected train's planned route shown below the details
@@ -118,7 +114,7 @@ class Options:
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
     window: str = ""                 # a 3.42.x window's last size and place, 'WxH+X+Y' (read once by 4.0)
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
-    last_tab: int = 0                # tab shown at start (0 Stock Tools, 1 Stats Pack, 2 Timing Tools, 3 Live View)
+    last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools
     categories: Dict[str, Dict[str, bool]] = field(default_factory=default_categories)
 
     def cat(self, key: str, what: str) -> bool:

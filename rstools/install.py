@@ -43,11 +43,6 @@ def is_folder_app() -> bool:
     return bool(getattr(sys, "frozen", False) and base) and os.path.basename(os.path.normpath(base)) == APP_DIR
 
 
-def app_root() -> Optional[str]:
-    """The folder holding the app (TrainPlanningTools.exe and TrainPlanningTools-app); None from source."""
-    return os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else None
-
-
 def _member_path(name: str) -> Optional[str]:
     """The path inside the app folder for a zip member under 'Train Planning Tools/', or None for the top folder
     itself. Refuses a name that could land outside the folder it is unpacked to."""

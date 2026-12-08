@@ -219,7 +219,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
     r = 0
     for a, b in sheet.preface:
         r += 1
-        _note_row(ws, r, a, b, siding=True)
+        _note_row(ws, r, a, b)
     r += 1
     hdr = r
     head = [sheet.corner[0] or "Siding", sheet.corner[1] or "Capacity"] + DAY_COLUMNS
@@ -235,7 +235,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
         if len(a) > LONG_NOTE or len(b) > LONG_NOTE:
             _wide_note(ws, r, " ".join(t for t in (a, b) if t))
             continue
-        _note_row(ws, r, a, b, siding=True)
+        _note_row(ws, r, a, b)
         _frame(ws, r)
     height = max([_rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])      # every box on the sheet the same
     sections = sorted({b.section for b in sheet.blocks})
@@ -258,7 +258,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
                     _siding(ws, r, fix_text(blk.label), blk.capacity, side)
                 else:
                     a, b = short[off - 1] if off - 1 < len(short) else ("", "")
-                    _note_row(ws, r, a, b, siding=True)
+                    _note_row(ws, r, a, b)
                 cells = blk.units.get(off, [None] * 16)
                 for i in range(16):
                     cell = ws.cell(r, 3 + i)
@@ -430,14 +430,13 @@ def _line(c: int, bottom: str = "", top: str = ""):
     return _border(right=right, bottom=bottom, top=top)
 
 
-def _note_row(ws, r: int, a: str, b: str, bold_a: bool = False, siding: bool = False):
+def _note_row(ws, r: int, a: str, b: str):
     """A row's columns A and B: notes about the sidings in red bold, on the siding columns' blue."""
     for col, text in ((1, a), (2, b)):
         cell = ws.cell(r, col, fix_text(text) if text else None)
-        if siding:
-            cell.fill = _fill(SIDING_FILL)
+        cell.fill = _fill(SIDING_FILL)
         if text:
-            cell.font = _font(10, True, NOTE_COLOUR) if siding else _font(10, bold_a)
+            cell.font = _font(10, True, NOTE_COLOUR)
 
 
 def _frame(ws, r: int, bottom: str = ""):

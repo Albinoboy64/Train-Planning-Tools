@@ -223,14 +223,6 @@ def _routes(rs: Sequence) -> List[RouteSummary]:
     return out
 
 
-def summarise_xml(path: str, day: int, descriptions: Dict[str, str],
-                  cars_of: Optional[Dict[str, Optional[int]]] = None,
-                  available: Optional[Dict[str, int]] = None) -> DaySummary:
-    """summarise() of an Attune XML's trains of `day`, each with the unit diagrams working it."""
-    from rstools.trackmap.route import trains_on
-    return summarise(trains_on(path, day), day, descriptions, cars_of, available)
-
-
 def fleet_figures() -> Tuple[Dict[str, Optional[int]], Dict[str, int]]:
     """Each fleet's cars per unit and units available, from the fleet data (Settings > Fleet data)."""
     from .fleet import FleetTable

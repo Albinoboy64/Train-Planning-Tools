@@ -167,12 +167,6 @@ def section_font(base: QFont) -> QFont:
     return f
 
 
-def small_font(base: QFont) -> QFont:
-    f = QFont(base)
-    f.setPointSizeF(font_pt(base, 0.92))
-    return f
-
-
 PALETTE_ROLES = {"bg": "palette(window)", "panel": "palette(window)", "card": "palette(window)",
                  "fg": "palette(window-text)", "muted": "palette(window-text)", "border": "palette(window-text)",
                  "card_edge": "palette(window-text)", "accent": "palette(highlight)",
