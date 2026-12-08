@@ -171,6 +171,22 @@ def test_the_file_kept_in_the_settings_folder(tmp_path):
     assert appendix.load(where) == []                                  # another version's file is not used
     (tmp_path / appendix.FILE).write_bytes(b"not gzip")
     assert appendix.load(where) == []
+    # adding a book never saves over books read before that cannot be opened (damaged, or too large)
+    with pytest.raises(appendix.AppendixError, match="could not be opened"):
+        appendix.add_books([str(tmp_path / "missing.pdf")], where=where)
+    assert (tmp_path / appendix.FILE).read_bytes() == b"not gzip"
+    appendix.save([_book()], where)
+    from rstools import limits
+    limits.use({"APPENDIX_MAX_BYTES": 100})
+    try:
+        assert appendix.load(where) == []
+        with pytest.raises(appendix.AppendixError):
+            appendix.load(where, strict=True)
+    finally:
+        limits.reload()
+    assert len(appendix.load(where, strict=True)) == 1
+    appendix.forget(where)
+    assert appendix.load(where, strict=True) == []                     # (none read yet: nothing to keep)
     appendix.forget(where)
     appendix.forget(where)                                             # already gone: no error
     assert not (tmp_path / appendix.FILE).exists()
@@ -191,6 +207,29 @@ def test_a_network_place_gets_its_table_a_rows():
     assert "Table A" not in dict(model.place_details(net, "BBB", mileage.Mileages([])))
     place = net.places["BBB"]
     assert model.speed_cap(net, place) == (90 if model.grid_of(net, place)[1] < model.THAMES else 100)
+
+
+def test_a_page_too_large_to_read_is_skipped_before_it_is_drawn(tmp_path, monkeypatch):
+    import pypdfium2 as pdfium
+
+    from rstools import winocr
+    doc = pdfium.PdfDocument.new()
+    doc.new_page(14400.0, 14400.0)                                      # (200 inches square)
+    pdf = tmp_path / "big.pdf"
+    doc.save(str(pdf))
+    doc.close()
+
+    class Ocr:
+        max_size = 10000
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+    monkeypatch.setattr(winocr, "Recognizer", Ocr)
+    monkeypatch.setattr(pdfium.PdfPage, "render", lambda *a, **k: pytest.fail("the page was drawn"))
+    assert appendix.read_pages(str(pdf), [0]) == []
 
 
 def _scanned_book(path):

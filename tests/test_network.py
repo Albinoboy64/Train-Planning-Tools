@@ -210,6 +210,9 @@ def test_the_grid_formulas_match_the_ordnance_surveys_worked_example():
     assert grid.from_grid(east, north, grid.BNG) == pytest.approx((lat, lon), abs=1e-7)
     e, n = grid.utm30_to_bng(*grid.to_grid(51.500729, -0.124625, grid.UTM30N))  # Big Ben, from WGS84
     assert abs(e - 530268) < 10 and abs(n - 179640) < 10
+    for bad in ((math.nan, 100000.0), (500000.0, math.inf), (500000.0, math.nan)):
+        with pytest.raises(ValueError):                                 # (never a loop without end)
+            grid.from_grid(*bad, grid.BNG)
 
 
 def _rails():
@@ -370,6 +373,74 @@ def test_the_railways_details_files(tmp_path):
     assert osm._way_kinds({"railway": "rail", "usage": "tourism"}) == []
     assert osm._way_kinds({"railway": "platform", "tram": "yes"}) == []
     assert osm._way_kinds({"railway": "platform", "subway": "yes", "train": "yes"}) == ["platforms"]
+
+
+def test_damaged_rows_of_the_details_files_are_left_out(tmp_path):
+    from rstools.network import infra, osm
+    data = {"points": [[1, 2, 3], [1, 2], [1, "x", 3], [1, 2, 3.5]], "ends": [[4, 5], [4, float("nan")], 7],
+            "posts": [[6, 7, "AAA", 1.5], [6, 7, 8, 1.5]]}
+    path = str(tmp_path / "infra.json.gz")
+    infra.write(data, path)
+    assert infra.load(path) == {"points": [[1, 2, 3]], "ends": [[4, 5]], "posts": [[6, 7, "AAA", 1.5]]}
+    o = {k: [] for k in osm.KINDS}
+    o["signals"] = [[1, 2, "T1"], [1, 2], [True, 2, "T2"]]
+    o["platforms"] = [[[1, 2, 3, 4], "1"], [[1, 2, 3], "2"], [[1, 2, 3, 4]], [5, "3"]]
+    o["electric"] = [[[1, 2, 3, 4], "o", 25000], [[1, 2, 3, 4], "o", "25000"]]
+    path = str(tmp_path / "osm.json.gz")
+    osm.write(o, path)
+    got = osm.load(path)
+    assert got["signals"] == [[1, 2, "T1"]] and got["platforms"] == [[[1, 2, 3, 4], "1"]]
+    assert got["electric"] == [[[1, 2, 3, 4], "o", 25000]]
+
+
+def _pb_varint(v: int) -> bytes:
+    out = b""
+    while True:
+        out += bytes([(v & 0x7F) | (0x80 if v > 0x7F else 0)])
+        v >>= 7
+        if not v:
+            return out
+
+
+def _pbf_block(body: bytes, kind: str = "OSMData", said=None, size=None, packed=None) -> bytes:
+    import struct
+    import zlib
+    data = zlib.compress(body) if packed is None else packed
+    blob = (b"\x10" + _pb_varint(len(body) if said is None else said)
+            + b"\x1a" + _pb_varint(len(data)) + data)
+    header = b"\x0a" + _pb_varint(len(kind)) + kind.encode() + b"\x18" + _pb_varint(len(blob) if size is None
+                                                                                     else size)
+    return struct.pack(">I", len(header)) + header + blob
+
+
+def test_an_openstreetmap_file_is_read_block_by_block_within_its_limits(tmp_path):
+    import struct
+    import zlib
+
+    from rstools import limits
+    from rstools.network import osm
+
+    def blocks(raw: bytes):
+        p = tmp_path / "t.osm.pbf"
+        p.write_bytes(raw)
+        return list(osm._blocks(str(p)))
+    good = _pbf_block(b"\x0a\x00railway")
+    assert blocks(_pbf_block(b"head", "OSMHeader") + good) == [b"\x0a\x00railway"]
+    for raw, why in [(good[:-3], "cut short"), (good + b"\x00\x00", "cut short"),
+                     (struct.pack(">I", 70000) + b"\x00" * 70000, "header is too large"),
+                     (_pbf_block(b"x", said=5), "another size"),
+                     (_pbf_block(b"x" * 10, packed=b"not zlib"), "damaged"),
+                     (struct.pack(">I", 2) + b"\x0a\x05", "header is damaged")]:
+        with pytest.raises(ValueError, match=why):
+            blocks(raw)
+    limits.use({"PBF_BLOB_MAX_BYTES": 1000})
+    try:
+        with pytest.raises(ValueError, match="larger than"):
+            blocks(_pbf_block(b"", size=5000))
+        with pytest.raises(ValueError, match="unpacks to more than"):
+            blocks(_pbf_block(b"\x00" * 5000, packed=zlib.compress(b"\x00" * 5000)))
+    finally:
+        limits.reload()
 
 
 def test_openstreetmaps_tracks_fill_only_what_network_rails_leave_out():
@@ -551,3 +622,90 @@ def test_timing_points_placed_wrongly_are_left_out():
     place = position.place_finder(net, {"WRONG", "AAA"})
     assert place("WRONG") is None and place("AAA") == (0.0, 0.0)          # (the plan's own place always counts)
     assert nat.find("1A01", 8 * 3600) is not None
+
+
+def test_each_unit_is_paired_with_its_own_fleet():
+    """A train's fleets are each fleet once (Route.fleets): its units are paired with their own fleets
+    (Route.unit_fleets), never zipped with that list, on the card, the stabling marks and the seats."""
+    from rstools.mapdata import marks, seats
+    from rstools.trackmap.route import formation_text, unit_fleets
+    h = 3600
+    pts = [("AAA", "Alpha", None, 8 * h), ("CCC", "Gamma", 8 * h + 900, None)]
+    three = _route("1A01XX", pts, units=("U1", "U2", "U3"), fleets=("377/4",))
+    mixed = _route("1A02XX", pts, units=("U1", "B1"), fleets=("387/1", "377/4"))
+    mixed.unit_fleets = ["377/4", "387/1"]
+    gap = _route("1A03XX", pts, units=("U1", "B1"), fleets=("387/1", "377/4"))
+    gap.unit_fleets = ["377/4", ""]
+    assert unit_fleets(three) == ["377/4"] * 3 and unit_fleets(mixed) == ["377/4", "387/1"]
+    assert unit_fleets(gap) == ["377/4", ""] and unit_fleets(_route("1A04XX", pts, units=("U1", "B1"),
+                                                                    fleets=("387/1", "377/4"))) == ["", ""]
+    assert formation_text(mixed) == "377/4 U1 + 387/1 B1"
+    assert formation_text(_route("1A04XX", pts, units=("U1", "B1"), fleets=("387/1", "377/4"))) == \
+        "U1 + B1 (387/1, 377/4)"
+    net = model.build([mixed], STATIONS)
+    assert "377/4 U1 + 387/1 B1" in [text for text, _k in model.card(net, model.Spot(0, 0, 0, 0, True), 8 * h)]
+    assert sorted(line for m in marks.stabling(net) for line in m.lines[1:]) == ["377/4 U1", "387/1 B1"]
+
+    class Fleet:
+        def get(self, cls):
+            from rstools.statspack.fleet import FleetInfo
+            return {"377/4": FleetInfo("377/4", "SN", "EMU", 4, 20, 200, 100, None, None, None, None)}.get(cls)
+    got = seats.train_seats(three, Fleet())
+    assert (got.units, got.seats, got.standing, got.unknown) == (3, 660, 300, [])
+    got = seats.train_seats(gap, Fleet())
+    assert (got.units, got.seats, got.unknown) == (1, 220, [seats.NOT_KNOWN])
+
+
+def test_a_graph_freed_never_lends_its_lines_to_one_made_at_its_address():
+    """The railway's lines, track index and route lines are kept by the object's id: an entry whose object is not
+    the one asked about (its id used again after it was freed) is made again, and only a few railways are kept."""
+    first, second = _rails(), _rails()
+    second["nodes"][4] = [505000, 120000]
+    net = model.build(_routes(), STATIONS)
+    stale = model._railway(first, net.north)
+    with model._RAILWAY_LOCK:
+        model._RAILWAYS[(id(second), net.north)] = model._RAILWAYS.pop((id(first), net.north))
+    assert model._railway(second, net.north) is not stale            # (made for the graph asked about)
+    for k in range(model.RAILWAYS_KEPT + 3):
+        model._railway(_rails(), net.north + k)
+    assert len(model._RAILWAYS) <= model.RAILWAYS_KEPT
+    cells, lines = model._track_index(net, first, None)
+    model._TRACK_INDEX[(id(second), id(None), net.north)] = model._TRACK_INDEX.pop((id(first), id(None), net.north))
+    assert model._track_index(net, second, None)[1] != lines          # (Delta moved north: not the first's)
+    ref = [("AAA", [(500000, 100000, 0.0), (510000, 100000, 6.2)])]
+    other = [("BBB", [(500000, 200000, 0.0), (510000, 200000, 6.2)])]
+    drawn = model.route_lines(net, ref)
+    model._ROUTE_LINES[(id(other), net.north)] = model._ROUTE_LINES.pop((id(ref), net.north))
+    assert model.route_lines(net, other) != drawn
+    model._RAILWAYS.clear()
+    model._TRACK_INDEX.clear()
+    model._ROUTE_LINES.clear()
+
+
+def test_the_shipped_network_layers_have_a_limit_of_their_own(tmp_path):
+    """Each shipped network layer is unpacked within NETWORK_DATA_MAX_BYTES (TPS alone is ~13 MB), not the station
+    list's limit."""
+    from rstools import limits
+    from rstools.network import bplan, infra, mileage, osm, places, tps, tracks
+    files = {}
+    for name, mod, data in (("infra", infra, {"points": [[1, 2, 3]], "ends": [], "posts": []}),
+                            ("tracks", tracks, _rails())):
+        files[name] = (mod, str(tmp_path / f"{name}.json.gz"))
+        mod.write(data, files[name][1])
+    limits.use({"STATIONS_MAX_BYTES": 10})
+    try:
+        assert infra.load(files["infra"][1])["points"] == [[1, 2, 3]] and tracks.load(files["tracks"][1]) == _rails()
+    finally:
+        limits.reload()
+    for mod in (infra, tracks):
+        mod._CACHE.clear()
+    limits.use({"NETWORK_DATA_MAX_BYTES": 10})
+    try:
+        assert infra.load(files["infra"][1])["points"] == [] and tracks.load(files["tracks"][1])["nodes"] == []
+    finally:
+        limits.reload()
+        for mod in (infra, tracks):
+            mod._CACHE.clear()
+    import inspect
+    for mod in (bplan, infra, mileage, osm, places, tps, tracks):
+        assert "NETWORK_DATA_MAX_BYTES" in inspect.getsource(mod.load if mod is not tps else tps.load_model)

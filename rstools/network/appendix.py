@@ -118,6 +118,8 @@ def read_pages(path: str, pages: Sequence[int]) -> List[Dict[str, Any]]:
             for n in pages:
                 page = pdf[n]
                 try:
+                    if max(page.get_width(), page.get_height()) * SCALE > ocr.max_size:
+                        continue                # (too large to read: not drawn at all, however large it is)
                     bitmap = page.render(scale=SCALE, grayscale=True)
                     w, h, stride = bitmap.width, bitmap.height, bitmap.stride
                     data = bytes(bitmap.buffer)
@@ -527,8 +529,9 @@ def _key(name: str) -> str:
 def add_books(paths: Sequence[str], progress: Optional[Callable[[float, str], None]] = None,
               stop: Callable[[], bool] = lambda: False, where: Optional[str] = None) -> Tuple[List[str], List[str]]:
     """Read each Sectional Appendix PDF and keep what was read (a book read before is replaced): the names of the
-    books added, and a message for each that could not be read. Stopped between parts, the books finished are kept."""
-    books = load(where)
+    books added, and a message for each that could not be read. Stopped between parts, the books finished are kept.
+    Raises AppendixError, adding nothing, when the books read before cannot be opened."""
+    books = load(where, strict=True)                    # (refused when the books read before cannot be opened)
     done: List[str] = []
     errors: List[str] = []
     workers = max(1, min(6, (os.cpu_count() or 2) // 2))
@@ -616,14 +619,25 @@ def path() -> str:
     return os.path.join(settings_dir(), FILE)
 
 
-def load(where: Optional[str] = None) -> List[Dict[str, Any]]:
-    """The books read so far ([] when none, or when the file is damaged or from another version)."""
+def load(where: Optional[str] = None, strict: bool = False) -> List[Dict[str, Any]]:
+    """The books read so far ([] when none, or when the file is damaged or from another version; `strict`: an
+    AppendixError when the file is there but cannot be read, so it is not saved over)."""
     where = where or path()
+    most = limits.get("APPENDIX_MAX_BYTES")
     try:
-        limits.check_size(where, "STATIONS_MAX_BYTES", "file of Sectional Appendix places")
+        limits.check_size(where, "APPENDIX_MAX_BYTES", "file of Sectional Appendix places")
         with gzip.open(where, "rb") as fh:
-            data = json.loads(fh.read(limits.get("STATIONS_MAX_BYTES") * 4 + 1))
+            raw = fh.read(most + 1)                     # never more than the limit, however far it unpacks
+        if len(raw) > most:
+            raise ValueError("too large")
+        data = json.loads(raw.decode("utf-8"))
+    except FileNotFoundError:
+        return []
     except (OSError, ValueError, EOFError):
+        if strict:
+            raise AppendixError("The Sectional Appendix books read before could not be opened (the file is damaged "
+                                "or too large), so nothing was added and they were kept as they are. Use Forget "
+                                "the Sectional Appendix read..., then add the books again.") from None
         return []
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("books"), list):
         return []

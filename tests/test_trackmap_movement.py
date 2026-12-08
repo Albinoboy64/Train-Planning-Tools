@@ -76,6 +76,32 @@ def test_the_line_a_leg_most_likely_runs_on(tmp_path):
     assert given[0].line == "FL" and not given[0].line_guess
 
 
+def test_each_days_copy_of_a_train_gets_its_own_guessed_lines(tmp_path, monkeypatch):
+    """One rule for the track maps and the Timetable Planning Rules checks (bplan.with_lines): the guesses go on
+    the route's own copies of its points, never on the points each day's copy of the train shares."""
+    from rstools.timetable import tprcheck
+    from rstools.trackmap import running
+    _data, lines = _lines(tmp_path)
+
+    def pt(loc, t, line=""):
+        return SimpleNamespace(loc=loc, arr=t, dep=t, stops=False, line=line, line_guess=False)
+    shared = [pt("AAA", 0), pt("BBB", 185), pt("CCC", 305)]
+    monday = SimpleNamespace(points=shared, fleets=["377/4"], operator="", lined=False)
+    saturday = SimpleNamespace(points=shared, fleets=["377/4"], operator="", lined=False)
+    bplan.with_lines(monday, lines)
+    assert [p.line for p in monday.points] == ["SL", "SL", ""] and [p.line for p in shared] == ["", "", ""]
+    bplan.with_lines(saturday, lines)
+    assert [p.line for p in saturday.points] == ["SL", "SL", ""] and saturday.points is not monday.points
+    other = SimpleNamespace(points=list(shared), fleets=["377/4"], operator="XC", lined=False)
+    bplan.with_lines(other, lines)
+    assert [p.line for p in other.points] == ["", "", ""]                  # (another operator's: as it is)
+    called = []
+    monkeypatch.setattr(bplan, "with_lines", lambda r, lines=None: called.append(r))
+    running.with_lines(monday)
+    tprcheck._lines_of(saturday)
+    assert called == [monday, saturday]
+
+
 def _run(front_x, length=10.0, upto=None):
     way = [(0.0, 0.0), (100.0, 0.0)]
     upto = front_x if upto is None else upto

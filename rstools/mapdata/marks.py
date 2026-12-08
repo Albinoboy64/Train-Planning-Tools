@@ -84,14 +84,14 @@ def live_marks(items: Iterable, net) -> Tuple[List[Mark], int]:
 def stabling(net, day: Optional[int] = None) -> List[Mark]:
     """Each place's units overnight: where each unit's last train of the day ends (on `day`, 0 = Monday, when
     given), the most first."""
+    from rstools.trackmap.route import unit_fleets
     last: Dict[str, Tuple[float, str, str]] = {}           # unit -> (end, TIPLOC, fleet)
     for r in net.routes:
         if day is not None and hasattr(r, "runs") and not r.runs(day):
             continue
         if not r.points or not r.units:
             continue
-        fleets = list(getattr(r, "fleets", ())) + [""] * len(r.units)
-        for unit, fleet in zip(r.units, fleets):
+        for unit, fleet in zip(r.units, unit_fleets(r)):
             if unit and (unit not in last or r.end > last[unit][0]):
                 last[unit] = (r.end, r.points[-1].loc, fleet)
     found: Dict[str, Mark] = {}

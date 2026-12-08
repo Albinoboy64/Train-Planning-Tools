@@ -147,6 +147,33 @@ class Route:
         return j, "next"
 
 
+def unit_fleets(route) -> List[str]:
+    """Each of a train's units' fleets, as its units ('' where not known): its unit diagrams' own fleets
+    (Route.unit_fleets) when given for every unit, a gap filled when the train has only one fleet; with no
+    unit_fleets, its one fleet for every unit, else '' for each (Route.fleets is each fleet once, in no unit's
+    order, so it is never paired with the units)."""
+    units = list(getattr(route, "units", None) or ())
+    own = list(getattr(route, "unit_fleets", None) or ())
+    fleets = list(dict.fromkeys(f for f in getattr(route, "fleets", None) or () if f))
+    one = fleets[0] if len(fleets) == 1 else ""
+    if len(own) == len(units):
+        return [f or one for f in own]
+    return [one] * len(units)
+
+
+def formation_text(route) -> str:
+    """A train's units with their fleets, front first: '377/4 377401 + 377/4 377402'; the fleets said after the
+    units when no unit's fleet is known ('377401 + 387101 (377/4, 387/1)'), '' with no units."""
+    units = list(getattr(route, "units", None) or ())
+    if not units:
+        return ""
+    each = unit_fleets(route)
+    if any(each):
+        return " + ".join(f"{f} {u}".strip() for f, u in zip(each, units))
+    fleets = list(dict.fromkeys(f for f in getattr(route, "fleets", None) or () if f))
+    return " + ".join(units) + (f" ({', '.join(fleets)})" if fleets else "")
+
+
 @dataclass
 class Where:
     state: str                          # 'before' / 'at' (standing at a call) / 'moving' / 'after'

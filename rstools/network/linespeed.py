@@ -7,7 +7,7 @@ train (its velocity profiles): EMU, DMU, HST, the two tilting (EPS) classes, Spr
 from __future__ import annotations
 
 import math
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 MPH = 1.609344
 PROFILES: Dict[str, str] = {"16": "EMU", "17": "DMU", "18": "HST", "19": "EPS (Class 221)",
@@ -30,6 +30,8 @@ LONGER, SLACK = 1.3, 0.3                         # a piece longer than its run a
 LONGEST = 15.0                                   # ... or longer than this (1.5 km: its points between not placed)
 COARSE = 15.0                                    # network units (1.5 km): the longest stroke zoomed out
 REACH = 0.25                                     # network units (25 m): a point this near a stretch is on it
+SETTLE_ROUNDS = 200                              # most rounds the points between short stretches are settled in
+STILL = 0.001                                    # network units (10 cm): ... stopping once none moves further
 
 SpeedSet = Tuple[int, Tuple[Tuple[str, int], ...]]
 
@@ -133,22 +135,22 @@ def legend(choice: str) -> str:
 
 def pieces(model, north: float) -> List[Piece]:
     """Every stretch of track in the TPS model as pieces between its points placed on the map, each moved across
-    the railway to its own track (by how far across TPS has it), reaching out to its ends."""
+    the railway to its own track (by how far across TPS has it), reaching out to its ends. A stretch with fewer
+    than two points placed (junction throats, short stretches through stations) is drawn from the ends its
+    neighbours reach out to (_place_points)."""
     out: List[Piece] = []
+    ends: Dict[int, List[Tuple[float, float]]] = {}     # a point between stretches -> where its stretches reach it
+    short: List = []
     for c in model.chains:
         marks = c.marks
-        if len(marks) < 2 or not c.sets:
+        if not c.sets:
             continue
-        pts: List[Tuple[float, float]] = []
-        for m in marks:
-            pts.append((m.east / UNIT, (north - m.north) / UNIT))
-        moved: List[Tuple[float, float]] = []
-        for i, (m, p) in enumerate(zip(marks, pts)):
-            a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
-            dx, dy = b[0] - a[0], b[1] - a[1]
-            d = math.hypot(dx, dy)
-            off = (m.frac - 0.5) * (m.of - 1) * TRACK_GAP if m.of > 1 else 0.0
-            moved.append((p[0] - dy / d * off, p[1] + dx / d * off) if d else p)
+        if len(marks) < 2:
+            short.append(c)
+            continue
+        pts = [_on_map(m, north) for m in marks]
+        moved = [_across(m, p, pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)])
+                 for i, (m, p) in enumerate(zip(marks, pts))]
         ats = [m.at for m in marks]
         run = c.run
         (ax, ay), (bx, by) = moved[0], moved[1]
@@ -157,20 +159,153 @@ def pieces(model, north: float) -> List[Piece]:
             k = ats[0] / UNIT / d
             moved.insert(0, (ax - (bx - ax) * k, ay - (by - ay) * k))
             ats.insert(0, 0.0)
+            if _fits(moved[0], moved[1], 0.0, ats[1]):
+                ends.setdefault(c.nodes[0], []).append(moved[0])
         (ax, ay), (bx, by) = moved[-2], moved[-1]
         d = math.hypot(bx - ax, by - ay)
         if d:                                          # (... and on to its last)
             k = (run[-1] - ats[-1]) / UNIT / d
             moved.append((bx + (bx - ax) * k, by + (by - ay) * k))
             ats.append(run[-1])
-        for (p, q), (s, t) in zip(zip(moved, moved[1:]), zip(ats, ats[1:])):
-            if math.dist(p, q) > min((t - s) / UNIT * LONGER + SLACK, LONGEST):
-                continue                               # (a point placed off its line: its mileage is out)
-            mid = (s + t) / 2
-            i = _edge_at(run, mid)
-            out.append(Piece(p[0], p[1], q[0], q[1], c.sets[i] if i < len(c.sets) else -1,
-                             c.grades[i] if i < len(c.grades) else 0, c.signalled))
+            if _fits(moved[-2], moved[-1], ats[-2], run[-1]):
+                ends.setdefault(c.nodes[-1], []).append(moved[-1])
+        _add(out, c, moved, ats)
+    place = _place_points({n: _mean(got) for n, got in ends.items()}, short, north)
+    for c in short:
+        moved, ats = _short(c, place, north)
+        if moved:
+            _add(out, c, moved, ats, short=True)
     return out
+
+
+def _place_points(place: Dict[int, Tuple[float, float]], short: Sequence, north: float
+                  ) -> Dict[int, Tuple[float, float]]:
+    """`place` (where the points between long stretches are on the map) with the points between short stretches
+    added: each where its neighbours pull it, nearer the nearer (along the rails), its neighbours being the points
+    at the stretches' other ends and a short stretch's one point placed on the map. A point with fewer than two
+    neighbours (a dead end, or a stub of them) is left out: nothing holds it."""
+    near: Dict[int, List[Tuple[Union[int, Tuple[float, float]], float]]] = {}   # point -> (neighbour: a point
+    #                                                                               or a place, weight)
+    for c in short:
+        a, b, run = c.nodes[0], c.nodes[-1], c.run[-1]
+        if a == b or run <= 0:
+            continue
+        if c.marks:
+            m = c.marks[0]
+            spot = _on_map(m, north)
+            if 0 < m.at < run:
+                near.setdefault(a, []).append((spot, 1.0 / m.at))
+                near.setdefault(b, []).append((spot, 1.0 / (run - m.at)))
+        else:
+            near.setdefault(a, []).append((b, 1.0 / run))
+            near.setdefault(b, []).append((a, 1.0 / run))
+    free = {n for n in near if n not in place}
+    while True:                                         # (stubs off: a point with fewer than two neighbours)
+        gone = {n for n in free if sum(1 for o, _w in near[n] if not isinstance(o, int) or o in place
+                                       or o in free) < 2}
+        if not gone:
+            break
+        free -= gone
+    got = dict(place)
+    order = sorted(free)
+    todo = list(order)
+    while todo:                                         # (a first place: the mean of its placed neighbours)
+        later = []
+        for n in todo:
+            spots = [o if not isinstance(o, int) else got[o] for o, _w in near[n]
+                     if not isinstance(o, int) or o in got]
+            if spots:
+                got[n] = _mean(spots)
+            else:
+                later.append(n)
+        if len(later) == len(todo):
+            for n in later:
+                free.discard(n)
+            break
+        todo = later
+    order = [n for n in order if n in free]
+    for _ in range(SETTLE_ROUNDS):                      # (then each pulled by all its neighbours, till still)
+        stirred: Set[int] = set()
+        for n in order:
+            sx = sy = sw = 0.0
+            for o, w in near[n]:
+                if isinstance(o, int):
+                    if o not in got:
+                        continue
+                    q = got[o]
+                else:
+                    q = o
+                sx += q[0] * w
+                sy += q[1] * w
+                sw += w
+            new = (sx / sw, sy / sw)
+            if abs(new[0] - got[n][0]) + abs(new[1] - got[n][1]) >= STILL:
+                stirred.update(o for o, _w in near[n] if isinstance(o, int) and o in free)
+            got[n] = new
+        order = sorted(stirred)                         # (next round, only the points next to one that moved)
+        if not order:
+            break
+    return got
+
+
+def _on_map(m, north: float) -> Tuple[float, float]:
+    return m.east / UNIT, (north - m.north) / UNIT
+
+
+def _across(m, p: Tuple[float, float], a: Tuple[float, float], b: Tuple[float, float]) -> Tuple[float, float]:
+    """Point p (of mark m) moved across the railway to its own track, the railway running from a to b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d = math.hypot(dx, dy)
+    off = (m.frac - 0.5) * (m.of - 1) * TRACK_GAP if m.of > 1 else 0.0
+    return (p[0] - dy / d * off, p[1] + dx / d * off) if d else p
+
+
+def _fits(p: Tuple[float, float], q: Tuple[float, float], s: float, t: float) -> bool:
+    """Whether a piece from p to q is no longer than its run along the rails (s to t, metres) allows."""
+    return math.dist(p, q) <= min((t - s) / UNIT * LONGER + SLACK, LONGEST)
+
+
+def _mean(got: List[Tuple[float, float]]) -> Tuple[float, float]:
+    return sum(p[0] for p in got) / len(got), sum(p[1] for p in got) / len(got)
+
+
+def _short(c, place: Dict[int, Tuple[float, float]], north: float
+           ) -> Tuple[List[Tuple[float, float]], List[float]]:
+    """A stretch with fewer than two points placed, as points and how far along it each is: from its two ends where
+    both are placed (through its one point, if it has one), or from one end through its one point to its other
+    end; ([], []) when it cannot be placed yet."""
+    first, last = place.get(c.nodes[0]), place.get(c.nodes[-1])
+    run = c.run[-1]
+    if first is not None and last is not None:
+        if not c.marks:
+            return [first, last], [0.0, run]
+        m = c.marks[0]
+        return [first, _across(m, _on_map(m, north), first, last), last], [0.0, m.at, run]
+    if not c.marks or (first is None and last is None):
+        return [], []
+    m = c.marks[0]
+    known, at = (first, m.at) if first is not None else (last, run - m.at)
+    assert known is not None
+    p = _on_map(m, north)
+    p = _across(m, p, known, p) if first is not None else _across(m, p, p, known)
+    d = math.dist(known, p)
+    if not d or not 0 < at < run:
+        return [], []
+    k = (run - at) / UNIT / d                   # (on through its point as far again as the rest of its run)
+    far = (p[0] + (p[0] - known[0]) * k, p[1] + (p[1] - known[1]) * k)
+    return ([known, p, far], [0.0, m.at, run]) if first is not None else ([far, p, known], [0.0, m.at, run])
+
+
+def _add(out: List[Piece], c, moved: List[Tuple[float, float]], ats: List[float], short: bool = False) -> None:
+    """A stretch's pieces between its points `moved` (each `ats` metres along it), leaving out any much longer than
+    its run along the rails (or, placed from its neighbours, much shorter)."""
+    run = c.run
+    for (p, q), (s, t) in zip(zip(moved, moved[1:]), zip(ats, ats[1:])):
+        if not _fits(p, q, s, t) or (short and math.dist(p, q) < (t - s) / UNIT / LONGER - SLACK):
+            continue                                   # (a point placed off its line: its mileage is out)
+        i = _edge_at(run, (s + t) / 2)
+        out.append(Piece(p[0], p[1], q[0], q[1], c.sets[i] if i < len(c.sets) else -1,
+                         c.grades[i] if i < len(c.grades) else 0, c.signalled))
 
 
 def _edge_at(run: Sequence[float], where: float) -> int:
@@ -284,7 +419,9 @@ def line_speed_at(x: float, y: float, north: float, profile: str = "", build: bo
     there (or, with build False, when the pieces of track have not been read yet)."""
     look = lookup(north) if build else _LOOKUP.get(north)
     piece = look.nearest(x, y) if look is not None else None
+    if piece is None:                       # (before the model is asked for: reading it takes most of a second)
+        return 0
     sets = speed_sets()
-    if piece is None or not 0 <= piece.speeds < len(sets):
+    if not 0 <= piece.speeds < len(sets):
         return 0
     return mph(speed_for(sets[piece.speeds], profile))

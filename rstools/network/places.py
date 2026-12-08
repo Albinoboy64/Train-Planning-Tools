@@ -93,7 +93,7 @@ def load(path: str = PLACES_FILE) -> Dict[str, Place]:
         return _CACHE[path]
     out: Dict[str, Place] = {}
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)
         if len(unpacked) <= most:

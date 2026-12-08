@@ -94,7 +94,7 @@ def load(path: str = BPLAN_FILE) -> "Lines":
         return _CACHE[path]
     data: dict = {}
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)                    # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
@@ -187,6 +187,27 @@ def guess_lines(points: Sequence, fleets: Sequence[str], lines: Optional[Lines] 
             p.line, p.line_guess = code, True
             done += 1
     return done
+
+
+def with_lines(route, lines: Optional[Lines] = None) -> None:
+    """A GTR train read from an Attune XML (which names no lines) given, once, the line BPLAN says each leg most
+    likely runs on (guess_lines), for the track maps and the Timetable Planning Rules checks alike; another
+    operator's train, or one whose points name a line (a VPT's own codes), is kept as it is. The guesses go on the
+    route's own copies of its points: each day's copy of a train shares its points, and another day's units (and
+    so its traction and running times) may guess other lines."""
+    if getattr(route, "lined", False) or getattr(route, "operator", ""):
+        return
+    try:
+        route.lined = True
+    except AttributeError:                  # (a stand-in without attributes of its own)
+        return
+    pts = getattr(route, "points", None) or []
+    if not pts or any(getattr(p, "line", "") for p in pts):
+        return
+    import copy
+    own = [copy.copy(p) for p in pts]
+    if guess_lines(own, getattr(route, "fleets", []) or [], lines):
+        route.points = own
 
 
 def _kind(code: str) -> Tuple[str, str]:

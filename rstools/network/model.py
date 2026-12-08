@@ -145,7 +145,8 @@ class Spot:
     standing: bool
 
 
-_RAILWAYS: Dict[Tuple[int, float], railway_paths.Railway] = {}
+_RAILWAYS: Dict[Tuple[int, float], Tuple[dict, railway_paths.Railway]] = {}   # (graph's id, north) -> (it, lines)
+RAILWAYS_KEPT = 4                   # graphs and grid origins whose lines are kept (the oldest let go first)
 _RAILWAY_LOCK = threading.RLock()   # (made by warm() in a helper thread: the window waits for it, never makes two)
 
 
@@ -153,9 +154,12 @@ def _railway(graph: dict, north: float) -> railway_paths.Railway:
     """The railway's lines in network units (made once for each graph and grid origin)."""
     key = (id(graph), north)
     with _RAILWAY_LOCK:
-        if key not in _RAILWAYS:
-            _RAILWAYS[key] = railway_paths.Railway(graph, lambda e, n: (e / UNIT, (north - n) / UNIT))
-        return _RAILWAYS[key]
+        kept = _RAILWAYS.get(key)
+        if kept is None or kept[0] is not graph:            # (an id is used again once its graph is freed)
+            while len(_RAILWAYS) >= RAILWAYS_KEPT:
+                del _RAILWAYS[next(iter(_RAILWAYS))]
+            kept = _RAILWAYS[key] = (graph, railway_paths.Railway(graph, lambda e, n: (e / UNIT, (north - n) / UNIT)))
+        return kept[1]
 
 
 def warm() -> None:
@@ -643,7 +647,8 @@ def railway_only(stations: Optional[Dict[str, station_list.Station]] = None) -> 
     return net
 
 
-_TRACK_INDEX: Dict[Tuple[int, int, float], Tuple[Dict[Tuple[int, int], List[int]], List[List[Point]]]] = {}
+_TRACK_INDEX: Dict[Tuple[int, int, float], Tuple[object, object, Dict[Tuple[int, int], List[int]],
+                                                 List[List[Point]]]] = {}    # (graph, osm_data, cells, lines)
 INDEX_CELL = 50.0                   # network units (5 km): every track is found by cells of this size
 
 
@@ -651,27 +656,28 @@ def _track_index(net: Network, graph, osm_data):
     """Every track (the graph's and OpenStreetMap's gaps) in the network's units, and the cells each passes
     through, made once for each graph and grid origin."""
     key = (id(graph), id(osm_data), net.north)
-    got = _TRACK_INDEX.get(key)
-    if got is None:
-        nodes = graph.get("nodes", [])
-        lines: List[List[Point]] = []
-        for a, b, mid in graph.get("edges", []):
-            pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
-            lines.append([(e / UNIT, (net.north - n) / UNIT) for e, n in pts])
-        for flat, _name in (osm_data or {}).get("rails", []):
-            lines.append([(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)])
-        cells: Dict[Tuple[int, int], List[int]] = {}
-        for k, line in enumerate(lines):
-            seen = set()
-            for (x1, y1), (x2, y2) in zip(line, line[1:]):
-                for i in range(int(min(x1, x2) // INDEX_CELL), int(max(x1, x2) // INDEX_CELL) + 1):
-                    for j in range(int(min(y1, y2) // INDEX_CELL), int(max(y1, y2) // INDEX_CELL) + 1):
-                        if (i, j) not in seen:
-                            seen.add((i, j))
-                            cells.setdefault((i, j), []).append(k)
-        _TRACK_INDEX.clear()
-        got = _TRACK_INDEX[key] = (cells, lines)
-    return got
+    kept = _TRACK_INDEX.get(key)
+    if kept is not None and kept[0] is graph and kept[1] is osm_data:    # (ids are used again once freed)
+        return kept[2], kept[3]
+    nodes = graph.get("nodes", [])
+    lines: List[List[Point]] = []
+    for a, b, mid in graph.get("edges", []):
+        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
+        lines.append([(e / UNIT, (net.north - n) / UNIT) for e, n in pts])
+    for flat, _name in (osm_data or {}).get("rails", []):
+        lines.append([(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)])
+    cells: Dict[Tuple[int, int], List[int]] = {}
+    for k, line in enumerate(lines):
+        seen = set()
+        for (x1, y1), (x2, y2) in zip(line, line[1:]):
+            for i in range(int(min(x1, x2) // INDEX_CELL), int(max(x1, x2) // INDEX_CELL) + 1):
+                for j in range(int(min(y1, y2) // INDEX_CELL), int(max(y1, y2) // INDEX_CELL) + 1):
+                    if (i, j) not in seen:
+                        seen.add((i, j))
+                        cells.setdefault((i, j), []).append(k)
+    _TRACK_INDEX.clear()
+    _TRACK_INDEX[key] = (graph, osm_data, cells, lines)
+    return cells, lines
 
 
 def tracks_in(net: Network, box: Tuple[float, float, float, float], graph=None, osm_data=None) -> List[List[Point]]:
@@ -692,7 +698,7 @@ def tracks_in(net: Network, box: Tuple[float, float, float, float], graph=None, 
     return [lines[k] for k in sorted(hit)]
 
 
-_ROUTE_LINES: Dict[Tuple[int, float], List[List[Point]]] = {}
+_ROUTE_LINES: Dict[Tuple[int, float], Tuple[object, List[List[Point]]]] = {}    # -> (the lines read, drawn)
 ROUTES_SIMPLE = 40.0                # metres: the routes drawn zoomed out are this close to their line
 
 
@@ -703,14 +709,15 @@ def route_lines(net: Network, data=None) -> List[List[Point]]:
     from .tracks import _simplify
     lines = mileage.load() if data is None else data
     key = (id(lines), net.north)
-    if key not in _ROUTE_LINES:
+    kept = _ROUTE_LINES.get(key)
+    if kept is None or kept[0] is not lines:              # (an id is used again once its lines are freed)
         out = []
         for _elr, pts in lines:
             simple = _simplify([(e, n) for e, n, _m in pts], ROUTES_SIMPLE)
             out.append([(e / UNIT, (net.north - n) / UNIT) for e, n in simple])
         _ROUTE_LINES.clear()
-        _ROUTE_LINES[key] = out
-    return _ROUTE_LINES[key]
+        kept = _ROUTE_LINES[key] = (lines, out)
+    return kept[1]
 
 
 def all_tracks(net: Network, graph=None, osm_data=None) -> List[List[Point]]:
@@ -1008,8 +1015,8 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
     rows.append((f"{'Left' if t >= r.start else 'Leaves'} {first} at {clock(r.start)}", ""))
     rows.append((f"{'Arrived at' if t >= r.end else 'Arrives'} {last} at {clock(r.end)}", ""))
     if r.units:
-        fleets = list(r.fleets) + [""] * len(r.units)
-        rows.append((" + ".join(f"{f} {u}".strip() for f, u in zip(fleets, r.units)), ""))
+        from rstools.trackmap.route import formation_text
+        rows.append((formation_text(r), ""))
     if getattr(r, "operator", ""):
         rows.append((f"Operator {r.operator}", ""))
     return rows
@@ -1049,8 +1056,8 @@ def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str]
     if here is not None and w.state == "moving" and pts:
         lines.append(speed_row(leg_speed(net, pts[w.index], pts[w.next]), here[0], here[1], net.north)[0])
     if r.units:
-        fleets = list(r.fleets) + [""] * len(r.units)
-        lines.append(" + ".join(f"{f} {u}".strip() for f, u in zip(fleets, r.units)))
+        from rstools.trackmap.route import formation_text
+        lines.append(formation_text(r))
     if getattr(r, "operator", ""):
         lines.append(f"Operator {r.operator}")
     rows = []

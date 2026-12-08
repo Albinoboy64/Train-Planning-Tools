@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import os
 import struct
 import sys
@@ -86,17 +87,33 @@ def load(path: str = INFRA_FILE) -> dict:
         return _CACHE[path]
     out: dict = {"points": [], "ends": [], "posts": []}
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             if isinstance(data, dict) and all(isinstance(data.get(k), list) for k in out):
-                out = {k: data[k] for k in out}
+                out = {k: [r for r in data[k] if _row_ok(r, _SHAPES[k])] for k in out}
     except (OSError, ValueError, EOFError):
         pass
     _CACHE[path] = out
     return out
+
+
+_SHAPES = {"points": "nni", "ends": "nn", "posts": "nnsn"}     # each kind's row: n a number, i a whole one, s text
+
+
+def _row_ok(row: object, shape: str) -> bool:
+    """Whether a row read from a shipped file has the shape it should (a damaged row is left out)."""
+    if not isinstance(row, list) or len(row) != len(shape):
+        return False
+    for v, s in zip(row, shape):
+        if s == "s":
+            if not isinstance(v, str):
+                return False
+        elif type(v) not in ((int,) if s == "i" else (int, float)) or not math.isfinite(v):
+            return False
+    return True
 
 
 def main(argv: Sequence[str]) -> int:

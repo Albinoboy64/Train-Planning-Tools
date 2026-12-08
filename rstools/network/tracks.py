@@ -257,7 +257,7 @@ def load(path: str = TRACKS_FILE) -> Graph:
     empty: Graph = {"nodes": [], "edges": []}
     out = empty
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
         if len(unpacked) <= most:

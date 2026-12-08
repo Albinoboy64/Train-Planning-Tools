@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import os
 import struct
 import sys
@@ -62,6 +63,8 @@ def _fields(buf: bytes) -> Iterator[Tuple[int, int, Any]]:
             yield field, wire, v
         elif wire == 2:
             size, i = _varint(buf, i)
+            if i + size > n:
+                raise ValueError("a field runs past the end of its message")
             yield field, wire, buf[i:i + size]
             i += size
         elif wire == 1:
@@ -95,28 +98,62 @@ def _deltas(buf: bytes) -> List[int]:
 
 
 def _blocks(path: str) -> Iterator[bytes]:
-    """Each OSMData block of a PBF file, unpacked."""
+    """Each OSMData block of a PBF file, unpacked. A header over PBF_HEADER_MAX_BYTES (rstools.limits), a block over
+    PBF_BLOB_MAX_BYTES (packed or unpacked), a block unpacking to another size than it says, or a file cut short
+    raises ValueError."""
+    name = os.path.basename(path)
+    most = limits.get("PBF_BLOB_MAX_BYTES")
+
+    def bad(why: str) -> ValueError:
+        return ValueError(f"'{name}' could not be read as an OpenStreetMap PBF file ({why}). Download it again.")
     with open(path, "rb") as fh:
         while True:
             head = fh.read(4)
-            if len(head) < 4:
+            if not head:
                 return
+            if len(head) < 4:
+                raise bad("it is cut short")
             size = struct.unpack(">I", head)[0]
+            if size > limits.get("PBF_HEADER_MAX_BYTES"):
+                raise bad("a block's header is too large")
+            header = fh.read(size)
+            if len(header) < size:
+                raise bad("it is cut short")
             kind, length = "", 0
-            for f, _w, v in _fields(fh.read(size)):
-                if f == 1:
-                    kind = bytes(v).decode("ascii", "replace")
-                elif f == 3:
-                    length = int(v)
+            try:
+                for f, _w, v in _fields(header):
+                    if f == 1:
+                        kind = bytes(v).decode("ascii", "replace")
+                    elif f == 3:
+                        length = int(v)
+            except (IndexError, ValueError):
+                raise bad("a block's header is damaged") from None
+            if length > most:
+                raise bad(f"a block is larger than {limits.size_text(most)}")
             blob = fh.read(length)
+            if len(blob) < length:
+                raise bad("it is cut short")
             if kind != "OSMData":
                 continue
-            raw = b""
-            for f, _w, v in _fields(blob):
-                if f == 1:
-                    raw = bytes(v)
-                elif f == 3:
-                    raw = zlib.decompress(bytes(v))
+            raw, said, over = b"", -1, False
+            try:
+                for f, _w, v in _fields(blob):
+                    if f == 1:
+                        raw = bytes(v)
+                    elif f == 2:
+                        said = int(v)
+                    elif f == 3:
+                        unpack = zlib.decompressobj()
+                        raw = unpack.decompress(bytes(v), most)
+                        over = over or bool(unpack.unconsumed_tail) or len(raw) >= most and not unpack.eof
+                        if not over and not unpack.eof:
+                            raise ValueError("a block's packed data is cut short")
+            except (IndexError, ValueError, zlib.error):
+                raise bad("a block is damaged") from None
+            if over:
+                raise bad(f"a block unpacks to more than {limits.size_text(most)}")
+            if said >= 0 and len(raw) != said:
+                raise bad("a block unpacks to another size than it says")
             yield raw
 
 
@@ -332,17 +369,35 @@ def load(path: str = OSM_FILE) -> dict:
         return _CACHE[path]
     out: dict = {k: [] for k in KINDS}
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
             if isinstance(data, dict):
-                out = {k: data.get(k) if isinstance(data.get(k), list) else [] for k in KINDS}
+                out = {k: [r for r in data.get(k) or [] if _row_ok(k, r)] if isinstance(data.get(k), list) else []
+                       for k in KINDS}
     except (OSError, ValueError, EOFError):
         pass
     _CACHE[path] = out
     return out
+
+
+def _row_ok(kind: str, row: object) -> bool:
+    """Whether a row of the shipped file has its kind's shape (a damaged row is left out): [e, n, text] for a
+    signal or crossing, [[e, n, ...], text] for a line, and [[e, n, ...], system, volts] electrified."""
+    def num(v: object) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if not isinstance(row, list):
+        return False
+    if kind in ("signals", "crossings"):
+        return len(row) == 3 and num(row[0]) and num(row[1]) and isinstance(row[2], str)
+    flat = row[0] if row else None
+    if not (isinstance(flat, list) and len(flat) >= 4 and len(flat) % 2 == 0 and all(num(v) for v in flat)):
+        return False
+    if kind == "electric":
+        return len(row) == 3 and isinstance(row[1], str) and type(row[2]) is int
+    return len(row) == 2 and isinstance(row[1], str)
 
 
 def main(argv: Sequence[str]) -> int:

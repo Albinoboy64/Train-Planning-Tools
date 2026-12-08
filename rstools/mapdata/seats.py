@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 DAY = 86400
+NOT_KNOWN = "fleet not known"       # (in a train's unknown fleets: a unit whose fleet the plan does not give)
 
 
 @dataclass
@@ -22,9 +23,20 @@ class TrainSeats:
 
 
 def train_seats(route, fleet) -> TrainSeats:
-    """A train's seats and standing room from its units' fleets (route.unit_fleets, else route.fleets)."""
+    """A train's seats and standing room from its units' fleets (rstools.trackmap.route.unit_fleets; a train with
+    no units listed, from its unit_fleets, else each of its fleets); a unit of no known fleet counts as a fleet not
+    known."""
+    from rstools.trackmap.route import unit_fleets
     out = TrainSeats()
-    for cls in [c for c in (getattr(route, "unit_fleets", None) or getattr(route, "fleets", None) or []) if c]:
+    if getattr(route, "units", None):
+        each = unit_fleets(route)
+    else:
+        each = list(getattr(route, "unit_fleets", None) or [c for c in getattr(route, "fleets", None) or () if c])
+    for cls in each:
+        if not cls:
+            if NOT_KNOWN not in out.unknown:
+                out.unknown.append(NOT_KNOWN)
+            continue
         info = fleet.get(cls) if fleet is not None else None
         if info is None or (info.first is None and info.standard is None):
             if cls not in out.unknown:

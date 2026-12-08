@@ -253,6 +253,22 @@ def test_a_route_through_tps_keeps_to_its_signals_and_its_line():
     assert on.route(a, b, 5000) == [tps.Step(main, True, 10, 1010)]    # along the same stretch: straight on
 
 
+def test_a_route_never_reverses_through_points_from_one_leg_onto_the_other():
+    def chain(a, b, h):
+        return tps.Chain((a, b), (0.0, 500.0), 0, h, h)
+    # points at 1: leg 1-2 heads 80 degrees, leg 1-4 heads 100; the line from 0 runs into them at 90
+    chains = [chain(1, 2, 80.0), chain(2, 3, 80.0), chain(1, 4, 100.0), chain(4, 5, 100.0), chain(0, 1, 90.0)]
+    back = tps.Booked(tps.Track("1", "", 0, 0, 0, 0, (3, 2)), True, 0.5, 1)    # coming back along leg 1-2
+    ahead = tps.Booked(tps.Track("1", "", 0, 0, 0, 0, (0, 1)), True, 0.5, 1)   # running into the points
+    goal = tps.Booked(tps.Track("1", "", 0, 0, 0, 0, (4, 5)), True, 0.5, 1)
+    router = tps.Router(tps.Model({"A": [back.track, ahead.track], "B": [goal.track]}, chains))
+    assert router.route(back, goal, 1e9) is None                       # (a 160 degree turn at the points)
+    steps = router.route(ahead, goal, 1e9)
+    assert steps is not None and [s.chain for s in steps] == [4, 2, 3]
+    assert tps._turn(260.0, 100.0) == math.inf and tps._turn(90.0, 100.0) == 0.0
+    assert tps._turn(90.0, 140.0) == tps.TURN
+
+
 def test_live_legs_follow_tps_and_fall_back_where_it_cannot():
     from rstools.livefeed import position, schedule
     places = {"TESTA": (0.0, 0.0), "TESTB": (100.0, 0.0)}
@@ -529,6 +545,29 @@ def test_trains_run_through_a_berth_at_line_speed_and_their_own_pace():
                      step_secs=1000)                                    # (very slow: kept to PACE_SLOWEST)
     assert x_at(slow, 1000 + 50 / onmap.PACE_SLOWEST) == pytest.approx(15.0)
     assert x_at(keen, 5000) == pytest.approx(20.0 - onmap.BEHIND_SIGNAL)
+
+
+def test_short_stretches_get_pieces_from_their_neighbours_ends(monkeypatch):
+    from rstools.network import linespeed
+
+    def chain(a, b, length, marks=(), speed=0):
+        return tps.Chain((a, b), (0.0, float(length)), 0, 90.0, 90.0,
+                         tuple(tps.Mark(at, east, 1000.0, 0.5, 1) for at, east in marks), sets=(speed,))
+    west = chain(1, 2, 1000, [(60, 60), (310, 310), (560, 560), (810, 810)])         # ends at 0 m and 1,000 m
+    east = chain(4, 5, 1000, [(60, 1260), (310, 1510), (560, 1760), (810, 2010)])    # ... at 1,200 m and 2,200 m
+    throat = chain(2, 3, 50, speed=1)                                   # no point placed on the map
+    beyond = chain(3, 4, 200, [(100, 1150)], speed=2)                   # one point placed
+    stub = chain(3, 6, 40, speed=3)                                     # a dead end: nothing holds its far end
+    model = tps.Model({}, [west, throat, beyond, stub, east], [], [(0, ()), (40, ()), (80, ()), (120, ())])
+    got = linespeed.pieces(model, 1000.0)
+    assert got[:10] == linespeed.pieces(tps.Model({}, [west, east], [], model.speed_sets), 1000.0)  # (unchanged)
+    short = [(round(p.x0, 3), round(p.x1, 3), p.speeds) for p in got[10:]]
+    assert short == [(10.0, 10.5, 1), (10.5, 11.5, 2), (11.5, 12.0, 2)]      # (the point between: 1,050 m)
+    assert linespeed.pieces(model, 1000.0) == got                           # (the same each time)
+    # a line speed asked for before the pieces are read is 0 at once, without reading the model
+    monkeypatch.setattr(linespeed, "_LOOKUP", {})
+    monkeypatch.setattr(linespeed, "speed_sets", lambda: pytest.fail("the model was read"))
+    assert linespeed.line_speed_at(10.2, 0.0, 1000.0, build=False) == 0
 
 
 def test_each_edges_line_speeds_and_gradient_are_kept_and_described():

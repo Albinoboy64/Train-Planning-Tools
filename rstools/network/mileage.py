@@ -88,7 +88,7 @@ def load(path: str = MILEAGE_FILE) -> List[Line]:
         return _CACHE[path]
     out: List[Line] = []
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)
         if len(unpacked) <= most:

@@ -57,6 +57,7 @@ GAP_PLAN = 18.0                             # ... tracks further apart than this
 AGAINST = 4.0                               # a stretch run against its signals counts this many times its length
 TURN = 150.0                                # metres a turn off at a junction counts (so a train keeps to its line)
 TURN_FROM = 35.0                            # degrees in the plan: a turn this sharp is a turn off
+TURN_MOST = 90.0                            # degrees: a move turning more than this reverses through points: never
 MILE = 1609.344
 EMU_PROFILE = "16"                          # TPS's speed profile for electric multiple units (veloprofiledesc)
 FASTEST_KMH = 320.0                         # an edge speed above this is a fault (HS1 is 300 km/h)
@@ -616,7 +617,7 @@ def load_model(path: str = TPS_FILE) -> Model:
         return _CACHE[path]
     out = Model({}, [])
     try:
-        most = limits.get("STATIONS_MAX_BYTES")
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
         with gzip.open(path, "rb") as fh:
             unpacked = fh.read(most + 1)                # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
@@ -726,8 +727,10 @@ class Step(NamedTuple):
 
 
 def _turn(h_in: float, h_out: float) -> float:
+    """What a move from heading h_in to h_out costs: nothing straight on, TURN turning off at a junction, and
+    infinity turning back (from one diverging leg of points onto the other)."""
     d = abs((h_out - h_in + 180.0) % 360.0 - 180.0)
-    return TURN if d > TURN_FROM else 0.0
+    return math.inf if d > TURN_MOST else TURN if d > TURN_FROM else 0.0
 
 
 class Router:
@@ -810,7 +813,7 @@ class Router:
             h_in = self._h_in(k, fwd)
             if node == entry:
                 total = cost + _turn(h_in, self._h_out(ek, ef)) + c_last
-                if found is None or total < found[0]:
+                if total <= most and (found is None or total < found[0]):
                     found = (total, state)
             for nk, nf in self.adj.get(node, ()):
                 if nk == k and nf != fwd and self.chains[k].nodes[0] != self.chains[k].nodes[-1]:

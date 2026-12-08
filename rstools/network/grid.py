@@ -54,18 +54,26 @@ def to_grid(lat: float, lon: float, proj=BNG) -> Tuple[float, float]:
     return east, north
 
 
+MOST_ROUNDS = 100                   # the latitude settles in a few rounds for any place on Earth
+
+
 def from_grid(east: float, north: float, proj=UTM30N) -> Tuple[float, float]:
-    """(latitude, longitude) in degrees, on the projection's own ellipsoid, of an easting and northing."""
+    """(latitude, longitude) in degrees, on the projection's own ellipsoid, of an easting and northing (ValueError
+    when they are not finite numbers, or the latitude does not settle)."""
+    if not (math.isfinite(east) and math.isfinite(north)):
+        raise ValueError(f"not a place on the grid: {east}, {north}")
     (a, b), f0, lat0, lon0, e0, n0 = proj
     phi0, lam0 = math.radians(lat0), math.radians(lon0)
     e2 = 1 - b * b / (a * a)
     n = (a - b) / (a + b)
     phi, m = phi0, 0.0
-    while True:
+    for _ in range(MOST_ROUNDS):
         phi = (north - n0 - m) / (a * f0) + phi
         m = _meridian(b, f0, n, phi, phi0)
         if abs(north - n0 - m) < 0.00001:
             break
+    else:
+        raise ValueError(f"not a place on the grid: {east}, {north}")
     s, c, t = math.sin(phi), math.cos(phi), math.tan(phi)
     nu = a * f0 / math.sqrt(1 - e2 * s * s)
     rho = a * f0 * (1 - e2) / (1 - e2 * s * s) ** 1.5

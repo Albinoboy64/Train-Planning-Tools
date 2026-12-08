@@ -1790,18 +1790,9 @@ def _stabling(name: str) -> bool:
 
 
 def with_lines(route) -> None:
-    """A GTR train read from an Attune XML (which names no lines) given, once, the line BPLAN says each leg most
-    likely runs on (rstools.network.bplan.guess_lines); a VPT's own line codes are kept as they are."""
-    if getattr(route, "lined", False) or getattr(route, "operator", ""):
-        return
-    try:
-        route.lined = True
-    except AttributeError:                  # (a stand-in without attributes of its own)
-        return
-    pts = getattr(route, "points", None) or []
-    if pts and not any(getattr(p, "line", "") for p in pts):
-        from rstools.network.bplan import guess_lines
-        guess_lines(pts, getattr(route, "fleets", []) or [])
+    """A GTR train read from an Attune XML given BPLAN's likely lines once (rstools.network.bplan.with_lines)."""
+    from rstools.network.bplan import with_lines as given_lines
+    given_lines(route)
 
 
 def _booked(pts: Sequence, i0: int, i1: int) -> Line:
