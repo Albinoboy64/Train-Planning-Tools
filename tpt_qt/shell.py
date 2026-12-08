@@ -571,6 +571,9 @@ class MainWindow(QMainWindow):
         if ask and QMessageBox.question(self, APP_TITLE, remembered.question()) != QMessageBox.StandardButton.Yes:
             return False
         remembered.clear_options(self.opts)
+        for key in ("stats", "timing"):                # (pages not opened yet keep theirs in their own files:
+            if key in self.page_of:                    # statspack.json, timetable.json)
+                self.page(key)
         for page in self.made.values():
             if hasattr(page, "clear_inputs"):
                 page.clear_inputs()

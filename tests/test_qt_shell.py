@@ -773,3 +773,18 @@ def test_saved_settings_on_the_track_map_offers_no_other_tools_save():
     assert items[0].label == "This tool has no saved settings" and not items[0].enabled
     assert not any(i.action == "saved_save" for i in items)
     assert [i.label for i in items if i.children][0] == "Stock Tools"
+
+
+def test_clear_remembered_inputs_reaches_the_track_map_and_tools_not_opened(window, qtbot, monkeypatch, tmp_path):
+    """H9: the track map kept its XML, place, VPT and the network's more plans, and a tool not opened yet kept the
+    inputs in its own settings file."""
+    from tpt_qt.trackmap.window import MapPage
+    monkeypatch.setattr(MapPage, "_xml_changed", lambda self, *a: None)
+    page = window.page("trackmap")
+    page.xml.setText(str(tmp_path / "plan.xml"))
+    page.place.setCurrentText("Brighton")
+    window.opts.network_plans = [str(tmp_path / "more.xml")]
+    assert "stats" not in window.made
+    assert window.clear_remembered(ask=False)
+    assert page.xml.text() == "" and page.place.currentText() == "" and window.opts.network_plans == []
+    assert "stats" in window.made and "timing" in window.made

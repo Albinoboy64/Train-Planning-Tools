@@ -2906,6 +2906,18 @@ class MapPage(QWidget):
         elif os.path.isfile(path) and os.path.normpath(path) != self._vpt:
             self._set_vpt(os.path.normpath(path), by_hand=True)
 
+    def clear_inputs(self) -> None:
+        """Settings > Clear remembered inputs: the XML, the running-line VPT, the place, other operators' files and
+        the network's more plans emptied (what Show shows is a choice, and kept)."""
+        self._set_vpt("", by_hand=False, read=False)
+        self.place.setCurrentText("")
+        self.xml.setText("")
+        self._others = []
+        self._others_note()
+        self._other_routes = []
+        self.window_.opts.network_plans = []
+        self._plan_routes = []
+
     def _set_vpt(self, path: str, by_hand: bool = True, read: bool = True) -> None:
         self._vpt, self._vpt_by_hand = path, by_hand and bool(path)
         opts = self.window_.opts

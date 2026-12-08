@@ -18,14 +18,14 @@ OPTION_FIELDS: List[str] = [
     "berth_files", "berth_issue", "berth_timetable", "berth_leave_out", "berth_add",
     "recent", "recent_outputs",
     "live_folder", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml", "trackmap_place",
-    "trackmap_others", "trackmap_vpt", "trackmap_vpt_by_hand",
+    "trackmap_others", "trackmap_vpt", "trackmap_vpt_by_hand", "network_plans",
 ]
 
 CLEARED = ("the files chosen and the recent-file lists, the Recent outputs menu, the output folders and names, "
            "station and platform names, "
            "the berthing chart's issue, timetable and left-out or added locations, Stats Pack's service groups, "
            "corridors, stations, times, fleets and mileage dates, and the track map view's XML, place, running-line "
-           "VPT and other operators' files")
+           "VPT, other operators' files and the network's more plans")
 KEPT = ("colours, theme, text size, output options, operator choices, tick-box options, the Saved settings "
         "menu's settings and everything in Settings (fleet data, depots, corridors, berthing locations, notes, rules)")
 
