@@ -32,6 +32,7 @@ OTHER_FILTER = "Attune XML, VPT or CIF (*.xml *.vpt *.cif *.mca *.txt);;All file
 MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.docm);;Attune XML (*.xml);;"
                 "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
                 "All files (*.*)")
+DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 SHORT_DAYS = list(DAY_LABELS)                  # (the same day names on every page: rstools.days)
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
@@ -967,7 +968,7 @@ class StockTab(QWidget):
         it, or else replaces the file in the box it belongs in (cwn_compare.stock_drop decides)."""
         from rstools.dropping import Slot, route_drop
         if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.", DROP_NOTE_MS)
             return
         keep(paths)
         section = ("berth" if target is not None and any(target in bs for bs in self.berth_boxes.values()) else None)
@@ -987,7 +988,7 @@ class StockTab(QWidget):
             _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None))
             self._fill(slots)
             if left:
-                self.window_.statusBar().showMessage(stock_drop.left_out(len(left)))
+                self.window_.statusBar().showMessage(stock_drop.left_out(len(left)), DROP_NOTE_MS)
         elif drop.action == "book_merge":
             self.set_mode("station")
             have = stock_state.entries(self.book_lists["merge"])
@@ -1032,7 +1033,7 @@ class StockTab(QWidget):
             self.orig.set_text(first)
             self.upd.set_text(second)
             if len(files) > 2:
-                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(files) - 2))
+                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(files) - 2), DROP_NOTE_MS)
         else:
             cumulative = self.mode() == "cumulative"
 
@@ -1204,7 +1205,8 @@ class StockTab(QWidget):
         self.window_.open_outputs([res.chart])
         warn = excel_warning([res.chart, res.report])
         notes = list(res.warnings) + ([warn] if warn else [])
-        self._box(stock_jobs.chart_message(res.summary, res.chart, res.report, notes), warn=bool(notes))
+        self._box(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
+                                           self.mode() not in ("work_berth", "add_others")), warn=bool(notes))
 
     def _books_done(self, results) -> None:
         from rstools.naming import plural

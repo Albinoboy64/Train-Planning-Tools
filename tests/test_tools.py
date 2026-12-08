@@ -807,3 +807,23 @@ def test_long_recent_file_paths_keep_the_drive_last_folders_and_file_name():
     assert shorten_path(p, lambda t: len(t) <= 30) == r"C:\...\victoria_workings.xlsx"
     assert shorten_path(p, lambda t: len(t) <= 10) == "victoria_workings.xlsx"
     assert shorten_path("/home/a/b/c.xlsx", lambda t: len(t) <= 14) == "/...\\b/c.xlsx".replace("\\", "/")
+
+
+def test_a_file_that_is_not_a_workbook_is_said_plainly_and_not_logged(tmp_path):
+    """K18 / K16: a file in a CWN box that is not a workbook wrote full tracebacks to error.log (an expected bad
+    input) and was described as 'File is not a zip file'."""
+    from cwn_compare.days import read_days_cached
+    from cwn_compare.loader import LoadError, load_any
+    from rstools import errorlog
+    bad = tmp_path / "x.xlsx"
+    bad.write_bytes(b"not a workbook")
+    before = os.path.getsize(errorlog.log_path()) if os.path.exists(errorlog.log_path()) else 0
+    assert read_days_cached([str(bad)], {}) == {str(bad): None}
+    after = os.path.getsize(errorlog.log_path()) if os.path.exists(errorlog.log_path()) else 0
+    assert after == before
+    try:
+        load_any(str(bad))
+    except LoadError as exc:
+        assert "zip" not in str(exc) and "is not an Excel workbook. Open it in Excel" in str(exc), exc
+    else:
+        raise AssertionError("a file that is not a workbook was read")

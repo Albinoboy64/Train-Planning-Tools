@@ -144,7 +144,7 @@ def first_lower(text: str) -> str:
     """A label inside a sentence: its first word lower case unless it is a name ('Attune XML' stays, 'CWN' stays,
     'Original CWN' -> 'original CWN')."""
     first, sep, rest = text.partition(" ")
-    if (first.isupper() or first[:1].isdigit() or any(ch.isupper() for ch in first[1:])
+    if (first.isupper() or first[:1].isdecimal() or any(ch.isupper() for ch in first[1:])
             or first.casefold() in _NAMES):
         return text
     return first[:1].lower() + first[1:] + sep + rest

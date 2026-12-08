@@ -96,8 +96,9 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
             f"Cannot open '{os.path.basename(path)}' - it may be open in Excel. "
             "Close it and try again.")
     except Exception as exc:
-        raise LoadError(f"Could not read '{os.path.basename(path)}' - it looks damaged or is not an Excel workbook "
-                        f"({exc}). Open it in Excel, save it and try again.") from exc
+        from rstools.errorlog import detail
+        raise LoadError(f"Could not read '{os.path.basename(path)}' - it looks damaged or is not an Excel workbook"
+                        f"{detail(exc)}. Open it in Excel, save it and try again.") from exc
     # Unknown extension: try openpyxl then xlrd.
     from rstools.fsutil import check_office_file
     try:

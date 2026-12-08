@@ -40,6 +40,11 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
     folders = [p for p in paths if os.path.isdir(p)]
     xmls = [p for p in paths if os.path.isfile(p) and p.lower().endswith(".xml")]
     files = [p for p in paths if os.path.isfile(p) and os.path.splitext(p)[1].lower() in SUPPORTED_EXT]
+    if section is None and not on_box and xmls and not folders and len(xmls) + len(files) == len(paths) \
+            and any(p.lower().endswith(CHARTS) for p in files):
+        return Drop("berth", xmls + files)       # XMLs with a chart: a berthing chart (a round, or one laid out)
+    if section is None and mode in BERTH_MODES and not xmls and not files and not folders:
+        return Drop("warn", [], BERTH_NOTHING)
     if section == "util" or on_util or (section is None and xmls and not files and not folders):
         if xmls:                                  # an Attune XML: the station working book
             return Drop("station", xmls[:1])

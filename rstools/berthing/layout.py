@@ -143,7 +143,8 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
     except PermissionError:
         raise BerthingError(f"'{name}' could not be opened - it may be open in Excel. Close it and try again.")
     except Exception as exc:
-        raise BerthingError(f"'{name}' could not be read as an Excel workbook ({exc}).")
+        from rstools.errorlog import detail
+        raise BerthingError(f"'{name}' could not be read as an Excel workbook{detail(exc)}.")
     try:
         out = Layout(path)
         for ws in wb.worksheets:

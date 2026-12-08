@@ -219,8 +219,11 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         p(0.46, "Reading the trains...")
         m_new = parse_workbook(wb_new)
         if m_old is None:
+            from .loader import LoadError
             try:
                 m_old = pending.result() if pending else None
+            except LoadError:                  # not a workbook: read here, where it says so in plain words
+                m_old = None
             except Exception:
                 import traceback
 

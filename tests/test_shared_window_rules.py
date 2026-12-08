@@ -158,6 +158,17 @@ def test_drops_on_the_berthing_boxes():
     assert stock_drop.left_out(1).endswith("was left out.") and stock_drop.left_out(2).endswith("were left out.")
 
 
+def test_a_chart_with_xmls_goes_to_the_berthing_boxes_and_a_pdf_there_is_told_what_to_drop(tmp_path):
+    """K15: a chart and two XMLs dropped while comparing CWNs went into a CWN box; a PDF dropped while on a
+    berthing task was told to drop CWNs."""
+    chart, x1, x2, pdf = (_file(tmp_path, n) for n in ("c.xlsx", "a.xml", "b.xml", "d.pdf"))
+    drop = stock_drop.route([chart, x1, x2], "compare")
+    assert drop.action == "berth" and set(drop.paths) == {chart, x1, x2}
+    assert stock_drop.berth_mode_for("compare", *stock_drop.berth_files(drop.paths)) == "berth_round"
+    assert stock_drop.route([pdf], "berth_compare") == stock_drop.Drop("warn", [], stock_drop.BERTH_NOTHING)
+    assert stock_drop.route([chart], "compare").action == "cwns"              # a CWN alone still goes to its box
+
+
 def test_two_dropped_cwns_go_older_first(tmp_path):
     a, b = _file(tmp_path, "a.xlsx"), _file(tmp_path, "b.xlsx")
     os.utime(a, (2_000_000, 2_000_000))

@@ -187,8 +187,10 @@ def _read_here(path: str, mtime: float) -> Optional[tuple]:
     try:
         days, assumed = read_days(path)
     except Exception as exc:                   # noqa: BLE001 - the picker shows the file as unreadable
-        from rstools import errorlog
-        errorlog.note_once("Reading the days a CWN covers", exc)
+        from .loader import LoadError
+        if not isinstance(exc, LoadError):    # (a file that is not a CWN is expected: said in the note, not logged)
+            from rstools import errorlog
+            errorlog.note_once("Reading the days a CWN covers", exc)
         return None
     return (mtime, days, assumed)
 

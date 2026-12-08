@@ -257,10 +257,11 @@ def comparison_message(r: dict, warn: str) -> str:
             + (f"\n\n{warn}" if warn else ""))
 
 
-def chart_message(summary: str, chart: str, report: str, notes: Sequence[str]) -> str:
+def chart_message(summary: str, chart: str, report: str, notes: Sequence[str], notes_sheet: bool = True) -> str:
+    """A berthing task's closing message; `notes_sheet`: the output has a Notes sheet (a chart, not workings)."""
+    more = "\n\n(More in the run log and on the chart's Notes sheet.)" if notes_sheet else "\n\n(More in the run log.)"
     return (f"{summary}\n\nSaved: {chart}" + (f"\nReport: {report}" if report else "")
-            + "".join(f"\n\n{w}" for w in notes[:4])
-            + ("\n\n(More in the run log and on the chart's Notes sheet.)" if len(notes) > 4 else ""))
+            + "".join(f"\n\n{w}" for w in notes[:4]) + (more if len(notes) > 4 else ""))
 
 
 def reorder_text(n: int, tabs: int, merged: int) -> str:
