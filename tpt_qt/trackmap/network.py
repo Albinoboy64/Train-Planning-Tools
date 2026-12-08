@@ -83,6 +83,7 @@ class NetworkView(QWidget):
         self.colours: Dict[str, str] = dict(style.LIGHT)
         self._routes_key: tuple = ()
         self._made_asked = 0                             # networks asked for (only the last one made is shown)
+        self._when_made: List[Callable[[], None]] = []   # what waits for the network being made (when_made)
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
@@ -219,15 +220,49 @@ class NetworkView(QWidget):
         from tpt_qt import workers
         workers.start(make, name="tpt-network-build")
 
+    def rest(self) -> bool:
+        """Let go of the background map's shapes (made again, in a helper thread, when next painted); False while
+        one is being painted."""
+        if self._bg_making:
+            return False
+        self._background = None
+        self._bg_index = None
+        return True
+
+    def wake(self) -> None:
+        """Back in use after a rest: the tracks' index made again in a helper thread, not on the first zoom in."""
+        net_now = self.net
+        if not net_now.places:
+            return
+
+        def index_tracks() -> None:
+            model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))
+        from tpt_qt import workers
+        workers.start(index_tracks)
+        self._paint_background()
+
+    def when_made(self, then: Callable[[], None]) -> None:
+        """Run `then` once the network asked for is shown: now, or when the helper thread making it is done."""
+        if self._made_asked:
+            self._when_made.append(then)
+        else:
+            then()
+
     def _network_in(self, asked: int, net: Optional[model.Network], trains: list, later: bool) -> None:
         """A network made (set_routes), shown unless another has been asked for since (None: it could not be made,
         so the one shown stays). (`trains` keeps the day's trains alive while it is made: the key is their ids.)"""
         if asked != self._made_asked:
             return
         self._made_asked = 0
+        waiting, self._when_made = self._when_made, []
         if net is None:
             self._routes_key = ()
-            return
+        else:
+            self._show_network(net, later)
+        for then in waiting:
+            then()
+
+    def _show_network(self, net: model.Network, later: bool) -> None:
         was_empty = not self.net.places
         old = self.net.routes
         picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None

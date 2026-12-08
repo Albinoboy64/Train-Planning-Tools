@@ -727,3 +727,13 @@ def test_timing_points_far_apart_on_a_rural_line_are_not_taken_for_wrong():
              plan("B", ("FORRES", "ELGIN", "KEITH", "HUNTLY"), (0, 10, 25, 40)),
              plan("C", ("KEITH", "FAR", "HUNTLY"), (0, 15, 30))]
     assert national.doubtful(plans, spots.get) == {"FAR"}
+
+
+def test_release_lets_go_of_the_larger_data_and_it_is_read_again_when_needed(monkeypatch):
+    import rstools.network as network_data
+    from rstools.network import model, overlays
+    monkeypatch.setitem(model._DETAIL, 0, ("kept", []))
+    monkeypatch.setitem(overlays._LAYERS, ("x", 1.0), None)
+    assert network_data.release() >= 2
+    assert not model._DETAIL and not overlays._LAYERS
+    assert network_data.release() == 0                        # nothing left to let go

@@ -1324,9 +1324,34 @@ def test_a_big_day_s_network_is_made_in_a_helper_thread(page, qtbot, world, monk
     before = net.net
     net.set_routes(routes[:-1], page.colours())
     assert net.net is before                                  # the shown network stays until the new one is made
+    seen = []
+    net.when_made(lambda: seen.append(len(net.net.routes)))   # (Show it on the network, Details... wait for it)
+    assert not seen
     qtbot.waitUntil(lambda: bool(made), timeout=10000)
+    assert seen == [len(routes) - 1]
+    net.when_made(lambda: seen.append(0))
+    assert seen[-1] == 0                                      # nothing being made: at once
     assert net.net is not before and len(net.net.routes) == len(routes) - 1
     net.set_routes(routes, page.colours())                    # asked again before the first is made: only the last shown
     net.set_routes(routes[:-1], page.colours())
     qtbot.waitUntil(lambda: len(made) == 2, timeout=10000)
     assert len(net.net.routes) == len(routes) - 1
+
+
+def test_the_network_s_data_is_let_go_while_no_map_is_shown(page, qtbot, world, monkeypatch):
+    import rstools.network as network_data
+    page.xml.setText(str(world / "plan.xml"))
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=30000)
+    page.network_button.setChecked(True)
+    net = page.network
+    let_go, woke = [], []
+    monkeypatch.setattr(network_data, "release", lambda: let_go.append(1) or 0)
+    monkeypatch.setattr(net, "wake", lambda: woke.append(1))
+    page._rest_timer.setInterval(10)
+    from tpt_qt import workers
+    workers.wait()
+    page.window_.show_tool("stock")                           # another tool shown: after a while, let go
+    qtbot.waitUntil(lambda: bool(let_go), timeout=10000)
+    assert net._background is None and page._rested
+    page.window_.show_tool("trackmap")                        # back: made ready again
+    assert woke == [1] and not page._rested

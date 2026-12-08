@@ -12,7 +12,7 @@ import math
 import os
 import threading
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QRectF, QStringListModel, Qt, QTimer
 from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QImage, QKeySequence, QPainter, QShortcut,
@@ -135,10 +135,20 @@ class MapPage(QWidget):
         self.files_row.setVisible(self.files_button.isChecked())
         self._fill_notes()
         self._warm_stop = threading.Event()   # (ends the kept maps' warm-up when the page closes)
+        self._rest_timer = QTimer(self)        # the network's larger data let go while no map is shown (_rest)
+        self._rest_timer.setSingleShot(True)
+        self._rest_timer.setInterval(REST_AFTER_MS)
+        self._rest_timer.timeout.connect(self._rest)
+        self._rested = False
         self._started = False             # the saved XML read, the network warmed and maps checked: on first showing
 
     def showEvent(self, event) -> None:    # noqa: N802
         super().showEvent(event)
+        self._rest_timer.stop()
+        if self._rested:
+            self._rested = False
+            if self.network is not None:
+                self.network.wake()
         if not self._started and not getattr(self.window_, "prebuild_switch", False):
             self._start_up()
 
@@ -1817,9 +1827,14 @@ class MapPage(QWidget):
         """Zoomed well out of a page opened from the network: the network again, at that place."""
         name, self._from_network = self._from_network, None
         self.show_network(True)
-        tip = next((t for t, n in self.network.net.names.items() if n == name), None) if name else None
-        if tip is not None and tip in self.network.net.places:
-            self.network.fly_to_place(tip)
+        net = self.network
+
+        def there() -> None:
+            tip = next((t for t, n in net.net.names.items() if n == name), None) if name else None
+            if tip is not None and tip in net.net.places:
+                net.fly_to_place(tip)
+        if net is not None:
+            net.when_made(there)
 
     def network_menu_for(self, what) -> QMenu:
         """The network's right-click menu for what is under the pointer (NetworkView.what_at): a train's route,
@@ -2108,15 +2123,25 @@ class MapPage(QWidget):
     def _details_from_page(self, tip: str) -> None:
         """Details of a place on the page: the network holds them, so it is opened at the place first if it has
         not been opened yet."""
+        def details() -> None:
+            if self.network is not None and tip in self.network.net.places:
+                self.place_details(tip)
         if self.network is None or tip not in self.network.net.places:
-            self._place_on_network(tip)
-        if self.network is not None and tip in self.network.net.places:
-            self.place_details(tip)
+            self._place_on_network(tip, details)
+        else:
+            details()
 
-    def _place_on_network(self, tip: str) -> None:
+    def _place_on_network(self, tip: str, then: Optional[Callable[[], None]] = None) -> None:
         self.show_network(True)
-        if self.network is not None and tip in self.network.net.places:
-            self.network.fly_to_place(tip)
+        net = self.network
+
+        def there() -> None:
+            if tip in net.net.places:
+                net.fly_to_place(tip)
+            if then is not None:
+                then()
+        if net is not None:
+            net.when_made(there)            # (a big day's network is made in a helper thread)
 
     def _open_web(self, url: str) -> None:
         from PySide6.QtCore import QUrl
@@ -2368,6 +2393,10 @@ class MapPage(QWidget):
             return
         if items and not self.network_shown():
             self.show_network(True)
+        if self.network is not None:
+            self.network.when_made(lambda: self._live_marks_on(items))
+
+    def _live_marks_on(self, items) -> None:
         net = self.network
         if net is None:
             return
@@ -3131,10 +3160,14 @@ class MapPage(QWidget):
         from rstools.naming import plural
         from rstools.timetable.tprcheck import on_map
         self.show_network(True)
-        if self.network is None:
+        net = self.network
+        if net is None:
             return
-        self.network.breaches = on_map(value, self.network.net.places)
-        self.network._draw()
+
+        def mark() -> None:
+            net.breaches = on_map(value, net.net.places)
+            net._draw()
+        net.when_made(mark)
         heads = sum(1 for b in value.breaches if b.kind == "Headway")
         self.status.setText(f"Timetable Planning Rules: {plural(heads, 'headway')} closer than the rules and "
                             f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
@@ -3617,8 +3650,34 @@ class MapPage(QWidget):
             QMessageBox.warning(self, TITLE, "The graphics card could not draw the map, so it will be drawn without it "
                                              "from the next start (a little slower). The cause is in the error log.")
 
+    def hideEvent(self, event) -> None:    # noqa: N802
+        super().hideEvent(event)
+        if self._started and not self.in_window:
+            self._rest_timer.start()                     # (another tool shown, or the window minimised)
+
+    def _rest(self) -> None:
+        """No track map shown for a while: the network's larger data let go (rstools.network.release, about
+        400 MB), read again when next needed. Not while Live is on, a train plays or a helper thread works."""
+        from tpt_qt import workers
+        from tpt_qt.widgets import alive
+        if self.isVisible() or any(alive(w) and w.isVisible() for w in _OPEN):
+            return
+        if (self.feed is not None and self.feed.on) or self.playing or workers.busy():
+            self._rest_timer.start()                     # (tried again later)
+            return
+        if self.network is not None and not self.network.rest():
+            self._rest_timer.start()
+            return
+        import gc
+
+        from rstools import network as network_data
+        network_data.release()
+        gc.collect()
+        self._rested = True
+
     def close_page(self) -> None:
         self._warm_stop.set()
+        self._rest_timer.stop()
         if self.feed is not None:
             self.feed.stop()
         self.playing = False
@@ -3627,6 +3686,9 @@ class MapPage(QWidget):
         if self.network is not None:
             self.network.map.stop(settle=False)
         self.window_.save_app_settings()
+
+
+REST_AFTER_MS = 120_000          # how long no track map is shown before the network's larger data is let go
 
 
 def _stopped_text(stopped: bool) -> str:
@@ -3668,6 +3730,9 @@ class MapWindow(QMainWindow):
         self.page.close_page()
         if self in _OPEN:
             _OPEN.remove(self)
+        main = self.page.window_.made.get("trackmap")
+        if isinstance(main, MapPage) and main._started and not main.isVisible():
+            main._rest_timer.start()                     # (the last map shown closed: its data let go in a while)
         super().closeEvent(event)
 
 
