@@ -31,10 +31,13 @@ class SignalQueue(StopQueue):
         try:
             super().put(item, block, timeout)
         finally:
-            try:
-                self.bell.rang.emit()          # queued to the window's thread (the bell lives there)
-            except RuntimeError:
-                pass                           # the window has gone
+            self.ring()
+
+    def ring(self):
+        try:
+            self.bell.rang.emit()              # queued to the window's thread (the bell lives there)
+        except RuntimeError:
+            pass                               # the window has gone
 
 
 class Dispatcher(QObject):

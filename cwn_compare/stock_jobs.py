@@ -138,7 +138,6 @@ def batch(pairs: list, o: Options, q) -> None:
     """Compare each pair ('batch_one' as each ends, then 'batch_done'), with the whole batch's progress ('prog') as
     the pairs go. Stop keeps the pairs already compared, ends those being compared and starts no more
     ('batch_stopped'); it works inside a pair too (IMP-23)."""
-    import queue
     from rstools.cancel import Cancelled
     finished = [0]
     total = len(pairs)
@@ -152,14 +151,14 @@ def batch(pairs: list, o: Options, q) -> None:
     def progress(frac: float, msg: str) -> None:
         if q.stopping:
             raise Cancelled()
-        queue.Queue.put(q, ("prog", frac, msg))     # (never the 'stopped' message: the batch says what was kept)
+        q.put_anyway(("prog", frac, msg))        # (never the 'stopped' message: the batch says what was kept)
 
     from .batch import run_batch
     try:
         results = run_batch(pairs, o, one_done, progress)
         q.put(("batch_done", results))
     except Cancelled:
-        queue.Queue.put(q, ("batch_stopped", finished[0], total))
+        q.put_anyway(("batch_stopped", finished[0], total))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))
 

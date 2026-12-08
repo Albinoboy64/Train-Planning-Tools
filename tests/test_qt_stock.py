@@ -340,3 +340,33 @@ def test_the_stock_page_fits_the_default_window_and_stacks_when_narrow(tab, qtbo
     heads = grid.horizontalHeader()
     for c in range(grid.columnCount()):                     # no heading cut short
         assert heads.sectionSize(c) >= heads.sectionSizeFromContents(c).width() - 1, c
+
+
+def test_a_batch_stop_reaches_the_window_and_run_twice_starts_one_batch(qtbot, monkeypatch, tmp_path):
+    """K2: the batch put its last messages past the window's bell, so Stop stayed on 'Stopping...' until some
+    other message came. K3: Run pressed again while the folders were being paired asked, and started, twice."""
+    from tpt_qt import workers as qt_workers
+    q = qt_workers.SignalQueue()
+    rang: list = []
+    q.bell.rang.connect(lambda: rang.append(1))
+    q.put_anyway(("batch_stopped", 0, 2))
+    qtbot.waitUntil(lambda: bool(rang), timeout=2000)
+    assert q.get_nowait() == ("batch_stopped", 0, 2)
+
+
+def test_run_pressed_twice_while_batch_folders_are_paired_pairs_once(tab, tmp_path, monkeypatch):
+    from tpt_qt import workers as qt_workers
+    a, b, out = tmp_path / "a", tmp_path / "b", tmp_path / "out"
+    for d in (a, b, out):
+        d.mkdir()
+    tab.set_mode("batch")
+    tab.orig.set_text(str(a))
+    tab.upd.set_text(str(b))
+    tab.out_dir.set_text(str(out))
+    started: list = []
+    monkeypatch.setattr(qt_workers, "start", lambda job: started.append(job))
+    tab.run()
+    tab.run()
+    assert len(started) == 1 and not tab.run_bar.run.isEnabled()
+    tab._batch_paired(tab.collect(), ([], [], []), "")          # no pairs: the Run button is back
+    assert tab.run_bar.run.isEnabled() and not tab._pairing

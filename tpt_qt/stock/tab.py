@@ -43,6 +43,7 @@ class StockTab(QWidget):
         self.window_ = window
         self.setAccessibleName("Stock Tools")
         self.running = False
+        self._pairing = False                  # (the batch folders being paired before the question)
         self.result: Optional[dict] = None
         self._run_task = ""
         self._last_mode = "compare"
@@ -1031,12 +1032,14 @@ class StockTab(QWidget):
         return False
 
     def run(self) -> None:
-        if self.running:
+        if self.running or self._pairing:
             return
         o = self.collect()
         if o.mode == "batch":
             if self._warn(stock_checks.batch(o)) or not self._folder_ready(o.output_dir):
                 return
+            self._pairing = True                         # (a second Run meanwhile would ask, and start, twice)
+            self.run_bar.run.setEnabled(False)
             self.window_.setCursor(Qt.CursorShape.WaitCursor)
             workers.start(lambda: stock_jobs.batch_pairs(o, self.q))
             return
@@ -1214,18 +1217,24 @@ class StockTab(QWidget):
         from cwn_compare.batch import workers_for
         from rstools.naming import plural
         self.window_.setCursor(Qt.CursorShape.ArrowCursor)
-        if found is None:
-            QMessageBox.warning(self, APP_TITLE, error)
-            return
-        if self.running:
-            return
-        pairs, left, right = found
-        if not pairs:
-            QMessageBox.warning(self, APP_TITLE, stock_state.NO_PAIRS)
-            return
-        if QMessageBox.question(self, APP_TITLE, stock_state.batch_question(pairs, left, right, workers_for(pairs))) \
-                != QMessageBox.StandardButton.Yes:
-            return
+        try:
+            if found is None:
+                QMessageBox.warning(self, APP_TITLE, error)
+                return
+            if self.running:
+                return
+            pairs, left, right = found
+            if not pairs:
+                QMessageBox.warning(self, APP_TITLE, stock_state.NO_PAIRS)
+                return
+            if QMessageBox.question(self, APP_TITLE,
+                                    stock_state.batch_question(pairs, left, right, workers_for(pairs))) \
+                    != QMessageBox.StandardButton.Yes or self.running:
+                return
+        finally:
+            self._pairing = False
+            if not self.running:
+                self.run_bar.run.setEnabled(True)
         self._begin(o, "", lambda: stock_jobs.batch(pairs, o, self.q))
         self.log_line(f"Comparing {plural(len(pairs), 'pair')}, {workers_for(pairs)} at a time")
 
@@ -1242,8 +1251,11 @@ class StockTab(QWidget):
         from rstools.naming import plural
         self._finish("stopped")
         self.status.setText(f"Stopped after {n} of {total}")
-        self.log_line(f"Stopped: {plural(n, 'pair')} of {total} compared and saved (listed above); the others were "
-                      "not compared.")
+        if n:
+            self.log_line(f"Stopped: {plural(n, 'pair')} of {total} compared and saved (listed above); the others "
+                          "were not compared.")
+        else:
+            self.log_line("Stopped before any pair was compared: nothing was saved.")
 
     def _batch_done(self, all_results) -> None:
         from rstools.fsutil import excel_warning

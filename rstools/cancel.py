@@ -50,8 +50,19 @@ class StopQueue(queue.Queue):
                 self._say_stopped()
         super().put(item, block, timeout)
 
+    def put_anyway(self, item):
+        """Put a message even while stopping (a run that says itself what it kept, such as a batch), still telling
+        whoever waits for messages (ring)."""
+        try:
+            queue.Queue.put(self, item)
+        finally:
+            self.ring()
+
+    def ring(self):
+        """Tell whoever reads the queue that a message is in it (a window's queue rings its bell; here nothing)."""
+
     def _say_stopped(self):
-        super().put(("stopped", list(self.saved)) if self.saved else ("stopped",))
+        self.put_anyway(("stopped", list(self.saved)) if self.saved else ("stopped",))
         raise Cancelled()
 
 
