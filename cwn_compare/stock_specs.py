@@ -1,11 +1,14 @@
 """The Stock Tools tab's tasks and their boxes (no window code: read by the window, Live View and tests)."""
 from .compare import CATEGORIES
 
-APP_WIDE = ("last_tab", "theme", "text_size", "recent", "recent_full_path", "recent_outputs", "keep_imported",
-            "check_updates",
-            "github_token", "notify_done", "saved",
-            "live_details_open", "live_passenger_only", "live_check_header", "live_check_timing",
-            "live_window", "live_window_on_top", "live_changed_only", "live_mode", "live_folder")
+# the settings that are Stock Tools' own: what its Saved settings keep and put back (every other setting, another
+# tool's or the window's, is left as it is)
+STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merge_berths", "merge_berth_diagrams",
+              "book_station", "book_platforms", "book_list", "book_group", "book_hidden_ops", "book_timetable",
+              "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
+              "berth_summary", "berth_notes", "berth_timetable", "use_others", "berth_operator", "berth_leave_out",
+              "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "keep_links",
+              "make_report", "report_format", "output_dir", "output_name", "ignore_spacing", "days", "categories")
 REPORT_FORMATS = {"xlsx": "Excel", "pdf": "PDF", "docx": "Word"}
 DAY_MODES = ("compare", "cumulative")     # the tasks whose ticked days pick the trains checked
 HAS_OLD = {k: has_old for k, _label, has_old, _desc in CATEGORIES}

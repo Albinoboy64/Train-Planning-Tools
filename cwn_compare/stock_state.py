@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
 from .options import Options
-from .stock_specs import APP_WIDE, BERTH_MODES, BOOK_GROUPS, DAY_MODES, REPORT_FORMATS
+from .stock_specs import BERTH_MODES, BOOK_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_KEYS
 
 MODES = ("compare", "cumulative", "batch", "reorder", "station", *BERTH_MODES)
 BOOK_KEYS = ("station", "platforms", "list", "timetable", "services", "label", "merge")
@@ -60,9 +60,10 @@ def _clean(path: str) -> str:
 
 def collect(f: Fields, current: Options) -> Options:
     """The Options a run (and the saved settings) are made from: the one-file box is the input of putting variants
-    in order and of a station book, days only for the tasks whose days pick trains, and the app-wide settings
-    carried over from `current`."""
-    o = Options()
+    in order and of a station book, days only for the tasks whose days pick trains, and every other setting (the
+    app-wide ones, other tools', the window's place) carried over from `current`: a run saves these as the
+    settings, so starting from the defaults set every other tool back to its built-in choices."""
+    o = dataclasses.replace(current)
     o.mode = f.mode
     o.variant_order = f.variant_order
     o.merge_variants, o.merge_diagrams = bool(f.merge_variants), bool(f.merge_diagrams)
@@ -86,8 +87,6 @@ def collect(f: Fields, current: Options) -> Options:
     o.output_name = f.output_name.strip()
     o.days = list(f.days) if o.mode in DAY_MODES else []      # (days left from another task: none)
     o.categories = {k: dict(v) for k, v in f.categories.items()}
-    for k in APP_WIDE:
-        setattr(o, k, getattr(current, k))
     for k in BOOK_KEYS:
         setattr(o, f"book_{k}", f.book.get(k, "").strip())
     o.book_group = f.book_group
@@ -427,19 +426,20 @@ def fields_from(o: Options) -> Fields:
 
 
 def state_of(o: Options) -> dict:
-    """The tab's saved settings (Saved settings): every option but the app-wide ones."""
-    return {k: v for k, v in dataclasses.asdict(o).items() if k not in APP_WIDE and k != "open_when_done"}
+    """The tab's saved settings (Saved settings): Stock Tools' own options only."""
+    return {k: v for k, v in dataclasses.asdict(o).items() if k in STOCK_KEYS}
 
 
 def options_from_state(s: dict, current: Options) -> Options:
-    """Saved settings back as Options: values of the wrong type are left at the default; the app-wide settings
-    are the current ones."""
+    """Saved settings back as Options: Stock Tools' own options from `s` (a value of the wrong type is left at the
+    default), every other setting the current one. Settings saved before 4.35.4 also held other tools' options:
+    those are not put back."""
     defaults = Options()
-    o = Options()
+    o = dataclasses.replace(current, **{k: getattr(defaults, k) for k in STOCK_KEYS})
     for k, v in s.items():
-        if k not in APP_WIDE and hasattr(o, k) and isinstance(v, type(getattr(defaults, k))):
+        if k in STOCK_KEYS and isinstance(v, type(getattr(defaults, k))):
             setattr(o, k, v)
-    return dataclasses.replace(o, **{k: getattr(current, k) for k in APP_WIDE})
+    return o
 
 
 def files_in_state(s: dict) -> List[str]:

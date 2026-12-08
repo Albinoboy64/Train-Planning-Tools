@@ -82,6 +82,24 @@ def test_collect_uses_the_one_file_box_and_carries_app_wide_settings_over():
     assert again.output_name == "" and again.days == [] and again.original == "a"
 
 
+
+def test_a_stock_run_and_its_saved_settings_leave_other_tools_settings_alone():
+    """K1: a run saved Options built from the defaults, so every Stock run set the track map, Live View and the
+    window's place back to their built-in values; Saved settings kept and put back other tools' options too."""
+    import dataclasses
+
+    from cwn_compare.stock_specs import STOCK_KEYS
+    assert set(STOCK_KEYS) <= {f.name for f in dataclasses.fields(Options)}
+    current = Options(trackmap_xml="plan.xml", live_route="a.xml", window_state="abc", network_plans=["p.xml"])
+    o = stock_state.collect(stock_state.Fields(mode="compare", original="a", updated="b"), current)
+    assert (o.trackmap_xml, o.live_route, o.window_state, o.network_plans) == ("plan.xml", "a.xml", "abc", ["p.xml"])
+    state = stock_state.state_of(o)
+    assert set(state) <= set(STOCK_KEYS) and state["original"] == "a"
+    later = Options(trackmap_xml="other.xml", original="z")
+    back = stock_state.options_from_state({**state, "trackmap_xml": "old.xml"}, later)
+    assert back.original == "a" and back.trackmap_xml == "other.xml"
+
+
 def test_every_task_has_a_layout_and_a_run_button():
     for mode, _label in STOCK_TASKS:
         look = stock_state.layout(mode)
