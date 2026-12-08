@@ -62,11 +62,15 @@ def _to_segment(p, a, b) -> float:
     return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
 
 
+MADE_HERE = 300                 # a day of this many trains or fewer is made at once; more in a helper thread
+
+
 class NetworkView(QWidget):
     """`menuWanted(x, y, what)`: a right-click at (x, y) on the map, what is ('live', a live train), ('train',
     route index), ('place', TIPLOC) or None (a place's track diagram is opened from that menu)."""
 
     menuWanted = Signal(float, float, object)
+    networkMade = Signal()                               # a network made in a helper thread is now shown
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -78,6 +82,7 @@ class NetworkView(QWidget):
         self.route_shown: Optional[int] = None           # a train whose whole way is drawn (Show its route)
         self.colours: Dict[str, str] = dict(style.LIGHT)
         self._routes_key: tuple = ()
+        self._made_asked = 0                             # networks asked for (only the last one made is shown)
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
@@ -137,7 +142,8 @@ class NetworkView(QWidget):
         self._bg_again = False                           # ... and the view has moved since it was asked for
         self._bg_queue = workers.SignalQueue()
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in,
-                                                                    "speeds": self._speeds_in}, self)
+                                                                    "speeds": self._speeds_in,
+                                                                    "network": self._network_in}, self)
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -189,21 +195,46 @@ class NetworkView(QWidget):
     def set_routes(self, routes: Sequence, colours: Dict[str, str], op_colours: Optional[Dict[str, str]] = None
                    ) -> None:
         """The day's trains (route.Route); the network is made again only when they changed, and the view kept
-        where it was unless the network was empty."""
+        where it was unless the network was empty. A day of many trains is made in a helper thread (about 0.3 to
+        0.8 s for one of GTR's): the network shown stays until the new one is ready (networkMade)."""
         key = tuple(id(r) for r in routes)
         self._set_colours(colours)
         self.op_colours = dict(op_colours or {})
-        if key == self._routes_key and self.net.routes:
+        if key == self._routes_key and (self.net.routes or self._made_asked):
             self._static()
             return
         self._routes_key = key
+        self._made_asked += 1
+        asked, trains = self._made_asked, list(routes)
+        if len(trains) <= MADE_HERE:
+            self._network_in(asked, model.add_stations(model.build(trains)), trains, False)
+            return
+
+        def make() -> None:
+            net: Optional[model.Network] = None
+            try:
+                net = model.add_stations(model.build(trains))
+            finally:                                     # (an error is written to error.log by workers.start)
+                self._bg_queue.put(("network", asked, net, trains, True))
+        from tpt_qt import workers
+        workers.start(make, name="tpt-network-build")
+
+    def _network_in(self, asked: int, net: Optional[model.Network], trains: list, later: bool) -> None:
+        """A network made (set_routes), shown unless another has been asked for since (None: it could not be made,
+        so the one shown stays). (`trains` keeps the day's trains alive while it is made: the key is their ids.)"""
+        if asked != self._made_asked:
+            return
+        self._made_asked = 0
+        if net is None:
+            self._routes_key = ()
+            return
         was_empty = not self.net.places
         old = self.net.routes
         picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None
         shown = old[self.route_shown] if self.route_shown is not None and self.route_shown < len(old) else None
         unit_trains = [old[i] for i in self.unit_routes if i < len(old)]
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
-        self.net = model.add_stations(model.build(list(routes)))     # (every station of GB, the plan's or not)
+        self.net = net                                   # (every station of GB, the plan's or not)
         self._wide = {}
         net_now = self.net
 
@@ -227,6 +258,8 @@ class NetworkView(QWidget):
             self.map.set_view(scale, dx, dy)
         self._static()
         self.set_time(self.t)
+        if later:
+            self.networkMade.emit()
 
     def recolour(self, colours: Dict[str, str]) -> None:
         self._set_colours(colours)

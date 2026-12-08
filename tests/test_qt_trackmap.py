@@ -1308,3 +1308,25 @@ def test_the_kept_maps_are_read_ahead_when_the_page_is_first_shown(world, qtbot,
     qtbot.waitUntil(lambda: len(began) == 1, timeout=10000)
     w.page("trackmap").close_page()
     assert began[0].is_set()                               # (closing the page ends it)
+
+
+def test_a_big_day_s_network_is_made_in_a_helper_thread(page, qtbot, world, monkeypatch):
+    from tpt_qt.trackmap import network as N
+    page.xml.setText(str(world / "plan.xml"))
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=30000)
+    page.network_button.setChecked(True)
+    net = page.network
+    routes = list(net.net.routes)
+    assert len(routes) > 1
+    monkeypatch.setattr(N, "MADE_HERE", 0)
+    made = []
+    net.networkMade.connect(lambda: made.append(1))
+    before = net.net
+    net.set_routes(routes[:-1], page.colours())
+    assert net.net is before                                  # the shown network stays until the new one is made
+    qtbot.waitUntil(lambda: bool(made), timeout=10000)
+    assert net.net is not before and len(net.net.routes) == len(routes) - 1
+    net.set_routes(routes, page.colours())                    # asked again before the first is made: only the last shown
+    net.set_routes(routes[:-1], page.colours())
+    qtbot.waitUntil(lambda: len(made) == 2, timeout=10000)
+    assert len(net.net.routes) == len(routes) - 1

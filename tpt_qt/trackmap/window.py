@@ -160,8 +160,11 @@ class MapPage(QWidget):
         workers.start(network_model.warm)                # (the network view's railway ready before it is opened)
         if not self.in_window:            # (once, on the main window's map on opening)
             from rstools.trackmap import engine
-            stop = self._warm_stop                       # the kept maps read ahead, so the first place found is quick
-            workers.start(lambda: engine.warm_up(stop), name="tpt-trackmap-warm-up")
+            stop = self._warm_stop
+
+            def warm_up() -> None:                       # the kept maps read ahead, so the first place found is quick
+                engine.warm_up(stop)
+            workers.start(warm_up, name="tpt-trackmap-warm-up")
             QTimer.singleShot(200, self, self._check_outdated)
 
     # ================================================================================================ layout
@@ -1494,6 +1497,7 @@ class MapPage(QWidget):
                 from tpt_qt.trackmap.network import NetworkView
                 self.network = NetworkView(self)
                 self.network.menuWanted.connect(self._network_menu)
+                self.network.networkMade.connect(self._network_status)
                 self._map_holder.addWidget(self.network, 1)
                 self.network.has_page = self._has_page
                 self._network_flags()
