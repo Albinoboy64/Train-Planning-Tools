@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.12** - GTR's counted passenger loads in the capacity report
+* **GTR loadings**: the capacity report can now read GTR's passenger loading files from the Rail Data Marketplace (*GTR loadings* in its options, or `--loadings` on the command line). Capacity by Train then shows, for each train, the days counted, its average and busiest load at its busiest point, the average as a % of the planned capacity, the station where it is usually busiest and the formation GTR counted. A new *Busiest Trains* tab lists every counted train, the fullest first. Trains are matched by headcode, day of the week, station and booked time (within 2 minutes); a train counted in two portions has both added together. Checked against May 27 SNGX and period 8: 314 of the Brighton Main Line's 377 Wednesday trains matched. A period's file takes about a minute and a quarter to read. The data is for internal use only and is never shipped with the app.
+
 **4.35.11** - MAINT diagrams in the Stats Pack
 * **Stats Pack**: checked against a real VehicleLayout29 print. Units in use, unit and vehicle miles and the service miles counts all agree with the print. MAINT diagrams (runs to and from maintenance) still count in the unit miles and times, but they have no vehicles. They no longer get a row in the vehicle tabs or turn the vehicle totals into ???. The run says so once.
 
@@ -267,13 +270,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.3** - Live trains kept as one train where the describers can't see them
 * **Live trains out of reach**: a train silent for up to an hour, on a line with no train describer (often a freight train), was shown as a new train when it was heard of again far on, and the old one stayed where it was last seen. Where one of Network Rail's booked journeys for its headcode passes both places at about those times, it is now the same train. A train heard of again first in a berth with no known place is joined once it reaches a timing point. On a recorded day this took the trains split in two from 12 to 3 out of about 1,050 new trains, with none wrongly joined.
-
-**4.35.2** - One name for each thing in the window and the guide
-* **Live trains**: the track map's Live button is now *Live trains*, and the messages, the *Show* menu's section, Settings and the guide all use that name. Settings' page is still *Live data*, and *Live View* is unchanged.
-* **Service group**: the capacity report's first choice is *Service group* again, in the task's name, the choice itself, its messages and the guide, matching the team's own word.
-* **Stats Pack options**: the unit reports' period is *Whole timetable (totals by fleet only)*, matching mileage's *Whole timetable*, and *Each day separately* is now the wording for both the unit and capacity reports.
-* **File boxes and task names**: box labels say *TRENT VL29 prints:*, *Original Attune XMLs:*, *Section 4 PDFs:* and so on in place of *print(s)*, and task names say *XML and TRENT print* in place of *XML + TRENT print*. Messages that name a box still read in the singular.
-* **User guide**: the tools are called tools, not tabs (*Stock Tools*, *Stats Pack*, *Timing Tools*, *Live View*), as in the side navigation.
 
 ## Command line (optional)
 
