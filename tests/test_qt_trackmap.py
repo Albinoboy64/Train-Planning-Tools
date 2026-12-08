@@ -543,6 +543,7 @@ def test_more_plans_are_shown_on_the_network_with_each_train_once(page, qtbot, w
     _shown(page, qtbot, world)
     page.network_button.setChecked(True)
     assert page.plans_button.isVisible()
+    qtbot.waitUntil(lambda: bool(page._plan_routes), timeout=30000)   # (the day before's trains past midnight)
     alone = len(page.network.net.routes)
     copy = world / "other half.xml"
     sh.copy(world / "plan.xml", copy)
@@ -554,7 +555,8 @@ def test_more_plans_are_shown_on_the_network_with_each_train_once(page, qtbot, w
     texts = [a.text() for a in page.plans_menu.actions()]
     assert "Remove other half.xml" in texts and "Add an Attune XML..." in texts
     page._set_plans([])
-    assert page._plan_routes == [] and page.window_.opts.network_plans == []
+    assert page.window_.opts.network_plans == []
+    qtbot.waitUntil(lambda: len(page.network.net.routes) == alone, timeout=30000)  # (the shown XML's own stay)
     page.network_button.setChecked(False)
     assert not page.plans_button.isVisible()
 
@@ -1315,6 +1317,7 @@ def test_a_big_day_s_network_is_made_in_a_helper_thread(page, qtbot, world, monk
     page.xml.setText(str(world / "plan.xml"))
     qtbot.waitUntil(lambda: bool(page._routes), timeout=30000)
     page.network_button.setChecked(True)
+    qtbot.waitUntil(lambda: bool(page._plan_routes), timeout=30000)   # (the day before's trains past midnight)
     net = page.network
     routes = list(net.net.routes)
     assert len(routes) > 1

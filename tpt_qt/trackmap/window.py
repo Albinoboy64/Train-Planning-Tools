@@ -1518,8 +1518,13 @@ class MapPage(QWidget):
         req, routes, problems = value
         if req != self._plans_req:
             return
-        self._plan_routes = routes
-        self._refresh_network()
+        had, self._plan_routes = self._plan_routes, routes
+        if self.network_shown() and (routes or had):
+            reading = self.status.text().startswith("Reading the plans")
+            self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
+            self.network.set_time(self.t + self.part)
+            if reading:                        # (another message shown meanwhile, e.g. a check's result, stays)
+                self._network_status()
         if problems:
             self.status.setText("Not read: " + "; ".join(problems))
 

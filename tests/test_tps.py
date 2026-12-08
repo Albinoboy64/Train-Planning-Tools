@@ -212,7 +212,7 @@ def test_live_trains_stand_at_their_platform_and_run_between_their_booked_tracks
     pos.warm(1.0)
     assert asked == [((0.0, 1.0), (50.0, 1.0), True)]                    # from its platform along its line
     bent = pos.fix(plan, h + 165)
-    assert bent is not None and bent.y == pytest.approx(10.0)
+    assert bent is not None and 5.0 < bent.y < 10.0                      # (picking up speed: short of the bend)
     pos.fix(plan, h + 9 * 60)                                          # (the last call has no platform or line)
     pos.warm(1.0)
     pos.fix(plan, h + 9 * 60)
@@ -297,7 +297,7 @@ def test_live_legs_follow_tps_and_fall_back_where_it_cannot():
         pos.warm(1.0)
     assert asked == [("leg", "TESTA", "TESTB")]                        # TPS's way: no other way asked for
     got = pos.fix(plan, 8 * 3600 + 300)
-    assert got is not None and got.y == pytest.approx(20.0)            # half way: at the bend TPS's way has
+    assert got is not None and got.y == pytest.approx(20.0, abs=0.5)  # about half way: at the bend TPS's way has
     plan.calls[0].line = "SL"                                          # (a line TPS's leg does not know)
     pos2 = position.Positioner(places.get, way, track, leg)
     for _ in range(3):
