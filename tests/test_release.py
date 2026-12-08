@@ -197,3 +197,13 @@ def test_every_smoke_fixture_command_runs(tmp_path):
     for name in ("a.xlsx", "b.xlsx", "sp.xml", "sp.docx", "swb.xml", "attune.pdf", "v1.vpt", "s4plan.xml",
                  "late.xml", "multi.xlsx", "berth.xml", "berth_layout.xlsx", "tlgn.xml", "se.cif"):
         assert name in made, name
+
+
+def test_the_build_script_has_windows_line_endings():
+    """cmd.exe misreads call :label and goto in a batch file with LF line endings: build_windows.bat ran its smoke
+    tests out of order and stopped (4.35.9). .gitattributes checks batch files out with CRLF."""
+    with open(os.path.join(ROOT, "build_windows.bat"), "rb") as fh:
+        data = fh.read()
+    assert data.count(b"\n") == data.count(b"\r\n") > 0
+    with open(os.path.join(ROOT, ".gitattributes"), encoding="utf-8") as fh:
+        assert "*.bat text eol=crlf" in fh.read()

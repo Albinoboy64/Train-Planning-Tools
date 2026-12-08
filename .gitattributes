@@ -1,0 +1,4 @@
+# cmd.exe misreads call :label and goto in a batch file with LF line endings (build_windows.bat ran steps out of
+# order and stopped): batch files are always checked out with CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf

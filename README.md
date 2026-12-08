@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.10** - The local build script runs again
+* **build_windows.bat**: with Unix line endings, Windows' command prompt misread the script's jumps, so it ran its smoke tests out of order and stopped with *file not found*. Batch files are now always checked out with Windows line endings (.gitattributes), and a test checks it. The app itself is unchanged.
+
 **4.35.9** - Outputs that print and read better, a quicker network view, and the rules reminder back
 * **Printing**: every Excel output now has the sheet's name and *Page N of M* at the foot of each page, and so do the PDF and Word reports. A sheet too wide for A4 prints on A3, fitted to the page width down to about 60%; a wider one prints at 60% over several pages across, its key columns repeated on each. Before, some Stats Pack tabs printed at Excel's 10% minimum.
 * **Report headings**: the Excel versions of the seats, late running and Timetable Planning Rules check reports now start with a title and a note on what they cover, as their PDF and Word versions do.
@@ -276,9 +279,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Clearer words**: Maps > *Read maps again...*, *Late running report* and *Forget the Sectional Appendix...*; the Help items that open a window end in "..."; a refused Network Rail account says to check the email and password; a failed update gives a plain reason; run logs say *Warning:* and *Missing day:* rather than shouting, and *Stopped: nothing was saved.* everywhere; Live View names the comparison CWNs as Stock Tools does and uses a plain check mark. Settings: *Show a notification when a run finishes in the background* and *Show full paths in the file boxes' lists*.
 * **Fixed**: closing the window again ends any helper processes still reading PDFs.
 * **Tidied**: code and settings left over from the old Tk window are removed, and the README and guide no longer describe options that no longer exist.
-
-**4.35.0** - Live trains told apart by region
-* **Live**: headcodes repeat across Great Britain, and Live used to treat every train with the same headcode as one train, so a 2C12 in Scotland and a 2C12 in the south took each other's places and times. Each train is now kept apart by the region it is in (Network Rail's location areas, from the signalling areas' places in SMART), and Network Rail's train movement reports go to the train they are about by its train ID. A train crossing from one signalling area into the next, or shown by two areas at once at their boundary, stays one train. In a day of recorded feed about 4,200 headcodes turned out to be about 6,100 trains. Trains not heard of for six hours are let go, so Live no longer holds every train of the day in memory.
 
 ## Command line (optional)
 
