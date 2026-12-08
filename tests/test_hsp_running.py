@@ -110,7 +110,7 @@ def test_the_report_counts_arrivals_time_lost_and_dwells():
     assert lost[("GTW", "VIC")]["Runs losing 2 min or more"] == 1 and lost[("GTW", "VIC")]["Most lost (min)"] == 4
     dwell = dict(zip(running.DWELL_HEADERS, res.dwells[0]))
     assert (dwell["CRS"], dwell["Runs"], dwell["Booked dwell (min)"], dwell["Over (min)"]) == ("GTW", 3, 1.0, 0.3)
-    assert res.reasons == [["104", 1]] and res.runs == 3
+    assert res.reasons == [["104", "A fire at a station", 1]] and res.runs == 3
 
 
 def test_times_past_midnight():

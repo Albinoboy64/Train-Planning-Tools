@@ -1142,7 +1142,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'lost 2 minutes or more and the most lost. Dwells does the same for the time stood at each station (a '
              'train that arrives early is counted from its booked arrival, so waiting for its booked departure is '
              "not time over), and Delay Reasons counts Darwin's late running and cancellation codes recorded at the "
-             'calls between the two stations.'),
+             'calls between the two stations, each with its reason in words (832 is a fault with the signalling '
+             'system).'),
             ('• Notes lists what was asked, any days HSP gave no details for, and where the data comes from. The '
              'data may be shared, but not resold as it is. Command line:'),
             (' TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 '

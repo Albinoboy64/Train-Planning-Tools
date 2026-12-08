@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.12** - GTR's counted passenger loads in the capacity report
+* **GTR loadings**: the capacity report can now read GTR's passenger loading files from the Rail Data Marketplace (*GTR loadings* in its options, or `--loadings` on the command line). Capacity by Train then shows, for each train, the days counted, its average and busiest load at its busiest point, the average as a % of the planned capacity, the station where it is usually busiest and the formation GTR counted. A new *Busiest Trains* tab lists every counted train, the fullest first. Trains are matched by headcode, day of the week, station and booked time (within 2 minutes); a train counted in two portions has both added together. Checked against May 27 SNGX and period 8: 314 of the Brighton Main Line's 377 Wednesday trains matched. A period's file takes about a minute and a quarter to read. The data is for internal use only and is never shipped with the app.
+
 **4.35.11** - MAINT diagrams in the Stats Pack
 * **Stats Pack**: checked against a real VehicleLayout29 print. Units in use, unit and vehicle miles and the service miles counts all agree with the print. MAINT diagrams (runs to and from maintenance) still count in the unit miles and times, but they have no vehicles. They no longer get a row in the vehicle tabs or turn the vehicle totals into ???. The run says so once.
 

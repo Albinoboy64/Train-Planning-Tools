@@ -214,6 +214,10 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.22** - Delay reasons in words
+* **Check running against the plan**: the *Delay Reasons* tab now gives each Darwin reason code its reason in words beside it (832 is *A fault with the signalling system*, 841 *A speed restriction*), in a new *Reason* column between the code and the count. A code not in the list is left with its number alone.
+* The app has its own copy of Darwin's 502 late running reasons, taken from the Open Rail Data wiki's list of National Rail's Darwin reference data. The late running and cancellation lists use the same codes for the same causes, so one name serves both. The list is shared under the wiki's CC BY-SA 4.0 licence, credited in the third-party notices.
+
 **4.35.21** - Dwells in the running report counted from the booked arrival
 * **Check running against the plan**: on the *Dwells* tab, a train that arrived early and then waited for its booked departure was counted as standing over its dwell. It is now counted from its booked arrival, so only time it leaves later than it came in counts as over. Found on the first real run (Brighton to Victoria, 1 to 7 December 2026): Preston Park, Hassocks and Burgess Hill had shown 1.1 to 1.3 minutes over on average; counted this way it is 0.1 to 0.3. The other tabs are unchanged.
 
@@ -246,9 +250,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.13** - The formations trains actually ran, in the capacity report
 * **PTAC archive**: the capacity report can now read days of the Passenger Train Allocation and Consist archive from the Rail Data Marketplace (*PTAC archive* in its options, or `--consists` on the command line). It records which units formed each GTR train as it ran. Capacity by Train then shows, for each train, the days its formation is known, the days it ran short-formed (fewer cars than planned), the fewest cars it ran with and the formation run. A new *Short-formed Trains* tab lists every train that ran short on any day, the most days first. Trains are matched by headcode, day of the week, the stations they start from and end at and the time they leave (within 2 minutes), so a headcode reused for another journey in a later timetable is not matched by mistake. A day's file takes about 2 seconds to read. Checked against May 27 SNGX: 304 of the Brighton Main Line's 377 trains matched a weekday of the archive.
 * **GTR loadings**: matching stations to their codes is quicker when many trains are looked up.
-
-**4.35.12** - GTR's counted passenger loads in the capacity report
-* **GTR loadings**: the capacity report can now read GTR's passenger loading files from the Rail Data Marketplace (*GTR loadings* in its options, or `--loadings` on the command line). Capacity by Train then shows, for each train, the days counted, its average and busiest load at its busiest point, the average as a % of the planned capacity, the station where it is usually busiest and the formation GTR counted. A new *Busiest Trains* tab lists every counted train, the fullest first. Trains are matched by headcode, day of the week, station and booked time (within 2 minutes); a train counted in two portions has both added together. Checked against May 27 SNGX and period 8: 314 of the Brighton Main Line's 377 Wednesday trains matched. A period's file takes about a minute and a quarter to read. The data is for internal use only and is never shipped with the app.
 
 ## Command line (optional)
 

@@ -81,6 +81,11 @@ Train services (a train's service in Live trains and on the track map): train se
   (rstools/livefeed/service_codes.json.gz), from Network Rail's CORPUS Train Service Codes on the Rail Data
   Marketplace. Source: Network Rail Infrastructure Limited, shared under the Rail Data Marketplace licence for that
   product.
+Delay reasons (the running report's Delay Reasons): Darwin's late running reason codes and their text
+  (rstools/livefeed/delay_reasons.json.gz), from the Open Rail Data wiki's page "Darwin:Late Running reason codes
+  and text" (wiki.openraildata.com), which lists National Rail Enquiries' Darwin reference data. The wiki's text is
+  licensed under Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); the
+  list made from it (the lead words "This train has been delayed by" taken off) is shared under the same licence.
 Formations run (the capacity report, only with the planner's own copy): the Passenger Train Allocation and Consist
   archive by OpenTrainTimes Ltd, from Network Rail's Passenger Train Allocation and Consist feed, on the Rail Data
   Marketplace, used under its licence for purposes that are not for commercial gain. Nothing from it ships with the

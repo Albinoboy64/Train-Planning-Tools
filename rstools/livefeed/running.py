@@ -8,7 +8,8 @@
   runs that lost 2 minutes or more and the most lost. Where the plan's running times are too tight.
 - Dwells: each call between them: the booked and actual minutes stood, on average, and how often 2 minutes or more
   over. A train arriving early is counted from its booked arrival (waiting for its booked departure is not over).
-- Delay Reasons: the reason codes Darwin gave for late running or cancellation at those calls, with how often.
+- Delay Reasons: the reason codes Darwin gave for late running or cancellation at those calls, in words
+  (rstools.livefeed.reasons), with how often.
 HSP's times are to the minute (Darwin's public times), so a train counts as on time when it arrives in the booked
 minute or earlier."""
 from __future__ import annotations
@@ -161,7 +162,8 @@ def analyse(svcs: Sequence[Service], runs: Sequence[Run], frm: str, to: str,
     stretches = [[names(a), a, names(b), b] + s.row()
                  for (a, b), s in sorted(stretch.items(), key=lambda kv: (order.get(kv[0][0], 0), kv[0]))]
     dwells = [[names(c), c] + s.row() for c, s in sorted(dwell.items(), key=lambda kv: (order.get(kv[0], 0), kv[0]))]
-    reason_rows = [[code, n] for code, n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))]
+    from .reasons import name
+    reason_rows = [[code, name(code), n] for code, n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))]
     return Result(by_train, stretches, dwells, reason_rows, len(svcs), used)
 
 
@@ -176,7 +178,7 @@ STRETCH_HEADERS = ["From", "From CRS", "To", "To CRS", "Runs", "Booked (min)", "
                    f"Runs losing {LOST} min or more", "Most lost (min)"]
 DWELL_HEADERS = ["Station", "CRS", "Runs", "Booked dwell (min)", "Actual dwell (min)", "Over (min)",
                  f"Runs {LOST} min or more over", "Most over (min)"]
-REASON_HEADERS = ["Reason code", "Calls"]
+REASON_HEADERS = ["Reason code", "Reason", "Calls"]
 
 
 def default_stem(frm: str, to: str, d1: _dt.date, d2: _dt.date) -> str:
@@ -201,7 +203,8 @@ def write(path: str, res: Result, query: dict, missing: Sequence[str] = ()) -> s
                     note="A train that arrives early is counted from its booked arrival, so waiting for its booked "
                          "departure is not time over."),
             Section("Delay reasons at these calls (Darwin's late running and cancellation codes)", REASON_HEADERS,
-                    res.reasons)]
+                    res.reasons, note="Reasons in words from National Rail's Darwin reference data, via the Open "
+                                      "Rail Data wiki (CC BY-SA 4.0).")]
     notes = [[f"Query: {what}" + (f", operators {', '.join(query['tocs'])}" if query.get("tocs") else "") + "."],
              [f"Trains: {plural(res.trains, 'train')}, {plural(res.runs, 'run')} with times at both stations."],
              [f"Source: {SOURCE}. Shared under its Rail Data Marketplace licence (not to be resold as it is)."]]
@@ -211,7 +214,7 @@ def write(path: str, res: Result, query: dict, missing: Sequence[str] = ()) -> s
     secs.append(Section("Notes", ["Note"], notes))
     wb = new_workbook()
     widths = {"Running by Train": [10, 20, 10, 20, 20, 20, 9], "Time Lost Between Stations": [22, 9, 22, 9],
-              "Dwells": [22, 9], "Delay Reasons": [14, 10], "Notes": [120]}
+              "Dwells": [22, 9], "Delay Reasons": [12, 60, 10], "Notes": [120]}
     for sec, title in zip(secs, widths):
         cols = widths[title] + [12] * (len(sec.headers) - len(widths[title]))
         fmts = {i + 1: "0.0" for i, h in enumerate(sec.headers) if h.startswith(("Average", "Booked (", "Actual (",

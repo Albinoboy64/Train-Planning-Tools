@@ -292,6 +292,9 @@ them in new text; the README's version history has the detail.
 - Rebuild the built-in train service codes (writes `rstools/livefeed/service_codes.json.gz`, from Network Rail's
   CORPUS Train Service Codes on the Rail Data Marketplace):
   `python -m rstools.livefeed.servicecodes TSCyyyymmdd.xml.gz`
+- Rebuild the built-in delay reasons (writes `rstools/livefeed/delay_reasons.json.gz`, from the Open Rail Data
+  wiki's page *Darwin:Late Running reason codes and text* saved as HTML; CC BY-SA 4.0, credited in the notices):
+  `python -m rstools.livefeed.reasons PAGE.html`
 - Generate app icons:
   `python packaging/make_icon.py`
 
