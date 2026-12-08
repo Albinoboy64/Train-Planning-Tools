@@ -90,7 +90,7 @@ def test_jobs_report_through_the_queue(tmp_path):
         items.append(q.get_nowait())
     assert items and items[-1][0] == "error"
     stock_jobs.book_operators([], 1, q)
-    assert q.get_nowait() == ("bookops", 1, [])
+    assert q.get_nowait() == ("bookops", 1, [], [])
 
 
 def test_adding_other_operators_trains_needs_their_files(tmp_path):

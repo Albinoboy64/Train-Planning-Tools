@@ -165,10 +165,15 @@ def batch(pairs: list, o: Options, q) -> None:
 
 # ------------------------------------------------------------------ what the boxes hold (read as they are filled)
 def folder_pairs(a: str, b: str, token: int, q) -> None:
-    """The pairs two folders give (listed under them): 'pairs' (token, found or None)."""
-    from .batch import pair_files
+    """The pairs two folders give (listed under them): 'pairs' (token, found, None, or why they cannot be paired)."""
+    from .batch import BatchError, check_folders, pair_files
+    found: object = None
     try:
-        found = pair_files(a, b) if os.path.isdir(a) and os.path.isdir(b) else None
+        if os.path.isdir(a) and os.path.isdir(b):
+            check_folders(a, b)
+            found = pair_files(a, b)
+    except BatchError as exc:                   # (the same folder twice)
+        found = str(exc)
     except OSError:
         found = None
     q.put(("pairs", token, found))
@@ -217,13 +222,19 @@ def chart_layout(op: str, xmls: List[str], layout: str, q) -> None:
         q.put(("berth_layout", op, xmls, layout, None, errorlog.describe(exc)))
 
 
-def book_operators(paths: List[str], token: int, q) -> None:
-    """The operators in other operators' files (for the station book): 'bookops' (token, operators)."""
+def book_operators(paths: List[str], token: int, q, xml: str = "") -> None:
+    """The operators in other operators' files (for the station book), and why any cannot be merged into a book
+    from `xml` (dates that do not overlap): 'bookops' (token, operators, problems)."""
+    from rstools.stationbook import list_operators, merge_problems
     try:
-        from rstools.stationbook import list_operators
-        q.put(("bookops", token, list_operators(paths)))
+        ops = list_operators(paths)
     except Exception:
-        q.put(("bookops", token, []))
+        ops = []
+    try:
+        problems = merge_problems(xml, paths) if xml.lower().endswith(".xml") and os.path.isfile(xml) else []
+    except Exception:
+        problems = []
+    q.put(("bookops", token, ops, problems))
 
 
 def book_xml(path: str, token: int, q) -> None:

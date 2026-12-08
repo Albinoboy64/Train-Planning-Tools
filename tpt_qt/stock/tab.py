@@ -58,6 +58,8 @@ class StockTab(QWidget):
         self.book_hidden_ops: List[str] = []
         self._book_ops: List[str] = []
         self._book_stations: List[str] = []
+        self._xml_note = ""                    # what the station book's XML holds (or why it cannot be read)
+        self._merge_problems: List[str] = []   # other operators' files that cannot be merged into it
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "days": self._days_read, "previnfo": self._prev_info_read,
@@ -577,6 +579,7 @@ class StockTab(QWidget):
         self.sheets.set_chosen(["SX", "SO", "Su"])
         self._pending_days, self._run_when_days_known = None, False
         self._book_stations = []
+        self._xml_note, self._merge_problems = "", []
         self.book_note.setText("")
         self.tokens["prev"] += 1
         self.prev_info.setText("")
@@ -619,7 +622,11 @@ class StockTab(QWidget):
         self.book_box.setVisible("book" in look.cards)
         self.cats_card.setVisible("categories" in look.cards)
         self.cmp_options.setVisible("compare_options" in look.cards)
-        self.days_row.setVisible("compare_options" in look.cards)
+        self.days_row.setVisible(look.days)
+        if not look.output_name:
+            self.out_name.setText("")            # (a batch names each pair after its files)
+        self.out_name.setEnabled(look.output_name)
+        self.run_bar.stop.setToolTip(look.stop_tip)
         self.colour_row.setVisible(look.colour)
         for m, page in self.berth_pages.items():
             page.setVisible(m == mode)
@@ -858,21 +865,28 @@ class StockTab(QWidget):
         path = self.util.text().strip().strip('"')
         self.tokens["book"] += 1
         token = self.tokens["book"]
+        self._xml_note = ""
         if self.mode() != "station" or not path.lower().endswith(".xml") or not os.path.isfile(path):
             self._book_stations = []
             self.station.clear()
-            self.book_note.setText("")
+            self._xml_note = (stock_state.NOT_BOOK_XML if self.mode() == "station" and os.path.isfile(path)
+                              else "")
+            self._show_book_note()
             return
         self.book_note.setText("Reading the XML...")
         workers.start(lambda: stock_jobs.book_xml(path, token, self.q))
+
+    def _show_book_note(self) -> None:
+        """What the XML holds, then any other operator's file that cannot be merged into it."""
+        self.book_note.setText(" ".join(t for t in (self._xml_note, *self._merge_problems) if t))
 
     def _book_xml_read(self, token, stations, timetable, days, error, start="") -> None:
         if token != self.tokens["book"]:
             return
         if error:
             self._book_stations = []
-            self.book_note.setText(f"The XML could not be read: {error} Check it is an Attune XML, then choose it "
-                                   "again.")
+            self._xml_note = stock_state.book_xml_problem(error)
+            self._show_book_note()
             return
         self._book_stations = list(stations)
         typed = self.book["station"].text()
@@ -881,7 +895,10 @@ class StockTab(QWidget):
         self.book["station"].setText(typed)
         if timetable and not self.book["timetable"].text().strip():
             self.book["timetable"].setText(timetable)
-        self.book_note.setText(stock_state.book_note(stations, days))
+        self._xml_note = stock_state.book_note(stations, days)
+        self._show_book_note()
+        if self.book_lists["merge"]:
+            self._later("ops", 100, self._read_book_ops)      # (the other operators' dates checked against it)
 
     def _read_book_ops(self) -> None:
         paths = [p for p in (e.strip('"') for e in stock_state.entries(self.book_lists["merge"])) if os.path.isfile(p)]
@@ -891,9 +908,10 @@ class StockTab(QWidget):
             self._book_ops_listed(token, [])
             return
         self.ops_button.setText("Reading the files...")
-        workers.start(lambda: stock_jobs.book_operators(paths, token, self.q))
+        xml = self.util.text().strip().strip('"') if self.mode() == "station" else ""
+        workers.start(lambda: stock_jobs.book_operators(paths, token, self.q, xml))
 
-    def _book_ops_listed(self, token: int, ops) -> None:
+    def _book_ops_listed(self, token: int, ops, problems: Sequence[str] = ()) -> None:
         if token != self.tokens["ops"]:
             return
         self._book_ops = list(ops)
@@ -904,6 +922,8 @@ class StockTab(QWidget):
             act.setChecked(op not in self.book_hidden_ops)
             act.toggled.connect(lambda on, o=op: self._book_op_toggled(o, on))
         self.ops_button.setText(stock_state.ops_text(self._book_ops, self.book_hidden_ops))
+        self._merge_problems = list(problems)
+        self._show_book_note()
 
     def _book_op_toggled(self, op: str, on: bool) -> None:
         if on and op in self.book_hidden_ops:
@@ -1188,17 +1208,18 @@ class StockTab(QWidget):
 
     def _books_done(self, results) -> None:
         from rstools.naming import plural
-        self._finish()
         made = [r for r in results if r[1]]
         failed = [r for r in results if r[4]]
+        self._finish("done" if made else "failed")
         if made:
             self._result({"cwn": made[0][1]})
         for station, _p, warns, summary, err in results:
             self.log_line(f"{station}: {summary or 'not made (' + err + ')'}")
             for w in warns:
                 self.log_line(f"  Warning: {w}")
-        text = f"{plural(len(made), 'station working book')} made."
-        self.window_.notify_done(f"{self._run_task} finished", text)
+        text = (f"{plural(len(made), 'station working book')} made." if made
+                else "No station working book was made.")
+        self.window_.notify_done(f"{self._run_task} {'finished' if made else 'failed'}", text, bool(made))
         self.window_.open_outputs([r[1] for r in made])
         self._box(text + (f"\n\nSaved in: {os.path.dirname(made[0][1])}" if made else "")
                   + "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6]), warn=bool(failed))
@@ -1256,7 +1277,7 @@ class StockTab(QWidget):
     def _batch_stopped(self, n: int, total: int) -> None:
         from rstools.naming import plural
         self._finish("stopped")
-        self.status.setText(f"Stopped after {n} of {total}")
+        self.status.setText(f"Stopped after {n} of {total}" if n else run_texts.STOPPED)
         if n:
             self.log_line(f"Stopped: {plural(n, 'pair')} of {total} compared and saved (listed above); the others "
                           "were not compared.")

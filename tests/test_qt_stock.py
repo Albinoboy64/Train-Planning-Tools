@@ -403,3 +403,32 @@ def test_a_new_round_reads_the_earlier_rounds_when_the_file_is_typed_or_chosen(t
     tab.set_mode("cumulative")
     tab.orig.set_text(prev)
     qtbot.waitUntil(lambda: tab.prev_info.text().startswith("Previous rounds: Round 1 (Yellow, "), timeout=10000)
+
+
+def test_a_batch_shows_only_what_it_uses_and_a_station_book_says_what_is_wrong_with_its_xml(tab, qtbot, tmp_path):
+    """K13: a batch showed a name box it ignored, Swap, the days row, paired a folder with itself and its Stop said
+    nothing was kept. K14: a CWN in the station book's XML box said nothing; an unreadable XML said so twice."""
+    a = tmp_path / "a"
+    a.mkdir()
+    tab.set_mode("compare")
+    tab.out_name.setText("typed")
+    tab.set_mode("batch")
+    assert not tab.out_name.isEnabled() and tab.out_name.text() == ""
+    assert tab.swap.isHidden() and tab.days_row.isHidden()
+    assert "pairs already compared are kept" in tab.run_bar.stop.toolTip()
+    tab.orig.set_text(str(a))
+    tab.upd.set_text(str(a))
+    qtbot.waitUntil(lambda: tab.prev_info.text().startswith("These are the same folder"), timeout=5000)
+    tab.set_mode("compare")
+    assert tab.out_name.isEnabled() and not tab.days_row.isHidden()
+    assert "Nothing is saved" in tab.run_bar.stop.toolTip()
+    tab.set_mode("station")
+    cwn = tmp_path / "x.xlsx"
+    cwn.write_bytes(b"not a workbook")
+    tab.util.set_text(str(cwn))
+    qtbot.waitUntil(lambda: tab.book_note.text() == stock_state.NOT_BOOK_XML, timeout=5000)
+    bad = tmp_path / "bad.xml"
+    bad.write_text("not xml", encoding="utf-8")
+    tab.util.set_text(str(bad))
+    qtbot.waitUntil(lambda: tab.book_note.text().startswith("The XML could not be read"), timeout=10000)
+    assert tab.book_note.text().count("could not be read") == 1, tab.book_note.text()

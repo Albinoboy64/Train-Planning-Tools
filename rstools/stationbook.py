@@ -735,6 +735,11 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     tips = Stations(plan.locations).find(station.strip())
     if not tips:
         raise StationBookError(f"'{station}' is not a location in the XML.")
+    if plats:                                   # platforms the station does not have: said, not an empty book
+        there = {c.plat for vs in plan.trains.values() for t in vs for c in t.calls if c.loc in tips and c.plat}
+        if there and not plats & there:
+            raise StationBookError(f"{station.strip()} has no {_plat_label(plats)} in the XML. Its platforms are "
+                                   + ", ".join(sorted(there, key=_plat_order)) + ".")
     timetable = timetable.strip() or timetable_name(plan)
     label = label.strip() or station.strip() + (f" ({_short(operator)})" if operator.strip() else "")
     fleet = FleetTable.load()
@@ -790,11 +795,11 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
                         f"include {agree(len(theirs), 'it', 'them')}.")
     if not total:
         warnings.append(f"No {group + ' ' if theirs else ''}train departs {station}"
-                        + (f" from platform(s) {platforms}" if plats else "") + " in this XML.")
+                        + (f" from {_plat_label(plats)}" if plats else "") + " in this XML.")
     else:
         warnings += empty_sheet_notes(day_groups, [rows for _, rows in sheets], plan.diagram_days,
                                       f"{group + ' ' if theirs else ''}train departs {station.strip()}"
-                                      + (f" from platform(s) {platforms}" if plats else ""))
+                                      + (f" from {_plat_label(plats)}" if plats else ""))
     header = (f"{operator.strip() + ' ' if operator.strip() else ''}{timetable + ' ' if timetable else ''}"
               f"Station Working Book - {station.strip()}" + (f" ({services.strip()})" if services.strip() else ""))
     folder = output_folder(out_dir)
@@ -854,6 +859,33 @@ def plan_of(xml: str) -> Plan:
     return plan
 
 
+def not_overlapping(plan: Plan, other: Plan) -> str:
+    """Why another operator's file cannot be merged into the book's plan (its dates do not overlap), or ''."""
+    if plan.start and plan.end and other.start and other.end and (other.start[:10] > plan.end[:10]
+                                                                  or other.end[:10] < plan.start[:10]):
+        return (f"{os.path.basename(other.path)} covers {other.start[:10]} to {other.end[:10]}, which does not "
+                f"overlap the main XML ({plan.start[:10]} to {plan.end[:10]}).")
+    return ""
+
+
+def merge_problems(xml: str, paths: Sequence[str]) -> List[str]:
+    """The other operators' files that cannot be merged into a book made from `xml` (said when they are added, not
+    only when the book is made); a file that cannot be read is left to the run to report."""
+    try:
+        plan = plan_of(xml)
+    except Exception:
+        return []
+    out = []
+    for p in paths:
+        try:
+            problem = not_overlapping(plan, plan_of(p))
+        except Exception:
+            continue
+        if problem:
+            out.append(problem)
+    return out
+
+
 def merge_plans(plan: Plan, others: Sequence[Plan]) -> Plan:
     """The book's own plan with other operators' plans (their own Attune XMLs) added: their trains and unit
     diagrams join the book, each train marked with its operator. A train or diagram whose ID the plan already
@@ -863,10 +895,9 @@ def merge_plans(plan: Plan, others: Sequence[Plan]) -> Plan:
                   list(plan.diagrams), plan.end, plan.operator)
     for other in others:
         op = other.operator or os.path.splitext(os.path.basename(other.path))[0][:12]
-        if plan.start and plan.end and other.start and other.end and (other.start[:10] > plan.end[:10]
-                                                                      or other.end[:10] < plan.start[:10]):
-            raise StationBookError(f"{os.path.basename(other.path)} covers {other.start[:10]} to {other.end[:10]}, "
-                                   f"which does not overlap the main XML ({plan.start[:10]} to {plan.end[:10]}).")
+        problem = not_overlapping(plan, other)
+        if problem:
+            raise StationBookError(problem)
         for tip, name in other.locations.items():
             merged.locations.setdefault(tip, name)
         renamed: Dict[str, str] = {}
@@ -1023,6 +1054,12 @@ def _short(operator: str) -> str:
     """'GTR(TLGN)' -> 'TLGN' for the sheet names."""
     m = re.search(r"\(([^)]+)\)", operator)
     return m.group(1) if m else operator.strip()
+
+
+def _plat_order(plat: str) -> Tuple[int, str]:
+    """Platforms in number order ('2' before '10', '4A' after '4')."""
+    m = re.match(r"\d+", plat)
+    return (int(m.group()) if m else 10 ** 6, plat)
 
 
 def _plat_label(plats: Optional[Set[str]]) -> str:

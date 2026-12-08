@@ -205,6 +205,10 @@ def test_other_operator_xml_merged(tmp_path, monkeypatch):
         assert "does not overlap" in str(exc)
     else:
         raise AssertionError("dates that do not overlap were merged")
+    # K14: said when the file is added, not only when the book is made
+    assert SB.merge_problems(x, [other]) == []
+    problems = SB.merge_problems(x, [late, os.path.join(d, "gone.xml")])        # (a file not there: left to the run)
+    assert len(problems) == 1 and "late.xml covers 2028-" in problems[0] and "does not overlap" in problems[0]
 
 
 def test_station_names_network_rail_and_attune():
@@ -400,6 +404,13 @@ def test_an_empty_sheet_says_why(tmp_path, monkeypatch):
                         "diagrams for Saturday either. Check that it was exported for that day."]
     _, warnings, _ = SB.make_book(x, "Alpha", d, day_types=["SX"], platforms="3")   # 2E05XX: MO and FO
     assert warnings == []
+    # K14: platforms the station does not have are refused (no empty book), named as words, not 'platform(s)'
+    try:
+        SB.make_book(x, "Alpha", d, day_types=["SX"], platforms="abc;;")
+    except SB.StationBookError as exc:
+        assert str(exc).startswith("Alpha has no platform ABC in the XML. Its platforms are "), exc
+    else:
+        raise AssertionError("a platform the station does not have made an empty book")
 
 
 def test_empty_sheet_notes():

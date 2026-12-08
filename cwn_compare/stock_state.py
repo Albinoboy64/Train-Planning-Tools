@@ -119,6 +119,9 @@ class Layout:
     report_button: bool         # 'Open report' is shown
     swap: bool                  # 'Swap the two files' is shown
     drop_hint: str              # what the two comparison boxes take when dropped on
+    days: bool = True           # 'Days to check' is shown (not for a batch: every day is checked)
+    output_name: bool = True    # the output name can be typed (a batch names each pair after its files)
+    stop_tip: str = "Stop the run (Esc). Nothing is saved from a stopped run."
 
 
 def layout(mode: str) -> Layout:
@@ -146,8 +149,11 @@ def layout(mode: str) -> Layout:
                   run, "Run", "Stations and output" if station else "Output",
                   not single or mode in ("berth_round", "berth_compare"),
                   not single or mode in ("berth_round", "berth_compare"),
-                  mode != "cumulative",
-                  "Drop a folder here" if batch else "Drop a file here")
+                  mode not in ("cumulative", "batch"),
+                  "Drop a folder here" if batch else "Drop a file here",
+                  days=not single and not batch, output_name=not batch,
+                  stop_tip=("Stop the run (Esc). The pairs already compared are kept; the others are not compared."
+                            if batch else "Stop the run (Esc). Nothing is saved from a stopped run."))
 
 
 def clears(old: str, new: str) -> Sequence[str]:
@@ -232,12 +238,15 @@ def default_output_name(f: Fields) -> str:
 
 
 def pairs_text(found) -> str:
-    """The pairs two folders give (listed under them for a batch), or how to choose them (found None)."""
+    """The pairs two folders give (listed under them for a batch), or how to choose them (found None), or why they
+    cannot be paired (found a message)."""
     import os
     from rstools.naming import plural
     if found is None:
         return ("Choose the two folders. Each updated CWN is paired with the original of the same (or most similar) "
                 "name.")
+    if isinstance(found, str):                     # the folders cannot be paired (e.g. the same folder)
+        return found
     pairs, left, right = found
     text = f"{plural(len(pairs), 'pair')} found"
     if pairs:
@@ -346,6 +355,17 @@ def add_station(stations: str, station: str, platforms: str) -> str:
     if entry not in current:
         current.append(entry)
     return "; ".join(current)
+
+
+NOT_BOOK_XML = "This is not an XML file. Choose the Attune XML (.xml) the book is made from."
+
+
+def book_xml_problem(error: str) -> str:
+    """Why the station book's XML could not be read, said once (the reader's own message may already say so)."""
+    error = error.strip()
+    if error.startswith("The XML"):
+        return error
+    return f"The XML could not be read: {error} Check it is an Attune XML, then choose it again."
 
 
 def book_note(stations: Sequence[str], days: Sequence[int]) -> str:
