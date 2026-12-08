@@ -853,11 +853,11 @@ def test_mileposts_of_closed_lines_are_left_out(tmp_path, monkeypatch):
     path = tmp_path / "model.gpkg"
     db = sqlite3.connect(str(path))
     db.execute("CREATE TABLE VectorNodes (CONNECTED_ INTEGER, geom BLOB)")
-    db.execute("CREATE TABLE Waymarks (ELR TEXT, WAYMARK_VA REAL, geom BLOB)")
+    db.execute("CREATE TABLE Waymarks (ELR TEXT, M_SYSTEM TEXT, WAYMARK_VA REAL, geom BLOB)")
     db.execute("INSERT INTO VectorNodes VALUES (3, ?)", (_gp(1, struct.pack("<dd", 500500, 100000)),))
     db.execute("INSERT INTO VectorNodes VALUES (1, ?)", (_gp(1, struct.pack("<dd", 501000, 100000)),))
-    db.execute("INSERT INTO Waymarks VALUES ('AAA', 1.044, ?)", (_gp(1, struct.pack("<dd", 500200, 100010)),))
-    db.execute("INSERT INTO Waymarks VALUES ('OLD', 2.0, ?)", (_gp(1, struct.pack("<dd", 500200, 100300)),))
+    db.execute("INSERT INTO Waymarks VALUES ('AAA', 'M', 1.044, ?)", (_gp(1, struct.pack("<dd", 500200, 100010)),))
+    db.execute("INSERT INTO Waymarks VALUES ('OLD', 'M', 2.0, ?)", (_gp(1, struct.pack("<dd", 500200, 100300)),))
     db.commit()
     db.close()
     graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
