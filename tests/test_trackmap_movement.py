@@ -216,7 +216,7 @@ def test_a_trains_seats_and_those_on_a_stretch_each_hour():
                                                                       ("Beta to Alpha", 8, 0, 1)]
     assert seats.line_seats([up, down], {"AAA": 1, "BBB": 1}, fleet) == {("AAA", "BBB"): 440}
     secs = seats.sections("Alpha", "Beta", 0, 86399, rows, lambda t: f"{t // 3600:02d}{t % 3600 // 60:02d}")
-    assert secs[0].rows[0][:4] == ["Alpha to Beta", "07:00", "1", "440"] and len(secs[1].rows) == 2
+    assert secs[0].rows[0][:4] == ["Alpha to Beta", "07:00", 1, 440] and len(secs[1].rows) == 2
 
 
 def test_seat_bands():
