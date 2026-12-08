@@ -487,6 +487,8 @@ def test_live_view_boxes_drops_and_files_for_a_run(tmp_path):
     f.write_text("x")
     files, problem = choices.files_for_run("s4check", {"xa": str(tmp_path / "p.xml")})
     assert problem.startswith("This file could not be found")
+    same = choices.files_for_run("cwn", {"a": str(f), "b": str(f).upper()})       # (user run L17, as Stock Tools)
+    assert same == ({}, "The same file is chosen in two boxes. Choose two different files.")
     assert choices.borrowed("cwn", {"a": "", "b": ""}, {"a": str(f), "b": "x.pdf"}) == {"a": str(f)}
     assert choices.borrowed("cwn", {"a": "held.xlsx", "b": ""}, {"a": str(f)}) == {}
 
@@ -509,16 +511,33 @@ def test_live_view_settings_days_options_and_texts():
     assert extra["seats"] == {"kind": "Corridor"} and extra["pack"] == {"days": [0]} and extra["loose"] is True
     assert choices.run_options("prints", opts, False, None, None)["header"] is False
     assert choices.run_options("lists", opts, False, None, None)["header"] is True       # not a choice there
-    assert choices.loaded_text(False, "10:00:00", 1.25, 3, 0, 1, 0, 2) == \
+    assert choices.loaded_text(choices.COMPARED, "10:00:00", 1.25, 3, 0, 1, 0, 2) == \
         "Compared 10:00:00 (1.2 s): 3 items, 1 with differences. 2 confirmed earlier (restored)."
+    # user run L2 / L3: a refresh says what went from the list; new days or options mark nothing as updated
+    assert choices.loaded_text(choices.REFRESHED, "10:00:00", 1.0, 5, 1, 2, 0, 0, gone=2) == \
+        "Refreshed 10:00:00 (1.0 s): 1 item changed and 2 items no longer listed since the last refresh; 2 with " \
+        "differences in all."
+    assert "nothing changed since" in choices.loaded_text(choices.REFRESHED, "10:00:00", 1.0, 5, 0, 2, 0, 0)
+    assert choices.loaded_text(choices.RERUN, "10:00:00", 1.0, 5, 0, 2, 1, 3) == \
+        "Compared again with the new choices 10:00:00 (1.0 s): 5 items, 2 with differences. 1 note (above the list)."
     assert choices.refresh_failed_text("10:00:00", "Locked\nmore").startswith("Refresh failed at 10:00:00: Locked")
+    assert ". -" not in choices.refresh_failed_text("10:00:00", "The file is locked.")          # (L16)
+    assert choices.warnings_text([]) == ("", "")                                                  # (L1)
+    shown, full = choices.warnings_text(["a", "b", "c", "d", "e"])
+    assert shown.splitlines() == ["a", "b", "And 3 more notes (point at this note to read them all)."]
+    assert full.splitlines() == ["a", "b", "c", "d", "e"]
+    assert choices.items_word("prints") == "trains" and choices.items_word("berthing") == "items"   # (L13)
+    assert "pair items" in choices.tick_texts("sp_packs")[1]
     row = SimpleNamespace(state="same", group="details", cells=["A", "B"])
     item = SimpleNamespace(rows=[row], notes=["Same"], status="Same", state="same")
     assert choices.item_notes(item) == ["No differences."]
     assert choices.shown_rows(item, True) == [] and choices.details_rows(item) == [row]
     assert choices.details_heading([row], False, 3, "Header")[0:3] == ["Header", "", "1 item   (click to show)"]
     assert choices.row_notes(["Time", "Place"], ["05:00", ""], ["n"]) == ["Selected row - Time: 05:00", "", "n"]
-    assert choices.count_text(30000, 30000, 20000, 20000).endswith("(first 20,000 shown - search to narrow)")
+    assert choices.count_text(30000, 30000, 20000, 20000) == "First 20,000 listed of 30,000 found - search to narrow"
+    assert choices.count_text(25000, 30000, 20000, 20000) == \
+        "First 20,000 listed of 25,000 found (30,000 in all) - search to narrow"                  # (L12)
+    assert choices.count_text(12, 30, 12, 20000) == "12 shown of 30"
 
 
 # ---------------------------------------------------------------------------------------- Live View route (3.42.159)

@@ -271,3 +271,69 @@ def test_detail_columns_are_measured_and_a_width_set_by_hand_is_kept(tab, qtbot)
     tab._size_columns(cols, [["Item", "x"], ["Original", "y"], ["Updated", "z"]])
     assert tab.detail.columnWidth(1) == 333
     assert tab.detail.header().stretchLastSection()
+
+
+def test_user_run_notes_shown_and_new_choices_mark_nothing_as_refreshed(tab, qtbot, tmp_path):
+    """User run L1, L2, L3, L4: the comparison's notes are shown over the list; a changed option compares again
+    without marking every item as updated by a refresh; a refresh says how many items went from the list; the
+    status wraps rather than widening the window."""
+    from rstools.live.model import LiveResult
+    d = str(tmp_path / "in")
+    os.makedirs(d)
+    _compared(tab, qtbot, d)
+    assert tab.status.wordWrap()
+    assert tab.warn_note.isVisibleTo(tab) == bool(tab.result.warnings)
+    tab.check.setChecked(False)                                  # (view adds a note: nothing is judged)
+    assert tab.warn_note.isVisibleTo(tab) and "Error checking is off" in tab.warn_note.text()
+    tab.check.setChecked(True)
+    tab.hdr.setChecked(False)                                    # an option changed: compared again
+    qtbot.waitUntil(lambda: not tab.running and tab.status.text().startswith("Compared again"), timeout=60000)
+    assert tab.fresh == set()
+    raw = tab.raw
+    files = choices.files_now(tab.mode(), tab._boxes())
+    fewer = LiveResult(raw.title, raw.columns, raw.items[1:], list(raw.warnings))
+    tab._started = 0.0
+    tab._loaded(tab.mode(), fewer, choices.REFRESHED, {}, None, files)
+    assert "1 item no longer listed" in tab.status.text() and tab.fresh == set()
+
+
+def test_user_run_boxes_in_task_order_tick_words_and_the_mark_column(tab):
+    """User run L6, L7, L11, L13: the boxes follow the task's own order; the ticks name what is listed; no day
+    ticked says so; the mark column has room for the tree's indentation."""
+    tab.set_mode("capacity")
+    rows = [tab.files_grid.getItemPosition(tab.files_grid.indexOf(tab.boxes[k]))[0] for k, *_r in FILES["capacity"]]
+    assert rows == sorted(rows)
+    tab.set_mode("sp_packs")
+    from PySide6.QtCore import Qt
+    assert "items" in tab.ignore.text() and "trains" not in tab.check.text()
+    assert tab.trains.headerData(2, Qt.Orientation.Horizontal) == "Item"
+    tab.set_mode("cwn")
+    assert "trains" in tab.ignore.text() and tab.trains.headerData(2, Qt.Orientation.Horizontal) == "Train"
+    tab._days_known = {0, 1}
+    tab.days.set_chosen([])
+    tab._days_changed()
+    assert tab.status.text() == choices.NO_DAYS
+    tab._size_columns(["A"], [["A", "x"]])
+    fm = tab.detail.fontMetrics()
+    assert tab.detail.columnWidth(0) >= fm.horizontalAdvance("~!") + tab.detail.indentation()
+
+
+def test_user_run_pop_out_key_bring_back_button_and_full_screen_words(tab, qtbot):
+    """User run L5, L14, L16: Ctrl+Shift+P pops the results out from the tab too; the tab offers its own Bring
+    back; Full screen's words follow the window, also after it was brought back while full screen."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QShortcut
+    key = [s for s in tab.findChildren(QShortcut) if s.key().toString() == "Ctrl+Shift+P" and s.parent() is tab]
+    assert key and key[0].context() == Qt.ShortcutContext.WindowShortcut
+    key[0].activated.emit()
+    win = tab.window_out
+    assert win is not None
+    qtbot.waitExposed(win)
+    tab.toggle_full_screen()
+    qtbot.waitUntil(lambda: win.isFullScreen(), timeout=5000)
+    assert tab.full_button.text() == "Leave full screen (Esc)"
+    tab.back_button.click()                                      # the tab's own Bring back
+    assert tab.window_out is None and not tab.out_note.isVisibleTo(tab)
+    tab.toggle_window()
+    assert tab.full_button.text() == "Full screen (F11)"
+    tab.bring_back()

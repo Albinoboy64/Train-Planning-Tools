@@ -96,7 +96,8 @@ def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]
             if not p.lower().endswith(exts):
                 return {}, f"The {what} should be a {' / '.join(exts)} file:\n{p}"
         out[key] = paths
-    return out, ""
+    problem = same_file_problem(out)
+    return ({}, problem) if problem else (out, "")
 
 
 def files_now(mode: str, boxes: Dict[str, str]) -> Dict[str, List[str]]:
@@ -176,19 +177,45 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
     return extra
 
 
-def loaded_text(refresh: bool, stamp: str, took: float, items: int, fresh: int, diffs: int, notes: int,
-                restored: int) -> str:
-    if refresh:
-        return (f"Refreshed {stamp} ({took:.1f} s): {plural(fresh, 'item')} changed since the last refresh; "
-                f"{plural(diffs, 'difference')} in all.")
-    return (f"Compared {stamp} ({took:.1f} s): {plural(items, 'item')}, {diffs:,} with differences."
-            + (f" {plural(notes, 'note')}." if notes else "")
-            + (f" {restored} confirmed earlier (restored)." if restored else ""))
+COMPARED, REFRESHED, RERUN = "compared", "refreshed", "rerun"     # why a run was made (loaded_text)
+
+
+def loaded_text(kind: str, stamp: str, took: float, items: int, fresh: int, diffs: int, notes: int,
+                restored: int, gone: int = 0) -> str:
+    """The status after a run: a first comparison (COMPARED), a refresh after a compared file was saved (REFRESHED:
+    what changed, and how many items are no longer listed) or the same files compared again with new days or
+    options (RERUN: nothing is marked as updated, as no file changed)."""
+    note = f" {plural(notes, 'note')} (above the list)." if notes else ""
+    if kind == REFRESHED:
+        moved = [x for x in (f"{plural(fresh, 'item')} changed" if fresh else "",
+                             f"{plural(gone, 'item')} no longer listed" if gone else "") if x]
+        what = " and ".join(moved) if moved else "nothing changed"
+        return (f"Refreshed {stamp} ({took:.1f} s): {what} since the last refresh; "
+                f"{diffs:,} with differences in all.{note}")
+    head = "Compared again with the new choices" if kind == RERUN else "Compared"
+    return (f"{head} {stamp} ({took:.1f} s): {plural(items, 'item')}, {diffs:,} with differences.{note}"
+            + (f" {restored:,} confirmed earlier (restored)." if restored and kind != RERUN else ""))
 
 
 def refresh_failed_text(stamp: str, message: str) -> str:
-    first = (message.splitlines() or ["Failed"])[0]
-    return f"Refresh failed at {stamp}: {first} - will try again when the file is saved."
+    first = (message.splitlines() or ["Failed"])[0].strip() or "Failed"
+    if first[-1] not in ".?!":
+        first += "."
+    return f"Refresh failed at {stamp}: {first} It is tried again when a file is saved."
+
+
+NO_DAYS = "Tick at least one day to show its trains."
+
+
+def warnings_text(warnings: Sequence[str], most: int = 3) -> Tuple[str, str]:
+    """(the notes shown over the list, all of them for its tooltip) for a comparison's notes (its warnings, e.g. days
+    an XML does not cover): at most `most` lines, then how many more; ('', '') when there are none."""
+    lines = [w.strip() for w in warnings if w and w.strip()]
+    if not lines:
+        return "", ""
+    shown = lines if len(lines) <= most else lines[:most - 1] + [f"And {plural(len(lines) - most + 1, 'more note')}"
+                                                                 " (point at this note to read them all)."]
+    return "\n".join(shown), "\n".join(lines)
 
 
 def differences(items: Iterable) -> int:
@@ -255,5 +282,37 @@ def confirm_text(confirmed: bool) -> str:
 
 
 def count_text(shown: int, total: int, listed: int, most: int) -> str:
-    extra = f" (first {most:,} shown - search to narrow)" if shown > listed else ""
-    return f"{shown:,} shown of {total:,}{extra}"
+    """How many items the list shows: those the filter and search let through, of every item; when more pass than
+    the list holds, only the first `most` are listed."""
+    if shown > listed:
+        return (f"First {listed:,} listed of {shown:,} found" + (f" ({total:,} in all)" if shown != total else "")
+                + " - search to narrow")
+    return f"{shown:,} shown of {total:,}"
+
+
+# ------------------------------------------------------------------------------------------------------ words
+TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints", "lists")   # items are trains
+
+
+def items_word(mode: str) -> str:
+    """What a task's list holds, in the plural: trains for the train comparisons, else items."""
+    return "trains" if mode in TRAIN_MODES else "items"
+
+
+def tick_texts(mode: str) -> Tuple[str, str]:
+    """The paired tasks' two ticks, in the task's own word for what is listed."""
+    word = items_word(mode)
+    return (f"Leave out {word} only in the first file (the original or reference)",
+            f"Check for differences (untick to pair {word} for checking by eye)")
+
+
+def same_file_problem(files: Dict[str, List[str]]) -> str:
+    """'' unless one file is chosen in two boxes (a file compared with itself shows nothing)."""
+    from rstools.fsutil import same_file
+    seen: List[Tuple[str, str]] = []
+    for key, paths in files.items():
+        for p in paths:
+            if any(k != key and same_file(p, q) for k, q in seen):
+                return "The same file is chosen in two boxes. Choose two different files."
+            seen.append((key, p))
+    return ""

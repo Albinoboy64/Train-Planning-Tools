@@ -53,9 +53,16 @@ TIPS = {
 class OwnWindow(QMainWindow):
     """The Live View's results in a window of their own: closing it brings them back to the tab."""
 
-    def __init__(self, parent: Optional[QWidget], closing) -> None:
+    def __init__(self, parent: Optional[QWidget], closing, state_changed=None) -> None:
         super().__init__(parent)
         self.closing = closing
+        self.state_changed = state_changed
+
+    def changeEvent(self, event) -> None:    # noqa: N802
+        super().changeEvent(event)
+        from PySide6.QtCore import QEvent
+        if event.type() == QEvent.Type.WindowStateChange and self.state_changed is not None:
+            self.state_changed()                    # (full screen left by Windows' own keys too)
 
     def closeEvent(self, event) -> None:    # noqa: N802
         if self.closing is not None:
@@ -83,10 +90,11 @@ class LiveTab(QWidget):
         self._ticks_for: tuple = ("", {})
         self._save_loaded = False
         self._result_files: Dict[str, List[str]] = {}
-        self._again = False
+        self._again = ""                                 # a run asked for while one goes (choices.REFRESHED / RERUN)
         self._mode_now = ""
         self._started = 0.0
         self._item_notes: List[str] = []
+        self._sigs: Dict[str, tuple] = {}              # each item's signature in the last run (made on its thread)
         from rstools.live.progress import Saver
         self._saver = Saver()
         self.q = workers.SignalQueue()
@@ -128,7 +136,7 @@ class LiveTab(QWidget):
         lay.setSpacing(theme.GAP)
         page.addWidget(body, 1)
         files = card("Files")
-        grid = QGridLayout(files)
+        grid = self.files_grid = QGridLayout(files)
         self.labels: Dict[str, QLabel] = {}
         self.boxes: Dict[str, FileBox] = {}
         self.clears: Dict[str, QPushButton] = {}
@@ -159,6 +167,7 @@ class LiveTab(QWidget):
         self.status = QLabel(READY)
         self.status.setProperty("role", "note")
         self.status.setAccessibleName("Status")
+        self.status.setWordWrap(True)                # (a long status never widens the window)
         self.run_bar.add(self.status, 1)
         self.auto = QCheckBox("Refresh when a file is saved")
         self.auto.setChecked(True)
@@ -210,6 +219,7 @@ class LiveTab(QWidget):
         self.find_box = QLineEdit()
         self.find_box.setAccessibleName("Find")
         self.find_box.textChanged.connect(lambda _t: self.search_timer.start(250))
+        self.find_box.setMinimumWidth(160)
         tools.addWidget(self.find_box, 1)
         self.changed_only = QCheckBox("Changed rows only")
         self.changed_only.setChecked(bool(self.window_.opts.live_changed_only))
@@ -225,7 +235,6 @@ class LiveTab(QWidget):
         self.confirm_button = QPushButton(choices.confirm_text(False))
         self.confirm_button.setToolTip(TIPS["confirm"])
         self.confirm_button.clicked.connect(lambda: self.toggle_confirmed())
-        tools.addWidget(self.confirm_button)
         self.progress_button = QPushButton("Progress")
         self.progress_button.setAccessibleName("Save or load progress")
         self.progress_button.setToolTip("Save the trains you have confirmed to a file, or load them again")
@@ -233,11 +242,12 @@ class LiveTab(QWidget):
         progress_menu.addAction("Save progress...", self.save_progress)
         progress_menu.addAction("Load progress...", self.load_progress)
         self.progress_button.setMenu(progress_menu)
-        tools.addWidget(self.progress_button)
         self.export_button = QPushButton("Export...")
         self.export_button.clicked.connect(self.export)
-        tools.addWidget(self.export_button)
-        more = QHBoxLayout()
+        more = QHBoxLayout()                   # (the actions on a row of their own: a narrow window keeps Find)
+        more.addWidget(self.confirm_button)
+        more.addWidget(self.progress_button)
+        more.addWidget(self.export_button)
         self.route_tick = QCheckBox("Train route")
         self.route_tick.setToolTip("Show the selected train's whole planned journey from the Attune XML below the "
                                    "list and details.")
@@ -270,6 +280,10 @@ class LiveTab(QWidget):
         more.addWidget(self.progress_label)
         res.addLayout(tools)
         res.addLayout(more)
+        self.warn_note = _small("", warn=True)            # the comparison's own notes (result.warnings)
+        self.warn_note.setAccessibleName("Notes on this comparison")
+        self.warn_note.setVisible(False)
+        res.addWidget(self.warn_note)
         split = QSplitter(Qt.Orientation.Horizontal)
         from tpt_qt.live.trains import TrainList
         self._brushes: Dict[str, Optional[QBrush]] = {}               # a list state -> its shading (this theme)
@@ -326,8 +340,17 @@ class LiveTab(QWidget):
         self.route_pane.setVisible(False)
         res.addWidget(self.route_pane, 1)
         lay.addWidget(self.results, 1)
-        self.out_note = QLabel("The results are shown in a window of their own. Bring back puts them here again.")
-        self.out_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.out_note = QWidget()
+        out_lay = QVBoxLayout(self.out_note)
+        out_lay.addStretch(1)
+        out_text = QLabel("The results are shown in a window of their own.")
+        out_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        out_lay.addWidget(out_text)
+        self.back_button = QPushButton("Bring back")
+        self.back_button.setToolTip("Show the results here again (Ctrl+Shift+P)")
+        self.back_button.clicked.connect(lambda: self.bring_back())
+        out_lay.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        out_lay.addStretch(1)
         self.out_note.setVisible(False)
         lay.addWidget(self.out_note, 1)
         self.window_out: Optional["OwnWindow"] = None
@@ -336,6 +359,9 @@ class LiveTab(QWidget):
             sc = QShortcut(QKeySequence(keys), self.listv if keys == "Space" else self.results)   # (go out with it)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
+        pop = QShortcut(QKeySequence("Ctrl+Shift+P"), self)        # (the page's own key: menus.PAGE_SHORTCUTS)
+        pop.setContext(Qt.ShortcutContext.WindowShortcut)
+        pop.activated.connect(self.toggle_window)
         self.setAcceptDrops(True)
 
     def _recent(self, key: str):
@@ -383,6 +409,11 @@ class LiveTab(QWidget):
         label = next((lab for _g, ms in MODE_GROUPS for m, lab in ms if m == mode), "")
         self.run_bar.set_run_text(run_label(label))
         spec = {s[0]: s for s in FILES[mode]}
+        order = [s[0] for s in FILES[mode]] + [k for k in ALL_BOXES if k not in spec]
+        for r, key in enumerate(order, start=1):            # the boxes in the task's own order
+            for col, w, span in ((0, self.labels[key], 1), (1, self.boxes[key], 2), (3, self.clears[key], 1)):
+                self.files_grid.removeWidget(w)
+                self.files_grid.addWidget(w, r, col, 1, span)
         for key in ALL_BOXES:
             on = key in spec
             box = self.boxes[key]
@@ -406,6 +437,12 @@ class LiveTab(QWidget):
         self.hdr.setVisible(look.checks)
         self.tim.setVisible(look.checks)
         self.ignore.setVisible(look.paired)
+        self.ignore.setText(choices.tick_texts(mode)[0])
+        self.check.setText(choices.tick_texts(mode)[1])
+        one = choices.items_word(mode)[:-1]                     # (train / item)
+        self.trains.set_item_heading(one.capitalize())
+        self.prev_button.setToolTip(f"The previous {one} with a difference (Shift+F3)")
+        self.next_button.setToolTip(f"The next {one} with a difference (F3)")
         self.check.setVisible(look.paired)
         self.opts_box.setVisible(look.options)
         self._clear()
@@ -478,7 +515,7 @@ class LiveTab(QWidget):
         setattr(self.window_.opts, name, bool(on))
         self.window_.save_app_settings()
         if self.result is not None:
-            self.run(refresh=True)
+            self.run(rerun=True)
 
     # ================================================================================================ saved settings
     def get_state(self) -> dict:
@@ -512,26 +549,31 @@ class LiveTab(QWidget):
     def _days_changed(self) -> None:
         known = self._days_known
         if known and not ({int(k) for k in self.days.chosen()} & known):
+            if not self.running:
+                self.status.setText(choices.NO_DAYS)
             return
         if self.result is not None:
-            self.run(refresh=True)
+            self.run(rerun=True)
 
     def _days(self) -> Optional[List[int]]:
         return choices.days_shown(self.mode(), self._days_known, {int(k) for k in self.days.chosen()})
 
     # ================================================================================================ the run
-    def run(self, refresh: bool = False) -> None:
+    def run(self, refresh: bool = False, rerun: bool = False) -> None:
+        """Compare (F5); refresh: again after a compared file was saved (what changed is marked); rerun: again with
+        new days or options (nothing marked: no file changed)."""
+        kind = choices.RERUN if rerun else choices.REFRESHED if refresh else choices.COMPARED
         if self.running:
-            if refresh:
-                self._again = True
+            if kind != choices.COMPARED:
+                self._again = choices.RERUN if choices.RERUN in (self._again, kind) else kind
             return
         mode = self.mode()
         files, problem = choices.files_for_run(mode, self._boxes())
         if problem:
-            if not refresh:
+            if kind == choices.COMPARED:
                 QMessageBox.warning(self, TITLE, problem)
             return
-        if not refresh:
+        if kind == choices.COMPARED:
             for key, paths in files.items():
                 self.window_.add_recent(f"live_{key}", *paths[:1])
         self.running = True
@@ -539,7 +581,7 @@ class LiveTab(QWidget):
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(50)
         self._started = time.monotonic()
-        self.status.setText("Refreshing..." if refresh else "Comparing...")
+        self.status.setText("Refreshing..." if kind == choices.REFRESHED else "Comparing...")
         self.window_.host.running(True)
         days = self._days()
         stamps = {p: watch.stamp(p) for ps in files.values() for p in ps}
@@ -559,14 +601,15 @@ class LiveTab(QWidget):
             from rstools.live.adapters import compute
             try:
                 res = compute(mode, files, days, log=lambda m: q.put(("step", m)), **extra)
+                sigs = {it.key: it.signature() for it in res.items}      # (here: slow for a big comparison)
                 known = None
                 if known_needed:
                     from cwn_compare.days import days_of_files
                     known = days_of_files(files[key][0] for key in ("a", "b"))
-                q.put(("done", mode, res, refresh, stamps, known, files))
+                q.put(("done", mode, res, kind, stamps, known, files, sigs))
             except Exception as exc:              # noqa: BLE001 - readable messages from the readers; else logged
                 msg = str(exc) if isinstance(exc, user_errors()) else errorlog.describe(exc)
-                q.put(("error", msg, refresh, stamps))
+                q.put(("error", msg, kind == choices.REFRESHED, stamps))
         workers.start(work)
 
     def _ignore_spacing(self) -> bool:
@@ -592,10 +635,11 @@ class LiveTab(QWidget):
         self.run_bar.bar.setValue(0)
         self.window_.host.running(False)
         if self._again:
-            self._again = False
-            QTimer.singleShot(50, self, lambda: self.run(refresh=True))
+            again, self._again = self._again, ""
+            QTimer.singleShot(50, self, lambda: self.run(refresh=again == choices.REFRESHED,
+                                                         rerun=again == choices.RERUN))
 
-    def _loaded(self, mode, res, refresh, stamps, known, files=None) -> None:
+    def _loaded(self, mode, res, kind, stamps, known, files=None, sigs=None) -> None:
         self._finished()
         if mode != self.mode():
             self.status.setText(READY)
@@ -604,14 +648,17 @@ class LiveTab(QWidget):
             self._clear()
             self.status.setText("The files were changed - press F5 to run again.")
             return
-        old = {k: it.signature() for k, it in self.items.items()} if refresh else {}
+        if sigs is None:
+            sigs = {it.key: it.signature() for it in res.items}
+        refresh = kind == choices.REFRESHED
+        old, self._sigs = (self._sigs if refresh else {}), dict(sigs)
         self._result_files = dict(files or {})
         self.raw = res
-        paired = choices.layout(mode).paired
-        self.result = res = view(res, paired and self.ignore.isChecked(), self.check.isChecked() or not paired)
+        self.result = res = self._viewed(res, mode)
         self.items = {it.key: it for it in res.items}
         self._restore_progress(mode, files or {})
-        self.fresh = {k for k, it in self.items.items() if refresh and old.get(k) != it.signature()}
+        self.fresh = {k for k in self.items if old.get(k) != sigs.get(k)} if refresh else set()
+        gone = len(set(old) - set(sigs)) if refresh else 0
         self.watching = dict(stamps)
         self._keep_watching()
         if known is not None:
@@ -621,9 +668,10 @@ class LiveTab(QWidget):
             self.days.setEnabled(bool(known))
             self.days_note.setText(choices.days_note(set(known)))
         diffs = choices.differences(res.items)
-        self.status.setText(choices.loaded_text(refresh, time.strftime("%H:%M:%S"), time.monotonic() - self._started,
+        self.status.setText(choices.loaded_text(kind, time.strftime("%H:%M:%S"), time.monotonic() - self._started,
                                                 len(res.items), len(self.fresh), diffs, len(res.warnings),
-                                                len(self.confirmed)))
+                                                len(self.confirmed), gone))
+        self._show_warnings()
         cols = list(res.columns)
         self._sizing = True                                       # (Qt resizes the old last column: not by hand)
         try:
@@ -635,7 +683,7 @@ class LiveTab(QWidget):
         self._size_columns(cols, choices.column_texts(res))
         self._fill_list()
         self.export_button.setEnabled(bool(res.items))
-        if not refresh:
+        if kind == choices.COMPARED:
             self.window_.notify_done("Live View comparison finished",
                                      f"{plural(len(res.items), 'item')}, {diffs:,} with differences.")
 
@@ -653,7 +701,7 @@ class LiveTab(QWidget):
             QMessageBox.warning(self, TITLE, msg[:1500])
 
     def _stopped(self, _saved: Sequence[str] = ()) -> None:
-        self._again = False
+        self._again = ""
         self._finished()
         self.status.setText("Stopped")
 
@@ -664,11 +712,23 @@ class LiveTab(QWidget):
             self.filter_box.setCurrentText(want)
         if self.raw is None:
             return
-        paired = choices.layout(self.mode()).paired
-        self.result = view(self.raw, paired and self.ignore.isChecked(), self.check.isChecked() or not paired)
+        self.result = self._viewed(self.raw, self.mode())
         self.items = {it.key: it for it in self.result.items}
         self.fresh &= set(self.items)
+        self._show_warnings()
         self._fill_list()
+
+    def _viewed(self, raw, mode: str):
+        paired = choices.layout(mode).paired
+        return view(raw, paired and self.ignore.isChecked(), self.check.isChecked() or not paired,
+                    choices.items_word(mode))
+
+    def _show_warnings(self) -> None:
+        """The comparison's notes (e.g. days a file does not cover) over the list, all of them in its tooltip."""
+        text, full = choices.warnings_text(self.result.warnings if self.result is not None else [])
+        self.warn_note.setText(text)
+        self.warn_note.setToolTip(full)
+        self.warn_note.setVisible(bool(text))
 
     def _visible(self):
         return listing.visible(self.items.values(), self.filter_box.currentText(), self.find_box.text(), self.fresh,
@@ -755,8 +815,7 @@ class LiveTab(QWidget):
         parent: Optional[QTreeWidgetItem] = None
         if details and (not self.changed_only.isChecked() or any(r in shown for r in details)):
             is_open = bool(self.window_.opts.live_details_open)
-            heading = choices.details_heading(details, is_open, width,
-                                              ("▼ " if is_open else "▶ ") + choices.DETAILS_TITLES[0])
+            heading = choices.details_heading(details, is_open, width, choices.DETAILS_TITLES[0])
             parent = self._detail_item(heading, CHANGED if any(r.state not in (SAME, "muted") for r in details)
                                        else SAME, None)
             parent.setData(0, Qt.ItemDataRole.UserRole, "details")
@@ -1014,6 +1073,8 @@ class LiveTab(QWidget):
         self.head.setText(EMPTY_HINT)
         self._set_notes([])
         self.count_label.setText("")
+        self._sigs = {}
+        self._show_warnings()
         self.watch_timer.stop()
         if hasattr(self, "route_pane"):
             self.route_pane.show_item(None)          # (no route of a train no longer listed)
@@ -1173,7 +1234,8 @@ class LiveTab(QWidget):
         from PySide6.QtGui import QGuiApplication
 
         from rstools.live import routeview
-        win = OwnWindow(None, self._own_window_closing)   # a window of its own (not hidden with the main one)
+        # a window of its own (not hidden with the main one)
+        win = OwnWindow(None, self._own_window_closing, self._full_text)
         win.setWindowTitle(TITLE)
         win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         win.setCentralWidget(self.results)
@@ -1201,6 +1263,7 @@ class LiveTab(QWidget):
         self.window_out = win
         self.out_note.setVisible(True)
         self.pop_button.setText("Bring back")
+        self._full_text()
         self.full_button.setVisible(True)
         self.on_top.setVisible(True)
         self._apply_on_top()
@@ -1223,7 +1286,7 @@ class LiveTab(QWidget):
         self.pop_button.setText("Pop out")
         self.full_button.setVisible(False)
         self.on_top.setVisible(False)
-        win.closing = None                                   # (closed from here: nothing more to do)
+        win.closing = win.state_changed = None              # (closed from here: nothing more to do)
         win.close()
 
     def _own_window_closing(self) -> None:
@@ -1249,7 +1312,7 @@ class LiveTab(QWidget):
         kept = self.window_.opts.live_widths.get(self._columns_key(cols))
         self._sizing = True
         try:
-            self.detail.setColumnWidth(0, values.horizontalAdvance("~!") + pad)
+            self.detail.setColumnWidth(0, values.horizontalAdvance("~!") + pad + self.detail.indentation())
             for i, group in enumerate(texts, start=1):
                 head, rest = (group[0], list(group[1:])) if group else ("", [])
                 want = max([heads.horizontalAdvance(head)] + [values.horizontalAdvance(t) for t in rest]) + pad
@@ -1283,10 +1346,14 @@ class LiveTab(QWidget):
             return
         if win.isFullScreen():
             win.showNormal()
-            self.full_button.setText("Full screen (F11)")
         else:
             win.showFullScreen()
-            self.full_button.setText("Leave full screen (Esc)")
+        self._full_text()
+
+    def _full_text(self) -> None:
+        """Full screen's button says what it does now (the window may have left full screen by itself)."""
+        full = self.window_out is not None and self.window_out.isFullScreen()
+        self.full_button.setText("Leave full screen (Esc)" if full else "Full screen (F11)")
 
     def _on_top_toggled(self, on: bool) -> None:
         self.window_.opts.live_window_on_top = bool(on)

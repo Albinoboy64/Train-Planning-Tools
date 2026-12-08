@@ -25,6 +25,7 @@ from rstools.fsutil import clean_cell
 from .compare import Change
 from .model import CWNModel, SheetModel, Block, cell_text
 from .options import Options
+from .sheetrows import set_link
 from rstools.xlsave import MAX_AUTO_WIDTH, col_dim, text_width
 
 _LINK_RE = re.compile(r"^'?(.*?)'?!\$?([A-Z]{1,3})\$?(\d+)(.*)$")
@@ -368,7 +369,7 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
                     cell.data_type = "s"
                 cell._style = copy(style)
                 if link is not None:
-                    cell.hyperlink = copy(link)
+                    set_link(cell, copy(link))
                 if comment is not None:
                     cell.comment = comment
             if dim is not None or t in ws.row_dimensions:      # height, and hidden / grouped rows stay hidden
@@ -457,7 +458,7 @@ def _fix_hyperlinks(wb, row_maps: "Dict[str, Dict[int, Optional[int]]] | Dict[st
             q = "'" + title.replace("'", "''") + "'"
             nl = copy(link)
             nl.location = f"{q}!{col}{new_row}{rest}" if new_row else f"{q}!A1"
-            cell.hyperlink = nl
+            set_link(cell, nl)
 
 
 def remove_hyperlinks(wb, where=None):

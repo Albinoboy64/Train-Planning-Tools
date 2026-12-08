@@ -71,7 +71,8 @@ class LiveResult:
 PAIRED = "paired"                       # error checking off: put side by side, not judged
 
 
-def view(result: LiveResult, ignore_source_only: bool = False, check: bool = True) -> LiveResult:
+def view(result: LiveResult, ignore_source_only: bool = False, check: bool = True,
+         word: str = "trains") -> LiveResult:
     """The result as the Live View should show it.
 
     ignore_source_only: leave out trains / rows that are only in the source (the first file - the
@@ -79,7 +80,7 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
     only covers part of a timetable.
     check=False: error checking off - matched trains are just put side by side for checking by eye
     (state PAIRED, nothing coloured or described as a difference). Trains found on one side only are
-    still listed, so nothing can be missed."""
+    still listed, so nothing can be missed. `word`: what the items are, in the notes (trains, items)."""
     if not ignore_source_only and check:
         return result
     items = []
@@ -89,13 +90,13 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
         if not check and it.state in (SAME, CHANGED, ISSUE):
             it = LiveItem(it.key, it.group, it.label, PAIRED, "Paired - check by eye",
                           [LiveRow(r.cells, SAME if r.state != "muted" else r.state, r.group) for r in it.rows], [],
-                          it.order, it.versions, it.names)
+                          it.order, it.versions, it.names, it.where)
         items.append(it)
     notes = list(result.warnings)
     if ignore_source_only:
-        notes.append("Trains only in the source (first) file are left out.")
+        notes.append(f"{word[:1].upper() + word[1:]} only in the source (first) file are left out.")
     if not check:
-        notes.append("Error checking is off: trains are paired for checking by eye; differences are not marked.")
+        notes.append(f"Error checking is off: {word} are paired for checking by eye; differences are not marked.")
     return LiveResult(result.title, result.columns, items, notes)
 
 
