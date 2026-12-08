@@ -285,6 +285,8 @@ def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     for name in PAGES:
         win.show_page(name)
     assert set(win.pages) == set(PAGES)
+    from rstools import limits      # every limit a refusal names ('...' in Settings > File limits) has a box
+    assert set(win.pages["File limits"].boxes) == set(limits.DEFAULTS)
     window.do("settings", "Rules")
     assert win.stack.currentWidget() is win.pages["Rules"]
     win.close()

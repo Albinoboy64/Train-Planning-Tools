@@ -12,8 +12,8 @@ from PySide6.QtCore import QSortFilterProxyModel, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QStackedWidget,
-                               QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
+                               QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.naming import plural
 from tpt_qt import APP_TITLE, workers
@@ -381,17 +381,27 @@ class LimitsPage(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(_note("The largest files the app reads. A file over a limit is refused with a message saying "
                             "which limit to raise."))
-        form = QFormLayout()
+        inner = QWidget()
+        form = QFormLayout(inner)
         self.boxes: Dict[str, QLineEdit] = {}
         now = limits.current()
-        for name in COMMON_LIMITS:
+        more = [n for n in limits.DEFAULTS if n not in COMMON_LIMITS]     # (every limit a refusal can name is here)
+        for name in (*COMMON_LIMITS, *more):
+            if name == (more[0] if more else None):
+                heading = QLabel("More limits")
+                heading.setProperty("role", "subtitle")
+                form.addRow(heading)
             box = QLineEdit(_show(now[name], _is_mb(name)))
             box.setAccessibleName(_limit_label(name))
             box.setMaximumWidth(120)
             box.textEdited.connect(lambda _t: setattr(self, "dirty", True))
             self.boxes[name] = box
             form.addRow(_limit_label(name) + (" (MB):" if _is_mb(name) else ":"), box)
-        lay.addLayout(form)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(inner)
+        lay.addWidget(scroll, 1)
         bar = QHBoxLayout()
         reset, save = QPushButton("Back to built-in"), QPushButton("Save")
         save.setProperty("role", "primary")
@@ -403,7 +413,6 @@ class LimitsPage(QWidget):
         lay.addLayout(bar)
         self.status = QLabel("")
         lay.addWidget(self.status)
-        lay.addStretch(1)
 
     def save(self) -> bool:
         from rstools import limits
