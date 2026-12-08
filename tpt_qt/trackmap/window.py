@@ -75,6 +75,7 @@ class MapPage(QWidget):
         self._ends: Dict[int, Any] = {}
         self._page_routes: Any = None
         self._req = self._places_req = self._others_req = 0
+        self._others_warned: set = set()                # (problems with other operators' files already shown)
         self._day_chosen = False
         self._hand_keys: List[Tuple[str, str, str]] = []
         self._picking: Optional[Tuple[str, str, str]] = None
@@ -2876,7 +2877,7 @@ class MapPage(QWidget):
 
     def _others_note(self) -> None:
         n = len(self._others)
-        self.others_button.setText(f"Other operators' files ({n})..." if n else "Other operators' files...")
+        self.others_button.setText(f"Other operators' files ({n})" if n else "Other operators' files")
 
     def _fill_others_menu(self) -> None:
         self.others_menu.clear()
@@ -2892,6 +2893,12 @@ class MapPage(QWidget):
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose other operators' files", "",
                                                  "Attune XML, VPT, CIF or F3 print (*.xml *.vpt *.cif *.mca *.txt "
                                                  "*.pdf *.docx *.docm);;All files (*.*)")
+        known = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
+        wrong = [os.path.basename(p) for p in paths if not p.lower().endswith(known)]
+        if wrong:
+            QMessageBox.warning(self, TITLE, "These files are not an Attune XML, VPT, CIF or F3 print, so they were "
+                                "not added:\n" + "\n".join(wrong))
+        paths = [p for p in paths if p.lower().endswith(known)]
         if paths:
             self._set_others(list(dict.fromkeys(self._others + [os.path.normpath(p) for p in paths])))
 
@@ -2909,12 +2916,10 @@ class MapPage(QWidget):
             return
 
         def work() -> None:
-            from rstools.others import OthersError
-            from rstools.trackmap.otherops import routes_on
+            from rstools.trackmap.otherops import routes_each
             try:
-                self.q.put(("others", (req, routes_on(paths, day)), ""))
-            except OthersError as exc:
-                self.q.put(("others", (req, []), str(exc)))
+                routes, problems = routes_each(paths, day)
+                self.q.put(("others", (req, routes), "\n\n".join(problems)))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("others", (req, []), errorlog.describe(exc)))
@@ -2933,7 +2938,10 @@ class MapPage(QWidget):
         self._refresh_network()
         if error:
             self.status.setText("Other operators' files: " + (error.splitlines() or ["Failed"])[0])
-            QMessageBox.warning(self, TITLE, error)
+            if error not in self._others_warned:             # (asked once: not again at each day or XML read)
+                self._others_warned.add(error)
+                QMessageBox.warning(self, TITLE, error + "\n\nThe other files are still drawn. Remove a file that "
+                                    "cannot be read in the Other operators' files menu to stop this message.")
         if self.view is not None:
             self._draw_units()
 

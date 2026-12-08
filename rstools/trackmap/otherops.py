@@ -24,6 +24,20 @@ def routes_on(paths: Sequence[str], day: int) -> List[Route]:
     return sorted(out, key=lambda r: (r.start, r.operator, r.headcode))
 
 
+def routes_each(paths: Sequence[str], day: int) -> Tuple[List[Route], List[str]]:
+    """routes_on, file by file: a file that cannot be read is left out with its problem, and the rest are still
+    drawn (one bad file in the list hid every other operator's trains)."""
+    from rstools.others import OthersError
+    out: List[Route] = []
+    problems: List[str] = []
+    for p in paths:
+        try:
+            out.extend(routes_on([p], day))
+        except OthersError as exc:
+            problems.append(str(exc))
+    return sorted(out, key=lambda r: (r.start, r.operator, r.headcode)), problems
+
+
 def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tuple[List[Route], int]], str]:
     """The XML's trains with the running lines of the VPT chosen (route.with_running_lines): ((trains, how many
     matched), '') - or (None, '') with no VPT, (None, why) when it cannot be found or read."""

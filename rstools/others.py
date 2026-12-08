@@ -40,7 +40,8 @@ def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
             for w in plans[-1].warnings:
                 log(f"WARNING: {w}")
         except (StationBookError, ValueError) as exc:
-            raise OthersError(f"{os.path.basename(p)}: {exc}")
+            name = os.path.basename(p)
+            raise OthersError(str(exc) if name in str(exc) else f"{name}: {exc}")    # (the file named once)
         except Exception as exc:                    # a VPT or CIF that cannot be read
             raise OthersError(f"{os.path.basename(p)} could not be read as an Attune XML, VPT or CIF ({exc}).")
     return plans

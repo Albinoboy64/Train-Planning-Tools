@@ -140,3 +140,13 @@ def test_a_vpt_that_cannot_be_read_is_said_so(home):
     assert with_vpt_lines([], "", 0) == (None, "")
     got, why = with_vpt_lines([], str(home / "missing.vpt"), 0)
     assert got is None and "could not be found" in why
+
+
+def test_one_file_that_cannot_be_read_leaves_the_others_drawn_and_is_named_once(home):
+    """M1: a bad file in the list hid every other operator's trains, and its message named it twice."""
+    from rstools.trackmap.otherops import routes_each
+    bad = home / "May PIF.txt"
+    bad.write_text("not a timetable\n", encoding="utf-8")
+    routes, problems = routes_each([str(bad), _cif(str(home / "sw.cif")), str(home / "gone.cif")], 0)
+    assert [r.headcode for r in routes] == ["1X51", "1X50"]
+    assert len(problems) == 2 and problems[0].count("May PIF.txt") == 1 and "gone.cif" in problems[1]

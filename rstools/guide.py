@@ -1400,7 +1400,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Southern; Three Bridges: Thameslink; Hornsey: Great Northern; a Southern class 9 train is '
              'Gatwick Express), else the operator code in Settings > Fleet data; other units keep the usual '
              'blue. The choices are remembered.'),
-            ("Other operators' files... (beside Add PDFs...) draws other operators' trains on the map as well: "
+            ("The Other operators' files menu draws other operators' trains on the map as well: "
              'Add files... takes their Attune XML, VPT, Network Rail CIF or Attune Single Train Report (F3) '
              'print, read the way the station book and berthing chart read them, and Remove takes one off '
              '(the files are remembered). Their trains are drawn while they run over the page and while they '
